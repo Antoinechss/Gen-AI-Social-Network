@@ -52,6 +52,8 @@ export const colors = {
    */
   scrim: 'rgba(0,0,0,0.6)',
   scrimClear: 'rgba(0,0,0,0)',
+  /** Soft shadow under icons and counts drawn over media (bright frames). */
+  mediaShadow: 'rgba(0,0,0,0.45)',
 } as const;
 
 export const scrimAlpha = 0.6;

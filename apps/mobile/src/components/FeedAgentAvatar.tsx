@@ -5,6 +5,7 @@ import { useSetFollowing } from '@/api/hooks/agents';
 import type { Post } from '@/api/types';
 import { useGate } from '@/auth/useGate';
 import { colors, radius, space } from '@/theme';
+import { mediaShadow } from '@/theme/shadows';
 
 import { GradientView } from './brand/GradientView';
 import { Icon } from './icons/Icon';
@@ -59,7 +60,12 @@ export function FeedAgentAvatar({ post }: { post: Post }) {
 }
 
 const styles = StyleSheet.create({
-  container: { alignItems: 'center', paddingBottom: BADGE / 2, marginBottom: space.xs },
+  container: {
+    alignItems: 'center',
+    paddingBottom: BADGE / 2,
+    marginBottom: space.xs,
+    ...mediaShadow.icon,
+  },
   avatar: { borderWidth: 1.5, borderColor: colors.text.onMedia },
   badgeSlot: { position: 'absolute', bottom: 0 },
   badge: {

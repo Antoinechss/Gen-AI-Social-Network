@@ -5,6 +5,7 @@ import { currentReaction } from '@/api/postCache';
 import type { Post } from '@/api/types';
 import { useGate } from '@/auth/useGate';
 import { colors, space, touchTarget } from '@/theme';
+import { mediaShadow } from '@/theme/shadows';
 
 import { FeedAgentAvatar } from './FeedAgentAvatar';
 import { Icon, type IconName } from './icons/Icon';
@@ -110,9 +111,11 @@ function Action({
       disabled={disabled}
       style={({ pressed }) => [styles.action, pressed && styles.pressed]}
     >
-      <Icon name={icon} size={30} color={colors.text.onMedia} filled={active} />
+      <View testID="action-icon" style={mediaShadow.icon}>
+        <Icon name={icon} size={30} color={colors.text.onMedia} filled={active} />
+      </View>
       {count !== undefined ? (
-        <Text variant="count" tone="onMedia" style={styles.count}>
+        <Text variant="count" tone="onMedia" style={mediaShadow.text}>
           {formatCount(count)}
         </Text>
       ) : null}
@@ -130,5 +133,4 @@ const styles = StyleSheet.create({
   column: { gap: space.sm, alignItems: 'center' },
   action: { alignItems: 'center', minWidth: touchTarget, minHeight: touchTarget, gap: space.xxs },
   pressed: { opacity: 0.5 },
-  count: { textShadowColor: colors.scrim, textShadowRadius: 4 },
 });

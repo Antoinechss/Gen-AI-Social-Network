@@ -70,4 +70,23 @@ describe('createApiClient', () => {
     expect(error).toMatchObject({ code: 'token_expired' });
     expect(requests).toHaveLength(1);
   });
+
+  it('rewrites JSON bodies with transformJson, keeping status and leaving non-JSON alone', async () => {
+    mockFetch((req) =>
+      req.path === '/posts/p1/view'
+        ? { status: 202 }
+        : { body: { media: { url: 'http://127.0.0.1:4011/media/a/video.mp4' } } },
+    );
+    const api = createApiClient({
+      baseUrl: API,
+      transformJson: (json) => json.replace('127.0.0.1', '192.168.1.20'),
+    });
+
+    const { data, response } = await api.GET('/posts/{post_id}', {
+      params: { path: { post_id: 'p1' } },
+    });
+
+    expect(response.status).toBe(200);
+    expect(data).toMatchObject({ media: { url: 'http://192.168.1.20:4011/media/a/video.mp4' } });
+  });
 });

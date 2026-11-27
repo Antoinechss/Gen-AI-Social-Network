@@ -14,6 +14,8 @@ export interface ApiClientOptions {
   /** Omit for the auth endpoints, which send their own (or no) Authorization header. */
   auth?: AuthBridge;
   fetch?: (request: Request) => Promise<Response>;
+  /** Rewrites JSON response bodies before parsing (e.g. mock media URLs for a phone). */
+  transformJson?: (json: string) => string;
 }
 
 export type ApiClient = ReturnType<typeof createClient<paths>>;
@@ -27,20 +29,34 @@ export function createApiClient({
   baseUrl,
   auth,
   fetch: baseFetch = (request) => globalThis.fetch(request),
+  transformJson,
 }: ApiClientOptions): ApiClient {
+  const fetchAndTransform = async (request: Request): Promise<Response> => {
+    const response = await baseFetch(request);
+    if (!transformJson || !response.headers.get('Content-Type')?.includes('json')) return response;
+    const body = transformJson(await response.text());
+    const headers = new Headers(response.headers);
+    headers.delete('Content-Length');
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
+
   const fetchWithAuth = async (request: Request): Promise<Response> => {
-    if (!auth || request.headers.has('Authorization')) return baseFetch(request);
+    if (!auth || request.headers.has('Authorization')) return fetchAndTransform(request);
 
     const token = auth.getAccessToken();
     const retry = request.clone();
     if (token) request.headers.set('Authorization', `Bearer ${token}`);
-    const response = await baseFetch(request);
+    const response = await fetchAndTransform(request);
     if (response.status !== 401 || !token) return response;
 
     const fresh = await auth.refreshAccessToken();
     if (!fresh || fresh === token) return response;
     retry.headers.set('Authorization', `Bearer ${fresh}`);
-    return baseFetch(retry);
+    return fetchAndTransform(retry);
   };
 
   return createClient<paths>({ baseUrl, fetch: fetchWithAuth });

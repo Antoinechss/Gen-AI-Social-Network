@@ -38,8 +38,9 @@ npm start
 
 The API base URL comes from `EXPO_PUBLIC_API_URL` and defaults to Prism at
 `http://127.0.0.1:4010`; to change it, copy [.env.example](.env.example) to `.env.local`
-(gitignored) and restart Metro with `npm start -- --clear`. The mock's media URLs are fixed
-at `http://127.0.0.1:4011`, so the app must reach both ports on `127.0.0.1`:
+(gitignored) and restart Metro with `npm start -- --clear`. The mock's media URLs are
+`http://127.0.0.1:4011`, so the app must reach both ports on `127.0.0.1`, or be told the
+Mac's LAN address:
 
 - **iOS Simulator** shares the Mac's network: nothing to do.
 - **Android emulator, or an Android phone over USB**: forward both ports, then keep the
@@ -49,8 +50,24 @@ at `http://127.0.0.1:4011`, so the app must reach both ports on `127.0.0.1`:
   adb reverse tcp:4010 tcp:4010 && adb reverse tcp:4011 tcp:4011
   ```
 
-- **iPhone (Expo Go)**: it can't reach the Mac's `127.0.0.1`, so the mock media won't load.
-  Use the simulator for now.
+- **Physical phone on the same Wi-Fi** (iPhone or Android, Expo Go or a development
+  build):
+
+  1. Find the Mac's LAN address: `ipconfig getifaddr en0` (e.g. `192.168.1.20`).
+  2. In `.env.local`, set `EXPO_PUBLIC_MOCK_HOST=192.168.1.20`.
+  3. Run `npm run mock` and `npm start -- --clear`, then scan the QR code.
+
+  The API then points at `http://<host>:4010`. The mock's examples hardcode
+  `http://127.0.0.1:4011` for media, so the API client rewrites those URLs in JSON
+  responses to `http://<host>:4011` ([src/lib/env.ts](src/lib/env.ts)). The rewrite only
+  runs when `EXPO_PUBLIC_MOCK_HOST` is set, so it never touches a real API.
+
+  - On first launch, iOS asks Expo Go (or your build) for **Local Network** access. Allow
+    it, or nothing loads.
+  - The phone and the Mac must be on the same network, and client isolation must be off
+    (guest and corporate Wi-Fi often block traffic between devices).
+  - `npm run mock` binds Prism and the media server to `0.0.0.0`, so anyone on the network
+    can reach the mock. It holds only example data, but stop it on untrusted networks.
 
 What to expect from the mock:
 
@@ -71,7 +88,7 @@ What to expect from the mock:
 | Command                           | What                                                                           |
 | --------------------------------- | ------------------------------------------------------------------------------ |
 | `npm start`                       | Metro dev server (`npm run ios` / `npm run android` open a simulator directly) |
-| `npm run mock`                    | Prism (port 4010) and the mock media server (port 4011) together               |
+| `npm run mock`                    | Prism (port 4010) and the mock media server (port 4011) together, on `0.0.0.0` |
 | `npm run mock:api` / `mock:media` | One of the two (extra Prism flags after `--`)                                  |
 | `npm run api:generate`            | Regenerate `src/api/schema.d.ts` from the contract                             |
 | `npm run api:check`               | Regenerate and fail if `schema.d.ts` changed (CI uses this to catch drift)     |
