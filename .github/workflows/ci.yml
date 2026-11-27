@@ -50,7 +50,8 @@ jobs:
           working-directory: services/agents
           python-version: "3.12"
           enable-cache: true
-          cache-dependency-glob: services/agents/uv.lock
+          # Relative to working-directory above.
+          cache-dependency-glob: uv.lock
 
       # temporalio downloads its time-skipping test server (~65 MB) and the
       # Temporal CLI dev server used by schedule tests (~120 MB) into the system
