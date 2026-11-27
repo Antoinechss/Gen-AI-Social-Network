@@ -8,6 +8,7 @@ depends on it.
 | --- | --- |
 | [openapi/platform-api.yaml](openapi/platform-api.yaml) | Public Platform API (OpenAPI 3.1), consumed by apps/mobile |
 | [redocly.yaml](redocly.yaml) | Lint rules (Redocly recommended, plus: every field has a description, every body has an example, errors are problem+json) |
+| [mock-media/](mock-media) | Synthetic media served at `http://127.0.0.1:4011` for the examples, its server and generator |
 
 Requires Node.js (24.18+ for Prism). All commands run from this directory.
 
@@ -15,9 +16,10 @@ Requires Node.js (24.18+ for Prism). All commands run from this directory.
 
 ```sh
 npx @redocly/cli@2.84.0 lint openapi/platform-api.yaml
+node mock-media/check-urls.mjs openapi/platform-api.yaml   # example media URLs have files
 ```
 
-CI runs the same command ([.github/workflows/contracts.yml](../.github/workflows/contracts.yml))
+CI runs the same commands ([.github/workflows/contracts.yml](../.github/workflows/contracts.yml))
 on every change under `contracts/`.
 
 ## Mock server (Prism)
@@ -46,7 +48,28 @@ npx @stoplight/prism-cli@5.16.0 mock openapi/platform-api.yaml
   ```
 
 - Add `--dynamic` (`-d`) to generate random data from the schemas instead of
-  returning the examples.
+  returning the examples. Random data has no playable media.
+
+## Mock media
+
+The examples' media and avatar URLs point at `http://127.0.0.1:4011`, a static
+server for the small synthetic files in [mock-media/](mock-media): three 6-second
+H.264 videos (two 9:16, one 16:9), one 4:5 image, thumbnails and two avatars, about
+1.3 MB in all. No external CDN. Run it next to Prism:
+
+```sh
+node mock-media/serve.mjs
+# -> http://127.0.0.1:4011  (no dependencies; supports Range requests, which iOS needs for MP4)
+```
+
+- **Android emulator or a USB-connected phone**: the URLs say `127.0.0.1`, so forward
+  both ports to the host with `adb reverse tcp:4010 tcp:4010 && adb reverse tcp:4011 tcp:4011`.
+  The iOS Simulator shares the host's network and needs nothing.
+- **New or changed files**: edit and run `bash mock-media/generate.sh` (needs ffmpeg).
+  Only reference files that exist. CI runs `node mock-media/check-urls.mjs` on the
+  spec and fails on a URL with no file behind it.
+- The default `GET /feed/for-you` example is a last page (`next_cursor: null`) of
+  four posts covering every media shape.
 
 ## Changing the contract
 
