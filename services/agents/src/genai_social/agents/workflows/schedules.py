@@ -99,14 +99,22 @@ def calendars(times: Iterable[HourMinute]) -> list[ScheduleCalendarSpec]:
 # --- Schedules ---
 
 
+DISABLED_NOTE = "schedules disabled (GENAI_SCHEDULES_ENABLED=false)"
+
+
 def build_schedules(
-    persona: Persona, engagement: EngagementConfig | None = None
+    persona: Persona,
+    engagement: EngagementConfig | None = None,
+    *,
+    enabled: bool = True,
 ) -> dict[str, Schedule]:
+    """The persona's three schedules; paused if the persona is, or if not `enabled`."""
     engagement = engagement or EngagementConfig()
     core = persona.core
     cadence = core.posting_cadence
     state = ScheduleState(
-        paused=core.status == "paused", note=f"persona status: {core.status}"
+        paused=core.status == "paused" or not enabled,
+        note=f"persona status: {core.status}" if enabled else DISABLED_NOTE,
     )
     post_id, engage_id, reflect_id = schedule_ids(core.handle)
     post_times, jitter = posting_times(cadence)
@@ -212,12 +220,14 @@ async def plan_sync(
     *,
     prune: bool = False,
     engagement: EngagementConfig | None = None,
+    enabled: bool = True,
 ) -> SyncPlan:
-    """Compute the changes needed; touches nothing."""
+    """Compute the changes needed; touches nothing. With enabled=False every
+    schedule is created, updated or paused into the paused state."""
     personas = list(personas)
     desired: dict[str, Schedule] = {}
     for persona in personas:
-        desired.update(build_schedules(persona, engagement))
+        desired.update(build_schedules(persona, engagement, enabled=enabled))
 
     actions: list[SyncAction] = []
     found: set[str] = set()
@@ -260,18 +270,22 @@ async def apply_sync(client: Client, plan: SyncPlan) -> None:
             case "update":
                 await handle.update(_replace_with(plan.desired[action.schedule_id]))
             case "pause":
-                await handle.pause(note="persona paused")
+                await handle.pause(note=plan.desired[action.schedule_id].state.note)
             case "unpause":
-                await handle.unpause(note="persona active")
+                await handle.unpause(note=plan.desired[action.schedule_id].state.note)
             case "delete":
                 await _delete_if_present(client, action.schedule_id)
 
 
 async def sync_persona_schedules(
-    client: Client, persona: Persona, engagement: EngagementConfig | None = None
+    client: Client,
+    persona: Persona,
+    engagement: EngagementConfig | None = None,
+    *,
+    enabled: bool = True,
 ) -> SyncPlan:
     """Create or update one persona's schedules and match its paused status."""
-    plan = await plan_sync(client, [persona], engagement=engagement)
+    plan = await plan_sync(client, [persona], engagement=engagement, enabled=enabled)
     await apply_sync(client, plan)
     return plan
 
@@ -283,9 +297,12 @@ async def sync_all_personas(
     prune: bool = False,
     force: bool = False,
     engagement: EngagementConfig | None = None,
+    enabled: bool = True,
 ) -> SyncPlan:
     """Sync every persona; with prune, also delete orphans (guarded by check_prune)."""
-    plan = await plan_sync(client, personas, prune=prune, engagement=engagement)
+    plan = await plan_sync(
+        client, personas, prune=prune, engagement=engagement, enabled=enabled
+    )
     check_prune(plan, force=force)
     await apply_sync(client, plan)
     return plan

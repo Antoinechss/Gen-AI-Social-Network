@@ -6,6 +6,7 @@ from temporalio.service import RPCError, RPCStatusCode
 
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.schedules import (
+    DISABLED_NOTE,
     PruneRefused,
     SyncAction,
     SyncPlan,
@@ -30,10 +31,10 @@ def plan_with(deletes: int, existing: int, personas: int) -> SyncPlan:
 
 
 async def cli(
-    client: Client, personas: list[Persona], *argv: str
+    client: Client, personas: list[Persona], *argv: str, enabled: bool = True
 ) -> tuple[int, list[str]]:
     lines: list[str] = []
-    code = await run(client, personas, argv, out=lines.append)
+    code = await run(client, personas, argv, out=lines.append, enabled=enabled)
     return code, lines
 
 
@@ -162,5 +163,29 @@ def test_prune_with_zero_personas_refused_unless_forced() -> None:
         code, _ = await cli(client, [], "--prune", "--apply", "--force")
         assert code == 0
         assert not any([await exists(client, i) for i in schedule_ids("lonely")])
+
+    on_dev_server(scenario)
+
+
+def test_disabled_schedules_are_created_paused_and_resume_once_enabled() -> None:
+    async def scenario(client: Client) -> None:
+        persona = persona_with("switch")
+        ids = schedule_ids("switch")
+
+        code, lines = await cli(client, [persona], "--apply", enabled=False)
+        assert code == 0
+        assert lines[0].startswith(f"{DISABLED_NOTE}: schedules are created")
+        assert await paused_states(client, "switch") == [True] * 3
+        described = [await client.get_schedule_handle(i).describe() for i in ids]
+        assert {d.schedule.state.note for d in described} == {DISABLED_NOTE}
+
+        code, lines = await cli(client, [persona], "--apply")  # enabled
+        assert code == 0
+        assert [line.split()[0] for line in lines[:-1]] == ["update", "unpause"] * 3
+        assert await paused_states(client, "switch") == [False] * 3
+
+        code, lines = await cli(client, [persona], "--apply", enabled=False)
+        assert [line.split()[0] for line in lines[1:-1]] == ["update", "pause"] * 3
+        assert await paused_states(client, "switch") == [True] * 3
 
     on_dev_server(scenario)

@@ -16,6 +16,7 @@ from temporalio.client import (
 from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence
 from genai_social.agents.workflows.schedules import (
+    DISABLED_NOTE,
     build_schedules,
     calendars,
     engagement_times,
@@ -119,6 +120,12 @@ def test_build_schedules_ids_actions_and_overlap() -> None:
 def test_paused_persona_builds_paused_schedules() -> None:
     schedules = build_schedules(persona_with(status="paused"))
     assert all(s.state.paused for s in schedules.values())
+
+
+def test_disabled_schedules_are_paused_even_for_active_personas() -> None:
+    schedules = build_schedules(persona_with(), enabled=False)
+    assert all(s.state.paused for s in schedules.values())
+    assert {s.state.note for s in schedules.values()} == {DISABLED_NOTE}
 
 
 # --- Dev server ---

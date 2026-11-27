@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     embedder_backend: EmbedderBackend = "fake"
     """GENAI_EMBEDDER_BACKEND: "fake" is a deterministic bag-of-words embedding."""
 
+    schedules_enabled: bool = False
+    """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every
+    schedule paused, so nothing fires on its own (manual triggers still work)."""
+
 
 @lru_cache
 def get_settings() -> Settings:
