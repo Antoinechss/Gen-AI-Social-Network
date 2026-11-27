@@ -32,8 +32,11 @@ def _post_id_column() -> Mapped[UUID]:
     return mapped_column(ForeignKey(f"{PLATFORM_SCHEMA}.posts.id", ondelete="CASCADE"))
 
 
-def _count_column() -> Mapped[int]:
-    return mapped_column(Integer, default=0)
+def _count_column(server_default: bool = False) -> Mapped[int]:
+    """A counter defaulting to 0 (also in the database when server_default)."""
+    return mapped_column(
+        Integer, default=0, server_default=text("0") if server_default else None
+    )
 
 
 def _non_negative(*columns: str) -> tuple[CheckConstraint, ...]:
@@ -113,7 +116,7 @@ class PostMetricsRow(Base):
 
     __tablename__ = "post_metrics"
     __table_args__ = (
-        *_non_negative("views", "likes", "comments", "reposts", "shares"),
+        *_non_negative("views", "likes", "dislikes", "comments", "saves", "shares"),
         Index("ix_post_metrics_post_id_captured_at", "post_id", "captured_at"),
         {"schema": PLATFORM_SCHEMA},
     )
@@ -123,6 +126,7 @@ class PostMetricsRow(Base):
     captured_at: Mapped[datetime] = created_at_column()
     views: Mapped[int] = _count_column()
     likes: Mapped[int] = _count_column()
+    dislikes: Mapped[int] = _count_column(server_default=True)
     comments: Mapped[int] = _count_column()
-    reposts: Mapped[int] = _count_column()
+    saves: Mapped[int] = _count_column(server_default=True)
     shares: Mapped[int] = _count_column()

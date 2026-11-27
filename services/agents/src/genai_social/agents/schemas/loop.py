@@ -12,6 +12,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    computed_field,
     field_validator,
     model_validator,
 )
@@ -35,9 +36,14 @@ Hashtag = Annotated[str, Field(pattern=HASHTAG_PATTERN)]
 
 
 class PostMetrics(BaseModel):
-    """Engagement counters for one of the persona's recent posts."""
+    """Engagement counters for one of the persona's recent posts.
 
-    model_config = ConfigDict(frozen=True)
+    Saves are the strongest quality signal, then `like_ratio`. Payloads recorded
+    before metrics v0.2 still decode: their `reposts` (removed) is ignored and the
+    missing `dislikes` and `saves` default to 0.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
 
     post_id: UUID = Field(description="Identifier of the post.")
     format: MediaType = Field(description="Media type of the post.")
@@ -45,9 +51,21 @@ class PostMetrics(BaseModel):
     published_at: AwareDatetime = Field(description="When the post was published.")
     views: Count = Field(description="Number of views.")
     likes: Count = Field(description="Number of likes.")
+    dislikes: Count = Field(default=0, description="Number of dislikes.")
     comments: Count = Field(description="Number of comments.")
-    reposts: Count = Field(description="Number of reposts.")
+    saves: Count = Field(
+        default=0, description="Number of saves; the strongest quality signal."
+    )
     shares: Count = Field(description="Number of shares outside the network.")
+
+    # mypy can't type decorators over @property; pydantic documents this ignore.
+    @computed_field(  # type: ignore[prop-decorator]
+        description="likes / (likes + dislikes), 0-1; null before any vote."
+    )
+    @property
+    def like_ratio(self) -> float | None:
+        votes = self.likes + self.dislikes
+        return round(self.likes / votes, 3) if votes else None
 
 
 class Comment(BaseModel):
