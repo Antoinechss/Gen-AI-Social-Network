@@ -6,6 +6,12 @@ from genai_social.agents.schemas.archetypes import (
     FacelessModule,
     PartialModule,
 )
+from genai_social.agents.schemas.engagement import (
+    DailyReflection,
+    ReplyBatch,
+    ReplyDraft,
+    ReplyRecord,
+)
 from genai_social.agents.schemas.loop import (
     Comment,
     CritiqueResult,
@@ -54,6 +60,10 @@ MODELS: list[type[BaseModel]] = [
     Fact,
     ResearchNotes,
     Verdict,
+    ReplyDraft,
+    ReplyBatch,
+    ReplyRecord,
+    DailyReflection,
 ]
 
 

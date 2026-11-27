@@ -85,7 +85,7 @@ def test_rejection_feedback_reaches_the_next_plan() -> None:
 
     run(FACELESS, fakes)
 
-    plan_prompt = next(p for t, p in fakes.llm.calls if t is PostPlan)
+    plan_prompt = fakes.llm.prompts(PostPlan)[0]
     assert "was rejected: too salesy" in plan_prompt
 
 

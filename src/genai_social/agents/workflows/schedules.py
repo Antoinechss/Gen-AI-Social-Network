@@ -1,0 +1,314 @@
+"""Per-persona Temporal Schedules: post-{handle}, engage-{handle}, reflect-{handle}.
+
+All times are UTC. The active window is [start, end) of `active_hours_utc`; when
+start > end it runs overnight, and start == end means the whole day.
+"""
+
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Literal
+
+from temporalio.client import (
+    Client,
+    Schedule,
+    ScheduleActionStartWorkflow,
+    ScheduleAlreadyRunningError,
+    ScheduleCalendarSpec,
+    ScheduleOverlapPolicy,
+    SchedulePolicy,
+    ScheduleRange,
+    ScheduleSpec,
+    ScheduleState,
+    ScheduleUpdate,
+    ScheduleUpdateInput,
+)
+from temporalio.service import RPCError, RPCStatusCode
+
+from genai_social.agents.schemas.loop import EngagementConfig
+from genai_social.agents.schemas.persona import Cadence, Persona
+from genai_social.agents.workflows.common import TASK_QUEUE
+from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.post_workflow import PostWorkflow
+from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
+
+MINUTES_PER_DAY = 24 * 60
+SCHEDULE_PREFIXES = ("post-", "engage-", "reflect-")
+
+HourMinute = tuple[int, int]
+
+
+def schedule_ids(handle: str) -> tuple[str, str, str]:
+    return f"post-{handle}", f"engage-{handle}", f"reflect-{handle}"
+
+
+# --- Times (pure) ---
+
+
+def active_window(cadence: Cadence) -> tuple[int, int]:
+    """(start minute of day, window length in minutes)."""
+    start, end = cadence.active_hours_utc
+    hours = (end - start) % 24 or 24
+    return start * 60, hours * 60
+
+
+def _at(minute_of_day: float) -> HourMinute:
+    minute = int(minute_of_day) % MINUTES_PER_DAY
+    return divmod(minute, 60)
+
+
+def posting_times(cadence: Cadence) -> tuple[list[HourMinute], timedelta]:
+    """One post per equal slot of the window, plus jitter that keeps it in its slot.
+
+    Each post is scheduled at 25% of its slot with jitter of half a slot, so the
+    actual time lands uniformly in the middle half of the slot.
+    """
+    start, length = active_window(cadence)
+    slot = length / cadence.posts_per_day
+    times = [_at(start + slot * (i + 0.25)) for i in range(cadence.posts_per_day)]
+    return times, timedelta(minutes=int(slot / 2))
+
+
+def engagement_times(cadence: Cadence, tick_minutes: int) -> list[HourMinute]:
+    """Every tick_minutes from the window start, strictly inside the window."""
+    start, length = active_window(cadence)
+    return [_at(start + offset) for offset in range(0, length, tick_minutes)]
+
+
+def reflection_time(cadence: Cadence) -> HourMinute:
+    """Once a day, at the end of the active window."""
+    start, length = active_window(cadence)
+    return _at(start + length)
+
+
+def calendars(times: Iterable[HourMinute]) -> list[ScheduleCalendarSpec]:
+    """Group (hour, minute) pairs into one calendar entry per distinct minute."""
+    hours_by_minute: dict[int, list[int]] = defaultdict(list)
+    for hour, minute in times:
+        hours_by_minute[minute].append(hour)
+    return [
+        ScheduleCalendarSpec(
+            minute=(ScheduleRange(minute),),
+            hour=tuple(ScheduleRange(hour) for hour in sorted(hours)),
+        )
+        for minute, hours in sorted(hours_by_minute.items())
+    ]
+
+
+# --- Schedules ---
+
+
+def build_schedules(
+    persona: Persona, engagement: EngagementConfig | None = None
+) -> dict[str, Schedule]:
+    engagement = engagement or EngagementConfig()
+    core = persona.core
+    cadence = core.posting_cadence
+    state = ScheduleState(
+        paused=core.status == "paused", note=f"persona status: {core.status}"
+    )
+    post_id, engage_id, reflect_id = schedule_ids(core.handle)
+    post_times, jitter = posting_times(cadence)
+
+    return {
+        post_id: Schedule(
+            action=ScheduleActionStartWorkflow(
+                PostWorkflow.run, core.id, id=post_id, task_queue=TASK_QUEUE
+            ),
+            spec=ScheduleSpec(calendars=calendars(post_times), jitter=jitter),
+            # Posts may wait up to 72h for review, so runs must be allowed to overlap.
+            policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.ALLOW_ALL),
+            state=state,
+        ),
+        engage_id: Schedule(
+            action=ScheduleActionStartWorkflow(
+                EngagementWorkflow.run,
+                args=[core.id, engagement],
+                id=engage_id,
+                task_queue=TASK_QUEUE,
+            ),
+            spec=ScheduleSpec(
+                calendars=calendars(engagement_times(cadence, engagement.tick_minutes))
+            ),
+            policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
+            state=state,
+        ),
+        reflect_id: Schedule(
+            action=ScheduleActionStartWorkflow(
+                ReflectionWorkflow.run, core.id, id=reflect_id, task_queue=TASK_QUEUE
+            ),
+            spec=ScheduleSpec(calendars=calendars([reflection_time(cadence)])),
+            policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
+            state=state,
+        ),
+    }
+
+
+# --- Sync: plan, guard, apply ---
+
+ActionKind = Literal["create", "update", "pause", "unpause", "delete"]
+MAX_PRUNE_FRACTION = 0.2
+
+
+@dataclass(frozen=True)
+class SyncAction:
+    kind: ActionKind
+    schedule_id: str
+
+    def __str__(self) -> str:
+        return f"{self.kind:<8} {self.schedule_id}"
+
+
+@dataclass(frozen=True)
+class SyncPlan:
+    actions: tuple[SyncAction, ...]
+    desired: Mapping[str, Schedule]
+    existing: frozenset[str]
+    """Persona schedules currently on the server."""
+    orphans: frozenset[str]
+    """Persona schedules on the server whose persona is gone (deleted only with prune)."""
+    persona_count: int
+
+    @property
+    def deletes(self) -> tuple[str, ...]:
+        return tuple(a.schedule_id for a in self.actions if a.kind == "delete")
+
+
+class PruneRefused(Exception):
+    """Pruning looks dangerous; re-run with force to proceed anyway."""
+
+
+def check_prune(
+    plan: SyncPlan, *, force: bool, max_fraction: float = MAX_PRUNE_FRACTION
+) -> None:
+    """Refuse to delete when the repository looks empty or too much would go."""
+    deletes = plan.deletes
+    if not deletes or force:
+        return
+    if plan.persona_count == 0:
+        raise PruneRefused(
+            f"the repository returned zero personas; refusing to delete "
+            f"{len(deletes)} schedule(s) (use --force)"
+        )
+    if len(deletes) > max_fraction * len(plan.existing):
+        raise PruneRefused(
+            f"would delete {len(deletes)} of {len(plan.existing)} schedules "
+            f"(more than {max_fraction:.0%}); use --force"
+        )
+
+
+async def _listed_persona_schedules(client: Client) -> set[str]:
+    return {
+        listed.id
+        async for listed in await client.list_schedules()
+        if listed.id.startswith(SCHEDULE_PREFIXES)
+    }
+
+
+async def plan_sync(
+    client: Client,
+    personas: Iterable[Persona],
+    *,
+    prune: bool = False,
+    engagement: EngagementConfig | None = None,
+) -> SyncPlan:
+    """Compute the changes needed; touches nothing."""
+    personas = list(personas)
+    desired: dict[str, Schedule] = {}
+    for persona in personas:
+        desired.update(build_schedules(persona, engagement))
+
+    actions: list[SyncAction] = []
+    found: set[str] = set()
+    for schedule_id, schedule in desired.items():
+        try:
+            description = await client.get_schedule_handle(schedule_id).describe()
+        except RPCError as exc:
+            if exc.status != RPCStatusCode.NOT_FOUND:
+                raise
+            actions.append(SyncAction("create", schedule_id))
+            continue
+        found.add(schedule_id)
+        actions.append(SyncAction("update", schedule_id))
+        # Updates don't change the paused state, so it gets its own action.
+        if description.schedule.state.paused != schedule.state.paused:
+            kind: ActionKind = "pause" if schedule.state.paused else "unpause"
+            actions.append(SyncAction(kind, schedule_id))
+
+    existing = frozenset(await _listed_persona_schedules(client) | found)
+    orphans = existing - desired.keys()
+    if prune:
+        actions += [
+            SyncAction("delete", schedule_id) for schedule_id in sorted(orphans)
+        ]
+    return SyncPlan(
+        tuple(actions), desired, existing, frozenset(orphans), len(personas)
+    )
+
+
+async def apply_sync(client: Client, plan: SyncPlan) -> None:
+    for action in plan.actions:
+        handle = client.get_schedule_handle(action.schedule_id)
+        match action.kind:
+            case "create":
+                schedule = plan.desired[action.schedule_id]
+                try:
+                    await client.create_schedule(action.schedule_id, schedule)
+                except ScheduleAlreadyRunningError:  # created since planning
+                    await handle.update(_replace_with(schedule))
+            case "update":
+                await handle.update(_replace_with(plan.desired[action.schedule_id]))
+            case "pause":
+                await handle.pause(note="persona paused")
+            case "unpause":
+                await handle.unpause(note="persona active")
+            case "delete":
+                await _delete_if_present(client, action.schedule_id)
+
+
+async def sync_persona_schedules(
+    client: Client, persona: Persona, engagement: EngagementConfig | None = None
+) -> SyncPlan:
+    """Create or update one persona's schedules and match its paused status."""
+    plan = await plan_sync(client, [persona], engagement=engagement)
+    await apply_sync(client, plan)
+    return plan
+
+
+async def sync_all_personas(
+    client: Client,
+    personas: Iterable[Persona],
+    *,
+    prune: bool = False,
+    force: bool = False,
+    engagement: EngagementConfig | None = None,
+) -> SyncPlan:
+    """Sync every persona; with prune, also delete orphans (guarded by check_prune)."""
+    plan = await plan_sync(client, personas, prune=prune, engagement=engagement)
+    check_prune(plan, force=force)
+    await apply_sync(client, plan)
+    return plan
+
+
+def _replace_with(
+    schedule: Schedule,
+) -> Callable[[ScheduleUpdateInput], ScheduleUpdate]:
+    def updater(_: ScheduleUpdateInput) -> ScheduleUpdate:
+        return ScheduleUpdate(schedule=schedule)
+
+    return updater
+
+
+async def _delete_if_present(client: Client, schedule_id: str) -> None:
+    try:
+        await client.get_schedule_handle(schedule_id).delete()
+    except RPCError as exc:
+        if exc.status != RPCStatusCode.NOT_FOUND:
+            raise
+
+
+async def delete_persona_schedules(client: Client, handle: str) -> None:
+    """Delete one persona's schedules; missing ones are ignored."""
+    for schedule_id in schedule_ids(handle):
+        await _delete_if_present(client, schedule_id)

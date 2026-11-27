@@ -27,6 +27,7 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     StepName,
 )
+from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.reasoning.ports import PipelineDeps, TransientError
 from genai_social.agents.reasoning.steps import (
     BuildSpec,
@@ -38,11 +39,14 @@ from genai_social.agents.reasoning.steps import (
     SubmitForReview,
 )
 from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.workflows.common import (
+    NON_TRANSIENT,
+    output_invalid_error,
+    step_failed_error,
+)
 from genai_social.agents.workflows.models import ReviewInput, StepOutcome
 
 HEARTBEAT_INTERVAL_S = 10.0
-STEP_FAILED = "StepFailed"
-NON_TRANSIENT = "NonTransientError"
 TRANSIENT_ERRORS = (TransientError, TimeoutError, ConnectionError)
 
 
@@ -54,7 +58,9 @@ async def _run_step(step: Step, ctx: PipelineContext) -> StepOutcome:
     except Drop as drop:
         return StepOutcome.from_drop(drop)
     except StepFailed as exc:
-        raise ApplicationError(str(exc), type=STEP_FAILED, non_retryable=True) from exc
+        raise step_failed_error(exc) from exc
+    except OutputValidationError as exc:  # the model already had its retries
+        raise output_invalid_error(exc) from exc
 
 
 class PostingActivities:

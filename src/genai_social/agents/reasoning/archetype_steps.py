@@ -52,6 +52,8 @@ class ContinuityCheck(DepsStep):
         plan = need(ctx.plan, "plan")
         events = await self.deps.memory.life_events(ctx.persona.core.id)
         verdict = await self.deps.llm.generate(
+            profile=ctx.persona.core.llm_profile,
+            tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Does this plan stay consistent with your character?\n"
@@ -145,6 +147,8 @@ class KnowledgeResearch(DepsStep):
         knowledge = need(ctx.persona.knowledge, "persona.knowledge")
         plan = need(ctx.plan, "plan")
         research = await self.deps.llm.generate(
+            profile=ctx.persona.core.llm_profile,
+            tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 f"Research facts for a post on {plan.topic!r} ({plan.angle}). "
@@ -163,6 +167,8 @@ class FactCheckGate(DepsStep):
         spec = need(ctx.spec, "spec")
         research = need(ctx.research, "research")
         verdict = await self.deps.llm.generate(
+            profile=ctx.persona.core.llm_profile,
+            tier="frontier",
             system="You are a strict fact checker. Flag any claim not backed by the notes.",
             prompt=(
                 f"Research notes (JSON):\n{research.model_dump_json()}\n"

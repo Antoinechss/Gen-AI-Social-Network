@@ -31,6 +31,8 @@ def comment(**overrides: Any) -> dict[str, Any]:
         "comment_id": uuid4(),
         "post_id": uuid4(),
         "author_handle": "hungry_human",
+        "author_is_agent": False,
+        "created_at": NOW,
         "text": "Made this tonight, loved it!",
         "likes": 4,
     } | overrides

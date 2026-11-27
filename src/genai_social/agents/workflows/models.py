@@ -1,8 +1,9 @@
 """Payloads that cross the Temporal boundary (serialised by the pydantic converter)."""
 
 from typing import Literal, Self
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from genai_social.agents.reasoning.context import (
     Drop,
@@ -11,7 +12,11 @@ from genai_social.agents.reasoning.context import (
     StepName,
     need,
 )
-from genai_social.agents.schemas.loop import PublishRequest
+from genai_social.agents.schemas.engagement import (
+    DailyReflection,
+    ReplyRecord,
+)
+from genai_social.agents.schemas.loop import Comment, PostMetrics, PublishRequest
 from genai_social.agents.schemas.persona import Persona
 
 
@@ -79,3 +84,107 @@ class PostStatus(BaseModel):
         "running", "awaiting_review", "approved", "rejected", "dropped", "failed"
     ] = "running"
     reason: str | None = None
+
+
+# --- Engagement ---
+
+
+class FetchCandidatesInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID
+    limit: int
+    window_start: AwareDatetime
+    """Start of the rolling 24h window used for the daily cap and duplicate check."""
+
+
+class EngagementBatch(BaseModel):
+    """What one engagement tick works with."""
+
+    model_config = ConfigDict(frozen=True)
+
+    candidates: tuple[Comment, ...]
+    newest_seen: AwareDatetime | None
+    """Newest created_at among all fetched comments; the next cursor."""
+    replies_last_24h: int
+    recent_reply_texts: tuple[str, ...]
+
+
+class DraftRepliesInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    candidates: tuple[Comment, ...]
+    budget: int
+
+
+class PublishReplyInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID
+    comment: Comment
+    text: str
+    at: AwareDatetime
+
+
+class CursorInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID
+    cursor: AwareDatetime
+
+
+class DroppedReplyInfo(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    comment_id: UUID
+    reason: str
+
+
+class EngagementResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    read: int
+    budget: int
+    replied_to: tuple[UUID, ...] = ()
+    dropped: tuple[DroppedReplyInfo, ...] = ()
+    cursor: AwareDatetime | None = None
+
+
+# --- Daily reflection ---
+
+
+class GatherDayInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    since: AwareDatetime
+
+
+class DayDigest(BaseModel):
+    """Everything that happened to the persona in the last 24h."""
+
+    model_config = ConfigDict(frozen=True)
+
+    since: AwareDatetime
+    posts: tuple[PostMetrics, ...]
+    top_comments: tuple[Comment, ...]
+    review_feedback: tuple[str, ...]
+    replies: tuple[ReplyRecord, ...]
+    life_events: tuple[str, ...] = ()
+    """Embodied personas only."""
+
+
+class DraftReflectionInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    digest: DayDigest
+
+
+class StoreReflectionInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID
+    reflection: DailyReflection
+    at: AwareDatetime

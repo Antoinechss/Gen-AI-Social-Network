@@ -11,7 +11,7 @@ from uuid import UUID
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError, ApplicationError
+from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
     from genai_social.agents.reasoning.context import (
@@ -28,10 +28,14 @@ with workflow.unsafe.imports_passed_through():
         step_names,
     )
     from genai_social.agents.workflows.activities import (
-        NON_TRANSIENT,
         STEP_ACTIVITIES,
-        STEP_FAILED,
         PostingActivities,
+    )
+    from genai_social.agents.workflows.common import (
+        DEFAULT_RETRY,
+        DEFAULT_TIMEOUT,
+        NON_RETRYABLE,
+        step_failed_error,
     )
     from genai_social.agents.workflows.models import (
         PostStatus,
@@ -40,12 +44,9 @@ with workflow.unsafe.imports_passed_through():
     )
 
 REVIEW_TIMEOUT = timedelta(hours=72)
-DEFAULT_TIMEOUT = timedelta(minutes=2)
 GENERATE_TIMEOUT = timedelta(minutes=15)
 GENERATE_HEARTBEAT_TIMEOUT = timedelta(minutes=1)
 
-NON_RETRYABLE = [STEP_FAILED, NON_TRANSIENT, "NotImplementedError"]
-DEFAULT_RETRY = RetryPolicy(maximum_attempts=3, non_retryable_error_types=NON_RETRYABLE)
 GENERATE_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=10),
     backoff_coefficient=2.0,
@@ -103,9 +104,7 @@ class PostWorkflow:
             )
         except StepFailed as exc:  # raised by a local step or by the pipeline itself
             self._finish("failed", str(exc))
-            raise ApplicationError(
-                str(exc), type=STEP_FAILED, non_retryable=True
-            ) from exc
+            raise step_failed_error(exc) from exc
         except ActivityError as exc:
             self._finish("failed", str(exc.cause or exc))
             raise

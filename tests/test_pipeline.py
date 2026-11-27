@@ -156,7 +156,7 @@ def test_replan_reruns_from_plan_with_feedback() -> None:
     assert fakes.llm.count(PostPlan) == 2
     assert fakes.llm.count(GenerationSpec) == 2
     assert result.context.feedback == ("critique asked to replan: needs replan",)
-    second_plan_prompt = [p for t, p in fakes.llm.calls if t is PostPlan][1]
+    second_plan_prompt = fakes.llm.prompts(PostPlan)[1]
     assert "needs replan" in second_plan_prompt
 
 

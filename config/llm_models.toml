@@ -1,0 +1,9 @@
+# Maps (persona.llm_profile, tier) -> LiteLLM model alias.
+# Aliases are defined in the LiteLLM proxy config, so swapping the underlying
+# model never requires a code change. Every profile must define all three tiers.
+#   frontier: posting pipeline   mid: daily reflection   cheap: engagement replies
+
+[profiles.default]
+frontier = "agents-frontier"
+mid = "agents-mid"
+cheap = "agents-cheap"

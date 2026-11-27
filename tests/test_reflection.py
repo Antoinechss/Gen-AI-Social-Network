@@ -1,0 +1,153 @@
+"""ReflectionWorkflow: gathers the last 24h, stores a DailyReflection read by posting."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from pydantic import ValidationError
+from temporalio.client import Client, WorkflowFailureError
+from temporalio.exceptions import ActivityError, ApplicationError
+
+from genai_social.agents.reasoning.llm_output import MAX_OUTPUT_RETRIES
+from genai_social.agents.schemas.engagement import DailyReflection
+from genai_social.agents.schemas.loop import Observation, PostMetrics, Reflection
+from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
+from tests.fakes import FakeDeps
+from tests.helpers import (
+    EMBODIED,
+    FACELESS,
+    human_comment,
+    in_temporal,
+    reply_record,
+    run,
+    setup,
+)
+
+DAILY = DailyReflection(
+    insights=("short budget recipes get saved the most",),
+    what_worked=("price in the hook",),
+    what_failed=("long ingredient lists",),
+    audience_insights=("students ask for microwave-only recipes",),
+)
+
+
+def post(topic: str, hours_ago: float) -> PostMetrics:
+    return PostMetrics(
+        post_id=uuid4(),
+        format="video",
+        topic=topic,
+        published_at=datetime.now(UTC) - timedelta(hours=hours_ago),
+        views=100,
+        likes=10,
+        comments=2,
+        reposts=1,
+        shares=0,
+    )
+
+
+def reflect(persona: Persona, fakes: FakeDeps) -> DailyReflection:
+    async def scenario(client: Client, task_queue: str) -> DailyReflection:
+        return await client.execute_workflow(
+            ReflectionWorkflow.run,
+            persona.core.id,
+            id=f"reflect-{uuid4()}",
+            task_queue=task_queue,
+        )
+
+    return in_temporal(fakes, scenario)
+
+
+def test_reflection_gathers_last_24h_and_is_stored() -> None:
+    fakes = setup(FACELESS, DAILY)
+    fakes.platform.observation = Observation(
+        recent_posts=(post("lentil soup", hours_ago=3), post("old news", hours_ago=72)),
+        top_comments=(
+            human_comment("more soups please", minutes_ago=60),
+            human_comment("ancient comment", minutes_ago=60 * 48),
+        ),
+        trending_topics=(),
+        observed_at=datetime.now(UTC),
+    )
+    fakes.memory.replies.append(reply_record("Glad you liked it!", hours_ago=2))
+    fakes.memory.feedback_log.append((datetime.now(UTC), "too salesy"))
+
+    result = reflect(FACELESS, fakes)
+
+    assert result == DAILY
+    [(_, stored)] = fakes.memory.reflections
+    assert stored == DAILY
+    assert fakes.llm.tiers(DailyReflection) == {"mid"}
+    [prompt] = fakes.llm.prompts(DailyReflection)
+    for included in (
+        "lentil soup",
+        "more soups please",
+        "Glad you liked it!",
+        "too salesy",
+    ):
+        assert included in prompt
+    for excluded in ("old news", "ancient comment"):
+        assert excluded not in prompt
+
+
+def test_non_embodied_life_timeline_is_discarded() -> None:
+    fakes = setup(FACELESS, DAILY.model_copy(update={"life_timeline_summary": "x"}))
+
+    assert reflect(FACELESS, fakes).life_timeline_summary is None
+
+
+def test_embodied_reflection_includes_life_timeline() -> None:
+    daily = DAILY.model_copy(update={"life_timeline_summary": "Hosted a picnic."})
+    fakes = setup(EMBODIED, daily)
+    fakes.memory.events.append("Posted about picnic food: three sandwiches")
+
+    assert reflect(EMBODIED, fakes).life_timeline_summary == "Hosted a picnic."
+    assert "three sandwiches" in fakes.llm.prompts(DailyReflection)[0]
+
+
+def test_embodied_rule_is_a_validation_error_only_with_context() -> None:
+    data = DAILY.model_dump()
+    assert DailyReflection.model_validate(data) == DAILY  # no context: no rule
+    assert DailyReflection.model_validate(data, context={"embodied": False}) == DAILY
+    with pytest.raises(ValidationError, match="life_timeline_summary is required"):
+        DailyReflection.model_validate(data, context={"embodied": True})
+
+
+def test_missing_timeline_is_fed_back_to_the_model_and_retried() -> None:
+    fixed = DAILY.model_copy(update={"life_timeline_summary": "Hosted a picnic."})
+    fakes = setup(EMBODIED, DAILY, fixed)  # first answer invalid, second valid
+
+    assert reflect(EMBODIED, fakes) == fixed
+    first, second = fakes.llm.prompts(DailyReflection)
+    assert "failed validation" not in first
+    assert "failed validation" in second
+    assert "life_timeline_summary is required" in second
+    [(_, stored)] = fakes.memory.reflections
+    assert stored == fixed
+
+
+def test_embodied_reflection_fails_non_retryably_after_model_retries() -> None:
+    fakes = setup(EMBODIED, DAILY)  # every answer lacks the timeline
+
+    with pytest.raises(WorkflowFailureError) as failure:
+        reflect(EMBODIED, fakes)
+
+    activity_error = failure.value.cause
+    assert isinstance(activity_error, ActivityError)
+    assert isinstance(activity_error.cause, ApplicationError)
+    assert activity_error.cause.type == "OutputValidationError"
+    assert activity_error.cause.non_retryable
+    # 1 attempt + MAX_OUTPUT_RETRIES model retries, and no Temporal activity retry.
+    assert fakes.llm.count(DailyReflection) == 1 + MAX_OUTPUT_RETRIES
+    assert fakes.memory.reflections == []
+
+
+def test_next_post_reflect_step_reads_latest_daily_reflection() -> None:
+    fakes = setup(FACELESS, DAILY)
+    reflect(FACELESS, fakes)
+
+    run(FACELESS, fakes)  # posting pipeline with the same memory
+
+    [reflect_prompt] = fakes.llm.prompts(Reflection)
+    assert "short budget recipes get saved the most" in reflect_prompt
+    assert fakes.llm.tiers(Reflection) == {"frontier"}

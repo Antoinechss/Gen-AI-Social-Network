@@ -61,10 +61,15 @@ class Observe(DepsStep):
 class Reflect(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         observation = need(ctx.observation, "observation")
+        daily = await self.deps.memory.latest_daily_reflection(ctx.persona.core.id)
+        daily_json = daily.model_dump_json() if daily else "none yet"
         reflection = await self.deps.llm.generate(
+            profile=ctx.persona.core.llm_profile,
+            tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Reflect on how your recent content performed.\n"
+                f"Latest daily reflection (JSON):\n{daily_json}\n"
                 f"Observation (JSON):\n{observation.model_dump_json()}"
             ),
             output_type=Reflection,
@@ -82,6 +87,8 @@ class Plan(DepsStep):
         )
         review_lines = "\n".join(f"- {item}" for item in reviews) or "- none"
         plan = await self.deps.llm.generate(
+            profile=ctx.persona.core.llm_profile,
+            tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Plan your next post.\n"
@@ -104,6 +111,8 @@ class BuildSpec(DepsStep):
             else ""
         )
         spec = await self.deps.llm.generate(
+            profile=ctx.persona.core.llm_profile,
+            tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Write the generation spec for this post.\n"
@@ -135,6 +144,8 @@ class Critique(DepsStep):
         spec = need(ctx.spec, "spec")
         media_uri = need(ctx.media_uri, "media_uri")
         critique = await self.deps.llm.generate(
+            profile=ctx.persona.core.llm_profile,
+            tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Critique the generated post against the plan and your persona.\n"

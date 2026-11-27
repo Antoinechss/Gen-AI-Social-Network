@@ -20,14 +20,17 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
 
-      # temporalio downloads its time-skipping test server (~65 MB) into the
-      # system temp dir on first use; the file name includes the SDK version.
-      - name: Cache Temporal test server
+      # temporalio downloads its time-skipping test server (~65 MB) and the
+      # Temporal CLI dev server used by schedule tests (~120 MB) into the system
+      # temp dir on first use; file names include the SDK version.
+      - name: Cache Temporal test binaries
         uses: actions/cache@v6
         with:
-          path: /tmp/temporal-test-server-sdk-python-*
-          key: temporal-test-server-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-          restore-keys: temporal-test-server-${{ runner.os }}-
+          path: |
+            /tmp/temporal-test-server-sdk-python-*
+            /tmp/temporal-sdk-python-*
+          key: temporal-binaries-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: temporal-binaries-${{ runner.os }}-
 
       - name: Install dependencies
         run: uv sync --frozen

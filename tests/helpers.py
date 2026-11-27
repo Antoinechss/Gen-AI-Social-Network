@@ -1,8 +1,14 @@
 """Shared builders for pipeline, hook and workflow tests."""
 
 import asyncio
-from datetime import UTC, datetime
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
+
+from temporalio.client import Client
+from temporalio.contrib.pydantic import pydantic_data_converter
+from temporalio.testing import WorkflowEnvironment
 
 from genai_social.agents.reasoning.context import (
     PipelineContext,
@@ -12,7 +18,9 @@ from genai_social.agents.reasoning.pipeline import (
     build_pipeline,
     run_pipeline,
 )
+from genai_social.agents.schemas.engagement import ReplyRecord
 from genai_social.agents.schemas.loop import (
+    Comment,
     CritiqueResult,
     Fact,
     GenerationSpec,
@@ -22,7 +30,9 @@ from genai_social.agents.schemas.loop import (
     ResearchNotes,
     Verdict,
 )
-from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.schemas.persona import Cadence, Persona
+from genai_social.agents.workflows.schedules import schedule_ids
+from genai_social.agents.workflows.worker import build_worker
 from tests.factories import (
     KNOWLEDGE,
     VOICE,
@@ -32,6 +42,8 @@ from tests.factories import (
     partial_module,
 )
 from tests.fakes import FakeDeps, FakeLLM, FakeMedia, FakeMemory
+
+POST_ID = uuid4()
 
 SCORES = {"quality": 0.8, "persona_fit": 0.9, "plan_adherence": 0.8}
 
@@ -109,3 +121,97 @@ FACELESS_KNOWLEDGE = make_persona(
 EMBODIED_KNOWLEDGE = make_persona(
     embodied_module(), content_mode="knowledge", knowledge=KNOWLEDGE
 )
+
+
+# --- Engagement / Temporal helpers ---
+
+
+def human_comment(
+    text: str = "Love this!",
+    likes: int = 0,
+    minutes_ago: float = 10,
+    agent: bool = False,
+) -> Comment:
+    return Comment(
+        comment_id=uuid4(),
+        post_id=POST_ID,
+        author_handle="some_agent" if agent else "hungry_human",
+        author_is_agent=agent,
+        text=text,
+        likes=likes,
+        created_at=datetime.now(UTC) - timedelta(minutes=minutes_ago),
+    )
+
+
+def reply_record(text: str = "Thanks!", hours_ago: float = 1) -> ReplyRecord:
+    return ReplyRecord(
+        reply_id=uuid4(),
+        comment_id=uuid4(),
+        post_id=POST_ID,
+        text=text,
+        replied_at=datetime.now(UTC) - timedelta(hours=hours_ago),
+    )
+
+
+def in_temporal[T](
+    fakes: FakeDeps, scenario: Callable[[Client, str], Awaitable[T]]
+) -> T:
+    """Run `scenario(client, task_queue)` on a time-skipping server with a worker."""
+
+    async def main() -> T:
+        env = await WorkflowEnvironment.start_time_skipping(
+            data_converter=pydantic_data_converter
+        )
+        async with env:
+            task_queue = f"agents-test-{uuid4()}"
+            async with build_worker(env.client, fakes.deps, task_queue=task_queue):
+                return await scenario(env.client, task_queue)
+
+    return asyncio.run(main())
+
+
+# --- Schedules / dev server helpers ---
+
+
+def persona_with(
+    handle: str = "nova_chef",
+    window: tuple[int, int] = (8, 20),
+    posts: int = 3,
+    status: str = "active",
+) -> Persona:
+    core = FACELESS.core.model_copy(
+        update={
+            "handle": handle,
+            "status": status,
+            "posting_cadence": Cadence(posts_per_day=posts, active_hours_utc=window),
+        }
+    )
+    return FACELESS.model_copy(update={"core": core})
+
+
+def on_dev_server(scenario: Callable[[Client], Awaitable[Any]]) -> Any:
+    async def main() -> Any:
+        env = await WorkflowEnvironment.start_local(
+            data_converter=pydantic_data_converter
+        )
+        async with env:
+            return await scenario(env.client)
+
+    return asyncio.run(main())
+
+
+async def paused_states(client: Client, handle: str) -> list[bool]:
+    return [
+        (await client.get_schedule_handle(i).describe()).schedule.state.paused
+        for i in schedule_ids(handle)
+    ]
+
+
+async def wait_listed(client: Client, ids: set[str]) -> None:
+    """Schedule listing goes through visibility, which is eventually consistent."""
+    for _ in range(100):
+        listed = {s.id async for s in await client.list_schedules()}
+        if ids <= listed:
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError(f"schedules never listed: {ids}")

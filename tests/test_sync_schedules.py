@@ -1,0 +1,166 @@
+"""Schedule sync safety: dry run by default, prune only on request, prune guards."""
+
+import pytest
+from temporalio.client import Client
+from temporalio.service import RPCError, RPCStatusCode
+
+from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.workflows.schedules import (
+    PruneRefused,
+    SyncAction,
+    SyncPlan,
+    check_prune,
+    schedule_ids,
+)
+from genai_social.agents.workflows.sync_schedules import EXIT_REFUSED, run
+from tests.helpers import on_dev_server, paused_states, persona_with, wait_listed
+
+FIVE = [persona_with(f"persona_{i}") for i in range(5)]  # 15 schedules
+
+
+def plan_with(deletes: int, existing: int, personas: int) -> SyncPlan:
+    ids = [f"post-p{i}" for i in range(existing)]
+    return SyncPlan(
+        actions=tuple(SyncAction("delete", i) for i in ids[:deletes]),
+        desired={},
+        existing=frozenset(ids),
+        orphans=frozenset(ids[:deletes]),
+        persona_count=personas,
+    )
+
+
+async def cli(
+    client: Client, personas: list[Persona], *argv: str
+) -> tuple[int, list[str]]:
+    lines: list[str] = []
+    code = await run(client, personas, argv, out=lines.append)
+    return code, lines
+
+
+async def exists(client: Client, schedule_id: str) -> bool:
+    try:
+        await client.get_schedule_handle(schedule_id).describe()
+    except RPCError as exc:
+        if exc.status == RPCStatusCode.NOT_FOUND:
+            return False
+        raise
+    return True
+
+
+async def apply_all(client: Client, personas: list[Persona]) -> None:
+    code, _ = await cli(client, personas, "--apply")
+    assert code == 0
+    await wait_listed(
+        client, {i for p in personas for i in schedule_ids(p.core.handle)}
+    )
+
+
+# --- Guards (pure) ---
+
+
+def test_guard_allows_plans_without_deletes_even_with_zero_personas() -> None:
+    check_prune(plan_with(deletes=0, existing=15, personas=0), force=False)
+
+
+def test_guard_refuses_prune_when_repository_returns_zero_personas() -> None:
+    plan = plan_with(deletes=3, existing=3, personas=0)
+    with pytest.raises(PruneRefused, match="zero personas"):
+        check_prune(plan, force=False)
+    check_prune(plan, force=True)
+
+
+def test_guard_allows_up_to_20_percent() -> None:
+    check_prune(plan_with(deletes=3, existing=15, personas=4), force=False)
+
+
+def test_guard_refuses_more_than_20_percent_unless_forced() -> None:
+    plan = plan_with(deletes=4, existing=15, personas=4)
+    with pytest.raises(PruneRefused, match="would delete 4 of 15 schedules"):
+        check_prune(plan, force=False)
+    check_prune(plan, force=True)
+
+
+# --- CLI on a dev server ---
+
+
+def test_dry_run_is_the_default_and_changes_nothing() -> None:
+    async def scenario(client: Client) -> None:
+        persona = persona_with("dry_one")
+        code, lines = await cli(client, [persona])
+
+        assert code == 0
+        assert lines == [
+            *(f"create   {i}" for i in schedule_ids("dry_one")),
+            "dry run: 3 change(s) planned; re-run with --apply",
+        ]
+        assert not any([await exists(client, i) for i in schedule_ids("dry_one")])
+
+    on_dev_server(scenario)
+
+
+def test_dry_run_reports_updates_and_pauses_then_apply_executes_them() -> None:
+    async def scenario(client: Client) -> None:
+        await apply_all(client, [persona_with("pausing")])
+        paused = persona_with("pausing", status="paused")
+
+        code, lines = await cli(client, [paused])
+        assert code == 0
+        assert [line.split()[0] for line in lines[:-1]] == ["update", "pause"] * 3
+        assert await paused_states(client, "pausing") == [False] * 3  # dry run
+
+        assert (await cli(client, [paused], "--apply"))[0] == 0
+        assert await paused_states(client, "pausing") == [True] * 3
+
+    on_dev_server(scenario)
+
+
+def test_orphans_kept_without_prune_and_deleted_with_prune() -> None:
+    async def scenario(client: Client) -> None:
+        await apply_all(client, FIVE)
+        remaining, gone = FIVE[:4], FIVE[4].core.handle
+
+        code, lines = await cli(client, remaining, "--apply")
+        assert code == 0
+        assert "kept 3 orphaned schedule(s); pass --prune to delete them" in lines
+        assert all([await exists(client, i) for i in schedule_ids(gone)])
+
+        code, lines = await cli(client, remaining, "--prune", "--apply")  # 3/15 = 20%
+        assert code == 0
+        assert {f"delete   {i}" for i in schedule_ids(gone)} <= set(lines)
+        assert not any([await exists(client, i) for i in schedule_ids(gone)])
+
+    on_dev_server(scenario)
+
+
+def test_prune_over_20_percent_refused_unless_forced() -> None:
+    async def scenario(client: Client) -> None:
+        await apply_all(client, FIVE)
+        remaining = FIVE[:3]
+        gone_ids = [i for p in FIVE[3:] for i in schedule_ids(p.core.handle)]
+
+        code, lines = await cli(client, remaining, "--prune", "--apply")  # 6/15 = 40%
+        assert code == EXIT_REFUSED
+        assert lines[-1].startswith("refused: would delete 6 of 15 schedules")
+        assert all([await exists(client, i) for i in gone_ids])
+
+        code, _ = await cli(client, remaining, "--prune", "--apply", "--force")
+        assert code == 0
+        assert not any([await exists(client, i) for i in gone_ids])
+
+    on_dev_server(scenario)
+
+
+def test_prune_with_zero_personas_refused_unless_forced() -> None:
+    async def scenario(client: Client) -> None:
+        await apply_all(client, [persona_with("lonely")])
+
+        code, lines = await cli(client, [], "--prune", "--apply")
+        assert code == EXIT_REFUSED
+        assert "zero personas" in lines[-1]
+        assert all([await exists(client, i) for i in schedule_ids("lonely")])
+
+        code, _ = await cli(client, [], "--prune", "--apply", "--force")
+        assert code == 0
+        assert not any([await exists(client, i) for i in schedule_ids("lonely")])
+
+    on_dev_server(scenario)

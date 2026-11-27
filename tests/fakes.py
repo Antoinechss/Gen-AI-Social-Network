@@ -1,14 +1,32 @@
 """In-memory fakes for the pipeline ports. No network, fully scripted."""
 
 import asyncio
-from collections.abc import Iterable
-from uuid import UUID
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel
 
-from genai_social.agents.reasoning.ports import PipelineDeps
-from genai_social.agents.schemas.loop import GenerationSpec, Observation, PublishRequest
+from genai_social.agents.reasoning.llm_output import validate_with_retries
+from genai_social.agents.reasoning.ports import LLMTier, PipelineDeps
+from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
+from genai_social.agents.schemas.loop import (
+    Comment,
+    GenerationSpec,
+    Observation,
+    PublishRequest,
+)
 from genai_social.agents.schemas.persona import Persona
+
+
+@dataclass(frozen=True)
+class LLMCall:
+    output_type: type[BaseModel]
+    prompt: str
+    profile: str
+    tier: LLMTier
 
 
 class FakeLLM:
@@ -18,7 +36,7 @@ class FakeLLM:
         self.responses: dict[type[BaseModel], list[BaseModel]] = {}
         for response in responses:
             self.responses.setdefault(type(response), []).append(response)
-        self.calls: list[tuple[type[BaseModel], str]] = []
+        self.calls: list[LLMCall] = []
 
     def script(self, *responses: BaseModel) -> None:
         """Replace the queue for each given response's type."""
@@ -28,18 +46,38 @@ class FakeLLM:
             ]
 
     def count(self, output_type: type[BaseModel]) -> int:
-        return sum(1 for called, _ in self.calls if called is output_type)
+        return len(self.prompts(output_type))
+
+    def prompts(self, output_type: type[BaseModel]) -> list[str]:
+        return [c.prompt for c in self.calls if c.output_type is output_type]
+
+    def tiers(self, output_type: type[BaseModel]) -> set[LLMTier]:
+        return {c.tier for c in self.calls if c.output_type is output_type}
 
     async def generate[T: BaseModel](
-        self, *, system: str, prompt: str, output_type: type[T]
+        self,
+        *,
+        profile: str,
+        tier: LLMTier,
+        system: str,
+        prompt: str,
+        output_type: type[T],
+        validation_context: Mapping[str, object] | None = None,
     ) -> T:
-        self.calls.append((output_type, prompt))
-        queue = self.responses.get(output_type)
-        if not queue:
-            raise AssertionError(f"no scripted response for {output_type.__name__}")
-        response = queue.pop(0) if len(queue) > 1 else queue[0]
-        assert isinstance(response, output_type)
-        return response
+        """Each scripted response is one model attempt, validated (with context) the
+        way a real client must: invalid answers are fed back and retried."""
+
+        async def complete(attempt_prompt: str) -> dict[str, Any]:
+            self.calls.append(LLMCall(output_type, attempt_prompt, profile, tier))
+            queue = self.responses.get(output_type)
+            if not queue:
+                raise AssertionError(f"no scripted response for {output_type.__name__}")
+            response = queue.pop(0) if len(queue) > 1 else queue[0]
+            return response.model_dump()
+
+        return await validate_with_retries(
+            complete, prompt, output_type, validation_context
+        )
 
 
 class FakeMedia:
@@ -61,11 +99,23 @@ class FakeMedia:
 
 
 class FakeMemory:
-    def __init__(self, topics: Iterable[str] = (), events: Iterable[str] = ()) -> None:
+    def __init__(
+        self,
+        topics: Iterable[str] = (),
+        events: Iterable[str] = (),
+        replies: Iterable[ReplyRecord] = (),
+    ) -> None:
         self.topics = list(topics)
         self.events = list(events)
         self.posts: list[PublishRequest] = []
-        self.feedback: list[str] = []
+        self.feedback_log: list[tuple[datetime, str]] = []
+        self.replies = list(replies)
+        self.cursor: datetime | None = None
+        self.reflections: list[tuple[datetime, DailyReflection]] = []
+
+    @property
+    def feedback(self) -> list[str]:
+        return [text for _, text in self.feedback_log]
 
     async def recent_topics(self, persona_id: UUID, limit: int) -> tuple[str, ...]:
         return tuple(self.topics[-limit:])
@@ -81,22 +131,83 @@ class FakeMemory:
         self.topics.append(request.plan.topic)
 
     async def record_review_feedback(self, persona_id: UUID, feedback: str) -> None:
-        self.feedback.append(feedback)
+        self.feedback_log.append((datetime.now(UTC), feedback))
 
     async def review_feedback(self, persona_id: UUID, limit: int) -> tuple[str, ...]:
         return tuple(self.feedback[-limit:])
 
+    async def review_feedback_since(
+        self, persona_id: UUID, since: datetime
+    ) -> tuple[str, ...]:
+        return tuple(text for at, text in self.feedback_log if at >= since)
+
+    async def engagement_cursor(self, persona_id: UUID) -> datetime | None:
+        return self.cursor
+
+    async def set_engagement_cursor(self, persona_id: UUID, cursor: datetime) -> None:
+        self.cursor = cursor
+
+    async def replied_comment_ids(
+        self, persona_id: UUID, comment_ids: tuple[UUID, ...]
+    ) -> frozenset[UUID]:
+        replied = {r.comment_id for r in self.replies}
+        return frozenset(c for c in comment_ids if c in replied)
+
+    async def record_reply(self, persona_id: UUID, reply: ReplyRecord) -> None:
+        self.replies.append(reply)
+
+    async def replies_since(
+        self, persona_id: UUID, since: datetime
+    ) -> tuple[ReplyRecord, ...]:
+        return tuple(r for r in self.replies if r.replied_at >= since)
+
+    async def store_daily_reflection(
+        self, persona_id: UUID, reflection: DailyReflection, at: datetime
+    ) -> None:
+        self.reflections.append((at, reflection))
+
+    async def latest_daily_reflection(self, persona_id: UUID) -> DailyReflection | None:
+        return (
+            max(self.reflections, key=lambda r: r[0])[1] if self.reflections else None
+        )
+
+
+@dataclass(frozen=True)
+class PublishedReply:
+    reply_id: UUID
+    comment_id: UUID
+    text: str
+    idempotency_key: str
+
 
 class FakePlatform:
-    def __init__(self, observation: Observation) -> None:
+    def __init__(
+        self, observation: Observation, comments: Iterable[Comment] = ()
+    ) -> None:
         self.observation = observation
+        self.comments = list(comments)
         self.submitted: list[PublishRequest] = []
+        self.published_replies: list[PublishedReply] = []
+        self.comment_queries: list[datetime | None] = []
 
     async def observe(self, persona_id: UUID) -> Observation:
         return self.observation
 
     async def submit_for_review(self, request: PublishRequest) -> None:
         self.submitted.append(request)
+
+    async def comments_since(
+        self, persona_id: UUID, since: datetime | None
+    ) -> tuple[Comment, ...]:
+        self.comment_queries.append(since)
+        return tuple(c for c in self.comments if since is None or c.created_at > since)
+
+    async def publish_reply(
+        self, persona_id: UUID, comment_id: UUID, text: str, idempotency_key: str
+    ) -> UUID:
+        reply = PublishedReply(uuid4(), comment_id, text, idempotency_key)
+        self.published_replies.append(reply)
+        return reply.reply_id
 
 
 class FakePersonas:
@@ -105,6 +216,9 @@ class FakePersonas:
 
     async def get(self, persona_id: UUID) -> Persona:
         return self.personas[persona_id]
+
+    async def all(self) -> tuple[Persona, ...]:
+        return tuple(self.personas.values())
 
 
 class FakeDeps:

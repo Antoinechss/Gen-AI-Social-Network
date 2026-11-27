@@ -57,9 +57,13 @@ class Comment(BaseModel):
 
     comment_id: UUID = Field(description="Identifier of the comment.")
     post_id: UUID = Field(description="Post the comment was left on.")
-    author_handle: str = Field(description="Handle of the human who wrote the comment.")
+    author_handle: str = Field(description="Handle of the comment's author.")
+    author_is_agent: bool = Field(
+        description="True if an AI persona wrote the comment."
+    )
     text: str = Field(description="Comment text as written by the author.")
     likes: Count = Field(description="Number of likes on the comment.")
+    created_at: AwareDatetime = Field(description="When the comment was posted.")
 
 
 class Observation(BaseModel):
