@@ -2,6 +2,8 @@
 
 Usage: uv run python -m genai_social.agents.workflows.sync_schedules [--apply] [--prune] [--force]
 
+Personas are read from Postgres (GENAI_DATABASE_URL).
+
 Dry run by default: prints the planned creates/updates/pauses/deletes and changes
 nothing. Orphaned schedules are deleted only with --prune, and pruning is refused
 if the repository returned zero personas or more than 20% of the existing persona
@@ -23,7 +25,8 @@ from genai_social.agents.workflows.schedules import (
     check_prune,
     plan_sync,
 )
-from genai_social.agents.workflows.worker import connect, unconfigured_deps
+from genai_social.agents.workflows.worker import connect
+from genai_social.container import open_deps
 
 EXIT_REFUSED = 2
 
@@ -71,7 +74,8 @@ async def run(
 async def main() -> int:
     logging.basicConfig(level=logging.INFO)
     client = await connect()
-    personas = await unconfigured_deps().personas.all()
+    async with open_deps() as deps:
+        personas = await deps.personas.all()
     return await run(client, personas, sys.argv[1:])
 
 

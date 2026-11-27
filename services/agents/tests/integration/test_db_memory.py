@@ -16,7 +16,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.db.engine import Sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
-from tests.fakes import FakeEmbedder
+from genai_social.fakes.embedder import FakeEmbedder
 from tests.helpers import FACELESS, PARTIAL, plan, reply_record, setup
 from tests.integration.db import run_db, sql
 

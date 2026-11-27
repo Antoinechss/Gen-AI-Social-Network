@@ -1,25 +1,18 @@
 """Worker entrypoint: `uv run python -m genai_social.agents.workflows.worker`.
 
-Env: TEMPORAL_ADDRESS (default localhost:7233), TEMPORAL_NAMESPACE (default "default").
+Env: TEMPORAL_ADDRESS (default localhost:7233), TEMPORAL_NAMESPACE (default "default"),
+plus the GENAI_* settings that pick each port's backend (see genai_social.container).
 """
 
 import asyncio
 import logging
 import os
-from typing import Any, cast
 
 from temporalio.client import Client
 from temporalio.contrib.pydantic import pydantic_data_converter
 from temporalio.worker import Worker
 
-from genai_social.agents.reasoning.ports import (
-    LLMClient,
-    MediaClient,
-    MemoryStore,
-    PersonaRepository,
-    PipelineDeps,
-    PlatformClient,
-)
+from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.workflows.activities import PostingActivities
 from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.engagement_activities import EngagementActivities
@@ -27,6 +20,8 @@ from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
+from genai_social.container import open_deps
+from genai_social.settings import get_settings
 
 WORKFLOWS = [PostWorkflow, EngagementWorkflow, ReflectionWorkflow]
 
@@ -48,29 +43,6 @@ def build_worker(
     )
 
 
-class _Unconfigured:
-    """Placeholder port: the worker starts, but any call raises NotImplementedError."""
-
-    def __init__(self, port: str) -> None:
-        self._port = port
-
-    def __getattr__(self, name: str) -> Any:
-        raise NotImplementedError(
-            f"{self._port}.{name}: no real implementation wired yet"
-        )
-
-
-def unconfigured_deps() -> PipelineDeps:
-    # TODO: replace with real LiteLLM / media / Postgres / platform clients.
-    return PipelineDeps(
-        llm=cast(LLMClient, _Unconfigured("LLMClient")),
-        media=cast(MediaClient, _Unconfigured("MediaClient")),
-        memory=cast(MemoryStore, _Unconfigured("MemoryStore")),
-        platform=cast(PlatformClient, _Unconfigured("PlatformClient")),
-        personas=cast(PersonaRepository, _Unconfigured("PersonaRepository")),
-    )
-
-
 async def connect() -> Client:
     return await Client.connect(
         os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"),
@@ -81,10 +53,18 @@ async def connect() -> Client:
 
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
+    settings = get_settings()
     client = await connect()
-    worker = build_worker(client, unconfigured_deps())
-    logger.info("worker listening on task queue %r", TASK_QUEUE)
-    await worker.run()
+    async with open_deps(settings) as deps:
+        worker = build_worker(client, deps)
+        logger.info(
+            "worker listening on task queue %r (llm=%s, media=%s, embedder=%s)",
+            TASK_QUEUE,
+            settings.llm_backend,
+            settings.media_backend,
+            settings.embedder_backend,
+        )
+        await worker.run()
 
 
 if __name__ == "__main__":
