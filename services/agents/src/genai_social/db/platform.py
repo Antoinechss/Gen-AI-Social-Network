@@ -1,0 +1,244 @@
+"""PostgresPlatformClient: the PlatformClient port on the `platform` schema.
+
+Talks to the tables directly until services/api exists; the agents then switch to
+its internal API without changing the port.
+"""
+
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import Row, Select, func, select
+from sqlalchemy.dialects.postgresql import distinct_on, insert
+
+from genai_social.agents.schemas.loop import (
+    MAX_TOP_COMMENTS,
+    Comment,
+    Observation,
+    PostMetrics,
+    PublishRequest,
+)
+from genai_social.db.agent_tables import PersonaRow
+from genai_social.db.engine import Sessions
+from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
+
+RECENT_POSTS = 10
+"""Published posts included (with their metrics) in an observation."""
+TRENDING_TOPICS = 5
+TRENDING_WINDOW = timedelta(hours=24)
+
+Clock = Callable[[], datetime]
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class CommentNotFound(LookupError):
+    pass
+
+
+class NotOwnPost(ValueError):
+    """A persona tried to reply under another persona's post (phase 2)."""
+
+
+class PostgresPlatformClient:
+    def __init__(self, sessions: Sessions, clock: Clock = _utcnow) -> None:
+        self._sessions = sessions
+        self._clock = clock
+
+    # --- Observe ---
+
+    async def observe(self, persona_id: UUID) -> Observation:
+        """The persona's latest published posts with their newest metrics snapshot
+        (zeros if none yet), the most-liked human comments on them, and the topics
+        of posts network-wide with the most human comments in the last 24h."""
+        now = self._clock()
+        async with self._sessions() as session:
+            posts = (await session.execute(_recent_posts(persona_id))).all()
+            post_ids = [row.id for row in posts]
+            top: Sequence[CommentRow] = (
+                (await session.scalars(_top_comments(post_ids))).all()
+                if post_ids
+                else ()
+            )
+            trending = await session.scalars(_trending_topics(now - TRENDING_WINDOW))
+            return Observation(
+                recent_posts=tuple(_post_metrics(row) for row in posts),
+                top_comments=tuple(_comment(row) for row in top),
+                trending_topics=tuple(trending),
+                observed_at=now,
+            )
+
+    # --- Posting ---
+
+    async def submit_for_review(self, request: PublishRequest) -> None:
+        """Store the post unpublished (published_at null) under its request_id.
+
+        A retried submission generates a new request_id for the same media, so on a
+        (persona_id, media_uri) conflict the pending post takes the newest id: the
+        one the workflow keeps and later records in memory.
+        """
+        if request.request_id is None:
+            raise ValueError("PublishRequest.request_id must be set before submitting")
+        if request.status != "pending_review":
+            raise ValueError(f"expected a pending_review request, got {request.status}")
+        plan = request.plan
+        statement = insert(PostRow).values(
+            id=request.request_id,
+            persona_id=request.persona_id,
+            format=plan.format,
+            topic=plan.topic,
+            caption=request.caption,
+            media_uri=request.media_uri,
+            hashtags=list(plan.hashtags),
+            published_at=None,
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=[PostRow.persona_id, PostRow.media_uri],
+            set_={"id": statement.excluded.id},
+            where=PostRow.published_at.is_(None),
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(statement)
+
+    # --- Engagement ---
+
+    async def comments_since(
+        self, persona_id: UUID, since: datetime | None
+    ) -> tuple[Comment, ...]:
+        """Every comment (human or agent) on the persona's posts created strictly
+        after `since`, oldest first."""
+        query = (
+            select(CommentRow)
+            .join(PostRow, PostRow.id == CommentRow.post_id)
+            .where(PostRow.persona_id == persona_id)
+            .order_by(CommentRow.created_at, CommentRow.id)
+        )
+        if since is not None:
+            query = query.where(CommentRow.created_at > since)
+        async with self._sessions() as session:
+            return tuple(_comment(row) for row in await session.scalars(query))
+
+    async def publish_reply(
+        self, persona_id: UUID, comment_id: UUID, text: str, idempotency_key: str
+    ) -> UUID:
+        """Insert the reply as an agent comment under `comment_id`. Publishing twice
+        with the same idempotency key returns the first reply's id."""
+        target = (
+            select(CommentRow.post_id, PostRow.persona_id, PersonaRow.handle)
+            .join(PostRow, PostRow.id == CommentRow.post_id)
+            .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
+            .where(CommentRow.id == comment_id)
+        )
+        async with self._sessions.begin() as session:
+            row = (await session.execute(target)).one_or_none()
+            if row is None:
+                raise CommentNotFound(comment_id)
+            if row.persona_id != persona_id:
+                raise NotOwnPost(
+                    f"comment {comment_id} is not on a post of persona {persona_id}"
+                )
+            inserted = await session.scalar(
+                insert(CommentRow)
+                .values(
+                    id=uuid4(),
+                    post_id=row.post_id,
+                    parent_id=comment_id,
+                    author_handle=row.handle,
+                    author_is_agent=True,
+                    text=text,
+                    idempotency_key=idempotency_key,
+                )
+                .on_conflict_do_nothing(index_elements=[CommentRow.idempotency_key])
+                .returning(CommentRow.id)
+            )
+            if inserted is not None:
+                return inserted
+            existing = await session.scalar(
+                select(CommentRow.id).where(
+                    CommentRow.idempotency_key == idempotency_key
+                )
+            )
+            if existing is None:  # pragma: no cover - the conflict implies a row
+                raise RuntimeError(f"no reply for idempotency key {idempotency_key!r}")
+            return existing
+
+
+# --- Queries ---
+
+
+def _recent_posts(persona_id: UUID) -> Select[Any]:
+    latest = (
+        select(PostMetricsRow)
+        .ext(distinct_on(PostMetricsRow.post_id))
+        .order_by(
+            PostMetricsRow.post_id,
+            PostMetricsRow.captured_at.desc(),
+            PostMetricsRow.id.desc(),
+        )
+        .subquery()
+    )
+    counts = [
+        func.coalesce(getattr(latest.c, name), 0).label(name)
+        for name in ("views", "likes", "comments", "reposts", "shares")
+    ]
+    return (
+        select(PostRow.id, PostRow.format, PostRow.topic, PostRow.published_at, *counts)
+        .outerjoin(latest, latest.c.post_id == PostRow.id)
+        .where(PostRow.persona_id == persona_id, PostRow.published_at.is_not(None))
+        .order_by(PostRow.published_at.desc(), PostRow.id)
+        .limit(RECENT_POSTS)
+    )
+
+
+def _top_comments(post_ids: Sequence[UUID]) -> Select[CommentRow]:
+    return (
+        select(CommentRow)
+        .where(CommentRow.post_id.in_(post_ids), CommentRow.author_is_agent.is_(False))
+        .order_by(CommentRow.likes.desc(), CommentRow.created_at.desc())
+        .limit(MAX_TOP_COMMENTS)
+    )
+
+
+def _trending_topics(since: datetime) -> Select[str]:
+    comments = func.count(CommentRow.id)
+    return (
+        select(PostRow.topic)
+        .join(CommentRow, CommentRow.post_id == PostRow.id)
+        .where(
+            PostRow.published_at.is_not(None),
+            CommentRow.author_is_agent.is_(False),
+            CommentRow.created_at >= since,
+        )
+        .group_by(PostRow.topic)
+        .order_by(comments.desc(), PostRow.topic)
+        .limit(TRENDING_TOPICS)
+    )
+
+
+def _post_metrics(row: Row[Any]) -> PostMetrics:
+    return PostMetrics(
+        post_id=row.id,
+        format=row.format,
+        topic=row.topic,
+        published_at=row.published_at,
+        views=row.views,
+        likes=row.likes,
+        comments=row.comments,
+        reposts=row.reposts,
+        shares=row.shares,
+    )
+
+
+def _comment(row: CommentRow) -> Comment:
+    return Comment(
+        comment_id=row.id,
+        post_id=row.post_id,
+        author_handle=row.author_handle,
+        author_is_agent=row.author_is_agent,
+        text=row.text,
+        likes=row.likes,
+        created_at=row.created_at,
+    )

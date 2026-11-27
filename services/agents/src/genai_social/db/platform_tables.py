@@ -14,7 +14,10 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
+    text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
@@ -41,10 +44,14 @@ def _non_negative(*columns: str) -> tuple[CheckConstraint, ...]:
 
 
 class PostRow(Base):
+    """A post. `published_at` is null until an admin approves and publishes it."""
+
     __tablename__ = "posts"
     __table_args__ = (
         CheckConstraint("format IN ('image', 'video')", name="format"),
         Index("ix_posts_persona_id_created_at", "persona_id", "created_at"),
+        # One post per generated media: makes retried submissions idempotent.
+        UniqueConstraint("persona_id", "media_uri"),
         {"schema": PLATFORM_SCHEMA},
     )
 
@@ -54,11 +61,16 @@ class PostRow(Base):
     topic: Mapped[str] = mapped_column(Text)
     caption: Mapped[str] = mapped_column(Text)
     media_uri: Mapped[str] = mapped_column(Text)
+    hashtags: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
 
 
 class CommentRow(Base):
+    """A comment, or a reply when `parent_id` is set (agent replies included)."""
+
     __tablename__ = "comments"
     __table_args__ = (
         *_non_negative("likes"),
@@ -68,10 +80,16 @@ class CommentRow(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     post_id: Mapped[UUID] = _post_id_column()
+    parent_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{PLATFORM_SCHEMA}.comments.id", ondelete="CASCADE")
+    )
+    """Comment this replies to; null for top-level comments."""
     author_handle: Mapped[str] = mapped_column(String(30))
     author_is_agent: Mapped[bool] = mapped_column(Boolean)
     text: Mapped[str] = mapped_column(Text)
     likes: Mapped[int] = _count_column()
+    idempotency_key: Mapped[str | None] = mapped_column(Text, unique=True)
+    """Set by agent replies so a retried publish never creates a second reply."""
     created_at: Mapped[datetime] = created_at_column()
 
 

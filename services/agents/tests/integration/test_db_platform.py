@@ -1,0 +1,275 @@
+"""PostgresPlatformClient: observation, comments since a cursor, idempotent replies
+and post submission against the `platform` schema."""
+
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+
+from genai_social.agents.schemas.loop import PublishRequest
+from genai_social.db.engine import Sessions
+from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.platform import (
+    RECENT_POSTS,
+    CommentNotFound,
+    NotOwnPost,
+    PostgresPlatformClient,
+)
+from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
+from tests.helpers import FACELESS, PARTIAL, plan
+from tests.integration.db import run_db, sql
+
+pytestmark = pytest.mark.integration
+
+NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
+OTHER = PARTIAL.model_copy(
+    update={"core": PARTIAL.core.model_copy(update={"id": uuid4(), "handle": "other"})}
+)
+PID = FACELESS.core.id
+
+
+class Platform:
+    """The client under test plus helpers to arrange platform rows."""
+
+    def __init__(self, sessions: Sessions) -> None:
+        self.sessions = sessions
+        self.client = PostgresPlatformClient(sessions, clock=lambda: NOW)
+
+    async def post(
+        self,
+        persona_id: UUID = PID,
+        topic: str = "meal prep",
+        hours_ago: float | None = 1,
+        metrics: tuple[int, ...] = (),
+    ) -> UUID:
+        post_id = uuid4()
+        published = None if hours_ago is None else NOW - timedelta(hours=hours_ago)
+        async with self.sessions.begin() as session:
+            session.add(
+                PostRow(
+                    id=post_id,
+                    persona_id=persona_id,
+                    format="image",
+                    topic=topic,
+                    caption="caption",
+                    media_uri=f"s3://media/{post_id}.png",
+                    published_at=published,
+                )
+            )
+        if metrics:
+            await self.snapshot(post_id, *metrics)
+        return post_id
+
+    async def snapshot(
+        self, post_id: UUID, views: int, likes: int, minute: int
+    ) -> None:
+        async with self.sessions.begin() as session:
+            session.add(
+                PostMetricsRow(
+                    post_id=post_id,
+                    captured_at=NOW - timedelta(minutes=60 - minute),
+                    views=views,
+                    likes=likes,
+                    comments=1,
+                    reposts=0,
+                    shares=0,
+                )
+            )
+
+    async def comment(
+        self,
+        post_id: UUID,
+        text: str = "nice",
+        likes: int = 0,
+        minutes_ago: float = 10,
+        agent: bool = False,
+    ) -> UUID:
+        comment_id = uuid4()
+        async with self.sessions.begin() as session:
+            session.add(
+                CommentRow(
+                    id=comment_id,
+                    post_id=post_id,
+                    author_handle="some_agent" if agent else "hungry_human",
+                    author_is_agent=agent,
+                    text=text,
+                    likes=likes,
+                    created_at=NOW - timedelta(minutes=minutes_ago),
+                )
+            )
+        return comment_id
+
+
+def with_platform[T](db: str, scenario: Callable[[Platform], Awaitable[T]]) -> T:
+    async def main(sessions: Sessions) -> T:
+        personas = PostgresPersonaRepository(sessions)
+        await personas.upsert(FACELESS)
+        await personas.upsert(OTHER)
+        return await scenario(Platform(sessions))
+
+    return run_db(db, main)
+
+
+def request(**overrides: object) -> PublishRequest:
+    data: dict[str, object] = {
+        "request_id": uuid4(),
+        "persona_id": PID,
+        "plan": plan(),
+        "media_uri": "fake://media/one.png",
+        "caption": "final caption",
+    }
+    return PublishRequest.model_validate(data | overrides)
+
+
+# --- observe ---
+
+
+def test_observe_recent_posts_with_latest_metrics(db: str) -> None:
+    async def scenario(p: Platform) -> list[tuple[str, int, int]]:
+        older = await p.post(topic="older", hours_ago=5, metrics=(10, 1, 0))
+        await p.snapshot(older, 50, 7, minute=30)  # newer snapshot wins
+        await p.post(topic="no metrics yet", hours_ago=1)
+        await p.post(topic="pending review", hours_ago=None)
+        await p.post(OTHER.core.id, topic="someone else's")
+        observation = await p.client.observe(PID)
+        assert observation.observed_at == NOW
+        return [(m.topic, m.views, m.likes) for m in observation.recent_posts]
+
+    assert with_platform(db, scenario) == [("no metrics yet", 0, 0), ("older", 50, 7)]
+
+
+def test_observe_limits_recent_posts(db: str) -> None:
+    async def scenario(p: Platform) -> int:
+        for hours in range(RECENT_POSTS + 3):
+            await p.post(topic=f"post {hours}", hours_ago=hours + 1)
+        return len((await p.client.observe(PID)).recent_posts)
+
+    assert with_platform(db, scenario) == RECENT_POSTS
+
+
+def test_observe_top_comments_and_trending_topics(db: str) -> None:
+    async def scenario(p: Platform) -> tuple[list[str], tuple[str, ...]]:
+        mine = await p.post(topic="meal prep")
+        theirs = await p.post(OTHER.core.id, topic="air fryer")
+        await p.comment(mine, "meh", likes=1)
+        await p.comment(mine, "best", likes=9)
+        await p.comment(mine, "from an agent", likes=50, agent=True)
+        for _ in range(3):
+            await p.comment(theirs, "on another persona's post")
+        await p.comment(mine, "too old to trend", minutes_ago=48 * 60)
+        observation = await p.client.observe(PID)
+        return [c.text for c in observation.top_comments], observation.trending_topics
+
+    top, trending = with_platform(db, scenario)
+    assert top == ["best", "meh", "too old to trend"]  # human only, most liked first
+    assert trending == ("air fryer", "meal prep")  # most human comments in 24h
+
+
+# --- comments_since ---
+
+
+def test_comments_since_cursor_on_own_posts_only(db: str) -> None:
+    async def scenario(p: Platform) -> tuple[list[str], list[str]]:
+        mine = await p.post()
+        theirs = await p.post(OTHER.core.id)
+        await p.comment(mine, "old", minutes_ago=30)
+        await p.comment(mine, "at cursor", minutes_ago=20)
+        await p.comment(mine, "agent", minutes_ago=15, agent=True)
+        await p.comment(mine, "new", minutes_ago=5)
+        await p.comment(theirs, "not mine", minutes_ago=1)
+        everything = await p.client.comments_since(PID, None)
+        since = await p.client.comments_since(PID, NOW - timedelta(minutes=20))
+        return [c.text for c in everything], [c.text for c in since]
+
+    everything, since = with_platform(db, scenario)
+    assert everything == ["old", "at cursor", "agent", "new"]  # oldest first
+    assert since == ["agent", "new"]  # strictly after the cursor
+
+
+# --- publish_reply ---
+
+
+def test_publish_reply_is_an_idempotent_agent_reply(db: str) -> None:
+    async def scenario(p: Platform) -> tuple[UUID, UUID, UUID]:
+        post = await p.post()
+        comment = await p.comment(post, "question?")
+        first = await p.client.publish_reply(PID, comment, "answer", "key-1")
+        again = await p.client.publish_reply(PID, comment, "answer", "key-1")
+        assert first == again
+        replies = await p.client.comments_since(PID, NOW)
+        assert [(r.comment_id, r.author_is_agent) for r in replies] == [(first, True)]
+        return first, comment, post
+
+    reply_id, comment_id, post_id = with_platform(db, scenario)
+    rows = sql(
+        db,
+        "SELECT id, post_id, parent_id, author_handle, text FROM platform.comments "
+        "WHERE idempotency_key = 'key-1'",
+    )
+    assert rows == [(reply_id, post_id, comment_id, FACELESS.core.handle, "answer")]
+
+
+def test_publish_reply_refuses_unknown_or_foreign_comments(db: str) -> None:
+    async def scenario(p: Platform) -> None:
+        with pytest.raises(CommentNotFound):
+            await p.client.publish_reply(PID, uuid4(), "hi", "key-missing")
+        theirs = await p.comment(await p.post(OTHER.core.id))
+        with pytest.raises(NotOwnPost):
+            await p.client.publish_reply(PID, theirs, "hi", "key-foreign")
+
+    with_platform(db, scenario)
+    assert sql(db, "SELECT count(*) FROM platform.comments WHERE author_is_agent") == [
+        (0,)
+    ]
+
+
+# --- submit_for_review ---
+
+
+def test_submit_for_review_stores_an_unpublished_post(db: str) -> None:
+    submitted = request()
+
+    async def scenario(p: Platform) -> int:
+        await p.client.submit_for_review(submitted)
+        await p.client.submit_for_review(submitted)  # same request: no duplicate
+        return len((await p.client.observe(PID)).recent_posts)
+
+    assert with_platform(db, scenario) == 0  # not published until approved
+    rows = sql(
+        db,
+        "SELECT id, format, topic, caption, media_uri, hashtags, published_at "
+        "FROM platform.posts",
+    )
+    assert rows == [
+        (
+            submitted.request_id,
+            "video",
+            "meal prep",
+            "final caption",
+            "fake://media/one.png",
+            ["#mealprep"],
+            None,
+        )
+    ]
+
+
+def test_retried_submission_keeps_one_post_with_the_newest_id(db: str) -> None:
+    first, retry = request(), request()  # a retry generates a new request_id
+
+    async def scenario(p: Platform) -> None:
+        await p.client.submit_for_review(first)
+        await p.client.submit_for_review(retry)
+
+    with_platform(db, scenario)
+    assert sql(db, "SELECT id FROM platform.posts") == [(retry.request_id,)]
+
+
+def test_submit_for_review_rejects_incomplete_requests(db: str) -> None:
+    async def scenario(p: Platform) -> None:
+        with pytest.raises(ValueError, match="request_id"):
+            await p.client.submit_for_review(request(request_id=None))
+        with pytest.raises(ValueError, match="pending_review"):
+            await p.client.submit_for_review(request(status="approved"))
+
+    with_platform(db, scenario)
