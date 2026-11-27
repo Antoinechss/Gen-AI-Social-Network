@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Review queue{% endblock %}
+{% block body %}
+<h1>Review queue <span class="muted">({{ items | length }} pending, oldest first)</span></h1>
+{% for item in items %}
+  {% include "_card.html" %}
+{% else %}
+  <p class="muted">Nothing waiting for review.</p>
+{% endfor %}
+{% endblock %}

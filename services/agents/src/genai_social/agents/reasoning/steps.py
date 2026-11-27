@@ -10,7 +10,11 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     need,
 )
-from genai_social.agents.reasoning.ports import PipelineDeps
+from genai_social.agents.reasoning.ports import (
+    PipelineDeps,
+    ReviewContext,
+    WorkflowRef,
+)
 from genai_social.agents.reasoning.signals import quality_signals
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
@@ -174,8 +178,15 @@ class Critique(DepsStep):
                 raise Drop(f"critique dropped the post: {reason}", ctx)
 
 
+@dataclass(frozen=True)
 class SubmitForReview(DepsStep):
-    """Queue the post for admin approval; nothing is published directly in the MVP."""
+    """Queue the post for admin approval; nothing is published directly in the MVP.
+
+    `workflow` is the PostWorkflow run to signal with the decision (set by the
+    activity; None when the pipeline runs locally).
+    """
+
+    workflow: WorkflowRef | None = None
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
@@ -187,5 +198,7 @@ class SubmitForReview(DepsStep):
             caption=plan.caption_draft,
             status="pending_review",
         )
-        await self.deps.platform.submit_for_review(request)
+        await self.deps.platform.submit_for_review(
+            request, ReviewContext(workflow=self.workflow, critique=ctx.critique)
+        )
         return ctx.model_copy(update={"publish_request": request})

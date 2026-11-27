@@ -29,6 +29,7 @@ see [settings.py](src/genai_social/settings.py)):
 | `GENAI_LLM_BACKEND` | `fake` | `fake`: canned, always-valid answers, no model called |
 | `GENAI_MEDIA_BACKEND` | `fake` | `fake`: placeholder `fake://media/...` URIs |
 | `GENAI_EMBEDDER_BACKEND` | `fake` | `fake`: deterministic bag-of-words vectors |
+| `GENAI_ADMIN_TOKEN` | none | token for the admin review tool, which refuses to start without it |
 | `GENAI_SCHEDULES_ENABLED` | `false` | `false`: `sync_schedules` creates/updates every schedule paused |
 
 `fake` is the only LLM/media/embedder backend until the LiteLLM and media clients
@@ -150,6 +151,37 @@ Seeded persona ids are fixed: `mira_moss` 925bb53d-c792-55d1-875d-0b5207c19934,
 0badc066-6e28-5294-b4ce-63dc96b7a9ad. Approval publishes the post on the platform
 and records it in agent memory, so the persona's next Observe step sees it;
 rejection marks it rejected (with the reason) and records the feedback.
+
+## Admin review tool
+
+A minimal local web UI for reviewing posts: [genai_social/admin](src/genai_social/admin/)
+(FastAPI, server-rendered Jinja2 + HTMX, no JS build). It reads Postgres and sends
+decisions to Temporal, so run it next to the worker:
+
+```sh
+export GENAI_ADMIN_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+uv run python -m genai_social.admin            # http://127.0.0.1:8400 (--host/--port)
+```
+
+- **Log in** with the token. It is kept in an HttpOnly, SameSite=Strict cookie; API
+  clients can send `Authorization: Bearer <token>` instead. Without
+  `GENAI_ADMIN_TOKEN` the tool refuses to start (exit code 2). It binds to
+  127.0.0.1: local use only.
+- **Review queue** (`/`): pending posts, oldest first, with the media preview
+  (http(s) URLs only; `fake://` media shows a placeholder), caption, hashtags,
+  persona handle and archetype, the plan's rationale, the agent's critique scores
+  and issues, and the time left before the 72h review window expires.
+- **Approve / Reject**: sends the existing `review` signal
+  (`{"decision": "approved" | "rejected", "reason": ...}`) to the post's
+  PostWorkflow run; a reason is required to reject. The worker's hooks then publish
+  or reject the post, so it leaves the queue once the worker applies the decision.
+- **History** (`/history`): the last 50 decisions applied, with reasons (expired
+  posts show as rejected with reason `expired`).
+
+The submit activity stores the waiting run with each post (`platform.posts.workflow_id`
+and `workflow_run_id`; the run id matters because schedule runs can share a workflow
+id), plus the plan's rationale and the critique. Posts submitted before that have no
+run recorded and can't be reviewed from the tool.
 
 ## Checks
 

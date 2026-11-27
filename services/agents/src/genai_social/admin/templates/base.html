@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Review{% endblock %} · GenAI admin</title>
+  {# Swap 4xx responses too, so validation and "no longer pending" messages show. #}
+  <meta name="htmx-config" content='{"responseHandling": [{"code": "204", "swap": false}, {"code": "[2345]..", "swap": true}]}'>
+  <script src="{{ htmx_url }}" integrity="{{ htmx_integrity }}" crossorigin="anonymous" defer></script>
+  <style>
+    :root { color-scheme: light dark; --muted: #888; --ok: #2e7d32; --bad: #c62828; --line: #8884; }
+    body { font: 15px/1.45 system-ui, sans-serif; max-width: 980px; margin: 0 auto; padding: 1rem; }
+    nav { display: flex; gap: 1rem; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: .5rem; margin-bottom: 1rem; }
+    nav form { margin-left: auto; }
+    .card { display: grid; grid-template-columns: 240px 1fr; gap: 1rem; border: 1px solid var(--line); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+    .media img, .media video, .placeholder { width: 240px; max-height: 320px; object-fit: cover; border-radius: 6px; }
+    .placeholder { display: grid; place-items: center; height: 240px; background: #8882; color: var(--muted); font-size: 12px; padding: .5rem; overflow-wrap: anywhere; text-align: center; }
+    .meta, .muted { color: var(--muted); font-size: 13px; }
+    .caption { white-space: pre-wrap; margin: .5rem 0; }
+    .tag { font-size: 13px; margin-right: .4rem; }
+    .urgent { color: var(--bad); font-weight: 600; }
+    .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: .75rem; }
+    .actions input[name=reason] { min-width: 18rem; }
+    .error { color: var(--bad); font-weight: 600; }
+    .done { border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; margin-bottom: 1rem; }
+    .approved { color: var(--ok); } .rejected { color: var(--bad); }
+    table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: .4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  </style>
+</head>
+<body>
+  {% block nav %}
+  <nav>
+    <strong>GenAI admin</strong>
+    <a href="/">Review queue</a>
+    <a href="/history">History</a>
+    <form method="post" action="/logout"><button>Log out</button></form>
+  </nav>
+  {% endblock %}
+  {% block body %}{% endblock %}
+</body>
+</html>
