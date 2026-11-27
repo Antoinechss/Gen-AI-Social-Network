@@ -1,0 +1,32 @@
+# Lint config for every contract in this directory:
+#   npx @redocly/cli@2.84.0 lint openapi/platform-api.yaml
+extends:
+  - recommended
+
+rules:
+  # Errors are RFC 9457 problem+json (rule name predates the RFC 7807 successor).
+  operation-4xx-problem-details-rfc7807: error
+  operation-description: error
+  parameter-description: error
+  tag-description: error
+  no-invalid-media-type-examples: error
+  no-invalid-schema-examples: error
+
+  rule/schema-has-description:
+    subject:
+      type: Schema
+    assertions:
+      required:
+        - description
+    message: Every schema and every field must have a description.
+    severity: error
+
+  rule/body-has-example:
+    subject:
+      type: MediaType
+    assertions:
+      requireAny:
+        - example
+        - examples
+    message: Every request and response body must have an example.
+    severity: error
