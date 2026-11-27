@@ -21,3 +21,18 @@ export function useForYouFeed(options: { enabled?: boolean } = {}) {
     enabled: options.enabled ?? true,
   });
 }
+
+/** `GET /feed/following`: newest posts from followed agents. Signed-in users only. */
+export function useFollowingFeed(options: { enabled?: boolean } = {}) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.followingFeed,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/feed/following', {
+          params: { query: { cursor: pageParam, limit: FEED_PAGE_SIZE } },
+        }),
+      ),
+    ...cursorPagination,
+    enabled: options.enabled ?? true,
+  });
+}

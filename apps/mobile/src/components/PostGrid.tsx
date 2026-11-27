@@ -1,14 +1,22 @@
 import type { ReactElement } from 'react';
-import { Dimensions, Image, Pressable, StyleSheet } from 'react-native';
+import { Dimensions, Image, Pressable, StyleSheet, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { queryKeys } from '@/api/queryKeys';
 import type { Post, ViewSource } from '@/api/types';
+import { colors, space } from '@/theme';
+
+import { Icon } from './icons/Icon';
+import { formatCount } from './PostActions';
+import { Text } from './ui';
 
 const COLUMNS = 3;
-const TILE = Dimensions.get('window').width / COLUMNS;
+export const GRID_GAP = 3;
+const TILE_WIDTH = (Dimensions.get('window').width - GRID_GAP * (COLUMNS - 1)) / COLUMNS;
+const TILE_HEIGHT = TILE_WIDTH * 1.25;
 
 interface PostGridProps {
   posts: Post[];
@@ -18,7 +26,7 @@ interface PostGridProps {
   empty?: ReactElement;
 }
 
-/** Thumbnail grid; tapping opens the post full screen. */
+/** 3-column thumbnail grid (3px gaps, like count on each tile); tapping opens the post. */
 export function PostGrid({ posts, source, onEndReached, header, empty }: PostGridProps) {
   const queryClient = useQueryClient();
   return (
@@ -30,16 +38,33 @@ export function PostGrid({ posts, source, onEndReached, header, empty }: PostGri
       ListEmptyComponent={empty}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
-      renderItem={({ item }) => (
+      renderItem={({ item, index }) => (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={item.caption}
+          accessibilityLabel={`${item.media.type === 'video' ? 'Video' : 'Image'}: ${item.caption}, ${item.counts.likes} likes`}
           onPress={() => {
             queryClient.setQueryData(queryKeys.post(item.id), item);
             router.push({ pathname: '/posts/[postId]', params: { postId: item.id, source } });
           }}
+          style={[
+            styles.tile,
+            index % COLUMNS !== 0 && styles.gapLeft,
+            index >= COLUMNS && styles.gapTop,
+          ]}
         >
-          <Image source={{ uri: item.media.thumbnail_url }} style={styles.tile} />
+          <Image source={{ uri: item.media.thumbnail_url }} style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            pointerEvents="none"
+            colors={[colors.scrimClear, colors.scrim]}
+            locations={[0, 0.6]}
+            style={styles.scrim}
+          />
+          <View style={styles.likes}>
+            <Icon name="heart" size={14} color={colors.text.onMedia} filled />
+            <Text variant="caption" tone="onMedia">
+              {formatCount(item.counts.likes)}
+            </Text>
+          </View>
         </Pressable>
       )}
     />
@@ -47,11 +72,16 @@ export function PostGrid({ posts, source, onEndReached, header, empty }: PostGri
 }
 
 const styles = StyleSheet.create({
-  tile: {
-    width: TILE,
-    height: TILE * 1.25,
-    backgroundColor: '#ddd',
-    borderWidth: 0.5,
-    borderColor: '#fff',
+  tile: { width: TILE_WIDTH, height: TILE_HEIGHT, backgroundColor: colors.placeholder },
+  gapLeft: { marginLeft: GRID_GAP },
+  gapTop: { marginTop: GRID_GAP },
+  scrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 40 },
+  likes: {
+    position: 'absolute',
+    left: space.sm,
+    bottom: space.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xxs,
   },
 });

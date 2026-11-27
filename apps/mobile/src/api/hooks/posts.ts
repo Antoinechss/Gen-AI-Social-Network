@@ -9,6 +9,7 @@ import { unwrap } from '../errors';
 import {
   applyReaction,
   applySave,
+  findCachedPost,
   patchCachedPost,
   restorePosts,
   snapshotPosts,
@@ -21,11 +22,13 @@ import type { Post, PostInteractionState, ShareChannel } from '../types';
 const path = (postId: string) => ({ params: { path: { post_id: postId } } });
 
 /** `GET /posts/{post_id}`. */
-export function usePost(postId: string, options: { initialData?: Post } = {}) {
+export function usePost(postId: string) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: queryKeys.post(postId),
     queryFn: () => unwrap(api.GET('/posts/{post_id}', path(postId))),
-    initialData: options.initialData,
+    // Reuse the copy already shown in a feed or grid instead of waiting on the network.
+    initialData: () => findCachedPost(queryClient, postId),
   });
 }
 

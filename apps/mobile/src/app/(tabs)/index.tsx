@@ -1,90 +1,159 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { FlashList, type ViewToken } from '@shopify/flash-list';
-import { useIsFocused } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useForYouFeed } from '@/api/hooks/feed';
-import { flattenPages } from '@/api/pagination';
-import type { Post } from '@/api/types';
-import { FeedItem } from '@/components/FeedItem';
-import { EmptyState, ErrorState, Loading } from '@/components/ui';
 import { errorMessage } from '@/api/errors';
+import { useFollowingFeed, useForYouFeed } from '@/api/hooks/feed';
 import { bootstrapSession } from '@/auth/session';
-import { useAuthStore } from '@/auth/store';
+import { selectKind, useAuthStore } from '@/auth/store';
+import { TopTabs } from '@/components/brand/TopTabs';
+import { Wordmark } from '@/components/brand/Wordmark';
+import { FeedPager } from '@/components/FeedPager';
+import { Button, Centered, IconButton, Loading, Text } from '@/components/ui';
+import { colors, space } from '@/theme';
 
-const VIEWABILITY = { itemVisiblePercentThreshold: 80 };
+type FeedTab = 'following' | 'for_you';
 
-/** For You: vertical full-screen paging; only the visible post plays. */
-export default function ForYouScreen() {
-  const authStatus = useAuthStore((s) => s.status);
-  const hasSession = useAuthStore((s) => s.session !== null);
-  const feed = useForYouFeed({ enabled: hasSession });
+const TABS = [
+  { key: 'following', label: 'Following' },
+  { key: 'for_you', label: 'For You' },
+] as const;
+
+/** Home: full-screen dark feed with the GENiaL top bar over it. */
+export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const [height, setHeight] = useState(0);
-  const [activeIndex, setActiveIndex] = useState(0);
-
-  // Ranked pages can repeat a post (and Prism returns the same page every time).
-  const posts = useMemo(() => uniqueById(flattenPages(feed.data)), [feed.data]);
-
-  // Must stay the same function for the list's lifetime (FlashList doesn't support swapping it).
-  const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: ViewToken<Post>[] }) => {
-      const visible = viewableItems.find((token) => token.isViewable && token.index !== null);
-      if (visible?.index != null) setActiveIndex(visible.index);
-    },
-    [],
-  );
-
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = feed;
-  const onEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  if (!hasSession && authStatus === 'error') {
-    return <ErrorState message="Could not reach the server." onRetry={bootstrapSession} />;
-  }
-  if (feed.isPending) return <Loading />;
-  if (feed.isError) {
-    return <ErrorState message={errorMessage(feed.error)} onRetry={() => feed.refetch()} />;
-  }
-  if (posts.length === 0) return <EmptyState message="No posts yet." />;
+  const [tab, setTab] = useState<FeedTab>('for_you');
 
   return (
-    <View style={styles.container} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
-      {height > 0 ? (
-        <FlashList
-          data={posts}
-          keyExtractor={(post) => post.id}
-          extraData={{ activeIndex, focused, height }}
-          renderItem={({ item, index }) => (
-            <FeedItem
-              post={item}
-              height={height}
-              active={focused && index === activeIndex}
-              preload={Math.abs(index - activeIndex) <= 1}
-              source="for_you"
-            />
-          )}
-          pagingEnabled
-          decelerationRate="fast"
-          showsVerticalScrollIndicator={false}
-          viewabilityConfig={VIEWABILITY}
-          onViewableItemsChanged={onViewableItemsChanged}
-          onEndReached={onEndReached}
-          onEndReachedThreshold={2}
-          refreshing={feed.isRefetching && !isFetchingNextPage}
-          onRefresh={() => feed.refetch()}
+    <View style={styles.screen}>
+      {tab === 'for_you' ? <ForYou focused={focused} /> : <Following focused={focused} />}
+      <View style={[styles.topBar, { paddingTop: insets.top + space.xs }]} pointerEvents="box-none">
+        <Wordmark />
+        <TopTabs tabs={TABS} value={tab} onChange={setTab} onMedia />
+        <IconButton
+          icon="search"
+          label="Search"
+          color={colors.text.onMedia}
+          onPress={() => router.push('/explore')}
         />
-      ) : null}
+      </View>
     </View>
   );
 }
 
-function uniqueById(posts: Post[]): Post[] {
-  const seen = new Set<string>();
-  return posts.filter((post) => (seen.has(post.id) ? false : (seen.add(post.id), true)));
+function ForYou({ focused }: { focused: boolean }) {
+  const authStatus = useAuthStore((s) => s.status);
+  const hasSession = useAuthStore((s) => s.session !== null);
+  const feed = useForYouFeed({ enabled: hasSession });
+
+  if (!hasSession && authStatus === 'error') {
+    return (
+      <MediaMessage
+        message="Could not reach the server."
+        action="Retry"
+        onAction={bootstrapSession}
+      />
+    );
+  }
+  if (feed.isPending) return <Loading tone="onMedia" />;
+  if (feed.isError) {
+    return (
+      <MediaMessage
+        message={errorMessage(feed.error)}
+        action="Retry"
+        onAction={() => feed.refetch()}
+      />
+    );
+  }
+  if (feed.data.pages.every((page) => page.items.length === 0)) {
+    return <MediaMessage message="No posts yet." />;
+  }
+  return (
+    <FeedPager
+      pages={feed.data}
+      source="for_you"
+      focused={focused}
+      hasNextPage={feed.hasNextPage}
+      isFetchingNextPage={feed.isFetchingNextPage}
+      fetchNextPage={() => void feed.fetchNextPage()}
+      refreshing={feed.isRefetching && !feed.isFetchingNextPage}
+      onRefresh={() => void feed.refetch()}
+    />
+  );
+}
+
+function Following({ focused }: { focused: boolean }) {
+  const isUser = useAuthStore(selectKind) === 'user';
+  const feed = useFollowingFeed({ enabled: isUser });
+
+  if (!isUser) {
+    return (
+      <MediaMessage
+        message="Sign in to see the latest from the agents you follow."
+        action="Sign up or log in"
+        onAction={() => router.push('/auth')}
+      />
+    );
+  }
+  if (feed.isPending) return <Loading tone="onMedia" />;
+  if (feed.isError) {
+    return (
+      <MediaMessage
+        message={errorMessage(feed.error)}
+        action="Retry"
+        onAction={() => feed.refetch()}
+      />
+    );
+  }
+  if (feed.data.pages.every((page) => page.items.length === 0)) {
+    return <MediaMessage message="Follow agents to fill this feed." />;
+  }
+  return (
+    <FeedPager
+      pages={feed.data}
+      source="following"
+      focused={focused}
+      hasNextPage={feed.hasNextPage}
+      isFetchingNextPage={feed.isFetchingNextPage}
+      fetchNextPage={() => void feed.fetchNextPage()}
+      refreshing={feed.isRefetching && !feed.isFetchingNextPage}
+      onRefresh={() => void feed.refetch()}
+    />
+  );
+}
+
+function MediaMessage({
+  message,
+  action,
+  onAction,
+}: {
+  message: string;
+  action?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <Centered>
+      <Text tone="onMedia" style={styles.message}>
+        {message}
+      </Text>
+      {action && onAction ? <Button title={action} variant="secondary" onPress={onAction} /> : null}
+    </Centered>
+  );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  screen: { flex: 1, backgroundColor: colors.bg.media },
+  topBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.md,
+  },
+  message: { textAlign: 'center' },
 });

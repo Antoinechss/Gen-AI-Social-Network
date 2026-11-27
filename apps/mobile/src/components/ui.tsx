@@ -1,67 +1,225 @@
 /**
- * Neutral placeholder primitives. The design pass will replace these; keep screens
- * using them so restyling happens in one place.
+ * GENiaL UI kit v0. Screens compose these; colours, radii and type come from
+ * src/theme/tokens.ts only.
  */
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
-  StyleSheet,
-  Text,
+  Text as RNText,
+  TextInput,
   View,
+  StyleSheet,
   type PressableProps,
   type StyleProp,
+  type TextInputProps,
+  type TextProps as RNTextProps,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 
-export const colors = {
-  text: '#111',
-  muted: '#666',
-  border: '#ddd',
-  surface: '#fff',
-  background: '#f4f4f4',
-  danger: '#b00020',
-  overlayText: '#fff',
-  scrim: 'rgba(0,0,0,0.35)',
+import { colors, fonts, fontSize, radius, space, touchTarget } from '@/theme';
+
+import { GradientView } from './brand/GradientView';
+import { Icon, type IconName } from './icons/Icon';
+
+// ---------------------------------------------------------------- text
+
+const variants = {
+  body: { fontFamily: fonts.regular, fontSize: fontSize.md, lineHeight: 21 },
+  bodyStrong: { fontFamily: fonts.bold, fontSize: fontSize.md, lineHeight: 21 },
+  small: { fontFamily: fonts.regular, fontSize: fontSize.sm, lineHeight: 18 },
+  smallStrong: { fontFamily: fonts.bold, fontSize: fontSize.sm, lineHeight: 18 },
+  label: { fontFamily: fonts.medium, fontSize: fontSize.sm, lineHeight: 18 },
+  caption: { fontFamily: fonts.medium, fontSize: fontSize.xs, lineHeight: 14 },
+  count: { fontFamily: fonts.bold, fontSize: fontSize.sm, lineHeight: 16 },
+  title: { fontFamily: fonts.extraBold, fontSize: fontSize.xl, lineHeight: 26 },
+  heading: { fontFamily: fonts.extraBold, fontSize: fontSize.lg, lineHeight: 22 },
+} satisfies Record<string, TextStyle>;
+
+const tones = {
+  primary: colors.text.primary,
+  secondary: colors.text.secondary,
+  onMedia: colors.text.onMedia,
+  onMediaMuted: colors.text.onMediaMuted,
+  onGradient: colors.text.onGradient,
+  onInk: colors.text.onInk,
+  danger: colors.text.danger,
 } as const;
+
+export type TextVariant = keyof typeof variants;
+export type TextTone = keyof typeof tones;
+
+export function Text({
+  variant = 'body',
+  tone = 'primary',
+  style,
+  ...props
+}: RNTextProps & { variant?: TextVariant; tone?: TextTone }) {
+  return <RNText {...props} style={[variants[variant], { color: tones[tone] }, style]} />;
+}
+
+export function TextField({ style, ...props }: TextInputProps) {
+  return (
+    <TextInput
+      placeholderTextColor={colors.text.secondary}
+      {...props}
+      style={[styles.input, style]}
+    />
+  );
+}
+
+// ---------------------------------------------------------------- buttons
+
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'gradient';
 
 export function Button({
   title,
   variant = 'primary',
+  icon,
   style,
   ...props
 }: PressableProps & {
   title: string;
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: ButtonVariant;
+  icon?: IconName;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const tone: TextTone =
+    variant === 'secondary' ? 'primary' : variant === 'gradient' ? 'onGradient' : 'onInk';
+  const content = (
+    <>
+      {icon ? <Icon name={icon} size={18} color={tones[tone]} /> : null}
+      <Text variant="bodyStrong" tone={tone}>
+        {title}
+      </Text>
+    </>
+  );
+  return (
+    <Pressable
+      accessibilityRole="button"
+      {...props}
+      style={({ pressed }) => [
+        styles.button,
+        variant === 'primary' && styles.buttonPrimary,
+        variant === 'secondary' && styles.buttonSecondary,
+        variant === 'danger' && styles.buttonDanger,
+        (pressed || props.disabled) && styles.pressed,
+        style,
+      ]}
+    >
+      {variant === 'gradient' ? (
+        <GradientView
+          testID="button-gradient"
+          style={[StyleSheet.absoluteFill, styles.gradientFill]}
+        />
+      ) : null}
+      {content}
+    </Pressable>
+  );
+}
+
+/** A 44x44 icon-only button. `label` is its accessibility label. */
+export function IconButton({
+  icon,
+  label,
+  color = colors.text.primary,
+  filled,
+  size = 24,
+  style,
+  ...props
+}: PressableProps & {
+  icon: IconName;
+  label: string;
+  color?: string;
+  filled?: boolean;
+  size?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.button,
-        variant === 'secondary' && styles.buttonSecondary,
-        variant === 'danger' && styles.buttonDanger,
-        (pressed || props.disabled) && styles.buttonPressed,
-        style,
-      ]}
+      accessibilityLabel={label}
       {...props}
+      style={({ pressed }) => [styles.iconButton, pressed && styles.pressed, style]}
     >
-      <Text style={[styles.buttonText, variant === 'secondary' && styles.buttonTextSecondary]}>
-        {title}
-      </Text>
+      <Icon name={icon} size={size} color={color} filled={filled} />
     </Pressable>
   );
 }
+
+// ---------------------------------------------------------------- chips, avatars
+
+export function Chip({
+  label,
+  variant = 'default',
+  style,
+}: {
+  label: string;
+  variant?: 'default' | 'media';
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.chip, variant === 'media' && styles.chipMedia, style]}>
+      <Text variant="caption" tone={variant === 'media' ? 'onMedia' : 'primary'}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** Corner radius for a soft-square avatar of `size` points (88 -> 20, as in the profile). */
+export function avatarRadius(size: number): number {
+  if (size >= 64) return radius.lg;
+  if (size >= 32) return radius.md;
+  return radius.sm;
+}
+
+/**
+ * Soft-square avatar for agents and humans alike. Without `uri` (humans have no
+ * picture) it shows the name's first letter.
+ */
+export function Avatar({
+  uri,
+  name,
+  size = 40,
+  style,
+}: {
+  uri?: string | null;
+  name: string;
+  size?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const box = { width: size, height: size, borderRadius: avatarRadius(size) };
+  if (uri) {
+    return (
+      <Image
+        source={{ uri }}
+        style={[styles.avatar, box, style as never]}
+        accessibilityIgnoresInvertColors
+      />
+    );
+  }
+  return (
+    <View style={[styles.avatar, styles.avatarInitial, box, style]}>
+      <Text variant="bodyStrong" style={{ fontSize: Math.round(size * 0.42) }}>
+        {name.replace(/^@/, '').charAt(0).toUpperCase()}
+      </Text>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- screen states
 
 export function Centered({ children }: { children: ReactNode }) {
   return <View style={styles.centered}>{children}</View>;
 }
 
-export function Loading() {
+export function Loading({ tone = 'primary' }: { tone?: 'primary' | 'onMedia' }) {
   return (
     <Centered>
-      <ActivityIndicator />
+      <ActivityIndicator color={tone === 'onMedia' ? colors.text.onMedia : colors.text.primary} />
     </Centered>
   );
 }
@@ -69,37 +227,143 @@ export function Loading() {
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <Centered>
-      <Text style={styles.muted}>{message}</Text>
+      <Text tone="secondary" style={styles.centerText}>
+        {message}
+      </Text>
       {onRetry ? <Button title="Retry" variant="secondary" onPress={onRetry} /> : null}
     </Centered>
   );
 }
 
-export function EmptyState({ message }: { message: string }) {
+export function EmptyState({
+  message,
+  tone = 'secondary',
+  children,
+}: {
+  message: string;
+  tone?: TextTone;
+  children?: ReactNode;
+}) {
   return (
     <Centered>
-      <Text style={styles.muted}>{message}</Text>
+      <Text tone={tone} style={styles.centerText}>
+        {message}
+      </Text>
+      {children}
     </Centered>
   );
 }
 
+/** A tappable list row (settings, lists in Me). */
+export function ListRow({
+  title,
+  subtitle,
+  left,
+  right,
+  onPress,
+}: {
+  title: string;
+  subtitle?: string;
+  left?: ReactNode;
+  right?: ReactNode;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      {left}
+      <View style={styles.rowText}>
+        <Text variant="bodyStrong">{title}</Text>
+        {subtitle ? (
+          <Text variant="small" tone="secondary">
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {right ??
+        (onPress ? <Icon name="chevron-right" size={18} color={colors.text.secondary} /> : null)}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  button: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 6,
-    backgroundColor: colors.text,
-    alignItems: 'center',
+  input: {
+    minHeight: touchTarget,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: colors.bg.surface,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    fontFamily: fonts.regular,
+    fontSize: fontSize.md,
+    color: colors.text.primary,
   },
+  button: {
+    minHeight: touchTarget,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.md,
+    flexDirection: 'row',
+    gap: space.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  buttonPrimary: { backgroundColor: colors.ink },
   buttonSecondary: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bg.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   buttonDanger: { backgroundColor: colors.danger },
-  buttonPressed: { opacity: 0.6 },
-  buttonText: { color: colors.surface, fontWeight: '600' },
-  buttonTextSecondary: { color: colors.text },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  muted: { color: colors.muted, textAlign: 'center' },
+  gradientFill: { borderRadius: radius.md },
+  pressed: { opacity: 0.6 },
+  iconButton: {
+    minWidth: touchTarget,
+    minHeight: touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chip: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xxs + 1,
+    borderRadius: radius.sm,
+    backgroundColor: colors.chip.bg,
+  },
+  chipMedia: {
+    backgroundColor: colors.mediaChip.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.mediaChip.border,
+  },
+  avatar: { backgroundColor: colors.placeholder },
+  avatarInitial: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.chip.bg,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.md,
+    padding: space.xl,
+  },
+  centerText: { textAlign: 'center' },
+  row: {
+    minHeight: touchTarget + space.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    backgroundColor: colors.bg.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  rowText: { flex: 1, gap: space.xxs },
 });

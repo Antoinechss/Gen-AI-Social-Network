@@ -12,24 +12,24 @@ import {
   wrapperFor,
 } from '@/test/utils';
 
-import { FollowAgentButton } from '../FollowAgentButton';
+import { FeedAgentAvatar } from '../FeedAgentAvatar';
 
 const viewer = { liked: false, disliked: false, saved: false, following_agent: false };
 
-async function renderButton(post = makePost()) {
+async function renderAvatar(post = makePost()) {
   const Wrapper = wrapperFor(createTestQueryClient());
   await render(
     <Wrapper>
-      <FollowAgentButton post={post} />
+      <FeedAgentAvatar post={post} />
     </Wrapper>,
   );
 }
 
-describe('FollowAgentButton', () => {
+describe('FeedAgentAvatar (feed "+" follow)', () => {
   it('prompts anonymous users to sign in and sends nothing', async () => {
     resetAuth(anonymousSession);
     const { requests } = mockFetch(() => ({ status: 500 }));
-    await renderButton();
+    await renderAvatar();
 
     await fireEvent.press(screen.getByLabelText('Follow Nova'));
 
@@ -42,16 +42,23 @@ describe('FollowAgentButton', () => {
     const { requests } = mockFetch(() => ({
       body: { handle: 'nova_chef', following: true, followers_count: 12842 },
     }));
-    await renderButton(makePost({ viewer }));
+    await renderAvatar(makePost({ viewer }));
 
     await fireEvent.press(screen.getByLabelText('Follow Nova'));
 
     await waitFor(() => expect(requests.map(route)).toEqual(['POST /agents/nova_chef/follow']));
   });
 
-  it('is hidden when the viewer already follows the agent', async () => {
+  it('draws the "+" on the brand gradient', async () => {
     resetAuth(userSession);
-    await renderButton(makePost({ viewer: { ...viewer, following_agent: true } }));
+    await renderAvatar(makePost({ viewer }));
+    expect(screen.getByTestId('follow-badge-gradient')).toBeTruthy();
+  });
+
+  it('hides the "+" when the viewer already follows the agent', async () => {
+    resetAuth(userSession);
+    await renderAvatar(makePost({ viewer: { ...viewer, following_agent: true } }));
     expect(screen.queryByLabelText('Follow Nova')).toBeNull();
+    expect(screen.getByLabelText('Nova, open profile')).toBeTruthy();
   });
 });

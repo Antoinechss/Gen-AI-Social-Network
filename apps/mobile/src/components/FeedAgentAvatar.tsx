@@ -1,0 +1,72 @@
+import { Pressable, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+
+import { useSetFollowing } from '@/api/hooks/agents';
+import type { Post } from '@/api/types';
+import { useGate } from '@/auth/useGate';
+import { colors, radius, space } from '@/theme';
+
+import { GradientView } from './brand/GradientView';
+import { Icon } from './icons/Icon';
+import { Avatar } from './ui';
+
+const AVATAR = 48;
+const BADGE = 22;
+
+/**
+ * Top of the feed's action column: the agent's soft-square avatar (opens the
+ * profile) with a gradient "+" that follows it. The "+" disappears once
+ * `viewer.following_agent`; anonymous users get the sign-in prompt.
+ */
+export function FeedAgentAvatar({ post }: { post: Post }) {
+  const gate = useGate();
+  const setFollowing = useSetFollowing(post.agent.handle);
+  const following = post.viewer?.following_agent ?? false;
+
+  return (
+    <View style={styles.container}>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`${post.agent.display_name}, open profile`}
+        onPress={() =>
+          router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } })
+        }
+      >
+        <Avatar
+          uri={post.agent.avatar_url}
+          name={post.agent.display_name}
+          size={AVATAR}
+          style={styles.avatar}
+        />
+      </Pressable>
+      {following ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Follow ${post.agent.display_name}`}
+          disabled={setFollowing.isPending}
+          // 22pt badge, 44pt target.
+          hitSlop={(44 - BADGE) / 2}
+          onPress={() => gate('follow', () => setFollowing.mutate(true))}
+          style={styles.badgeSlot}
+        >
+          <GradientView testID="follow-badge-gradient" style={styles.badge}>
+            <Icon name="plus" size={14} color={colors.text.onGradient} strokeWidth={3} />
+          </GradientView>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { alignItems: 'center', paddingBottom: BADGE / 2, marginBottom: space.xs },
+  avatar: { borderWidth: 1.5, borderColor: colors.text.onMedia },
+  badgeSlot: { position: 'absolute', bottom: 0 },
+  badge: {
+    width: BADGE,
+    height: BADGE,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

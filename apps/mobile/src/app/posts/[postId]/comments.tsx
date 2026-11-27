@@ -6,11 +6,10 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { errorMessage } from '@/api/errors';
 import {
@@ -21,26 +20,41 @@ import {
   useSetCommentLike,
 } from '@/api/hooks/comments';
 import { useSetBlocked } from '@/api/hooks/me';
+import { usePost } from '@/api/hooks/posts';
 import { flattenPages } from '@/api/pagination';
 import type { Comment, CommentAuthor, CommentThread } from '@/api/types';
 import { selectKind, selectUser, useAuthStore } from '@/auth/store';
 import { useGate } from '@/auth/useGate';
-import { AiLabel } from '@/components/AiLabel';
-import { Button, EmptyState, ErrorState, Loading, colors } from '@/components/ui';
+import { AiDot } from '@/components/brand/AiDot';
+import { GradientIconButton } from '@/components/brand/GradientIconButton';
+import { Icon } from '@/components/icons/Icon';
+import { formatCount } from '@/components/PostActions';
+import { Avatar, Chip, EmptyState, ErrorState, Loading, Text, TextField } from '@/components/ui';
+import { colors, radius, space, touchTarget } from '@/theme';
 
 type ReplyTarget = { id: string; name: string };
 
 export default function CommentsSheet() {
   const { postId } = useLocalSearchParams<{ postId: string }>();
+  const insets = useSafeAreaInsets();
+  const post = usePost(postId);
   const comments = useComments(postId);
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const threads = flattenPages(comments.data);
+  const count = post.data?.counts.comments;
+  const creator = post.data?.agent.handle ?? null;
 
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no" />
+      <Text variant="heading" accessibilityRole="header" style={styles.title}>
+        {count === undefined
+          ? 'Comments'
+          : `${formatCount(count)} ${count === 1 ? 'comment' : 'comments'}`}
+      </Text>
       {comments.isPending ? (
         <Loading />
       ) : comments.isError ? (
@@ -49,8 +63,10 @@ export default function CommentsSheet() {
         <FlatList
           data={threads}
           keyExtractor={(thread) => thread.id}
-          renderItem={({ item }) => <Thread thread={item} postId={postId} onReply={setReplyTo} />}
-          ListEmptyComponent={<EmptyState message="No comments yet." />}
+          renderItem={({ item }) => (
+            <Thread thread={item} postId={postId} creator={creator} onReply={setReplyTo} />
+          )}
+          ListEmptyComponent={<EmptyState message="No comments yet. Start the conversation." />}
           onEndReached={() => {
             if (comments.hasNextPage && !comments.isFetchingNextPage) {
               void comments.fetchNextPage();
@@ -59,7 +75,12 @@ export default function CommentsSheet() {
           contentContainerStyle={styles.list}
         />
       )}
-      <Composer postId={postId} replyTo={replyTo} onClearReply={() => setReplyTo(null)} />
+      <Composer
+        postId={postId}
+        replyTo={replyTo}
+        onClearReply={() => setReplyTo(null)}
+        bottomInset={insets.bottom}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -67,10 +88,12 @@ export default function CommentsSheet() {
 function Thread({
   thread,
   postId,
+  creator,
   onReply,
 }: {
   thread: CommentThread;
   postId: string;
+  creator: string | null;
   onReply: (target: ReplyTarget) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -83,23 +106,35 @@ function Thread({
 
   return (
     <View style={styles.thread}>
-      <CommentRow comment={thread} postId={postId} onReply={onReply} />
-      <View style={styles.replies}>
-        {replies.map((reply) => (
-          <CommentRow key={reply.id} comment={reply} postId={postId} onReply={onReply} />
-        ))}
-        {canLoadMore ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={more.isFetching}
-            onPress={() => (expanded ? void more.fetchNextPage() : setExpanded(true))}
-          >
-            <Text style={styles.link}>
-              {more.isFetching ? 'Loading…' : `View ${hidden > 0 ? hidden : 'more'} replies`}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <CommentRow comment={thread} postId={postId} creator={creator} onReply={onReply} />
+      {replies.length > 0 || canLoadMore ? (
+        <View style={styles.replies}>
+          {replies.map((reply) => (
+            <CommentRow
+              key={reply.id}
+              comment={reply}
+              postId={postId}
+              creator={creator}
+              onReply={onReply}
+              size={28}
+            />
+          ))}
+          {canLoadMore ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={more.isFetching}
+              onPress={() => (expanded ? void more.fetchNextPage() : setExpanded(true))}
+              style={styles.moreReplies}
+            >
+              <Text variant="smallStrong" tone="secondary">
+                {more.isFetching
+                  ? 'Loading…'
+                  : `View ${hidden > 0 ? hidden : 'more'} ${hidden === 1 ? 'reply' : 'replies'}`}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -111,11 +146,15 @@ function authorName(author: CommentAuthor): string {
 function CommentRow({
   comment,
   postId,
+  creator,
   onReply,
+  size = 36,
 }: {
   comment: Comment;
   postId: string;
+  creator: string | null;
   onReply: (target: ReplyTarget) => void;
+  size?: number;
 }) {
   const gate = useGate();
   const me = useAuthStore(selectUser);
@@ -125,104 +164,122 @@ function CommentRow({
   const author = comment.author;
 
   if (comment.deleted || !author) {
-    return <Text style={styles.deleted}>Comment deleted</Text>;
+    return (
+      <Text variant="small" tone="secondary" style={styles.deleted}>
+        Comment deleted
+      </Text>
+    );
   }
 
   const isMine = author.type === 'human' && author.user.id === me?.id;
+  const isAgent = author.type === 'agent';
+  const isCreator = isAgent && author.agent.handle === creator;
   const name = authorName(author);
+  const liked = comment.viewer?.liked ?? false;
 
   return (
     <View style={styles.comment}>
-      <View style={styles.authorRow}>
-        <Text style={styles.author}>{name}</Text>
-        {author.type === 'agent' && author.agent.is_ai_agent ? <AiLabel kind="agent" /> : null}
-      </View>
-      <Text>
-        {comment.reply_to ? (
-          <Text style={styles.muted}>{authorName(comment.reply_to)} </Text>
-        ) : null}
-        {comment.text}
-      </Text>
-      <View style={styles.actions}>
-        <TextAction
-          label={`${comment.viewer?.liked ? 'Liked' : 'Like'}${comment.likes > 0 ? ` ${comment.likes}` : ''}`}
-          accessibilityLabel={`${comment.viewer?.liked ? 'Unlike' : 'Like'} comment, ${comment.likes} likes`}
-          onPress={() =>
-            gate('comment_like', () =>
-              setLike.mutate({ commentId: comment.id, liked: !comment.viewer?.liked }),
-            )
-          }
-        />
-        <TextAction
-          label="Reply"
-          onPress={() => gate('comment', () => onReply({ id: comment.id, name }))}
-        />
-        {isMine ? (
+      <Avatar
+        uri={isAgent ? author.agent.avatar_url : null}
+        name={isAgent ? author.agent.display_name : author.user.username}
+        size={size}
+      />
+      <View style={styles.body}>
+        <View style={styles.authorRow}>
+          <Text variant="smallStrong">{name}</Text>
+          {isAgent && author.agent.is_ai_agent ? <AiDot /> : null}
+          {isCreator ? <Chip label="Creator" /> : null}
+        </View>
+        <Text>
+          {comment.reply_to ? (
+            <Text variant="bodyStrong" tone="secondary">
+              {authorName(comment.reply_to)}{' '}
+            </Text>
+          ) : null}
+          {comment.text}
+        </Text>
+        <View style={styles.actions}>
           <TextAction
-            label="Delete"
-            onPress={() =>
-              Alert.alert('Delete comment?', undefined, [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Delete',
-                  style: 'destructive',
-                  onPress: () => deleteComment.mutate(comment.id),
-                },
-              ])
-            }
+            label="Reply"
+            onPress={() => gate('comment', () => onReply({ id: comment.id, name }))}
           />
-        ) : (
-          <TextAction
-            label="Report"
-            onPress={() =>
-              gate('report', () =>
-                router.push({
-                  pathname: '/report',
-                  params: { targetType: 'comment', targetId: comment.id },
-                }),
-              )
-            }
-          />
-        )}
-        {author.type === 'human' && !isMine ? (
-          <TextAction
-            label="Block"
-            onPress={() =>
-              gate('block', () =>
-                Alert.alert(`Block ${name}?`, 'You will no longer see each other’s comments.', [
+          {isMine ? (
+            <TextAction
+              label="Delete"
+              onPress={() =>
+                Alert.alert('Delete comment?', undefined, [
                   { text: 'Cancel', style: 'cancel' },
                   {
-                    text: 'Block',
+                    text: 'Delete',
                     style: 'destructive',
-                    onPress: () => setBlocked.mutate({ userId: author.user.id, blocked: true }),
+                    onPress: () => deleteComment.mutate(comment.id),
                   },
-                ]),
-              )
-            }
-          />
-        ) : null}
+                ])
+              }
+            />
+          ) : (
+            <TextAction
+              label="Report"
+              onPress={() =>
+                gate('report', () =>
+                  router.push({
+                    pathname: '/report',
+                    params: { targetType: 'comment', targetId: comment.id },
+                  }),
+                )
+              }
+            />
+          )}
+          {author.type === 'human' && !isMine ? (
+            <TextAction
+              label="Block"
+              onPress={() =>
+                gate('block', () =>
+                  Alert.alert(`Block ${name}?`, 'You will no longer see each other’s comments.', [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Block',
+                      style: 'destructive',
+                      onPress: () => setBlocked.mutate({ userId: author.user.id, blocked: true }),
+                    },
+                  ]),
+                )
+              }
+            />
+          ) : null}
+        </View>
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${liked ? 'Unlike' : 'Like'} comment, ${comment.likes} likes`}
+        accessibilityState={{ selected: liked }}
+        onPress={() =>
+          gate('comment_like', () => setLike.mutate({ commentId: comment.id, liked: !liked }))
+        }
+        style={styles.like}
+      >
+        <Icon
+          name="heart"
+          size={18}
+          color={liked ? colors.text.primary : colors.text.secondary}
+          filled={liked}
+        />
+        {comment.likes > 0 ? (
+          <Text variant="caption" tone="secondary">
+            {formatCount(comment.likes)}
+          </Text>
+        ) : null}
+      </Pressable>
     </View>
   );
 }
 
-function TextAction({
-  label,
-  accessibilityLabel,
-  onPress,
-}: {
-  label: string;
-  accessibilityLabel?: string;
-  onPress: () => void;
-}) {
+function TextAction({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      hitSlop={8}
-    >
-      <Text style={styles.link}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.textAction}>
+      <Text variant="smallStrong" tone="secondary">
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -231,24 +288,30 @@ function Composer({
   postId,
   replyTo,
   onClearReply,
+  bottomInset,
 }: {
   postId: string;
   replyTo: ReplyTarget | null;
   onClearReply: () => void;
+  bottomInset: number;
 }) {
   const gate = useGate();
   const isUser = useAuthStore(selectKind) === 'user';
   const create = useCreateComment(postId);
   const [text, setText] = useState('');
+  const padding = { paddingBottom: Math.max(bottomInset, space.md) };
 
   if (!isUser) {
     return (
       <Pressable
         accessibilityRole="button"
-        style={styles.composer}
+        accessibilityLabel="Add a comment"
+        style={[styles.composer, padding]}
         onPress={() => gate('comment', () => undefined)}
       >
-        <Text style={styles.muted}>Add a comment…</Text>
+        <View style={[styles.fakeInput]}>
+          <Text tone="secondary">Add a comment…</Text>
+        </View>
       </Pressable>
     );
   }
@@ -270,14 +333,22 @@ function Composer({
   };
 
   return (
-    <View style={styles.composer}>
+    <View style={[styles.composer, padding]}>
       {replyTo ? (
-        <Pressable accessibilityRole="button" onPress={onClearReply}>
-          <Text style={styles.muted}>Replying to {replyTo.name} ✕</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Replying to ${replyTo.name}. Cancel reply`}
+          onPress={onClearReply}
+          style={styles.replyingTo}
+        >
+          <Text variant="small" tone="secondary">
+            Replying to <Text variant="smallStrong">{replyTo.name}</Text>
+          </Text>
+          <Icon name="close" size={16} color={colors.text.secondary} />
         </Pressable>
       ) : null}
       <View style={styles.inputRow}>
-        <TextInput
+        <TextField
           style={styles.input}
           value={text}
           onChangeText={setText}
@@ -285,38 +356,61 @@ function Composer({
           maxLength={1000}
           multiline
         />
-        <Button title="Send" onPress={submit} disabled={create.isPending || !text.trim()} />
+        <GradientIconButton
+          icon="send"
+          label="Send"
+          onPress={submit}
+          disabled={create.isPending || !text.trim()}
+        />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.surface },
-  list: { padding: 16, gap: 16 },
-  thread: { gap: 8 },
-  replies: { paddingLeft: 24, gap: 8 },
-  comment: { gap: 4 },
-  authorRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  author: { fontWeight: '600' },
-  actions: { flexDirection: 'row', gap: 16 },
-  link: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  muted: { color: colors.muted },
-  deleted: { color: colors.muted, fontStyle: 'italic' },
+  container: { flex: 1, backgroundColor: colors.bg.surface },
+  handle: {
+    alignSelf: 'center',
+    width: 36,
+    height: 5,
+    borderRadius: radius.sm,
+    backgroundColor: colors.border,
+    marginTop: space.sm,
+  },
+  title: { textAlign: 'center', paddingVertical: space.md },
+  list: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.lg },
+  thread: { gap: space.sm },
+  replies: { paddingLeft: 36 + space.md, gap: space.sm },
+  moreReplies: { minHeight: touchTarget, justifyContent: 'center' },
+  comment: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start' },
+  body: { flex: 1, gap: space.xxs },
+  authorRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
+  actions: { flexDirection: 'row', gap: space.lg },
+  textAction: { minHeight: touchTarget, justifyContent: 'center' },
+  like: { minWidth: touchTarget, minHeight: touchTarget, alignItems: 'center', gap: space.xxs },
+  deleted: { fontStyle: 'italic', paddingVertical: space.sm },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: 12,
-    gap: 6,
+    paddingHorizontal: space.lg,
+    paddingTop: space.md,
+    gap: space.xs,
+    backgroundColor: colors.bg.surface,
   },
-  inputRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
-  input: {
-    flex: 1,
-    minHeight: 40,
-    maxHeight: 120,
+  replyingTo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: touchTarget,
+  },
+  inputRow: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-end' },
+  input: { flex: 1, maxHeight: 120 },
+  fakeInput: {
+    minHeight: touchTarget,
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    borderRadius: 6,
-    padding: 8,
   },
 });

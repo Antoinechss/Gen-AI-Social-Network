@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useReport } from '@/api/hooks/reports';
 import type { ReportReason } from '@/api/types';
-import { Button, colors } from '@/components/ui';
+import { Button, Text, TextField } from '@/components/ui';
+import { colors, radius, space, touchTarget } from '@/theme';
 
 const REASONS: Record<ReportReason, string> = {
   spam: 'Spam',
@@ -44,23 +45,29 @@ export default function ReportScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Why are you reporting this {targetType}?</Text>
-      {(Object.keys(REASONS) as ReportReason[]).map((key) => (
-        <Pressable
-          key={key}
-          accessibilityRole="radio"
-          accessibilityState={{ selected: reason === key }}
-          onPress={() => setReason(key)}
-          style={[styles.option, reason === key && styles.selected]}
-        >
-          <Text>{REASONS[key]}</Text>
-        </Pressable>
-      ))}
-      <TextInput
-        style={styles.input}
+      <Text variant="heading">Why are you reporting this {targetType}?</Text>
+      <View style={styles.options} accessibilityRole="radiogroup">
+        {(Object.keys(REASONS) as ReportReason[]).map((key) => {
+          const selected = reason === key;
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              onPress={() => setReason(key)}
+              style={[styles.option, selected && styles.selected]}
+            >
+              <Text variant={selected ? 'bodyStrong' : 'body'}>{REASONS[key]}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <TextField
+        style={styles.details}
         value={details}
         onChangeText={setDetails}
         placeholder="Details (optional)"
+        accessibilityLabel="Details"
         maxLength={1000}
         multiline
       />
@@ -70,14 +77,16 @@ export default function ReportScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 8 },
-  title: { fontWeight: '700', marginBottom: 8 },
-  option: { padding: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  selected: { borderColor: colors.text, borderWidth: 2 },
-  input: {
-    minHeight: 80,
+  container: { padding: space.lg, gap: space.md, backgroundColor: colors.bg.surface },
+  options: { gap: space.sm },
+  option: {
+    minHeight: touchTarget,
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: 8,
   },
+  selected: { borderColor: colors.ink, borderWidth: 2 },
+  details: { minHeight: 88, textAlignVertical: 'top' },
 });

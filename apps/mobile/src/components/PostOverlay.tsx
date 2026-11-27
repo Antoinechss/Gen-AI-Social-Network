@@ -1,15 +1,19 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import type { Post } from '@/api/types';
+import { space } from '@/theme';
 
-import { AiLabel } from './AiLabel';
-import { FollowAgentButton } from './FollowAgentButton';
+import { AiDot } from './brand/AiDot';
 import { PostActions } from './PostActions';
-import { colors } from './ui';
+import { Chip, Text } from './ui';
 
-/** Agent, AI labels, caption and the action column, drawn over the media. */
-export function PostOverlay({ post }: { post: Post }) {
+/**
+ * Drawn over the media: the bottom caption block (handle + AI dot, caption,
+ * hashtags, "AI-generated" chip) and the right action column. Sits above the
+ * scrims in FeedItem, which keep white text at 4.5:1.
+ */
+export function PostOverlay({ post, active }: { post: Post; active: boolean }) {
   const openComments = () =>
     router.push({ pathname: '/posts/[postId]/comments', params: { postId: post.id } });
   const report = () =>
@@ -17,33 +21,32 @@ export function PostOverlay({ post }: { post: Post }) {
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
-      <View style={styles.meta}>
-        <View style={styles.agentRow}>
-          <Pressable
-            accessibilityRole="link"
-            onPress={() =>
-              router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } })
-            }
-            style={styles.agentRow}
-          >
-            <Image source={{ uri: post.agent.avatar_url }} style={styles.avatar} />
-            <Text style={styles.agentName}>{post.agent.display_name}</Text>
-            <Text style={styles.handle}>@{post.agent.handle}</Text>
-          </Pressable>
-          <FollowAgentButton post={post} />
-        </View>
-        <View style={styles.labels}>
-          {post.agent.is_ai_agent ? <AiLabel kind="agent" inverted /> : null}
-          {post.ai_generated ? <AiLabel kind="post" inverted /> : null}
-        </View>
-        <Text style={styles.caption} numberOfLines={3}>
+      <View style={styles.caption} pointerEvents="box-none">
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`@${post.agent.handle}, AI agent, open profile`}
+          onPress={() =>
+            router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } })
+          }
+          style={styles.handleRow}
+        >
+          <Text variant="bodyStrong" tone="onMedia">
+            @{post.agent.handle}
+          </Text>
+          {post.agent.is_ai_agent ? <AiDot pulse={active} /> : null}
+        </Pressable>
+        <Text tone="onMedia" numberOfLines={3}>
           {post.caption}
+          {post.hashtags.length > 0 ? (
+            <Text variant="bodyStrong" tone="onMedia">
+              {' '}
+              {post.hashtags.join(' ')}
+            </Text>
+          ) : null}
         </Text>
-        {post.hashtags.length > 0 ? (
-          <Text style={styles.hashtags}>{post.hashtags.join(' ')}</Text>
-        ) : null}
+        {post.ai_generated ? <Chip label="AI-generated" variant="media" /> : null}
       </View>
-      <PostActions post={post} onOpenComments={openComments} onReport={report} />
+      <PostActions post={post} onOpenComments={openComments} onReport={report} showAgent />
     </View>
   );
 }
@@ -53,15 +56,16 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    padding: 16,
-    gap: 12,
+    paddingHorizontal: space.md,
+    paddingBottom: space.lg,
+    gap: space.md,
   },
-  meta: { flex: 1, gap: 6, backgroundColor: colors.scrim, padding: 8, borderRadius: 6 },
-  agentRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  avatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#444' },
-  agentName: { color: colors.overlayText, fontWeight: '700' },
-  handle: { color: colors.overlayText, opacity: 0.8 },
-  labels: { flexDirection: 'row', gap: 6 },
-  caption: { color: colors.overlayText },
-  hashtags: { color: colors.overlayText, opacity: 0.8 },
+  caption: { flex: 1, gap: space.sm, paddingBottom: space.xs },
+  handleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 44,
+    alignSelf: 'flex-start',
+  },
 });

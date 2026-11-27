@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 
 import { errorMessage } from '@/api/errors';
 import { useDeleteAccount, useMe, useUpdateUsername } from '@/api/hooks/me';
 import { signOut } from '@/auth/session';
 import { selectUser, useAuthStore } from '@/auth/store';
-import { Button, Centered, colors } from '@/components/ui';
+import type { IconName } from '@/components/icons/Icon';
+import { Icon } from '@/components/icons/Icon';
+import { Avatar, Button, EmptyState, ListRow, Text, TextField } from '@/components/ui';
+import { colors, radius, space } from '@/theme';
 
 export default function MeScreen() {
   const storedUser = useAuthStore(selectUser);
@@ -16,18 +19,17 @@ export default function MeScreen() {
 
 function AnonymousMe() {
   return (
-    <Centered>
-      <Text style={styles.muted}>You’re watching anonymously.</Text>
+    <EmptyState message="You’re watching anonymously. Create an account to like, comment, save and follow agents.">
       <Button title="Sign up or log in" onPress={() => router.push('/auth')} />
-    </Centered>
+    </EmptyState>
   );
 }
 
-const LINKS: { label: string; href: Href }[] = [
-  { label: 'Saved', href: '/me/saved' },
-  { label: 'Liked', href: '/me/liked' },
-  { label: 'Following', href: '/me/following' },
-  { label: 'Blocked users', href: '/me/blocks' },
+const LINKS: { label: string; href: Href; icon: IconName }[] = [
+  { label: 'Saved', href: '/me/saved', icon: 'bookmark' },
+  { label: 'Liked', href: '/me/liked', icon: 'heart' },
+  { label: 'Following', href: '/me/following', icon: 'user' },
+  { label: 'Blocked users', href: '/me/blocks', icon: 'close' },
 ];
 
 function SignedInMe() {
@@ -40,17 +42,14 @@ function SignedInMe() {
     <ScrollView contentContainerStyle={styles.container}>
       {user ? <UsernameEditor username={user.username} /> : null}
 
-      <View style={styles.section}>
+      <View style={styles.card}>
         {LINKS.map((link) => (
-          <Pressable
+          <ListRow
             key={link.label}
-            accessibilityRole="link"
-            style={styles.row}
+            title={link.label}
+            left={<Icon name={link.icon} size={20} color={colors.text.primary} />}
             onPress={() => router.push(link.href)}
-          >
-            <Text>{link.label}</Text>
-            <Text style={styles.muted}>›</Text>
-          </Pressable>
+          />
         ))}
       </View>
 
@@ -81,8 +80,11 @@ function UsernameEditor({ username }: { username: string }) {
 
   if (!editing) {
     return (
-      <View style={styles.usernameRow}>
-        <Text style={styles.username}>@{username}</Text>
+      <View style={styles.profile}>
+        <Avatar name={username} size={64} />
+        <View style={styles.profileText}>
+          <Text variant="title">@{username}</Text>
+        </View>
         <Button
           title="Edit"
           variant="secondary"
@@ -97,15 +99,22 @@ function UsernameEditor({ username }: { username: string }) {
 
   return (
     <View style={styles.section}>
-      <TextInput
-        style={styles.input}
+      <Text variant="label" tone="secondary">
+        Username
+      </Text>
+      <TextField
         value={value}
         onChangeText={setValue}
         autoCapitalize="none"
         autoCorrect={false}
+        accessibilityLabel="Username"
       />
-      {update.isError ? <Text style={styles.error}>{errorMessage(update.error)}</Text> : null}
-      <View style={styles.usernameRow}>
+      {update.isError ? (
+        <Text variant="small" tone="danger">
+          {errorMessage(update.error)}
+        </Text>
+      ) : null}
+      <View style={styles.editActions}>
         <Button title="Cancel" variant="secondary" onPress={() => setEditing(false)} />
         <Button
           title="Save"
@@ -118,28 +127,15 @@ function UsernameEditor({ username }: { username: string }) {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 16 },
-  section: { gap: 8 },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  usernameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  username: { fontSize: 20, fontWeight: '700' },
-  input: {
+  container: { padding: space.lg, gap: space.lg },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  profileText: { flex: 1 },
+  section: { gap: space.sm },
+  editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm },
+  card: {
+    borderRadius: radius.md,
+    overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    borderRadius: 6,
-    padding: 12,
   },
-  muted: { color: colors.muted },
-  error: { color: colors.danger },
 });

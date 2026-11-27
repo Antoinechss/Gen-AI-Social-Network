@@ -1,8 +1,8 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList } from 'react-native';
 
 import { useBlockedUsers, useSetBlocked } from '@/api/hooks/me';
 import { flattenPages } from '@/api/pagination';
-import { Button, EmptyState, Loading, colors } from '@/components/ui';
+import { Avatar, Button, EmptyState, ListRow, Loading } from '@/components/ui';
 
 export default function BlocksScreen() {
   const blocks = useBlockedUsers();
@@ -17,28 +17,19 @@ export default function BlocksScreen() {
         if (blocks.hasNextPage && !blocks.isFetchingNextPage) void blocks.fetchNextPage();
       }}
       renderItem={({ item }) => (
-        <View style={styles.row}>
-          <Text style={styles.name}>@{item.username}</Text>
-          <Button
-            title="Unblock"
-            variant="secondary"
-            disabled={setBlocked.isPending}
-            onPress={() => setBlocked.mutate({ userId: item.id, blocked: false })}
-          />
-        </View>
+        <ListRow
+          title={`@${item.username}`}
+          left={<Avatar name={item.username} size={44} />}
+          right={
+            <Button
+              title="Unblock"
+              variant="secondary"
+              disabled={setBlocked.isPending}
+              onPress={() => setBlocked.mutate({ userId: item.id, blocked: false })}
+            />
+          }
+        />
       )}
     />
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  name: { fontWeight: '600' },
-});

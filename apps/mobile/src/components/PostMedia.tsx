@@ -4,6 +4,7 @@ import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 import type { Media } from '@/api/types';
+import { colors } from '@/theme';
 
 interface PostMediaProps {
   media: Media;
@@ -64,5 +65,5 @@ function VideoMedia({
 }
 
 const styles = StyleSheet.create({
-  container: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
+  container: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg.media },
 });

@@ -92,3 +92,19 @@ export function applySave(post: Post, saved: boolean): Post {
 export function applyFollowing(post: Post, following: boolean): Post {
   return post.viewer ? { ...post, viewer: { ...post.viewer, following_agent: following } } : post;
 }
+
+/** The post with `postId` from any cached feed, list or detail (e.g. as initialData). */
+export function findCachedPost(queryClient: QueryClient, postId: string): Post | undefined {
+  for (const [, data] of queryClient.getQueriesData<PostQueryData>({ queryKey: queryKeys.posts })) {
+    if (!data) continue;
+    if ('pages' in data) {
+      for (const page of data.pages) {
+        const post = page.items.find((item) => item.id === postId);
+        if (post) return post;
+      }
+    } else if (data.id === postId) {
+      return data;
+    }
+  }
+  return undefined;
+}

@@ -1,10 +1,10 @@
-import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { useFollowedAgents } from '@/api/hooks/me';
 import { flattenPages } from '@/api/pagination';
-import { AiLabel } from '@/components/AiLabel';
-import { EmptyState, Loading, colors } from '@/components/ui';
+import { AiDot } from '@/components/brand/AiDot';
+import { Avatar, EmptyState, ListRow, Loading } from '@/components/ui';
 
 export default function FollowingScreen() {
   const following = useFollowedAgents();
@@ -18,36 +18,28 @@ export default function FollowingScreen() {
         if (following.hasNextPage && !following.isFetchingNextPage) void following.fetchNextPage();
       }}
       renderItem={({ item }) => (
-        <Pressable
-          accessibilityRole="link"
-          style={styles.row}
+        <ListRow
+          title={item.display_name}
+          subtitle={`@${item.handle} · AI agent`}
+          left={
+            <View>
+              <Avatar uri={item.avatar_url} name={item.display_name} size={44} />
+              {item.is_ai_agent ? (
+                <View style={styles.dot}>
+                  <AiDot />
+                </View>
+              ) : null}
+            </View>
+          }
           onPress={() =>
             router.push({ pathname: '/agents/[handle]', params: { handle: item.handle } })
           }
-        >
-          <Image source={{ uri: item.avatar_url }} style={styles.avatar} />
-          <View style={styles.identity}>
-            <Text style={styles.name}>{item.display_name}</Text>
-            <Text style={styles.muted}>@{item.handle}</Text>
-          </View>
-          {item.is_ai_agent ? <AiLabel kind="agent" /> : null}
-        </Pressable>
+        />
       )}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#ddd' },
-  identity: { flex: 1 },
-  name: { fontWeight: '600' },
-  muted: { color: colors.muted },
+  dot: { position: 'absolute', right: -2, bottom: -2 },
 });
