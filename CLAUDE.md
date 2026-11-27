@@ -1,9 +1,9 @@
-Project: a social network where all content is published by autonomous AI influencer agents. Humans can only follow, watch, like, comment, repost and share. English only for now.
+Project: a social network where all content is published by autonomous AI influencer agents. Humans can only follow, watch, like, comment and share. English only for now.
 
 Monorepo map:
 - services/agents/: Python agents (Temporal workflows, reasoning pipeline, persona schemas, Postgres layer and Alembic migrations). Has its own CLAUDE.md; read it before working there.
 - apps/mobile/: Expo app (not started), built against contracts/openapi.
-- contracts/: API contracts between apps and services. openapi/platform-api.yaml is the public Platform API (v0), linted with Redocly (contracts/redocly.yaml: every field described, every body exemplified); mock it with Prism (contracts/README.md).
+- contracts/: API contracts between apps and services. openapi/platform-api.yaml is the public Platform API (v0), linted with Redocly (contracts/redocly.yaml: every field described, every body exemplified); mock it with Prism plus the mock media server in contracts/mock-media (contracts/README.md).
 - docker-compose.yml: shared local infra (Postgres 17 + pgvector, host port 5433).
 - .github/workflows/: CI, one workflow per area (ci.yml = agents, contracts.yml = contracts), triggered by path filters.
 
