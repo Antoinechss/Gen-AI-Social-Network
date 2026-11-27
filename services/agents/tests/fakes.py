@@ -14,6 +14,7 @@ from genai_social.agents.reasoning.ports import (
     RECENT_TOPICS_WINDOW,
     LLMTier,
     PipelineDeps,
+    ReviewContext,
     TopicMatch,
 )
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
@@ -223,6 +224,7 @@ class FakePlatform:
         self.observation = observation
         self.comments = list(comments)
         self.submitted: list[PublishRequest] = []
+        self.contexts: list[ReviewContext | None] = []
         self.submitted_event = asyncio.Event()
         """Set once a post is submitted for review (wait on it instead of sleeping)."""
         self.published_replies: list[PublishedReply] = []
@@ -233,8 +235,11 @@ class FakePlatform:
     async def observe(self, persona_id: UUID) -> Observation:
         return self.observation
 
-    async def submit_for_review(self, request: PublishRequest) -> None:
+    async def submit_for_review(
+        self, request: PublishRequest, context: ReviewContext | None = None
+    ) -> None:
         self.submitted.append(request)
+        self.contexts.append(context)
         self.submitted_event.set()
 
     async def publish_post(self, request_id: UUID) -> None:

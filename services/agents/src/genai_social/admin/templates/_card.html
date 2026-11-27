@@ -1,0 +1,49 @@
+{% set left = item.time_left(now) %}
+<article class="card" id="post-{{ item.post_id }}">
+  <div class="media">
+    {% if item.preview_url and item.format == "video" %}
+      <video src="{{ item.preview_url }}" controls muted preload="metadata"></video>
+    {% elif item.preview_url %}
+      <img src="{{ item.preview_url }}" alt="Post media" loading="lazy">
+    {% else %}
+      <div class="placeholder">No preview ({{ item.format }})<br>{{ item.media_uri }}</div>
+    {% endif %}
+  </div>
+  <div>
+    <div class="meta">
+      <strong>@{{ item.handle }}</strong> · {{ item.archetype }} · {{ item.format }}
+      · submitted {{ item.submitted_at.strftime("%Y-%m-%d %H:%M UTC") }}
+      · <span class="{{ 'urgent' if left.total_seconds() < 6 * 3600 else '' }}">{{ left | time_left }}</span>
+    </div>
+    <p class="caption">{{ item.caption }}</p>
+    <div>{% for tag in item.hashtags %}<span class="tag">{{ tag }}</span>{% endfor %}</div>
+    <p><strong>Rationale:</strong> {{ item.rationale or "not recorded" }}</p>
+    {% if item.critique %}
+      {% set s = item.critique.scores %}
+      <p><strong>Critique:</strong> quality {{ "%.2f" | format(s.quality) }},
+        persona fit {{ "%.2f" | format(s.persona_fit) }},
+        plan adherence {{ "%.2f" | format(s.plan_adherence) }}</p>
+      {% if item.critique.issues %}
+        <ul>{% for issue in item.critique.issues %}<li>{{ issue }}</li>{% endfor %}</ul>
+      {% else %}<p class="muted">No issues raised.</p>{% endif %}
+    {% else %}
+      <p class="muted">No critique recorded.</p>
+    {% endif %}
+    {% if error and error_post == item.post_id %}<p class="error">{{ error }}</p>{% endif %}
+    {% if item.workflow %}
+    <div class="actions">
+      <form method="post" action="/posts/{{ item.post_id }}/approve"
+            hx-post="/posts/{{ item.post_id }}/approve" hx-target="#post-{{ item.post_id }}" hx-swap="outerHTML">
+        <button>Approve</button>
+      </form>
+      <form method="post" action="/posts/{{ item.post_id }}/reject"
+            hx-post="/posts/{{ item.post_id }}/reject" hx-target="#post-{{ item.post_id }}" hx-swap="outerHTML">
+        <input name="reason" required placeholder="Reason (required to reject)" maxlength="500">
+        <button>Reject</button>
+      </form>
+    </div>
+    {% else %}
+      <p class="muted">No workflow run recorded for this post: it can't be reviewed here.</p>
+    {% endif %}
+  </div>
+</article>

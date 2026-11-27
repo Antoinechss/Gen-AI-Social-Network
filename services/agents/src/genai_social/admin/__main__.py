@@ -1,0 +1,57 @@
+"""Run the admin review tool: `uv run python -m genai_social.admin [--port 8400]`.
+
+Refuses to start without GENAI_ADMIN_TOKEN. Binds to 127.0.0.1 by default: local
+use only. Reads Postgres (GENAI_DATABASE_URL) and signals Temporal
+(TEMPORAL_ADDRESS / TEMPORAL_NAMESPACE, as the worker does).
+"""
+
+import argparse
+import sys
+from collections.abc import Sequence
+
+import uvicorn
+from fastapi import FastAPI
+
+from genai_social.admin.app import create_app
+from genai_social.admin.signals import TemporalReviewSignaller
+from genai_social.admin.store import PostgresReviewStore
+from genai_social.agents.workflows.worker import connect
+from genai_social.db.engine import create_engine, create_sessions
+from genai_social.settings import Settings
+
+EXIT_NO_TOKEN = 2
+
+
+def build_app(settings: Settings) -> FastAPI:
+    token = settings.admin_token.get_secret_value() if settings.admin_token else ""
+    if not token.strip():
+        raise ValueError("GENAI_ADMIN_TOKEN is not set")
+    sessions = create_sessions(create_engine(settings.database_url))
+    return create_app(
+        token=token,
+        store=PostgresReviewStore(sessions),
+        signaller=TemporalReviewSignaller(connect),
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="genai_social.admin", description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8400)
+    args = parser.parse_args(argv)
+    try:
+        app = build_app(Settings())
+    except ValueError as exc:
+        print(
+            f"refusing to start: {exc}. Set it to a long random value, e.g.\n"
+            '  export GENAI_ADMIN_TOKEN="$(python -c '
+            "'import secrets; print(secrets.token_urlsafe(32))')\"",
+            file=sys.stderr,
+        )
+        return EXIT_NO_TOKEN
+    uvicorn.run(app, host=args.host, port=args.port)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

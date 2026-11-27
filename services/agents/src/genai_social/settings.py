@@ -3,6 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from genai_social.agents.reasoning.ports import DEFAULT_TOPIC_SIMILARITY_THRESHOLD
@@ -32,6 +33,10 @@ class Settings(BaseSettings):
 
     embedder_backend: EmbedderBackend = "fake"
     """GENAI_EMBEDDER_BACKEND: "fake" is a deterministic bag-of-words embedding."""
+
+    admin_token: SecretStr | None = None
+    """GENAI_ADMIN_TOKEN: the single token of the admin review tool, which refuses
+    to start without it."""
 
     schedules_enabled: bool = False
     """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every

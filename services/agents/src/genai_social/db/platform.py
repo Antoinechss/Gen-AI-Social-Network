@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Row, Select, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
+from genai_social.agents.reasoning.ports import ReviewContext
 from genai_social.agents.schemas.loop import (
     MAX_TOP_COMMENTS,
     Comment,
@@ -81,7 +82,9 @@ class PostgresPlatformClient:
 
     # --- Posting ---
 
-    async def submit_for_review(self, request: PublishRequest) -> None:
+    async def submit_for_review(
+        self, request: PublishRequest, context: ReviewContext | None = None
+    ) -> None:
         """Store the post as pending_review (unpublished) under its request_id.
 
         A retried submission generates a new request_id for the same media, so on a
@@ -93,6 +96,8 @@ class PostgresPlatformClient:
         if request.status != "pending_review":
             raise ValueError(f"expected a pending_review request, got {request.status}")
         plan = request.plan
+        context = context or ReviewContext()
+        workflow, critique = context.workflow, context.critique
         statement = insert(PostRow).values(
             id=request.request_id,
             persona_id=request.persona_id,
@@ -102,10 +107,20 @@ class PostgresPlatformClient:
             media_uri=request.media_uri,
             hashtags=list(plan.hashtags),
             published_at=None,
+            workflow_id=workflow.workflow_id if workflow else None,
+            workflow_run_id=workflow.run_id if workflow else None,
+            rationale=plan.rationale,
+            critique=critique.model_dump(mode="json") if critique else None,
         )
+        excluded = statement.excluded
         statement = statement.on_conflict_do_update(
             index_elements=[PostRow.persona_id, PostRow.media_uri],
-            set_={"id": statement.excluded.id},
+            set_={
+                "id": excluded.id,
+                "workflow_id": excluded.workflow_id,
+                "workflow_run_id": excluded.workflow_run_id,
+                "critique": excluded.critique,
+            },
             where=PostRow.status == "pending_review",
         )
         async with self._sessions.begin() as session:
@@ -113,12 +128,15 @@ class PostgresPlatformClient:
 
     async def publish_post(self, request_id: UUID) -> None:
         """pending_review -> published, with published_at = now. Idempotent."""
-        await self._review(request_id, "published", published_at=self._clock())
+        now = self._clock()
+        await self._review(request_id, "published", published_at=now, reviewed_at=now)
 
     async def mark_rejected(self, request_id: UUID, reason: str) -> None:
         """pending_review -> rejected, keeping the reason. Idempotent (first reason
         kept)."""
-        await self._review(request_id, "rejected", rejection_reason=reason)
+        await self._review(
+            request_id, "rejected", rejection_reason=reason, reviewed_at=self._clock()
+        )
 
     async def _review(self, request_id: UUID, status: str, **values: object) -> None:
         async with self._sessions.begin() as session:
