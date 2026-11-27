@@ -43,12 +43,22 @@ def _non_negative(*columns: str) -> tuple[CheckConstraint, ...]:
     )
 
 
+POST_STATUSES = ("pending_review", "published", "rejected")
+
+
 class PostRow(Base):
-    """A post. `published_at` is null until an admin approves and publishes it."""
+    """A post: pending_review when submitted, then published (published_at set) or
+    rejected (with a reason) once reviewed."""
 
     __tablename__ = "posts"
     __table_args__ = (
         CheckConstraint("format IN ('image', 'video')", name="format"),
+        CheckConstraint(
+            "status IN ('pending_review', 'published', 'rejected')", name="status"
+        ),
+        CheckConstraint(
+            "(status = 'published') = (published_at IS NOT NULL)", name="published_at"
+        ),
         Index("ix_posts_persona_id_created_at", "persona_id", "created_at"),
         # One post per generated media: makes retried submissions idempotent.
         UniqueConstraint("persona_id", "media_uri"),
@@ -64,7 +74,12 @@ class PostRow(Base):
     hashtags: Mapped[list[str]] = mapped_column(
         ARRAY(Text), server_default=text("'{}'")
     )
+    status: Mapped[str] = mapped_column(
+        String(16), server_default=text("'pending_review'")
+    )
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Set exactly when status is published."""
     created_at: Mapped[datetime] = created_at_column()
 
 

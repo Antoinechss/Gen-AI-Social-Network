@@ -158,6 +158,16 @@ class PlatformClient(Protocol):
 
     async def submit_for_review(self, request: PublishRequest) -> None: ...
 
+    async def publish_post(self, request_id: UUID) -> None:
+        """Publish a post submitted for review. Idempotent: publishing it again is a
+        no-op; publishing a rejected post is an error."""
+        ...
+
+    async def mark_rejected(self, request_id: UUID, reason: str) -> None:
+        """Mark a post submitted for review as rejected. Idempotent (the first reason
+        is kept); rejecting a published post is an error."""
+        ...
+
     async def comments_since(
         self, persona_id: UUID, since: datetime | None
     ) -> tuple[Comment, ...]:

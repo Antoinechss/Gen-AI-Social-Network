@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 
 from genai_social.agents.schemas.loop import PublishRequest
@@ -15,6 +16,8 @@ from genai_social.db.platform import (
     CommentNotFound,
     NotOwnPost,
     PostgresPlatformClient,
+    PostNotFound,
+    PostStateConflict,
 )
 from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
 from tests.helpers import FACELESS, PARTIAL, plan
@@ -54,6 +57,7 @@ class Platform:
                     topic=topic,
                     caption="caption",
                     media_uri=f"s3://media/{post_id}.png",
+                    status="pending_review" if published is None else "published",
                     published_at=published,
                 )
             )
@@ -238,7 +242,7 @@ def test_submit_for_review_stores_an_unpublished_post(db: str) -> None:
     assert with_platform(db, scenario) == 0  # not published until approved
     rows = sql(
         db,
-        "SELECT id, format, topic, caption, media_uri, hashtags, published_at "
+        "SELECT id, format, topic, caption, media_uri, hashtags, status, published_at "
         "FROM platform.posts",
     )
     assert rows == [
@@ -249,6 +253,7 @@ def test_submit_for_review_stores_an_unpublished_post(db: str) -> None:
             "final caption",
             "fake://media/one.png",
             ["#mealprep"],
+            "pending_review",
             None,
         )
     ]
@@ -273,3 +278,70 @@ def test_submit_for_review_rejects_incomplete_requests(db: str) -> None:
             await p.client.submit_for_review(request(status="approved"))
 
     with_platform(db, scenario)
+
+
+# --- publish_post / mark_rejected ---
+
+
+def test_publish_post_is_idempotent_and_makes_the_post_observable(db: str) -> None:
+    submitted = request()
+
+    async def scenario(p: Platform) -> None:
+        await p.client.submit_for_review(submitted)
+        assert submitted.request_id is not None
+        await p.client.publish_post(submitted.request_id)
+        later = PostgresPlatformClient(p.sessions, clock=lambda: NOW + timedelta(1))
+        await later.publish_post(submitted.request_id)  # no-op: keeps published_at
+        [post] = (await p.client.observe(PID)).recent_posts
+        assert (post.post_id, post.published_at) == (submitted.request_id, NOW)
+        with pytest.raises(PostStateConflict, match="is published"):
+            await p.client.mark_rejected(submitted.request_id, "too late")
+
+    with_platform(db, scenario)
+    assert sql(db, "SELECT status, rejection_reason FROM platform.posts") == [
+        ("published", None)
+    ]
+
+
+def test_mark_rejected_is_idempotent_and_never_published(db: str) -> None:
+    submitted = request()
+
+    async def scenario(p: Platform) -> None:
+        await p.client.submit_for_review(submitted)
+        assert submitted.request_id is not None
+        await p.client.mark_rejected(submitted.request_id, "off-brand")
+        await p.client.mark_rejected(submitted.request_id, "second reason")
+        assert (await p.client.observe(PID)).recent_posts == ()
+        with pytest.raises(PostStateConflict, match="is rejected"):
+            await p.client.publish_post(submitted.request_id)
+
+    with_platform(db, scenario)
+    assert sql(
+        db, "SELECT status, rejection_reason, published_at FROM platform.posts"
+    ) == [("rejected", "off-brand", None)]
+
+
+def test_reviewing_an_unknown_post_fails(db: str) -> None:
+    async def scenario(p: Platform) -> None:
+        with pytest.raises(PostNotFound):
+            await p.client.publish_post(uuid4())
+        with pytest.raises(PostNotFound):
+            await p.client.mark_rejected(uuid4(), "nope")
+
+    with_platform(db, scenario)
+
+
+def test_status_and_published_at_must_agree(db: str) -> None:
+    post_id = uuid4()
+    insert = (
+        "INSERT INTO platform.posts (id, persona_id, format, topic, caption, media_uri, "
+        "status, published_at) VALUES (%s, %s, 'image', 't', 'c', 'm', %s, %s)"
+    )
+
+    async def personas_only(p: Platform) -> None:
+        pass
+
+    with_platform(db, personas_only)
+    for status, published_at in (("published", None), ("pending_review", NOW)):
+        with pytest.raises(psycopg.errors.CheckViolation, match="published_at"):
+            sql(db, insert, post_id, PID, status, published_at)

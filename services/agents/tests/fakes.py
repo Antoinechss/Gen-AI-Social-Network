@@ -214,6 +214,8 @@ class FakePlatform:
         """Set once a post is submitted for review (wait on it instead of sleeping)."""
         self.published_replies: list[PublishedReply] = []
         self.comment_queries: list[datetime | None] = []
+        self.published_posts: list[UUID] = []
+        self.rejected_posts: list[tuple[UUID, str]] = []
 
     async def observe(self, persona_id: UUID) -> Observation:
         return self.observation
@@ -221,6 +223,12 @@ class FakePlatform:
     async def submit_for_review(self, request: PublishRequest) -> None:
         self.submitted.append(request)
         self.submitted_event.set()
+
+    async def publish_post(self, request_id: UUID) -> None:
+        self.published_posts.append(request_id)
+
+    async def mark_rejected(self, request_id: UUID, reason: str) -> None:
+        self.rejected_posts.append((request_id, reason))
 
     async def comments_since(
         self, persona_id: UUID, since: datetime | None

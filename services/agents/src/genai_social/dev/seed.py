@@ -166,6 +166,7 @@ async def seed(sessions: Sessions, now: datetime | None = None) -> Seeded:
                     caption=f"Welcome to {persona.core.display_name}!",
                     media_uri=f"fake://media/seed-{handle}.png",
                     hashtags=["#hello"],
+                    status="published",
                     published_at=now - timedelta(hours=3),
                 )
                 .on_conflict_do_nothing()

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, Select, func, select
+from sqlalchemy import Row, Select, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from genai_social.agents.schemas.loop import (
@@ -43,6 +43,14 @@ class NotOwnPost(ValueError):
     """A persona tried to reply under another persona's post (phase 2)."""
 
 
+class PostNotFound(LookupError):
+    pass
+
+
+class PostStateConflict(ValueError):
+    """The post was already reviewed the other way (published vs rejected)."""
+
+
 class PostgresPlatformClient:
     def __init__(self, sessions: Sessions, clock: Clock = _utcnow) -> None:
         self._sessions = sessions
@@ -74,7 +82,7 @@ class PostgresPlatformClient:
     # --- Posting ---
 
     async def submit_for_review(self, request: PublishRequest) -> None:
-        """Store the post unpublished (published_at null) under its request_id.
+        """Store the post as pending_review (unpublished) under its request_id.
 
         A retried submission generates a new request_id for the same media, so on a
         (persona_id, media_uri) conflict the pending post takes the newest id: the
@@ -98,10 +106,37 @@ class PostgresPlatformClient:
         statement = statement.on_conflict_do_update(
             index_elements=[PostRow.persona_id, PostRow.media_uri],
             set_={"id": statement.excluded.id},
-            where=PostRow.published_at.is_(None),
+            where=PostRow.status == "pending_review",
         )
         async with self._sessions.begin() as session:
             await session.execute(statement)
+
+    async def publish_post(self, request_id: UUID) -> None:
+        """pending_review -> published, with published_at = now. Idempotent."""
+        await self._review(request_id, "published", published_at=self._clock())
+
+    async def mark_rejected(self, request_id: UUID, reason: str) -> None:
+        """pending_review -> rejected, keeping the reason. Idempotent (first reason
+        kept)."""
+        await self._review(request_id, "rejected", rejection_reason=reason)
+
+    async def _review(self, request_id: UUID, status: str, **values: object) -> None:
+        async with self._sessions.begin() as session:
+            reviewed = await session.scalar(
+                update(PostRow)
+                .where(PostRow.id == request_id, PostRow.status == "pending_review")
+                .values(status=status, **values)
+                .returning(PostRow.id)
+            )
+            if reviewed is not None:
+                return
+            current = await session.scalar(
+                select(PostRow.status).where(PostRow.id == request_id)
+            )
+        if current is None:
+            raise PostNotFound(request_id)
+        if current != status:  # already reviewed the other way
+            raise PostStateConflict(f"post {request_id} is {current}, not {status}")
 
     # --- Engagement ---
 
@@ -187,7 +222,7 @@ def _recent_posts(persona_id: UUID) -> Select[Any]:
     return (
         select(PostRow.id, PostRow.format, PostRow.topic, PostRow.published_at, *counts)
         .outerjoin(latest, latest.c.post_id == PostRow.id)
-        .where(PostRow.persona_id == persona_id, PostRow.published_at.is_not(None))
+        .where(PostRow.persona_id == persona_id, PostRow.status == "published")
         .order_by(PostRow.published_at.desc(), PostRow.id)
         .limit(RECENT_POSTS)
     )
@@ -208,7 +243,7 @@ def _trending_topics(since: datetime) -> Select[str]:
         select(PostRow.topic)
         .join(CommentRow, CommentRow.post_id == PostRow.id)
         .where(
-            PostRow.published_at.is_not(None),
+            PostRow.status == "published",
             CommentRow.author_is_agent.is_(False),
             CommentRow.created_at >= since,
         )
