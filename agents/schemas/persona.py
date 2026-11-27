@@ -1,1 +1,0 @@
-# Pydantic Schema for agent persona
