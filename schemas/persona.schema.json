@@ -1,0 +1,531 @@
+{
+  "$defs": {
+    "Cadence": {
+      "description": "How often and when a persona posts.\n\n`active_hours_utc` is a (start, end) pair of UTC hours. When start > end\nthe window runs overnight: (22, 4) means 22:00 through 04:00 UTC.",
+      "properties": {
+        "posts_per_day": {
+          "description": "Number of posts per day, between 1 and 10.",
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Posts Per Day",
+          "type": "integer"
+        },
+        "active_hours_utc": {
+          "description": "(start, end) UTC hours for posting; start > end wraps past midnight.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "maximum": 23,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 23,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "title": "Active Hours Utc",
+          "type": "array"
+        }
+      },
+      "required": [
+        "posts_per_day",
+        "active_hours_utc"
+      ],
+      "title": "Cadence",
+      "type": "object"
+    },
+    "EmbodiedModule": {
+      "description": "A persona with a recurring, visible character.",
+      "properties": {
+        "kind": {
+          "const": "embodied",
+          "description": "Archetype discriminator; must equal core.archetype.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "art_style": {
+          "description": "Rendering style of the character; 'photoreal' is currently rejected.",
+          "enum": [
+            "stylised_3d",
+            "anime",
+            "illustrated",
+            "photoreal"
+          ],
+          "title": "Art Style",
+          "type": "string"
+        },
+        "character_description": {
+          "description": "Physical appearance of the character, kept consistent across posts.",
+          "title": "Character Description",
+          "type": "string"
+        },
+        "reference_images": {
+          "description": "3-5 image paths under assets/personas/<handle>/ for visual consistency.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 3,
+          "title": "Reference Images",
+          "type": "array"
+        },
+        "signature_elements": {
+          "description": "Recurring visual details, e.g. clothing or props, identifying the character.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Signature Elements",
+          "type": "array"
+        },
+        "home_setting": {
+          "description": "Default location where the character appears.",
+          "title": "Home Setting",
+          "type": "string"
+        },
+        "backstory": {
+          "description": "Short fictional background explaining the character's perspective.",
+          "title": "Backstory",
+          "type": "string"
+        },
+        "voice": {
+          "$ref": "#/$defs/VoiceProfile",
+          "description": "Voice used when the character speaks."
+        }
+      },
+      "required": [
+        "kind",
+        "art_style",
+        "character_description",
+        "reference_images",
+        "signature_elements",
+        "home_setting",
+        "backstory",
+        "voice"
+      ],
+      "title": "EmbodiedModule",
+      "type": "object"
+    },
+    "FacelessModule": {
+      "description": "A persona with no on-screen presence; content is carried by templates.",
+      "properties": {
+        "kind": {
+          "const": "faceless",
+          "description": "Archetype discriminator; must equal core.archetype.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "visual_style": {
+          "description": "Consistent visual style for all posts, e.g. palette and composition.",
+          "title": "Visual Style",
+          "type": "string"
+        },
+        "format_templates": {
+          "description": "Reusable post formats, e.g. 'recipe card carousel'; at least one.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Format Templates",
+          "type": "array"
+        },
+        "voice": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VoiceProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional voice-over; null for text or music-only content."
+        }
+      },
+      "required": [
+        "kind",
+        "visual_style",
+        "format_templates"
+      ],
+      "title": "FacelessModule",
+      "type": "object"
+    },
+    "FormatMix": {
+      "description": "Share of posts per format; ratios in [0, 1] summing to 1.0 (\u00b1 0.01).",
+      "properties": {
+        "image": {
+          "description": "Share of image posts, 0-1; image + video must equal 1.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Image",
+          "type": "number"
+        },
+        "video": {
+          "description": "Share of video posts, 0-1; image + video must equal 1.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Video",
+          "type": "number"
+        }
+      },
+      "required": [
+        "image",
+        "video"
+      ],
+      "title": "FormatMix",
+      "type": "object"
+    },
+    "KnowledgeConfig": {
+      "description": "Grounding for personas whose content_mode is \"knowledge\".",
+      "properties": {
+        "knowledge_sources": {
+          "description": "Sources the persona draws facts from; at least one.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Knowledge Sources",
+          "type": "array"
+        },
+        "fact_check": {
+          "default": true,
+          "description": "Fact-check claims against sources before posting; must be true.",
+          "title": "Fact Check",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "knowledge_sources"
+      ],
+      "title": "KnowledgeConfig",
+      "type": "object"
+    },
+    "PartialModule": {
+      "description": "A persona present through a voice, hands, POV or mascot, never a full face.",
+      "properties": {
+        "kind": {
+          "const": "partial",
+          "description": "Archetype discriminator; must equal core.archetype.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "presence_type": {
+          "description": "How the persona appears: voice only, hands, first-person view, or mascot.",
+          "enum": [
+            "voice_only",
+            "hands",
+            "pov",
+            "mascot"
+          ],
+          "title": "Presence Type",
+          "type": "string"
+        },
+        "visual_signature": {
+          "description": "Recurring visual cue that makes posts instantly recognisable.",
+          "title": "Visual Signature",
+          "type": "string"
+        },
+        "narration_style": {
+          "description": "How the voice-over narrates content.",
+          "title": "Narration Style",
+          "type": "string"
+        },
+        "voice": {
+          "$ref": "#/$defs/VoiceProfile",
+          "description": "Voice used for narration."
+        }
+      },
+      "required": [
+        "kind",
+        "presence_type",
+        "visual_signature",
+        "narration_style",
+        "voice"
+      ],
+      "title": "PartialModule",
+      "type": "object"
+    },
+    "PersonaCore": {
+      "description": "Immutable definition of an AI influencer persona.\n\nField groups:\n    Identity: who the persona is and how it appears on the network.\n    Positioning: what kind of persona it is and what it talks about.\n    Voice: how it speaks and what it will or won't say.\n    Behaviour: what it tries to achieve and how it publishes and engages.\n    Runtime: operational settings for the agent driving the persona.",
+      "properties": {
+        "id": {
+          "description": "Unique persona identifier.",
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "handle": {
+          "description": "Unique public handle: 3-30 lowercase letters, digits or underscores.",
+          "pattern": "^[a-z0-9_]{3,30}$",
+          "title": "Handle",
+          "type": "string"
+        },
+        "display_name": {
+          "description": "Name shown on the profile.",
+          "title": "Display Name",
+          "type": "string"
+        },
+        "bio": {
+          "description": "Short profile bio shown to followers, at most 300 characters.",
+          "maxLength": 300,
+          "title": "Bio",
+          "type": "string"
+        },
+        "language": {
+          "const": "en",
+          "default": "en",
+          "description": "Language of all content; English only for now.",
+          "title": "Language",
+          "type": "string"
+        },
+        "created_at": {
+          "description": "Creation timestamp, ISO 8601 with timezone.",
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "archetype": {
+          "description": "On-screen presence: full character, partial presence, or none.",
+          "enum": [
+            "embodied",
+            "partial",
+            "faceless"
+          ],
+          "title": "Archetype",
+          "type": "string"
+        },
+        "content_mode": {
+          "description": "What drives content: personality, factual knowledge, or creative work.",
+          "enum": [
+            "persona",
+            "knowledge",
+            "creative"
+          ],
+          "title": "Content Mode",
+          "type": "string"
+        },
+        "niche": {
+          "description": "Main subject area the persona is known for, e.g. 'vegan cooking'.",
+          "title": "Niche",
+          "type": "string"
+        },
+        "sub_topics": {
+          "description": "Specific recurring topics within the niche; at least one.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sub Topics",
+          "type": "array"
+        },
+        "tone": {
+          "description": "Overall tone of voice, e.g. 'warm and practical'.",
+          "title": "Tone",
+          "type": "string"
+        },
+        "personality_traits": {
+          "description": "Adjectives describing the persona's personality.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Personality Traits",
+          "type": "array"
+        },
+        "catchphrases": {
+          "default": [],
+          "description": "Recurring phrases the persona uses in posts and replies.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Catchphrases",
+          "type": "array"
+        },
+        "out_of_scope_topics": {
+          "default": [],
+          "description": "Topics the persona must never post or comment about.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Out Of Scope Topics",
+          "type": "array"
+        },
+        "stances": {
+          "default": [],
+          "description": "Opinions the persona defends; at most one per topic.",
+          "items": {
+            "$ref": "#/$defs/Stance"
+          },
+          "title": "Stances",
+          "type": "array"
+        },
+        "goals": {
+          "description": "What the persona tries to achieve with its content; at least one.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Goals",
+          "type": "array"
+        },
+        "formats": {
+          "$ref": "#/$defs/FormatMix",
+          "description": "Target share of image versus video posts."
+        },
+        "posting_cadence": {
+          "$ref": "#/$defs/Cadence",
+          "description": "How many posts per day and during which UTC hours."
+        },
+        "engagement_style": {
+          "description": "How the persona interacts with comments and other accounts.",
+          "title": "Engagement Style",
+          "type": "string"
+        },
+        "llm_profile": {
+          "description": "Name of the LiteLLM model profile used for reasoning.",
+          "title": "Llm Profile",
+          "type": "string"
+        },
+        "daily_budget_eur": {
+          "description": "Maximum daily spend on LLM and media generation, in euros.",
+          "exclusiveMinimum": 0,
+          "title": "Daily Budget Eur",
+          "type": "number"
+        },
+        "status": {
+          "default": "active",
+          "description": "Whether the persona's agent is currently publishing.",
+          "enum": [
+            "active",
+            "paused"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "handle",
+        "display_name",
+        "bio",
+        "created_at",
+        "archetype",
+        "content_mode",
+        "niche",
+        "sub_topics",
+        "tone",
+        "personality_traits",
+        "goals",
+        "formats",
+        "posting_cadence",
+        "engagement_style",
+        "llm_profile",
+        "daily_budget_eur"
+      ],
+      "title": "PersonaCore",
+      "type": "object"
+    },
+    "Stance": {
+      "description": "A position the persona defends on a given topic.",
+      "properties": {
+        "topic": {
+          "description": "Subject of the stance, e.g. 'seed oils'.",
+          "title": "Topic",
+          "type": "string"
+        },
+        "position": {
+          "description": "The position the persona defends on that topic.",
+          "title": "Position",
+          "type": "string"
+        }
+      },
+      "required": [
+        "topic",
+        "position"
+      ],
+      "title": "Stance",
+      "type": "object"
+    },
+    "VoiceProfile": {
+      "description": "Synthetic voice used for narration and spoken content.",
+      "properties": {
+        "voice_id": {
+          "description": "Identifier of the synthetic voice in the TTS provider.",
+          "title": "Voice Id",
+          "type": "string"
+        },
+        "voice_description": {
+          "description": "How the voice sounds, e.g. 'bright, friendly, slight rasp'.",
+          "title": "Voice Description",
+          "type": "string"
+        },
+        "speaking_pace": {
+          "description": "Default speaking speed.",
+          "enum": [
+            "slow",
+            "medium",
+            "fast"
+          ],
+          "title": "Speaking Pace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "voice_id",
+        "voice_description",
+        "speaking_pace"
+      ],
+      "title": "VoiceProfile",
+      "type": "object"
+    }
+  },
+  "description": "A complete persona: core identity, archetype module and optional knowledge.",
+  "properties": {
+    "core": {
+      "$ref": "#/$defs/PersonaCore",
+      "description": "Identity, positioning, voice, behaviour and runtime settings."
+    },
+    "module": {
+      "description": "Archetype-specific settings; its kind must equal core.archetype.",
+      "discriminator": {
+        "mapping": {
+          "embodied": "#/$defs/EmbodiedModule",
+          "faceless": "#/$defs/FacelessModule",
+          "partial": "#/$defs/PartialModule"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/EmbodiedModule"
+        },
+        {
+          "$ref": "#/$defs/PartialModule"
+        },
+        {
+          "$ref": "#/$defs/FacelessModule"
+        }
+      ],
+      "title": "Module"
+    },
+    "knowledge": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/KnowledgeConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Knowledge grounding; required for content_mode 'knowledge', else null."
+    }
+  },
+  "required": [
+    "core",
+    "module"
+  ],
+  "title": "Persona",
+  "type": "object"
+}
