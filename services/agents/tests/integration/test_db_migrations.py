@@ -1,6 +1,7 @@
 """Alembic migrations upgrade and downgrade cleanly, and match the ORM models."""
 
 import asyncio
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -108,3 +109,60 @@ def test_models_match_migrations(migrated_db: str) -> None:
             await engine.dispose()
 
     assert asyncio.run(main()) == []
+
+
+def test_0006_replaces_reposts_with_dislikes_and_saves_keeping_data() -> None:
+    """Existing snapshots survive in both directions; new counters read as 0."""
+    with fresh_database("genai_migrations") as url:
+        config = alembic_config(url)
+        command.upgrade(config, "0005")
+        persona, post = uuid4(), uuid4()
+        sql(
+            url,
+            "INSERT INTO agent.personas (id, handle, status, archetype, data, "
+            "schema_version) VALUES (%s, 'p', 'active', 'faceless', '{}', 1)",
+            persona,
+        )
+        sql(
+            url,
+            "INSERT INTO platform.posts (id, persona_id, format, topic, caption, "
+            "media_uri, status, published_at) VALUES "
+            "(%s, %s, 'image', 't', 'c', 'm', 'published', now())",
+            post,
+            persona,
+        )
+        sql(
+            url,
+            "INSERT INTO platform.post_metrics (post_id, views, likes, comments, "
+            "reposts, shares) VALUES (%s, 10, 4, 1, 3, 2)",
+            post,
+        )
+
+        command.upgrade(config, "0006")
+        assert sql(
+            url,
+            "SELECT views, likes, dislikes, saves, shares FROM platform.post_metrics",
+        ) == [(10, 4, 0, 0, 2)]
+        assert check_constraints(url) >= {
+            "ck_post_metrics_dislikes_non_negative",
+            "ck_post_metrics_saves_non_negative",
+        }
+        assert "ck_post_metrics_reposts_non_negative" not in check_constraints(url)
+
+        command.downgrade(config, "0005")
+        assert sql(url, "SELECT likes, reposts FROM platform.post_metrics") == [(4, 0)]
+        assert "ck_post_metrics_reposts_non_negative" in check_constraints(url)
+        assert sql(
+            url,
+            "SELECT column_default FROM information_schema.columns "
+            "WHERE table_name = 'post_metrics' AND column_name = 'reposts'",
+        ) == [(None,)]  # as 0002 created it
+
+
+def check_constraints(url: str) -> set[object]:
+    rows = sql(
+        url,
+        "SELECT conname FROM pg_constraint WHERE contype = 'c' "
+        "AND conrelid = 'platform.post_metrics'::regclass",
+    )
+    return {name for (name,) in rows}

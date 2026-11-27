@@ -1,9 +1,12 @@
+import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
+from temporalio.api.common.v1 import Payload
+from temporalio.contrib.pydantic import pydantic_data_converter
 
 from genai_social.agents.schemas.loop import (
     MAX_TOP_COMMENTS,
@@ -11,6 +14,7 @@ from genai_social.agents.schemas.loop import (
     EngagementConfig,
     GenerationSpec,
     Observation,
+    PostMetrics,
     PostPlan,
     PublishRequest,
     Reflection,
@@ -48,8 +52,9 @@ def observation(**overrides: Any) -> dict[str, Any]:
                 "published_at": NOW,
                 "views": 1200,
                 "likes": 90,
+                "dislikes": 10,
                 "comments": 12,
-                "reposts": 5,
+                "saves": 30,
                 "shares": 3,
             }
         ],
@@ -63,6 +68,36 @@ def test_valid_observation() -> None:
     obs = Observation.model_validate(observation())
     assert obs.recent_posts[0].views == 1200
     assert obs.top_comments[0].author_handle == "hungry_human"
+
+
+def test_like_ratio_is_computed_and_serialised() -> None:
+    [metrics] = Observation.model_validate(observation()).recent_posts
+    assert metrics.like_ratio == 0.9  # 90 likes / (90 + 10)
+    assert metrics.model_dump()["like_ratio"] == 0.9
+    no_votes = metrics.model_copy(update={"likes": 0, "dislikes": 0})
+    assert no_votes.like_ratio is None
+
+
+def test_metrics_recorded_before_v0_2_still_decode() -> None:
+    """Workflow histories may hold PostMetrics with reposts and without dislikes
+    or saves; replay must still decode them, as the Temporal converter does."""
+    old = observation()
+    [legacy] = old["recent_posts"]
+    del legacy["dislikes"], legacy["saves"]
+    legacy["reposts"] = 5
+    payload = Payload(
+        metadata={"encoding": b"json/plain"},
+        data=json.dumps(old, default=str).encode(),
+    )
+
+    [decoded] = pydantic_data_converter.payload_converter.from_payloads(
+        [payload], [Observation]
+    )
+
+    [metrics] = decoded.recent_posts
+    assert isinstance(metrics, PostMetrics)
+    assert (metrics.dislikes, metrics.saves, metrics.like_ratio) == (0, 0, 1.0)
+    assert not hasattr(metrics, "reposts")
 
 
 def test_observation_caps_top_comments() -> None:

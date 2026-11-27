@@ -40,8 +40,9 @@ def post(topic: str, hours_ago: float) -> PostMetrics:
         published_at=datetime.now(UTC) - timedelta(hours=hours_ago),
         views=100,
         likes=10,
+        dislikes=2,
         comments=2,
-        reposts=1,
+        saves=5,
         shares=0,
     )
 
@@ -88,6 +89,10 @@ def test_reflection_gathers_last_24h_and_is_stored() -> None:
         assert included in prompt
     for excluded in ("old news", "ancient comment"):
         assert excluded not in prompt
+    assert "saves are the strongest" in prompt
+    assert "'lentil soup' (video): 5 saves, like ratio 83% (10 likes / 2 dislikes)" in (
+        prompt
+    )
 
 
 def test_non_embodied_life_timeline_is_discarded() -> None:

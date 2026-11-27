@@ -75,8 +75,9 @@ class Platform:
                     captured_at=NOW - timedelta(minutes=60 - minute),
                     views=views,
                     likes=likes,
+                    dislikes=1,
                     comments=1,
-                    reposts=0,
+                    saves=likes * 2,
                     shares=0,
                 )
             )
@@ -130,7 +131,7 @@ def request(**overrides: object) -> PublishRequest:
 
 
 def test_observe_recent_posts_with_latest_metrics(db: str) -> None:
-    async def scenario(p: Platform) -> list[tuple[str, int, int]]:
+    async def scenario(p: Platform) -> list[tuple[object, ...]]:
         older = await p.post(topic="older", hours_ago=5, metrics=(10, 1, 0))
         await p.snapshot(older, 50, 7, minute=30)  # newer snapshot wins
         await p.post(topic="no metrics yet", hours_ago=1)
@@ -138,9 +139,15 @@ def test_observe_recent_posts_with_latest_metrics(db: str) -> None:
         await p.post(OTHER.core.id, topic="someone else's")
         observation = await p.client.observe(PID)
         assert observation.observed_at == NOW
-        return [(m.topic, m.views, m.likes) for m in observation.recent_posts]
+        return [
+            (m.topic, m.views, m.likes, m.dislikes, m.saves, m.like_ratio)
+            for m in observation.recent_posts
+        ]
 
-    assert with_platform(db, scenario) == [("no metrics yet", 0, 0), ("older", 50, 7)]
+    assert with_platform(db, scenario) == [
+        ("no metrics yet", 0, 0, 0, 0, None),
+        ("older", 50, 7, 1, 14, 0.875),
+    ]
 
 
 def test_observe_limits_recent_posts(db: str) -> None:

@@ -179,7 +179,8 @@ async def seed(sessions: Sessions, now: datetime | None = None) -> Seeded:
                         views=120,
                         likes=14,
                         comments=len(COMMENTS[handle]),
-                        reposts=1,
+                        dislikes=2,
+                        saves=9,
                         shares=2,
                     )
                 )

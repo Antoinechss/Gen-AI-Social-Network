@@ -6,6 +6,7 @@ from typing import Any
 from temporalio import activity
 
 from genai_social.agents.reasoning.ports import PipelineDeps
+from genai_social.agents.reasoning.signals import quality_signals
 from genai_social.agents.reasoning.steps import persona_system_prompt
 from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.engagement import (
@@ -71,7 +72,9 @@ class ReflectionActivities:
                 system=persona_system_prompt(persona),
                 prompt=(
                     "Reflect on your last 24 hours: posts, comments, reviewer feedback "
-                    f"and your replies. {timeline}\n"
+                    f"and your replies. {timeline} In what_worked and what_failed, "
+                    "weigh saves first, then the like ratio.\n"
+                    f"{quality_signals(request.digest.posts)}\n"
                     f"Digest (JSON):\n{request.digest.model_dump_json()}"
                 ),
                 output_type=DailyReflection,

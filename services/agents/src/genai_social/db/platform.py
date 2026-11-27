@@ -217,7 +217,7 @@ def _recent_posts(persona_id: UUID) -> Select[Any]:
     )
     counts = [
         func.coalesce(getattr(latest.c, name), 0).label(name)
-        for name in ("views", "likes", "comments", "reposts", "shares")
+        for name in ("views", "likes", "dislikes", "comments", "saves", "shares")
     ]
     return (
         select(PostRow.id, PostRow.format, PostRow.topic, PostRow.published_at, *counts)
@@ -261,8 +261,9 @@ def _post_metrics(row: Row[Any]) -> PostMetrics:
         published_at=row.published_at,
         views=row.views,
         likes=row.likes,
+        dislikes=row.dislikes,
         comments=row.comments,
-        reposts=row.reposts,
+        saves=row.saves,
         shares=row.shares,
     )
 
