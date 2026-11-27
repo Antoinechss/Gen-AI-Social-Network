@@ -7,6 +7,15 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from genai_social.agents.schemas.loop import GenerationSpec, Observation, PublishRequest
+from genai_social.agents.schemas.persona import Persona
+
+
+class TransientError(Exception):
+    """Raised by clients for failures worth retrying: timeouts, rate limits, 5xx."""
+
+
+class PersonaRepository(Protocol):
+    async def get(self, persona_id: UUID) -> Persona: ...
 
 
 class LLMClient(Protocol):
@@ -61,3 +70,4 @@ class PipelineDeps:
     media: MediaClient
     memory: MemoryStore
     platform: PlatformClient
+    personas: PersonaRepository

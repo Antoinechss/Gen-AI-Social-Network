@@ -1,5 +1,6 @@
 """In-memory fakes for the pipeline ports. No network, fully scripted."""
 
+import asyncio
 from collections.abc import Iterable
 from uuid import UUID
 
@@ -7,6 +8,7 @@ from pydantic import BaseModel
 
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.schemas.loop import GenerationSpec, Observation, PublishRequest
+from genai_social.agents.schemas.persona import Persona
 
 
 class FakeLLM:
@@ -41,11 +43,19 @@ class FakeLLM:
 
 
 class FakeMedia:
-    def __init__(self) -> None:
+    """Optionally slow (`delay` seconds) or failing (`errors`, raised in order)."""
+
+    def __init__(self, delay: float = 0, errors: Iterable[Exception] = ()) -> None:
         self.specs: list[GenerationSpec] = []
+        self.delay = delay
+        self.errors = list(errors)
 
     async def generate(self, spec: GenerationSpec) -> str:
         self.specs.append(spec)
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        if self.errors:
+            raise self.errors.pop(0)
         extension = "mp4" if spec.media_type == "video" else "png"
         return f"fake://media/{len(self.specs)}.{extension}"
 
@@ -89,16 +99,34 @@ class FakePlatform:
         self.submitted.append(request)
 
 
+class FakePersonas:
+    def __init__(self, *personas: Persona) -> None:
+        self.personas = {persona.core.id: persona for persona in personas}
+
+    async def get(self, persona_id: UUID) -> Persona:
+        return self.personas[persona_id]
+
+
 class FakeDeps:
     """Holds the concrete fakes so tests can inspect them, plus the PipelineDeps view."""
 
     def __init__(
-        self, llm: FakeLLM, observation: Observation, memory: FakeMemory
+        self,
+        llm: FakeLLM,
+        observation: Observation,
+        memory: FakeMemory,
+        persona: Persona,
+        media: FakeMedia | None = None,
     ) -> None:
         self.llm = llm
-        self.media = FakeMedia()
+        self.media = media or FakeMedia()
         self.memory = memory
         self.platform = FakePlatform(observation)
+        self.personas = FakePersonas(persona)
         self.deps = PipelineDeps(
-            llm=self.llm, media=self.media, memory=self.memory, platform=self.platform
+            llm=self.llm,
+            media=self.media,
+            memory=self.memory,
+            platform=self.platform,
+            personas=self.personas,
         )

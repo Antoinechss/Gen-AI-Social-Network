@@ -8,7 +8,11 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     need,
 )
-from genai_social.agents.reasoning.steps import DepsStep, Plan, persona_system_prompt
+from genai_social.agents.reasoning.steps import (
+    DepsStep,
+    LocalStep,
+    persona_system_prompt,
+)
 from genai_social.agents.schemas.archetypes import EmbodiedModule, PartialModule
 from genai_social.agents.schemas.loop import GenerationSpec, ResearchNotes, Verdict
 from genai_social.agents.schemas.persona import Persona
@@ -59,11 +63,11 @@ class ContinuityCheck(DepsStep):
         )
         if not verdict.passed:
             reason = "; ".join(verdict.issues)
-            raise Rewind(Plan, f"continuity check failed: {reason}", ctx)
+            raise Rewind("Plan", f"continuity check failed: {reason}", ctx)
         return ctx
 
 
-class IdentityInjection(DepsStep):
+class IdentityInjection(LocalStep):
     """Pin the character's look and voice onto the spec, whatever the LLM wrote."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
@@ -99,7 +103,7 @@ class LogLifeEvent(DepsStep):
 # --- Partial ---
 
 
-class SignatureInjection(DepsStep):
+class SignatureInjection(LocalStep):
     """Pin the persona's visual signature and voice onto the spec."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
@@ -127,7 +131,7 @@ class TopicDedup(DepsStep):
             ctx.persona.core.id, RECENT_TOPICS_WINDOW
         )
         if plan.topic.strip().casefold() in {t.strip().casefold() for t in recent}:
-            raise Rewind(Plan, f"topic {plan.topic!r} was covered recently", ctx)
+            raise Rewind("Plan", f"topic {plan.topic!r} was covered recently", ctx)
         return ctx
 
 
@@ -169,5 +173,5 @@ class FactCheckGate(DepsStep):
         )
         if not verdict.passed:
             reason = "; ".join(verdict.issues)
-            raise Rewind(Plan, f"fact check failed: {reason}", ctx)
+            raise Rewind("Plan", f"fact check failed: {reason}", ctx)
         return ctx

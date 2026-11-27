@@ -38,6 +38,19 @@ class DepsStep:
 
     deps: PipelineDeps
 
+    @property
+    def name(self) -> str:
+        return type(self).__name__
+
+
+@dataclass(frozen=True)
+class LocalStep:
+    """Base for steps with no I/O; safe to run inside a Temporal workflow."""
+
+    @property
+    def name(self) -> str:
+        return type(self).__name__
+
 
 class Observe(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
@@ -137,9 +150,9 @@ class Critique(DepsStep):
             case "publish":
                 return ctx
             case "regenerate":
-                raise Rewind(Generate, f"critique asked to regenerate: {reason}", ctx)
+                raise Rewind("Generate", f"critique asked to regenerate: {reason}", ctx)
             case "replan":
-                raise Rewind(Plan, f"critique asked to replan: {reason}", ctx)
+                raise Rewind("Plan", f"critique asked to replan: {reason}", ctx)
             case "drop":
                 raise Drop(f"critique dropped the post: {reason}", ctx)
 

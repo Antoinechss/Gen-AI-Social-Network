@@ -35,7 +35,28 @@ class PipelineContext(BaseModel):
     """Issues from rejected attempts, fed back into planning."""
 
 
+StepName = Literal[
+    "Observe",
+    "Reflect",
+    "Plan",
+    "ContinuityCheck",
+    "TopicDedup",
+    "KnowledgeResearch",
+    "BuildSpec",
+    "IdentityInjection",
+    "SignatureInjection",
+    "Generate",
+    "Critique",
+    "FactCheckGate",
+    "SubmitForReview",
+]
+"""Steps the posting pipeline can contain; also the targets a Rewind can name."""
+
+
 class Step(Protocol):
+    @property
+    def name(self) -> str: ...
+
     async def run(self, ctx: PipelineContext) -> PipelineContext: ...
 
 
@@ -52,9 +73,9 @@ class StepFailed(Exception):
 
 
 class Rewind(Exception):
-    """Restart the pipeline from the first step of type `to` (counts as a retry)."""
+    """Restart the pipeline from the step named `to` (counts as a retry)."""
 
-    def __init__(self, to: type[Step], reason: str, ctx: PipelineContext) -> None:
+    def __init__(self, to: StepName, reason: str, ctx: PipelineContext) -> None:
         super().__init__(reason)
         self.to = to
         self.reason = reason

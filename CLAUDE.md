@@ -17,3 +17,6 @@ Domain rules:
 Conventions: Python 3.12, uv, Pydantic v2 everywhere, full type hints, ruff + mypy, pytest. Keep modules small. Don't add dependencies without asking.
 
 Layout: src layout, package `genai_social` installed by uv (`uv sync`). Code in src/genai_social/agents/{schemas,tools,workflows,reasoning}; import as `genai_social.agents.<module>`. Tests in tests/.
+Workflow determinism:
+- PostWorkflow replays its history, so the commands it issues must not change for in-flight runs. Any change to `run_pipeline`, `step_names`, `LOCAL_STEPS`/`STEP_ACTIVITIES`, step order, activity options, or the workflow's own code must be either guarded with `workflow.patched("<change-id>")` (old branch kept until no old runs remain) or deployed only when no PostWorkflow is in flight.
+- tests/test_replay.py replays the recorded histories in tests/histories/ and fails on non-determinism. Never re-record a history just to make that test pass; re-record (`uv run python -m tests.record_histories`) only for an intentional, patched or drained change.

@@ -1,0 +1,179 @@
+"""Temporal activities: one per I/O step of the posting pipeline, plus review hooks.
+
+Dependencies come from the PostingActivities instance the worker is built with
+(a worker-level container), never from module globals.
+"""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from typing import Any
+from uuid import UUID
+
+from temporalio import activity
+from temporalio.exceptions import ApplicationError
+
+from genai_social.agents.reasoning import hooks
+from genai_social.agents.reasoning.archetype_steps import (
+    ContinuityCheck,
+    FactCheckGate,
+    KnowledgeResearch,
+    TopicDedup,
+)
+from genai_social.agents.reasoning.context import (
+    Drop,
+    PipelineContext,
+    Rewind,
+    Step,
+    StepFailed,
+    StepName,
+)
+from genai_social.agents.reasoning.ports import PipelineDeps, TransientError
+from genai_social.agents.reasoning.steps import (
+    BuildSpec,
+    Critique,
+    Generate,
+    Observe,
+    Plan,
+    Reflect,
+    SubmitForReview,
+)
+from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.workflows.models import ReviewInput, StepOutcome
+
+HEARTBEAT_INTERVAL_S = 10.0
+STEP_FAILED = "StepFailed"
+NON_TRANSIENT = "NonTransientError"
+TRANSIENT_ERRORS = (TransientError, TimeoutError, ConnectionError)
+
+
+async def _run_step(step: Step, ctx: PipelineContext) -> StepOutcome:
+    try:
+        return StepOutcome(kind="continue", ctx=await step.run(ctx))
+    except Rewind as rewind:
+        return StepOutcome.from_rewind(rewind)
+    except Drop as drop:
+        return StepOutcome.from_drop(drop)
+    except StepFailed as exc:
+        raise ApplicationError(str(exc), type=STEP_FAILED, non_retryable=True) from exc
+
+
+class PostingActivities:
+    def __init__(
+        self, deps: PipelineDeps, heartbeat_interval_s: float = HEARTBEAT_INTERVAL_S
+    ) -> None:
+        self._deps = deps
+        self._heartbeat_interval_s = heartbeat_interval_s
+
+    def all(self) -> list[Callable[..., Awaitable[Any]]]:
+        """Every activity, for Worker(activities=...)."""
+        return [
+            self.load_persona,
+            self.observe,
+            self.reflect,
+            self.plan,
+            self.continuity_check,
+            self.topic_dedup,
+            self.knowledge_research,
+            self.build_spec,
+            self.generate,
+            self.critique,
+            self.fact_check_gate,
+            self.submit_for_review,
+            self.on_post_approved,
+            self.on_post_rejected,
+        ]
+
+    @activity.defn(name="load_persona")
+    async def load_persona(self, persona_id: UUID) -> Persona:
+        return await self._deps.personas.get(persona_id)
+
+    # --- Pipeline steps ---
+
+    @activity.defn(name="observe")
+    async def observe(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(Observe(self._deps), ctx)
+
+    @activity.defn(name="reflect")
+    async def reflect(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(Reflect(self._deps), ctx)
+
+    @activity.defn(name="plan")
+    async def plan(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(Plan(self._deps), ctx)
+
+    @activity.defn(name="continuity_check")
+    async def continuity_check(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(ContinuityCheck(self._deps), ctx)
+
+    @activity.defn(name="topic_dedup")
+    async def topic_dedup(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(TopicDedup(self._deps), ctx)
+
+    @activity.defn(name="knowledge_research")
+    async def knowledge_research(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(KnowledgeResearch(self._deps), ctx)
+
+    @activity.defn(name="build_spec")
+    async def build_spec(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(BuildSpec(self._deps), ctx)
+
+    @activity.defn(name="generate")
+    async def generate(self, ctx: PipelineContext) -> StepOutcome:
+        """Heartbeats while the media provider works. Only transient errors are
+        left retryable; anything else unexpected is marked non-retryable."""
+        task = asyncio.create_task(_run_step(Generate(self._deps), ctx))
+        try:
+            while True:
+                done, _ = await asyncio.wait({task}, timeout=self._heartbeat_interval_s)
+                if done:
+                    return task.result()
+                activity.heartbeat("waiting for media provider")
+        except (*TRANSIENT_ERRORS, ApplicationError):
+            raise
+        except Exception as exc:
+            raise ApplicationError(
+                f"{type(exc).__name__}: {exc}", type=NON_TRANSIENT, non_retryable=True
+            ) from exc
+        finally:
+            task.cancel()  # no-op once finished; stops the provider call on cancellation
+
+    @activity.defn(name="critique")
+    async def critique(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(Critique(self._deps), ctx)
+
+    @activity.defn(name="fact_check_gate")
+    async def fact_check_gate(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(FactCheckGate(self._deps), ctx)
+
+    @activity.defn(name="submit_for_review")
+    async def submit_for_review(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(SubmitForReview(self._deps), ctx)
+
+    # --- Review hooks ---
+
+    @activity.defn(name="on_post_approved")
+    async def on_post_approved(self, review: ReviewInput) -> None:
+        await hooks.on_post_approved(review.request, review.persona, self._deps)
+
+    @activity.defn(name="on_post_rejected")
+    async def on_post_rejected(self, review: ReviewInput) -> None:
+        reason = review.reason or "no reason given"
+        await hooks.on_post_rejected(review.request, review.persona, self._deps, reason)
+
+
+StepActivity = Callable[[PostingActivities, PipelineContext], Awaitable[StepOutcome]]
+
+STEP_ACTIVITIES: dict[StepName, StepActivity] = {
+    "Observe": PostingActivities.observe,
+    "Reflect": PostingActivities.reflect,
+    "Plan": PostingActivities.plan,
+    "ContinuityCheck": PostingActivities.continuity_check,
+    "TopicDedup": PostingActivities.topic_dedup,
+    "KnowledgeResearch": PostingActivities.knowledge_research,
+    "BuildSpec": PostingActivities.build_spec,
+    "Generate": PostingActivities.generate,
+    "Critique": PostingActivities.critique,
+    "FactCheckGate": PostingActivities.fact_check_gate,
+    "SubmitForReview": PostingActivities.submit_for_review,
+}
+"""Activity for each I/O step; local steps (see pipeline.LOCAL_STEPS) run in the workflow."""

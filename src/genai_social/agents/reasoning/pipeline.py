@@ -1,6 +1,13 @@
-"""Assemble and run the posting pipeline for one persona (plain async, no Temporal yet)."""
+"""Assemble and run the posting pipeline for one persona.
+
+`step_names` decides which steps run; `build_pipeline` turns them into local steps,
+and the Temporal workflow turns them into activities. Both run through
+`run_pipeline`, so ordering and rewind/retry logic live in one place.
+"""
 
 import logging
+from collections.abc import Callable
+from typing import Any
 
 from genai_social.agents.reasoning.archetype_steps import (
     ContinuityCheck,
@@ -17,6 +24,7 @@ from genai_social.agents.reasoning.context import (
     Rewind,
     Step,
     StepFailed,
+    StepName,
 )
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.reasoning.steps import (
@@ -39,37 +47,67 @@ logger = logging.getLogger(__name__)
 
 MAX_RETRIES = 2
 
+LOCAL_STEPS: dict[StepName, Callable[[], Step]] = {
+    "IdentityInjection": IdentityInjection,
+    "SignatureInjection": SignatureInjection,
+}
+"""Steps without I/O: run in-process (and inside the workflow, not as activities)."""
 
-def build_pipeline(persona: Persona, deps: PipelineDeps) -> list[Step]:
+IO_STEPS: dict[StepName, Callable[[PipelineDeps], Step]] = {
+    "Observe": Observe,
+    "Reflect": Reflect,
+    "Plan": Plan,
+    "ContinuityCheck": ContinuityCheck,
+    "TopicDedup": TopicDedup,
+    "KnowledgeResearch": KnowledgeResearch,
+    "BuildSpec": BuildSpec,
+    "Generate": Generate,
+    "Critique": Critique,
+    "FactCheckGate": FactCheckGate,
+    "SubmitForReview": SubmitForReview,
+}
+
+
+def step_names(persona: Persona) -> list[StepName]:
     """Shared steps with archetype and knowledge steps slotted in where they apply."""
     module = persona.module
     knowledge = persona.core.content_mode == "knowledge"
 
-    steps: list[Step] = [Observe(deps), Reflect(deps), Plan(deps)]
+    names: list[StepName] = ["Observe", "Reflect", "Plan"]
     # Plan gates: reject a plan before spending anything on generation.
     if isinstance(module, EmbodiedModule):
-        steps.append(ContinuityCheck(deps))
+        names.append("ContinuityCheck")
     if isinstance(module, FacelessModule):
-        steps.append(TopicDedup(deps))
+        names.append("TopicDedup")
     if knowledge:
-        steps.append(KnowledgeResearch(deps))
+        names.append("KnowledgeResearch")
 
-    steps.append(BuildSpec(deps))
+    names.append("BuildSpec")
     # Spec injection: enforce identity after the LLM wrote the spec.
     if isinstance(module, EmbodiedModule):
-        steps.append(IdentityInjection(deps))
+        names.append("IdentityInjection")
     if isinstance(module, PartialModule):
-        steps.append(SignatureInjection(deps))
+        names.append("SignatureInjection")
 
-    steps += [Generate(deps), Critique(deps)]
+    names += ["Generate", "Critique"]
     if knowledge:
-        steps.append(FactCheckGate(deps))
-    steps.append(SubmitForReview(deps))
-    return steps
+        names.append("FactCheckGate")
+    names.append("SubmitForReview")
+    return names
+
+
+def build_pipeline(persona: Persona, deps: PipelineDeps) -> list[Step]:
+    return [
+        LOCAL_STEPS[name]() if name in LOCAL_STEPS else IO_STEPS[name](deps)
+        for name in step_names(persona)
+    ]
 
 
 async def run_pipeline(
-    steps: list[Step], ctx: PipelineContext, max_retries: int = MAX_RETRIES
+    steps: list[Step],
+    ctx: PipelineContext,
+    max_retries: int = MAX_RETRIES,
+    log: logging.Logger | logging.LoggerAdapter[Any] = logger,
 ) -> PipelineResult:
     """Run steps in order, rewinding on Rewind (up to max_retries) and stopping on Drop.
 
@@ -84,7 +122,7 @@ async def run_pipeline(
         except Rewind as rewind:
             if ctx.retries >= max_retries:
                 reason = f"max retries ({max_retries}) reached; last: {rewind.reason}"
-                return _dropped(handle, rewind.ctx, reason)
+                return _dropped(log, handle, rewind.ctx, reason)
             index = _index_of(steps, rewind.to)
             ctx = rewind.ctx.model_copy(
                 update={
@@ -92,19 +130,24 @@ async def run_pipeline(
                     "feedback": (*ctx.feedback, rewind.reason),
                 }
             )
-            logger.info("@%s retry %d: %s", handle, ctx.retries, rewind.reason)
+            log.info("@%s retry %d: %s", handle, ctx.retries, rewind.reason)
         except Drop as drop:
-            return _dropped(handle, drop.ctx, drop.reason)
+            return _dropped(log, handle, drop.ctx, drop.reason)
     return PipelineResult(status="submitted", context=ctx)
 
 
-def _index_of(steps: list[Step], step_type: type[Step]) -> int:
+def _index_of(steps: list[Step], name: StepName) -> int:
     for index, step in enumerate(steps):
-        if isinstance(step, step_type):
+        if step.name == name:
             return index
-    raise StepFailed(f"cannot rewind to {step_type.__name__}: not in this pipeline")
+    raise StepFailed(f"cannot rewind to {name}: not in this pipeline")
 
 
-def _dropped(handle: str, ctx: PipelineContext, reason: str) -> PipelineResult:
-    logger.warning("@%s post dropped: %s", handle, reason)
+def _dropped(
+    log: logging.Logger | logging.LoggerAdapter[Any],
+    handle: str,
+    ctx: PipelineContext,
+    reason: str,
+) -> PipelineResult:
+    log.warning("@%s post dropped: %s", handle, reason)
     return PipelineResult(status="dropped", context=ctx, reason=reason)

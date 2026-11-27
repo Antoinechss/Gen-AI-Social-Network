@@ -6,7 +6,7 @@ import pytest
 from genai_social.agents.reasoning.hooks import on_post_approved, on_post_rejected
 from genai_social.agents.schemas.loop import PostPlan, PublishRequest
 from genai_social.agents.schemas.persona import Persona
-from tests.test_pipeline import (
+from tests.helpers import (
     EMBODIED,
     FACELESS,
     PARTIAL,
