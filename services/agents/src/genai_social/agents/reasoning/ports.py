@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
 from genai_social.agents.schemas.loop import (
     Comment,
+    CritiqueResult,
     GenerationSpec,
     Observation,
     PublishRequest,
@@ -157,12 +158,33 @@ class MemoryStore(Protocol):
     ) -> DailyReflection | None: ...
 
 
+@dataclass(frozen=True)
+class WorkflowRef:
+    """The PostWorkflow run waiting for a post's review signal. The run id matters:
+    two runs can share a workflow id (schedule triggers in the same second)."""
+
+    workflow_id: str
+    run_id: str
+
+
+@dataclass(frozen=True)
+class ReviewContext:
+    """What the admin reviewer needs beyond the post itself."""
+
+    workflow: WorkflowRef | None = None
+    critique: CritiqueResult | None = None
+
+
 class PlatformClient(Protocol):
     """The social network's internal API."""
 
     async def observe(self, persona_id: UUID) -> Observation: ...
 
-    async def submit_for_review(self, request: PublishRequest) -> None: ...
+    async def submit_for_review(
+        self, request: PublishRequest, context: ReviewContext | None = None
+    ) -> None:
+        """Queue the post for admin review, with the run to signal and the critique."""
+        ...
 
     async def publish_post(self, request_id: UUID) -> None:
         """Publish a post submitted for review. Idempotent: publishing it again is a

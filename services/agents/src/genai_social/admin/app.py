@@ -1,0 +1,213 @@
+"""The admin review app: queue, approve/reject, history. Local use only.
+
+Auth is one admin token: sent once to /login, then kept in an HttpOnly,
+SameSite=Strict cookie (which also blocks cross-site form posts); API clients can
+send `Authorization: Bearer <token>` instead.
+
+Forms work without JavaScript; HTMX (pinned with an integrity hash) swaps the
+post's card in place instead of reloading the page.
+"""
+
+import secrets
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import Depends, FastAPI, Form, Request, Response
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from genai_social.admin.signals import ReviewSignaller, SignalFailed
+from genai_social.admin.store import ReviewStore
+from genai_social.agents.workflows.models import ReviewDecision
+
+COOKIE = "genai_admin_token"
+TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
+HTMX_URL = "https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"
+HTMX_INTEGRITY = (
+    "sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+"
+)
+SECURITY_HEADERS = {
+    # Captions and rationales are LLM-written: escaped by Jinja2, and no inline
+    # or third-party script runs except the pinned HTMX.
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src https://unpkg.com; "
+        "style-src 'self' 'unsafe-inline'; img-src * data:; media-src *; "
+        "form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+}
+
+Clock = Callable[[], datetime]
+
+
+class NotAuthenticated(Exception):
+    def __init__(self, page: bool) -> None:
+        self.page = page
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def time_left(delta: timedelta) -> str:
+    if delta <= timedelta(0):
+        return "expired"
+    hours, rest = divmod(int(delta.total_seconds()), 3600)
+    return f"{hours}h {rest // 60:02d}m left"
+
+
+TEMPLATES.env.filters["time_left"] = time_left
+
+
+def create_app(
+    *,
+    token: str,
+    store: ReviewStore,
+    signaller: ReviewSignaller,
+    clock: Clock = _utcnow,
+) -> FastAPI:
+    if not token.strip():
+        raise ValueError("an admin token is required (GENAI_ADMIN_TOKEN)")
+    expected = token.encode()
+    app = FastAPI(title="GenAI admin review", docs_url=None, redoc_url=None)
+
+    def authorised(request: Request) -> bool:
+        supplied = request.cookies.get(COOKIE)
+        header = request.headers.get("authorization", "")
+        if header.lower().startswith("bearer "):
+            supplied = header[len("bearer ") :]
+        return supplied is not None and secrets.compare_digest(
+            supplied.encode(), expected
+        )
+
+    def page_auth(request: Request) -> None:
+        if not authorised(request):
+            raise NotAuthenticated(page=True)
+
+    def action_auth(request: Request) -> None:
+        if not authorised(request):
+            raise NotAuthenticated(page=False)
+
+    @app.exception_handler(NotAuthenticated)
+    async def not_authenticated(request: Request, exc: NotAuthenticated) -> Response:
+        if exc.page:
+            return RedirectResponse("/login", status_code=303)
+        return Response("admin token required", status_code=401)
+
+    @app.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        return response
+
+    def render(
+        request: Request, name: str, status_code: int = 200, **context: Any
+    ) -> Response:
+        context |= {"htmx_url": HTMX_URL, "htmx_integrity": HTMX_INTEGRITY}
+        return TEMPLATES.TemplateResponse(
+            request, name, context, status_code=status_code
+        )
+
+    def outcome(request: Request, status_code: int, **context: Any) -> Response:
+        """A decision's result: the card's replacement for HTMX, a page otherwise."""
+        htmx = request.headers.get("hx-request") == "true"
+        name = "_outcome.html" if htmx else "outcome.html"
+        return render(request, name, status_code, **context)
+
+    # --- Login ---
+
+    @app.get("/login")
+    async def login_page(request: Request) -> Response:
+        return render(request, "login.html")
+
+    @app.post("/login")
+    async def login(request: Request, token: Annotated[str, Form()] = "") -> Response:
+        if not secrets.compare_digest(token.encode(), expected):
+            return render(request, "login.html", 401, error="Wrong token.")
+        response = RedirectResponse("/", status_code=303)
+        response.set_cookie(COOKIE, token, httponly=True, samesite="strict")
+        return response
+
+    @app.post("/logout")
+    async def logout() -> Response:
+        response = RedirectResponse("/login", status_code=303)
+        response.delete_cookie(COOKIE)
+        return response
+
+    # --- Pages ---
+
+    @app.get("/", dependencies=[Depends(page_auth)])
+    async def queue(request: Request) -> Response:
+        items = await store.queue()
+        return render(request, "queue.html", items=items, now=clock())
+
+    @app.get("/history", dependencies=[Depends(page_auth)])
+    async def history(request: Request) -> Response:
+        return render(request, "history.html", decisions=await store.history())
+
+    # --- Decisions ---
+
+    async def decide(
+        request: Request, post_id: UUID, decision: ReviewDecision
+    ) -> Response:
+        item = await store.pending(post_id)
+        if item is None:
+            return outcome(
+                request, 404, post_id=post_id, error="This post is no longer pending."
+            )
+        if item.workflow is None:
+            return outcome(
+                request,
+                409,
+                post_id=post_id,
+                error="No workflow run was recorded for this post; it can't be "
+                "reviewed here.",
+            )
+        try:
+            await signaller.send(item.workflow, decision)
+        except SignalFailed as exc:
+            return outcome(request, 409, post_id=post_id, error=str(exc))
+        return outcome(request, 200, post_id=post_id, item=item, decision=decision)
+
+    @app.post("/posts/{post_id}/approve", dependencies=[Depends(action_auth)])
+    async def approve(request: Request, post_id: UUID) -> Response:
+        return await decide(request, post_id, ReviewDecision(decision="approved"))
+
+    @app.post("/posts/{post_id}/reject", dependencies=[Depends(action_auth)])
+    async def reject(
+        request: Request, post_id: UUID, reason: Annotated[str, Form()] = ""
+    ) -> Response:
+        reason = reason.strip()
+        if not reason:
+            item = await store.pending(post_id)
+            if item is None:
+                return outcome(
+                    request,
+                    404,
+                    post_id=post_id,
+                    error="This post is no longer pending.",
+                )
+            # Re-render the card (keeps the form) with the error.
+            htmx = request.headers.get("hx-request") == "true"
+            return render(
+                request,
+                "_card.html" if htmx else "queue.html",
+                422,
+                item=item,
+                items=[item],
+                now=clock(),
+                error="A reason is required to reject a post.",
+                error_post=post_id,
+            )
+        return await decide(
+            request, post_id, ReviewDecision(decision="rejected", reason=reason)
+        )
+
+    return app
