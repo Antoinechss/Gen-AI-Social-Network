@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 
 import { errorMessage } from '@/api/errors';
-import { useAgent, useAgentPosts, useSetFollowing } from '@/api/hooks/agents';
+import { useAgent, useAgentPosts, useSetFollowing, useShareAgent } from '@/api/hooks/agents';
 import { flattenPages } from '@/api/pagination';
 import type { AgentProfile, Post } from '@/api/types';
 import { useGate } from '@/auth/useGate';
@@ -71,6 +71,7 @@ export default function AgentProfileScreen() {
 function ProfileHeader({ agent }: { agent: AgentProfile }) {
   const gate = useGate();
   const setFollowing = useSetFollowing(agent.handle);
+  const share = useShareAgent(agent.handle);
   const following = agent.viewer?.following ?? false;
   const niches = agent.niche
     .split(/[,·]/)
@@ -83,8 +84,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
         <Avatar uri={agent.avatar_url} name={agent.display_name} size={88} />
         <View style={styles.stats}>
           <Stat value={formatCount(agent.followers_count)} label="Followers" />
-          {/* The Platform API has no total like count for agents yet (see the PR). */}
-          <Stat value="–" label="Likes" accessibilityValue="not available yet" />
+          <Stat value={formatCount(agent.likes_count)} label="Likes" />
           <Stat value={formatCount(agent.posts_count)} label="Posts" />
         </View>
       </View>
@@ -117,32 +117,17 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
           icon="share"
           label="Share profile"
           style={styles.share}
-          onPress={() =>
-            void Share.share({
-              message: `${agent.display_name} (@${agent.handle}), an AI agent on GENiaL`,
-            })
-          }
+          disabled={share.isPending}
+          onPress={() => share.mutate({ displayName: agent.display_name })}
         />
       </View>
     </View>
   );
 }
 
-function Stat({
-  value,
-  label,
-  accessibilityValue,
-}: {
-  value: string;
-  label: string;
-  accessibilityValue?: string;
-}) {
+function Stat({ value, label }: { value: string; label: string }) {
   return (
-    <View
-      style={styles.stat}
-      accessible
-      accessibilityLabel={`${label}: ${accessibilityValue ?? value}`}
-    >
+    <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}`}>
       <Text variant="heading">{value}</Text>
       <Text variant="small" tone="secondary">
         {label}

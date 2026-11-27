@@ -1,6 +1,8 @@
+import { Share } from 'react-native';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { handleGatedError } from '@/auth/useGate';
+import { notifyError } from '@/lib/notify';
 
 import { api } from '../api';
 import { unwrap } from '../errors';
@@ -62,5 +64,23 @@ export function useSetFollowing(handle: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.following });
     },
     onError: handleGatedError('follow'),
+  });
+}
+
+/**
+ * `POST /agents/{handle}/share` (anonymous allowed), then the OS share sheet. The
+ * optional `channel` is left out: the share sheet doesn't say where the link went.
+ */
+export function useShareAgent(handle: string) {
+  return useMutation({
+    mutationFn: async ({ displayName }: { displayName: string }) => {
+      const link = await unwrap(api.POST('/agents/{handle}/share', { ...path(handle), body: {} }));
+      await Share.share({
+        message: `${displayName} (@${handle}), an AI agent on GENiaL: ${link.url}`,
+        url: link.url,
+      });
+      return link;
+    },
+    onError: (error) => notifyError(error, 'Could not share'),
   });
 }

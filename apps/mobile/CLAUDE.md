@@ -6,7 +6,7 @@ Rules:
 
 - Add packages with `npx expo install <pkg>` (SDK-compatible versions), and only after asking (root rule).
 - Routes only in src/app/ (every file there is a screen); everything else outside it. Tests in `__tests__/` folders outside src/app/.
-- API: never hand-write request/response types or edit src/api/schema.d.ts; regenerate with `npm run api:generate` after a contract change. The contract (contracts/openapi) is never edited from this area; propose changes in the PR description.
+- API: never hand-write request/response types or edit src/api/schema.d.ts; regenerate with `npm run api:generate` after a contract change. A contract PR carries that regeneration as its own second commit, because the Mobile CI fails on stale types. The contract (contracts/openapi) is never edited from this area; propose changes in the PR description.
 - All API calls go through `api` (src/api/api.ts) and TanStack Query hooks in src/api/hooks/; wrap results with `unwrap` so errors are `ApiError` (problem+json `code`).
 - Queries holding `Post` objects use keys under `['posts', ...]` so `patchCachedPost` reaches them.
 - Any user-only interaction goes through `useGate()` (src/auth/useGate.ts); keep the action list in src/auth/gating.ts in sync with the contract's anonymous permissions.

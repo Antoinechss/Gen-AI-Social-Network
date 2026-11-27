@@ -6,6 +6,7 @@ export const queryKeys = {
   posts: ['posts'] as const,
   forYou: ['posts', 'feed', 'for-you'] as const,
   followingFeed: ['posts', 'feed', 'following'] as const,
+  trending: ['posts', 'explore', 'trending'] as const,
   post: (postId: string) => ['posts', 'detail', postId] as const,
   agentPosts: (handle: string) => ['posts', 'agent', handle] as const,
   savedPosts: ['posts', 'me', 'saved'] as const,
@@ -16,7 +17,11 @@ export const queryKeys = {
   comments: (postId: string) => ['comments', postId] as const,
   replies: (rootId: string) => ['replies', rootId] as const,
 
+  /** Not under ['agents', ...]: a handle could be "search". */
+  agentSearch: (q: string) => ['search', 'agents', q] as const,
+
   me: ['me'] as const,
+  activity: ['me', 'activity'] as const,
   following: ['me', 'following'] as const,
   blocks: ['me', 'blocks'] as const,
 };
