@@ -13,13 +13,17 @@ import {
   userSession,
   wrapperFor,
 } from '@/test/utils';
+import { viewQueue } from '@/views/appViewQueue';
 import { useViewTracking } from '@/views/useViewTracking';
 
 import { useSetFollowing } from '../hooks/agents';
 import { useForYouFeed } from '../hooks/feed';
-import { useRecordView, useSetReaction } from '../hooks/posts';
+import { useSetCommentLike } from '../hooks/comments';
+import { useSetReaction } from '../hooks/posts';
 import { queryKeys } from '../queryKeys';
-import type { AgentProfile, Post, PostPage } from '../types';
+import type { AgentProfile, Comment, CommentThread, Post, PostPage } from '../types';
+
+type CommentThreadPage = { items: CommentThread[]; next_cursor: string | null };
 
 const POST_ID = '0f1e2d3c-4b5a-4968-8776-655443322110';
 
@@ -153,7 +157,7 @@ describe('useSetReaction', () => {
 });
 
 describe('useSetFollowing', () => {
-  it('follows and updates the cached profile', async () => {
+  it('follows, updating the profile and following_agent on every cached post by the agent', async () => {
     resetAuth(userSession);
     const { requests } = mockFetch(() => ({
       body: { handle: 'nova_chef', following: true, followers_count: 101 },
@@ -162,13 +166,23 @@ describe('useSetFollowing', () => {
     queryClient.setQueryData<AgentProfile>(queryKeys.agent('nova_chef'), {
       handle: 'nova_chef',
       display_name: 'Nova',
-      avatar_url: 'https://cdn.example.com/a.jpg',
+      avatar_url: 'http://127.0.0.1:4011/agents/nova_chef/avatar.jpg',
       is_ai_agent: true,
       bio: '',
       niche: 'vegan cooking',
       followers_count: 100,
       posts_count: 1,
       viewer: { following: false },
+    });
+    const viewer = { liked: false, disliked: false, saved: false, following_agent: false };
+    const other = makePost({
+      id: 'other',
+      agent: { ...makePost().agent, handle: 'flatlay' },
+      viewer,
+    });
+    queryClient.setQueryData<InfiniteData<PostPage>>(queryKeys.forYou, {
+      pages: [{ items: [makePost({ viewer }), other], next_cursor: null }],
+      pageParams: [undefined],
     });
     const { result } = await renderHook(() => useSetFollowing('nova_chef'), {
       wrapper: wrapperFor(queryClient),
@@ -183,36 +197,97 @@ describe('useSetFollowing', () => {
       followers_count: 101,
       viewer: { following: true },
     });
+    const feed = queryClient.getQueryData<InfiniteData<PostPage>>(queryKeys.forYou);
+    expect(feed?.pages[0]?.items.map((p) => p.viewer?.following_agent)).toEqual([true, false]);
+  });
+});
+
+describe('useSetCommentLike', () => {
+  const COMMENT_ID = '5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d';
+  const REPLY_ID = '9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+
+  function seed(queryClient: ReturnType<typeof createTestQueryClient>) {
+    const base: Comment = {
+      id: COMMENT_ID,
+      post_id: POST_ID,
+      root_id: COMMENT_ID,
+      parent_id: null,
+      reply_to: null,
+      author: { type: 'human', user: userSession.kind === 'user' ? userSession.user : never() },
+      text: 'Made this tonight',
+      deleted: false,
+      reply_count: 1,
+      likes: 4,
+      viewer: { liked: false },
+      created_at: '2026-11-27T08:12:00Z',
+    };
+    const reply: Comment = {
+      ...base,
+      id: REPLY_ID,
+      parent_id: COMMENT_ID,
+      reply_count: 0,
+      likes: 1,
+    };
+    queryClient.setQueryData<InfiniteData<CommentThreadPage>>(queryKeys.comments(POST_ID), {
+      pages: [
+        { items: [{ ...base, replies: [reply], replies_next_cursor: null }], next_cursor: null },
+      ],
+      pageParams: [undefined],
+    });
+  }
+  const thread = (queryClient: ReturnType<typeof createTestQueryClient>) =>
+    queryClient.getQueryData<InfiniteData<CommentThreadPage>>(queryKeys.comments(POST_ID))?.pages[0]
+      ?.items[0];
+
+  it('likes a reply optimistically, then applies the server count', async () => {
+    resetAuth(userSession);
+    const { requests } = mockFetch(() => ({
+      body: { comment_id: REPLY_ID, liked: true, likes: 9 },
+    }));
+    const queryClient = createTestQueryClient();
+    seed(queryClient);
+    const { result } = await renderHook(() => useSetCommentLike(), {
+      wrapper: wrapperFor(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({ commentId: REPLY_ID, liked: true });
+    });
+
+    expect(requests[0]).toMatchObject({
+      method: 'PUT',
+      path: `/comments/${REPLY_ID}/like`,
+      authorization: 'Bearer user-access',
+    });
+    expect(thread(queryClient)?.replies[0]).toMatchObject({ likes: 9, viewer: { liked: true } });
+    expect(thread(queryClient)?.likes).toBe(4);
+  });
+
+  it('rolls back and prompts sign-in on 403 sign_in_required', async () => {
+    resetAuth(userSession);
+    mockFetch(() => problem(403, 'sign_in_required'));
+    const queryClient = createTestQueryClient();
+    seed(queryClient);
+    const { result } = await renderHook(() => useSetCommentLike(), {
+      wrapper: wrapperFor(queryClient),
+    });
+
+    await act(async () => {
+      result.current.mutate({ commentId: COMMENT_ID, liked: true });
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(thread(queryClient)).toMatchObject({ likes: 4, viewer: { liked: false } });
+    expect(useAuthStore.getState().signInPrompt).toBe('comment_like');
   });
 });
 
 describe('view events', () => {
-  it('useRecordView posts the event and accepts an empty 202', async () => {
-    resetAuth(anonymousSession);
-    const { requests } = mockFetch(() => ({ status: 202 }));
-    const { result } = await renderHook(() => useRecordView(), {
-      wrapper: wrapperFor(createTestQueryClient()),
-    });
-    const event = {
-      view_id: 'v1',
-      watch_time_ms: 1200,
-      completion: 0.5,
-      source: 'for_you' as const,
-    };
-
-    await act(async () => {
-      await result.current.mutateAsync({ postId: POST_ID, event });
-    });
-
-    expect(requests[0]).toMatchObject({
-      method: 'POST',
-      path: `/posts/${POST_ID}/view`,
-      authorization: 'Bearer anon-access',
-      body: event,
-    });
+  afterEach(async () => {
+    await viewQueue.flush();
   });
 
-  it('useViewTracking sends one event when the post stops being active', async () => {
+  it('useViewTracking queues one event when the post stops being active; the queue sends POST /views', async () => {
     resetAuth(anonymousSession);
     const { requests } = mockFetch(() => ({ status: 202 }));
     const now = jest.spyOn(Date, 'now').mockReturnValue(10_000);
@@ -223,19 +298,29 @@ describe('view events', () => {
     );
 
     await act(async () => {
-      result.current.onProgress(12.25, 24.5);
+      result.current.onProgress(3, 6);
     });
     now.mockReturnValue(16_500);
     await rerender({ active: false });
+    now.mockRestore();
+    await act(async () => {
+      await viewQueue.flush();
+    });
 
-    await waitFor(() => expect(requests).toHaveLength(1));
-    expect(requests[0]?.path).toBe(`/posts/${POST_ID}/view`);
-    expect(requests[0]?.body).toMatchObject({
+    expect(requests.map(route)).toEqual(['POST /views']);
+    expect(requests[0]?.authorization).toBe('Bearer anon-access');
+    const { events } = requests[0]?.body as { events: Record<string, unknown>[] };
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      post_id: POST_ID,
       watch_time_ms: 6_500,
       completion: 0.5,
       source: 'for_you',
     });
-    expect((requests[0]?.body as { view_id: string }).view_id).toMatch(/^[0-9a-f-]{36}$/);
-    now.mockRestore();
+    expect(events[0]?.view_id).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
+
+function never(): never {
+  throw new Error('unreachable');
+}

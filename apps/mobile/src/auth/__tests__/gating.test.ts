@@ -4,6 +4,7 @@ const USER_ONLY: GatedAction[] = [
   'like',
   'dislike',
   'comment',
+  'comment_like',
   'save',
   'follow',
   'report',

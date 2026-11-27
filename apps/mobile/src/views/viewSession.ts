@@ -57,6 +57,7 @@ export function completionOf(session: ViewSession): number {
 
 export function endViewSession(session: ViewSession, now: number): ViewEvent {
   return {
+    post_id: session.postId,
     view_id: session.viewId,
     watch_time_ms: Math.min(MAX_WATCH_TIME_MS, Math.max(0, Math.round(now - session.startedAt))),
     completion: completionOf(session),

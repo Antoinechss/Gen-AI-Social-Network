@@ -5,12 +5,26 @@ import type { Post, PostPage, PostViewerState } from './types';
 
 type PostQueryData = Post | InfiniteData<PostPage>;
 
-const NO_VIEWER: PostViewerState = { liked: false, disliked: false, saved: false };
+const NO_VIEWER: PostViewerState = {
+  liked: false,
+  disliked: false,
+  saved: false,
+  following_agent: false,
+};
 
 /** Applies `patch` to the post with `postId` in every cached feed, list and detail. */
 export function patchCachedPost(
   queryClient: QueryClient,
   postId: string,
+  patch: (post: Post) => Post,
+): void {
+  patchCachedPosts(queryClient, (post) => post.id === postId, patch);
+}
+
+/** Applies `patch` to every cached post matching `match`. */
+export function patchCachedPosts(
+  queryClient: QueryClient,
+  match: (post: Post) => boolean,
   patch: (post: Post) => Post,
 ): void {
   queryClient.setQueriesData<PostQueryData>({ queryKey: queryKeys.posts }, (old) => {
@@ -20,11 +34,11 @@ export function patchCachedPost(
         ...old,
         pages: old.pages.map((page) => ({
           ...page,
-          items: page.items.map((post) => (post.id === postId ? patch(post) : post)),
+          items: page.items.map((post) => (match(post) ? patch(post) : post)),
         })),
       };
     }
-    return old.id === postId ? patch(old) : old;
+    return match(old) ? patch(old) : old;
   });
 }
 
@@ -72,4 +86,9 @@ export function applySave(post: Post, saved: boolean): Post {
     viewer: { ...viewer, saved },
     counts: { ...post.counts, saves: Math.max(0, post.counts.saves + delta) },
   };
+}
+
+/** The viewer now (un)follows the post's agent; anonymous posts (`viewer: null`) are left alone. */
+export function applyFollowing(post: Post, following: boolean): Post {
+  return post.viewer ? { ...post, viewer: { ...post.viewer, following_agent: following } } : post;
 }

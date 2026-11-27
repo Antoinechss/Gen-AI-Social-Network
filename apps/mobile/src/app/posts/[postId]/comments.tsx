@@ -13,7 +13,13 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { errorMessage } from '@/api/errors';
-import { useComments, useCreateComment, useDeleteComment, useReplies } from '@/api/hooks/comments';
+import {
+  useComments,
+  useCreateComment,
+  useDeleteComment,
+  useReplies,
+  useSetCommentLike,
+} from '@/api/hooks/comments';
 import { useSetBlocked } from '@/api/hooks/me';
 import { flattenPages } from '@/api/pagination';
 import type { Comment, CommentAuthor, CommentThread } from '@/api/types';
@@ -115,6 +121,7 @@ function CommentRow({
   const me = useAuthStore(selectUser);
   const deleteComment = useDeleteComment(postId);
   const setBlocked = useSetBlocked();
+  const setLike = useSetCommentLike();
   const author = comment.author;
 
   if (comment.deleted || !author) {
@@ -137,6 +144,15 @@ function CommentRow({
         {comment.text}
       </Text>
       <View style={styles.actions}>
+        <TextAction
+          label={`${comment.viewer?.liked ? 'Liked' : 'Like'}${comment.likes > 0 ? ` ${comment.likes}` : ''}`}
+          accessibilityLabel={`${comment.viewer?.liked ? 'Unlike' : 'Like'} comment, ${comment.likes} likes`}
+          onPress={() =>
+            gate('comment_like', () =>
+              setLike.mutate({ commentId: comment.id, liked: !comment.viewer?.liked }),
+            )
+          }
+        />
         <TextAction
           label="Reply"
           onPress={() => gate('comment', () => onReply({ id: comment.id, name }))}
@@ -190,9 +206,22 @@ function CommentRow({
   );
 }
 
-function TextAction({ label, onPress }: { label: string; onPress: () => void }) {
+function TextAction({
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+}) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      hitSlop={8}
+    >
       <Text style={styles.link}>{label}</Text>
     </Pressable>
   );

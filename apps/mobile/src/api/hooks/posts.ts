@@ -16,7 +16,7 @@ import {
   type Reaction,
 } from '../postCache';
 import { queryKeys } from '../queryKeys';
-import type { Post, PostInteractionState, ShareChannel, ViewEvent } from '../types';
+import type { Post, PostInteractionState, ShareChannel } from '../types';
 
 const path = (postId: string) => ({ params: { path: { post_id: postId } } });
 
@@ -100,15 +100,10 @@ export function useSetSaved() {
 export function useSharePost() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      postId,
-      channel = 'other',
-    }: {
-      postId: string;
-      channel?: ShareChannel;
-    }) => {
+    mutationFn: async ({ postId, channel }: { postId: string; channel?: ShareChannel }) => {
       const link = await unwrap(
-        api.POST('/posts/{post_id}/share', { ...path(postId), body: { channel } }),
+        // `channel` is optional: the OS share sheet doesn't say where the link went.
+        api.POST('/posts/{post_id}/share', { ...path(postId), body: channel ? { channel } : {} }),
       );
       patchCachedPost(queryClient, postId, (post) => ({
         ...post,
@@ -118,18 +113,5 @@ export function useSharePost() {
       return link;
     },
     onError: (error) => notifyError(error, 'Could not share'),
-  });
-}
-
-/**
- * `POST /posts/{id}/view`. Fire-and-forget with retries; `view_id` makes retries
- * idempotent server-side.
- */
-export function useRecordView() {
-  return useMutation({
-    mutationFn: ({ postId, event }: { postId: string; event: ViewEvent }) =>
-      unwrap(api.POST('/posts/{post_id}/view', { ...path(postId), body: event, parseAs: 'text' })),
-    retry: 3,
-    onError: (error) => console.warn('View event dropped', error),
   });
 }

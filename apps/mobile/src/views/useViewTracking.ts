@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
-import { useRecordView } from '@/api/hooks/posts';
 import type { Post, ViewSource } from '@/api/types';
 
+import { viewQueue } from './appViewQueue';
 import { endViewSession, recordProgress, startViewSession, type ViewSession } from './viewSession';
 
 /**
- * Reports one `POST /posts/{id}/view` per viewing session: a session starts when
- * the post becomes active and ends when it stops being active (scrolled away,
- * screen left), unmounts, or the app goes to the background.
+ * Records one view event per viewing session: a session starts when the post
+ * becomes active and ends when it stops being active (scrolled away, screen left),
+ * unmounts, or the app goes to the background. Events are queued and sent in
+ * batches (`POST /views`, see appViewQueue.ts).
  */
 export function useViewTracking({
   post,
@@ -21,7 +22,6 @@ export function useViewTracking({
   source: ViewSource;
 }): { onProgress: (position: number, duration: number) => void } {
   const session = useRef<ViewSession | null>(null);
-  const { mutate: recordView } = useRecordView();
   const postId = post.id;
   const mediaType = post.media.type;
 
@@ -36,7 +36,7 @@ export function useViewTracking({
       session.current = null;
       if (!current) return;
       const event = endViewSession(current, Date.now());
-      if (event.watch_time_ms > 0) recordView({ postId: current.postId, event });
+      if (event.watch_time_ms > 0) viewQueue.enqueue(event);
     };
 
     start();
@@ -51,7 +51,7 @@ export function useViewTracking({
       subscription.remove();
       end();
     };
-  }, [active, postId, source, mediaType, recordView]);
+  }, [active, postId, source, mediaType]);
 
   const onProgress = useCallback((position: number, duration: number) => {
     if (session.current) recordProgress(session.current, position, duration);

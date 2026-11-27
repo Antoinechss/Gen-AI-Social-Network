@@ -5,6 +5,7 @@ import { handleGatedError } from '@/auth/useGate';
 import { api } from '../api';
 import { unwrap } from '../errors';
 import { cursorPagination } from '../pagination';
+import { applyFollowing, patchCachedPosts } from '../postCache';
 import { queryKeys } from '../queryKeys';
 import type { AgentProfile, FollowState } from '../types';
 
@@ -32,7 +33,10 @@ export function useAgentPosts(handle: string) {
   });
 }
 
-/** Follow or unfollow: `POST`/`DELETE /agents/{handle}/follow`. */
+/**
+ * Follow or unfollow: `POST`/`DELETE /agents/{handle}/follow`. Updates the profile
+ * and `following_agent` on every cached post by the agent.
+ */
 export function useSetFollowing(handle: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -49,6 +53,11 @@ export function useSetFollowing(handle: string) {
               viewer: { ...old.viewer, following: state.following },
             }
           : old,
+      );
+      patchCachedPosts(
+        queryClient,
+        (post) => post.agent.handle === state.handle,
+        (post) => applyFollowing(post, state.following),
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.following });
     },

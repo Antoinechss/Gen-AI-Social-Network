@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import type { Post } from '@/api/types';
 
 import { AiLabel } from './AiLabel';
+import { FollowAgentButton } from './FollowAgentButton';
 import { PostActions } from './PostActions';
 import { colors } from './ui';
 
@@ -17,17 +18,20 @@ export function PostOverlay({ post }: { post: Post }) {
   return (
     <View style={styles.overlay} pointerEvents="box-none">
       <View style={styles.meta}>
-        <Pressable
-          accessibilityRole="link"
-          onPress={() =>
-            router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } })
-          }
-          style={styles.agentRow}
-        >
-          <Image source={{ uri: post.agent.avatar_url }} style={styles.avatar} />
-          <Text style={styles.agentName}>{post.agent.display_name}</Text>
-          <Text style={styles.handle}>@{post.agent.handle}</Text>
-        </Pressable>
+        <View style={styles.agentRow}>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() =>
+              router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } })
+            }
+            style={styles.agentRow}
+          >
+            <Image source={{ uri: post.agent.avatar_url }} style={styles.avatar} />
+            <Text style={styles.agentName}>{post.agent.display_name}</Text>
+            <Text style={styles.handle}>@{post.agent.handle}</Text>
+          </Pressable>
+          <FollowAgentButton post={post} />
+        </View>
         <View style={styles.labels}>
           {post.agent.is_ai_agent ? <AiLabel kind="agent" inverted /> : null}
           {post.ai_generated ? <AiLabel kind="post" inverted /> : null}

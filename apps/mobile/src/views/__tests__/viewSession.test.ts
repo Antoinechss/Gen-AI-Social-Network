@@ -6,6 +6,7 @@ const start = (mediaType: 'image' | 'video') =>
 describe('view sessions', () => {
   it('reports dwell time and completion 1 for an image', () => {
     expect(endViewSession(start('image'), 4_500)).toEqual({
+      post_id: 'p1',
       view_id: 'v1',
       watch_time_ms: 3_500,
       completion: 1,

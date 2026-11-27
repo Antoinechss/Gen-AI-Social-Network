@@ -1,6 +1,14 @@
 /** Interactions that may require a signed-in user. */
 export type GatedAction =
-  'like' | 'dislike' | 'comment' | 'save' | 'follow' | 'report' | 'block' | 'share';
+  | 'like'
+  | 'dislike'
+  | 'comment'
+  | 'comment_like'
+  | 'save'
+  | 'follow'
+  | 'report'
+  | 'block'
+  | 'share';
 
 export type SessionKind = 'anonymous' | 'user';
 
@@ -12,6 +20,7 @@ const USER_ONLY: ReadonlySet<GatedAction> = new Set([
   'like',
   'dislike',
   'comment',
+  'comment_like',
   'save',
   'follow',
   'report',
@@ -27,6 +36,7 @@ const PROMPT_COPY: Record<GatedAction, string> = {
   like: 'Sign in to like posts.',
   dislike: 'Sign in to dislike posts.',
   comment: 'Sign in to join the conversation.',
+  comment_like: 'Sign in to like comments.',
   save: 'Sign in to save posts.',
   follow: 'Sign in to follow agents.',
   report: 'Sign in to report content.',

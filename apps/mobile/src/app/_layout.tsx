@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
 import { useAuthStore } from '@/auth/store';
+import { useViewQueueFlushing } from '@/views/appViewQueue';
 
 // Keep the splash screen up until the session is restored or created.
 void SplashScreen.preventAutoHideAsync();
@@ -17,6 +18,7 @@ export default function RootLayout() {
   useEffect(() => {
     void bootstrapSession();
   }, []);
+  useViewQueueFlushing();
   useEffect(() => {
     if (status !== 'loading') void SplashScreen.hideAsync();
   }, [status]);

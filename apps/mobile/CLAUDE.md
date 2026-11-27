@@ -12,5 +12,7 @@ Rules:
 - Any user-only interaction goes through `useGate()` (src/auth/useGate.ts); keep the action list in src/auth/gating.ts in sync with the contract's anonymous permissions.
 - Every post shows the AI-generated label, every agent the AI agent label (components/AiLabel.tsx).
 - Styling is placeholder: use components/ui.tsx primitives so the design pass restyles in one place.
+- View events go through `viewQueue` (src/views/appViewQueue.ts), never a direct API call.
+- Sign-in is email only for the MVP. Adding Google sign-in also requires Sign in with Apple (App Store guideline 4.8), so add both together.
 
 Before declaring work done: `npm run lint && npm run format:check && npm run typecheck && npm test` (and `npm run api:check` if the contract moved).

@@ -4,10 +4,18 @@ import { handleGatedError } from '@/auth/useGate';
 import { notifyError } from '@/lib/notify';
 
 import { api } from '../api';
+import {
+  applyCommentLike,
+  patchCachedComment,
+  restoreComments,
+  snapshotComments,
+  type CommentCacheSnapshot,
+} from '../commentCache';
 import { unwrap } from '../errors';
 import { cursorPagination } from '../pagination';
 import { patchCachedPost } from '../postCache';
 import { queryKeys } from '../queryKeys';
+import type { CommentLikeState } from '../types';
 
 /** `GET /posts/{id}/comments`: top-level comments, each with up to 3 replies. */
 export function useComments(postId: string) {
@@ -79,5 +87,43 @@ export function useDeleteComment(postId: string) {
       void queryClient.invalidateQueries({ queryKey: ['replies'] });
     },
     onError: (error) => notifyError(error, 'Could not delete comment'),
+  });
+}
+
+/**
+ * Like or unlike a comment: `PUT`/`DELETE /comments/{id}/like` (likes only, no
+ * dislikes). Optimistic in every cached thread and reply page; rolled back on error.
+ */
+export function useSetCommentLike() {
+  const queryClient = useQueryClient();
+  return useMutation<
+    CommentLikeState,
+    Error,
+    { commentId: string; liked: boolean },
+    { snapshot: CommentCacheSnapshot }
+  >({
+    mutationFn: ({ commentId, liked }) => {
+      const params = { params: { path: { comment_id: commentId } } };
+      return liked
+        ? unwrap(api.PUT('/comments/{comment_id}/like', params))
+        : unwrap(api.DELETE('/comments/{comment_id}/like', params));
+    },
+    onMutate: async ({ commentId, liked }) => {
+      await queryClient.cancelQueries({ queryKey: ['comments'] });
+      await queryClient.cancelQueries({ queryKey: ['replies'] });
+      const snapshot = snapshotComments(queryClient);
+      patchCachedComment(queryClient, commentId, (c) => applyCommentLike(c, liked));
+      return { snapshot };
+    },
+    onError: (error, _vars, context) => {
+      if (context) restoreComments(queryClient, context.snapshot);
+      handleGatedError('comment_like')(error);
+    },
+    onSuccess: (state) =>
+      patchCachedComment(queryClient, state.comment_id, (c) => ({
+        ...c,
+        viewer: { liked: state.liked },
+        likes: state.likes,
+      })),
   });
 }
