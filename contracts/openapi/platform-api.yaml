@@ -1,0 +1,7 @@
+openapi: 3.1.0
+info:
+  title: Platform API
+  version: 0.0.0
+  description: >-
+    Contract between the apps (apps/mobile) and the services. Single source of
+    truth: change it here first, in a dedicated commit. Placeholder, no paths yet.

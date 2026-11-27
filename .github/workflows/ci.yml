@@ -3,14 +3,27 @@ name: CI
 on:
   push:
     branches: [main]
+    paths:
+      - "services/agents/**"
+      - "contracts/**"
+      - "docker-compose.yml"
+      - ".github/workflows/ci.yml"
   pull_request:
+    paths:
+      - "services/agents/**"
+      - "contracts/**"
+      - "docker-compose.yml"
+      - ".github/workflows/ci.yml"
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  agents:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/agents
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -34,9 +47,10 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
+          working-directory: services/agents
           python-version: "3.12"
           enable-cache: true
-          cache-dependency-glob: uv.lock
+          cache-dependency-glob: services/agents/uv.lock
 
       # temporalio downloads its time-skipping test server (~65 MB) and the
       # Temporal CLI dev server used by schedule tests (~120 MB) into the system
@@ -47,7 +61,7 @@ jobs:
           path: |
             /tmp/temporal-test-server-sdk-python-*
             /tmp/temporal-sdk-python-*
-          key: temporal-binaries-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          key: temporal-binaries-${{ runner.os }}-${{ hashFiles('services/agents/uv.lock') }}
           restore-keys: temporal-binaries-${{ runner.os }}-
 
       - name: Install dependencies

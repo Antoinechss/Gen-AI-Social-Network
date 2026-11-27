@@ -41,3 +41,11 @@ def test_profile_missing_a_tier_is_rejected(tmp_path: Path) -> None:
     config.write_text('[profiles.default]\nfrontier = "a"\nmid = "b"\n')
     with pytest.raises(ValidationError, match="cheap"):
         load_llm_model_map(config)
+
+
+def test_default_path_does_not_depend_on_the_current_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GENAI_LLM_MODELS", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert load_llm_model_map().model_for("default", "cheap") == "agents-cheap"

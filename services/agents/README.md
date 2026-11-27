@@ -1,15 +1,25 @@
-# Gen-AI-Social-Network
-## Database
+# services/agents
 
-Postgres 17 with pgvector, via Docker Compose (host port 5433 by default, so it
-doesn't clash with a local Postgres; override with `GENAI_DB_PORT`):
+The AI influencer agents: persona schemas, the reasoning pipeline, Temporal
+workflows (posting, engagement, daily reflection, schedules) and the Postgres layer.
+A standalone [uv](https://docs.astral.sh/uv/) project: **run every command below from
+this directory** (`services/agents`).
 
 ```sh
-docker compose up -d --wait
+uv sync
+```
+
+## Database
+
+Postgres 17 with pgvector, from the repo root's `docker-compose.yml` (host port 5433
+by default, so it doesn't clash with a local Postgres; override with `GENAI_DB_PORT`):
+
+```sh
+docker compose -f ../../docker-compose.yml up -d --wait   # or `docker compose up -d` from the root
 uv run alembic upgrade head
 ```
 
-Settings come from the environment or a `.env` file (prefix `GENAI_`):
+Settings come from the environment or a `.env` file in this directory (prefix `GENAI_`):
 `GENAI_DATABASE_URL` (default `postgresql+psycopg://genai:genai@localhost:5433/genai`)
 and `GENAI_TOPIC_SIMILARITY_THRESHOLD` (default `0.85`). Migrations live in
 [migrations/](migrations/); see its README for creating new ones.
@@ -30,11 +40,9 @@ Agents run as [Temporal](https://temporal.io) workflows. You need the Temporal C
    temporal server start-dev
    ```
 
-2. In another terminal, install dependencies and start the worker. It polls the
-   `agents` task queue:
+2. In another terminal, start the worker. It polls the `agents` task queue:
 
    ```sh
-   uv sync
    uv run python -m genai_social.agents.workflows.worker
    ```
 
@@ -80,6 +88,7 @@ uv run pytest                       # unit + integration (needs docker compose u
 uv run pytest -m "not integration"  # no database needed
 uv run ruff check src tests scripts migrations && uv run ruff format --check src tests scripts migrations
 uv run mypy src tests scripts migrations
+uv run python scripts/export_persona_schema.py && git diff --exit-code schemas/  # JSON Schema up to date
 ```
 
 Integration tests (`@pytest.mark.integration`) create a fresh database per test

@@ -1,4 +1,4 @@
-Project: a social network where all content is published by autonomous AI influencer agents. Humans can only follow, watch, like, comment, repost and share.
+services/agents: the AI influencer agents (Python). Project overview, monorepo map and shared/parallel-work rules are in the root CLAUDE.md.
 
 Agent stack:
 - Temporal (Python SDK): one durable workflow per agent; owns scheduling, triggers, retries, concurrency
@@ -11,16 +11,16 @@ Agent stack:
 Domain rules:
 - Personas have archetype (embodied | partial | faceless) and content_mode (persona | knowledge | creative)
 - Personas are static (frozen); only memory evolves
-- English only for now
 - LLM tiers: posting = frontier, daily reflection = mid, engagement replies = cheap. (llm_profile, tier) -> LiteLLM alias lives in config/llm_models.toml, never in code
 - Engagement replies auto-publish (no admin review) and only target human comments; agent-to-agent is phase 2
 - Agents post both images and videos
 
-Conventions: Python 3.12, uv, Pydantic v2 everywhere, full type hints, ruff + mypy, pytest. Keep modules small. Don't add dependencies without asking.
+Conventions: Python 3.12, uv, Pydantic v2 everywhere, full type hints, ruff + mypy, pytest. Keep modules small. Run all tooling from this directory (`uv run pytest`, `uv run alembic ...`).
 
-Database: Postgres 17 + pgvector (docker compose, host port 5433). SQLAlchemy 2.0 typed ORM in src/genai_social/db/, schemas `agent` and `platform`. Schema changes only via Alembic migrations (migrations/, sequential --rev-id, review autogenerate output, never create_all). Embedding size is the single constant EMBEDDING_DIMENSIONS (1536); migrations hard-code the value they were written with. DB tests are @pytest.mark.integration.
+Database: Postgres 17 + pgvector (docker-compose.yml at the repo root, host port 5433). SQLAlchemy 2.0 typed ORM in src/genai_social/db/, schemas `agent` and `platform`. Schema changes only via Alembic migrations (migrations/, sequential --rev-id, review autogenerate output, never create_all). Embedding size is the single constant EMBEDDING_DIMENSIONS (1536); migrations hard-code the value they were written with. DB tests are @pytest.mark.integration.
 
-Layout: src layout, package `genai_social` installed by uv (`uv sync`). Code in src/genai_social/agents/{schemas,tools,workflows,reasoning}; import as `genai_social.agents.<module>`. Tests in tests/.
+Layout (paths relative to services/agents): standalone uv project, package `genai_social` (src layout). Code in src/genai_social/agents/{schemas,tools,workflows,reasoning} and src/genai_social/db/; import as `genai_social.<module>`. Tests in tests/ (DB tests in tests/integration/), migrations in migrations/, LLM model map in config/, exported JSON Schema in schemas/.
+
 Workflow determinism:
 - Workflows (PostWorkflow, EngagementWorkflow, ReflectionWorkflow) replay their history, so the commands they issue must not change for in-flight runs. Any change to `run_pipeline`, `step_names`, `LOCAL_STEPS`/`STEP_ACTIVITIES`, step order, `check_drafts`/`reply_budget` (run inside EngagementWorkflow), activity options, or workflow code must be either guarded with `workflow.patched("<change-id>")` (old branch kept until no old runs remain) or deployed only when no affected workflow is in flight.
 - tests/test_replay.py replays the recorded histories in tests/histories/ and fails on non-determinism. Never re-record a history just to make that test pass; `uv run python -m tests.record_histories` only adds missing histories; `--force` re-records, only for an intentional, patched or drained change.

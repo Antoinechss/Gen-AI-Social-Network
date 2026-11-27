@@ -1,6 +1,7 @@
 """Resolve (persona.llm_profile, tier) to a LiteLLM model alias from config.
 
-Config path: $GENAI_LLM_MODELS, else config/llm_models.toml (relative to the cwd).
+Config path: $GENAI_LLM_MODELS, else services/agents/config/llm_models.toml (resolved
+from this file, so it works whatever the current directory is).
 """
 
 import os
@@ -11,7 +12,9 @@ from pydantic import BaseModel, ConfigDict
 
 from genai_social.agents.reasoning.ports import LLMTier
 
-DEFAULT_CONFIG_PATH = Path("config/llm_models.toml")
+SERVICE_ROOT = Path(__file__).resolve().parents[3]
+"""services/agents (this file is services/agents/src/genai_social/agents/llm_models.py)."""
+DEFAULT_CONFIG_PATH = SERVICE_ROOT / "config" / "llm_models.toml"
 
 
 class TierModels(BaseModel):
