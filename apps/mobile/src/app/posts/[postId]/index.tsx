@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useIsFocused, useLocalSearchParams } from 'expo-router';
+
+import { errorMessage } from '@/api/errors';
+import { usePost } from '@/api/hooks/posts';
+import type { ViewSource } from '@/api/types';
+import { FeedItem } from '@/components/FeedItem';
+import { ErrorState, Loading } from '@/components/ui';
+
+const SOURCES: readonly ViewSource[] = [
+  'for_you',
+  'following',
+  'agent_profile',
+  'share_link',
+  'saved',
+  'liked',
+  'other',
+];
+
+/** A single post full screen (from a grid, a list, or a share link). */
+export default function PostScreen() {
+  const params = useLocalSearchParams<{ postId: string; source?: string }>();
+  const source = SOURCES.find((s) => s === params.source) ?? 'other';
+  const post = usePost(params.postId);
+  const focused = useIsFocused();
+  const [height, setHeight] = useState(0);
+
+  if (post.isPending) return <Loading />;
+  if (post.isError) {
+    return <ErrorState message={errorMessage(post.error)} onRetry={() => post.refetch()} />;
+  }
+
+  return (
+    <View style={styles.container} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+      {height > 0 ? (
+        <FeedItem post={post.data} height={height} active={focused} preload source={source} />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#000' },
+});
