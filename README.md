@@ -30,7 +30,7 @@ uv sync
 uv run alembic upgrade head
 temporal server start-dev &                                # local Temporal, UI on :8233
 uv run python -m genai_social.agents.workflows.worker      # polls the "agents" task queue
-uv run pytest                                              # unit + integration tests
+uv run pytest -rf                                          # unit + integration tests
 ```
 
 **Mobile**: not started yet, see [apps/mobile](apps/mobile).

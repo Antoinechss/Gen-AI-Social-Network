@@ -19,9 +19,10 @@ from genai_social.agents.workflows.worker import build_worker
 from tests.factories import HANDLE
 from tests.fakes import FakeDeps
 from tests.helpers import EMBODIED, FACELESS, critique, setup, spec
+from tests.timing import wait_for_event, wait_until
 
 Handle = WorkflowHandle[PostWorkflow, PostStatus]
-Scenario = Callable[[Handle], Awaitable[Any]]
+Scenario = Callable[[Handle, FakeDeps], Awaitable[Any]]
 
 
 def run_workflow(persona: Persona, fakes: FakeDeps, scenario: Scenario) -> Any:
@@ -40,31 +41,45 @@ def run_workflow(persona: Persona, fakes: FakeDeps, scenario: Scenario) -> Any:
                     id=f"post-{uuid4()}",
                     task_queue=task_queue,
                 )
-                return await scenario(handle)
+                return await scenario(handle, fakes)
 
     return asyncio.run(main())
 
 
 async def wait_for_outcome(handle: Handle, outcome: str) -> PostStatus:
-    """Poll the status query (time is not skipped while polling)."""
-    for _ in range(200):
-        status = await handle.query(PostWorkflow.status)
-        if status.outcome == outcome:
-            return status
-        await asyncio.sleep(0.05)
-    raise AssertionError(f"workflow never reached {outcome!r}; last status: {status}")
+    """Wait for the status query to report `outcome` (time isn't skipped meanwhile)."""
+    last = PostStatus()
+
+    async def reached() -> bool:
+        nonlocal last
+        last = await handle.query(PostWorkflow.status)
+        return last.outcome == outcome
+
+    try:
+        await wait_until(reached, f"workflow outcome {outcome!r}")
+    except AssertionError as exc:
+        raise AssertionError(f"{exc}; last status: {last}") from None
+    return last
+
+
+async def wait_for_review(handle: Handle, fakes: FakeDeps) -> PostStatus:
+    """Event-driven until the post is submitted, then a short status wait."""
+    await wait_for_event(fakes.platform.submitted_event, "submission for review")
+    return await wait_for_outcome(handle, "awaiting_review")
 
 
 def review_then_result(decision: ReviewDecision) -> Scenario:
-    async def scenario(handle: Handle) -> tuple[PostStatus, PostStatus]:
-        waiting = await wait_for_outcome(handle, "awaiting_review")
+    async def scenario(
+        handle: Handle, fakes: FakeDeps
+    ) -> tuple[PostStatus, PostStatus]:
+        waiting = await wait_for_review(handle, fakes)
         await handle.signal(PostWorkflow.review, decision)
         return waiting, await handle.result()
 
     return scenario
 
 
-async def result(handle: Handle) -> PostStatus:
+async def result(handle: Handle, _: FakeDeps) -> PostStatus:
     return await handle.result()
 
 
@@ -162,7 +177,7 @@ def test_step_failed_is_not_retried() -> None:
     images = (f"assets/personas/{HANDLE}/front.png",)
     fakes = setup(FACELESS, spec(reference_images=images))
 
-    async def scenario(handle: Handle) -> PostStatus:
+    async def scenario(handle: Handle, _: FakeDeps) -> PostStatus:
         with pytest.raises(WorkflowFailureError) as failure:
             await handle.result()
         activity_error = failure.value.cause

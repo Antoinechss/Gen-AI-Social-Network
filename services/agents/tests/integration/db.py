@@ -14,6 +14,7 @@ from sqlalchemy.engine import make_url
 
 from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.settings import get_settings
+from tests.timing import scaled
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -42,7 +43,9 @@ def fresh_database(prefix: str) -> Iterator[str]:
     """Create an empty database on the test server, yield its URL, then drop it."""
     admin = libpq(server_url())
     try:
-        connection = psycopg.connect(admin, autocommit=True, connect_timeout=3)
+        connection = psycopg.connect(
+            admin, autocommit=True, connect_timeout=max(1, round(scaled(5)))
+        )
     except psycopg.OperationalError as exc:
         if os.environ.get("GENAI_REQUIRE_DB"):
             raise

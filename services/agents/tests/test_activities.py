@@ -14,6 +14,7 @@ from genai_social.agents.workflows.models import StepOutcome
 from tests.factories import HANDLE
 from tests.fakes import FakeMedia
 from tests.helpers import FACELESS, critique, plan, setup, spec
+from tests.timing import scaled
 
 READY_TO_GENERATE = PipelineContext(persona=FACELESS, plan=plan(), spec=spec())
 
@@ -23,13 +24,27 @@ def run_activity(fn: Any, *args: Any, env: ActivityEnvironment | None = None) ->
 
 
 def test_generate_heartbeats_while_waiting_on_media() -> None:
-    fakes = setup(FACELESS, media=FakeMedia(delay=0.1))
+    # The media provider only "finishes" once three heartbeats were sent, so the
+    # test depends on heartbeats happening, not on how fast the machine is.
+    provider_done = asyncio.Event()
+    fakes = setup(FACELESS, media=FakeMedia(gate=provider_done))
     activities = PostingActivities(fakes.deps, heartbeat_interval_s=0.01)
     env = ActivityEnvironment()
     beats: list[Any] = []
-    env.on_heartbeat = lambda *details: beats.append(details)
 
-    outcome = run_activity(activities.generate, READY_TO_GENERATE, env=env)
+    def on_heartbeat(*details: Any) -> None:
+        beats.append(details)
+        if len(beats) == 3:
+            provider_done.set()
+
+    env.on_heartbeat = on_heartbeat
+
+    async def main() -> Any:
+        return await asyncio.wait_for(
+            env.run(activities.generate, READY_TO_GENERATE), scaled()
+        )
+
+    outcome = asyncio.run(main())
 
     assert outcome.kind == "continue"
     assert outcome.ctx.media_uri == "fake://media/1.mp4"

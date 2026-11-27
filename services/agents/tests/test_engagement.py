@@ -1,6 +1,6 @@
 """Engagement: pure selection/check logic, then EngagementWorkflow on Temporal."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -246,11 +246,16 @@ def test_published_replies_are_recorded_in_memory() -> None:
     comment = human_comment("Can I use tofu?")
     fakes = setup_comments([comment], drafts_for([comment]))
 
+    before = datetime.now(UTC)
     engage(fakes)
+    after = datetime.now(UTC)
 
     [record] = fakes.memory.replies
     [published] = fakes.platform.published_replies
     assert record.reply_id == published.reply_id
     assert record.comment_id == comment.comment_id
     assert record.post_id == comment.post_id
-    assert abs((record.replied_at - datetime.now(UTC)).total_seconds()) < 60
+    # replied_at is workflow.now() on the test server: within the run, give or take
+    # clock skew between the server process and this one (independent of run time).
+    skew = timedelta(seconds=5)
+    assert before - skew <= record.replied_at <= after + skew

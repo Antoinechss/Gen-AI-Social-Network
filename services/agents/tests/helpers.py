@@ -42,6 +42,7 @@ from tests.factories import (
     partial_module,
 )
 from tests.fakes import FakeDeps, FakeLLM, FakeMedia, FakeMemory
+from tests.timing import wait_until
 
 POST_ID = uuid4()
 
@@ -208,10 +209,10 @@ async def paused_states(client: Client, handle: str) -> list[bool]:
 
 
 async def wait_listed(client: Client, ids: set[str]) -> None:
-    """Schedule listing goes through visibility, which is eventually consistent."""
-    for _ in range(100):
-        listed = {s.id async for s in await client.list_schedules()}
-        if ids <= listed:
-            return
-        await asyncio.sleep(0.1)
-    raise AssertionError(f"schedules never listed: {ids}")
+    """Schedule listing goes through visibility, which is eventually consistent,
+    so there's no event to wait on: poll with a generous, scalable timeout."""
+
+    async def all_listed() -> bool:
+        return ids <= {s.id async for s in await client.list_schedules()}
+
+    await wait_until(all_listed, f"schedules to be listed: {sorted(ids)}")

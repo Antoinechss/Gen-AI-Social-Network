@@ -30,6 +30,7 @@ from tests.helpers import (
     human_comment,
     setup,
 )
+from tests.timing import wait_for_event, wait_until
 
 HISTORIES_DIR = Path(__file__).parent / "histories"
 
@@ -48,8 +49,13 @@ async def record(name: str, persona: Persona, env: WorkflowEnvironment) -> Path:
         handle = await env.client.start_workflow(
             PostWorkflow.run, persona.core.id, id=f"post-{name}", task_queue=task_queue
         )
-        while (await handle.query(PostWorkflow.status)).outcome != "awaiting_review":
-            await asyncio.sleep(0.05)
+        await wait_for_event(fakes.platform.submitted_event, "submission for review")
+
+        async def awaiting_review() -> bool:
+            status = await handle.query(PostWorkflow.status)
+            return status.outcome == "awaiting_review"
+
+        await wait_until(awaiting_review, "awaiting_review")
         await handle.signal(PostWorkflow.review, ReviewDecision(decision="approved"))
         await handle.result()
         history = await handle.fetch_history()

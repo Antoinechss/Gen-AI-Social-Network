@@ -84,8 +84,8 @@ LLM models are picked per `(persona.llm_profile, tier)` from
 Run the checks with:
 
 ```sh
-uv run pytest                       # unit + integration (needs docker compose up)
-uv run pytest -m "not integration"  # no database needed
+uv run pytest -rf                       # unit + integration (needs docker compose up)
+uv run pytest -rf -m "not integration"  # no database needed
 uv run ruff check src tests scripts migrations && uv run ruff format --check src tests scripts migrations
 uv run mypy src tests scripts migrations
 uv run python scripts/export_persona_schema.py && git diff --exit-code schemas/  # JSON Schema up to date
@@ -95,3 +95,7 @@ Integration tests (`@pytest.mark.integration`) create a fresh database per test
 session on `GENAI_TEST_DATABASE_URL` (or `GENAI_DATABASE_URL`), apply the Alembic
 migrations and drop it afterwards. They skip if Postgres is unreachable, unless
 `GENAI_REQUIRE_DB=1` (set in CI).
+
+Tests never rely on fixed sleeps: they wait on events, or poll with a generous
+timeout (30s) when only polling is possible (see [tests/timing.py](tests/timing.py)).
+On a slow machine, multiply every test timeout with `GENAI_TEST_TIMEOUT_SCALE=3`.

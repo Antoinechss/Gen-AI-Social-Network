@@ -19,6 +19,8 @@ Conventions: Python 3.12, uv, Pydantic v2 everywhere, full type hints, ruff + my
 
 Database: Postgres 17 + pgvector (docker-compose.yml at the repo root, host port 5433). SQLAlchemy 2.0 typed ORM in src/genai_social/db/, schemas `agent` and `platform`. Schema changes only via Alembic migrations (migrations/, sequential --rev-id, review autogenerate output, never create_all). Embedding size is the single constant EMBEDDING_DIMENSIONS (1536); migrations hard-code the value they were written with. DB tests are @pytest.mark.integration.
 
+Tests: no fixed sleeps or tight time limits. Wait on events (e.g. FakePlatform.submitted_event); when only polling works, use tests/timing.py (`wait_until`, 30s default, scaled by GENAI_TEST_TIMEOUT_SCALE). Run pytest with -rf so failures are always named.
+
 Layout (paths relative to services/agents): standalone uv project, package `genai_social` (src layout). Code in src/genai_social/agents/{schemas,tools,workflows,reasoning} and src/genai_social/db/; import as `genai_social.<module>`. Tests in tests/ (DB tests in tests/integration/), migrations in migrations/, LLM model map in config/, exported JSON Schema in schemas/.
 
 Workflow determinism:

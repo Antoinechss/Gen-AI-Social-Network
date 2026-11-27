@@ -116,17 +116,19 @@ class FakeEmbedder:
 
 
 class FakeMedia:
-    """Optionally slow (`delay` seconds) or failing (`errors`, raised in order)."""
+    """Optionally blocked until `gate` is set, or failing (`errors`, raised in order)."""
 
-    def __init__(self, delay: float = 0, errors: Iterable[Exception] = ()) -> None:
+    def __init__(
+        self, gate: asyncio.Event | None = None, errors: Iterable[Exception] = ()
+    ) -> None:
         self.specs: list[GenerationSpec] = []
-        self.delay = delay
+        self.gate = gate
         self.errors = list(errors)
 
     async def generate(self, spec: GenerationSpec) -> str:
         self.specs.append(spec)
-        if self.delay:
-            await asyncio.sleep(self.delay)
+        if self.gate is not None:
+            await self.gate.wait()
         if self.errors:
             raise self.errors.pop(0)
         extension = "mp4" if spec.media_type == "video" else "png"
@@ -238,6 +240,8 @@ class FakePlatform:
         self.observation = observation
         self.comments = list(comments)
         self.submitted: list[PublishRequest] = []
+        self.submitted_event = asyncio.Event()
+        """Set once a post is submitted for review (wait on it instead of sleeping)."""
         self.published_replies: list[PublishedReply] = []
         self.comment_queries: list[datetime | None] = []
 
@@ -246,6 +250,7 @@ class FakePlatform:
 
     async def submit_for_review(self, request: PublishRequest) -> None:
         self.submitted.append(request)
+        self.submitted_event.set()
 
     async def comments_since(
         self, persona_id: UUID, since: datetime | None
