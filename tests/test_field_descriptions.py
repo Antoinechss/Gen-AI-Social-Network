@@ -1,0 +1,37 @@
+import pytest
+from pydantic import BaseModel
+
+from genai_social.agents.schemas.archetypes import (
+    EmbodiedModule,
+    FacelessModule,
+    PartialModule,
+)
+from genai_social.agents.schemas.persona import (
+    Cadence,
+    FormatMix,
+    Persona,
+    PersonaCore,
+    Stance,
+)
+from genai_social.agents.schemas.shared import KnowledgeConfig, VoiceProfile
+
+MODELS: list[type[BaseModel]] = [
+    Persona,
+    PersonaCore,
+    Cadence,
+    Stance,
+    FormatMix,
+    EmbodiedModule,
+    PartialModule,
+    FacelessModule,
+    VoiceProfile,
+    KnowledgeConfig,
+]
+
+
+@pytest.mark.parametrize("model", MODELS, ids=lambda m: m.__name__)
+def test_every_field_has_a_short_description(model: type[BaseModel]) -> None:
+    for name, field in model.model_fields.items():
+        assert field.description, f"{model.__name__}.{name} has no description"
+        words = len(field.description.split())
+        assert words < 15, f"{model.__name__}.{name} description has {words} words"

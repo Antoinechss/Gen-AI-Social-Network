@@ -6,7 +6,6 @@ deeply immutable (and hashable).
 """
 
 import math
-import re
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -19,7 +18,14 @@ from pydantic import (
     model_validator,
 )
 
-HANDLE_PATTERN = re.compile(r"^[a-z0-9_]{3,30}$")
+from genai_social.agents.schemas.archetypes import (
+    ArchetypeModule,
+    EmbodiedModule,
+    reference_image_handle,
+)
+from genai_social.agents.schemas.shared import KnowledgeConfig
+
+HANDLE_PATTERN = r"^[a-z0-9_]{3,30}$"
 FORMATS_SUM_TOLERANCE = 0.01
 
 HourUTC = Annotated[int, Field(ge=0, le=23)]
@@ -35,8 +41,12 @@ class Cadence(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    posts_per_day: int = Field(ge=1, le=10)
-    active_hours_utc: tuple[HourUTC, HourUTC]
+    posts_per_day: int = Field(
+        ge=1, le=10, description="Number of posts per day, between 1 and 10."
+    )
+    active_hours_utc: tuple[HourUTC, HourUTC] = Field(
+        description="(start, end) UTC hours for posting; start > end wraps past midnight."
+    )
 
 
 class Stance(BaseModel):
@@ -44,8 +54,8 @@ class Stance(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    topic: str
-    position: str
+    topic: str = Field(description="Subject of the stance, e.g. 'seed oils'.")
+    position: str = Field(description="The position the persona defends on that topic.")
 
 
 class FormatMix(BaseModel):
@@ -53,8 +63,12 @@ class FormatMix(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    image: Ratio
-    video: Ratio
+    image: Ratio = Field(
+        description="Share of image posts, 0-1; image + video must equal 1."
+    )
+    video: Ratio = Field(
+        description="Share of video posts, 0-1; image + video must equal 1."
+    )
 
     @model_validator(mode="after")
     def _check_sum(self) -> Self:
@@ -80,46 +94,78 @@ class PersonaCore(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     # --- Identity: who the persona is and how it appears on the network ---
-    id: UUID
-    handle: str
-    display_name: str
-    bio: str = Field(max_length=300)
-    language: Literal["en"] = "en"
-    created_at: AwareDatetime
+    id: UUID = Field(description="Unique persona identifier.")
+    handle: str = Field(
+        pattern=HANDLE_PATTERN,
+        description="Unique public handle: 3-30 lowercase letters, digits or underscores.",
+    )
+    display_name: str = Field(description="Name shown on the profile.")
+    bio: str = Field(
+        max_length=300,
+        description="Short profile bio shown to followers, at most 300 characters.",
+    )
+    language: Literal["en"] = Field(
+        default="en", description="Language of all content; English only for now."
+    )
+    created_at: AwareDatetime = Field(
+        description="Creation timestamp, ISO 8601 with timezone."
+    )
 
     # --- Positioning: what kind of persona it is and what it talks about ---
-    archetype: Literal["embodied", "partial", "faceless"]
-    content_mode: Literal["persona", "knowledge", "creative"]
-    niche: str
-    sub_topics: tuple[str, ...] = Field(min_length=1)
+    archetype: Literal["embodied", "partial", "faceless"] = Field(
+        description="On-screen presence: full character, partial presence, or none."
+    )
+    content_mode: Literal["persona", "knowledge", "creative"] = Field(
+        description="What drives content: personality, factual knowledge, or creative work."
+    )
+    niche: str = Field(
+        description="Main subject area the persona is known for, e.g. 'vegan cooking'."
+    )
+    sub_topics: tuple[str, ...] = Field(
+        min_length=1,
+        description="Specific recurring topics within the niche; at least one.",
+    )
 
     # --- Voice: how it speaks and what it will or won't say ---
-    tone: str
-    personality_traits: tuple[str, ...]
-    catchphrases: tuple[str, ...] = ()
-    out_of_scope_topics: tuple[str, ...] = ()
-    stances: tuple[Stance, ...] = ()
-    """Positions the persona defends; at most one per topic (case-insensitive)."""
+    tone: str = Field(description="Overall tone of voice, e.g. 'warm and practical'.")
+    personality_traits: tuple[str, ...] = Field(
+        description="Adjectives describing the persona's personality."
+    )
+    catchphrases: tuple[str, ...] = Field(
+        default=(),
+        description="Recurring phrases the persona uses in posts and replies.",
+    )
+    out_of_scope_topics: tuple[str, ...] = Field(
+        default=(), description="Topics the persona must never post or comment about."
+    )
+    stances: tuple[Stance, ...] = Field(
+        default=(), description="Opinions the persona defends; at most one per topic."
+    )
 
     # --- Behaviour: what it tries to achieve and how it publishes/engages ---
-    goals: tuple[str, ...] = Field(min_length=1)
-    formats: FormatMix
-    posting_cadence: Cadence
-    engagement_style: str
+    goals: tuple[str, ...] = Field(
+        min_length=1,
+        description="What the persona tries to achieve with its content; at least one.",
+    )
+    formats: FormatMix = Field(description="Target share of image versus video posts.")
+    posting_cadence: Cadence = Field(
+        description="How many posts per day and during which UTC hours."
+    )
+    engagement_style: str = Field(
+        description="How the persona interacts with comments and other accounts."
+    )
 
     # --- Runtime: operational settings for the agent driving the persona ---
-    llm_profile: str
-    daily_budget_eur: float = Field(gt=0)
-    status: Literal["active", "paused"] = "active"
-
-    @field_validator("handle")
-    @classmethod
-    def _check_handle(cls, value: str) -> str:
-        if not HANDLE_PATTERN.fullmatch(value):
-            raise ValueError(
-                "handle must be 3-30 chars of lowercase letters, digits or '_'"
-            )
-        return value
+    llm_profile: str = Field(
+        description="Name of the LiteLLM model profile used for reasoning."
+    )
+    daily_budget_eur: float = Field(
+        gt=0, description="Maximum daily spend on LLM and media generation, in euros."
+    )
+    status: Literal["active", "paused"] = Field(
+        default="active",
+        description="Whether the persona's agent is currently publishing.",
+    )
 
     @field_validator("stances")
     @classmethod
@@ -133,3 +179,62 @@ class PersonaCore(BaseModel):
                 raise ValueError(f"duplicate stance topic: {stance.topic!r}")
             seen.add(key)
         return value
+
+
+class Persona(BaseModel):
+    """A complete persona: core identity, archetype module and optional knowledge."""
+
+    model_config = ConfigDict(frozen=True)
+
+    core: PersonaCore = Field(
+        description="Identity, positioning, voice, behaviour and runtime settings."
+    )
+    module: ArchetypeModule = Field(
+        description="Archetype-specific settings; its kind must equal core.archetype."
+    )
+    knowledge: KnowledgeConfig | None = Field(
+        default=None,
+        description="Knowledge grounding; required for content_mode 'knowledge', else null.",
+    )
+
+    @model_validator(mode="after")
+    def _check_consistency(self) -> Self:
+        core, module = self.core, self.module
+
+        if core.archetype != module.kind:
+            raise ValueError(
+                f"core.archetype is {core.archetype!r} but module.kind is "
+                f"{module.kind!r}; they must match"
+            )
+
+        if core.content_mode == "knowledge":
+            if self.knowledge is None:
+                raise ValueError("content_mode 'knowledge' requires a knowledge config")
+            if not self.knowledge.fact_check:
+                raise ValueError(
+                    "content_mode 'knowledge' requires knowledge.fact_check=True"
+                )
+        elif self.knowledge is not None:
+            raise ValueError(
+                f"knowledge config is only allowed with content_mode 'knowledge', "
+                f"got {core.content_mode!r}"
+            )
+
+        if isinstance(module, EmbodiedModule):
+            # MVP lock: photoreal characters are disabled for now (too close to
+            # passing as real people). Kept in the Literal so it can be re-enabled.
+            if module.art_style == "photoreal":
+                raise ValueError("art_style 'photoreal' is not allowed in the MVP")
+
+            foreign = [
+                path
+                for path in module.reference_images
+                if reference_image_handle(path) != core.handle
+            ]
+            if foreign:
+                raise ValueError(
+                    f"reference_images must live under "
+                    f"assets/personas/{core.handle}/, got {foreign}"
+                )
+
+        return self
