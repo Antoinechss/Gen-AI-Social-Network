@@ -1,8 +1,8 @@
 """Hooks run when an admin approves or rejects a post submitted for review.
 
 They run inside the on_post_approved / on_post_rejected activities (never in
-workflow code). The platform calls are idempotent, so a retried hook never
-publishes or rejects a post twice.
+workflow code). Every write is idempotent per request_id (platform review, memory
+post, life event), so a retried hook changes nothing the second time.
 """
 
 import logging
@@ -46,7 +46,9 @@ async def on_post_approved(
         await deps.platform.publish_post(post_id)
     await deps.memory.record_post(request.model_copy(update={"status": "approved"}))
     if isinstance(persona.module, EmbodiedModule):
-        ctx = PipelineContext(persona=persona, plan=request.plan)
+        ctx = PipelineContext(
+            persona=persona, plan=request.plan, publish_request=request
+        )
         await LogLifeEvent(deps).run(ctx)
 
 

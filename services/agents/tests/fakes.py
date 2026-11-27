@@ -114,6 +114,7 @@ class FakeMemory:
     ) -> None:
         self.topics = list(topics)
         self.events = list(events)
+        self.event_keys: set[UUID] = set()
         self.posts: list[PublishRequest] = []
         self.feedback_log: list[tuple[datetime, str]] = []
         self.replies = list(replies)
@@ -146,10 +147,22 @@ class FakeMemory:
     async def life_events(self, persona_id: UUID) -> tuple[str, ...]:
         return tuple(self.events)
 
-    async def log_life_event(self, persona_id: UUID, event: str) -> None:
+    async def log_life_event(
+        self, persona_id: UUID, event: str, request_id: UUID | None = None
+    ) -> None:
+        """Idempotent per request_id, like PostgresMemoryStore."""
+        if request_id is not None:
+            if request_id in self.event_keys:
+                return
+            self.event_keys.add(request_id)
         self.events.append(event)
 
     async def record_post(self, request: PublishRequest) -> None:
+        """Idempotent per request_id, like PostgresMemoryStore."""
+        if request.request_id is not None and any(
+            p.request_id == request.request_id for p in self.posts
+        ):
+            return
         self.posts.append(request)
         self.topics.append(request.plan.topic)
 

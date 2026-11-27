@@ -102,10 +102,16 @@ class MemoryStore(Protocol):
 
     async def life_events(self, persona_id: UUID) -> tuple[str, ...]: ...
 
-    async def log_life_event(self, persona_id: UUID, event: str) -> None: ...
+    async def log_life_event(
+        self, persona_id: UUID, event: str, request_id: UUID | None = None
+    ) -> None:
+        """Append a life event. Idempotent per request_id: a second event for the
+        same request is ignored; events without one are always added."""
+        ...
 
     async def record_post(self, request: PublishRequest) -> None:
-        """Store an approved post; its topic then counts as recently covered."""
+        """Store a reviewed post; an approved one's topic then counts as recently
+        covered. Idempotent per request_id."""
         ...
 
     async def record_review_feedback(self, persona_id: UUID, feedback: str) -> None: ...

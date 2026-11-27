@@ -42,6 +42,17 @@ def test_approved_embodied_post_is_stored_and_logged_as_life_event() -> None:
     assert fakes.memory.feedback == []
 
 
+def test_retried_approval_stores_one_post_and_one_life_event() -> None:
+    fakes = setup(EMBODIED)
+    request = request_for(EMBODIED)
+
+    for _ in range(2):  # the activity is retried after a partial failure
+        asyncio.run(on_post_approved(request, EMBODIED, fakes.deps))
+
+    assert len(fakes.memory.posts) == len(fakes.memory.events) == 1
+    assert fakes.platform.published_posts == [request.request_id] * 2  # idempotent
+
+
 @pytest.mark.parametrize("persona", [PARTIAL, FACELESS], ids=["partial", "faceless"])
 def test_approved_non_embodied_post_is_stored_without_life_event(
     persona: Persona,

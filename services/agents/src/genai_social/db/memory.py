@@ -119,12 +119,22 @@ class PostgresMemoryStore:
         async with self._sessions() as session:
             return tuple((await session.scalars(query)).all())
 
-    async def log_life_event(self, persona_id: UUID, event: str) -> None:
-        row = LifeEventRow(
-            persona_id=persona_id, event=event, embedding=await self._embed(event)
+    async def log_life_event(
+        self, persona_id: UUID, event: str, request_id: UUID | None = None
+    ) -> None:
+        """Idempotent per request_id (unique; nulls never conflict)."""
+        statement = insert(LifeEventRow).values(
+            persona_id=persona_id,
+            event=event,
+            embedding=await self._embed(event),
+            request_id=request_id,
         )
         async with self._sessions.begin() as session:
-            session.add(row)
+            await session.execute(
+                statement.on_conflict_do_nothing(
+                    index_elements=[LifeEventRow.request_id]
+                )
+            )
 
     # --- Review feedback ---
 
