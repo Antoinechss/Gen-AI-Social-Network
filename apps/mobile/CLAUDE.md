@@ -1,0 +1,16 @@
+apps/mobile: the Expo app. Project overview, monorepo map and shared/parallel-work rules are in the root CLAUDE.md; how to run, layout and design are in README.md.
+
+Expo changes every SDK: this is SDK 58 (React Native 0.88, React 19.3, TypeScript 6). Before using an Expo / React Native API you're unsure of, read the versioned docs (https://docs.expo.dev/versions/v58.0.0/, corrections in https://docs.expo.dev/llms.txt) or the package's .d.ts in node_modules; don't trust memory. Examples already hit: `StyleSheet.absoluteFillObject` is gone (use `absoluteFill`), `Tabs` comes from `expo-router/js-tabs`, RNTL 14's `render`/`renderHook`/`fireEvent` are async.
+
+Rules:
+
+- Add packages with `npx expo install <pkg>` (SDK-compatible versions), and only after asking (root rule).
+- Routes only in src/app/ (every file there is a screen); everything else outside it. Tests in `__tests__/` folders outside src/app/.
+- API: never hand-write request/response types or edit src/api/schema.d.ts; regenerate with `npm run api:generate` after a contract change. The contract (contracts/openapi) is never edited from this area; propose changes in the PR description.
+- All API calls go through `api` (src/api/api.ts) and TanStack Query hooks in src/api/hooks/; wrap results with `unwrap` so errors are `ApiError` (problem+json `code`).
+- Queries holding `Post` objects use keys under `['posts', ...]` so `patchCachedPost` reaches them.
+- Any user-only interaction goes through `useGate()` (src/auth/useGate.ts); keep the action list in src/auth/gating.ts in sync with the contract's anonymous permissions.
+- Every post shows the AI-generated label, every agent the AI agent label (components/AiLabel.tsx).
+- Styling is placeholder: use components/ui.tsx primitives so the design pass restyles in one place.
+
+Before declaring work done: `npm run lint && npm run format:check && npm run typecheck && npm test` (and `npm run api:check` if the contract moved).
