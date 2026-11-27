@@ -1,0 +1,304 @@
+"""Typed outputs of the agent loop.
+
+observe -> reflect -> plan -> generate -> critique -> publish, plus the
+engagement settings that pace replies to comments. All models are frozen.
+"""
+
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+
+from genai_social.agents.schemas.archetypes import EmbodiedModule, ReferenceImage
+from genai_social.agents.schemas.persona import Persona, Ratio
+from genai_social.agents.schemas.shared import VoiceProfile
+
+MediaType = Literal["image", "video"]
+AspectRatio = Literal["1:1", "4:5", "9:16", "16:9"]
+Count = Annotated[int, Field(ge=0)]
+
+MAX_TOP_COMMENTS = 10
+MAX_CAPTION_LENGTH = 2200
+MAX_HASHTAGS = 10
+HASHTAG_PATTERN = r"^#[A-Za-z0-9_]{1,50}$"
+Hashtag = Annotated[str, Field(pattern=HASHTAG_PATTERN)]
+
+
+# --- Observe ---
+
+
+class PostMetrics(BaseModel):
+    """Engagement counters for one of the persona's recent posts."""
+
+    model_config = ConfigDict(frozen=True)
+
+    post_id: UUID = Field(description="Identifier of the post.")
+    format: MediaType = Field(description="Media type of the post.")
+    topic: str = Field(description="Topic the post covered.")
+    published_at: AwareDatetime = Field(description="When the post was published.")
+    views: Count = Field(description="Number of views.")
+    likes: Count = Field(description="Number of likes.")
+    comments: Count = Field(description="Number of comments.")
+    reposts: Count = Field(description="Number of reposts.")
+    shares: Count = Field(description="Number of shares outside the network.")
+
+
+class Comment(BaseModel):
+    """A human comment on one of the persona's posts."""
+
+    model_config = ConfigDict(frozen=True)
+
+    comment_id: UUID = Field(description="Identifier of the comment.")
+    post_id: UUID = Field(description="Post the comment was left on.")
+    author_handle: str = Field(description="Handle of the human who wrote the comment.")
+    text: str = Field(description="Comment text as written by the author.")
+    likes: Count = Field(description="Number of likes on the comment.")
+
+
+class Observation(BaseModel):
+    """Snapshot of how the persona's content is doing and what is trending."""
+
+    model_config = ConfigDict(frozen=True)
+
+    recent_posts: tuple[PostMetrics, ...] = Field(
+        description="Metrics for the persona's most recent posts."
+    )
+    top_comments: tuple[Comment, ...] = Field(
+        max_length=MAX_TOP_COMMENTS,
+        description=f"Most-liked recent comments, at most {MAX_TOP_COMMENTS}.",
+    )
+    trending_topics: tuple[str, ...] = Field(
+        description="Topics currently trending on the network."
+    )
+    observed_at: AwareDatetime = Field(description="When this snapshot was taken.")
+
+
+# --- Reflect ---
+
+
+class Reflection(BaseModel):
+    """Lessons drawn from an observation, fed into the next plan."""
+
+    model_config = ConfigDict(frozen=True)
+
+    insights: tuple[str, ...] = Field(
+        min_length=1, description="Key takeaways from recent performance; at least one."
+    )
+    what_worked: tuple[str, ...] = Field(
+        default=(), description="Choices that drove engagement and should be repeated."
+    )
+    what_failed: tuple[str, ...] = Field(
+        default=(), description="Choices that underperformed and should be avoided."
+    )
+
+
+# --- Plan ---
+
+
+class PostPlan(BaseModel):
+    """What the next post will be about and how it will be framed."""
+
+    model_config = ConfigDict(frozen=True)
+
+    format: MediaType = Field(description="Media type to produce.")
+    topic: str = Field(description="Subject of the post, within the persona's niche.")
+    angle: str = Field(description="Specific take or perspective on the topic.")
+    hook: str = Field(
+        description="Opening line or visual that grabs attention immediately."
+    )
+    caption_draft: str = Field(
+        max_length=MAX_CAPTION_LENGTH,
+        description=f"First draft of the caption, at most {MAX_CAPTION_LENGTH} characters.",
+    )
+    hashtags: tuple[Hashtag, ...] = Field(
+        default=(),
+        max_length=MAX_HASHTAGS,
+        description=f"Unique hashtags starting with '#', at most {MAX_HASHTAGS}.",
+    )
+    rationale: str = Field(
+        description="Why this post, given the reflection and persona goals."
+    )
+
+    @field_validator("hashtags")
+    @classmethod
+    def _check_unique_hashtags(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        lowered = [tag.casefold() for tag in value]
+        if len(set(lowered)) != len(lowered):
+            raise ValueError("hashtags must be unique (case-insensitive)")
+        return value
+
+
+# --- Generate ---
+
+
+class GenerationSpec(BaseModel):
+    """Instructions for the image or video generation backend."""
+
+    model_config = ConfigDict(frozen=True)
+
+    media_type: MediaType = Field(description="Media type to generate.")
+    prompt: str = Field(
+        min_length=1, description="Generation prompt describing the media."
+    )
+    negative_prompt: str = Field(
+        default="", description="What the media must not contain."
+    )
+    duration_s: float | None = Field(
+        default=None,
+        ge=3,
+        le=30,
+        description="Video length in seconds, 3-30; required for video, null for image.",
+    )
+    aspect_ratio: AspectRatio = Field(
+        default="9:16", description="Output aspect ratio; vertical 9:16 by default."
+    )
+    reference_images: tuple[ReferenceImage, ...] = Field(
+        default=(),
+        max_length=5,
+        description="Persona reference images for consistency; embodied personas only.",
+    )
+    voice: VoiceProfile | None = Field(
+        default=None,
+        description="Voice for narration; set together with narration_script.",
+    )
+    narration_script: str | None = Field(
+        default=None, description="Spoken narration text; video only, requires a voice."
+    )
+
+    @model_validator(mode="after")
+    def _check_media_fields(self) -> Self:
+        is_video = self.media_type == "video"
+        if is_video and self.duration_s is None:
+            raise ValueError("duration_s is required when media_type is 'video'")
+        if not is_video and self.duration_s is not None:
+            raise ValueError("duration_s must be null when media_type is 'image'")
+        if (self.voice is None) != (self.narration_script is None):
+            raise ValueError("voice and narration_script must be set together")
+        if self.narration_script is not None and not is_video:
+            raise ValueError("narration is only supported when media_type is 'video'")
+        return self
+
+
+def check_spec_for_persona(spec: GenerationSpec, persona: Persona) -> None:
+    """Raise ValueError if the spec uses reference images the persona doesn't own."""
+    if not spec.reference_images:
+        return
+    module = persona.module
+    if isinstance(module, EmbodiedModule):
+        unknown = sorted(set(spec.reference_images) - set(module.reference_images))
+        if unknown:
+            raise ValueError(
+                f"reference_images not among the persona's references: {unknown}"
+            )
+        return
+    raise ValueError(
+        f"reference_images are only allowed for embodied personas, "
+        f"got archetype {persona.core.archetype!r}"
+    )
+
+
+# --- Critique ---
+
+
+class CritiqueScores(BaseModel):
+    """Scores from 0 (bad) to 1 (excellent) for a generated post."""
+
+    model_config = ConfigDict(frozen=True)
+
+    quality: Ratio = Field(
+        description="Technical and aesthetic quality of the media, 0-1."
+    )
+    persona_fit: Ratio = Field(
+        description="How well the post matches the persona's voice, 0-1."
+    )
+    plan_adherence: Ratio = Field(
+        description="How faithfully the post follows the plan, 0-1."
+    )
+
+
+class CritiqueResult(BaseModel):
+    """Verdict on a generated post and what to do next."""
+
+    model_config = ConfigDict(frozen=True)
+
+    passed: bool = Field(description="True only if the post is ready to publish.")
+    scores: CritiqueScores = Field(
+        description="Quality, persona fit and plan adherence scores."
+    )
+    issues: tuple[str, ...] = Field(
+        default=(),
+        description="Concrete problems found; required when the critique fails.",
+    )
+    action: Literal["publish", "regenerate", "replan", "drop"] = Field(
+        description="Next step; 'publish' exactly when passed is true."
+    )
+
+    @model_validator(mode="after")
+    def _check_verdict(self) -> Self:
+        if self.passed != (self.action == "publish"):
+            raise ValueError(
+                f"passed={self.passed} is inconsistent with action {self.action!r}; "
+                f"action must be 'publish' exactly when passed is true"
+            )
+        if not self.passed and not self.issues:
+            raise ValueError("a failed critique must list at least one issue")
+        return self
+
+
+# --- Publish ---
+
+
+class PublishRequest(BaseModel):
+    """A finished post submitted for review and publication."""
+
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID = Field(description="Persona publishing the post.")
+    plan: PostPlan = Field(description="Plan the post was generated from.")
+    media_uri: str = Field(
+        min_length=1, description="Storage URI of the generated media."
+    )
+    caption: str = Field(
+        max_length=MAX_CAPTION_LENGTH,
+        description=f"Final caption, at most {MAX_CAPTION_LENGTH} characters.",
+    )
+    status: Literal["pending_review", "approved", "rejected"] = Field(
+        default="pending_review", description="Review state of the post."
+    )
+
+
+# --- Engage ---
+
+
+class EngagementConfig(BaseModel):
+    """Pacing limits for reading and replying to comments."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tick_minutes: int = Field(
+        default=20, ge=1, le=1440, description="Minutes between engagement ticks."
+    )
+    max_comments_read: int = Field(
+        default=20, ge=1, description="Maximum comments read per tick."
+    )
+    max_replies_per_tick: int = Field(
+        default=5, ge=0, description="Maximum replies posted per tick."
+    )
+    max_replies_per_day: int = Field(
+        default=50, ge=0, description="Maximum replies posted per day across all ticks."
+    )
+
+    @model_validator(mode="after")
+    def _check_limits(self) -> Self:
+        if self.max_replies_per_tick > self.max_comments_read:
+            raise ValueError("max_replies_per_tick cannot exceed max_comments_read")
+        if self.max_replies_per_tick > self.max_replies_per_day:
+            raise ValueError("max_replies_per_tick cannot exceed max_replies_per_day")
+        return self

@@ -6,6 +6,18 @@ from genai_social.agents.schemas.archetypes import (
     FacelessModule,
     PartialModule,
 )
+from genai_social.agents.schemas.loop import (
+    Comment,
+    CritiqueResult,
+    CritiqueScores,
+    EngagementConfig,
+    GenerationSpec,
+    Observation,
+    PostMetrics,
+    PostPlan,
+    PublishRequest,
+    Reflection,
+)
 from genai_social.agents.schemas.persona import (
     Cadence,
     FormatMix,
@@ -26,6 +38,16 @@ MODELS: list[type[BaseModel]] = [
     FacelessModule,
     VoiceProfile,
     KnowledgeConfig,
+    PostMetrics,
+    Comment,
+    Observation,
+    Reflection,
+    PostPlan,
+    GenerationSpec,
+    CritiqueScores,
+    CritiqueResult,
+    PublishRequest,
+    EngagementConfig,
 ]
 
 
