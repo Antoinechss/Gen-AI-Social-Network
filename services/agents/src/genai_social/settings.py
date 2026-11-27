@@ -1,10 +1,16 @@
 """Runtime settings from the environment (prefix GENAI_) or a local .env file."""
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from genai_social.agents.reasoning.ports import DEFAULT_TOPIC_SIMILARITY_THRESHOLD
+
+LLMBackend = Literal["fake"]
+"""Only the offline LLM exists so far; "litellm" joins when the client lands."""
+MediaBackend = Literal["fake"]
+EmbedderBackend = Literal["fake"]
 
 
 class Settings(BaseSettings):
@@ -17,6 +23,19 @@ class Settings(BaseSettings):
 
     topic_similarity_threshold: float = DEFAULT_TOPIC_SIMILARITY_THRESHOLD
     """Cosine similarity at or above which a planned topic counts as already covered."""
+
+    llm_backend: LLMBackend = "fake"
+    """GENAI_LLM_BACKEND: "fake" answers every LLM call offline (genai_social.fakes)."""
+
+    media_backend: MediaBackend = "fake"
+    """GENAI_MEDIA_BACKEND: "fake" returns placeholder fake://media/ URIs."""
+
+    embedder_backend: EmbedderBackend = "fake"
+    """GENAI_EMBEDDER_BACKEND: "fake" is a deterministic bag-of-words embedding."""
+
+    schedules_enabled: bool = False
+    """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every
+    schedule paused, so nothing fires on its own (manual triggers still work)."""
 
 
 @lru_cache

@@ -90,13 +90,17 @@ class IdentityInjection(LocalStep):
 class LogLifeEvent(DepsStep):
     """Record the post as something that happened in the character's life.
 
-    Not part of the posting pipeline: runs from hooks.on_post_approved.
+    Not part of the posting pipeline: runs from hooks.on_post_approved. Keyed on
+    the post's request_id (from ctx.publish_request), so a retried hook logs once.
     """
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
+        request = ctx.publish_request
         await self.deps.memory.log_life_event(
-            ctx.persona.core.id, f"Posted about {plan.topic}: {plan.angle}"
+            ctx.persona.core.id,
+            f"Posted about {plan.topic}: {plan.angle}",
+            request_id=request.request_id if request else None,
         )
         return ctx
 

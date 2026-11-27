@@ -16,7 +16,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.db.engine import Sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
-from tests.fakes import FakeEmbedder
+from genai_social.fakes.embedder import FakeEmbedder
 from tests.helpers import FACELESS, PARTIAL, plan, reply_record, setup
 from tests.integration.db import run_db, sql
 
@@ -211,6 +211,26 @@ def test_topic_dedup_threshold_is_configurable(db: str) -> None:
 
 
 # --- Life events ---
+
+
+def test_life_events_keyed_on_request_are_logged_once(db: str) -> None:
+    request_id = uuid4()
+
+    async def scenario(store: PostgresMemoryStore) -> tuple[str, ...]:
+        await store.log_life_event(PID, "Posted about soup", request_id=request_id)
+        await store.log_life_event(PID, "Posted about soup", request_id=request_id)
+        await store.log_life_event(PID, "Unkeyed")
+        await store.log_life_event(PID, "Unkeyed")  # no key: always added
+        return await store.life_events(PID)
+
+    assert with_store(db, scenario) == (
+        "Posted about soup",
+        "Unkeyed",
+        "Unkeyed",
+    )
+    assert sql(
+        db, "SELECT count(*) FROM agent.life_events WHERE request_id = %s", request_id
+    ) == [(1,)]
 
 
 def test_life_events_are_logged_in_order_with_embeddings(db: str) -> None:

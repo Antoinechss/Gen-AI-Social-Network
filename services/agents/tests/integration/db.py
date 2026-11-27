@@ -67,10 +67,10 @@ def fresh_database(prefix: str) -> Iterator[str]:
             connection.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
-def sql(url: str, query: str) -> list[tuple[object, ...]]:
-    """Run one SQL statement synchronously and return its rows (if any)."""
+def sql(url: str, query: str, *params: object) -> list[tuple[object, ...]]:
+    """Run one SQL statement synchronously (`%s` placeholders) and return its rows."""
     with psycopg.connect(libpq(url), autocommit=True) as connection:
-        cursor = connection.execute(query)
+        cursor = connection.execute(query, params or None)
         return cursor.fetchall() if cursor.description else []
 
 

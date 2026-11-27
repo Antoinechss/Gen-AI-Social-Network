@@ -18,6 +18,7 @@ from tests.helpers import (
 
 def request_for(persona: Persona) -> PublishRequest:
     return PublishRequest(
+        request_id=uuid4(),
         persona_id=persona.core.id,
         plan=plan("air fryer"),
         media_uri="fake://media/1.mp4",
@@ -31,6 +32,7 @@ def test_approved_embodied_post_is_stored_and_logged_as_life_event() -> None:
 
     asyncio.run(on_post_approved(request, EMBODIED, fakes.deps))
 
+    assert fakes.platform.published_posts == [request.request_id]
     [stored] = fakes.memory.posts
     assert stored.status == "approved"
     assert stored.model_copy(update={"status": "pending_review"}) == request
@@ -38,6 +40,17 @@ def test_approved_embodied_post_is_stored_and_logged_as_life_event() -> None:
         "Posted about air fryer: five lunches under 20 euros"
     ]
     assert fakes.memory.feedback == []
+
+
+def test_retried_approval_stores_one_post_and_one_life_event() -> None:
+    fakes = setup(EMBODIED)
+    request = request_for(EMBODIED)
+
+    for _ in range(2):  # the activity is retried after a partial failure
+        asyncio.run(on_post_approved(request, EMBODIED, fakes.deps))
+
+    assert len(fakes.memory.posts) == len(fakes.memory.events) == 1
+    assert fakes.platform.published_posts == [request.request_id] * 2  # idempotent
 
 
 @pytest.mark.parametrize("persona", [PARTIAL, FACELESS], ids=["partial", "faceless"])
@@ -62,12 +75,14 @@ def test_approved_topic_is_deduplicated_by_the_next_faceless_run() -> None:
     assert fakes.platform.submitted[0].plan.topic == "lentil soup"
 
 
-def test_rejected_post_only_records_feedback() -> None:
+def test_rejected_post_is_marked_rejected_and_feedback_recorded() -> None:
     fakes = setup(EMBODIED)
+    request = request_for(EMBODIED)
 
-    asyncio.run(
-        on_post_rejected(request_for(EMBODIED), EMBODIED, fakes.deps, "hands look off")
-    )
+    asyncio.run(on_post_rejected(request, EMBODIED, fakes.deps, "hands look off"))
+
+    assert fakes.platform.rejected_posts == [(request.request_id, "hands look off")]
+    assert fakes.platform.published_posts == []
 
     assert fakes.memory.feedback == [
         "Post on 'air fryer' (five lunches under 20 euros) was rejected: hands look off"
@@ -89,6 +104,18 @@ def test_rejection_feedback_reaches_the_next_plan() -> None:
     assert "was rejected: too salesy" in plan_prompt
 
 
+def test_legacy_requests_without_request_id_skip_the_platform() -> None:
+    """Requests from before request_id existed never had a platform post."""
+    fakes = setup(FACELESS)
+    legacy = request_for(FACELESS).model_copy(update={"request_id": None})
+
+    asyncio.run(on_post_approved(legacy, FACELESS, fakes.deps))
+    asyncio.run(on_post_rejected(legacy, FACELESS, fakes.deps, "nope"))
+
+    assert fakes.platform.published_posts == fakes.platform.rejected_posts == []
+    assert len(fakes.memory.posts) == len(fakes.memory.feedback) == 1
+
+
 @pytest.mark.parametrize("hook", ["approved", "rejected"])
 def test_hooks_reject_request_from_another_persona(hook: str) -> None:
     fakes = setup(FACELESS)
@@ -100,3 +127,4 @@ def test_hooks_reject_request_from_another_persona(hook: str) -> None:
         else:
             asyncio.run(on_post_rejected(request, FACELESS, fakes.deps, "nope"))
     assert fakes.memory.posts == [] and fakes.memory.feedback == []
+    assert fakes.platform.published_posts == fakes.platform.rejected_posts == []

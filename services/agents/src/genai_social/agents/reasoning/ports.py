@@ -102,10 +102,16 @@ class MemoryStore(Protocol):
 
     async def life_events(self, persona_id: UUID) -> tuple[str, ...]: ...
 
-    async def log_life_event(self, persona_id: UUID, event: str) -> None: ...
+    async def log_life_event(
+        self, persona_id: UUID, event: str, request_id: UUID | None = None
+    ) -> None:
+        """Append a life event. Idempotent per request_id: a second event for the
+        same request is ignored; events without one are always added."""
+        ...
 
     async def record_post(self, request: PublishRequest) -> None:
-        """Store an approved post; its topic then counts as recently covered."""
+        """Store a reviewed post; an approved one's topic then counts as recently
+        covered. Idempotent per request_id."""
         ...
 
     async def record_review_feedback(self, persona_id: UUID, feedback: str) -> None: ...
@@ -157,6 +163,16 @@ class PlatformClient(Protocol):
     async def observe(self, persona_id: UUID) -> Observation: ...
 
     async def submit_for_review(self, request: PublishRequest) -> None: ...
+
+    async def publish_post(self, request_id: UUID) -> None:
+        """Publish a post submitted for review. Idempotent: publishing it again is a
+        no-op; publishing a rejected post is an error."""
+        ...
+
+    async def mark_rejected(self, request_id: UUID, reason: str) -> None:
+        """Mark a post submitted for review as rejected. Idempotent (the first reason
+        is kept); rejecting a published post is an error."""
+        ...
 
     async def comments_since(
         self, persona_id: UUID, since: datetime | None

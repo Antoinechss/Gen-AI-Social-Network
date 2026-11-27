@@ -105,6 +105,9 @@ class LifeEventRow(Base):
     persona_id: Mapped[UUID] = persona_id_column()
     event: Mapped[str] = mapped_column(Text)
     embedding: Mapped[Any] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    request_id: Mapped[UUID | None] = mapped_column(unique=True)
+    """The approved post (PublishRequest.request_id) the event comes from, so a
+    retried hook logs it once; null for events not tied to a post."""
     created_at: Mapped[datetime] = created_at_column()
 
 
