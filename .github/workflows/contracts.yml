@@ -29,3 +29,6 @@ jobs:
 
       - name: Lint OpenAPI (Redocly)
         run: npx --yes @redocly/cli@2.84.0 lint openapi/platform-api.yaml
+
+      - name: Example media URLs have files
+        run: node mock-media/check-urls.mjs openapi/platform-api.yaml
