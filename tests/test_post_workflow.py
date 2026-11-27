@@ -85,6 +85,8 @@ def test_happy_path_and_approval() -> None:
     assert submitted.status == "pending_review"
     [stored] = fakes.memory.posts
     assert stored.status == "approved"
+    assert stored.request_id is not None
+    assert stored.request_id == submitted.request_id  # generated once, in the activity
     assert fakes.memory.events == [
         "Posted about meal prep: five lunches under 20 euros"
     ]

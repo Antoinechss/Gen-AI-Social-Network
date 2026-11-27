@@ -8,12 +8,15 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "langfuse>=5.2.0",
     "litellm>=1.111.0",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.4",
     "pydantic-ai>=2.76.0",
+    "pydantic-settings>=2.16.3",
+    "sqlalchemy[asyncio]>=2.1.9",
     "temporalio>=1.37.0",
 ]
 
@@ -26,4 +29,9 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+markers = [
+    "integration: needs Postgres with pgvector (docker compose up -d); skipped if unreachable unless GENAI_REQUIRE_DB=1",
 ]

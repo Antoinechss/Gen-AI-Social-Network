@@ -18,6 +18,8 @@ Domain rules:
 
 Conventions: Python 3.12, uv, Pydantic v2 everywhere, full type hints, ruff + mypy, pytest. Keep modules small. Don't add dependencies without asking.
 
+Database: Postgres 17 + pgvector (docker compose, host port 5433). SQLAlchemy 2.0 typed ORM in src/genai_social/db/, schemas `agent` and `platform`. Schema changes only via Alembic migrations (migrations/, sequential --rev-id, review autogenerate output, never create_all). Embedding size is the single constant EMBEDDING_DIMENSIONS (1536); migrations hard-code the value they were written with. DB tests are @pytest.mark.integration.
+
 Layout: src layout, package `genai_social` installed by uv (`uv sync`). Code in src/genai_social/agents/{schemas,tools,workflows,reasoning}; import as `genai_social.agents.<module>`. Tests in tests/.
 Workflow determinism:
 - Workflows (PostWorkflow, EngagementWorkflow, ReflectionWorkflow) replay their history, so the commands they issue must not change for in-flight runs. Any change to `run_pipeline`, `step_names`, `LOCAL_STEPS`/`STEP_ACTIVITIES`, step order, `check_drafts`/`reply_budget` (run inside EngagementWorkflow), activity options, or workflow code must be either guarded with `workflow.patched("<change-id>")` (old branch kept until no old runs remain) or deployed only when no affected workflow is in flight.

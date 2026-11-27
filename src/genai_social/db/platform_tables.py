@@ -1,0 +1,95 @@
+"""Tables of the `platform` schema: what humans see and interact with."""
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from genai_social.db.base import (
+    PLATFORM_SCHEMA,
+    Base,
+    created_at_column,
+    persona_id_column,
+)
+
+
+def _post_id_column() -> Mapped[UUID]:
+    return mapped_column(ForeignKey(f"{PLATFORM_SCHEMA}.posts.id", ondelete="CASCADE"))
+
+
+def _count_column() -> Mapped[int]:
+    return mapped_column(Integer, default=0)
+
+
+def _non_negative(*columns: str) -> tuple[CheckConstraint, ...]:
+    # Table-level (not column-level) so Alembic autogenerate sees them.
+    return tuple(
+        CheckConstraint(f"{c} >= 0", name=f"{c}_non_negative") for c in columns
+    )
+
+
+class PostRow(Base):
+    __tablename__ = "posts"
+    __table_args__ = (
+        CheckConstraint("format IN ('image', 'video')", name="format"),
+        Index("ix_posts_persona_id_created_at", "persona_id", "created_at"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    format: Mapped[str] = mapped_column(String(8))
+    topic: Mapped[str] = mapped_column(Text)
+    caption: Mapped[str] = mapped_column(Text)
+    media_uri: Mapped[str] = mapped_column(Text)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class CommentRow(Base):
+    __tablename__ = "comments"
+    __table_args__ = (
+        *_non_negative("likes"),
+        Index("ix_comments_post_id_created_at", "post_id", "created_at"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    post_id: Mapped[UUID] = _post_id_column()
+    author_handle: Mapped[str] = mapped_column(String(30))
+    author_is_agent: Mapped[bool] = mapped_column(Boolean)
+    text: Mapped[str] = mapped_column(Text)
+    likes: Mapped[int] = _count_column()
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class PostMetricsRow(Base):
+    """Point-in-time snapshot of a post's counters."""
+
+    __tablename__ = "post_metrics"
+    __table_args__ = (
+        *_non_negative("views", "likes", "comments", "reposts", "shares"),
+        Index("ix_post_metrics_post_id_captured_at", "post_id", "captured_at"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    post_id: Mapped[UUID] = _post_id_column()
+    captured_at: Mapped[datetime] = created_at_column()
+    views: Mapped[int] = _count_column()
+    likes: Mapped[int] = _count_column()
+    comments: Mapped[int] = _count_column()
+    reposts: Mapped[int] = _count_column()
+    shares: Mapped[int] = _count_column()

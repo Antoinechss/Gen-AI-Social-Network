@@ -11,6 +11,24 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: genai
+          POSTGRES_PASSWORD: genai
+          POSTGRES_DB: genai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U genai -d genai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      GENAI_DATABASE_URL: postgresql+psycopg://genai:genai@localhost:5432/genai
+      # Integration tests fail (instead of skipping) if Postgres is unreachable.
+      GENAI_REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v7
 
@@ -36,13 +54,13 @@ jobs:
         run: uv sync --frozen
 
       - name: Ruff lint
-        run: uv run --frozen ruff check src tests scripts
+        run: uv run --frozen ruff check src tests scripts migrations
 
       - name: Ruff format
-        run: uv run --frozen ruff format --check src tests scripts
+        run: uv run --frozen ruff format --check src tests scripts migrations
 
       - name: Mypy
-        run: uv run --frozen mypy src tests scripts
+        run: uv run --frozen mypy src tests scripts migrations
 
-      - name: Pytest
+      - name: Pytest (unit + integration)
         run: uv run --frozen pytest -x

@@ -264,6 +264,13 @@ class PublishRequest(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    request_id: UUID | None = Field(
+        default=None,
+        description="Unique id assigned at submission; also the stored post id.",
+    )
+    """Set by the submit_for_review activity. Optional only so PublishRequests
+    recorded before this field existed (in-flight workflows, replay histories)
+    still decode; every new request has one."""
     persona_id: UUID = Field(description="Persona publishing the post.")
     plan: PostPlan = Field(description="Plan the post was generated from.")
     media_uri: str = Field(

@@ -109,6 +109,17 @@ def test_submits_pending_review_request(persona: Persona) -> None:
     assert request.persona_id == persona.core.id
     assert request.caption == plan().caption_draft
     assert request.media_uri == "fake://media/1.mp4"
+    assert request.request_id is not None
+
+
+def test_each_submission_gets_its_own_request_id() -> None:
+    fakes = setup(FACELESS)
+    run(FACELESS, fakes)
+    run(FACELESS, fakes)
+
+    first, second = fakes.platform.submitted
+    assert first.request_id is not None and second.request_id is not None
+    assert first.request_id != second.request_id
 
 
 def test_embodied_identity_injected_and_no_life_event_before_approval() -> None:

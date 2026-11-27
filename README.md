@@ -1,4 +1,24 @@
 # Gen-AI-Social-Network
+## Database
+
+Postgres 17 with pgvector, via Docker Compose (host port 5433 by default, so it
+doesn't clash with a local Postgres; override with `GENAI_DB_PORT`):
+
+```sh
+docker compose up -d --wait
+uv run alembic upgrade head
+```
+
+Settings come from the environment or a `.env` file (prefix `GENAI_`):
+`GENAI_DATABASE_URL` (default `postgresql+psycopg://genai:genai@localhost:5433/genai`)
+and `GENAI_TOPIC_SIMILARITY_THRESHOLD` (default `0.85`). Migrations live in
+[migrations/](migrations/); see its README for creating new ones.
+
+Tables live in two schemas: `agent` (personas as validated JSONB, post memory with
+topic embeddings, review feedback, life events, daily reflections, replies,
+engagement cursors) and `platform` (posts, comments, post metric snapshots).
+Embedding columns are `vector(1536)` with HNSW cosine indexes.
+
 ## Running the agent workflows locally
 
 Agents run as [Temporal](https://temporal.io) workflows. You need the Temporal CLI
@@ -56,7 +76,13 @@ LLM models are picked per `(persona.llm_profile, tier)` from
 Run the checks with:
 
 ```sh
-uv run pytest
-uv run ruff check src tests scripts && uv run ruff format --check src tests scripts
-uv run mypy src tests scripts
+uv run pytest                       # unit + integration (needs docker compose up)
+uv run pytest -m "not integration"  # no database needed
+uv run ruff check src tests scripts migrations && uv run ruff format --check src tests scripts migrations
+uv run mypy src tests scripts migrations
 ```
+
+Integration tests (`@pytest.mark.integration`) create a fresh database per test
+session on `GENAI_TEST_DATABASE_URL` (or `GENAI_DATABASE_URL`), apply the Alembic
+migrations and drop it afterwards. They skip if Postgres is unreachable, unless
+`GENAI_REQUIRE_DB=1` (set in CI).

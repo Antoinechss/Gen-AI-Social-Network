@@ -1,6 +1,6 @@
 """Interfaces to external services. Real implementations come later; tests use fakes."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol
@@ -21,6 +21,14 @@ from genai_social.agents.schemas.persona import Persona
 class TransientError(Exception):
     """Raised by clients for failures worth retrying: timeouts, rate limits, 5xx."""
 
+
+EMBEDDING_DIMENSIONS = 1536
+"""Size of every embedding vector (Embedder output and pgvector columns)."""
+
+DEFAULT_TOPIC_SIMILARITY_THRESHOLD = 0.85
+RECENT_TOPICS_WINDOW = 20
+
+Vector = list[float]
 
 LLMTier = Literal["frontier", "mid", "cheap"]
 """Posting uses frontier, daily reflection mid, engagement cheap."""
@@ -54,6 +62,19 @@ class LLMClient(Protocol):
     ) -> T: ...
 
 
+class Embedder(Protocol):
+    """Text embeddings of size EMBEDDING_DIMENSIONS, one per input text."""
+
+    async def embed(self, texts: Sequence[str]) -> list[Vector]: ...
+
+
+@dataclass(frozen=True)
+class TopicMatch:
+    topic: str
+    similarity: float
+    """Cosine similarity in [-1, 1]; 1 means the same direction."""
+
+
 class MediaClient(Protocol):
     """Image and video generation backend."""
 
@@ -66,6 +87,18 @@ class MemoryStore(Protocol):
     """Persona memory: what it has posted and what has happened to it."""
 
     async def recent_topics(self, persona_id: UUID, limit: int) -> tuple[str, ...]: ...
+
+    async def similar_topics(
+        self,
+        persona_id: UUID,
+        topic: str,
+        threshold: float,
+        *,
+        recent: int = RECENT_TOPICS_WINDOW,
+    ) -> tuple[TopicMatch, ...]:
+        """Topics among the persona's `recent` approved posts whose similarity to
+        `topic` is >= threshold, most similar first."""
+        ...
 
     async def life_events(self, persona_id: UUID) -> tuple[str, ...]: ...
 
@@ -147,3 +180,4 @@ class PipelineDeps:
     memory: MemoryStore
     platform: PlatformClient
     personas: PersonaRepository
+    topic_similarity_threshold: float = DEFAULT_TOPIC_SIMILARITY_THRESHOLD

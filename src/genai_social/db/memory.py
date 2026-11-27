@@ -1,0 +1,246 @@
+"""PostgresMemoryStore: the MemoryStore port on the `agent` schema, with pgvector."""
+
+from collections.abc import Sequence
+from datetime import datetime
+from uuid import UUID, uuid5
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+
+from genai_social.agents.reasoning.ports import (
+    EMBEDDING_DIMENSIONS,
+    RECENT_TOPICS_WINDOW,
+    Embedder,
+    TopicMatch,
+    Vector,
+)
+from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
+from genai_social.agents.schemas.loop import PublishRequest
+from genai_social.db.agent_tables import (
+    DailyReflectionRow,
+    EngagementCursorRow,
+    LifeEventRow,
+    PostMemoryRow,
+    ReplyRow,
+    ReviewFeedbackRow,
+)
+from genai_social.db.engine import Sessions
+
+
+class PostgresMemoryStore:
+    def __init__(self, sessions: Sessions, embedder: Embedder) -> None:
+        self._sessions = sessions
+        self._embedder = embedder
+
+    async def _embed(self, text: str) -> Vector:
+        [vector] = await self._embedder.embed([text])
+        if len(vector) != EMBEDDING_DIMENSIONS:
+            raise ValueError(
+                f"embedder returned {len(vector)} dimensions, expected {EMBEDDING_DIMENSIONS}"
+            )
+        return vector
+
+    # --- Posts and topics ---
+
+    async def record_post(self, request: PublishRequest) -> None:
+        """Store a reviewed post under its request_id (idempotent).
+
+        Requests recorded before request_id existed fall back to an id derived
+        from (persona, media_uri).
+        """
+        if request.status == "pending_review":
+            raise ValueError("only approved or rejected posts are stored in memory")
+        plan = request.plan
+        statement = insert(PostMemoryRow).values(
+            post_id=request.request_id or uuid5(request.persona_id, request.media_uri),
+            persona_id=request.persona_id,
+            topic=plan.topic,
+            topic_embedding=await self._embed(plan.topic),
+            status=request.status,
+            summary=f"{plan.angle}: {plan.hook}",
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(statement.on_conflict_do_nothing())
+
+    async def recent_topics(self, persona_id: UUID, limit: int) -> tuple[str, ...]:
+        """Topics of the last `limit` approved posts, oldest first."""
+        query = (
+            select(PostMemoryRow.topic)
+            .where(
+                PostMemoryRow.persona_id == persona_id,
+                PostMemoryRow.status == "approved",
+            )
+            .order_by(PostMemoryRow.created_at.desc())
+            .limit(limit)
+        )
+        async with self._sessions() as session:
+            topics = (await session.scalars(query)).all()
+        return tuple(reversed(topics))
+
+    async def similar_topics(
+        self,
+        persona_id: UUID,
+        topic: str,
+        threshold: float,
+        *,
+        recent: int = RECENT_TOPICS_WINDOW,
+    ) -> tuple[TopicMatch, ...]:
+        recent_posts = (
+            select(PostMemoryRow.topic, PostMemoryRow.topic_embedding)
+            .where(
+                PostMemoryRow.persona_id == persona_id,
+                PostMemoryRow.status == "approved",
+            )
+            .order_by(PostMemoryRow.created_at.desc())
+            .limit(recent)
+            .subquery()
+        )
+        distance = recent_posts.c.topic_embedding.cosine_distance(
+            await self._embed(topic)
+        )
+        similarity = (1 - distance).label("similarity")
+        query = (
+            select(recent_posts.c.topic, similarity)
+            .where(similarity >= threshold)
+            .order_by(distance)
+        )
+        async with self._sessions() as session:
+            rows = (await session.execute(query)).all()
+        return tuple(TopicMatch(row.topic, float(row.similarity)) for row in rows)
+
+    # --- Life events ---
+
+    async def life_events(self, persona_id: UUID) -> tuple[str, ...]:
+        query = (
+            select(LifeEventRow.event)
+            .where(LifeEventRow.persona_id == persona_id)
+            .order_by(LifeEventRow.created_at, LifeEventRow.id)
+        )
+        async with self._sessions() as session:
+            return tuple((await session.scalars(query)).all())
+
+    async def log_life_event(self, persona_id: UUID, event: str) -> None:
+        row = LifeEventRow(
+            persona_id=persona_id, event=event, embedding=await self._embed(event)
+        )
+        async with self._sessions.begin() as session:
+            session.add(row)
+
+    # --- Review feedback ---
+
+    async def record_review_feedback(self, persona_id: UUID, feedback: str) -> None:
+        async with self._sessions.begin() as session:
+            session.add(ReviewFeedbackRow(persona_id=persona_id, feedback=feedback))
+
+    async def review_feedback(self, persona_id: UUID, limit: int) -> tuple[str, ...]:
+        query = (
+            select(ReviewFeedbackRow.feedback)
+            .where(ReviewFeedbackRow.persona_id == persona_id)
+            .order_by(ReviewFeedbackRow.created_at.desc(), ReviewFeedbackRow.id.desc())
+            .limit(limit)
+        )
+        async with self._sessions() as session:
+            return tuple(reversed((await session.scalars(query)).all()))
+
+    async def review_feedback_since(
+        self, persona_id: UUID, since: datetime
+    ) -> tuple[str, ...]:
+        query = (
+            select(ReviewFeedbackRow.feedback)
+            .where(
+                ReviewFeedbackRow.persona_id == persona_id,
+                ReviewFeedbackRow.created_at >= since,
+            )
+            .order_by(ReviewFeedbackRow.created_at, ReviewFeedbackRow.id)
+        )
+        async with self._sessions() as session:
+            return tuple((await session.scalars(query)).all())
+
+    # --- Engagement ---
+
+    async def engagement_cursor(self, persona_id: UUID) -> datetime | None:
+        async with self._sessions() as session:
+            row = await session.get(EngagementCursorRow, persona_id)
+        return row.cursor if row else None
+
+    async def set_engagement_cursor(self, persona_id: UUID, cursor: datetime) -> None:
+        statement = insert(EngagementCursorRow).values(
+            persona_id=persona_id, cursor=cursor
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=[EngagementCursorRow.persona_id],
+            set_={"cursor": cursor, "updated_at": func.now()},
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(statement)
+
+    async def replied_comment_ids(
+        self, persona_id: UUID, comment_ids: Sequence[UUID]
+    ) -> frozenset[UUID]:
+        if not comment_ids:
+            return frozenset()
+        query = select(ReplyRow.comment_id).where(
+            ReplyRow.persona_id == persona_id, ReplyRow.comment_id.in_(comment_ids)
+        )
+        async with self._sessions() as session:
+            return frozenset((await session.scalars(query)).all())
+
+    async def record_reply(self, persona_id: UUID, reply: ReplyRecord) -> None:
+        """Idempotent: a second reply record for the same comment is ignored."""
+        statement = insert(ReplyRow).values(
+            reply_id=reply.reply_id,
+            persona_id=persona_id,
+            comment_id=reply.comment_id,
+            post_id=reply.post_id,
+            text=reply.text,
+            created_at=reply.replied_at,
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(statement.on_conflict_do_nothing())
+
+    async def replies_since(
+        self, persona_id: UUID, since: datetime
+    ) -> tuple[ReplyRecord, ...]:
+        query = (
+            select(ReplyRow)
+            .where(ReplyRow.persona_id == persona_id, ReplyRow.created_at >= since)
+            .order_by(ReplyRow.created_at)
+        )
+        async with self._sessions() as session:
+            rows = (await session.scalars(query)).all()
+        return tuple(
+            ReplyRecord(
+                reply_id=row.reply_id,
+                comment_id=row.comment_id,
+                post_id=row.post_id,
+                text=row.text,
+                replied_at=row.created_at,
+            )
+            for row in rows
+        )
+
+    # --- Daily reflections ---
+
+    async def store_daily_reflection(
+        self, persona_id: UUID, reflection: DailyReflection, at: datetime
+    ) -> None:
+        row = DailyReflectionRow(
+            persona_id=persona_id,
+            data=reflection.model_dump(mode="json"),
+            created_at=at,
+        )
+        async with self._sessions.begin() as session:
+            session.add(row)
+
+    async def latest_daily_reflection(self, persona_id: UUID) -> DailyReflection | None:
+        query = (
+            select(DailyReflectionRow.data)
+            .where(DailyReflectionRow.persona_id == persona_id)
+            .order_by(
+                DailyReflectionRow.created_at.desc(), DailyReflectionRow.id.desc()
+            )
+            .limit(1)
+        )
+        async with self._sessions() as session:
+            data = await session.scalar(query)
+        return DailyReflection.model_validate(data) if data is not None else None

@@ -8,6 +8,7 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     need,
 )
+from genai_social.agents.reasoning.ports import RECENT_TOPICS_WINDOW
 from genai_social.agents.reasoning.steps import (
     DepsStep,
     LocalStep,
@@ -16,8 +17,6 @@ from genai_social.agents.reasoning.steps import (
 from genai_social.agents.schemas.archetypes import EmbodiedModule, PartialModule
 from genai_social.agents.schemas.loop import GenerationSpec, ResearchNotes, Verdict
 from genai_social.agents.schemas.persona import Persona
-
-RECENT_TOPICS_WINDOW = 20
 
 
 def _embodied(persona: Persona) -> EmbodiedModule:
@@ -123,17 +122,28 @@ class SignatureInjection(LocalStep):
 
 
 class TopicDedup(DepsStep):
-    """Replan if the topic was covered recently (case-insensitive exact match)."""
+    """Replan if the topic is too similar to a recently covered one.
 
-    # TODO: switch to pgvector similarity once memory is backed by Postgres.
+    Similarity comes from MemoryStore.similar_topics (pgvector cosine in Postgres);
+    the threshold is PipelineDeps.topic_similarity_threshold (default 0.85).
+    """
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
-        recent = await self.deps.memory.recent_topics(
-            ctx.persona.core.id, RECENT_TOPICS_WINDOW
+        matches = await self.deps.memory.similar_topics(
+            ctx.persona.core.id,
+            plan.topic,
+            self.deps.topic_similarity_threshold,
+            recent=RECENT_TOPICS_WINDOW,
         )
-        if plan.topic.strip().casefold() in {t.strip().casefold() for t in recent}:
-            raise Rewind("Plan", f"topic {plan.topic!r} was covered recently", ctx)
+        if matches:
+            best = matches[0]
+            raise Rewind(
+                "Plan",
+                f"topic {plan.topic!r} was covered recently "
+                f"(similar to {best.topic!r}, {best.similarity:.2f})",
+                ctx,
+            )
         return ctx
 
 

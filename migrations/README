@@ -1,0 +1,8 @@
+Alembic migrations (async, psycopg 3). Uses GENAI_DATABASE_URL.
+
+    uv run alembic upgrade head
+    uv run alembic downgrade -1
+    uv run alembic revision --autogenerate -m "describe change"   # then review it
+
+Only the `agent` and `platform` schemas are managed. Revision ids are sequential
+(0001, 0002, ...): pass --rev-id when creating a revision.

@@ -1,7 +1,10 @@
 """In-memory fakes for the pipeline ports. No network, fully scripted."""
 
 import asyncio
-from collections.abc import Iterable, Mapping
+import hashlib
+import math
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -10,7 +13,13 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 
 from genai_social.agents.reasoning.llm_output import validate_with_retries
-from genai_social.agents.reasoning.ports import LLMTier, PipelineDeps
+from genai_social.agents.reasoning.ports import (
+    EMBEDDING_DIMENSIONS,
+    RECENT_TOPICS_WINDOW,
+    LLMTier,
+    PipelineDeps,
+    TopicMatch,
+)
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
 from genai_social.agents.schemas.loop import (
     Comment,
@@ -80,6 +89,32 @@ class FakeLLM:
         )
 
 
+class FakeEmbedder:
+    """Deterministic bag-of-words embedding: each distinct lowercase word maps to one
+    dimension (via sha256), and the vector is L2-normalised. So texts with the same
+    words have similarity 1, disjoint words 0, and e.g. "meal prep" vs
+    "weekly meal prep" = 2/sqrt(6) = 0.816."""
+
+    def __init__(self, dimensions: int = EMBEDDING_DIMENSIONS) -> None:
+        self.dimensions = dimensions
+        self.calls: list[list[str]] = []
+
+    def vector(self, text: str) -> list[float]:
+        vector = [0.0] * self.dimensions
+        for word in set(re.findall(r"\w+", text.casefold())):
+            index = (
+                int.from_bytes(hashlib.sha256(word.encode()).digest()[:8])
+                % self.dimensions
+            )
+            vector[index] = 1.0
+        norm = math.sqrt(sum(v * v for v in vector)) or 1.0
+        return [v / norm for v in vector]
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        self.calls.append(list(texts))
+        return [self.vector(text) for text in texts]
+
+
 class FakeMedia:
     """Optionally slow (`delay` seconds) or failing (`errors`, raised in order)."""
 
@@ -119,6 +154,22 @@ class FakeMemory:
 
     async def recent_topics(self, persona_id: UUID, limit: int) -> tuple[str, ...]:
         return tuple(self.topics[-limit:])
+
+    async def similar_topics(
+        self,
+        persona_id: UUID,
+        topic: str,
+        threshold: float,
+        *,
+        recent: int = RECENT_TOPICS_WINDOW,
+    ) -> tuple[TopicMatch, ...]:
+        """Fake similarity: 1.0 for a case/whitespace-insensitive exact match, else 0."""
+        wanted = " ".join(topic.casefold().split())
+        return tuple(
+            TopicMatch(t, 1.0)
+            for t in self.topics[-recent:]
+            if " ".join(t.casefold().split()) == wanted and threshold <= 1.0
+        )
 
     async def life_events(self, persona_id: UUID) -> tuple[str, ...]:
         return tuple(self.events)

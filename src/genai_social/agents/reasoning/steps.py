@@ -1,6 +1,7 @@
 """Steps every persona runs, whatever its archetype."""
 
 from dataclasses import dataclass
+from uuid import uuid4
 
 from genai_social.agents.reasoning.context import (
     Drop,
@@ -174,6 +175,7 @@ class SubmitForReview(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
         request = PublishRequest(
+            request_id=uuid4(),  # generated here, in the activity, never in workflow code
             persona_id=ctx.persona.core.id,
             plan=plan,
             media_uri=need(ctx.media_uri, "media_uri"),
