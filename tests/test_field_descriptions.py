@@ -11,12 +11,15 @@ from genai_social.agents.schemas.loop import (
     CritiqueResult,
     CritiqueScores,
     EngagementConfig,
+    Fact,
     GenerationSpec,
     Observation,
     PostMetrics,
     PostPlan,
     PublishRequest,
     Reflection,
+    ResearchNotes,
+    Verdict,
 )
 from genai_social.agents.schemas.persona import (
     Cadence,
@@ -48,6 +51,9 @@ MODELS: list[type[BaseModel]] = [
     CritiqueResult,
     PublishRequest,
     EngagementConfig,
+    Fact,
+    ResearchNotes,
+    Verdict,
 ]
 
 

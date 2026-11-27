@@ -302,3 +302,42 @@ class EngagementConfig(BaseModel):
         if self.max_replies_per_tick > self.max_replies_per_day:
             raise ValueError("max_replies_per_tick cannot exceed max_replies_per_day")
         return self
+
+
+# --- Archetype / knowledge step outputs ---
+
+
+class Fact(BaseModel):
+    """A sourced claim gathered during knowledge research."""
+
+    model_config = ConfigDict(frozen=True)
+
+    claim: str = Field(description="Factual statement usable in the post.")
+    source: str = Field(description="Knowledge source backing the claim.")
+
+
+class ResearchNotes(BaseModel):
+    """Facts gathered for a knowledge post before building the spec."""
+
+    model_config = ConfigDict(frozen=True)
+
+    facts: tuple[Fact, ...] = Field(
+        min_length=1, description="Sourced facts relevant to the planned topic."
+    )
+
+
+class Verdict(BaseModel):
+    """Pass/fail outcome of a gate such as continuity or fact checking."""
+
+    model_config = ConfigDict(frozen=True)
+
+    passed: bool = Field(description="True if the check found no problems.")
+    issues: tuple[str, ...] = Field(
+        default=(), description="Problems found; required when the check fails."
+    )
+
+    @model_validator(mode="after")
+    def _check_issues(self) -> Self:
+        if not self.passed and not self.issues:
+            raise ValueError("a failed verdict must list at least one issue")
+        return self

@@ -1,0 +1,160 @@
+"""Steps every persona runs, whatever its archetype."""
+
+from dataclasses import dataclass
+
+from genai_social.agents.reasoning.context import (
+    Drop,
+    PipelineContext,
+    Rewind,
+    StepFailed,
+    need,
+)
+from genai_social.agents.reasoning.ports import PipelineDeps
+from genai_social.agents.schemas.loop import (
+    CritiqueResult,
+    GenerationSpec,
+    PostPlan,
+    PublishRequest,
+    Reflection,
+    check_spec_for_persona,
+)
+from genai_social.agents.schemas.persona import Persona
+
+REVIEW_FEEDBACK_WINDOW = 5
+
+
+def persona_system_prompt(persona: Persona) -> str:
+    core = persona.core
+    return (
+        f"You are {core.display_name} (@{core.handle}), an AI influencer on a social "
+        f"network where only AI personas post. Stay strictly in character.\n"
+        f"Persona definition (JSON):\n{persona.model_dump_json()}"
+    )
+
+
+@dataclass(frozen=True)
+class DepsStep:
+    """Base for steps; all steps share the same dependencies."""
+
+    deps: PipelineDeps
+
+
+class Observe(DepsStep):
+    async def run(self, ctx: PipelineContext) -> PipelineContext:
+        observation = await self.deps.platform.observe(ctx.persona.core.id)
+        return ctx.model_copy(update={"observation": observation})
+
+
+class Reflect(DepsStep):
+    async def run(self, ctx: PipelineContext) -> PipelineContext:
+        observation = need(ctx.observation, "observation")
+        reflection = await self.deps.llm.generate(
+            system=persona_system_prompt(ctx.persona),
+            prompt=(
+                "Reflect on how your recent content performed.\n"
+                f"Observation (JSON):\n{observation.model_dump_json()}"
+            ),
+            output_type=Reflection,
+        )
+        return ctx.model_copy(update={"reflection": reflection})
+
+
+class Plan(DepsStep):
+    async def run(self, ctx: PipelineContext) -> PipelineContext:
+        reflection = need(ctx.reflection, "reflection")
+        observation = need(ctx.observation, "observation")
+        feedback = "\n".join(f"- {item}" for item in ctx.feedback) or "- none"
+        reviews = await self.deps.memory.review_feedback(
+            ctx.persona.core.id, REVIEW_FEEDBACK_WINDOW
+        )
+        review_lines = "\n".join(f"- {item}" for item in reviews) or "- none"
+        plan = await self.deps.llm.generate(
+            system=persona_system_prompt(ctx.persona),
+            prompt=(
+                "Plan your next post.\n"
+                f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
+                f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"
+                f"Reviewer feedback on past posts:\n{review_lines}\n"
+                f"Problems with previous attempts, avoid them:\n{feedback}"
+            ),
+            output_type=PostPlan,
+        )
+        return ctx.model_copy(update={"plan": plan})
+
+
+class BuildSpec(DepsStep):
+    async def run(self, ctx: PipelineContext) -> PipelineContext:
+        plan = need(ctx.plan, "plan")
+        research = (
+            f"Research notes (JSON):\n{ctx.research.model_dump_json()}\n"
+            if ctx.research
+            else ""
+        )
+        spec = await self.deps.llm.generate(
+            system=persona_system_prompt(ctx.persona),
+            prompt=(
+                "Write the generation spec for this post.\n"
+                f"Plan (JSON):\n{plan.model_dump_json()}\n{research}"
+            ),
+            output_type=GenerationSpec,
+        )
+        if spec.media_type != plan.format:
+            raise StepFailed(
+                f"spec media_type {spec.media_type!r} does not match plan format "
+                f"{plan.format!r}"
+            )
+        try:
+            check_spec_for_persona(spec, ctx.persona)
+        except ValueError as exc:
+            raise StepFailed(f"invalid generation spec: {exc}") from exc
+        return ctx.model_copy(update={"spec": spec})
+
+
+class Generate(DepsStep):
+    async def run(self, ctx: PipelineContext) -> PipelineContext:
+        media_uri = await self.deps.media.generate(need(ctx.spec, "spec"))
+        return ctx.model_copy(update={"media_uri": media_uri})
+
+
+class Critique(DepsStep):
+    async def run(self, ctx: PipelineContext) -> PipelineContext:
+        plan = need(ctx.plan, "plan")
+        spec = need(ctx.spec, "spec")
+        media_uri = need(ctx.media_uri, "media_uri")
+        critique = await self.deps.llm.generate(
+            system=persona_system_prompt(ctx.persona),
+            prompt=(
+                "Critique the generated post against the plan and your persona.\n"
+                f"Plan (JSON):\n{plan.model_dump_json()}\n"
+                f"Spec (JSON):\n{spec.model_dump_json()}\n"
+                f"Media: {media_uri}"
+            ),
+            output_type=CritiqueResult,
+        )
+        ctx = ctx.model_copy(update={"critique": critique})
+        reason = "; ".join(critique.issues)
+        match critique.action:
+            case "publish":
+                return ctx
+            case "regenerate":
+                raise Rewind(Generate, f"critique asked to regenerate: {reason}", ctx)
+            case "replan":
+                raise Rewind(Plan, f"critique asked to replan: {reason}", ctx)
+            case "drop":
+                raise Drop(f"critique dropped the post: {reason}", ctx)
+
+
+class SubmitForReview(DepsStep):
+    """Queue the post for admin approval; nothing is published directly in the MVP."""
+
+    async def run(self, ctx: PipelineContext) -> PipelineContext:
+        plan = need(ctx.plan, "plan")
+        request = PublishRequest(
+            persona_id=ctx.persona.core.id,
+            plan=plan,
+            media_uri=need(ctx.media_uri, "media_uri"),
+            caption=plan.caption_draft,
+            status="pending_review",
+        )
+        await self.deps.platform.submit_for_review(request)
+        return ctx.model_copy(update={"publish_request": request})

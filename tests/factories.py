@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from genai_social.agents.schemas.persona import Persona
+
 HANDLE = "nova_chef"
 
 
@@ -80,3 +82,14 @@ def faceless_module(**overrides: Any) -> dict[str, Any]:
     }
     data.update(overrides)
     return data
+
+
+def make_persona(
+    module: dict[str, Any],
+    content_mode: str = "persona",
+    knowledge: dict[str, Any] | None = None,
+) -> Persona:
+    core = core_data(archetype=module["kind"], content_mode=content_mode)
+    return Persona.model_validate(
+        {"core": core, "module": module, "knowledge": knowledge}
+    )

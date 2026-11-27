@@ -1,0 +1,77 @@
+"""Pipeline state, the Step protocol and the control-flow signals steps can raise."""
+
+from typing import Literal, Protocol
+
+from pydantic import BaseModel, ConfigDict
+
+from genai_social.agents.schemas.loop import (
+    CritiqueResult,
+    GenerationSpec,
+    Observation,
+    PostPlan,
+    PublishRequest,
+    Reflection,
+    ResearchNotes,
+)
+from genai_social.agents.schemas.persona import Persona
+
+
+class PipelineContext(BaseModel):
+    """Immutable state passed from step to step; each step returns an updated copy."""
+
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    observation: Observation | None = None
+    reflection: Reflection | None = None
+    plan: PostPlan | None = None
+    research: ResearchNotes | None = None
+    spec: GenerationSpec | None = None
+    media_uri: str | None = None
+    critique: CritiqueResult | None = None
+    publish_request: PublishRequest | None = None
+    retries: int = 0
+    feedback: tuple[str, ...] = ()
+    """Issues from rejected attempts, fed back into planning."""
+
+
+class Step(Protocol):
+    async def run(self, ctx: PipelineContext) -> PipelineContext: ...
+
+
+class PipelineResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    status: Literal["submitted", "dropped"]
+    context: PipelineContext
+    reason: str | None = None
+
+
+class StepFailed(Exception):
+    """A step hit an error that retrying cannot fix; aborts the pipeline."""
+
+
+class Rewind(Exception):
+    """Restart the pipeline from the first step of type `to` (counts as a retry)."""
+
+    def __init__(self, to: type[Step], reason: str, ctx: PipelineContext) -> None:
+        super().__init__(reason)
+        self.to = to
+        self.reason = reason
+        self.ctx = ctx
+
+
+class Drop(Exception):
+    """Abandon this post without publishing."""
+
+    def __init__(self, reason: str, ctx: PipelineContext) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.ctx = ctx
+
+
+def need[T](value: T | None, name: str) -> T:
+    """Return a context value a step depends on, or fail if an earlier step didn't set it."""
+    if value is None:
+        raise StepFailed(f"pipeline context is missing {name!r}; check step order")
+    return value
