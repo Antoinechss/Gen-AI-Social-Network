@@ -13,7 +13,12 @@ Shared rules:
 - Commit messages: `type(scope): summary` (e.g. feat(agents), fix(db), ci, refactor).
 - Never commit secrets (.env files are gitignored).
 
-Parallel work (several Claude Code sessions at once):
-- Each session works in one area only (services/agents or apps/mobile), on its own branch or git worktree, and doesn't edit files outside that area.
-- contracts/openapi is the single source of truth between apps and services. Contract changes go there first, in a dedicated commit, before any app or service code that depends on them.
+Git workflow (one Claude Code session at a time):
+- One feature branch per task, created from an up-to-date origin/main (`git fetch && git switch -c <type>/<topic> origin/main`).
+- One PR per task, targeting main.
+- CI must be green before merging.
+- Merge with a merge commit (no squash or rebase merges), then delete the branch, remote and local.
+- contracts/openapi is the single source of truth between apps and services. Contract changes still go first, in their own commit and their own PR, merged before any app or service PR that depends on them.
+
+Ownership:
 - The platform DB schema (`platform` Postgres schema) currently lives in the services/agents Alembic migrations; ownership moves to services/api when it exists.
