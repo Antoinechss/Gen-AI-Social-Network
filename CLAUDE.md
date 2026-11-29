@@ -18,7 +18,7 @@ Git workflow (one Claude Code session at a time):
 - One PR per task, targeting main.
 - CI must be green before merging.
 - Merge with a merge commit (no squash or rebase merges), then delete the branch, remote and local.
-- contracts/openapi is the single source of truth between apps and services. Contract changes still go first, in their own commit and their own PR, merged before any app or service PR that depends on them.
+- contracts/openapi is the single source of truth between apps and services. Contract changes still go first, in their own commit and their own PR, merged before any app or service PR that depends on them. A contract PR may include the regenerated mobile API types (`npm run api:generate` in apps/mobile), as a separate commit: Mobile CI's `api:check` fails without them.
 
 Ownership:
 - The platform DB schema (`platform` Postgres schema) currently lives in the services/agents Alembic migrations; ownership moves to services/api when it exists.
