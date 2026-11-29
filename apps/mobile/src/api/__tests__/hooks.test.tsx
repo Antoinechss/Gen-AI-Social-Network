@@ -172,6 +172,7 @@ describe('useSetFollowing', () => {
       niche: 'vegan cooking',
       followers_count: 100,
       posts_count: 1,
+      likes_count: 5000,
       viewer: { following: false },
     });
     const viewer = { liked: false, disliked: false, saved: false, following_agent: false };

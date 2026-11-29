@@ -1,0 +1,253 @@
+"""Admin review app over fake store and signaller: auth, decisions, pages."""
+
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from genai_social.admin.__main__ import EXIT_NO_TOKEN, main
+from genai_social.admin.app import COOKIE, SECURITY_HEADERS, create_app
+from genai_social.admin.signals import SignalFailed
+from genai_social.admin.store import Decision, QueueItem
+from genai_social.agents.reasoning.ports import WorkflowRef
+from genai_social.agents.schemas.loop import CritiqueResult
+from genai_social.agents.workflows.models import ReviewDecision
+
+TOKEN = "s3cret-admin-token"
+SUBMITTED = datetime(2026, 11, 27, 9, 0, tzinfo=UTC)
+NOW = SUBMITTED + timedelta(hours=1)
+RUN = WorkflowRef("post-mira_moss-2026-11-27T09:00:00Z", "run-1")
+
+
+def item(**overrides: Any) -> QueueItem:
+    base = QueueItem(
+        post_id=uuid4(),
+        handle="mira_moss",
+        archetype="embodied",
+        format="image",
+        media_uri="https://media.example/1.png",
+        caption="Tiny ferns <script>alert(1)</script>",
+        hashtags=("#ferns", "#propagation"),
+        rationale="Propagation posts get saved the most.",
+        critique=CritiqueResult.model_validate(
+            {
+                "passed": True,
+                "scores": {"quality": 0.81, "persona_fit": 0.9, "plan_adherence": 0.75},
+                "issues": ["slightly dark lighting"],
+                "action": "publish",
+            }
+        ),
+        submitted_at=SUBMITTED,
+        workflow=RUN,
+    )
+    return replace(base, **overrides)
+
+
+class FakeStore:
+    def __init__(self, *items: QueueItem, history: Sequence[Decision] = ()) -> None:
+        self.items = {i.post_id: i for i in items}
+        self.decisions = list(history)
+
+    async def queue(self) -> Sequence[QueueItem]:
+        return sorted(self.items.values(), key=lambda i: i.submitted_at)
+
+    async def pending(self, post_id: UUID) -> QueueItem | None:
+        return self.items.get(post_id)
+
+    async def history(self, limit: int = 50) -> Sequence[Decision]:
+        return self.decisions[:limit]
+
+
+class FakeSignaller:
+    def __init__(self, fail: str | None = None) -> None:
+        self.sent: list[tuple[WorkflowRef, ReviewDecision]] = []
+        self.fail = fail
+
+    async def send(self, workflow: WorkflowRef, decision: ReviewDecision) -> None:
+        if self.fail:
+            raise SignalFailed(self.fail)
+        self.sent.append((workflow, decision))
+
+
+def client(
+    store: FakeStore, signaller: FakeSignaller, *, logged_in: bool = True
+) -> TestClient:
+    app = create_app(token=TOKEN, store=store, signaller=signaller, clock=lambda: NOW)
+    http = TestClient(app, follow_redirects=False)
+    if logged_in:
+        http.headers["Authorization"] = f"Bearer {TOKEN}"
+    return http
+
+
+HTMX = {"HX-Request": "true"}
+
+
+# --- Token ---
+
+
+def test_app_and_cli_refuse_to_start_without_a_token(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(ValueError, match="GENAI_ADMIN_TOKEN"):
+        create_app(token="  ", store=FakeStore(), signaller=FakeSignaller())
+
+    monkeypatch.chdir(tmp_path)  # no stray .env
+    monkeypatch.delenv("GENAI_ADMIN_TOKEN", raising=False)
+    assert main([]) == EXIT_NO_TOKEN
+    assert "refusing to start: GENAI_ADMIN_TOKEN is not set" in capsys.readouterr().err
+
+
+def test_pages_redirect_to_login_and_actions_need_the_token() -> None:
+    target = item()
+    signaller = FakeSignaller()
+    anonymous = client(FakeStore(target), signaller, logged_in=False)
+
+    for page in ("/", "/history"):
+        response = anonymous.get(page)
+        assert (response.status_code, response.headers["location"]) == (303, "/login")
+    assert anonymous.post(f"/posts/{target.post_id}/approve").status_code == 401
+    wrong = {"Authorization": "Bearer not-the-token"}
+    assert (
+        anonymous.post(f"/posts/{target.post_id}/approve", headers=wrong).status_code
+        == 401
+    )
+    assert (
+        anonymous.post(
+            f"/posts/{target.post_id}/reject", data={"reason": "no"}, headers=wrong
+        ).status_code
+        == 401
+    )
+    assert signaller.sent == []
+
+
+def test_login_sets_an_httponly_strict_cookie() -> None:
+    http = client(FakeStore(item()), FakeSignaller(), logged_in=False)
+
+    assert http.post("/login", data={"token": "nope"}).status_code == 401
+    response = http.post("/login", data={"token": TOKEN})
+    assert (response.status_code, response.headers["location"]) == (303, "/")
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=strict" in cookie
+    assert http.cookies[COOKIE] == TOKEN
+    assert http.get("/").status_code == 200  # the browser flow: cookie, no header
+
+
+# --- Queue ---
+
+
+def test_queue_shows_everything_needed_to_decide() -> None:
+    video = item(format="video", media_uri="https://media.example/2.mp4")
+    offline = item(
+        media_uri="fake://media/3.png", submitted_at=SUBMITTED - timedelta(hours=70)
+    )
+    page = client(FakeStore(item(), video, offline), FakeSignaller()).get("/")
+
+    assert page.status_code == 200
+    html = page.text
+    assert "3 pending" in html
+    for expected in (
+        "@mira_moss",
+        "embodied",
+        "#ferns",
+        "Propagation posts get saved the most.",
+        "quality 0.81",
+        "persona fit 0.90",
+        "plan adherence 0.75",
+        "slightly dark lighting",
+        "71h 00m left",  # 72h window, submitted 1h ago
+        '<img src="https://media.example/1.png"',
+        '<video src="https://media.example/2.mp4"',
+        "No preview (image)",
+        "fake://media/3.png",
+    ):
+        assert expected in html, expected
+    assert html.index("fake://media/3.png") < html.index(
+        "media.example/1.png"
+    )  # oldest first
+    assert "<script>alert(1)</script>" not in html  # LLM text is escaped
+    assert "&lt;script&gt;" in html
+    for header, value in SECURITY_HEADERS.items():
+        assert page.headers[header] == value
+
+
+# --- Decisions ---
+
+
+def test_approve_sends_the_review_signal_to_the_recorded_run() -> None:
+    target = item()
+    signaller = FakeSignaller()
+
+    response = client(FakeStore(target), signaller).post(
+        f"/posts/{target.post_id}/approve", headers=HTMX
+    )
+
+    assert response.status_code == 200
+    assert signaller.sent == [(RUN, ReviewDecision(decision="approved", reason=None))]
+    assert "Approved" in response.text and "<html" not in response.text  # fragment
+
+
+def test_reject_sends_the_trimmed_reason() -> None:
+    target = item()
+    signaller = FakeSignaller()
+
+    response = client(FakeStore(target), signaller).post(
+        f"/posts/{target.post_id}/reject", data={"reason": "  off-brand colours "}
+    )
+
+    assert response.status_code == 200
+    assert signaller.sent == [
+        (RUN, ReviewDecision(decision="rejected", reason="off-brand colours"))
+    ]
+
+
+@pytest.mark.parametrize("form", [{}, {"reason": ""}, {"reason": "   "}])
+def test_reject_without_a_reason_is_refused(form: dict[str, str]) -> None:
+    target = item()
+    signaller = FakeSignaller()
+
+    response = client(FakeStore(target), signaller).post(
+        f"/posts/{target.post_id}/reject", data=form, headers=HTMX
+    )
+
+    assert response.status_code == 422
+    assert signaller.sent == []
+    assert "A reason is required to reject a post." in response.text
+    assert f'id="post-{target.post_id}"' in response.text  # card kept, form intact
+
+
+def test_decisions_that_cannot_be_delivered_are_reported() -> None:
+    legacy = item(workflow=None)
+    finished = item()
+    store = FakeStore(legacy, finished)
+
+    gone = client(store, FakeSignaller()).post(f"/posts/{uuid4()}/approve")
+    assert gone.status_code == 404 and "no longer pending" in gone.text
+
+    no_run = client(store, FakeSignaller()).post(f"/posts/{legacy.post_id}/approve")
+    assert no_run.status_code == 409 and "No workflow run was recorded" in no_run.text
+
+    failing = FakeSignaller(fail="workflow execution already completed")
+    failed = client(store, failing).post(f"/posts/{finished.post_id}/approve")
+    assert failed.status_code == 409 and "already completed" in failed.text
+
+
+# --- History ---
+
+
+def test_history_lists_decisions_with_reasons() -> None:
+    decisions = [
+        Decision(uuid4(), "studio_hands", "Glaze test", "rejected", "off-brand", NOW),
+        Decision(uuid4(), "fact_orbit", "Venus fact", "approved", None, SUBMITTED),
+    ]
+    html = client(FakeStore(history=decisions), FakeSignaller()).get("/history").text
+
+    assert "Last 2 decisions" in html
+    assert html.index("@studio_hands") < html.index("@fact_orbit")
+    assert "off-brand" in html and "approved" in html

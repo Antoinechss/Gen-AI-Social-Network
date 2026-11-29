@@ -28,7 +28,11 @@ from genai_social.agents.reasoning.context import (
     StepName,
 )
 from genai_social.agents.reasoning.llm_output import OutputValidationError
-from genai_social.agents.reasoning.ports import PipelineDeps, TransientError
+from genai_social.agents.reasoning.ports import (
+    PipelineDeps,
+    TransientError,
+    WorkflowRef,
+)
 from genai_social.agents.reasoning.steps import (
     BuildSpec,
     Critique,
@@ -153,7 +157,15 @@ class PostingActivities:
 
     @activity.defn(name="submit_for_review")
     async def submit_for_review(self, ctx: PipelineContext) -> StepOutcome:
-        return await _run_step(SubmitForReview(self._deps), ctx)
+        """Stores the calling PostWorkflow run with the post, so the admin review
+        tool knows where to send the decision."""
+        info = activity.info()
+        workflow = (
+            WorkflowRef(info.workflow_id, info.workflow_run_id)
+            if info.workflow_id and info.workflow_run_id
+            else None
+        )
+        return await _run_step(SubmitForReview(self._deps, workflow=workflow), ctx)
 
     # --- Review hooks ---
 

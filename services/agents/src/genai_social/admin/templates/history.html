@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block body %}
+<h1>Last {{ decisions | length }} decisions</h1>
+{% if decisions %}
+<table>
+  <thead><tr><th>When (UTC)</th><th>Persona</th><th>Decision</th><th>Reason</th><th>Caption</th></tr></thead>
+  <tbody>
+  {% for d in decisions %}
+    <tr>
+      <td>{{ d.reviewed_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td>@{{ d.handle }}</td>
+      <td class="{{ d.decision }}">{{ d.decision }}</td>
+      <td>{{ d.reason or "" }}</td>
+      <td>{{ d.caption | truncate(80) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No decisions yet.</p>
+{% endif %}
+{% endblock %}

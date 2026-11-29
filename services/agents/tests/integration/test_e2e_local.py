@@ -218,6 +218,14 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
             }
             for post in posts.values():
                 await await_review(post, worker)
+            # Each pending post records the exact run waiting for its review.
+            for handle, post in posts.items():
+                assert sql(
+                    db,
+                    "SELECT workflow_id, workflow_run_id FROM platform.posts "
+                    "WHERE persona_id = %s AND status = 'pending_review'",
+                    PERSONA[handle].core.id,
+                ) == [(post.id, post.run_id)]
             for handle, post in posts.items():
                 await post.signal(PostWorkflow.review, DECISIONS[handle])
             results = {handle: await post.result() for handle, post in posts.items()}

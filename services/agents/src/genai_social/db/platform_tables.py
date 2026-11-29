@@ -1,6 +1,7 @@
 """Tables of the `platform` schema: what humans see and interact with."""
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -17,7 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
@@ -63,6 +64,7 @@ class PostRow(Base):
             "(status = 'published') = (published_at IS NOT NULL)", name="published_at"
         ),
         Index("ix_posts_persona_id_created_at", "persona_id", "created_at"),
+        Index("ix_posts_status_created_at", "status", "created_at"),  # review queue
         # One post per generated media: makes retried submissions idempotent.
         UniqueConstraint("persona_id", "media_uri"),
         {"schema": PLATFORM_SCHEMA},
@@ -83,7 +85,20 @@ class PostRow(Base):
     rejection_reason: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Set exactly when status is published."""
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the review decision was applied (published or rejected)."""
     created_at: Mapped[datetime] = created_at_column()
+    """Submission time; the review window (72h) runs from here."""
+
+    # --- Review context, stored at submission for the admin review tool ---
+    workflow_id: Mapped[str | None] = mapped_column(Text)
+    """PostWorkflow waiting for this post's review signal."""
+    workflow_run_id: Mapped[str | None] = mapped_column(Text)
+    """Its run: workflow ids can repeat across runs."""
+    rationale: Mapped[str | None] = mapped_column(Text)
+    """Why the agent planned this post (PostPlan.rationale)."""
+    critique: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """The agent's own CritiqueResult (model_dump(mode="json"))."""
 
 
 class CommentRow(Base):
