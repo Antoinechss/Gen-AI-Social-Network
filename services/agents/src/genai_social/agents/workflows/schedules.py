@@ -1,4 +1,5 @@
-"""Per-persona Temporal Schedules: post-{handle}, engage-{handle}, reflect-{handle}.
+"""Temporal Schedules: post-{handle}, engage-{handle} and reflect-{handle} for each
+persona, plus one that captures post metrics for the whole platform.
 
 All times are UTC. The active window is [start, end) of `active_hours_utc`; when
 start > end it runs overnight, and start == end means the whole day.
@@ -16,6 +17,7 @@ from temporalio.client import (
     ScheduleActionStartWorkflow,
     ScheduleAlreadyRunningError,
     ScheduleCalendarSpec,
+    ScheduleIntervalSpec,
     ScheduleOverlapPolicy,
     SchedulePolicy,
     ScheduleRange,
@@ -30,11 +32,15 @@ from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence, Persona
 from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 
 MINUTES_PER_DAY = 24 * 60
 SCHEDULE_PREFIXES = ("post-", "engage-", "reflect-")
+METRICS_SCHEDULE_ID = "platform-metrics"
+"""Not a persona's (no such prefix), so it's never an orphan and never pruned."""
+METRICS_EVERY = timedelta(minutes=15)
 
 HourMinute = tuple[int, int]
 
@@ -153,6 +159,28 @@ def build_schedules(
     }
 
 
+def build_platform_schedules(*, enabled: bool = True) -> dict[str, Schedule]:
+    """The schedules that don't belong to a persona; paused if not `enabled`."""
+    return {
+        METRICS_SCHEDULE_ID: Schedule(
+            action=ScheduleActionStartWorkflow(
+                MetricsWorkflow.run, id=METRICS_SCHEDULE_ID, task_queue=TASK_QUEUE
+            ),
+            spec=ScheduleSpec(intervals=[ScheduleIntervalSpec(every=METRICS_EVERY)]),
+            policy=SchedulePolicy(
+                overlap=ScheduleOverlapPolicy.SKIP,
+                # A capture counts engagement as of when it runs, so there's no point
+                # catching up on those missed while Temporal was down.
+                catchup_window=METRICS_EVERY,
+            ),
+            state=ScheduleState(
+                paused=not enabled,
+                note="platform metrics" if enabled else DISABLED_NOTE,
+            ),
+        )
+    }
+
+
 # --- Sync: plan, guard, apply ---
 
 ActionKind = Literal["create", "update", "pause", "unpause", "delete"]
@@ -221,11 +249,13 @@ async def plan_sync(
     prune: bool = False,
     engagement: EngagementConfig | None = None,
     enabled: bool = True,
+    platform: bool = True,
 ) -> SyncPlan:
     """Compute the changes needed; touches nothing. With enabled=False every
-    schedule is created, updated or paused into the paused state."""
+    schedule is created, updated or paused into the paused state. With
+    platform=False, only the personas' schedules are planned."""
     personas = list(personas)
-    desired: dict[str, Schedule] = {}
+    desired = build_platform_schedules(enabled=enabled) if platform else {}
     for persona in personas:
         desired.update(build_schedules(persona, engagement, enabled=enabled))
 
@@ -246,7 +276,8 @@ async def plan_sync(
             kind: ActionKind = "pause" if schedule.state.paused else "unpause"
             actions.append(SyncAction(kind, schedule_id))
 
-    existing = frozenset(await _listed_persona_schedules(client) | found)
+    found_personas = {i for i in found if i.startswith(SCHEDULE_PREFIXES)}
+    existing = frozenset(await _listed_persona_schedules(client) | found_personas)
     orphans = existing - desired.keys()
     if prune:
         actions += [
@@ -285,7 +316,9 @@ async def sync_persona_schedules(
     enabled: bool = True,
 ) -> SyncPlan:
     """Create or update one persona's schedules and match its paused status."""
-    plan = await plan_sync(client, [persona], engagement=engagement, enabled=enabled)
+    plan = await plan_sync(
+        client, [persona], engagement=engagement, enabled=enabled, platform=False
+    )
     await apply_sync(client, plan)
     return plan
 
@@ -299,7 +332,8 @@ async def sync_all_personas(
     engagement: EngagementConfig | None = None,
     enabled: bool = True,
 ) -> SyncPlan:
-    """Sync every persona; with prune, also delete orphans (guarded by check_prune)."""
+    """Sync every persona and the platform schedules; with prune, also delete orphans
+    (guarded by check_prune)."""
     plan = await plan_sync(
         client, personas, prune=prune, engagement=engagement, enabled=enabled
     )

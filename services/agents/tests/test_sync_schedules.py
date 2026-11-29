@@ -7,6 +7,7 @@ from temporalio.service import RPCError, RPCStatusCode
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.schedules import (
     DISABLED_NOTE,
+    METRICS_SCHEDULE_ID,
     PruneRefused,
     SyncAction,
     SyncPlan,
@@ -90,11 +91,12 @@ def test_dry_run_is_the_default_and_changes_nothing() -> None:
         code, lines = await cli(client, [persona])
 
         assert code == 0
+        ids = (METRICS_SCHEDULE_ID, *schedule_ids("dry_one"))
         assert lines == [
-            *(f"create   {i}" for i in schedule_ids("dry_one")),
-            "dry run: 3 change(s) planned; re-run with --apply",
+            *(f"create   {i}" for i in ids),
+            "dry run: 4 change(s) planned; re-run with --apply",
         ]
-        assert not any([await exists(client, i) for i in schedule_ids("dry_one")])
+        assert not any([await exists(client, i) for i in ids])
 
     on_dev_server(scenario)
 
@@ -106,7 +108,8 @@ def test_dry_run_reports_updates_and_pauses_then_apply_executes_them() -> None:
 
         code, lines = await cli(client, [paused])
         assert code == 0
-        assert [line.split()[0] for line in lines[:-1]] == ["update", "pause"] * 3
+        assert lines[0] == f"update   {METRICS_SCHEDULE_ID}"  # not the persona's
+        assert [line.split()[0] for line in lines[1:-1]] == ["update", "pause"] * 3
         assert await paused_states(client, "pausing") == [False] * 3  # dry run
 
         assert (await cli(client, [paused], "--apply"))[0] == 0
@@ -163,6 +166,7 @@ def test_prune_with_zero_personas_refused_unless_forced() -> None:
         code, _ = await cli(client, [], "--prune", "--apply", "--force")
         assert code == 0
         assert not any([await exists(client, i) for i in schedule_ids("lonely")])
+        assert await exists(client, METRICS_SCHEDULE_ID)  # never pruned
 
     on_dev_server(scenario)
 
@@ -181,11 +185,11 @@ def test_disabled_schedules_are_created_paused_and_resume_once_enabled() -> None
 
         code, lines = await cli(client, [persona], "--apply")  # enabled
         assert code == 0
-        assert [line.split()[0] for line in lines[:-1]] == ["update", "unpause"] * 3
+        assert [line.split()[0] for line in lines[:-1]] == ["update", "unpause"] * 4
         assert await paused_states(client, "switch") == [False] * 3
 
         code, lines = await cli(client, [persona], "--apply", enabled=False)
-        assert [line.split()[0] for line in lines[1:-1]] == ["update", "pause"] * 3
+        assert [line.split()[0] for line in lines[1:-1]] == ["update", "pause"] * 4
         assert await paused_states(client, "switch") == [True] * 3
 
     on_dev_server(scenario)

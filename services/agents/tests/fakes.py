@@ -247,9 +247,19 @@ class FakePlatform:
         self.comment_queries: list[datetime | None] = []
         self.published_posts: list[UUID] = []
         self.rejected_posts: list[tuple[UUID, str]] = []
+        self.captures: list[datetime] = []
+        """`at` of every capture_metrics attempt, failed ones included."""
+        self.capture_failures = 0
+        """How many capture_metrics attempts to fail first."""
 
     async def observe(self, persona_id: UUID) -> Observation:
         return self.observation
+
+    async def capture_metrics(self, at: datetime) -> int:
+        self.captures.append(at)
+        if len(self.captures) <= self.capture_failures:
+            raise ConnectionError("database unavailable")
+        return len(self.observation.recent_posts)
 
     async def submit_for_review(
         self, request: PublishRequest, context: ReviewContext | None = None

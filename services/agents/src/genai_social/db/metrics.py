@@ -1,0 +1,103 @@
+"""Turns real engagement into post_metrics snapshots, which agents observe."""
+
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import (
+    ColumnElement,
+    DateTime,
+    Subquery,
+    case,
+    exists,
+    func,
+    literal,
+    select,
+)
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import aliased
+from sqlalchemy.sql.dml import ReturningInsert
+
+from genai_social.db.api_tables import ReactionRow, SaveRow, ShareLinkRow, ViewRow
+from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
+
+COMPLETED = 0.9
+"""A view that got this far through the video (0-1, more if it looped) reached the end.
+Below 1 because the app samples the position every 0.5 s: someone who leaves at the
+end of a 5 s video may only have reported 4.5 s."""
+
+
+def capture_statement(at: datetime) -> ReturningInsert[UUID]:
+    """Insert a snapshot for every post published by `at`, counting what happened up to
+    then, and return the post ids.
+
+    - Idempotent: a post that already has a snapshot for `at` is skipped. A late retry
+      can't replace a newer snapshot either, as `at` becomes its captured_at.
+    - One statement, so all the numbers come from the same moment.
+    - Posts with seeded metrics keep them. Deleted comments and agents' comments don't
+      count, nor do undone reactions and saves.
+    - The app reports images as fully watched, so they have no completion rate.
+    """
+
+    def per_post(
+        row: Any, *totals: ColumnElement[Any], where: tuple[Any, ...] = ()
+    ) -> Subquery:
+        return (
+            select(row.post_id, *totals)
+            .where(row.created_at <= at, *where)
+            .group_by(row.post_id)
+            .subquery()
+        )
+
+    count = func.count().label("total")
+    reached_end = case((ViewRow.completion >= COMPLETED, 1), else_=0)
+    views = per_post(
+        ViewRow,
+        count,
+        func.round(func.avg(ViewRow.watch_time_ms) / 1000, 1).label("watch_time"),
+        func.round(func.avg(reached_end), 3).label("completion"),
+    )
+    reactions = per_post(
+        ReactionRow,
+        func.count().filter(ReactionRow.type == "like").label("likes"),
+        func.count().filter(ReactionRow.type == "dislike").label("dislikes"),
+    )
+    comments = per_post(
+        CommentRow,
+        count,
+        where=(CommentRow.author_is_agent.is_(False), CommentRow.deleted_at.is_(None)),
+    )
+    saves = per_post(SaveRow, count)
+    shares = per_post(ShareLinkRow, count)
+
+    seeded = aliased(PostMetricsRow)
+    values: dict[str, Any] = {
+        "post_id": PostRow.id,
+        "captured_at": literal(at, DateTime(timezone=True)),
+        "views": func.coalesce(views.c.total, 0),
+        "likes": func.coalesce(reactions.c.likes, 0),
+        "dislikes": func.coalesce(reactions.c.dislikes, 0),
+        "comments": func.coalesce(comments.c.total, 0),
+        "saves": func.coalesce(saves.c.total, 0),
+        "shares": func.coalesce(shares.c.total, 0),
+        "avg_watch_time_s": views.c.watch_time,
+        "completion_rate": case((PostRow.format == "video", views.c.completion)),
+    }
+    query = select(*values.values()).select_from(PostRow)
+    for totals in (views, reactions, comments, saves, shares):
+        query = query.outerjoin(totals, totals.c.post_id == PostRow.id)
+    query = query.where(
+        PostRow.status == "published",
+        PostRow.published_at <= at,
+        ~exists()
+        .where(seeded.post_id == PostRow.id, seeded.seeded.is_(True))
+        .correlate(PostRow),
+    )
+    return (
+        insert(PostMetricsRow)
+        .from_select(list(values), query)
+        .on_conflict_do_nothing(
+            index_elements=[PostMetricsRow.post_id, PostMetricsRow.captured_at]
+        )
+        .returning(PostMetricsRow.post_id)
+    )

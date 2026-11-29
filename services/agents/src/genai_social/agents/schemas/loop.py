@@ -38,9 +38,9 @@ Hashtag = Annotated[str, Field(pattern=HASHTAG_PATTERN)]
 class PostMetrics(BaseModel):
     """Engagement counters for one of the persona's recent posts.
 
-    Saves are the strongest quality signal, then `like_ratio`. Payloads recorded
-    before metrics v0.2 still decode: their `reposts` (removed) is ignored and the
-    missing `dislikes` and `saves` default to 0.
+    Quality signals, strongest first: `completion_rate` (videos only), saves, then
+    `like_ratio`. Older payloads still decode: `reposts` (removed in v0.2) is ignored,
+    and missing fields get their defaults.
     """
 
     model_config = ConfigDict(frozen=True, extra="ignore")
@@ -52,11 +52,23 @@ class PostMetrics(BaseModel):
     views: Count = Field(description="Number of views.")
     likes: Count = Field(description="Number of likes.")
     dislikes: Count = Field(default=0, description="Number of dislikes.")
-    comments: Count = Field(description="Number of comments.")
+    comments: Count = Field(description="Number of comments by humans.")
     saves: Count = Field(
-        default=0, description="Number of saves; the strongest quality signal."
+        default=0,
+        description="Number of saves; the strongest quality signal after completion.",
     )
     shares: Count = Field(description="Number of shares outside the network.")
+    avg_watch_time_s: float | None = Field(
+        default=None,
+        ge=0,
+        description="Average seconds on screen per view; null before any view.",
+    )
+    completion_rate: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="Share of views reaching the video's end; null for images or no views.",
+    )
 
     # mypy can't type decorators over @property; pydantic documents this ignore.
     @computed_field(  # type: ignore[prop-decorator]

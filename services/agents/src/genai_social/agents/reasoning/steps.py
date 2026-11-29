@@ -15,7 +15,7 @@ from genai_social.agents.reasoning.ports import (
     ReviewContext,
     WorkflowRef,
 )
-from genai_social.agents.reasoning.signals import quality_signals
+from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
     GenerationSpec,
@@ -76,7 +76,7 @@ class Reflect(DepsStep):
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Reflect on how your recent content performed. Judge quality by "
-                "saves first, then the like ratio, not by views alone.\n"
+                f"{PRIORITIES}, not by views alone.\n"
                 f"{quality_signals(observation.recent_posts)}\n"
                 f"Latest daily reflection (JSON):\n{daily_json}\n"
                 f"Observation (JSON):\n{observation.model_dump_json()}"
@@ -102,7 +102,8 @@ class Plan(DepsStep):
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Plan your next post. Favour topics, formats and angles whose posts "
-                "earned saves and a high like ratio; avoid what drew dislikes.\n"
+                "earned high completion (videos), saves and a high like ratio; "
+                "avoid what drew dislikes or lost viewers early.\n"
                 f"{quality_signals(observation.recent_posts)}\n"
                 f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
                 f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"

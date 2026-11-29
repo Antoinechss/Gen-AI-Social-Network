@@ -1,4 +1,4 @@
-"""Sync Temporal Schedules for every persona in the repository.
+"""Sync Temporal Schedules: every persona's, and the platform metrics one.
 
 Usage: uv run python -m genai_social.agents.workflows.sync_schedules [--apply] [--prune] [--force]
 

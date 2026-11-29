@@ -78,9 +78,9 @@ def test_like_ratio_is_computed_and_serialised() -> None:
     assert no_votes.like_ratio is None
 
 
-def test_metrics_recorded_before_v0_2_still_decode() -> None:
-    """Workflow histories may hold PostMetrics with reposts and without dislikes
-    or saves; replay must still decode them, as the Temporal converter does."""
+def test_older_recorded_metrics_still_decode() -> None:
+    """Workflow histories may hold PostMetrics with reposts and without dislikes,
+    saves, watch time or completion; replay must still decode them, as the Temporal converter does."""
     old = observation()
     [legacy] = old["recent_posts"]
     del legacy["dislikes"], legacy["saves"]
@@ -98,6 +98,18 @@ def test_metrics_recorded_before_v0_2_still_decode() -> None:
     assert isinstance(metrics, PostMetrics)
     assert (metrics.dislikes, metrics.saves, metrics.like_ratio) == (0, 0, 1.0)
     assert not hasattr(metrics, "reposts")
+    assert metrics.avg_watch_time_s is metrics.completion_rate is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("completion_rate", 1.1), ("completion_rate", -0.1), ("avg_watch_time_s", -1)],
+)
+def test_watch_metrics_are_validated(field: str, value: float) -> None:
+    data = observation()
+    data["recent_posts"][0][field] = value
+    with pytest.raises(ValidationError, match=field):
+        Observation.model_validate(data)
 
 
 def test_observation_caps_top_comments() -> None:

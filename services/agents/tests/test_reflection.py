@@ -10,6 +10,7 @@ from temporalio.exceptions import ActivityError, ApplicationError
 
 from genai_social.agents.reasoning.llm_output import MAX_OUTPUT_RETRIES
 from genai_social.agents.reasoning.ports import BudgetExceeded
+from genai_social.agents.reasoning.signals import PRIORITIES
 from genai_social.agents.schemas.engagement import DailyReflection
 from genai_social.agents.schemas.loop import Observation, PostMetrics, Reflection
 from genai_social.agents.schemas.persona import Persona
@@ -45,6 +46,8 @@ def post(topic: str, hours_ago: float) -> PostMetrics:
         comments=2,
         saves=5,
         shares=0,
+        avg_watch_time_s=4.2,
+        completion_rate=0.6,
     )
 
 
@@ -96,9 +99,10 @@ def test_reflection_gathers_last_24h_and_is_stored() -> None:
         assert included in prompt
     for excluded in ("old news", "ancient comment"):
         assert excluded not in prompt
-    assert "saves are the strongest" in prompt
-    assert "'lentil soup' (video): 5 saves, like ratio 83% (10 likes / 2 dislikes)" in (
-        prompt
+    assert f"weigh {PRIORITIES}" in prompt
+    assert (
+        "'lentil soup' (video): completion 60%, 5 saves, like ratio 83% "
+        "(10 likes / 2 dislikes), average watch time 4.2 s" in prompt
     )
 
 

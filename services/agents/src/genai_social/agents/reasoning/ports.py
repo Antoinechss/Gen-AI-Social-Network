@@ -191,6 +191,11 @@ class PlatformClient(Protocol):
 
     async def observe(self, persona_id: UUID) -> Observation: ...
 
+    async def capture_metrics(self, at: datetime) -> int:
+        """Snapshot every published post's engagement as of `at`; returns how many
+        snapshots were written. Idempotent: the same `at` writes nothing twice."""
+        ...
+
     async def submit_for_review(
         self, request: PublishRequest, context: ReviewContext | None = None
     ) -> None:

@@ -185,6 +185,7 @@ async def seed(sessions: Sessions, now: datetime | None = None) -> Seeded:
                         dislikes=2,
                         saves=9,
                         shares=2,
+                        seeded=True,
                     )
                 )
             post_ids.append(post_id)

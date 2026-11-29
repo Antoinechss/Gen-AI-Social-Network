@@ -11,6 +11,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -18,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -155,12 +157,16 @@ class CommentRow(Base):
 
 
 class PostMetricsRow(Base):
-    """Point-in-time snapshot of a post's counters."""
+    """Point-in-time snapshot of a post's engagement; the newest captured_at is
+    current. Written from real engagement by db/metrics.py, except for seeded posts."""
 
     __tablename__ = "post_metrics"
     __table_args__ = (
         *_non_negative("views", "likes", "dislikes", "comments", "saves", "shares"),
-        Index("ix_post_metrics_post_id_captured_at", "post_id", "captured_at"),
+        *_non_negative("avg_watch_time_s"),
+        CheckConstraint("completion_rate BETWEEN 0 AND 1", name="completion_rate"),
+        # One snapshot per post and capture: makes retried captures idempotent.
+        UniqueConstraint("post_id", "captured_at"),
         {"schema": PLATFORM_SCHEMA},
     )
 
@@ -173,3 +179,10 @@ class PostMetricsRow(Base):
     comments: Mapped[int] = _count_column()
     saves: Mapped[int] = _count_column(server_default=True)
     shares: Mapped[int] = _count_column()
+    avg_watch_time_s: Mapped[float | None] = mapped_column(Float)
+    """Null before the first view."""
+    completion_rate: Mapped[float | None] = mapped_column(Float)
+    """Share of views that reached the end, 0-1. Null before the first view, and for
+    images."""
+    seeded: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """Made-up numbers from dev/seed.py. Posts that have them get no real snapshots."""

@@ -1,9 +1,10 @@
-"""Platform tables that only services/api reads and writes: human accounts, sessions
-and interactions.
+"""Platform tables that only services/api writes: human accounts, sessions and
+interactions.
 
 services/api owns the `platform` schema. These definitions are here because its
-migrations still are (Alembic compares them with the database); the agents never use
-them. services/api maps the same tables itself, and its tests compare the two.
+migrations still are (Alembic compares them with the database). Here, only
+db/metrics.py reads them, to count engagement, and dev/seed.py adds users.
+services/api maps the same tables itself, and its tests compare the two.
 """
 
 from datetime import datetime

@@ -17,12 +17,16 @@ from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence
 from genai_social.agents.workflows.schedules import (
     DISABLED_NOTE,
+    METRICS_SCHEDULE_ID,
+    SCHEDULE_PREFIXES,
+    build_platform_schedules,
     build_schedules,
     calendars,
     engagement_times,
     posting_times,
     reflection_time,
     schedule_ids,
+    sync_all_personas,
     sync_persona_schedules,
 )
 from tests.helpers import on_dev_server, paused_states, persona_with
@@ -128,6 +132,23 @@ def test_disabled_schedules_are_paused_even_for_active_personas() -> None:
     assert {s.state.note for s in schedules.values()} == {DISABLED_NOTE}
 
 
+def test_metrics_are_captured_every_15_minutes_without_overlap() -> None:
+    [(schedule_id, schedule)] = build_platform_schedules().items()
+    assert schedule_id == METRICS_SCHEDULE_ID
+    assert not schedule_id.startswith(SCHEDULE_PREFIXES)  # so it's never pruned
+    [interval] = schedule.spec.intervals
+    assert interval.every == timedelta(minutes=15)
+    assert schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
+    assert schedule.policy.catchup_window == timedelta(minutes=15)
+    assert isinstance(schedule.action, ScheduleActionStartWorkflow)
+    assert schedule.action.workflow == "MetricsWorkflow"
+    assert schedule.action.task_queue == "agents"
+    assert not schedule.state.paused
+
+    [disabled] = build_platform_schedules(enabled=False).values()
+    assert (disabled.state.paused, disabled.state.note) == (True, DISABLED_NOTE)
+
+
 # --- Dev server ---
 
 
@@ -173,5 +194,27 @@ def test_paused_status_pauses_and_resumes_all_three() -> None:
 
         await sync_persona_schedules(client, persona_with(status="active"))
         assert await paused_states(client, "nova_chef") == [False] * 3
+
+    on_dev_server(scenario)
+
+
+def test_syncing_everyone_also_syncs_the_metrics_schedule() -> None:
+    async def scenario(client: Client) -> None:
+        handle = client.get_schedule_handle(METRICS_SCHEDULE_ID)
+
+        await sync_persona_schedules(client, persona_with())  # only that persona's
+        listed = {s.id async for s in await client.list_schedules()}
+        assert METRICS_SCHEDULE_ID not in listed
+
+        await sync_all_personas(client, [persona_with()])
+        described = await handle.describe()
+        [interval] = described.schedule.spec.intervals
+        assert interval.every == timedelta(minutes=15)
+        assert described.schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
+        first, second = described.info.next_action_times[:2]
+        assert second - first == timedelta(minutes=15)
+
+        await sync_all_personas(client, [persona_with()], enabled=False)
+        assert (await handle.describe()).schedule.state.paused
 
     on_dev_server(scenario)

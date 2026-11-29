@@ -4,8 +4,9 @@ Fresh migrated Postgres + a Temporal dev server, then the real CLIs as subproces
 seed, worker (offline LLM and media, Postgres stores) and `sync_schedules --apply`.
 Schedules are created paused (GENAI_SCHEDULES_ENABLED=false) and triggered by hand.
 Each persona submits a post; two are approved (published) and one rejected, the
-rows are checked in Postgres, the next post's Observe step sees the newly published
-post, and one engagement tick replies to the seeded human comments.
+rows are checked in Postgres, real engagement with a new post is captured, the next
+post's Observe step sees it, and one engagement tick replies to the seeded human
+comments.
 """
 
 import asyncio
@@ -25,14 +26,20 @@ from temporalio.client import (
     WorkflowHandle,
 )
 
+from genai_social.agents.schemas.loop import PostMetrics
 from genai_social.agents.workflows.models import (
     EngagementResult,
+    MetricsResult,
     PostStatus,
     ReviewDecision,
     StepOutcome,
 )
 from genai_social.agents.workflows.post_workflow import PostWorkflow
-from genai_social.agents.workflows.schedules import DISABLED_NOTE, schedule_ids
+from genai_social.agents.workflows.schedules import (
+    DISABLED_NOTE,
+    METRICS_SCHEDULE_ID,
+    schedule_ids,
+)
 from genai_social.db.engine import Sessions
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.dev.seed import COMMENTS, PERSONAS, seed_id
@@ -130,9 +137,11 @@ async def trigger[T](
     )
 
 
-async def observed_post_ids(client: Client, run: WorkflowHandle[Any, Any]) -> set[UUID]:
-    """Post ids in the Observation returned by the run's `observe` activity,
-    decoded from its history."""
+async def observed_posts(
+    client: Client, run: WorkflowHandle[Any, Any]
+) -> dict[UUID, PostMetrics]:
+    """Posts in the Observation returned by the run's `observe` activity, decoded
+    from its history."""
     observe_events: set[int] = set()
     async for event in run.fetch_history_events():
         if event.HasField("activity_task_scheduled_event_attributes"):
@@ -146,7 +155,7 @@ async def observed_post_ids(client: Client, run: WorkflowHandle[Any, Any]) -> se
                     completed.result.payloads, [StepOutcome]
                 )
                 assert outcome.ctx.observation is not None
-                return {p.post_id for p in outcome.ctx.observation.recent_posts}
+                return {p.post_id: p for p in outcome.ctx.observation.recent_posts}
     raise AssertionError(f"{run.id} has no completed observe activity")
 
 
@@ -160,6 +169,34 @@ def observe(db: str, handle: str) -> set[UUID]:
         return {p.post_id for p in observation.recent_posts}
 
     return run_db(db, main)
+
+
+def engage_with(db: str, post_id: object) -> None:
+    """Two users watch a post; one likes it and the other saves it."""
+    for username, watch_time_ms, table, columns, value in (
+        ("e2e_one", 2000, "reactions", "user_id, post_id, type", ", 'like'"),
+        ("e2e_two", 5000, "saves", "user_id, post_id", ""),
+    ):
+        [(user_id,)] = sql(
+            db,
+            "INSERT INTO platform.users (id, username) "
+            "VALUES (gen_random_uuid(), %s) RETURNING id",
+            username,
+        )
+        sql(
+            db,
+            "INSERT INTO platform.views (view_id, post_id, user_id, watch_time_ms, "
+            "completion) VALUES (gen_random_uuid(), %s, %s, %s, 1)",
+            post_id,
+            user_id,
+            watch_time_ms,
+        )
+        sql(
+            db,
+            f"INSERT INTO platform.{table} ({columns}) VALUES (%s, %s{value})",
+            user_id,
+            post_id,
+        )
 
 
 def reviewed_post(db: str, handle: str) -> tuple[Any, ...]:
@@ -196,7 +233,7 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
         "GENAI_EMBEDDER_BACKEND": "fake",
         "GENAI_SCHEDULES_ENABLED": "false",
     }
-    next_observed: set[UUID] = set()
+    next_observed: dict[UUID, PostMetrics] = {}
 
     async def scenario(client: Client) -> dict[str, PostStatus]:
         env["TEMPORAL_ADDRESS"] = client.service_client.config.target_host
@@ -206,6 +243,7 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
                 env, "genai_social.agents.workflows.sync_schedules", "--apply"
             )
             assert synced.startswith(DISABLED_NOTE), synced
+            assert f"create   {METRICS_SCHEDULE_ID}" in synced, synced
             for handle in PERSONA:
                 for schedule_id in schedule_ids(handle):
                     assert f"create   {schedule_id}" in synced, synced
@@ -230,10 +268,17 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
                 await post.signal(PostWorkflow.review, DECISIONS[handle])
             results = {handle: await post.result() for handle, post in posts.items()}
 
-            # The next post's Observe step sees the post that was just published.
+            # Real engagement is captured for the two new posts, not the seeded ones.
+            engage_with(db, reviewed_post(db, EMBODIED)[0])
+            captured = await (
+                await trigger(client, METRICS_SCHEDULE_ID, MetricsResult)
+            ).result()
+            assert captured.snapshots == 2
+
+            # The next post's Observe step sees the new post and its engagement.
             next_post = await trigger(client, f"post-{EMBODIED}", PostStatus)
             await await_review(next_post, worker)
-            next_observed.update(await observed_post_ids(client, next_post))
+            next_observed.update(await observed_posts(client, next_post))
 
             engaged = await (
                 await trigger(client, f"engage-{KNOWLEDGE}", EngagementResult)
@@ -257,7 +302,13 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
         ) == [("approved",)]
         assert post_id in observe(db, handle)
         if handle == EMBODIED:
-            assert post_id in next_observed
+            new, seeded = (
+                next_observed[post_id],
+                next_observed[seed_id(f"post/{handle}")],
+            )
+            assert (new.views, new.likes, new.saves) == (2, 1, 1)
+            assert new.avg_watch_time_s == 3.5
+            assert (seeded.views, seeded.likes, seeded.saves) == (120, 14, 9)
 
     post_id, status, reason, published = reviewed_post(db, PARTIAL)
     assert (status, reason, published) == ("rejected", "off-brand colours", False)
