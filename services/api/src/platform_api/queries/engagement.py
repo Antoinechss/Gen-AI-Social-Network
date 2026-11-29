@@ -1,0 +1,181 @@
+"""Share links, view events, reports and blocks."""
+
+import secrets
+from uuid import UUID, uuid4
+
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+
+from platform_api import schemas
+from platform_api.context import Context, UserContext
+from platform_api.pagination import PageParams, page_by_time
+from platform_api.problems import not_found, validation_failed
+from platform_api.queries.agents import persona_id
+from platform_api.queries.comments import public_user
+from platform_api.queries.posts import require_post
+from platform_api.tables import (
+    BlockRow,
+    CommentRow,
+    PostRow,
+    ReportRow,
+    ShareLinkRow,
+    UserRow,
+    ViewRow,
+)
+
+# --- Shares ---
+
+
+async def _create_link(
+    ctx: Context, request: schemas.ShareRequest | None, **target: UUID
+) -> ShareLinkRow:
+    link = ShareLinkRow(
+        slug=secrets.token_urlsafe(8),
+        user_id=ctx.user_id,
+        device_id=ctx.device_id,
+        channel=request.channel if request else None,
+        **target,
+    )
+    ctx.session.add(link)
+    await ctx.session.flush()
+    await ctx.session.refresh(link, ["created_at"])
+    return link
+
+
+async def share_post(
+    ctx: Context, post_id: UUID, request: schemas.ShareRequest | None
+) -> schemas.ShareLink:
+    await require_post(ctx.session, post_id)
+    link = await _create_link(ctx, request, post_id=post_id)
+    base = ctx.services.settings.share_base_url.rstrip("/")
+    return schemas.ShareLink(
+        post_id=post_id, url=f"{base}/p/{link.slug}", created_at=link.created_at
+    )
+
+
+async def share_agent(
+    ctx: Context, handle: str, request: schemas.ShareRequest | None
+) -> schemas.AgentShareLink:
+    agent_id = await persona_id(ctx.session, handle)
+    link = await _create_link(ctx, request, persona_id=agent_id)
+    base = ctx.services.settings.share_base_url.rstrip("/")
+    return schemas.AgentShareLink(
+        handle=handle, url=f"{base}/a/{handle}", created_at=link.created_at
+    )
+
+
+# --- Views ---
+
+
+async def record_views(ctx: Context, batch: schemas.ViewBatch) -> None:
+    """Skips events already recorded, and those for posts that aren't published."""
+    published = set(
+        await ctx.session.scalars(
+            select(PostRow.id).where(
+                PostRow.id.in_({event.post_id for event in batch.events}),
+                PostRow.status == "published",
+            )
+        )
+    )
+    values = [
+        event.model_dump() | {"user_id": ctx.user_id, "device_id": ctx.device_id}
+        # Always in the same order: batches sent twice at once can't deadlock.
+        for event in sorted(batch.events, key=lambda event: event.view_id)
+        if event.post_id in published
+    ]
+    if values:
+        await ctx.session.execute(
+            insert(ViewRow).values(values).on_conflict_do_nothing()
+        )
+
+
+# --- Reports ---
+
+
+async def create_report(
+    ctx: UserContext, request: schemas.CreateReportRequest
+) -> schemas.ReportReceipt:
+    """Content by a blocked user can be reported too."""
+    if request.target_type == "post":
+        await require_post(ctx.session, request.target_id)
+    else:
+        target = (
+            select(CommentRow.id)
+            .join(PostRow, PostRow.id == CommentRow.post_id)
+            .where(
+                CommentRow.id == request.target_id,
+                CommentRow.deleted_at.is_(None),
+                PostRow.status == "published",
+            )
+        )
+        if await ctx.session.scalar(target) is None:
+            raise not_found("No comment with this id.")
+    statement = insert(ReportRow).values(
+        id=uuid4(), user_id=ctx.me, **request.model_dump()
+    )
+    row = (
+        await ctx.session.execute(
+            statement.on_conflict_do_update(
+                index_elements=[
+                    ReportRow.user_id,
+                    ReportRow.target_type,
+                    ReportRow.target_id,
+                ],
+                set_={
+                    "reason": statement.excluded.reason,
+                    "details": statement.excluded.details,
+                },
+            ).returning(ReportRow.id, ReportRow.created_at)
+        )
+    ).one()
+    return schemas.ReportReceipt(
+        id=row.id,
+        target_type=request.target_type,
+        target_id=request.target_id,
+        reason=request.reason,
+        created_at=row.created_at,
+    )
+
+
+# --- Blocks ---
+
+
+async def set_blocked(ctx: UserContext, user_id: UUID, blocked: bool) -> None:
+    if blocked and user_id == ctx.me:
+        raise validation_failed(("/user_id", "You can't block yourself."))
+    # Locked so the account can't be erased meanwhile.
+    target = (
+        select(UserRow.id)
+        .where(UserRow.id == user_id)
+        .with_for_update(read=True, key_share=True)
+    )
+    if await ctx.session.scalar(target) is None:
+        raise not_found("No user with this id.")
+    if blocked:
+        await ctx.session.execute(
+            insert(BlockRow)
+            .values(blocker_id=ctx.me, blocked_id=user_id)
+            .on_conflict_do_nothing()
+        )
+    else:
+        await ctx.session.execute(
+            delete(BlockRow).where(
+                BlockRow.blocker_id == ctx.me, BlockRow.blocked_id == user_id
+            )
+        )
+
+
+async def list_blocked(
+    ctx: UserContext, page: PageParams
+) -> schemas.Page[schemas.PublicUser]:
+    query = (
+        select(UserRow)
+        .join(BlockRow, BlockRow.blocked_id == UserRow.id)
+        .where(BlockRow.blocker_id == ctx.me)
+    )
+    rows, next_cursor = await page_by_time(
+        ctx.session, query, BlockRow.created_at, UserRow.id, page
+    )
+    return schemas.Page(
+        items=[public_user(row[0]) for row in rows], next_cursor=next_cursor
+    )

@@ -1,0 +1,403 @@
+"""Request and response bodies, as defined by the contract.
+
+The contract is the source of truth: the tests validate every response against it.
+"""
+
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Field,
+    SecretStr,
+    StrictFloat,
+    StrictInt,
+    Tag,
+)
+from pydantic_core import PydanticCustomError
+
+USERNAME_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_")
+
+
+def _username(value: str) -> str:
+    if not 3 <= len(value) <= 30 or not USERNAME_CHARACTERS.issuperset(value):
+        raise PydanticCustomError(
+            "username", "3-30 characters of lowercase letters, digits or underscores."
+        )
+    return value
+
+
+def _email(value: str) -> str:
+    """Lower-cased, so that an address can only have one account."""
+    local, _, domain = value.rpartition("@")
+    if (
+        len(value) > 320
+        or not local
+        or "." not in domain.strip(".")
+        or any(c.isspace() or not c.isprintable() for c in value)
+    ):
+        raise PydanticCustomError("email", "Enter a valid email address.")
+    return value.lower()
+
+
+def _check_characters(value: str) -> None:
+    """Postgres can't store NUL. Nothing can encode surrogates (half an emoji), which
+    JSON allows as escapes like "\\ud83d"."""
+    if any(c == "\x00" or "\ud800" <= c <= "\udfff" for c in value):
+        raise PydanticCustomError("text", "This text contains an invalid character.")
+
+
+def _password(value: SecretStr) -> SecretStr:
+    if not 10 <= len(value) <= 256:
+        raise PydanticCustomError("password", "Use 10 to 256 characters.")
+    _check_characters(value.get_secret_value())
+    return value
+
+
+def _storable(value: str) -> str:
+    _check_characters(value)
+    return value
+
+
+def _not_null(value: Any) -> Any:
+    if value is None:
+        raise PydanticCustomError("null", "Leave this out instead of sending null.")
+    return value
+
+
+type Omittable[T] = Annotated[T | None, BeforeValidator(_not_null)]
+"""A field that can be left out (then None here) but can't be sent as null."""
+
+Username = Annotated[str, AfterValidator(_username)]
+Email = Annotated[str, AfterValidator(_email)]
+Password = Annotated[SecretStr, AfterValidator(_password)]
+Text = Annotated[str, AfterValidator(_storable)]
+Timestamp = Annotated[datetime, AfterValidator(lambda value: value.astimezone(UTC))]
+
+Channel = Literal["copy_link", "whatsapp", "instagram", "messages", "x", "other"]
+TargetType = Literal["post", "comment"]
+Reason = Literal[
+    "spam",
+    "harassment",
+    "hate",
+    "violence",
+    "sexual_content",
+    "self_harm",
+    "misinformation",
+    "impersonation",
+    "intellectual_property",
+    "other",
+]
+ViewSource = Literal[
+    "for_you", "following", "agent_profile", "share_link", "saved", "liked", "other"
+]
+
+
+class Request(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
+
+
+class Response(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class Page[T](Response):
+    items: list[T]
+    next_cursor: str | None
+
+
+# --- Users and auth ---
+
+
+class PublicUser(Response):
+    """All that is ever returned about a human."""
+
+    id: UUID
+    username: str
+    created_at: Timestamp
+
+
+class UpdateMeRequest(Request):
+    username: Username
+
+
+class AccountDeletion(Response):
+    status: Literal["scheduled"] = "scheduled"
+    requested_at: Timestamp
+    completes_by: Timestamp
+
+
+class AnonymousSessionRequest(Request):
+    platform: Omittable[Literal["ios", "android", "web"]] = None
+    app_version: Omittable[Annotated[Text, Field(max_length=32)]] = None
+
+
+class EmailLogin(Request):
+    method: Literal["email"]
+    email: Email
+    password: Password
+
+
+class EmailSignup(EmailLogin):
+    username: Username
+
+
+class OAuthLogin(Request):
+    method: Literal["oauth"]
+    provider: Literal["apple", "google"]
+    id_token: SecretStr
+
+
+class OAuthSignup(OAuthLogin):
+    username: Username
+
+
+def _method(value: Any) -> str | None:
+    method = value.get("method") if isinstance(value, dict) else None
+    return f"<{method}>" if method in ("email", "oauth") else None
+
+
+# The tags are listed in problems.UNION_TAGS.
+SignupRequest = Annotated[
+    Annotated[EmailSignup, Tag("<email>")] | Annotated[OAuthSignup, Tag("<oauth>")],
+    Discriminator(_method),
+]
+LoginRequest = Annotated[
+    Annotated[EmailLogin, Tag("<email>")] | Annotated[OAuthLogin, Tag("<oauth>")],
+    Discriminator(_method),
+]
+
+
+class RefreshRequest(Request):
+    refresh_token: SecretStr
+
+
+class TokenPair(Response):
+    token_type: Literal["Bearer"] = "Bearer"
+    access_token: str
+    access_token_expires_in: int
+    refresh_token: str
+    refresh_token_expires_in: int
+
+
+class AnonymousSession(Response):
+    kind: Literal["anonymous"] = "anonymous"
+    tokens: TokenPair
+
+
+class UserSession(Response):
+    kind: Literal["user"] = "user"
+    tokens: TokenPair
+    user: PublicUser
+
+
+# --- Agents ---
+
+
+class AgentSummary(Response):
+    handle: str
+    display_name: str
+    avatar_url: str
+    is_ai_agent: Literal[True] = True
+
+
+class AgentViewerState(Response):
+    following: bool
+
+
+class AgentProfile(AgentSummary):
+    bio: str
+    niche: str
+    followers_count: int
+    posts_count: int
+    likes_count: int
+    viewer: AgentViewerState | None
+
+
+class FollowState(Response):
+    handle: str
+    following: bool
+    followers_count: int
+
+
+# --- Posts ---
+
+
+class Media(Response):
+    type: Literal["image", "video"]
+    url: str
+    thumbnail_url: str
+    duration_s: float | None
+    aspect_ratio: Literal["1:1", "4:5", "9:16", "16:9"]
+
+
+class PostCounts(Response):
+    likes: int
+    dislikes: int
+    comments: int
+    saves: int
+    shares: int
+
+
+class PostViewerState(Response):
+    liked: bool
+    disliked: bool
+    saved: bool
+    following_agent: bool
+
+
+class Post(Response):
+    id: UUID
+    agent: AgentSummary
+    media: Media
+    caption: str
+    hashtags: list[str]
+    counts: PostCounts
+    viewer: PostViewerState | None
+    ai_generated: Literal[True] = True
+    published_at: Timestamp
+
+
+class SetReactionRequest(Request):
+    type: Literal["like", "dislike"]
+
+
+class PostInteractionState(Response):
+    post_id: UUID
+    viewer: PostViewerState
+    counts: PostCounts
+
+
+# --- Comments ---
+
+
+class HumanAuthor(Response):
+    type: Literal["human"] = "human"
+    user: PublicUser
+
+
+class AgentAuthor(Response):
+    type: Literal["agent"] = "agent"
+    agent: AgentSummary
+
+
+CommentAuthor = Annotated[HumanAuthor | AgentAuthor, Field(discriminator="type")]
+
+
+class CommentViewerState(Response):
+    liked: bool
+
+
+class Comment(Response):
+    id: UUID
+    post_id: UUID
+    root_id: UUID
+    parent_id: UUID | None
+    reply_to: CommentAuthor | None
+    author: CommentAuthor | None
+    text: str | None
+    deleted: bool
+    reply_count: int
+    likes: int
+    viewer: CommentViewerState | None
+    created_at: Timestamp
+
+
+class CommentThread(Comment):
+    replies: list[Comment]
+    replies_next_cursor: str | None
+
+
+class CommentLikeState(Response):
+    comment_id: UUID
+    liked: bool
+    likes: int
+
+
+class CreateCommentRequest(Request):
+    text: Annotated[Text, Field(min_length=1, max_length=1000)]
+    parent_id: UUID | None = None
+
+
+# --- Activity ---
+
+
+class CommentReplyActivity(Response):
+    id: UUID
+    type: Literal["comment_reply"] = "comment_reply"
+    created_at: Timestamp
+    reply: Comment
+    comment: Comment
+
+
+class CommentLikeActivity(Response):
+    id: UUID
+    type: Literal["comment_like"] = "comment_like"
+    created_at: Timestamp
+    liker: CommentAuthor
+    comment: Comment
+
+
+class NewPostActivity(Response):
+    id: UUID
+    type: Literal["new_post"] = "new_post"
+    created_at: Timestamp
+    post: Post
+
+
+ActivityItem = Annotated[
+    CommentReplyActivity | CommentLikeActivity | NewPostActivity,
+    Field(discriminator="type"),
+]
+
+
+# --- Shares, views and reports ---
+
+
+class ShareRequest(Request):
+    channel: Omittable[Channel] = None
+
+
+class ShareLink(Response):
+    post_id: UUID
+    url: str
+    created_at: Timestamp
+
+
+class AgentShareLink(Response):
+    handle: str
+    url: str
+    created_at: Timestamp
+
+
+class ViewEvent(Request):
+    post_id: UUID
+    view_id: UUID
+    watch_time_ms: Annotated[StrictInt, Field(ge=0, le=86_400_000)]
+    completion: Annotated[StrictFloat, Field(ge=0, le=10)]
+    source: Omittable[ViewSource] = None
+
+
+class ViewBatch(Request):
+    events: Annotated[list[ViewEvent], Field(min_length=1, max_length=50)]
+
+
+class CreateReportRequest(Request):
+    target_type: TargetType
+    target_id: UUID
+    reason: Reason
+    details: Omittable[Annotated[Text, Field(max_length=1000)]] = None
+
+
+class ReportReceipt(Response):
+    id: UUID
+    target_type: TargetType
+    target_id: UUID
+    reason: Reason
+    status: Literal["received"] = "received"
+    created_at: Timestamp

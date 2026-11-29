@@ -1,0 +1,262 @@
+"""Posts, reactions and saves.
+
+Every query starts from _select_posts or _published: only published posts are visible.
+Nothing here writes posts, because humans never create them.
+"""
+
+from collections.abc import Sequence
+from typing import Any, Literal
+from uuid import UUID
+
+from sqlalchemy import Row, Select, delete, exists, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from platform_api import schemas
+from platform_api.context import Context, UserContext
+from platform_api.pagination import PageParams, TimeColumn, page_by_time
+from platform_api.problems import not_found
+from platform_api.queries.agents import core_field, persona_id, summary
+from platform_api.tables import (
+    CommentRow,
+    FollowRow,
+    PersonaRow,
+    PostRow,
+    ReactionRow,
+    SaveRow,
+    ShareLinkRow,
+)
+
+
+def _count(row: Any, *conditions: Any) -> Any:
+    return (
+        select(func.count())
+        .select_from(row)
+        .where(row.post_id == PostRow.id, *conditions)
+        .correlate(PostRow)
+        .scalar_subquery()
+    )
+
+
+def _has(*conditions: Any) -> Any:
+    """Like _count, only tied to the outer query's post. By default, SQLAlchemy would
+    also reuse the outer query's own joins (e.g. to follows) inside the subquery."""
+    return exists().where(*conditions).correlate(PostRow)
+
+
+COUNTS = (
+    _count(ReactionRow, ReactionRow.type == "like").label("likes"),
+    _count(ReactionRow, ReactionRow.type == "dislike").label("dislikes"),
+    _count(CommentRow, CommentRow.deleted_at.is_(None)).label("comments"),
+    _count(SaveRow).label("saves"),
+    _count(ShareLinkRow).label("shares"),
+)
+
+
+def _select_posts(user_id: UUID | None) -> Select[Any]:
+    def reacted(type_: str) -> Any:
+        return _has(
+            ReactionRow.post_id == PostRow.id,
+            ReactionRow.user_id == user_id,
+            ReactionRow.type == type_,
+        )
+
+    saved = _has(SaveRow.post_id == PostRow.id, SaveRow.user_id == user_id)
+    following = _has(
+        FollowRow.persona_id == PostRow.persona_id, FollowRow.user_id == user_id
+    )
+    return (
+        select(
+            PostRow.id,
+            PostRow.format,
+            PostRow.caption,
+            PostRow.hashtags,
+            PostRow.published_at,
+            PersonaRow.handle,
+            core_field(PersonaRow, "display_name").label("display_name"),
+            *COUNTS,
+            reacted("like").label("liked"),
+            reacted("dislike").label("disliked"),
+            saved.label("saved"),
+            following.label("following_agent"),
+        )
+        .select_from(PostRow)
+        .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
+        .where(PostRow.status == "published")
+    )
+
+
+def _counts(row: Row[Any]) -> schemas.PostCounts:
+    return schemas.PostCounts(
+        likes=row.likes,
+        dislikes=row.dislikes,
+        comments=row.comments,
+        saves=row.saves,
+        shares=row.shares,
+    )
+
+
+def _viewer(row: Row[Any]) -> schemas.PostViewerState:
+    return schemas.PostViewerState(
+        liked=row.liked,
+        disliked=row.disliked,
+        saved=row.saved,
+        following_agent=row.following_agent,
+    )
+
+
+def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
+    return schemas.Post(
+        id=row.id,
+        agent=summary(ctx.media, row.handle, row.display_name),
+        media=ctx.media.post(row.id, row.format),
+        caption=row.caption,
+        hashtags=row.hashtags,
+        counts=_counts(row),
+        viewer=_viewer(row) if ctx.user_id else None,
+        published_at=row.published_at,
+    )
+
+
+# --- Reading ---
+
+
+def _published(post_id: UUID) -> Select[Any]:
+    return select(PostRow.id).where(
+        PostRow.id == post_id, PostRow.status == "published"
+    )
+
+
+async def require_post(session: AsyncSession, post_id: UUID) -> None:
+    if await session.scalar(_published(post_id)) is None:
+        raise not_found("No post with this id.")
+
+
+async def lock_post(session: AsyncSession, post_id: UUID) -> None:
+    """require_post, and stop other requests and the agents from replying to or
+    deleting this post's comments until this transaction ends."""
+    query = _published(post_id).with_for_update(key_share=True)
+    if await session.scalar(query) is None:
+        raise not_found("No post with this id.")
+
+
+async def _get_row(ctx: Context, post_id: UUID) -> Row[Any]:
+    query = _select_posts(ctx.user_id).where(PostRow.id == post_id)
+    row: Row[Any] | None = (await ctx.session.execute(query)).one_or_none()
+    if row is None:
+        raise not_found("No post with this id.")
+    return row
+
+
+async def get_post(ctx: Context, post_id: UUID) -> schemas.Post:
+    return _post(ctx, await _get_row(ctx, post_id))
+
+
+async def load_posts(
+    ctx: Context, post_ids: Sequence[UUID]
+) -> dict[UUID, schemas.Post]:
+    if not post_ids:
+        return {}
+    query = _select_posts(ctx.user_id).where(PostRow.id.in_(post_ids))
+    return {row.id: _post(ctx, row) for row in await ctx.session.execute(query)}
+
+
+async def _list(
+    ctx: Context, query: Select[Any], at: TimeColumn, page: PageParams
+) -> schemas.Page[schemas.Post]:
+    rows, next_cursor = await page_by_time(ctx.session, query, at, PostRow.id, page)
+    return schemas.Page(
+        items=[_post(ctx, row) for row in rows], next_cursor=next_cursor
+    )
+
+
+async def for_you(ctx: Context, page: PageParams) -> schemas.Page[schemas.Post]:
+    """Newest first for everyone, until there is personalised ranking."""
+    return await _list(ctx, _select_posts(ctx.user_id), PostRow.published_at, page)
+
+
+async def following(ctx: UserContext, page: PageParams) -> schemas.Page[schemas.Post]:
+    query = _select_posts(ctx.me).join(
+        FollowRow,
+        (FollowRow.persona_id == PostRow.persona_id) & (FollowRow.user_id == ctx.me),
+    )
+    return await _list(ctx, query, PostRow.published_at, page)
+
+
+async def by_agent(
+    ctx: Context, handle: str, page: PageParams
+) -> schemas.Page[schemas.Post]:
+    agent_id = await persona_id(ctx.session, handle)
+    query = _select_posts(ctx.user_id).where(PostRow.persona_id == agent_id)
+    return await _list(ctx, query, PostRow.published_at, page)
+
+
+async def saved(ctx: UserContext, page: PageParams) -> schemas.Page[schemas.Post]:
+    query = _select_posts(ctx.me).join(
+        SaveRow, (SaveRow.post_id == PostRow.id) & (SaveRow.user_id == ctx.me)
+    )
+    return await _list(ctx, query, SaveRow.created_at, page)
+
+
+async def liked(ctx: UserContext, page: PageParams) -> schemas.Page[schemas.Post]:
+    query = _select_posts(ctx.me).join(
+        ReactionRow,
+        (ReactionRow.post_id == PostRow.id)
+        & (ReactionRow.user_id == ctx.me)
+        & (ReactionRow.type == "like"),
+    )
+    return await _list(ctx, query, ReactionRow.created_at, page)
+
+
+# --- Reactions and saves ---
+
+
+async def _interaction(ctx: UserContext, post_id: UUID) -> schemas.PostInteractionState:
+    row = await _get_row(ctx, post_id)
+    return schemas.PostInteractionState(
+        post_id=post_id, viewer=_viewer(row), counts=_counts(row)
+    )
+
+
+async def set_reaction(
+    ctx: UserContext, post_id: UUID, type_: Literal["like", "dislike"]
+) -> schemas.PostInteractionState:
+    await require_post(ctx.session, post_id)
+    statement = insert(ReactionRow).values(user_id=ctx.me, post_id=post_id, type=type_)
+    await ctx.session.execute(
+        statement.on_conflict_do_update(
+            index_elements=[ReactionRow.user_id, ReactionRow.post_id],
+            set_={"type": statement.excluded.type, "created_at": func.now()},
+            # Setting the same reaction again doesn't move it up in GET /me/liked.
+            where=ReactionRow.type != statement.excluded.type,
+        )
+    )
+    return await _interaction(ctx, post_id)
+
+
+async def clear_reaction(
+    ctx: UserContext, post_id: UUID
+) -> schemas.PostInteractionState:
+    await ctx.session.execute(
+        delete(ReactionRow).where(
+            ReactionRow.user_id == ctx.me, ReactionRow.post_id == post_id
+        )
+    )
+    return await _interaction(ctx, post_id)
+
+
+async def set_saved(
+    ctx: UserContext, post_id: UUID, saved: bool
+) -> schemas.PostInteractionState:
+    await require_post(ctx.session, post_id)
+    if saved:
+        await ctx.session.execute(
+            insert(SaveRow)
+            .values(user_id=ctx.me, post_id=post_id)
+            .on_conflict_do_nothing()
+        )
+    else:
+        await ctx.session.execute(
+            delete(SaveRow).where(SaveRow.user_id == ctx.me, SaveRow.post_id == post_id)
+        )
+    return await _interaction(ctx, post_id)
