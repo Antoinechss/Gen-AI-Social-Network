@@ -134,6 +134,32 @@ class World:
     def capture(self, at: datetime = NOW) -> int:
         return self.client(lambda client: client.capture_metrics(at))
 
+    def prune(self, at: datetime = NOW) -> int:
+        return self.client(lambda client: client.prune_metrics(at))
+
+    def add_snapshots(
+        self, post_id: UUID, *times: datetime, seeded: bool = False
+    ) -> None:
+        sql(
+            self.db,
+            "INSERT INTO platform.post_metrics (post_id, captured_at, seeded, views, "
+            "likes, comments, shares) "
+            "SELECT %s, unnest(%s::timestamptz[]), %s, 0, 0, 0, 0",
+            post_id,
+            list(times),
+            seeded,
+        )
+
+    def kept(self, post_id: UUID) -> list[datetime]:
+        """When a post's remaining snapshots were captured, oldest first."""
+        rows = sql(
+            self.db,
+            "SELECT captured_at FROM platform.post_metrics WHERE post_id = %s "
+            "ORDER BY captured_at",
+            post_id,
+        )
+        return [at for (at,) in rows if isinstance(at, datetime)]
+
     def observe(self, persona_id: UUID = PID) -> dict[UUID, PostMetrics]:
         observation = self.client(lambda client: client.observe(persona_id))
         return {post.post_id: post for post in observation.recent_posts}
@@ -351,3 +377,121 @@ def test_seeded_posts_keep_their_metrics_and_others_get_real_ones(
         world.db,
         "SELECT DISTINCT post_id FROM platform.post_metrics WHERE NOT seeded",
     ) == [(real,)]
+
+
+# --- Retention ---
+
+QUARTER = timedelta(minutes=15)
+
+
+def every_15_minutes(start: datetime, end: datetime) -> list[datetime]:
+    """From start (included) to end (excluded)."""
+    return [start + n * QUARTER for n in range((end - start) // QUARTER)]
+
+
+def test_keeps_everything_for_24_hours_then_hourly_then_daily(world: World) -> None:
+    post = world.post()
+    taken = every_15_minutes(NOW - timedelta(days=10), NOW + QUARTER)
+    world.add_snapshots(post, *taken)
+
+    deleted = world.prune()
+    kept = world.kept(post)
+    assert deleted == len(taken) - len(kept)
+
+    day_ago, week_ago = NOW - timedelta(hours=24), NOW - timedelta(days=7)
+    recent = [at for at in kept if at >= day_ago]
+    hourly = [at for at in kept if week_ago <= at < day_ago]
+    daily = [at for at in kept if at < week_ago]
+    assert recent == [at for at in taken if at >= day_ago]
+    # NOW is 12:00, so the limits fall on the hour but not on a day.
+    last_quarter = timedelta(minutes=45)
+    assert hourly == [
+        week_ago + timedelta(hours=n) + last_quarter for n in range(6 * 24)
+    ]
+    midnight = (NOW - timedelta(days=10)).replace(hour=0)
+    assert daily == [
+        *(midnight + timedelta(days=n + 1) - QUARTER for n in range(3)),
+        week_ago - QUARTER,  # so far, the newest of the day turning 7 days old
+    ]
+    assert world.prune() == 0  # idempotent
+
+
+def test_limits_are_exact(world: World) -> None:
+    """A snapshot exactly 24 hours (or 7 days) old isn't hourly (or daily) yet."""
+    minute = timedelta(minutes=1)
+    day_ago, week_ago = NOW - timedelta(hours=24), NOW - timedelta(days=7)
+    same_hour = (day_ago, day_ago + minute)
+    same_day = (week_ago - timedelta(hours=2), week_ago)
+    for times in (same_hour, same_day):
+        post = world.post()
+        world.add_snapshots(post, *times)
+        assert world.prune() == 0
+        assert world.prune(NOW + 2 * minute) == 1
+        assert world.kept(post) == [times[1]]
+
+
+def test_a_day_turning_7_days_old_keeps_both_kinds(world: World) -> None:
+    """Its first hour starts when it does, but they are still two separate periods."""
+    at = datetime(2026, 11, 29, 0, 30, tzinfo=UTC)
+    post = world.post()
+    midnight = at - timedelta(days=7, minutes=30)
+    daily, hourly = midnight + timedelta(minutes=15), midnight + timedelta(minutes=45)
+    world.add_snapshots(post, midnight, daily, hourly)
+    assert world.prune(at) == 1
+    assert world.kept(post) == [daily, hourly]
+
+
+def test_pruning_as_time_passes_gives_the_same_result(world: World) -> None:
+    """As in production, after every capture, rather than once at the end."""
+    often, once = world.post(), world.post()
+    start = NOW - timedelta(days=9)
+    taken = every_15_minutes(start, NOW + QUARTER)
+    world.add_snapshots(often, *taken)
+    for hours in range(0, 9 * 24 + 1, 5):
+        world.prune(start + timedelta(hours=hours))
+    world.add_snapshots(once, *taken)
+    world.prune()
+    assert world.kept(often) == world.kept(once)
+
+
+def test_periods_are_utc_whatever_the_database_time_zone(world: World) -> None:
+    [(name,)] = sql(world.db, "SELECT current_database()")
+    sql(world.db, f"ALTER DATABASE \"{name}\" SET timezone TO 'Asia/Kolkata'")
+    try:
+        post = world.post()
+        day = datetime(2026, 11, 10, tzinfo=UTC)
+        # 18:30 UTC is midnight in India, and 18:15 and 18:45 the same UTC day.
+        times = [day.replace(hour=18, minute=minute) for minute in (15, 45)]
+        world.add_snapshots(post, *times)
+        world.prune()
+        assert world.kept(post) == times[1:]
+    finally:
+        sql(world.db, f'ALTER DATABASE "{name}" RESET timezone')
+
+
+def test_each_post_is_thinned_out_separately(world: World) -> None:
+    posts = [world.post() for _ in range(2)]
+    old = NOW - timedelta(days=30)
+    for post in posts:
+        world.add_snapshots(post, old, old + QUARTER)
+    assert world.prune() == 2
+    assert all(world.kept(post) == [old + QUARTER] for post in posts)
+
+
+def test_agents_still_read_the_newest_snapshot_after_pruning(world: World) -> None:
+    """Even if captures stopped long ago."""
+    post = world.post(published_at=NOW - timedelta(days=60))
+    for days, hours in ((30, 2), (30, 1), (30, 0)):
+        at = NOW - timedelta(days=days, hours=hours)
+        world.view(post, at=at)
+        world.capture(at)
+    assert world.prune() == 2
+    assert world.observe()[post].views == 3
+
+
+def test_seeded_snapshots_are_never_deleted(world: World) -> None:
+    post = world.post()
+    old = NOW - timedelta(days=30)
+    world.add_snapshots(post, old, old + QUARTER, seeded=True)
+    assert world.prune() == 0
+    assert len(world.kept(post)) == 2

@@ -105,7 +105,10 @@ def calendars(times: Iterable[HourMinute]) -> list[ScheduleCalendarSpec]:
 # --- Schedules ---
 
 
-DISABLED_NOTE = "schedules disabled (GENAI_SCHEDULES_ENABLED=false)"
+DISABLED_NOTE = "agent schedules disabled (GENAI_SCHEDULES_ENABLED=false)"
+METRICS_DISABLED_NOTE = (
+    "metrics schedule disabled (GENAI_METRICS_SCHEDULE_ENABLED=false)"
+)
 
 
 def build_schedules(
@@ -175,7 +178,7 @@ def build_platform_schedules(*, enabled: bool = True) -> dict[str, Schedule]:
             ),
             state=ScheduleState(
                 paused=not enabled,
-                note="platform metrics" if enabled else DISABLED_NOTE,
+                note="platform metrics" if enabled else METRICS_DISABLED_NOTE,
             ),
         )
     }
@@ -249,13 +252,15 @@ async def plan_sync(
     prune: bool = False,
     engagement: EngagementConfig | None = None,
     enabled: bool = True,
+    metrics_enabled: bool = True,
     platform: bool = True,
 ) -> SyncPlan:
     """Compute the changes needed; touches nothing. With enabled=False every
-    schedule is created, updated or paused into the paused state. With
-    platform=False, only the personas' schedules are planned."""
+    persona's schedules are created, updated or paused into the paused state, and
+    with metrics_enabled=False the metrics one. With platform=False, only the
+    personas' schedules are planned."""
     personas = list(personas)
-    desired = build_platform_schedules(enabled=enabled) if platform else {}
+    desired = build_platform_schedules(enabled=metrics_enabled) if platform else {}
     for persona in personas:
         desired.update(build_schedules(persona, engagement, enabled=enabled))
 
@@ -331,11 +336,17 @@ async def sync_all_personas(
     force: bool = False,
     engagement: EngagementConfig | None = None,
     enabled: bool = True,
+    metrics_enabled: bool = True,
 ) -> SyncPlan:
     """Sync every persona and the platform schedules; with prune, also delete orphans
     (guarded by check_prune)."""
     plan = await plan_sync(
-        client, personas, prune=prune, engagement=engagement, enabled=enabled
+        client,
+        personas,
+        prune=prune,
+        engagement=engagement,
+        enabled=enabled,
+        metrics_enabled=metrics_enabled,
     )
     check_prune(plan, force=force)
     await apply_sync(client, plan)

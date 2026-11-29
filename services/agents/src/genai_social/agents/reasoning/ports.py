@@ -196,6 +196,11 @@ class PlatformClient(Protocol):
         snapshots were written. Idempotent: the same `at` writes nothing twice."""
         ...
 
+    async def prune_metrics(self, at: datetime) -> int:
+        """Thin out snapshots that are old as of `at` (hourly after 24 hours, daily
+        after 7 days); returns how many were deleted. Idempotent."""
+        ...
+
     async def submit_for_review(
         self, request: PublishRequest, context: ReviewContext | None = None
     ) -> None:

@@ -156,7 +156,9 @@ class EngagementResult(BaseModel):
 # --- Metrics ---
 
 
-class CaptureMetricsInput(BaseModel):
+class MetricsInput(BaseModel):
+    """For both steps of a metrics run."""
+
     model_config = ConfigDict(frozen=True)
 
     at: AwareDatetime
@@ -167,8 +169,10 @@ class MetricsResult(BaseModel):
 
     captured_at: AwareDatetime
     snapshots: int
-    """Snapshots written. If the activity was retried after its first attempt had
-    committed, only those of the last attempt: possibly 0."""
+    """Snapshots written."""
+    pruned: int
+    """Old snapshots deleted. Like `snapshots`, this only counts the last attempt: 0 if
+    an attempt failed after it had committed."""
 
 
 # --- Daily reflection ---

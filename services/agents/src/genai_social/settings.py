@@ -88,7 +88,12 @@ class Settings(BaseSettings):
 
     schedules_enabled: bool = False
     """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every
-    schedule paused, so nothing fires on its own (manual triggers still work)."""
+    persona's schedules paused, so agents don't act on their own (manual triggers still
+    work). They can call paid models."""
+
+    metrics_schedule_enabled: bool = True
+    """GENAI_METRICS_SCHEDULE_ENABLED: the same for the platform-metrics schedule, which
+    never calls a model. Independent of GENAI_SCHEDULES_ENABLED."""
 
     @property
     def has_paid_backend(self) -> bool:

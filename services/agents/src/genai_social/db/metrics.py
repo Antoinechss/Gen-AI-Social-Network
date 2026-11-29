@@ -1,6 +1,7 @@
-"""Turns real engagement into post_metrics snapshots, which agents observe."""
+"""Turns real engagement into post_metrics snapshots, which agents observe, and thins
+out old ones."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -9,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Subquery,
     case,
+    delete,
     exists,
     func,
     literal,
@@ -16,7 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import aliased
-from sqlalchemy.sql.dml import ReturningInsert
+from sqlalchemy.sql.dml import ReturningDelete, ReturningInsert
 
 from genai_social.db.api_tables import ReactionRow, SaveRow, ShareLinkRow, ViewRow
 from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
@@ -25,6 +27,10 @@ COMPLETED = 0.9
 """A view that got this far through the video (0-1, more if it looped) reached the end.
 Below 1 because the app samples the position every 0.5 s: someone who leaves at the
 end of a 5 s video may only have reported 4.5 s."""
+
+
+HOURLY_AFTER = timedelta(hours=24)
+DAILY_AFTER = timedelta(days=7)
 
 
 def capture_statement(at: datetime) -> ReturningInsert[UUID]:
@@ -100,4 +106,40 @@ def capture_statement(at: datetime) -> ReturningInsert[UUID]:
             index_elements=[PostMetricsRow.post_id, PostMetricsRow.captured_at]
         )
         .returning(PostMetricsRow.post_id)
+    )
+
+
+def prune_statement(at: datetime) -> ReturningDelete[int]:
+    """Delete old snapshots and return their ids. As of `at`, each post keeps:
+
+    - all of its snapshots up to 24 hours old;
+    - then one per hour, up to 7 days old;
+    - then one per day.
+
+    Hours and days are UTC, and each keeps its newest snapshot: totals only make sense
+    as of the latest count. So a post's newest snapshot is never deleted, even if
+    captures stopped long ago. Nor are seeded ones. Idempotent.
+    """
+    captured_at = PostMetricsRow.captured_at
+    daily = captured_at < literal(at - DAILY_AFTER, DateTime(timezone=True))
+    period = func.date_trunc(case((daily, "day"), else_="hour"), captured_at, "UTC")
+    newest_first = func.row_number().over(
+        # `daily` too: the day that is turning 7 days old is still partly hourly, and
+        # its first hour starts when it does.
+        partition_by=(PostMetricsRow.post_id, daily, period),
+        order_by=captured_at.desc(),
+    )
+    ranked = (
+        select(PostMetricsRow.id, newest_first.label("position"))
+        .where(
+            captured_at < literal(at - HOURLY_AFTER, DateTime(timezone=True)),
+            PostMetricsRow.seeded.is_(False),
+        )
+        .subquery()
+    )
+    return (
+        delete(PostMetricsRow)
+        .where(PostMetricsRow.id.in_(select(ranked.c.id).where(ranked.c.position > 1)))
+        .returning(PostMetricsRow.id)
+        .execution_options(synchronize_session=False)
     )

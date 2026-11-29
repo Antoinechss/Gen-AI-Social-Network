@@ -232,6 +232,8 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
         "GENAI_MEDIA_BACKEND": "fake",
         "GENAI_EMBEDDER_BACKEND": "fake",
         "GENAI_SCHEDULES_ENABLED": "false",
+        # Otherwise it could also run on its own during the test.
+        "GENAI_METRICS_SCHEDULE_ENABLED": "false",
     }
     next_observed: dict[UUID, PostMetrics] = {}
 
@@ -273,7 +275,7 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
             captured = await (
                 await trigger(client, METRICS_SCHEDULE_ID, MetricsResult)
             ).result()
-            assert captured.snapshots == 2
+            assert (captured.snapshots, captured.pruned) == (2, 0)
 
             # The next post's Observe step sees the new post and its engagement.
             next_post = await trigger(client, f"post-{EMBODIED}", PostStatus)

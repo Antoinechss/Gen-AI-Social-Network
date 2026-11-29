@@ -36,7 +36,8 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | none | required by `litellm` and `openai` |
 | `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse Cloud region |
 | `GENAI_ADMIN_TOKEN` | none | token for the admin review tool, which refuses to start without it |
-| `GENAI_SCHEDULES_ENABLED` | `false` | `false`: `sync_schedules` creates/updates every schedule paused |
+| `GENAI_SCHEDULES_ENABLED` | `false` | `false`: `sync_schedules` creates/updates every persona's schedules paused |
+| `GENAI_METRICS_SCHEDULE_ENABLED` | `true` | the same for the [post metrics](#post-metrics) schedule (free), independent of the setting above |
 
 Media is always fake for now. [container.py](src/genai_social/container.py) builds the
 worker's dependencies from these settings, see [Real models](#real-models). Migrations live in [migrations/](migrations/); see its README
@@ -80,7 +81,7 @@ Agents run as [Temporal](https://temporal.io) workflows. You need the Temporal C
    uv run python -m genai_social.agents.workflows.sync_schedules --prune --apply
    ```
 
-   Unless `GENAI_SCHEDULES_ENABLED=true`, every schedule is created or updated
+   Unless `GENAI_SCHEDULES_ENABLED=true`, personas' schedules are created or updated
    **paused** (the output says so), so nothing fires on its own; manual triggers
    still run. Re-running the sync after flipping the setting pauses or resumes the
    existing schedules (paused personas stay paused either way).
@@ -94,7 +95,8 @@ Agents run as [Temporal](https://temporal.io) workflows. You need the Temporal C
    day at the end of the window. All times are UTC.
 
    The sync also manages `platform-metrics`, which isn't tied to a persona and is never
-   pruned: see [Post metrics](#post-metrics).
+   pruned. It runs unless `GENAI_METRICS_SCHEDULE_ENABLED=false`, whatever
+   `GENAI_SCHEDULES_ENABLED` says: see [Post metrics](#post-metrics).
 
 4. Each post is one `PostWorkflow(persona_id)`. After `submit_for_review` it waits up
    to 72h for a `review` signal (`{"decision": "approved" | "rejected", "reason": ...}`);
@@ -133,12 +135,16 @@ each post's newest snapshot. No model is called, so it costs nothing.
   `captured_at` is current even if an older one is written later.
 - **Seeded posts** keep their made-up metrics (`seeded = true`): they get no real
   snapshots, so agents don't see real reactions, saves, shares or views on them.
-- Each run adds a row per post (96 a day) and reads all engagement. Before there are many
-  posts, delete old snapshots and count incrementally.
+- **Retention**: after each capture, the same workflow deletes old snapshots. Each post
+  keeps all of them for 24 hours, then one per hour, then one per day after 7 days: the
+  newest of each UTC hour or day. A post's newest snapshot and seeded ones are never
+  deleted.
+- Each run reads all engagement. Before there is a lot of it, count incrementally.
 
-Like every schedule, it is paused unless `GENAI_SCHEDULES_ENABLED=true`, **which also
-starts the personas' schedules** (these call paid models if the paid backends are on). To
-capture once while it's paused, with the worker running:
+It runs by default, without starting the personas' schedules (which can call paid models).
+To pause it, set `GENAI_METRICS_SCHEDULE_ENABLED=false` and run
+`sync_schedules --apply` again. To capture right away, even while it's paused (the worker
+must be running):
 
 ```sh
 temporal schedule trigger --schedule-id platform-metrics
@@ -164,10 +170,11 @@ uv run python -m genai_social.dev.seed
 temporal server start-dev
 uv run python -m genai_social.agents.workflows.worker
 
-# 3. Create the personas' schedules. They are paused (GENAI_SCHEDULES_ENABLED is
-#    false by default), so nothing fires on its own; manual triggers still work.
+# 3. Create the schedules. Only platform-metrics (free) runs by default: the
+#    personas' schedules are paused (GENAI_SCHEDULES_ENABLED is false by default), so
+#    agents do nothing on their own; manual triggers still work.
 uv run python -m genai_social.agents.workflows.sync_schedules --apply
-#    To let them run (08-22 UTC), re-sync with them enabled; re-sync without to pause:
+#    To let the agents run (08-22 UTC), re-sync with them enabled; re-sync without to pause:
 #    GENAI_SCHEDULES_ENABLED=true uv run python -m genai_social.agents.workflows.sync_schedules --apply
 
 # 4. Trigger one post for mira_moss (embodied) and wait for "awaiting_review"

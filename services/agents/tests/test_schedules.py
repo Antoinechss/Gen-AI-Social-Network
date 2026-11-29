@@ -17,6 +17,7 @@ from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence
 from genai_social.agents.workflows.schedules import (
     DISABLED_NOTE,
+    METRICS_DISABLED_NOTE,
     METRICS_SCHEDULE_ID,
     SCHEDULE_PREFIXES,
     build_platform_schedules,
@@ -146,7 +147,7 @@ def test_metrics_are_captured_every_15_minutes_without_overlap() -> None:
     assert not schedule.state.paused
 
     [disabled] = build_platform_schedules(enabled=False).values()
-    assert (disabled.state.paused, disabled.state.note) == (True, DISABLED_NOTE)
+    assert (disabled.state.paused, disabled.state.note) == (True, METRICS_DISABLED_NOTE)
 
 
 # --- Dev server ---
@@ -214,7 +215,16 @@ def test_syncing_everyone_also_syncs_the_metrics_schedule() -> None:
         first, second = described.info.next_action_times[:2]
         assert second - first == timedelta(minutes=15)
 
-        await sync_all_personas(client, [persona_with()], enabled=False)
-        assert (await handle.describe()).schedule.state.paused
+        for enabled in (True, False):  # each setting only affects its own schedules
+            for metrics_enabled in (True, False):
+                await sync_all_personas(
+                    client,
+                    [persona_with()],
+                    enabled=enabled,
+                    metrics_enabled=metrics_enabled,
+                )
+                paused = (await handle.describe()).schedule.state.paused
+                assert paused is not metrics_enabled
+                assert await paused_states(client, "nova_chef") == [not enabled] * 3
 
     on_dev_server(scenario)

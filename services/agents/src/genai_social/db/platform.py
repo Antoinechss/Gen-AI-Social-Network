@@ -22,7 +22,7 @@ from genai_social.agents.schemas.loop import (
 )
 from genai_social.db.agent_tables import PersonaRow
 from genai_social.db.engine import Sessions
-from genai_social.db.metrics import capture_statement
+from genai_social.db.metrics import capture_statement, prune_statement
 from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
 
 RECENT_POSTS = 10
@@ -89,6 +89,13 @@ class PostgresPlatformClient:
         async with self._sessions.begin() as session:
             written = await session.scalars(capture_statement(at))
             return len(written.all())
+
+    async def prune_metrics(self, at: datetime) -> int:
+        """Thin out snapshots that are old as of `at`, and return how many were
+        deleted. See prune_statement."""
+        async with self._sessions.begin() as session:
+            deleted = await session.scalars(prune_statement(at))
+            return len(deleted.all())
 
     # --- Posting ---
 

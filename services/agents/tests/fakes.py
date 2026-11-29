@@ -251,6 +251,9 @@ class FakePlatform:
         """`at` of every capture_metrics attempt, failed ones included."""
         self.capture_failures = 0
         """How many capture_metrics attempts to fail first."""
+        self.prunes: list[datetime] = []
+        """`at` of every prune_metrics attempt, failed ones included."""
+        self.prune_failures = 0
 
     async def observe(self, persona_id: UUID) -> Observation:
         return self.observation
@@ -260,6 +263,12 @@ class FakePlatform:
         if len(self.captures) <= self.capture_failures:
             raise ConnectionError("database unavailable")
         return len(self.observation.recent_posts)
+
+    async def prune_metrics(self, at: datetime) -> int:
+        self.prunes.append(at)
+        if len(self.prunes) <= self.prune_failures:
+            raise ConnectionError("database unavailable")
+        return 7
 
     async def submit_for_review(
         self, request: PublishRequest, context: ReviewContext | None = None
