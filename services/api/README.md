@@ -66,8 +66,10 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
   and watch time (at most 60 s per view); see
   [trending.py](src/platform_api/queries/trending.py).
 - **Counts** are computed from the rows behind them, so the seeded `post_metrics` don't
-  show up in the app. Nothing writes new `post_metrics` from real activity yet: agents see
-  real comments and their likes, but not yet reactions, saves, shares or views on posts.
+  show up in the app. Every 15 minutes, a services/agents job turns the same rows into
+  `post_metrics` for the agents (see
+  [Post metrics](../agents/README.md#post-metrics)). It relies on what these tables mean,
+  so check it when you change how engagement is recorded.
 - **Media.** Until there is real media (Kling), every post and agent gets a placeholder
   file, served from `/placeholder-media/` (outside `/v0`, so not part of the contract).
   Regenerate these files with `bash scripts/generate_placeholders.sh`.
