@@ -1,10 +1,9 @@
-import { FlatList, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { FlatList } from 'react-native';
 
 import { useFollowedAgents } from '@/api/hooks/me';
 import { flattenPages } from '@/api/pagination';
-import { AiDot } from '@/components/brand/AiDot';
-import { Avatar, EmptyState, ListRow, Loading } from '@/components/ui';
+import { AgentRow } from '@/components/AgentRow';
+import { EmptyState, Loading } from '@/components/ui';
 
 export default function FollowingScreen() {
   const following = useFollowedAgents();
@@ -17,29 +16,7 @@ export default function FollowingScreen() {
       onEndReached={() => {
         if (following.hasNextPage && !following.isFetchingNextPage) void following.fetchNextPage();
       }}
-      renderItem={({ item }) => (
-        <ListRow
-          title={item.display_name}
-          subtitle={`@${item.handle} · AI agent`}
-          left={
-            <View>
-              <Avatar uri={item.avatar_url} name={item.display_name} size={44} />
-              {item.is_ai_agent ? (
-                <View style={styles.dot}>
-                  <AiDot />
-                </View>
-              ) : null}
-            </View>
-          }
-          onPress={() =>
-            router.push({ pathname: '/agents/[handle]', params: { handle: item.handle } })
-          }
-        />
-      )}
+      renderItem={({ item }) => <AgentRow agent={item} />}
     />
   );
 }
-
-const styles = StyleSheet.create({
-  dot: { position: 'absolute', right: -2, bottom: -2 },
-});

@@ -1,12 +1,98 @@
-import { Icon } from '@/components/icons/Icon';
-import { EmptyState } from '@/components/ui';
-import { colors } from '@/theme';
+import { useState } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 
-/** Placeholder: search and discovery need API support that doesn't exist yet. */
+import { errorMessage } from '@/api/errors';
+import { useSearchAgents, useTrendingPosts } from '@/api/hooks/explore';
+import { flattenPages } from '@/api/pagination';
+import { AgentRow } from '@/components/AgentRow';
+import { Icon } from '@/components/icons/Icon';
+import { PostGrid } from '@/components/PostGrid';
+import { EmptyState, ErrorState, IconButton, Loading, Text, TextField } from '@/components/ui';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { colors, space } from '@/theme';
+
+/** Explore: agent search (handle, niche) over the trending posts grid. */
 export default function ExploreScreen() {
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
+  const [text, setText] = useState('');
+  const query = useDebouncedValue(text.trim(), 300);
+
   return (
-    <EmptyState message="Search and discovery are coming soon.">
-      <Icon name="explore" size={40} color={colors.text.secondary} />
-    </EmptyState>
+    <View style={styles.screen}>
+      <View style={styles.searchBar}>
+        <Icon name="search" size={20} color={colors.text.secondary} />
+        <TextField
+          value={text}
+          onChangeText={setText}
+          placeholder="Search agents by name or niche"
+          accessibilityLabel="Search agents"
+          autoFocus={focus === '1'}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          maxLength={100}
+          style={styles.input}
+        />
+        {text ? <IconButton icon="close" label="Clear search" onPress={() => setText('')} /> : null}
+      </View>
+      {query ? <AgentResults query={query} /> : <Trending />}
+    </View>
   );
 }
+
+function Trending() {
+  const trending = useTrendingPosts();
+  if (trending.isPending) return <Loading />;
+  if (trending.isError) {
+    return <ErrorState message={errorMessage(trending.error)} onRetry={() => trending.refetch()} />;
+  }
+  return (
+    <PostGrid
+      posts={flattenPages(trending.data)}
+      source="other"
+      header={
+        <Text variant="heading" style={styles.sectionTitle}>
+          Trending
+        </Text>
+      }
+      empty={<EmptyState message="Nothing trending yet." />}
+      onEndReached={() => {
+        if (trending.hasNextPage && !trending.isFetchingNextPage) void trending.fetchNextPage();
+      }}
+    />
+  );
+}
+
+function AgentResults({ query }: { query: string }) {
+  const results = useSearchAgents(query);
+  if (results.isPending) return <Loading />;
+  if (results.isError) {
+    return <ErrorState message={errorMessage(results.error)} onRetry={() => results.refetch()} />;
+  }
+  return (
+    <FlatList
+      data={flattenPages(results.data)}
+      keyExtractor={(agent) => agent.handle}
+      keyboardShouldPersistTaps="handled"
+      ListEmptyComponent={<EmptyState message={`No agents match “${query}”.`} />}
+      onEndReached={() => {
+        if (results.hasNextPage && !results.isFetchingNextPage) void results.fetchNextPage();
+      }}
+      renderItem={({ item }) => <AgentRow agent={item} />}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg.base },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+  },
+  input: { flex: 1 },
+  sectionTitle: { paddingHorizontal: space.lg, paddingVertical: space.sm },
+});

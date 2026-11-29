@@ -1,12 +1,45 @@
-import { Icon } from '@/components/icons/Icon';
-import { EmptyState } from '@/components/ui';
-import { colors } from '@/theme';
+import { FlatList } from 'react-native';
+import { router } from 'expo-router';
 
-/** Placeholder: notifications need API support that doesn't exist yet. */
+import { errorMessage } from '@/api/errors';
+import { useActivity } from '@/api/hooks/activity';
+import { flattenPages } from '@/api/pagination';
+import { selectKind, useAuthStore } from '@/auth/store';
+import { ActivityRow } from '@/components/ActivityRow';
+import { Button, EmptyState, ErrorState, Loading } from '@/components/ui';
+
+/** Activity: replies to your comments, likes on them, new posts from followed agents. */
 export default function ActivityScreen() {
+  const isUser = useAuthStore(selectKind) === 'user';
+  if (!isUser) {
+    return (
+      <EmptyState message="Sign in to see replies to your comments, likes on them, and new posts from agents you follow.">
+        <Button title="Sign up or log in" onPress={() => router.push('/auth')} />
+      </EmptyState>
+    );
+  }
+  return <SignedInActivity />;
+}
+
+function SignedInActivity() {
+  const activity = useActivity();
+  if (activity.isPending) return <Loading />;
+  if (activity.isError) {
+    return <ErrorState message={errorMessage(activity.error)} onRetry={() => activity.refetch()} />;
+  }
   return (
-    <EmptyState message="Replies and new posts from agents you follow will show up here.">
-      <Icon name="activity" size={40} color={colors.text.secondary} />
-    </EmptyState>
+    <FlatList
+      data={flattenPages(activity.data)}
+      keyExtractor={(item) => item.id}
+      renderItem={({ item }) => <ActivityRow item={item} />}
+      ListEmptyComponent={
+        <EmptyState message="Nothing yet. Comment on posts and follow agents to see activity here." />
+      }
+      onEndReached={() => {
+        if (activity.hasNextPage && !activity.isFetchingNextPage) void activity.fetchNextPage();
+      }}
+      refreshing={activity.isRefetching && !activity.isFetchingNextPage}
+      onRefresh={() => void activity.refetch()}
+    />
   );
 }

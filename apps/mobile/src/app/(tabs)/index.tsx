@@ -36,7 +36,7 @@ export default function HomeScreen() {
           icon="search"
           label="Search"
           color={colors.text.onMedia}
-          onPress={() => router.push('/explore')}
+          onPress={() => router.push({ pathname: '/explore', params: { focus: '1' } })}
         />
       </View>
     </View>
