@@ -17,13 +17,15 @@ from genai_social.agents.workflows.activities import PostingActivities
 from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.engagement_activities import EngagementActivities
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.metrics_activities import MetricsActivities
+from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from genai_social.container import open_deps
 from genai_social.settings import MissingCredentials, get_settings
 
-WORKFLOWS = [PostWorkflow, EngagementWorkflow, ReflectionWorkflow]
+WORKFLOWS = [PostWorkflow, EngagementWorkflow, ReflectionWorkflow, MetricsWorkflow]
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,7 @@ def build_worker(
             *PostingActivities(deps).all(),
             *EngagementActivities(deps).all(),
             *ReflectionActivities(deps).all(),
+            *MetricsActivities(deps).all(),
         ],
     )
 

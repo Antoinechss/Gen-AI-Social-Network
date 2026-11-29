@@ -153,6 +153,28 @@ class EngagementResult(BaseModel):
     """Why drafting was skipped (daily budget); the cursor wasn't advanced."""
 
 
+# --- Metrics ---
+
+
+class MetricsInput(BaseModel):
+    """For both steps of a metrics run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    at: AwareDatetime
+
+
+class MetricsResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    captured_at: AwareDatetime
+    snapshots: int
+    """Snapshots written."""
+    pruned: int
+    """Old snapshots deleted. Like `snapshots`, this only counts the last attempt: 0 if
+    an attempt failed after it had committed."""
+
+
 # --- Daily reflection ---
 
 

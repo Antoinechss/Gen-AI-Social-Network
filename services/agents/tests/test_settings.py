@@ -182,3 +182,22 @@ def test_keys_are_hidden_in_reprs_and_validation_errors(
 def test_budget_must_be_positive(budget: str, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValidationError, match="DAILY_BUDGET|daily_budget"):
         load(monkeypatch, GENAI_DAILY_BUDGET_EUR=budget)
+
+
+def test_the_schedule_switches_are_independent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Metrics (free) run by default; the agents' schedules (maybe paid) don't."""
+    agents, metrics = "GENAI_SCHEDULES_ENABLED", "GENAI_METRICS_SCHEDULE_ENABLED"
+
+    def switches() -> tuple[bool, bool]:
+        settings = Settings()
+        return settings.schedules_enabled, settings.metrics_schedule_enabled
+
+    for name in (agents, metrics):
+        monkeypatch.delenv(name, raising=False)
+    assert switches() == (False, True)
+    monkeypatch.setenv(agents, "true")
+    assert switches() == (True, True)
+    monkeypatch.setenv(metrics, "false")
+    assert switches() == (True, False)
+    monkeypatch.delenv(agents)
+    assert switches() == (False, False)

@@ -1,4 +1,4 @@
-"""Record PostWorkflow happy-path histories for the replay test.
+"""Record happy-path workflow histories for the replay test.
 
 Usage: uv run python -m tests.record_histories [--force]
 
@@ -20,6 +20,7 @@ from genai_social.agents.schemas.engagement import ReplyBatch, ReplyDraft
 from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.worker import build_worker
@@ -94,6 +95,19 @@ async def record_engagement(env: WorkflowEnvironment) -> Path:
     return path
 
 
+async def record_metrics(env: WorkflowEnvironment) -> Path:
+    task_queue = f"record-{uuid4()}"
+    async with build_worker(env.client, setup(FACELESS).deps, task_queue=task_queue):
+        handle = await env.client.start_workflow(
+            MetricsWorkflow.run, id="platform-metrics", task_queue=task_queue
+        )
+        await handle.result()
+        history = await handle.fetch_history()
+    path = HISTORIES_DIR / "metrics_workflow_captured.json"
+    path.write_text(history.to_json())
+    return path
+
+
 async def main(force: bool) -> None:
     HISTORIES_DIR.mkdir(exist_ok=True)
     env = await WorkflowEnvironment.start_time_skipping(
@@ -105,6 +119,8 @@ async def main(force: bool) -> None:
                 print(f"recorded {await record(name, persona, env)}")
         if force or not (HISTORIES_DIR / "engagement_workflow_replies.json").exists():
             print(f"recorded {await record_engagement(env)}")
+        if force or not (HISTORIES_DIR / "metrics_workflow_captured.json").exists():
+            print(f"recorded {await record_metrics(env)}")
 
 
 if __name__ == "__main__":

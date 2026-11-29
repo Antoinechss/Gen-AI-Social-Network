@@ -11,7 +11,7 @@ pytestmark = pytest.mark.integration
 PARTIAL = {"personas", "posts", "comments"}
 """Tables also used by the agents, with columns this API doesn't need."""
 NOT_MAPPED = {"post_metrics"}
-"""Written and read by the agents only."""
+"""Written and read by services/agents only."""
 
 
 def test_mapped_columns_match_the_migrated_database(migrated_db: str) -> None:

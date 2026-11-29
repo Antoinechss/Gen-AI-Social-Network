@@ -242,6 +242,55 @@ def test_0009_gives_existing_comments_authors_and_thread_roots() -> None:
         assert sql(url, "SELECT count(*) FROM platform.comments") == [(4,)]
 
 
+def test_0010_marks_only_the_seeded_posts_metrics_as_seeded() -> None:
+    with fresh_database("genai_migrations") as url:
+        config = alembic_config(url)
+        command.upgrade(config, "0009")
+        persona, seeded, other = uuid4(), uuid4(), uuid4()
+        sql(
+            url,
+            "INSERT INTO agent.personas (id, handle, status, archetype, data, "
+            "schema_version) VALUES (%s, 'mira', 'active', 'faceless', '{}', 1)",
+            persona,
+        )
+        for post, media in (
+            (seeded, "fake://media/seed-mira.png"),
+            (other, "fake://media/0b1c.png"),
+        ):
+            sql(
+                url,
+                "INSERT INTO platform.posts (id, persona_id, format, topic, caption, "
+                "media_uri, status, published_at) VALUES "
+                "(%s, %s, 'image', 't', 'c', %s, 'published', now())",
+                post,
+                persona,
+                media,
+            )
+            sql(
+                url,
+                "INSERT INTO platform.post_metrics (post_id, views, likes, comments, "
+                "shares) VALUES (%s, 120, 14, 2, 2)",
+                post,
+            )
+
+        for _ in range(2):  # also after a downgrade
+            command.upgrade(config, "0010")
+            rows = sql(
+                url,
+                "SELECT post_id, seeded, views, avg_watch_time_s, completion_rate "
+                "FROM platform.post_metrics",
+            )
+            assert set(rows) == {
+                (seeded, True, 120, None, None),
+                (other, False, 120, None, None),
+            }
+            assert check_constraints(url) >= {
+                "ck_post_metrics_avg_watch_time_s_non_negative",
+                "ck_post_metrics_completion_rate",
+            }
+            command.downgrade(config, "0009")
+
+
 def check_constraints(url: str) -> set[object]:
     rows = sql(
         url,

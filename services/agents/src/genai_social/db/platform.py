@@ -22,6 +22,7 @@ from genai_social.agents.schemas.loop import (
 )
 from genai_social.db.agent_tables import PersonaRow
 from genai_social.db.engine import Sessions
+from genai_social.db.metrics import capture_statement, prune_statement
 from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
 
 RECENT_POSTS = 10
@@ -79,6 +80,22 @@ class PostgresPlatformClient:
                 trending_topics=tuple(trending),
                 observed_at=now,
             )
+
+    # --- Metrics ---
+
+    async def capture_metrics(self, at: datetime) -> int:
+        """Snapshot the real engagement of every published post, as of `at`, and
+        return how many snapshots were written. See capture_statement."""
+        async with self._sessions.begin() as session:
+            written = await session.scalars(capture_statement(at))
+            return len(written.all())
+
+    async def prune_metrics(self, at: datetime) -> int:
+        """Thin out snapshots that are old as of `at`, and return how many were
+        deleted. See prune_statement."""
+        async with self._sessions.begin() as session:
+            deleted = await session.scalars(prune_statement(at))
+            return len(deleted.all())
 
     # --- Posting ---
 
@@ -253,7 +270,15 @@ def _recent_posts(persona_id: UUID) -> Select[Any]:
         for name in ("views", "likes", "dislikes", "comments", "saves", "shares")
     ]
     return (
-        select(PostRow.id, PostRow.format, PostRow.topic, PostRow.published_at, *counts)
+        select(
+            PostRow.id,
+            PostRow.format,
+            PostRow.topic,
+            PostRow.published_at,
+            *counts,
+            latest.c.avg_watch_time_s,
+            latest.c.completion_rate,
+        )
         .outerjoin(latest, latest.c.post_id == PostRow.id)
         .where(PostRow.persona_id == persona_id, PostRow.status == "published")
         .order_by(PostRow.published_at.desc(), PostRow.id)
@@ -303,6 +328,8 @@ def _post_metrics(row: Row[Any]) -> PostMetrics:
         comments=row.comments,
         saves=row.saves,
         shares=row.shares,
+        avg_watch_time_s=row.avg_watch_time_s,
+        completion_rate=row.completion_rate,
     )
 
 

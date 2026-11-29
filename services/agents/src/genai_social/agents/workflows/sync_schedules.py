@@ -1,9 +1,10 @@
-"""Sync Temporal Schedules for every persona in the repository.
+"""Sync Temporal Schedules: every persona's, and the platform metrics one.
 
 Usage: uv run python -m genai_social.agents.workflows.sync_schedules [--apply] [--prune] [--force]
 
 Personas are read from Postgres (GENAI_DATABASE_URL). Unless
-GENAI_SCHEDULES_ENABLED=true, every schedule is created or updated paused.
+GENAI_SCHEDULES_ENABLED=true, every persona's schedules are created or updated paused.
+The metrics schedule runs unless GENAI_METRICS_SCHEDULE_ENABLED=false.
 
 Dry run by default: prints the planned creates/updates/pauses/deletes and changes
 nothing. Orphaned schedules are deleted only with --prune, and pruning is refused
@@ -22,6 +23,7 @@ from temporalio.client import Client
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.schedules import (
     DISABLED_NOTE,
+    METRICS_DISABLED_NOTE,
     PruneRefused,
     apply_sync,
     check_prune,
@@ -51,19 +53,29 @@ async def run(
     out: Callable[[str], None] = print,
     *,
     enabled: bool = True,
+    metrics_enabled: bool = True,
 ) -> int:
     """Plan, print, guard and (with --apply) execute. Returns the exit code.
 
     With enabled=False (GENAI_SCHEDULES_ENABLED unset or false in the CLI) every
-    schedule is created or updated paused, and the output says so.
+    persona's schedules are created or updated paused, and with metrics_enabled=False
+    (GENAI_METRICS_SCHEDULE_ENABLED=false) the metrics one. The output says so.
     """
     args = parse_args(argv)
     if not enabled:
         out(
-            f"{DISABLED_NOTE}: schedules are created or updated paused; "
+            f"{DISABLED_NOTE}: they are created or updated paused; "
             f"set GENAI_SCHEDULES_ENABLED=true to let them run"
         )
-    plan = await plan_sync(client, personas, prune=args.prune, enabled=enabled)
+    if not metrics_enabled:
+        out(f"{METRICS_DISABLED_NOTE}: it is created or updated paused")
+    plan = await plan_sync(
+        client,
+        personas,
+        prune=args.prune,
+        enabled=enabled,
+        metrics_enabled=metrics_enabled,
+    )
     for action in plan.actions:
         out(str(action))
     if plan.orphans and not args.prune:
@@ -90,8 +102,14 @@ async def main() -> int:
     client = await connect()
     async with open_deps() as deps:
         personas = await deps.personas.all()
-    enabled = get_settings().schedules_enabled
-    return await run(client, personas, sys.argv[1:], enabled=enabled)
+    settings = get_settings()
+    return await run(
+        client,
+        personas,
+        sys.argv[1:],
+        enabled=settings.schedules_enabled,
+        metrics_enabled=settings.metrics_schedule_enabled,
+    )
 
 
 if __name__ == "__main__":
