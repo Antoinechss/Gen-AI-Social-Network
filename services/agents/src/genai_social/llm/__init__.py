@@ -1,5 +1,9 @@
 """Real model providers: LiteLLM (Claude), OpenAI embeddings, budgets and tracing.
 
+Keys stay SecretStr everywhere and are unwrapped only inside the expression that needs
+the value: never in a variable or a parameter of ours, which tracebacks with arguments
+or locals (pytest, error reporters) would print.
+
 Import LiteLLM only from this package's modules: the settings below must be in place
 before it is first imported, and a package's __init__ always runs before its modules.
 """

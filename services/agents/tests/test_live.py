@@ -14,7 +14,13 @@ import pytest
 from pydantic import BaseModel, Field
 
 from genai_social.agents.llm_models import load_llm_model_map
-from genai_social.agents.reasoning.ports import EMBEDDING_DIMENSIONS, LLMTier
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.ports import (
+    EMBEDDING_DIMENSIONS,
+    BudgetExceeded,
+    LLMTier,
+    TransientError,
+)
 from genai_social.container import build_embedder, build_llm, build_tracer
 from genai_social.llm.metering import PaidCalls
 from genai_social.settings import DEFAULT_ENV_FILE, Settings
@@ -68,10 +74,17 @@ def test_one_call_per_tier_and_one_embedding() -> None:
         [vector] = await embedder.embed(["hello"], persona_id=FACELESS.core.id)
         assert len(vector) == EMBEDDING_DIMENSIONS
 
+    problem: str | None = None
     try:
         asyncio.run(main())
+    except Exception as exc:  # noqa: BLE001 - reported below, without a traceback
+        # Our own errors are safe to show; anything else could quote a key.
+        expected = isinstance(exc, (StepFailed, TransientError, BudgetExceeded))
+        problem = f"{type(exc).__name__}: {exc}" if expected else type(exc).__name__
     finally:
         tracer.shutdown()
+    if problem:
+        pytest.fail(problem, pytrace=False)
 
     models = load_llm_model_map()
     assert [r.model for r in ledger.requests.values()][:3] == [

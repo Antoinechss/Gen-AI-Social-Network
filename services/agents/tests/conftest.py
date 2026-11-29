@@ -5,6 +5,10 @@ enables, they can't make paid calls or see real keys. Only the opt-in live test
 Never put a value that could be a real key in an `assert` comparison: pytest prints
 both sides when it fails. Compare first, then assert the boolean.
 
+Pytest also prints the arguments of failing functions, so keys must stay SecretStr
+(test_keys_never_reach_the_most_detailed_pytest_report). As a second barrier, live runs
+only print plain tracebacks, with no arguments or locals.
+
 The environment must be set before anything else is imported.
 """
 
@@ -28,6 +32,12 @@ if os.environ.get("GENAI_LIVE") != "1":
         os.environ.pop(name, None)
 
 import pytest
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if os.environ.get("GENAI_LIVE") == "1":
+        config.option.tbstyle = "native"
+        config.option.showlocals = False
 
 
 @pytest.fixture(autouse=True)

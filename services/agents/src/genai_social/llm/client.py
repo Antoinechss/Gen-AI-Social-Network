@@ -75,7 +75,6 @@ class LiteLLMClient:
     ) -> T:
         spec = self._models.spec_for(persona.core.llm_profile, tier)
         schema = output_schema(output_type)
-        key = self._api_key.get_secret_value()
 
         async def complete(attempt_prompt: str) -> Any:
             async def send() -> Any:
@@ -99,7 +98,7 @@ class LiteLLMClient:
                     # Temporal retries, so that every attempt passes the budget.
                     num_retries=0,
                     max_retries=0,
-                    api_key=key,
+                    api_key=self._api_key.get_secret_value(),
                     client=self._http_client,
                 )
 
@@ -117,7 +116,7 @@ class LiteLLMClient:
                 ),
                 send=send,
                 usage_of=lambda r: _usage(r, spec.model),
-                secrets=(key,),
+                secrets=(self._api_key,),
             )
             return _answer(response, spec.model)
 
@@ -127,10 +126,11 @@ class LiteLLMClient:
                     complete, prompt, output_type, validation_context
                 )
         except TimeoutError:
-            raise TransientError(
-                f"{spec.model}: no valid {output_type.__name__} within "
-                f"{self._deadline_s:g}s"
-            ) from None
+            pass
+        # Outside the except block, so the cancelled call isn't attached (see PaidCalls).
+        raise TransientError(
+            f"{spec.model}: no valid {output_type.__name__} within {self._deadline_s:g}s"
+        )
 
 
 def _usage(response: Any, model: str) -> Usage:

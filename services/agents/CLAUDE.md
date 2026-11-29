@@ -18,7 +18,7 @@ Domain rules:
 Conventions: Python 3.12, uv, Pydantic v2 everywhere, full type hints, ruff + mypy, pytest. Keep modules small. Run all tooling from this directory (`uv run pytest`, `uv run alembic ...`).
 
 Paid calls and keys (src/genai_social/llm/):
-- Keys come only from the environment or .env, through Settings (SecretStr). Never print, log, trace or export one to os.environ. Never open .env or run commands that could print it.
+- Keys come only from the environment or .env, through Settings (SecretStr). Never print, log, trace or export one to os.environ. Pass keys as SecretStr and call get_secret_value() only inside the expression that needs it, never into a variable or parameter: pytest prints those on failure. Raise translated provider errors outside the except block, so the original isn't attached. Never open .env or run commands that could print it.
 - Import litellm only inside genai_social.llm: its __init__ sets LITELLM_MODE=PRODUCTION first, otherwise importing LiteLLM loads .env into os.environ.
 - Tests ignore .env (tests/conftest.py) and use fakes; paid calls only in tests/test_live.py (GENAI_LIVE=1). Never compare a possibly real key in an `assert` (pytest prints both sides): compare first, then assert the boolean.
 - Every paid call goes through PaidCalls.run (budget, trace, real cost), with provider retries off: Temporal retries, so each attempt passes the budget. BudgetExceeded is non-retryable and skips the step (posts are dropped, never submitted unchecked).

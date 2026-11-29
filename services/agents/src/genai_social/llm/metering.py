@@ -6,9 +6,11 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
+from pydantic import SecretStr
+
 from genai_social.agents.reasoning.ports import BudgetExceeded, PersonaRepository
 from genai_social.llm.budget import SpendLedger, SpendRequest
-from genai_social.llm.gateway import provider_failure
+from genai_social.llm.gateway import ProviderFailure, provider_failure
 from genai_social.llm.tracing import CallInfo, Tracer, Usage
 
 logger = logging.getLogger(__name__)
@@ -41,7 +43,7 @@ class PaidCalls:
         worst_case_usd: Decimal,
         send: Callable[[], Awaitable[R]],
         usage_of: Callable[[R], Usage],
-        secrets: tuple[str, ...] = (),
+        secrets: tuple[SecretStr, ...] = (),
     ) -> R:
         """Raises BudgetExceeded before sending anything if a limit would be passed,
         TransientError for failures worth retrying, StepFailed for the others."""
@@ -63,18 +65,21 @@ class PaidCalls:
             raise
 
         trace = self._tracer.start(info)
+        failure: ProviderFailure | None = None
         try:
             response = await send()
         except Exception as exc:  # noqa: BLE001 - every failure is translated below
             failure = provider_failure(exc, model, *secrets)
             trace.fail(type(exc).__name__)
-            if not failure.billed:
-                await self._settle(reservation, Decimal(0))
-            # Not chained: Temporal would store the provider's message with the cause.
-            raise failure.error from None
         except BaseException as exc:  # cancelled: may be billed, keep the reservation
             trace.fail(type(exc).__name__)
             raise
+        if failure is not None:
+            if not failure.billed:
+                await self._settle(reservation, Decimal(0))
+            # Raised outside the except block, so the provider's exception isn't even
+            # attached as __context__: its message and frames can contain the key.
+            raise failure.error
 
         usage = usage_of(response)
         trace.succeed(usage)

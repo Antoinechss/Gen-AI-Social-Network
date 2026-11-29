@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 import litellm
+from pydantic import SecretStr
 
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import TransientError
@@ -39,7 +40,9 @@ class ProviderFailure:
     """False only when the provider definitely didn't bill the request."""
 
 
-def provider_failure(exc: Exception, model: str, *secrets: str) -> ProviderFailure:
+def provider_failure(
+    exc: Exception, model: str, *secrets: SecretStr
+) -> ProviderFailure:
     """Translate a LiteLLM error: transient ones are retried by Temporal, the rest
     (bad request, bad key, unknown model) fail the step. No key ever gets through."""
     summary = f"{model}: {type(exc).__name__}"
@@ -49,8 +52,9 @@ def provider_failure(exc: Exception, model: str, *secrets: str) -> ProviderFailu
         return ProviderFailure(TransientError(summary), billed=False)
     if not isinstance(exc, HIDE_MESSAGE):
         message = str(exc)
-        for secret in filter(None, secrets):
-            message = message.replace(secret, "[redacted]")
+        for secret in secrets:
+            if secret:  # false when empty
+                message = message.replace(secret.get_secret_value(), "[redacted]")
         summary += f": {message[:MAX_ERROR_LENGTH]}"
     rejected = isinstance(getattr(exc, "status_code", None), int)
     return ProviderFailure(StepFailed(summary), billed=not rejected)

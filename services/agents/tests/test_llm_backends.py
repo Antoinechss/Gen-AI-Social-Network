@@ -358,8 +358,11 @@ def test_a_slow_call_stops_at_the_deadline_and_stays_reserved() -> None:
 
     backend = Backend(deadline_s=0.2)
     backend.transport = httpx.MockTransport(hang)
-    with pytest.raises(TransientError):
+    with pytest.raises(TransientError, match="within 0.2s") as failure:
         backend.generate(Verdict)
+    leaked = KEY in most_detailed_report(failure)
+    is_detached = failure.value.__context__ is None
+    assert not leaked and is_detached
     assert backend.ledger.total > 0
 
 
@@ -374,11 +377,60 @@ def test_keys_never_reach_errors_logs_or_traces(
         with pytest.raises(StepFailed) as failure:
             use(backend)
         error = failure.value
-        assert error.__cause__ is None and error.__suppress_context__
+        assert error.__cause__ is None and error.__context__ is None
         output = capsys.readouterr()
         leaks = [str(error), repr(backend.tracer.calls), output.out, output.err]
         leaks += [r.getMessage() for r in caplog.records]
         assert not any(KEY in text for text in leaks)
+
+
+def most_detailed_report(failure: pytest.ExceptionInfo[BaseException]) -> str:
+    """Everything pytest could print about our code's frames: arguments and locals
+    (as with --showlocals), and any chained exception. Test frames are left out:
+    they hold the dummy key on purpose."""
+    failure.traceback = failure.traceback.filter(
+        lambda entry: "/src/genai_social/" in str(entry.path)
+    )
+    assert len(failure.traceback) > 0
+    return str(failure.getrepr(style="long", showlocals=True, funcargs=True))
+
+
+@pytest.mark.parametrize("use", ["generate", "embed"])
+@pytest.mark.parametrize("kind", ["rejected", "timeout", "bug", "over budget"])
+def test_keys_never_reach_the_most_detailed_pytest_report(kind: str, use: str) -> None:
+    """Pytest prints the arguments (and, with -l, the locals) of failing functions."""
+
+    def respond(_: httpx.Request) -> httpx.Response:
+        if kind == "timeout":
+            raise httpx.ReadTimeout("slow")
+        if kind == "rejected":
+            return api_error(400, f"credit balance is too low for {KEY}")
+        return message({"passed": True})
+
+    backend = Backend(
+        respond=respond, persona=with_limit(1e-9) if kind == "over budget" else FACELESS
+    )
+    if kind == "bug":  # an unexpected error raised from inside run()
+
+        class Broken(FakeTracer):
+            def start(self, info: object) -> Any:
+                raise RuntimeError("unexpected")
+
+        backend.calls._tracer = Broken()
+
+    with pytest.raises(Exception) as failure:
+        if use == "generate":
+            backend.generate(Verdict)
+        else:
+            backend.embed("hi")
+
+    leaked = KEY in most_detailed_report(failure)
+    assert not leaked, "a key is visible in pytest's failure report"
+    # Hidden is not enough: a chained provider error holds frames with the key.
+    chained = [failure.value.__cause__, failure.value.__context__]
+    if kind in ("rejected", "timeout"):
+        is_detached = chained == [None, None]
+        assert is_detached, "the provider's exception is still attached"
 
 
 # --- Embedder ---

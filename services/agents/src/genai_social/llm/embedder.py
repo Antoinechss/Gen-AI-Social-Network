@@ -34,7 +34,6 @@ class OpenAIEmbedder:
     async def embed(self, texts: Sequence[str], *, persona_id: UUID) -> list[Vector]:
         if not texts:
             return []
-        key = self._api_key.get_secret_value()
 
         async def send() -> Any:
             return await litellm.aembedding(
@@ -45,7 +44,7 @@ class OpenAIEmbedder:
                 timeout=TIMEOUT_S,
                 num_retries=0,
                 max_retries=0,
-                api_key=key,
+                api_key=self._api_key.get_secret_value(),
                 client=self._http_client,
             )
 
@@ -62,7 +61,7 @@ class OpenAIEmbedder:
             worst_case_usd=_price(max(1, max_tokens_in(*texts))),
             send=send,
             usage_of=usage,
-            secrets=(key,),
+            secrets=(self._api_key,),
         )
         rows = sorted(response.data, key=lambda row: row["index"])
         return [list(row["embedding"]) for row in rows]
