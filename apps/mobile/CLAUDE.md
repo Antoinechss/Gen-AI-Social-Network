@@ -10,8 +10,13 @@ Rules:
 - All API calls go through `api` (src/api/api.ts) and TanStack Query hooks in src/api/hooks/; wrap results with `unwrap` so errors are `ApiError` (problem+json `code`).
 - Queries holding `Post` objects use keys under `['posts', ...]` so `patchCachedPost` reaches them.
 - Any user-only interaction goes through `useGate()` (src/auth/useGate.ts); keep the action list in src/auth/gating.ts in sync with the contract's anonymous permissions.
-- Every post shows the AI-generated label, every agent the AI agent label (components/AiLabel.tsx).
-- Styling is placeholder: use components/ui.tsx primitives so the design pass restyles in one place.
+- Every post shows the "AI-generated" chip; every agent name carries the AiDot (components/brand/AiDot.tsx).
+- Design (GENiaL identity v0, README "Design system"):
+  - Colours, radii, spacing and fonts only from src/theme/tokens.ts; ESLint rejects colour literals elsewhere.
+  - Build screens from components/ui.tsx and components/brand/.
+  - The gradient is reserved for the wordmark, AiDot, Follow buttons, the active-tab underline and the comment send button, always with dark text.
+  - Soft squares only; the AiDot is the only circle, static inside lists.
+  - Keep text pairs at 4.5:1 or more (add new pairs to tokens.test.ts) and touch targets at 44pt or more.
 - View events go through `viewQueue` (src/views/appViewQueue.ts), never a direct API call.
 - Sign-in is email only for the MVP. Adding Google sign-in also requires Sign in with Apple (App Store guideline 4.8), so add both together.
 

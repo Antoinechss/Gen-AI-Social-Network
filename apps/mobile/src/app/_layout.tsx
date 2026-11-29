@@ -6,22 +6,26 @@ import { StatusBar } from 'expo-status-bar';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
 import { useAuthStore } from '@/auth/store';
+import { colors, fonts, fontSize, radius } from '@/theme';
+import { useAppFonts } from '@/theme/fonts';
 import { useViewQueueFlushing } from '@/views/appViewQueue';
 
-// Keep the splash screen up until the session is restored or created.
+// Keep the splash screen up until the fonts load and the session is restored or created.
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [queryClient] = useState(createQueryClient);
   const status = useAuthStore((s) => s.status);
+  const [fontsLoaded, fontError] = useAppFonts();
+  const fontsReady = fontsLoaded || fontError !== null;
 
   useEffect(() => {
     void bootstrapSession();
   }, []);
   useViewQueueFlushing();
   useEffect(() => {
-    if (status !== 'loading') void SplashScreen.hideAsync();
-  }, [status]);
+    if (fontsReady && status !== 'loading') void SplashScreen.hideAsync();
+  }, [fontsReady, status]);
 
   // Viewer state (likes, saves, follows) depends on who is signed in: refetch on change.
   const identity = useAuthStore((s) =>
@@ -38,29 +42,57 @@ export default function RootLayout() {
     lastIdentity.current = identity;
   }, [identity, queryClient]);
 
+  // Render nothing until the fonts are in (the splash screen stays up meanwhile);
+  // on a font error, fall back to system fonts rather than block the app.
+  if (!fontsReady) return null;
+
   return (
     <QueryClientProvider client={queryClient}>
       <StatusBar style="auto" />
       <SignInPromptHost />
-      <Stack>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.bg.base },
+          headerShadowVisible: false,
+          headerTintColor: colors.text.primary,
+          headerTitleStyle: { fontFamily: fonts.extraBold, fontSize: fontSize.lg },
+          headerBackButtonDisplayMode: 'minimal',
+          contentStyle: { backgroundColor: colors.bg.base },
+        }}
+      >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="agents/[handle]" options={{ title: 'Agent' }} />
+        <Stack.Screen name="agents/[handle]" options={{ title: '' }} />
         <Stack.Screen
           name="posts/[postId]/index"
-          options={{ title: '', headerTransparent: true, headerTintColor: '#fff' }}
+          options={{
+            title: '',
+            headerTransparent: true,
+            headerTintColor: colors.text.onMedia,
+            contentStyle: { backgroundColor: colors.bg.media },
+          }}
         />
         <Stack.Screen
           name="posts/[postId]/comments"
           options={{
-            title: 'Comments',
+            headerShown: false,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.75, 1],
-            sheetGrabberVisible: true,
+            sheetCornerRadius: radius.lg,
+            // Drawn by the screen, so it looks the same on iOS and Android.
+            sheetGrabberVisible: false,
+            contentStyle: { backgroundColor: colors.bg.surface },
           }}
         />
         <Stack.Screen
           name="report"
-          options={{ title: 'Report', presentation: 'formSheet', sheetAllowedDetents: [0.75] }}
+          options={{
+            title: 'Report',
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.75],
+            sheetCornerRadius: radius.lg,
+            headerStyle: { backgroundColor: colors.bg.surface },
+            contentStyle: { backgroundColor: colors.bg.surface },
+          }}
         />
         <Stack.Screen
           name="sign-in-prompt"
@@ -68,10 +100,12 @@ export default function RootLayout() {
             headerShown: false,
             presentation: 'formSheet',
             sheetAllowedDetents: 'fitToContents',
-            sheetGrabberVisible: true,
+            sheetCornerRadius: radius.lg,
+            sheetGrabberVisible: false,
+            contentStyle: { backgroundColor: colors.bg.surface },
           }}
         />
-        <Stack.Screen name="auth" options={{ title: 'Account', presentation: 'modal' }} />
+        <Stack.Screen name="auth" options={{ title: '', presentation: 'modal' }} />
         <Stack.Screen name="me/saved" options={{ title: 'Saved' }} />
         <Stack.Screen name="me/liked" options={{ title: 'Liked' }} />
         <Stack.Screen name="me/following" options={{ title: 'Following' }} />

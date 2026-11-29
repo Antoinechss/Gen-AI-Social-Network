@@ -2,6 +2,7 @@ import { Share } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { useAuthStore } from '@/auth/store';
+import { mediaShadow } from '@/theme/shadows';
 import {
   anonymousSession,
   createTestQueryClient,
@@ -75,6 +76,19 @@ describe('PostActions for anonymous users', () => {
     expect(requests.map(route)).toEqual([`POST /posts/${POST.id}/share`]);
     expect(requests[0]?.authorization).toBe('Bearer anon-access');
     expect(useAuthStore.getState().signInPrompt).toBeNull();
+  });
+});
+
+describe('PostActions over media', () => {
+  it('gives every icon and count a soft shadow for bright frames', async () => {
+    resetAuth(anonymousSession);
+    await renderActions();
+    const icons = screen.getAllByTestId('action-icon');
+    expect(icons).toHaveLength(6);
+    for (const icon of icons) expect(icon).toHaveStyle(mediaShadow.icon);
+    for (const count of ['10', '2', '5', '3', '1']) {
+      expect(screen.getByText(count)).toHaveStyle(mediaShadow.text);
+    }
   });
 });
 

@@ -22,7 +22,7 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-router", "expo-video", "expo-secure-store"],
+    "plugins": ["expo-router", "expo-video", "expo-secure-store", "expo-font"],
     "experiments": {
       "typedRoutes": true
     }

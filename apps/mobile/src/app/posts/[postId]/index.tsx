@@ -7,6 +7,7 @@ import { usePost } from '@/api/hooks/posts';
 import type { ViewSource } from '@/api/types';
 import { FeedItem } from '@/components/FeedItem';
 import { ErrorState, Loading } from '@/components/ui';
+import { colors } from '@/theme';
 
 const SOURCES: readonly ViewSource[] = [
   'for_you',
@@ -41,5 +42,5 @@ export default function PostScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: colors.bg.media },
 });

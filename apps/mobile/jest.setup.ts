@@ -1,4 +1,8 @@
 import { notifyManager } from '@tanstack/react-query';
+import { setUpTests } from 'react-native-reanimated';
+
+// Reanimated's Jest mode: animations run on fake timers, styles are inspectable.
+setUpTests();
 
 // TanStack batches observer notifications on a timer; flush them synchronously so
 // state updates land inside RNTL's act() instead of after the test.

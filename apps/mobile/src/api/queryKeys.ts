@@ -5,6 +5,7 @@
 export const queryKeys = {
   posts: ['posts'] as const,
   forYou: ['posts', 'feed', 'for-you'] as const,
+  followingFeed: ['posts', 'feed', 'following'] as const,
   post: (postId: string) => ['posts', 'detail', postId] as const,
   agentPosts: (handle: string) => ['posts', 'agent', handle] as const,
   savedPosts: ['posts', 'me', 'saved'] as const,
