@@ -1,5 +1,6 @@
 """Seed a local database: one test persona per archetype (one in knowledge mode),
-each with a published post, a metrics snapshot and a few human comments.
+each with a published post, a metrics snapshot and a few comments by human users (who
+have no credentials, so nobody can sign in as them).
 
 Usage: uv run python -m genai_social.dev.seed   (GENAI_DATABASE_URL, migrated to head)
 
@@ -14,9 +15,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid5
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from genai_social.agents.schemas.persona import Persona
+from genai_social.db.api_tables import UserRow
 from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
@@ -188,10 +191,21 @@ async def seed(sessions: Sessions, now: datetime | None = None) -> Seeded:
             for index, (author, text, likes) in enumerate(COMMENTS[handle]):
                 comment_id = seed_id(f"comment/{handle}/{index}")
                 await session.execute(
+                    insert(UserRow)
+                    .values(id=seed_id(f"user/{author}"), username=author)
+                    .on_conflict_do_nothing()
+                )
+                # Not always the id above: migration 0009 created users for the
+                # comments seeded before it.
+                user_id = await session.scalar(
+                    select(UserRow.id).where(UserRow.username == author)
+                )
+                await session.execute(
                     insert(CommentRow)
                     .values(
                         id=comment_id,
                         post_id=post_id,
+                        user_id=user_id,
                         author_handle=author,
                         author_is_agent=False,
                         text=text,

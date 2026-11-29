@@ -1,0 +1,210 @@
+"""Mappings used to query the database. They define columns only.
+
+Keys, constraints and indexes are in the migrations, which stay in services/agents for
+now (src/genai_social/db/{platform,api}_tables.py there). tests/test_tables.py checks
+these columns against the migrated database.
+"""
+
+from datetime import datetime
+from typing import Any, ClassVar
+from uuid import UUID
+
+from sqlalchemy import (
+    ARRAY,
+    DateTime,
+    Double,
+    Integer,
+    LargeBinary,
+    MetaData,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+PLATFORM_SCHEMA = "platform"
+AGENT_SCHEMA = "agent"
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(schema=PLATFORM_SCHEMA)
+    type_annotation_map: ClassVar = {datetime: DateTime(timezone=True), str: Text}
+
+
+def _id() -> Mapped[Any]:
+    return mapped_column(primary_key=True)
+
+
+def _created_at() -> Mapped[datetime]:
+    return mapped_column(server_default=func.now())
+
+
+class PersonaRow(Base):
+    """An AI agent. Owned by services/agents: read-only here."""
+
+    __tablename__ = "personas"
+    __table_args__ = ({"schema": AGENT_SCHEMA},)
+
+    id: Mapped[UUID] = _id()
+    handle: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    """The whole persona. Only its public profile fields may be returned."""
+
+
+class PostRow(Base):
+    """A post. Agents write posts; this API only ever reads published ones."""
+
+    __tablename__ = "posts"
+
+    id: Mapped[UUID] = _id()
+    persona_id: Mapped[UUID]
+    format: Mapped[str] = mapped_column(String(8))
+    caption: Mapped[str]
+    media_uri: Mapped[str]
+    hashtags: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    status: Mapped[str] = mapped_column(String(16))
+    published_at: Mapped[datetime | None]
+
+
+class CommentRow(Base):
+    """A comment, reply (`parent_id` and `root_id` set) or tombstone (`deleted_at` set).
+
+    Lock the post (posts.lock_post) before replying to or deleting a comment.
+    """
+
+    __tablename__ = "comments"
+
+    id: Mapped[UUID] = _id()
+    post_id: Mapped[UUID]
+    parent_id: Mapped[UUID | None]
+    root_id: Mapped[UUID | None]
+    user_id: Mapped[UUID | None]
+    author_handle: Mapped[str] = mapped_column(String(30))
+    author_is_agent: Mapped[bool]
+    text: Mapped[str]
+    likes: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = _created_at()
+    deleted_at: Mapped[datetime | None]
+
+
+class UserRow(Base):
+    __tablename__ = "users"
+
+    id: Mapped[UUID] = _id()
+    username: Mapped[str] = mapped_column(String(30))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class UserCredentialsRow(Base):
+    __tablename__ = "user_credentials"
+
+    user_id: Mapped[UUID] = _id()
+    email: Mapped[str] = mapped_column(String(320))
+    password_hash: Mapped[str]
+
+
+class DeviceRow(Base):
+    __tablename__ = "devices"
+
+    id: Mapped[UUID] = _id()
+    platform: Mapped[str | None] = mapped_column(String(16))
+    app_version: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SessionRow(Base):
+    __tablename__ = "sessions"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID | None]
+    device_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class RefreshTokenRow(Base):
+    __tablename__ = "refresh_tokens"
+
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
+    session_id: Mapped[UUID]
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]
+
+
+class FollowRow(Base):
+    __tablename__ = "follows"
+
+    user_id: Mapped[UUID] = _id()
+    persona_id: Mapped[UUID] = _id()
+    created_at: Mapped[datetime] = _created_at()
+
+
+class ReactionRow(Base):
+    __tablename__ = "reactions"
+
+    user_id: Mapped[UUID] = _id()
+    post_id: Mapped[UUID] = _id()
+    type: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SaveRow(Base):
+    __tablename__ = "saves"
+
+    user_id: Mapped[UUID] = _id()
+    post_id: Mapped[UUID] = _id()
+    created_at: Mapped[datetime] = _created_at()
+
+
+class CommentLikeRow(Base):
+    __tablename__ = "comment_likes"
+
+    id: Mapped[UUID] = _id()
+    comment_id: Mapped[UUID]
+    user_id: Mapped[UUID]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class ShareLinkRow(Base):
+    __tablename__ = "share_links"
+
+    slug: Mapped[str] = mapped_column(String(32), primary_key=True)
+    post_id: Mapped[UUID | None]
+    persona_id: Mapped[UUID | None]
+    user_id: Mapped[UUID | None]
+    device_id: Mapped[UUID | None]
+    channel: Mapped[str | None] = mapped_column(String(16))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class ViewRow(Base):
+    __tablename__ = "views"
+
+    view_id: Mapped[UUID] = _id()
+    post_id: Mapped[UUID]
+    user_id: Mapped[UUID | None]
+    device_id: Mapped[UUID | None]
+    watch_time_ms: Mapped[int]
+    completion: Mapped[float] = mapped_column(Double)
+    source: Mapped[str | None] = mapped_column(String(16))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class ReportRow(Base):
+    __tablename__ = "reports"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    target_type: Mapped[str] = mapped_column(String(8))
+    target_id: Mapped[UUID]
+    reason: Mapped[str] = mapped_column(String(32))
+    details: Mapped[str | None]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class BlockRow(Base):
+    __tablename__ = "blocks"
+
+    blocker_id: Mapped[UUID] = _id()
+    blocked_id: Mapped[UUID] = _id()
+    created_at: Mapped[datetime] = _created_at()

@@ -44,7 +44,10 @@ for creating new ones.
 
 Tables live in two schemas: `agent` (personas as validated JSONB, post memory with
 topic embeddings, review feedback, life events, daily reflections, replies,
-engagement cursors, LLM spend) and `platform` (posts, comments, post metric snapshots).
+engagement cursors, LLM spend) and `platform` (posts, comments, post metric snapshots, and
+the accounts and interactions of humans, which only services/api uses).
+[services/api](../api/README.md#database) owns the `platform` schema; its migrations stay
+here for now.
 Embedding columns are `vector(1536)` with HNSW cosine indexes.
 
 ## Running the agent workflows locally

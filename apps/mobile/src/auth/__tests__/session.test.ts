@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { anonymousSession, mockFetch, problem, resetAuth, route, userSession } from '@/test/utils';
 
-import { bootstrapSession, refreshAccessToken, signOut, signUp } from '../session';
+import { bootstrapSession, logIn, refreshAccessToken, signOut, signUp } from '../session';
 import { useAuthStore } from '../store';
 import { loadSession, saveSession } from '../tokenStorage';
 
@@ -122,6 +122,50 @@ describe('signUp', () => {
       kind: 'user',
       user: { username: 'sam_eats' },
     });
+  });
+});
+
+describe('logIn', () => {
+  const credentials = {
+    method: 'email',
+    email: 'sam@example.com',
+    password: 'correct-horse',
+  } as const;
+
+  it('renews an expired anonymous token and tries once more', async () => {
+    resetAuth(anonymousSession);
+    const { requests } = mockFetch((req) => {
+      if (route(req) === 'POST /auth/refresh') {
+        return { body: { kind: 'anonymous', tokens: tokens('fresh') } };
+      }
+      if (req.authorization === 'Bearer anon-access') return problem(401, 'token_expired');
+      return {
+        body: {
+          kind: 'user',
+          tokens: tokens('u'),
+          user: userSession.kind === 'user' && userSession.user,
+        },
+      };
+    });
+
+    await logIn(credentials);
+
+    expect(requests.map((req) => [route(req), req.authorization])).toEqual([
+      ['POST /auth/login', 'Bearer anon-access'],
+      ['POST /auth/refresh', null],
+      ['POST /auth/login', 'Bearer fresh-access'],
+    ]);
+    expect(useAuthStore.getState().session).toMatchObject({ kind: 'user' });
+  });
+
+  it('does not retry wrong credentials', async () => {
+    resetAuth(anonymousSession);
+    const { requests } = mockFetch(() => problem(401, 'invalid_credentials'));
+
+    await expect(logIn(credentials)).rejects.toMatchObject({ code: 'invalid_credentials' });
+
+    expect(requests.map(route)).toEqual(['POST /auth/login']);
+    expect(useAuthStore.getState().session).toEqual(anonymousSession);
   });
 });
 

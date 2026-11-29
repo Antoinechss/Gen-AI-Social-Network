@@ -111,13 +111,36 @@ function anonymousHeaders() {
   return session?.kind === 'anonymous' ? bearer(session.accessToken) : undefined;
 }
 
+/**
+ * Sends a sign-up or login with the anonymous token. `authApi` doesn't refresh tokens,
+ * so if this one was rejected (e.g. it expired), renew it and try once more. Wrong
+ * credentials are also a `401`, but trying them again wouldn't help.
+ */
+async function withAnonymousToken<T>(
+  send: (headers: ReturnType<typeof anonymousHeaders>) => Promise<T>,
+): Promise<T> {
+  const headers = anonymousHeaders();
+  try {
+    return await send(headers);
+  } catch (error) {
+    const tokenRejected =
+      error instanceof ApiError && error.status === 401 && error.code !== 'invalid_credentials';
+    if (!headers || !tokenRejected || !(await refreshAccessToken())) throw error;
+    return send(anonymousHeaders());
+  }
+}
+
 export async function signUp(body: SignupRequest): Promise<StoredSession> {
-  const data = await unwrap(authApi.POST('/auth/signup', { body, headers: anonymousHeaders() }));
+  const data = await withAnonymousToken((headers) =>
+    unwrap(authApi.POST('/auth/signup', { body, headers })),
+  );
   return applySession(userSession(data.tokens, data.user));
 }
 
 export async function logIn(body: LoginRequest): Promise<StoredSession> {
-  const data = await unwrap(authApi.POST('/auth/login', { body, headers: anonymousHeaders() }));
+  const data = await withAnonymousToken((headers) =>
+    unwrap(authApi.POST('/auth/login', { body, headers })),
+  );
   return applySession(userSession(data.tokens, data.user));
 }
 

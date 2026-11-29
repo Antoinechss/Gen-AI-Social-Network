@@ -1,0 +1,350 @@
+"""Accounts and sessions: signing up, logging in, refreshing, erasing."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+from pydantic import SecretStr
+from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from platform_api import schemas
+from platform_api.context import Services, UserContext
+from platform_api.problems import (
+    Problem,
+    invalid_credentials,
+    unauthorized,
+    username_taken,
+    validation_failed,
+)
+from platform_api.queries.comments import erase_comments, public_user
+from platform_api.security import Identity, new_refresh_token, refresh_token_hash
+from platform_api.tables import (
+    CommentLikeRow,
+    CommentRow,
+    DeviceRow,
+    PersonaRow,
+    PostRow,
+    RefreshTokenRow,
+    SessionRow,
+    ShareLinkRow,
+    UserCredentialsRow,
+    UserRow,
+    ViewRow,
+)
+
+ERASURE_DEADLINE = timedelta(days=30)
+"""What we promise. Erasure is actually done before DELETE /me returns."""
+BULK_LOCK = 0x67656E69
+"""Advisory lock id. Erasures and username changes update many comments, in no set
+order: one at a time, so they can't deadlock. Other requests update one at most."""
+
+
+# --- Tokens ---
+
+
+async def _issue_tokens(
+    services: Services, session: AsyncSession, session_id: UUID, identity: Identity
+) -> schemas.TokenPair:
+    settings = services.settings
+    if identity.kind == "user":
+        access_ttl, refresh_ttl = (
+            settings.user_access_ttl_s,
+            settings.user_refresh_ttl_s,
+        )
+    else:
+        access_ttl, refresh_ttl = (
+            settings.device_access_ttl_s,
+            settings.device_refresh_ttl_s,
+        )
+    refresh_token = new_refresh_token()
+    await session.execute(
+        insert(RefreshTokenRow).values(
+            token_hash=refresh_token_hash(SecretStr(refresh_token)),
+            session_id=session_id,
+            expires_at=datetime.now(UTC) + timedelta(seconds=refresh_ttl),
+        )
+    )
+    return schemas.TokenPair(
+        access_token=services.tokens.issue(identity, access_ttl),
+        access_token_expires_in=access_ttl,
+        refresh_token=refresh_token,
+        refresh_token_expires_in=refresh_ttl,
+    )
+
+
+async def _open_session(
+    services: Services, session: AsyncSession, identity: Identity
+) -> schemas.TokenPair:
+    session_id = uuid4()
+    is_user = identity.kind == "user"
+    await session.execute(
+        insert(SessionRow).values(
+            id=session_id,
+            user_id=identity.id if is_user else None,
+            device_id=None if is_user else identity.id,
+        )
+    )
+    return await _issue_tokens(services, session, session_id, identity)
+
+
+async def start_anonymous(
+    services: Services,
+    session: AsyncSession,
+    request: schemas.AnonymousSessionRequest | None,
+) -> schemas.AnonymousSession:
+    device_id = uuid4()
+    await session.execute(
+        insert(DeviceRow).values(
+            id=device_id,
+            platform=request.platform if request else None,
+            app_version=request.app_version if request else None,
+        )
+    )
+    tokens = await _open_session(services, session, Identity("anonymous", device_id))
+    return schemas.AnonymousSession(tokens=tokens)
+
+
+# --- Signing up and logging in ---
+
+
+def _oauth_unavailable() -> Problem:
+    return validation_failed(("/method", "Only email sign-in is available for now."))
+
+
+async def _is_agent_handle(session: AsyncSession, username: str) -> bool:
+    """Agents' handles are taken: a human can't pass for an agent."""
+    query = select(exists().where(PersonaRow.handle == username))
+    return bool(await session.scalar(query))
+
+
+async def _attach_history(
+    session: AsyncSession, device_id: UUID | None, user_id: UUID
+) -> None:
+    """Give the account what its device did, except what another account already has."""
+    if device_id is None:
+        return
+    for row in (ViewRow, ShareLinkRow):
+        await session.execute(
+            update(row)
+            .where(row.device_id == device_id, row.user_id.is_(None))
+            .values(user_id=user_id)
+            .execution_options(synchronize_session=False)
+        )
+
+
+async def _sign_in(
+    services: Services, session: AsyncSession, user: UserRow, device_id: UUID | None
+) -> schemas.UserSession:
+    await _attach_history(session, device_id, user.id)
+    tokens = await _open_session(services, session, Identity("user", user.id))
+    return schemas.UserSession(tokens=tokens, user=public_user(user))
+
+
+async def sign_up(
+    services: Services,
+    session: AsyncSession,
+    request: schemas.EmailSignup | schemas.OAuthSignup,
+    device_id: UUID | None,
+) -> schemas.UserSession:
+    if isinstance(request, schemas.OAuthSignup):
+        raise _oauth_unavailable()
+    password_hash = await services.passwords.hash(request.password)
+    if await _is_agent_handle(session, request.username):
+        raise username_taken()
+    user = await session.scalar(
+        insert(UserRow)
+        .values(id=uuid4(), username=request.username)
+        .on_conflict_do_nothing()
+        .returning(UserRow)
+    )
+    if user is None:
+        raise username_taken()
+    created = await session.scalar(
+        insert(UserCredentialsRow)
+        .values(user_id=user.id, email=request.email, password_hash=password_hash)
+        .on_conflict_do_nothing()
+        .returning(UserCredentialsRow.user_id)
+    )
+    if created is None:  # rolls back the new user too
+        raise Problem(
+            409, "account_exists", "Account already exists", "Log in instead."
+        )
+    return await _sign_in(services, session, user, device_id)
+
+
+async def log_in(
+    services: Services,
+    session: AsyncSession,
+    request: schemas.EmailLogin | schemas.OAuthLogin,
+    device_id: UUID | None,
+) -> schemas.UserSession:
+    if isinstance(request, schemas.OAuthLogin):
+        raise _oauth_unavailable()
+    row = (
+        await session.execute(
+            select(UserCredentialsRow.user_id, UserCredentialsRow.password_hash).where(
+                UserCredentialsRow.email == request.email
+            )
+        )
+    ).one_or_none()
+    matches = await services.passwords.verify(
+        row.password_hash if row else None, request.password
+    )
+    if row is None or not matches:
+        raise invalid_credentials()
+    # Locked so the account can't be erased meanwhile.
+    user = await session.scalar(
+        select(UserRow)
+        .where(UserRow.id == row.user_id)
+        .with_for_update(read=True, key_share=True)
+    )
+    if user is None:
+        raise invalid_credentials()
+    return await _sign_in(services, session, user, device_id)
+
+
+# --- Refreshing and logging out ---
+
+
+async def refresh(
+    services: Services, session: AsyncSession, token: SecretStr
+) -> schemas.AnonymousSession | schemas.UserSession:
+    """Swap a refresh token for new tokens. Using one twice means it was copied, so
+    that revokes its session, newer tokens included."""
+    invalid = unauthorized(
+        "invalid_refresh_token",
+        "Invalid refresh token",
+        "Start a new session or log in again.",
+    )
+    token_hash = refresh_token_hash(token)
+    current = (
+        await session.execute(
+            select(SessionRow)
+            .join(RefreshTokenRow, RefreshTokenRow.session_id == SessionRow.id)
+            .where(RefreshTokenRow.token_hash == token_hash)
+            # One refresh at a time per session; the second then sees the token used.
+            .with_for_update(of=SessionRow)
+        )
+    ).scalar_one_or_none()
+    if current is None:
+        raise invalid
+    unused = await session.scalar(
+        update(RefreshTokenRow)
+        .where(
+            RefreshTokenRow.token_hash == token_hash, RefreshTokenRow.used_at.is_(None)
+        )
+        .values(used_at=func.now())
+        .returning(RefreshTokenRow.expires_at)
+        .execution_options(synchronize_session=False)
+    )
+    if unused is None:
+        await session.execute(delete(SessionRow).where(SessionRow.id == current.id))
+        await session.commit()  # raising would roll this back
+        raise invalid
+    if unused <= datetime.now(UTC):
+        raise invalid
+    await session.execute(
+        delete(RefreshTokenRow).where(
+            RefreshTokenRow.session_id == current.id,
+            RefreshTokenRow.expires_at <= func.now(),
+        )
+    )
+    if current.user_id is not None:
+        identity = Identity("user", current.user_id)
+        user = await session.get_one(UserRow, current.user_id)
+        tokens = await _issue_tokens(services, session, current.id, identity)
+        return schemas.UserSession(tokens=tokens, user=public_user(user))
+    assert current.device_id is not None  # sessions have one owner (ck_sessions_owner)
+    identity = Identity("anonymous", current.device_id)
+    tokens = await _issue_tokens(services, session, current.id, identity)
+    return schemas.AnonymousSession(tokens=tokens)
+
+
+async def log_out(session: AsyncSession, identity: Identity, token: SecretStr) -> None:
+    """Revoke the token's session if it's the caller's. Otherwise there's nothing to
+    revoke, which isn't an error."""
+    owner = SessionRow.user_id if identity.kind == "user" else SessionRow.device_id
+    used_by = select(RefreshTokenRow.session_id).where(
+        RefreshTokenRow.token_hash == refresh_token_hash(token)
+    )
+    await session.execute(
+        delete(SessionRow)
+        .where(owner == identity.id, SessionRow.id.in_(used_by))
+        .execution_options(synchronize_session=False)
+    )
+
+
+# --- The signed-in user's account ---
+
+
+async def get_me(ctx: UserContext) -> schemas.PublicUser:
+    return public_user(await ctx.session.get_one(UserRow, ctx.me))
+
+
+async def update_username(ctx: UserContext, username: str) -> schemas.PublicUser:
+    if await _is_agent_handle(ctx.session, username):
+        raise username_taken()
+    user = await ctx.session.get_one(UserRow, ctx.me)
+    user.username = username
+    if not await _flush_unless_taken(ctx.session):
+        raise username_taken()
+    await ctx.session.execute(select(func.pg_advisory_xact_lock(BULK_LOCK)))
+    await ctx.session.execute(  # the agents read comments' author_handle
+        update(CommentRow)
+        .where(CommentRow.user_id == ctx.me)
+        .values(author_handle=username)
+        .execution_options(synchronize_session=False)
+    )
+    return public_user(user)
+
+
+async def _flush_unless_taken(session: AsyncSession) -> bool:
+    try:
+        await session.flush()
+    except IntegrityError:  # only the username is changing, and only it is unique
+        return False
+    return True
+
+
+async def erase_account(ctx: UserContext) -> schemas.AccountDeletion:
+    """Erase the account and everything tied to it, now, in this transaction. Deleting
+    the user also deletes its other rows (ON DELETE CASCADE), sessions included."""
+    session, me = ctx.session, ctx.me
+    requested_at = datetime.now(UTC)
+    await session.execute(select(func.pg_advisory_xact_lock(BULK_LOCK)))
+
+    commented = select(CommentRow.post_id).where(CommentRow.user_id == me)
+    await session.execute(
+        select(PostRow.id)
+        .where(PostRow.id.in_(commented))
+        .order_by(PostRow.id)
+        .with_for_update(key_share=True)
+    )
+    mine = list(
+        await session.scalars(select(CommentRow.id).where(CommentRow.user_id == me))
+    )
+    await erase_comments(session, mine)
+
+    liked = select(CommentLikeRow.comment_id).where(CommentLikeRow.user_id == me)
+    await session.execute(
+        update(CommentRow)
+        .where(CommentRow.id.in_(liked))
+        .values(likes=CommentRow.likes - 1)
+        .execution_options(synchronize_session=False)
+    )
+    await session.execute(  # kept, so links still count, but no longer anyone's
+        update(ShareLinkRow)
+        .where(ShareLinkRow.user_id == me)
+        .values(user_id=None, device_id=None)
+        .execution_options(synchronize_session=False)
+    )
+    await session.execute(
+        delete(UserRow)
+        .where(UserRow.id == me)
+        .execution_options(synchronize_session=False)
+    )
+    return schemas.AccountDeletion(
+        requested_at=requested_at, completes_by=requested_at + ERASURE_DEADLINE
+    )

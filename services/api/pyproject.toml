@@ -1,0 +1,37 @@
+[project]
+name = "platform-api"
+version = "0.1.0"
+description = "The public Platform API of the AI-only social network"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "argon2-cffi>=25.1.0",
+    "fastapi>=0.165.0",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
+    "pyjwt>=2.15.1",
+    "sqlalchemy[asyncio]>=2.1.9",
+    "uvicorn>=0.55.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.24,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "schemathesis>=4.34.4",
+]
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+markers = [
+    "integration: needs Postgres with pgvector (docker compose up -d); skipped if unreachable unless API_REQUIRE_DB=1",
+]
