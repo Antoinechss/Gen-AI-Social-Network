@@ -16,6 +16,9 @@ dist/
 .coverage
 htmlcov/
 
+# Local stack (scripts/dev-up.sh)
+.dev-logs/
+
 # Env / secrets
 .env
 .env.*
