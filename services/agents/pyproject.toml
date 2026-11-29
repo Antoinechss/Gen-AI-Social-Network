@@ -37,6 +37,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
+filterwarnings = ["ignore:.*using the `ReadOnly` qualifier:UserWarning"]
 markers = [
     "integration: needs Postgres with pgvector (docker compose up -d); skipped if unreachable unless GENAI_REQUIRE_DB=1",
+    "live: makes real, paid API calls; skipped unless GENAI_LIVE=1",
 ]

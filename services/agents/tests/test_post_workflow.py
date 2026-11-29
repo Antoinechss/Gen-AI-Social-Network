@@ -6,12 +6,18 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from pydantic import BaseModel
 from temporalio.client import WorkflowFailureError, WorkflowHandle
 from temporalio.contrib.pydantic import pydantic_data_converter
 from temporalio.exceptions import ActivityError, ApplicationError
 from temporalio.testing import WorkflowEnvironment
 
-from genai_social.agents.schemas.loop import GenerationSpec, PostPlan
+from genai_social.agents.reasoning.ports import BudgetExceeded
+from genai_social.agents.schemas.loop import (
+    CritiqueResult,
+    GenerationSpec,
+    PostPlan,
+)
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.models import PostStatus, ReviewDecision
 from genai_social.agents.workflows.post_workflow import PostWorkflow
@@ -194,3 +200,21 @@ def test_step_failed_is_not_retried() -> None:
     assert status.step == "BuildSpec"
     assert fakes.llm.count(GenerationSpec) == 1  # one attempt, no activity retry
     assert fakes.media.specs == []
+
+
+@pytest.mark.parametrize(
+    ("persona", "output_type", "step"),
+    [(FACELESS, PostPlan, "Plan"), (FACELESS, CritiqueResult, "Critique")],
+    ids=["plan", "critique"],
+)
+def test_budget_exceeded_skips_the_step_and_drops_the_post(
+    persona: Persona, output_type: type[BaseModel], step: str
+) -> None:
+    fakes = setup(persona)
+    fakes.llm.errors[output_type] = BudgetExceeded("global daily budget: used up")
+    final = run_workflow(persona, fakes, result)
+
+    assert (final.outcome, final.step) == ("dropped", step)
+    assert final.reason == f"{step} skipped: global daily budget: used up"
+    assert fakes.llm.count(output_type) == 1  # not retried
+    assert fakes.platform.submitted == []  # never submitted without its critique

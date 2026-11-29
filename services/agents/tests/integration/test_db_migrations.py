@@ -24,6 +24,7 @@ EXPECTED_TABLES = {
     ("agent", "daily_reflections"),
     ("agent", "replies"),
     ("agent", "engagement_cursors"),
+    ("agent", "llm_spend"),
     ("platform", "posts"),
     ("platform", "comments"),
     ("platform", "post_metrics"),

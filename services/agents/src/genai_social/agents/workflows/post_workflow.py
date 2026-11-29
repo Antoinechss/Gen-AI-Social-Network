@@ -35,6 +35,7 @@ with workflow.unsafe.imports_passed_through():
         DEFAULT_RETRY,
         DEFAULT_TIMEOUT,
         NON_RETRYABLE,
+        skipped_for_budget,
         step_failed_error,
     )
     from genai_social.agents.workflows.models import (
@@ -106,6 +107,14 @@ class PostWorkflow:
             self._finish("failed", str(exc))
             raise step_failed_error(exc) from exc
         except ActivityError as exc:
+            if (reason := skipped_for_budget(exc)) is not None:
+                # Later steps need this one's result, and skipping a gate would let an
+                # unchecked post through: skipping a step drops the post.
+                skipped = f"{self._status.step} skipped: {reason}"
+                workflow.logger.warning(
+                    "@%s post dropped: %s", persona.core.handle, skipped
+                )
+                return self._finish("dropped", skipped)
             self._finish("failed", str(exc.cause or exc))
             raise
 

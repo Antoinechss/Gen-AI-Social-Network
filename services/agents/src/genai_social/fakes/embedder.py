@@ -4,6 +4,7 @@ import hashlib
 import math
 import re
 from collections.abc import Sequence
+from uuid import UUID
 
 from genai_social.agents.reasoning.ports import EMBEDDING_DIMENSIONS
 
@@ -29,6 +30,8 @@ class FakeEmbedder:
         norm = math.sqrt(sum(v * v for v in vector)) or 1.0
         return [v / norm for v in vector]
 
-    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+    async def embed(
+        self, texts: Sequence[str], *, persona_id: UUID
+    ) -> list[list[float]]:
         self.calls.append(list(texts))
         return [self.vector(text) for text in texts]

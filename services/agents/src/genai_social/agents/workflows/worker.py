@@ -21,7 +21,7 @@ from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from genai_social.container import open_deps
-from genai_social.settings import get_settings
+from genai_social.settings import MissingCredentials, get_settings
 
 WORKFLOWS = [PostWorkflow, EngagementWorkflow, ReflectionWorkflow]
 
@@ -54,6 +54,10 @@ async def connect() -> Client:
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     settings = get_settings()
+    try:
+        settings.check_credentials()
+    except MissingCredentials as exc:
+        raise SystemExit(f"worker not started: {exc}") from None
     client = await connect()
     async with open_deps(settings) as deps:
         worker = build_worker(client, deps)

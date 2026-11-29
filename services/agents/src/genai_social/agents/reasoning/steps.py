@@ -70,7 +70,8 @@ class Reflect(DepsStep):
         daily = await self.deps.memory.latest_daily_reflection(ctx.persona.core.id)
         daily_json = daily.model_dump_json() if daily else "none yet"
         reflection = await self.deps.llm.generate(
-            profile=ctx.persona.core.llm_profile,
+            persona=ctx.persona,
+            step=self.name,
             tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
@@ -95,7 +96,8 @@ class Plan(DepsStep):
         )
         review_lines = "\n".join(f"- {item}" for item in reviews) or "- none"
         plan = await self.deps.llm.generate(
-            profile=ctx.persona.core.llm_profile,
+            persona=ctx.persona,
+            step=self.name,
             tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
@@ -121,7 +123,8 @@ class BuildSpec(DepsStep):
             else ""
         )
         spec = await self.deps.llm.generate(
-            profile=ctx.persona.core.llm_profile,
+            persona=ctx.persona,
+            step=self.name,
             tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
@@ -154,7 +157,8 @@ class Critique(DepsStep):
         spec = need(ctx.spec, "spec")
         media_uri = need(ctx.media_uri, "media_uri")
         critique = await self.deps.llm.generate(
-            profile=ctx.persona.core.llm_profile,
+            persona=ctx.persona,
+            step=self.name,
             tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(

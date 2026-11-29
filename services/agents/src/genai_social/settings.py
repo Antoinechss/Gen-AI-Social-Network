@@ -1,22 +1,42 @@
-"""Runtime settings from the environment (prefix GENAI_) or a local .env file."""
+"""Runtime settings from the environment or services/agents/.env (the environment wins).
 
+Our own settings have the GENAI_ prefix; provider keys use their standard names. Keys
+are SecretStr, passed to each client explicitly and never exported to os.environ.
+"""
+
+import os
+from decimal import Decimal
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.reasoning.ports import DEFAULT_TOPIC_SIMILARITY_THRESHOLD
 
-LLMBackend = Literal["fake"]
-"""Only the offline LLM exists so far; "litellm" joins when the client lands."""
+LLMBackend = Literal["fake", "litellm"]
 MediaBackend = Literal["fake"]
-EmbedderBackend = Literal["fake"]
+EmbedderBackend = Literal["fake", "openai"]
+
+DEFAULT_ENV_FILE = SERVICE_ROOT / ".env"
+ENV_FILE = Path(os.environ.get("GENAI_ENV_FILE", DEFAULT_ENV_FILE))
+"""GENAI_ENV_FILE replaces the .env file (tests point it at nothing)."""
+
+
+class MissingCredentials(RuntimeError):
+    """A real backend is enabled but a key it needs isn't set."""
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="GENAI_", env_file=".env", extra="ignore"
+        env_prefix="GENAI_",
+        env_file=ENV_FILE,
+        env_ignore_empty=True,  # KEY= (as in .env.example) means "not set"
+        populate_by_name=True,
+        hide_input_in_errors=True,  # errors would otherwise quote values, keys included
+        extra="ignore",
     )
 
     database_url: str = "postgresql+psycopg://genai:genai@localhost:5433/genai"
@@ -26,13 +46,41 @@ class Settings(BaseSettings):
     """Cosine similarity at or above which a planned topic counts as already covered."""
 
     llm_backend: LLMBackend = "fake"
-    """GENAI_LLM_BACKEND: "fake" answers every LLM call offline (genai_social.fakes)."""
+    """GENAI_LLM_BACKEND: "fake" answers every LLM call offline (genai_social.fakes);
+    "litellm" calls the models in config/llm_models.toml (paid)."""
 
     media_backend: MediaBackend = "fake"
     """GENAI_MEDIA_BACKEND: "fake" returns placeholder fake://media/ URIs."""
 
     embedder_backend: EmbedderBackend = "fake"
-    """GENAI_EMBEDDER_BACKEND: "fake" is a deterministic bag-of-words embedding."""
+    """GENAI_EMBEDDER_BACKEND: "fake" is a deterministic bag-of-words embedding;
+    "openai" is text-embedding-3-small (paid). Vectors from different backends aren't
+    comparable, so don't switch on a database that already has memories."""
+
+    daily_budget_eur: Decimal = Field(default=Decimal("1.5"), gt=0)
+    """GENAI_DAILY_BUDGET_EUR: cap on all paid calls per UTC day, on top of each
+    persona's own daily_budget_eur."""
+
+    usd_to_eur: Decimal = Field(default=Decimal(1), gt=0)
+    """GENAI_USD_TO_EUR: converts provider prices (USD) for the budgets. The default
+    counts $1 as EUR 1, which overestimates spend while the euro is worth more."""
+
+    anthropic_api_key: SecretStr | None = Field(
+        default=None, validation_alias="ANTHROPIC_API_KEY"
+    )
+    openai_api_key: SecretStr | None = Field(
+        default=None, validation_alias="OPENAI_API_KEY"
+    )
+    langfuse_public_key: SecretStr | None = Field(
+        default=None, validation_alias="LANGFUSE_PUBLIC_KEY"
+    )
+    langfuse_secret_key: SecretStr | None = Field(
+        default=None, validation_alias="LANGFUSE_SECRET_KEY"
+    )
+    langfuse_host: str = Field(
+        default="https://cloud.langfuse.com", validation_alias="LANGFUSE_HOST"
+    )
+    """Langfuse Cloud region, e.g. https://us.cloud.langfuse.com (default: EU)."""
 
     admin_token: SecretStr | None = None
     """GENAI_ADMIN_TOKEN: the single token of the admin review tool, which refuses
@@ -41,6 +89,32 @@ class Settings(BaseSettings):
     schedules_enabled: bool = False
     """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every
     schedule paused, so nothing fires on its own (manual triggers still work)."""
+
+    @property
+    def has_paid_backend(self) -> bool:
+        return self.llm_backend == "litellm" or self.embedder_backend == "openai"
+
+    def check_credentials(self) -> None:
+        """Raise MissingCredentials, naming every missing variable (never a value)."""
+        required: dict[str, SecretStr | None] = {}
+        if self.llm_backend == "litellm":
+            required["ANTHROPIC_API_KEY"] = self.anthropic_api_key
+        if self.embedder_backend == "openai":
+            required["OPENAI_API_KEY"] = self.openai_api_key
+        if self.has_paid_backend:  # every paid call is traced
+            required["LANGFUSE_PUBLIC_KEY"] = self.langfuse_public_key
+            required["LANGFUSE_SECRET_KEY"] = self.langfuse_secret_key
+        missing = [
+            name
+            for name, value in required.items()
+            if value is None or not value.get_secret_value().strip()
+        ]
+        if missing:
+            raise MissingCredentials(
+                f"missing {', '.join(missing)} (GENAI_LLM_BACKEND={self.llm_backend}, "
+                f"GENAI_EMBEDDER_BACKEND={self.embedder_backend}): set them in the "
+                f"environment or in {ENV_FILE}, or use the fake backends"
+            )
 
 
 @lru_cache

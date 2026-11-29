@@ -29,6 +29,7 @@ from genai_social.agents.schemas.loop import (
     ResearchNotes,
     Verdict,
 )
+from genai_social.agents.schemas.persona import Persona
 
 COMMENT_ID = re.compile(r"comment_id\W+([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})")
 REPLY_LIMIT = re.compile(r"at most (\d+)")
@@ -91,7 +92,8 @@ class CannedLLM:
     async def generate[T: BaseModel](
         self,
         *,
-        profile: str,
+        persona: Persona,
+        step: str,
         tier: LLMTier,
         system: str,
         prompt: str,

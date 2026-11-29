@@ -4,12 +4,13 @@ from datetime import timedelta
 from uuid import UUID
 
 from temporalio import workflow
+from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
     from genai_social.agents.reasoning.engagement import check_drafts, reply_budget
     from genai_social.agents.schemas.loop import EngagementConfig
     from genai_social.agents.workflows.activities import PostingActivities
-    from genai_social.agents.workflows.common import call
+    from genai_social.agents.workflows.common import call, skipped_for_budget
     from genai_social.agents.workflows.engagement_activities import EngagementActivities
     from genai_social.agents.workflows.models import (
         CursorInput,
@@ -51,12 +52,21 @@ class EngagementWorkflow:
                 "@%s reply cap reached, not replying this tick", handle
             )
         elif batch.candidates:
-            drafts = await call(
-                EngagementActivities.draft_replies,
-                DraftRepliesInput(
-                    persona=persona, candidates=batch.candidates, budget=budget
-                ),
-            )
+            try:
+                drafts = await call(
+                    EngagementActivities.draft_replies,
+                    DraftRepliesInput(
+                        persona=persona, candidates=batch.candidates, budget=budget
+                    ),
+                )
+            except ActivityError as exc:
+                if (reason := skipped_for_budget(exc)) is None:
+                    raise
+                workflow.logger.warning("@%s replies skipped: %s", handle, reason)
+                # The cursor stays put, so a later tick can still answer these.
+                return EngagementResult(
+                    read=len(batch.candidates), budget=budget, skipped=reason
+                )
             accepted, rejected = check_drafts(
                 drafts.replies, batch.candidates, batch.recent_reply_texts, budget
             )

@@ -1,0 +1,160 @@
+"""LiteLLMClient: the LLMClient port on LiteLLM, with native structured outputs."""
+
+import asyncio
+import json
+from collections.abc import Mapping
+from decimal import Decimal
+from typing import Any
+
+import litellm
+from pydantic import BaseModel, SecretStr
+
+from genai_social.agents.llm_models import LLMModelMap
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.llm_output import validate_with_retries
+from genai_social.agents.reasoning.ports import LLMTier, TransientError
+from genai_social.agents.schemas.persona import Persona
+from genai_social.llm.gateway import max_tokens_in, price_usd
+from genai_social.llm.metering import PaidCalls
+from genai_social.llm.tracing import Usage
+
+DEADLINE_S = 110.0
+"""For one generate(), validation retries included. Below the activities' 2 minute
+timeout, so a slow call isn't still running (and billed) when Temporal retries."""
+PROMPT_OVERHEAD_TOKENS = 2000
+"""Margin for what the provider adds to a prompt (structured output instructions)."""
+
+
+def output_schema(output_type: type[BaseModel]) -> dict[str, Any]:
+    """The type's JSON Schema without `pattern`: Anthropic rejects some regexes, and
+    Pydantic checks every answer anyway. LiteLLM removes the other unsupported
+    keywords and adds `additionalProperties: false`."""
+
+    def clean(node: Any) -> Any:
+        if isinstance(node, dict):
+            return {
+                key: clean(value)
+                for key, value in node.items()
+                if not (key == "pattern" and isinstance(value, str))
+            }
+        return [clean(item) for item in node] if isinstance(node, list) else node
+
+    schema: dict[str, Any] = clean(output_type.model_json_schema())
+    return schema
+
+
+class LiteLLMClient:
+    def __init__(
+        self,
+        *,
+        models: LLMModelMap,
+        api_key: SecretStr,
+        calls: PaidCalls,
+        deadline_s: float = DEADLINE_S,
+        http_client: Any | None = None,
+    ) -> None:
+        """`http_client` replaces LiteLLM's HTTP client in tests."""
+        for spec in models.models.values():
+            price_usd(spec.model, 1, 1)  # budgets need a price: fail at startup
+        self._models = models
+        self._api_key = api_key
+        self._calls = calls
+        self._deadline_s = deadline_s
+        self._http_client = http_client
+
+    async def generate[T: BaseModel](
+        self,
+        *,
+        persona: Persona,
+        step: str,
+        tier: LLMTier,
+        system: str,
+        prompt: str,
+        output_type: type[T],
+        validation_context: Mapping[str, object] | None = None,
+    ) -> T:
+        spec = self._models.spec_for(persona.core.llm_profile, tier)
+        schema = output_schema(output_type)
+
+        async def complete(attempt_prompt: str) -> Any:
+            async def send() -> Any:
+                return await litellm.acompletion(
+                    model=spec.model,
+                    messages=[
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": attempt_prompt},
+                    ],
+                    response_format={
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": output_type.__name__,
+                            "schema": schema,
+                            "strict": True,
+                        },
+                    },
+                    reasoning_effort=spec.effort,
+                    max_tokens=spec.max_output_tokens,
+                    timeout=self._deadline_s,
+                    # Temporal retries, so that every attempt passes the budget.
+                    num_retries=0,
+                    max_retries=0,
+                    api_key=self._api_key.get_secret_value(),
+                    client=self._http_client,
+                )
+
+            input_tokens = PROMPT_OVERHEAD_TOKENS + max_tokens_in(
+                system, attempt_prompt, json.dumps(schema)
+            )
+            response = await self._calls.run(
+                kind="generation",
+                persona_id=persona.core.id,
+                tier=tier,
+                step=step,
+                model=spec.model,
+                worst_case_usd=price_usd(
+                    spec.model, input_tokens, spec.max_output_tokens
+                ),
+                send=send,
+                usage_of=lambda r: _usage(r, spec.model),
+                secrets=(self._api_key,),
+            )
+            return _answer(response, spec.model)
+
+        try:
+            async with asyncio.timeout(self._deadline_s):
+                return await validate_with_retries(
+                    complete, prompt, output_type, validation_context
+                )
+        except TimeoutError:
+            pass
+        # Outside the except block, so the cancelled call isn't attached (see PaidCalls).
+        raise TransientError(
+            f"{spec.model}: no valid {output_type.__name__} within {self._deadline_s:g}s"
+        )
+
+
+def _usage(response: Any, model: str) -> Usage:
+    try:
+        cost = litellm.completion_cost(completion_response=response, model=model)
+    except Exception:  # noqa: BLE001 - an unpriced answer keeps its worst case as spent
+        cost = 0.0
+    return Usage(
+        input_tokens=response.usage.prompt_tokens,
+        output_tokens=response.usage.completion_tokens,
+        cost_usd=Decimal(str(cost)) if cost else None,
+    )
+
+
+def _answer(response: Any, model: str) -> Any:
+    """The answer's JSON, or its raw text if it isn't JSON (validation then rejects
+    it and tells the model why)."""
+    choice = response.choices[0]
+    if choice.finish_reason == "content_filter":
+        raise StepFailed(f"{model} refused the request")
+    if choice.finish_reason == "length":
+        raise StepFailed(f"{model} reached max_output_tokens before finishing")
+    content = choice.message.content or ""
+    try:
+        return json.loads(content)
+    except ValueError:
+        return content

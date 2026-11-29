@@ -11,6 +11,7 @@ from genai_social.agents.reasoning.engagement import (
     reply_budget,
     select_candidates,
 )
+from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.agents.schemas.engagement import ReplyBatch, ReplyDraft
 from genai_social.agents.schemas.loop import Comment, EngagementConfig
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
@@ -259,3 +260,20 @@ def test_published_replies_are_recorded_in_memory() -> None:
     # clock skew between the server process and this one (independent of run time).
     skew = timedelta(seconds=5)
     assert before - skew <= record.replied_at <= after + skew
+
+
+def test_budget_exceeded_skips_replies_and_keeps_the_cursor_for_a_later_tick() -> None:
+    comments = [human_comment("Can I freeze it?")]
+    fakes = setup_comments(comments, drafts_for(comments))
+    fakes.llm.errors[ReplyBatch] = BudgetExceeded("persona daily budget: used up")
+
+    [skipped] = engage(fakes)
+    assert skipped.skipped == "persona daily budget: used up"
+    assert fakes.llm.count(ReplyBatch) == 1  # not retried
+    assert fakes.platform.published_replies == []
+    assert fakes.memory.cursor is None
+
+    fakes.llm.errors.clear()  # a new day
+    [later] = engage(fakes)
+    assert later.replied_to == (comments[0].comment_id,)
+    assert fakes.memory.cursor == comments[0].created_at

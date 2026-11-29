@@ -1,5 +1,6 @@
 """PostgresMemoryStore: the MemoryStore port on the `agent` schema, with pgvector."""
 
+import logging
 from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID, uuid5
@@ -10,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from genai_social.agents.reasoning.ports import (
     EMBEDDING_DIMENSIONS,
     RECENT_TOPICS_WINDOW,
+    BudgetExceeded,
     Embedder,
     TopicMatch,
     Vector,
@@ -26,19 +28,30 @@ from genai_social.db.agent_tables import (
 )
 from genai_social.db.engine import Sessions
 
+logger = logging.getLogger(__name__)
+
 
 class PostgresMemoryStore:
     def __init__(self, sessions: Sessions, embedder: Embedder) -> None:
         self._sessions = sessions
         self._embedder = embedder
 
-    async def _embed(self, text: str) -> Vector:
-        [vector] = await self._embedder.embed([text])
+    async def _embed(self, persona_id: UUID, text: str) -> Vector:
+        [vector] = await self._embedder.embed([text], persona_id=persona_id)
         if len(vector) != EMBEDDING_DIMENSIONS:
             raise ValueError(
                 f"embedder returned {len(vector)} dimensions, expected {EMBEDDING_DIMENSIONS}"
             )
         return vector
+
+    async def _embed_if_affordable(self, persona_id: UUID, text: str) -> Vector | None:
+        """For memories that must be stored whatever the budget (they record what an
+        admin already approved): without one, they are kept without an embedding."""
+        try:
+            return await self._embed(persona_id, text)
+        except BudgetExceeded as exc:
+            logger.warning("memory of %s stored unembedded: %s", persona_id, exc)
+            return None
 
     # --- Posts and topics ---
 
@@ -55,7 +68,9 @@ class PostgresMemoryStore:
             post_id=request.request_id or uuid5(request.persona_id, request.media_uri),
             persona_id=request.persona_id,
             topic=plan.topic,
-            topic_embedding=await self._embed(plan.topic),
+            topic_embedding=await self._embed_if_affordable(
+                request.persona_id, plan.topic
+            ),
             status=request.status,
             summary=f"{plan.angle}: {plan.hook}",
         )
@@ -96,7 +111,7 @@ class PostgresMemoryStore:
             .subquery()
         )
         distance = recent_posts.c.topic_embedding.cosine_distance(
-            await self._embed(topic)
+            await self._embed(persona_id, topic)
         )
         similarity = (1 - distance).label("similarity")
         query = (
@@ -126,7 +141,7 @@ class PostgresMemoryStore:
         statement = insert(LifeEventRow).values(
             persona_id=persona_id,
             event=event,
-            embedding=await self._embed(event),
+            embedding=await self._embed_if_affordable(persona_id, event),
             request_id=request_id,
         )
         async with self._sessions.begin() as session:
