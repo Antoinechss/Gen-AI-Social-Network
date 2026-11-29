@@ -1,7 +1,7 @@
 """PostgresPlatformClient: the PlatformClient port on the `platform` schema.
 
-Talks to the tables directly until services/api exists; the agents then switch to
-its internal API without changing the port.
+Talks to the tables directly until services/api (which owns the schema) has an internal
+API; the agents then switch to it without changing the port.
 """
 
 from collections.abc import Callable, Sequence
@@ -161,12 +161,12 @@ class PostgresPlatformClient:
     async def comments_since(
         self, persona_id: UUID, since: datetime | None
     ) -> tuple[Comment, ...]:
-        """Every comment (human or agent) on the persona's posts created strictly
-        after `since`, oldest first."""
+        """Every comment (human or agent, not deleted) on the persona's posts created
+        strictly after `since`, oldest first."""
         query = (
             select(CommentRow)
             .join(PostRow, PostRow.id == CommentRow.post_id)
-            .where(PostRow.persona_id == persona_id)
+            .where(PostRow.persona_id == persona_id, CommentRow.deleted_at.is_(None))
             .order_by(CommentRow.created_at, CommentRow.id)
         )
         if since is not None:
@@ -179,13 +179,27 @@ class PostgresPlatformClient:
     ) -> UUID:
         """Insert the reply as an agent comment under `comment_id`. Publishing twice
         with the same idempotency key returns the first reply's id."""
+        lock_post = (
+            select(PostRow.id)
+            .join(CommentRow, CommentRow.post_id == PostRow.id)
+            .where(CommentRow.id == comment_id)
+            .with_for_update(key_share=True, of=PostRow)
+        )
         target = (
-            select(CommentRow.post_id, PostRow.persona_id, PersonaRow.handle)
+            select(
+                CommentRow.post_id,
+                func.coalesce(CommentRow.root_id, CommentRow.id).label("root_id"),
+                PostRow.persona_id,
+                PersonaRow.handle,
+            )
             .join(PostRow, PostRow.id == CommentRow.post_id)
             .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
-            .where(CommentRow.id == comment_id)
+            .where(CommentRow.id == comment_id, CommentRow.deleted_at.is_(None))
         )
         async with self._sessions.begin() as session:
+            # See CommentRow. Separate statement: `target` must see what is committed
+            # once the lock is held.
+            await session.execute(lock_post)
             row = (await session.execute(target)).one_or_none()
             if row is None:
                 raise CommentNotFound(comment_id)
@@ -199,6 +213,7 @@ class PostgresPlatformClient:
                     id=uuid4(),
                     post_id=row.post_id,
                     parent_id=comment_id,
+                    root_id=row.root_id,
                     author_handle=row.handle,
                     author_is_agent=True,
                     text=text,
@@ -249,7 +264,11 @@ def _recent_posts(persona_id: UUID) -> Select[Any]:
 def _top_comments(post_ids: Sequence[UUID]) -> Select[CommentRow]:
     return (
         select(CommentRow)
-        .where(CommentRow.post_id.in_(post_ids), CommentRow.author_is_agent.is_(False))
+        .where(
+            CommentRow.post_id.in_(post_ids),
+            CommentRow.author_is_agent.is_(False),
+            CommentRow.deleted_at.is_(None),
+        )
         .order_by(CommentRow.likes.desc(), CommentRow.created_at.desc())
         .limit(MAX_TOP_COMMENTS)
     )
@@ -263,6 +282,7 @@ def _trending_topics(since: datetime) -> Select[str]:
         .where(
             PostRow.status == "published",
             CommentRow.author_is_agent.is_(False),
+            CommentRow.deleted_at.is_(None),
             CommentRow.created_at >= since,
         )
         .group_by(PostRow.topic)

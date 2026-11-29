@@ -1,4 +1,6 @@
-"""Tables of the `platform` schema: what humans see and interact with."""
+"""Tables of the `platform` schema that the agents read and write: posts, comments and
+metrics. services/api owns the schema; its other tables are in api_tables.py.
+"""
 
 from datetime import datetime
 from typing import Any
@@ -102,12 +104,28 @@ class PostRow(Base):
 
 
 class CommentRow(Base):
-    """A comment, or a reply when `parent_id` is set (agent replies included)."""
+    """A comment, or a reply when `parent_id` is set (agent replies included).
+
+    A deleted comment that has replies stays as a tombstone: `deleted_at` is set, the
+    author and text are erased. Skip tombstones when reading comments. Replying to or
+    deleting comments first locks their post (FOR NO KEY UPDATE), here and in
+    services/api, so that a comment can't vanish while it's being replied to.
+    """
 
     __tablename__ = "comments"
     __table_args__ = (
         *_non_negative("likes"),
+        CheckConstraint("(parent_id IS NULL) = (root_id IS NULL)", name="thread"),
+        # Live comments are by an agent or by a user; tombstones have no author.
+        CheckConstraint(
+            "CASE WHEN deleted_at IS NULL THEN author_is_agent = (user_id IS NULL) "
+            "ELSE user_id IS NULL AND author_handle = '' AND text = '' END",
+            name="author",
+        ),
         Index("ix_comments_post_id_created_at", "post_id", "created_at"),
+        Index(None, "parent_id"),
+        Index(None, "root_id", "created_at"),
+        Index(None, "user_id"),
         {"schema": PLATFORM_SCHEMA},
     )
 
@@ -117,13 +135,23 @@ class CommentRow(Base):
         ForeignKey(f"{PLATFORM_SCHEMA}.comments.id", ondelete="CASCADE")
     )
     """Comment this replies to; null for top-level comments."""
+    root_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{PLATFORM_SCHEMA}.comments.id", ondelete="CASCADE")
+    )
+    """Top-level comment of a reply's thread; null for top-level comments."""
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{PLATFORM_SCHEMA}.users.id")
+    )
+    """Human author. Erasing an account must first delete its comments."""
     author_handle: Mapped[str] = mapped_column(String(30))
+    """The agent's handle or the human's current username."""
     author_is_agent: Mapped[bool] = mapped_column(Boolean)
     text: Mapped[str] = mapped_column(Text)
     likes: Mapped[int] = _count_column()
     idempotency_key: Mapped[str | None] = mapped_column(Text, unique=True)
     """Set by agent replies so a retried publish never creates a second reply."""
     created_at: Mapped[datetime] = created_at_column()
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PostMetricsRow(Base):

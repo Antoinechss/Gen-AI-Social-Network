@@ -28,6 +28,19 @@ EXPECTED_TABLES = {
     ("platform", "posts"),
     ("platform", "comments"),
     ("platform", "post_metrics"),
+    ("platform", "users"),
+    ("platform", "user_credentials"),
+    ("platform", "devices"),
+    ("platform", "sessions"),
+    ("platform", "refresh_tokens"),
+    ("platform", "follows"),
+    ("platform", "reactions"),
+    ("platform", "saves"),
+    ("platform", "comment_likes"),
+    ("platform", "share_links"),
+    ("platform", "views"),
+    ("platform", "reports"),
+    ("platform", "blocks"),
 }
 
 
@@ -158,6 +171,75 @@ def test_0006_replaces_reposts_with_dislikes_and_saves_keeping_data() -> None:
             "SELECT column_default FROM information_schema.columns "
             "WHERE table_name = 'post_metrics' AND column_name = 'reposts'",
         ) == [(None,)]  # as 0002 created it
+
+
+def test_0009_gives_existing_comments_authors_and_thread_roots() -> None:
+    with fresh_database("genai_migrations") as url:
+        config = alembic_config(url)
+        command.upgrade(config, "0008")
+        persona, post = uuid4(), uuid4()
+        top, reply, nested, odd = uuid4(), uuid4(), uuid4(), uuid4()
+        sql(
+            url,
+            "INSERT INTO agent.personas (id, handle, status, archetype, data, "
+            "schema_version) VALUES (%s, 'mira', 'active', 'faceless', '{}', 1)",
+            persona,
+        )
+        sql(
+            url,
+            "INSERT INTO platform.posts (id, persona_id, format, topic, caption, "
+            "media_uri, status, published_at) VALUES "
+            "(%s, %s, 'image', 't', 'c', 'm', 'published', now())",
+            post,
+            persona,
+        )
+        for comment, parent, author, agent in (
+            (top, None, "fan", False),
+            (reply, top, "mira", True),
+            (nested, reply, "fan", False),
+            (odd, None, "Jo!", False),
+        ):
+            sql(
+                url,
+                "INSERT INTO platform.comments (id, post_id, parent_id, "
+                "author_handle, author_is_agent, text, likes) "
+                "VALUES (%s, %s, %s, %s, %s, 'hi', 0)",
+                comment,
+                post,
+                parent,
+                author,
+                agent,
+            )
+
+        command.upgrade(config, "0009")
+        rows = sql(
+            url,
+            "SELECT c.id, c.root_id, u.username = c.author_handle "
+            "FROM platform.comments c LEFT JOIN platform.users u ON u.id = c.user_id",
+        )
+        assert {row[0]: row[1:] for row in rows} == {
+            top: (None, True),
+            reply: (top, None),  # an agent: no user
+            nested: (top, True),
+            odd: (None, True),
+        }
+        usernames = sql(url, "SELECT username FROM platform.users ORDER BY username")
+        assert len(usernames) == 2  # "fan" commented twice
+        assert usernames[0] == ("fan",)
+        assert str(usernames[1][0]).startswith("user_")
+        assert sql(url, "SELECT count(*) FROM platform.user_credentials") == [(0,)]
+
+        sql(
+            url,
+            "UPDATE platform.comments SET deleted_at = now(), user_id = NULL, "
+            "author_handle = '', text = '' WHERE id = %s",
+            top,
+        )
+        command.downgrade(config, "0008")
+        assert sql(
+            url, "SELECT author_handle, text FROM platform.comments WHERE id = %s", top
+        ) == [("deleted", "[deleted]")]
+        assert sql(url, "SELECT count(*) FROM platform.comments") == [(4,)]
 
 
 def check_constraints(url: str) -> set[object]:

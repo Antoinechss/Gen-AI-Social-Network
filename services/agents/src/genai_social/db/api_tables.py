@@ -1,0 +1,279 @@
+"""Platform tables that only services/api reads and writes: human accounts, sessions
+and interactions.
+
+services/api owns the `platform` schema. These definitions are here because its
+migrations still are (Alembic compares them with the database); the agents never use
+them. services/api maps the same tables itself, and its tests compare the two.
+"""
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from genai_social.db.base import (
+    PLATFORM_SCHEMA,
+    Base,
+    created_at_column,
+    persona_id_column,
+)
+
+SCHEMA = {"schema": PLATFORM_SCHEMA}
+
+
+def _fk(target: str, ondelete: str = "CASCADE") -> ForeignKey:
+    return ForeignKey(f"{PLATFORM_SCHEMA}.{target}", ondelete=ondelete)
+
+
+def _one_of(column: str, *values: str) -> CheckConstraint:
+    allowed = ", ".join(f"'{value}'" for value in values)
+    return CheckConstraint(f"{column} IN ({allowed})", name=column)
+
+
+# --- Accounts and sessions ---
+
+
+class UserRow(Base):
+    """A human's whole public profile. Deleted (not flagged) on account erasure."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("username ~ '^[a-z0-9_]{3,30}$'", name="username"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(30), unique=True)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class UserCredentialsRow(Base):
+    """Private sign-in identity, apart from the public profile. Seeded users have none
+    and can't sign in."""
+
+    __tablename__ = "user_credentials"
+    __table_args__ = (CheckConstraint("email = lower(email)", name="email"), SCHEMA)
+
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    """Lower-cased. Never returned by the API."""
+    password_hash: Mapped[str] = mapped_column(Text)
+    """argon2id."""
+
+
+class DeviceRow(Base):
+    """An anonymous device."""
+
+    __tablename__ = "devices"
+    __table_args__ = (_one_of("platform", "ios", "android", "web"), SCHEMA)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    platform: Mapped[str | None] = mapped_column(String(16))
+    app_version: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class SessionRow(Base):
+    """A signed-in user's or an anonymous device's session. Deleted when revoked."""
+
+    __tablename__ = "sessions"
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(user_id, device_id) = 1", name="owner"),
+        Index(None, "user_id"),
+        Index(None, "device_id"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID | None] = mapped_column(_fk("users.id"))
+    device_id: Mapped[UUID | None] = mapped_column(_fk("devices.id"))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class RefreshTokenRow(Base):
+    """A session's refresh tokens. Used ones are kept until they expire, so that using
+    one twice (a stolen token) can be detected."""
+
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (Index(None, "session_id"), SCHEMA)
+
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
+    """SHA-256; the token itself is never stored."""
+    session_id: Mapped[UUID] = mapped_column(_fk("sessions.id"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# --- Interactions ---
+
+
+class FollowRow(Base):
+    __tablename__ = "follows"
+    __table_args__ = (Index(None, "persona_id"), SCHEMA)
+
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class ReactionRow(Base):
+    __tablename__ = "reactions"
+    __table_args__ = (
+        _one_of("type", "like", "dislike"),
+        Index(None, "post_id", "type"),
+        SCHEMA,
+    )
+
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    post_id: Mapped[UUID] = mapped_column(_fk("posts.id"), primary_key=True)
+    type: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = created_at_column()
+    """When the current reaction was set."""
+
+
+class SaveRow(Base):
+    __tablename__ = "saves"
+    __table_args__ = (Index(None, "post_id"), SCHEMA)
+
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    post_id: Mapped[UUID] = mapped_column(_fk("posts.id"), primary_key=True)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class CommentLikeRow(Base):
+    """One like; comments.likes is kept in step with these rows."""
+
+    __tablename__ = "comment_likes"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "user_id"),
+        Index(None, "user_id"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    """Also the id of its activity item."""
+    comment_id: Mapped[UUID] = mapped_column(_fk("comments.id"))
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class ShareLinkRow(Base):
+    """A link to a post or an agent. Outlives the account that created it, unlinked."""
+
+    __tablename__ = "share_links"
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(post_id, persona_id) = 1", name="target"),
+        _one_of(
+            "channel", "copy_link", "whatsapp", "instagram", "messages", "x", "other"
+        ),
+        Index(None, "post_id"),
+        Index(None, "user_id"),
+        Index(None, "device_id"),
+        SCHEMA,
+    )
+
+    slug: Mapped[str] = mapped_column(String(32), primary_key=True)
+    post_id: Mapped[UUID | None] = mapped_column(_fk("posts.id"))
+    persona_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("agent.personas.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[UUID | None] = mapped_column(_fk("users.id", "SET NULL"))
+    device_id: Mapped[UUID | None] = mapped_column(_fk("devices.id", "SET NULL"))
+    channel: Mapped[str | None] = mapped_column(String(16))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class ViewRow(Base):
+    """One viewing session of a post. Has both a device and a user once the device's
+    history is attached to an account."""
+
+    __tablename__ = "views"
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(user_id, device_id) >= 1", name="viewer"),
+        CheckConstraint("watch_time_ms BETWEEN 0 AND 86400000", name="watch_time_ms"),
+        CheckConstraint("completion BETWEEN 0 AND 10", name="completion"),
+        _one_of(
+            "source",
+            "for_you",
+            "following",
+            "agent_profile",
+            "share_link",
+            "saved",
+            "liked",
+            "other",
+        ),
+        Index(None, "post_id", "created_at"),
+        Index(None, "user_id"),
+        Index(None, "device_id"),
+        SCHEMA,
+    )
+
+    view_id: Mapped[UUID] = mapped_column(primary_key=True)
+    """Chosen by the client, so a resent batch counts once."""
+    post_id: Mapped[UUID] = mapped_column(_fk("posts.id"))
+    user_id: Mapped[UUID | None] = mapped_column(_fk("users.id"))
+    device_id: Mapped[UUID | None] = mapped_column(_fk("devices.id"))
+    watch_time_ms: Mapped[int] = mapped_column(Integer)
+    completion: Mapped[float] = mapped_column(Float)
+    source: Mapped[str | None] = mapped_column(String(16))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+# --- Moderation ---
+
+
+class ReportRow(Base):
+    """A user's report of a post or comment, kept if its target is deleted."""
+
+    __tablename__ = "reports"
+    __table_args__ = (
+        UniqueConstraint("user_id", "target_type", "target_id"),
+        _one_of("target_type", "post", "comment"),
+        _one_of(
+            "reason",
+            "spam",
+            "harassment",
+            "hate",
+            "violence",
+            "sexual_content",
+            "self_harm",
+            "misinformation",
+            "impersonation",
+            "intellectual_property",
+            "other",
+        ),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    target_type: Mapped[str] = mapped_column(String(8))
+    target_id: Mapped[UUID]
+    reason: Mapped[str] = mapped_column(String(32))
+    details: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class BlockRow(Base):
+    __tablename__ = "blocks"
+    __table_args__ = (
+        CheckConstraint("blocker_id <> blocked_id", name="not_self"),
+        Index(None, "blocked_id"),
+        SCHEMA,
+    )
+
+    blocker_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    blocked_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    created_at: Mapped[datetime] = created_at_column()

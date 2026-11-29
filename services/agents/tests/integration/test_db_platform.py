@@ -7,8 +7,11 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
+from sqlalchemy import update
+from sqlalchemy.dialects.postgresql import insert
 
 from genai_social.agents.schemas.loop import PublishRequest
+from genai_social.db.api_tables import UserRow
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import (
@@ -30,6 +33,7 @@ OTHER = PARTIAL.model_copy(
     update={"core": PARTIAL.core.model_copy(update={"id": uuid4(), "handle": "other"})}
 )
 PID = FACELESS.core.id
+HUMAN_ID = uuid4()
 
 
 class Platform:
@@ -92,10 +96,17 @@ class Platform:
     ) -> UUID:
         comment_id = uuid4()
         async with self.sessions.begin() as session:
+            if not agent:
+                await session.execute(
+                    insert(UserRow)
+                    .values(id=HUMAN_ID, username="hungry_human")
+                    .on_conflict_do_nothing()
+                )
             session.add(
                 CommentRow(
                     id=comment_id,
                     post_id=post_id,
+                    user_id=None if agent else HUMAN_ID,
                     author_handle="some_agent" if agent else "hungry_human",
                     author_is_agent=agent,
                     text=text,
@@ -104,6 +115,14 @@ class Platform:
                 )
             )
         return comment_id
+
+    async def tombstone(self, comment_id: UUID) -> None:
+        async with self.sessions.begin() as session:
+            await session.execute(
+                update(CommentRow)
+                .where(CommentRow.id == comment_id)
+                .values(deleted_at=NOW, user_id=None, author_handle="", text="")
+            )
 
 
 def with_platform[T](db: str, scenario: Callable[[Platform], Awaitable[T]]) -> T:
@@ -198,7 +217,37 @@ def test_comments_since_cursor_on_own_posts_only(db: str) -> None:
     assert since == ["agent", "new"]  # strictly after the cursor
 
 
+def test_deleted_comments_are_never_read_or_replied_to(db: str) -> None:
+    async def scenario(p: Platform) -> None:
+        deleted = await p.comment(await p.post(topic="quiet"))
+        kept = await p.comment(await p.post(topic="busy"), "kept")
+        await p.tombstone(deleted)
+
+        assert [c.comment_id for c in await p.client.comments_since(PID, None)] == [
+            kept
+        ]
+        observation = await p.client.observe(PID)
+        assert [c.comment_id for c in observation.top_comments] == [kept]
+        assert observation.trending_topics == ("busy",)
+        with pytest.raises(CommentNotFound):
+            await p.client.publish_reply(PID, deleted, "hi", "key-deleted")
+
+    with_platform(db, scenario)
+
+
 # --- publish_reply ---
+
+
+def test_publish_reply_joins_the_thread_of_the_top_level_comment(db: str) -> None:
+    async def scenario(p: Platform) -> tuple[UUID, UUID, UUID]:
+        top = await p.comment(await p.post())
+        reply = await p.client.publish_reply(PID, top, "answer", "key-1")
+        nested = await p.client.publish_reply(PID, reply, "and more", "key-2")
+        return top, reply, nested
+
+    top, reply, nested = with_platform(db, scenario)
+    rows = sql(db, "SELECT id, parent_id, root_id FROM platform.comments")
+    assert set(rows) == {(top, None, None), (reply, top, top), (nested, reply, top)}
 
 
 def test_publish_reply_is_an_idempotent_agent_reply(db: str) -> None:
