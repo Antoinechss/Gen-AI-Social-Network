@@ -67,7 +67,8 @@ class ReflectionActivities:
         )
         with step_failed_is_non_retryable():
             reflection = await self._deps.llm.generate(
-                profile=persona.core.llm_profile,
+                persona=persona,
+                step="DailyReflection",
                 tier="mid",
                 system=persona_system_prompt(persona),
                 prompt=(

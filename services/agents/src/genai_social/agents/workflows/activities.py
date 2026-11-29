@@ -29,6 +29,7 @@ from genai_social.agents.reasoning.context import (
 )
 from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.reasoning.ports import (
+    BudgetExceeded,
     PipelineDeps,
     TransientError,
     WorkflowRef,
@@ -45,6 +46,7 @@ from genai_social.agents.reasoning.steps import (
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.common import (
     NON_TRANSIENT,
+    budget_exceeded_error,
     output_invalid_error,
     step_failed_error,
 )
@@ -65,6 +67,8 @@ async def _run_step(step: Step, ctx: PipelineContext) -> StepOutcome:
         raise step_failed_error(exc) from exc
     except OutputValidationError as exc:  # the model already had its retries
         raise output_invalid_error(exc) from exc
+    except BudgetExceeded as exc:
+        raise budget_exceeded_error(exc) from exc
 
 
 class PostingActivities:

@@ -149,6 +149,8 @@ class EngagementResult(BaseModel):
     replied_to: tuple[UUID, ...] = ()
     dropped: tuple[DroppedReplyInfo, ...] = ()
     cursor: AwareDatetime | None = None
+    skipped: str | None = None
+    """Why drafting was skipped (daily budget); the cursor wasn't advanced."""
 
 
 # --- Daily reflection ---

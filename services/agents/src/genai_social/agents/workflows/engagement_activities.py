@@ -60,7 +60,8 @@ class EngagementActivities:
         comments = [c.model_dump(mode="json") for c in request.candidates]
         with step_failed_is_non_retryable():
             return await self._deps.llm.generate(
-                profile=persona.core.llm_profile,
+                persona=persona,
+                step="DraftReplies",
                 tier="cheap",
                 system=persona_system_prompt(persona),
                 prompt=(

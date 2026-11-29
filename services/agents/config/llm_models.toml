@@ -1,5 +1,4 @@
-# Maps (persona.llm_profile, tier) -> LiteLLM model alias.
-# Aliases are defined in the LiteLLM proxy config, so swapping the underlying
+# Maps (persona.llm_profile, tier) -> model alias -> LiteLLM model, so swapping a
 # model never requires a code change. Every profile must define all three tiers.
 #   frontier: posting pipeline   mid: daily reflection   cheap: engagement replies
 
@@ -7,3 +6,24 @@
 frontier = "agents-frontier"
 mid = "agents-mid"
 cheap = "agents-cheap"
+
+# model:             LiteLLM model string ("anthropic/" + the Claude API model id)
+# effort:            how much the model thinks (low | medium | high)
+# max_output_tokens: hard cap, thinking included. Before each call the budget
+#                    reserves this much output, so raising it makes calls harder to
+#                    fit in a small daily budget.
+
+[models.agents-frontier]
+model = "anthropic/claude-sonnet-5-5"
+effort = "medium"
+max_output_tokens = 8000
+
+[models.agents-mid]
+model = "anthropic/claude-haiku-5-5"
+effort = "medium"
+max_output_tokens = 8000
+
+[models.agents-cheap]
+model = "anthropic/claude-haiku-5-5"
+effort = "low"
+max_output_tokens = 8000

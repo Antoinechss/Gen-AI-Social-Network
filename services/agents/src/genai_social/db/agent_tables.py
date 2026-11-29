@@ -1,6 +1,7 @@
 """Tables of the `agent` schema: personas and their memory."""
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -8,9 +9,12 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Date,
     DateTime,
+    ForeignKey,
     Identity,
     Index,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -77,7 +81,8 @@ class PostMemoryRow(Base):
     post_id: Mapped[UUID] = mapped_column(primary_key=True)
     persona_id: Mapped[UUID] = persona_id_column()
     topic: Mapped[str] = mapped_column(Text)
-    topic_embedding: Mapped[Any] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    topic_embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    """Null when a daily budget stopped the embedding call (topic dedup skips it)."""
     status: Mapped[str] = mapped_column(String(16))
     summary: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
@@ -104,7 +109,8 @@ class LifeEventRow(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     persona_id: Mapped[UUID] = persona_id_column()
     event: Mapped[str] = mapped_column(Text)
-    embedding: Mapped[Any] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    """Null when a daily budget stopped the embedding call."""
     request_id: Mapped[UUID | None] = mapped_column(unique=True)
     """The approved post (PublishRequest.request_id) the event comes from, so a
     retried hook logs it once; null for events not tied to a post."""
@@ -149,3 +155,28 @@ class EngagementCursorRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class LLMSpendRow(Base):
+    """One paid call: its worst case while in flight, then its real cost."""
+
+    __tablename__ = "llm_spend"
+    __table_args__ = (
+        CheckConstraint("amount_eur >= 0", name="amount_eur_non_negative"),
+        Index("ix_llm_spend_day_persona_id", "day", "persona_id"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date)
+    """UTC day the call counts towards."""
+    persona_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="SET NULL")
+    )
+    """Kept (as null) when the persona is deleted: it still counts globally."""
+    step: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    amount_eur: Mapped[Decimal] = mapped_column(Numeric(16, 10))
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Null while in flight, or if the call's outcome was never known."""
+    created_at: Mapped[datetime] = created_at_column()

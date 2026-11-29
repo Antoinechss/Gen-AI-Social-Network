@@ -1,0 +1,422 @@
+"""LiteLLM client and OpenAI embedder: the real LiteLLM code on a fake transport, so
+these check the requests actually built. No network, dummy keys."""
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable
+from decimal import Decimal
+from typing import Any
+
+import httpx
+import pytest
+from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
+from openai import AsyncOpenAI
+from pydantic import BaseModel, SecretStr
+
+from genai_social.agents.llm_models import load_llm_model_map
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.llm_output import OutputValidationError
+from genai_social.agents.reasoning.ports import (
+    EMBEDDING_DIMENSIONS,
+    BudgetExceeded,
+    LLMTier,
+    TransientError,
+)
+from genai_social.agents.schemas.engagement import DailyReflection, ReplyBatch
+from genai_social.agents.schemas.loop import (
+    CritiqueResult,
+    GenerationSpec,
+    PostPlan,
+    Reflection,
+    ResearchNotes,
+    Verdict,
+)
+from genai_social.agents.schemas.persona import Persona
+from genai_social.llm.client import LiteLLMClient, output_schema
+from genai_social.llm.embedder import OpenAIEmbedder
+from genai_social.llm.metering import PaidCalls
+from genai_social.llm.tracing import Usage
+from tests.fakes import FakeLedger, FakePersonas, FakeTracer
+from tests.helpers import FACELESS, plan
+
+KEY = "test-key-that-must-never-leak-1234567890"
+OUTPUT_TYPES: list[type[BaseModel]] = [
+    Reflection,
+    PostPlan,
+    ResearchNotes,
+    GenerationSpec,
+    CritiqueResult,
+    Verdict,
+    ReplyBatch,
+    DailyReflection,
+]
+Responder = Callable[[httpx.Request], httpx.Response]
+
+
+def message(
+    content: object,
+    stop_reason: str = "end_turn",
+    tokens: tuple[int, int] = (1000, 200),
+) -> httpx.Response:
+    text = content if isinstance(content, str) else json.dumps(content)
+    return httpx.Response(
+        200,
+        json={
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude",
+            "content": [{"type": "text", "text": text}],
+            "stop_reason": stop_reason,
+            "usage": {"input_tokens": tokens[0], "output_tokens": tokens[1]},
+        },
+    )
+
+
+def api_error(status: int, text: str = "boom") -> httpx.Response:
+    return httpx.Response(
+        status, json={"type": "error", "error": {"type": "x", "message": text}}
+    )
+
+
+class Backend:
+    """A LiteLLM client and an embedder sharing one budget, ledger and tracer."""
+
+    def __init__(
+        self,
+        *responses: httpx.Response | Exception,
+        persona: Persona = FACELESS,
+        budget: str = "1.5",
+        usd_to_eur: str = "1",
+        deadline_s: float = 30,
+        respond: Responder | None = None,
+    ) -> None:
+        self.requests: list[httpx.Request] = []
+        self.ledger = FakeLedger()
+        self.tracer = FakeTracer()
+        self.persona = persona
+        queue = list(responses)
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            self.requests.append(request)
+            if respond:
+                return respond(request)
+            response = queue.pop(0)
+            if isinstance(response, Exception):
+                raise response
+            return response
+
+        self.transport = httpx.MockTransport(handle)
+        self.calls = PaidCalls(
+            ledger=self.ledger,
+            personas=FakePersonas(persona),
+            tracer=self.tracer,
+            daily_budget_eur=Decimal(budget),
+            usd_to_eur=Decimal(usd_to_eur),
+        )
+        self.deadline_s = deadline_s
+
+    @property
+    def bodies(self) -> list[dict[str, Any]]:
+        return [json.loads(r.content) for r in self.requests]
+
+    def generate[T: BaseModel](
+        self, output_type: type[T], tier: LLMTier = "frontier"
+    ) -> T:
+        async def main() -> T:
+            http = AsyncHTTPHandler()
+            http.client = httpx.AsyncClient(transport=self.transport)
+            client = LiteLLMClient(
+                models=load_llm_model_map(),
+                api_key=SecretStr(KEY),
+                calls=self.calls,
+                deadline_s=self.deadline_s,
+                http_client=http,
+            )
+            return await client.generate(
+                persona=self.persona,
+                step="Plan",
+                tier=tier,
+                system="You are Nova.",
+                prompt="Plan a post.",
+                output_type=output_type,
+            )
+
+        return asyncio.run(main())
+
+    def embed(self, *texts: str) -> list[list[float]]:
+        async def main() -> list[list[float]]:
+            # The OpenAI SDK is typed for httpx2 but also takes an httpx client.
+            http: Any = httpx.AsyncClient(transport=self.transport)
+            client = AsyncOpenAI(
+                api_key=KEY,
+                max_retries=0,
+                http_client=http,
+            )
+            embedder = OpenAIEmbedder(
+                api_key=SecretStr(KEY), calls=self.calls, http_client=client
+            )
+            return await embedder.embed(texts, persona_id=self.persona.core.id)
+
+        return asyncio.run(main())
+
+
+def with_limit(limit: float) -> Persona:
+    core = FACELESS.core.model_copy(update={"daily_budget_eur": limit})
+    return FACELESS.model_copy(update={"core": core})
+
+
+# --- Requests ---
+
+
+@pytest.mark.parametrize(
+    ("tier", "model", "effort"),
+    [
+        ("frontier", "claude-sonnet-5-5", "medium"),
+        ("mid", "claude-haiku-5-5", "medium"),
+        ("cheap", "claude-haiku-5-5", "low"),
+    ],
+)
+def test_request_uses_the_tiers_model_and_native_structured_outputs(
+    tier: LLMTier, model: str, effort: str
+) -> None:
+    backend = Backend(message(plan().model_dump(mode="json")))
+    assert backend.generate(PostPlan, tier) == plan()
+
+    [body] = backend.bodies
+    assert (body["model"], body["max_tokens"]) == (model, 8000)
+    assert body["output_config"]["effort"] == effort
+    schema_format = body.get("output_format") or body["output_config"]["format"]
+    assert schema_format["type"] == "json_schema"
+    # Sonnet 5.5 rejects forced tool use, sampling parameters and thinking budgets.
+    assert not {"tools", "tool_choice", "temperature", "top_p", "top_k"} & body.keys()
+    assert body.get("thinking", {}).get("type") in (None, "adaptive")
+    uses_our_key = backend.requests[0].headers["x-api-key"] == KEY
+    assert uses_our_key  # a boolean: pytest prints the values it compares
+
+
+def unsupported(node: object) -> set[str]:
+    """Schema keywords Anthropic's structured outputs reject."""
+    found: set[str] = set()
+    if isinstance(node, dict):
+        banned = {"minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum"}
+        banned |= {"exclusiveMaximum", "maxItems", "prefixItems", "oneOf", "pattern"}
+        found |= banned & {k for k, v in node.items() if not isinstance(v, dict)}
+        if node.get("minItems", 0) not in (0, 1):
+            found.add("minItems")
+        if (
+            node.get("type") == "object"
+            and node.get("additionalProperties") is not False
+        ):
+            found.add("additionalProperties")
+        if "anyOf" in node and {"type", "properties"} & node.keys():
+            found.add("anyOf with type")
+        return found.union(*map(unsupported, node.values()))
+    if isinstance(node, list):
+        return found.union(*map(unsupported, node))
+    return found
+
+
+@pytest.mark.parametrize("output_type", OUTPUT_TYPES, ids=lambda t: t.__name__)
+def test_every_output_schema_is_accepted_by_structured_outputs(
+    output_type: type[BaseModel],
+) -> None:
+    backend = Backend(respond=lambda _: message({}, stop_reason="refusal"))
+    with pytest.raises(StepFailed):
+        backend.generate(output_type)
+    [body] = backend.bodies
+    sent = (body.get("output_format") or body["output_config"]["format"])["schema"]
+    assert unsupported(sent) == set()
+
+
+def test_schema_drops_regexes_but_not_a_field_called_pattern() -> None:
+    class Shape(BaseModel):
+        pattern: str
+
+    assert "pattern" in output_schema(Shape)["properties"]
+    assert '"pattern"' not in json.dumps(output_schema(PostPlan))
+
+
+# --- Answers ---
+
+
+def test_invalid_answers_are_fed_back_and_each_attempt_is_paid_and_traced() -> None:
+    backend = Backend(message("not json"), message({"passed": True}))
+    assert backend.generate(Verdict) == Verdict(passed=True)
+
+    retry = json.dumps(backend.bodies[1]["messages"])
+    assert "failed validation" in retry
+    assert len(backend.ledger.amounts) == len(backend.tracer.calls) == 2
+
+
+def test_still_invalid_after_the_retries() -> None:
+    backend = Backend(respond=lambda _: message({"passed": False}))
+    with pytest.raises(OutputValidationError):
+        backend.generate(Verdict)
+    assert len(backend.requests) == 3
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "error"),
+    [("refusal", "refused"), ("max_tokens", "max_output_tokens")],
+)
+def test_refused_or_truncated_answers_fail_the_step_but_are_paid(
+    stop_reason: str, error: str
+) -> None:
+    backend = Backend(message("{", stop_reason=stop_reason))
+    with pytest.raises(StepFailed, match=error):
+        backend.generate(Verdict)
+    assert backend.ledger.total == Decimal("0.004")
+
+
+# --- Budgets ---
+
+
+def test_real_cost_replaces_the_reservation_and_is_traced() -> None:
+    backend = Backend(message({"passed": True}), usd_to_eur="0.5")
+    backend.generate(Verdict)
+
+    [request] = backend.ledger.requests.values()
+    # Worst case: at least the whole output allowance (8000 tokens at $10/M).
+    assert request.amount_eur > Decimal("0.04")
+    # Real: 1000 input at $2/M + 200 output at $10/M = $0.004.
+    assert backend.ledger.total == Decimal("0.002")
+    [(info, usage)] = backend.tracer.calls
+    assert usage == Usage(1000, 200, Decimal("0.004"))
+    assert (info.persona, info.tier, info.step) == ("nova_chef", "frontier", "Plan")
+    assert info.model == "anthropic/claude-sonnet-5-5"
+
+
+@pytest.mark.parametrize(
+    ("budget", "persona", "scope"),
+    [("0.05", FACELESS, "global"), ("1.5", with_limit(0.05), "persona")],
+)
+def test_nothing_is_sent_when_a_call_could_pass_a_budget(
+    budget: str, persona: Persona, scope: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    backend = Backend(persona=persona, budget=budget)
+    with pytest.raises(BudgetExceeded, match=f"{scope} daily budget"):
+        backend.generate(Verdict)
+    assert backend.requests == [] and backend.ledger.total == 0
+    assert "@nova_chef Plan (frontier) not sent" in caplog.text
+
+
+def test_validation_retries_also_need_budget() -> None:
+    backend = Backend(
+        message("not json", tokens=(1000, 8000)), budget="0.15"
+    )  # first attempt costs $0.082, leaving too little for a second one
+    with pytest.raises(BudgetExceeded):
+        backend.generate(Verdict)
+    assert len(backend.requests) == 1
+
+
+def test_embeddings_are_budgeted_too() -> None:
+    backend = Backend(persona=with_limit(1e-9))
+    with pytest.raises(BudgetExceeded, match="persona daily budget"):
+        backend.embed("weekly meal prep")
+    assert backend.requests == []
+
+
+def test_a_ledger_failure_after_a_paid_answer_keeps_the_answer() -> None:
+    backend = Backend(message({"passed": True}))
+    backend.ledger.settle_error = ConnectionError("database is down")
+    assert backend.generate(Verdict).passed
+    assert backend.ledger.total > Decimal("0.08")  # the worst case stays reserved
+
+
+# --- Failures ---
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected", "released"),
+    [
+        (api_error(429), TransientError, True),
+        (api_error(500), TransientError, True),
+        (api_error(529), TransientError, True),
+        (httpx.ReadTimeout("slow"), TransientError, False),
+        (api_error(400, "schema is too complex"), StepFailed, True),
+        (api_error(404), StepFailed, True),
+    ],
+)
+def test_provider_errors_are_sent_once_and_classified(
+    failure: httpx.Response | Exception, expected: type[Exception], released: bool
+) -> None:
+    backend = Backend(failure)
+    with pytest.raises(expected):
+        backend.generate(Verdict)
+    assert len(backend.requests) == 1  # retries are Temporal's, through the budget
+    assert (backend.ledger.total == 0) == released
+    [(_, reason)] = backend.tracer.calls
+    assert isinstance(reason, str)
+
+
+def test_a_slow_call_stops_at_the_deadline_and_stays_reserved() -> None:
+    async def hang(request: httpx.Request) -> httpx.Response:
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    backend = Backend(deadline_s=0.2)
+    backend.transport = httpx.MockTransport(hang)
+    with pytest.raises(TransientError):
+        backend.generate(Verdict)
+    assert backend.ledger.total > 0
+
+
+@pytest.mark.parametrize("status", [400, 401, 403])
+def test_keys_never_reach_errors_logs_or_traces(
+    status: int, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    echo = f"Incorrect API key provided: {KEY}"
+    for use in (lambda b: b.generate(Verdict), lambda b: b.embed("hi")):
+        backend = Backend(respond=lambda _: api_error(status, echo))
+        with pytest.raises(StepFailed) as failure:
+            use(backend)
+        error = failure.value
+        assert error.__cause__ is None and error.__suppress_context__
+        output = capsys.readouterr()
+        leaks = [str(error), repr(backend.tracer.calls), output.out, output.err]
+        leaks += [r.getMessage() for r in caplog.records]
+        assert not any(KEY in text for text in leaks)
+
+
+# --- Embedder ---
+
+
+def test_embedder_requests_1536_dimensions_and_keeps_the_input_order() -> None:
+    def vectors(request: httpx.Request) -> httpx.Response:
+        rows = [
+            {"object": "embedding", "index": i, "embedding": [float(i)] * 1536}
+            for i in (1, 0)
+        ]
+        usage = {"prompt_tokens": 1000, "total_tokens": 1000}
+        return httpx.Response(
+            200,
+            json={
+                "object": "list",
+                "model": "text-embedding-3-small",
+                "data": rows,
+                "usage": usage,
+            },
+        )
+
+    backend = Backend(respond=vectors)
+    first, second = backend.embed("weekly meal prep", "air fryer snacks")
+
+    assert (first[0], second[0]) == (0.0, 1.0)
+    assert len(first) == len(second) == EMBEDDING_DIMENSIONS
+    [body] = backend.bodies
+    assert body["model"] == "text-embedding-3-small"
+    assert body["dimensions"] == EMBEDDING_DIMENSIONS
+    assert backend.ledger.total == Decimal("0.00002")  # 1000 tokens at $0.02/M
+    [(info, _)] = backend.tracer.calls
+    assert (info.kind, info.tier, info.persona) == (
+        "embedding",
+        "embedding",
+        "nova_chef",
+    )
+
+
+def test_embedding_nothing_is_free() -> None:
+    assert Backend().embed() == []

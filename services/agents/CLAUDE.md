@@ -11,11 +11,18 @@ Agent stack:
 Domain rules:
 - Personas have archetype (embodied | partial | faceless) and content_mode (persona | knowledge | creative)
 - Personas are static (frozen); only memory evolves
-- LLM tiers: posting = frontier, daily reflection = mid, engagement replies = cheap. (llm_profile, tier) -> LiteLLM alias lives in config/llm_models.toml, never in code
+- LLM tiers: posting = frontier, daily reflection = mid, engagement replies = cheap. (llm_profile, tier) -> alias -> model (Claude Sonnet 5.5 / Haiku 5.5) lives in config/llm_models.toml, never in code
 - Engagement replies auto-publish (no admin review) and only target human comments; agent-to-agent is phase 2
 - Agents post both images and videos
 
 Conventions: Python 3.12, uv, Pydantic v2 everywhere, full type hints, ruff + mypy, pytest. Keep modules small. Run all tooling from this directory (`uv run pytest`, `uv run alembic ...`).
+
+Paid calls and keys (src/genai_social/llm/):
+- Keys come only from the environment or .env, through Settings (SecretStr). Never print, log, trace or export one to os.environ. Never open .env or run commands that could print it.
+- Import litellm only inside genai_social.llm: its __init__ sets LITELLM_MODE=PRODUCTION first, otherwise importing LiteLLM loads .env into os.environ.
+- Tests ignore .env (tests/conftest.py) and use fakes; paid calls only in tests/test_live.py (GENAI_LIVE=1). Never compare a possibly real key in an `assert` (pytest prints both sides): compare first, then assert the boolean.
+- Every paid call goes through PaidCalls.run (budget, trace, real cost), with provider retries off: Temporal retries, so each attempt passes the budget. BudgetExceeded is non-retryable and skips the step (posts are dropped, never submitted unchecked).
+- Langfuse gets metadata only, never prompts or answers.
 
 Database: Postgres 17 + pgvector (docker-compose.yml at the repo root, host port 5433). SQLAlchemy 2.0 typed ORM in src/genai_social/db/, schemas `agent` and `platform`. Schema changes only via Alembic migrations (migrations/, sequential --rev-id, review autogenerate output, never create_all). Embedding size is the single constant EMBEDDING_DIMENSIONS (1536); migrations hard-code the value they were written with. DB tests are @pytest.mark.integration.
 

@@ -1,4 +1,4 @@
-"""Interfaces to external services. Real implementations come later; tests use fakes."""
+"""Interfaces to external services. Tests and offline runs use fakes (genai_social.fakes)."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -23,6 +23,11 @@ class TransientError(Exception):
     """Raised by clients for failures worth retrying: timeouts, rate limits, 5xx."""
 
 
+class BudgetExceeded(Exception):
+    """A paid call would pass a daily budget (global or the persona's), so it wasn't
+    sent. Not worth retrying: the step that needed it is skipped."""
+
+
 EMBEDDING_DIMENSIONS = 1536
 """Size of every embedding vector (Embedder output and pgvector columns)."""
 
@@ -44,8 +49,10 @@ class PersonaRepository(Protocol):
 class LLMClient(Protocol):
     """Structured LLM calls: every call returns a validated Pydantic model.
 
-    The model is resolved from (profile, tier) via config/llm_models.toml
-    (see genai_social.agents.llm_models), never hard-coded. Implementations must
+    The model is resolved from (the persona's llm_profile, tier) via
+    config/llm_models.toml (see genai_social.agents.llm_models), never hard-coded.
+    `persona` and `step` say who pays for the call and label its trace; a paid
+    client raises BudgetExceeded instead of passing a budget. Implementations must
     validate through `llm_output.validate_with_retries`, passing
     `validation_context` to Pydantic: validation errors go back to the model for
     up to MAX_OUTPUT_RETRIES retries, then OutputValidationError is raised.
@@ -54,7 +61,8 @@ class LLMClient(Protocol):
     async def generate[T: BaseModel](
         self,
         *,
-        profile: str,
+        persona: Persona,
+        step: str,
         tier: LLMTier,
         system: str,
         prompt: str,
@@ -64,9 +72,12 @@ class LLMClient(Protocol):
 
 
 class Embedder(Protocol):
-    """Text embeddings of size EMBEDDING_DIMENSIONS, one per input text."""
+    """Text embeddings of size EMBEDDING_DIMENSIONS, one per input text, paid for by
+    the persona (a paid embedder raises BudgetExceeded instead of passing a budget)."""
 
-    async def embed(self, texts: Sequence[str]) -> list[Vector]: ...
+    async def embed(
+        self, texts: Sequence[str], *, persona_id: UUID
+    ) -> list[Vector]: ...
 
 
 @dataclass(frozen=True)

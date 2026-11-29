@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -25,6 +26,8 @@ from genai_social.agents.schemas.loop import (
     PublishRequest,
 )
 from genai_social.agents.schemas.persona import Persona
+from genai_social.llm.budget import SpendRequest, check_limits
+from genai_social.llm.tracing import CallInfo, Usage
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,7 @@ class LLMCall:
     prompt: str
     profile: str
     tier: LLMTier
+    step: str
 
 
 class FakeLLM:
@@ -43,6 +47,8 @@ class FakeLLM:
         for response in responses:
             self.responses.setdefault(type(response), []).append(response)
         self.calls: list[LLMCall] = []
+        self.errors: dict[type[BaseModel], Exception] = {}
+        """Raised instead of answering, per output type."""
 
     def script(self, *responses: BaseModel) -> None:
         """Replace the queue for each given response's type."""
@@ -63,7 +69,8 @@ class FakeLLM:
     async def generate[T: BaseModel](
         self,
         *,
-        profile: str,
+        persona: Persona,
+        step: str,
         tier: LLMTier,
         system: str,
         prompt: str,
@@ -72,9 +79,18 @@ class FakeLLM:
     ) -> T:
         """Each scripted response is one model attempt, validated (with context) the
         way a real client must: invalid answers are fed back and retried."""
+        if output_type in self.errors:
+            self.calls.append(
+                LLMCall(output_type, prompt, persona.core.llm_profile, tier, step)
+            )
+            raise self.errors[output_type]
 
         async def complete(attempt_prompt: str) -> dict[str, Any]:
-            self.calls.append(LLMCall(output_type, attempt_prompt, profile, tier))
+            self.calls.append(
+                LLMCall(
+                    output_type, attempt_prompt, persona.core.llm_profile, tier, step
+                )
+            )
             queue = self.responses.get(output_type)
             if not queue:
                 raise AssertionError(f"no scripted response for {output_type.__name__}")
@@ -296,3 +312,57 @@ class FakeDeps:
             platform=self.platform,
             personas=self.personas,
         )
+
+
+class FakeLedger:
+    """One day of spend, in memory."""
+
+    def __init__(self) -> None:
+        self.requests: dict[UUID, SpendRequest] = {}
+        self.amounts: dict[UUID, Decimal] = {}
+        self.settle_error: Exception | None = None
+
+    @property
+    def total(self) -> Decimal:
+        return sum(self.amounts.values(), Decimal(0))
+
+    async def reserve(self, request: SpendRequest) -> UUID:
+        persona_spent = sum(
+            (
+                amount
+                for key, amount in self.amounts.items()
+                if self.requests[key].persona_id == request.persona_id
+            ),
+            Decimal(0),
+        )
+        check_limits(request, global_spent=self.total, persona_spent=persona_spent)
+        key = uuid4()
+        self.requests[key], self.amounts[key] = request, request.amount_eur
+        return key
+
+    async def settle(self, reservation_id: UUID, amount_eur: Decimal) -> None:
+        if self.settle_error:
+            raise self.settle_error
+        self.amounts[reservation_id] = amount_eur
+
+
+class FakeTracer:
+    def __init__(self) -> None:
+        self.calls: list[tuple[CallInfo, Usage | str]] = []
+
+    def start(self, info: CallInfo) -> "FakeTrace":
+        return FakeTrace(self, info)
+
+    def shutdown(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class FakeTrace:
+    tracer: FakeTracer
+    info: CallInfo
+
+    def succeed(self, usage: Usage) -> None:
+        self.tracer.calls.append((self.info, usage))
+
+    def fail(self, reason: str) -> None:
+        self.tracer.calls.append((self.info, reason))

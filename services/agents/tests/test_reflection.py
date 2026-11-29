@@ -9,6 +9,7 @@ from temporalio.client import Client, WorkflowFailureError
 from temporalio.exceptions import ActivityError, ApplicationError
 
 from genai_social.agents.reasoning.llm_output import MAX_OUTPUT_RETRIES
+from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.agents.schemas.engagement import DailyReflection
 from genai_social.agents.schemas.loop import Observation, PostMetrics, Reflection
 from genai_social.agents.schemas.persona import Persona
@@ -48,7 +49,13 @@ def post(topic: str, hours_ago: float) -> PostMetrics:
 
 
 def reflect(persona: Persona, fakes: FakeDeps) -> DailyReflection:
-    async def scenario(client: Client, task_queue: str) -> DailyReflection:
+    result = reflect_or_skip(persona, fakes)
+    assert result is not None
+    return result
+
+
+def reflect_or_skip(persona: Persona, fakes: FakeDeps) -> DailyReflection | None:
+    async def scenario(client: Client, task_queue: str) -> DailyReflection | None:
         return await client.execute_workflow(
             ReflectionWorkflow.run,
             persona.core.id,
@@ -156,3 +163,12 @@ def test_next_post_reflect_step_reads_latest_daily_reflection() -> None:
     [reflect_prompt] = fakes.llm.prompts(Reflection)
     assert "short budget recipes get saved the most" in reflect_prompt
     assert fakes.llm.tiers(Reflection) == {"frontier"}
+
+
+def test_budget_exceeded_skips_the_daily_reflection() -> None:
+    fakes = setup(FACELESS, DAILY)
+    fakes.llm.errors[DailyReflection] = BudgetExceeded("global daily budget: used up")
+
+    assert reflect_or_skip(FACELESS, fakes) is None
+    assert fakes.llm.count(DailyReflection) == 1  # not retried
+    assert fakes.memory.reflections == []

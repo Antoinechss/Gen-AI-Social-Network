@@ -1,39 +1,94 @@
 """Dependency container: builds the worker's PipelineDeps from Settings.
 
-Each port picks its backend from Settings: LLM, media and embeddings are offline
-fakes for now (GENAI_LLM_BACKEND / GENAI_MEDIA_BACKEND / GENAI_EMBEDDER_BACKEND);
-personas, memory and the platform are always Postgres (GENAI_DATABASE_URL).
+Each port picks its backend from Settings (GENAI_LLM_BACKEND / GENAI_MEDIA_BACKEND /
+GENAI_EMBEDDER_BACKEND): offline fakes by default, or LiteLLM and OpenAI, whose calls
+all go through the same budgets and tracing (genai_social.llm). Personas, memory and
+the platform are always Postgres (GENAI_DATABASE_URL).
 """
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
+from pydantic import SecretStr
+
+from genai_social.agents.llm_models import load_llm_model_map
 from genai_social.agents.reasoning.ports import (
     Embedder,
     LLMClient,
     MediaClient,
+    PersonaRepository,
     PipelineDeps,
 )
-from genai_social.db.engine import create_engine, create_sessions
+from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
+from genai_social.db.spend import PostgresSpendLedger
 from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
 from genai_social.settings import (
-    EmbedderBackend,
-    LLMBackend,
     MediaBackend,
+    MissingCredentials,
     Settings,
     get_settings,
 )
 
+if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when enabled
+    from genai_social.llm.metering import PaidCalls
+    from genai_social.llm.tracing import Tracer
 
-def build_llm(backend: LLMBackend) -> LLMClient:
-    match backend:
-        case "fake":
-            return CannedLLM()
+logger = logging.getLogger(__name__)
+
+TRACE_FLUSH_TIMEOUT_S = 10.0
+
+
+def _key(value: SecretStr | None, name: str) -> SecretStr:
+    if value is None:
+        raise MissingCredentials(f"missing {name}")
+    return value
+
+
+def build_tracer(settings: Settings) -> "Tracer":
+    from genai_social.llm.tracing import langfuse_tracer
+
+    return langfuse_tracer(
+        public_key=_key(settings.langfuse_public_key, "LANGFUSE_PUBLIC_KEY"),
+        secret_key=_key(settings.langfuse_secret_key, "LANGFUSE_SECRET_KEY"),
+        host=settings.langfuse_host,
+    )
+
+
+def build_paid_calls(
+    settings: Settings,
+    sessions: Sessions,
+    personas: PersonaRepository,
+    tracer: "Tracer",
+) -> "PaidCalls":
+    from genai_social.llm.metering import PaidCalls
+
+    return PaidCalls(
+        ledger=PostgresSpendLedger(sessions),
+        personas=personas,
+        tracer=tracer,
+        daily_budget_eur=settings.daily_budget_eur,
+        usd_to_eur=settings.usd_to_eur,
+    )
+
+
+def build_llm(settings: Settings, calls: "PaidCalls | None") -> LLMClient:
+    if settings.llm_backend == "fake" or calls is None:
+        return CannedLLM()
+    from genai_social.llm.client import LiteLLMClient
+
+    return LiteLLMClient(
+        models=load_llm_model_map(),
+        api_key=_key(settings.anthropic_api_key, "ANTHROPIC_API_KEY"),
+        calls=calls,
+    )
 
 
 def build_media(backend: MediaBackend) -> MediaClient:
@@ -42,29 +97,49 @@ def build_media(backend: MediaBackend) -> MediaClient:
             return PlaceholderMedia()
 
 
-def build_embedder(backend: EmbedderBackend) -> Embedder:
-    match backend:
-        case "fake":
-            return FakeEmbedder()
+def build_embedder(settings: Settings, calls: "PaidCalls | None") -> Embedder:
+    if settings.embedder_backend == "fake" or calls is None:
+        return FakeEmbedder()
+    from genai_social.llm.embedder import OpenAIEmbedder
+
+    return OpenAIEmbedder(
+        api_key=_key(settings.openai_api_key, "OPENAI_API_KEY"), calls=calls
+    )
+
+
+async def _flush(tracer: "Tracer") -> None:
+    """Send the last traces without letting Langfuse hold up (or break) shutdown."""
+    try:
+        async with asyncio.timeout(TRACE_FLUSH_TIMEOUT_S):
+            await asyncio.to_thread(tracer.shutdown)
+    except TimeoutError:
+        logger.warning("Langfuse didn't flush in time; the last traces may be lost")
 
 
 @asynccontextmanager
 async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineDeps]:
-    """Yield PipelineDeps for `settings` (default: the environment); the database
-    engine is disposed on exit. Connections are opened lazily, on first use."""
+    """Yield PipelineDeps for `settings` (default: the environment); on exit, traces
+    are flushed and the database engine is disposed. Raises MissingCredentials before
+    anything else. Connections are opened lazily, on first use."""
     settings = settings or get_settings()
+    settings.check_credentials()
     engine = create_engine(settings.database_url)
     sessions = create_sessions(engine)
+    personas = PostgresPersonaRepository(sessions)
+    tracer = build_tracer(settings) if settings.has_paid_backend else None
     try:
+        calls = (
+            build_paid_calls(settings, sessions, personas, tracer) if tracer else None
+        )
         yield PipelineDeps(
-            llm=build_llm(settings.llm_backend),
+            llm=build_llm(settings, calls),
             media=build_media(settings.media_backend),
-            memory=PostgresMemoryStore(
-                sessions, build_embedder(settings.embedder_backend)
-            ),
+            memory=PostgresMemoryStore(sessions, build_embedder(settings, calls)),
             platform=PostgresPlatformClient(sessions),
-            personas=PostgresPersonaRepository(sessions),
+            personas=personas,
             topic_similarity_threshold=settings.topic_similarity_threshold,
         )
     finally:
+        if tracer:
+            await _flush(tracer)
         await engine.dispose()

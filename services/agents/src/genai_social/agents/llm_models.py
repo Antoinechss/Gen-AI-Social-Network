@@ -1,4 +1,7 @@
-"""Resolve (persona.llm_profile, tier) to a LiteLLM model alias from config.
+"""Resolve (persona.llm_profile, tier) to a model from config.
+
+Profiles map each tier to an alias; `[models.<alias>]` says which LiteLLM model it is
+and how it is called.
 
 Config path: $GENAI_LLM_MODELS, else services/agents/config/llm_models.toml (resolved
 from this file, so it works whatever the current directory is).
@@ -7,8 +10,9 @@ from this file, so it works whatever the current directory is).
 import os
 import tomllib
 from pathlib import Path
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from genai_social.agents.reasoning.ports import LLMTier
 
@@ -25,10 +29,31 @@ class TierModels(BaseModel):
     cheap: str
 
 
+class ModelSpec(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    model: str
+    """LiteLLM model string, e.g. anthropic/claude-sonnet-5-5."""
+    effort: Literal["low", "medium", "high"]
+    max_output_tokens: int = Field(gt=0)
+    """Includes thinking. Also what the budget reserves for output before a call."""
+
+
 class LLMModelMap(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     profiles: dict[str, TierModels]
+    models: dict[str, ModelSpec]
+
+    @model_validator(mode="after")
+    def _check_aliases(self) -> Self:
+        used = {a for tiers in self.profiles.values() for a in dict(tiers).values()}
+        if missing := sorted(used - self.models.keys()):
+            raise ValueError(f"no [models.<alias>] section for: {', '.join(missing)}")
+        return self
+
+    def spec_for(self, profile: str, tier: LLMTier) -> ModelSpec:
+        return self.models[self.model_for(profile, tier)]
 
     def model_for(self, profile: str, tier: LLMTier) -> str:
         try:

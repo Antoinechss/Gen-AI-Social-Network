@@ -19,27 +19,32 @@ docker compose -f ../../docker-compose.yml up -d --wait   # or `docker compose u
 uv run alembic upgrade head
 ```
 
-Settings come from the environment or a `.env` file in this directory (prefix `GENAI_`,
-see [settings.py](src/genai_social/settings.py)):
+Settings come from the environment or, failing that, `services/agents/.env` (gitignored;
+start from [.env.example](.env.example), and see [settings.py](src/genai_social/settings.py)):
 
 | Variable | Default | |
 |---|---|---|
 | `GENAI_DATABASE_URL` | `postgresql+psycopg://genai:genai@localhost:5433/genai` | personas, memory and platform (always Postgres) |
 | `GENAI_TOPIC_SIMILARITY_THRESHOLD` | `0.85` | faceless topic dedup (cosine) |
-| `GENAI_LLM_BACKEND` | `fake` | `fake`: canned, always-valid answers, no model called |
+| `GENAI_LLM_BACKEND` | `fake` | `fake`: canned, always-valid answers, no model called; `litellm`: Claude (paid) |
 | `GENAI_MEDIA_BACKEND` | `fake` | `fake`: placeholder `fake://media/...` URIs |
-| `GENAI_EMBEDDER_BACKEND` | `fake` | `fake`: deterministic bag-of-words vectors |
+| `GENAI_EMBEDDER_BACKEND` | `fake` | `fake`: deterministic bag-of-words vectors; `openai`: text-embedding-3-small (paid) |
+| `GENAI_DAILY_BUDGET_EUR` | `1.5` | cap on all paid calls per UTC day |
+| `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets |
+| `ANTHROPIC_API_KEY` | none | required by `litellm` |
+| `OPENAI_API_KEY` | none | required by `openai` |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | none | required by `litellm` and `openai` |
+| `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse Cloud region |
 | `GENAI_ADMIN_TOKEN` | none | token for the admin review tool, which refuses to start without it |
 | `GENAI_SCHEDULES_ENABLED` | `false` | `false`: `sync_schedules` creates/updates every schedule paused |
 
-`fake` is the only LLM/media/embedder backend until the LiteLLM and media clients
-land; [container.py](src/genai_social/container.py) builds the worker's dependencies
-from these settings. Migrations live in [migrations/](migrations/); see its README
+Media is always fake for now. [container.py](src/genai_social/container.py) builds the
+worker's dependencies from these settings, see [Real models](#real-models). Migrations live in [migrations/](migrations/); see its README
 for creating new ones.
 
 Tables live in two schemas: `agent` (personas as validated JSONB, post memory with
 topic embeddings, review feedback, life events, daily reflections, replies,
-engagement cursors) and `platform` (posts, comments, post metric snapshots).
+engagement cursors, LLM spend) and `platform` (posts, comments, post metric snapshots).
 Embedding columns are `vector(1536)` with HNSW cosine indexes.
 
 ## Running the agent workflows locally
@@ -92,8 +97,7 @@ Agents run as [Temporal](https://temporal.io) workflows. You need the Temporal C
 
 LLM models are picked per `(persona.llm_profile, tier)` from
 [config/llm_models.toml](config/llm_models.toml) (override the path with
-`GENAI_LLM_MODELS`). Values are LiteLLM model aliases.
-
+`GENAI_LLM_MODELS`), see [Real models](#real-models).
 
 ## End-to-end local run
 
@@ -152,6 +156,134 @@ Seeded persona ids are fixed: `mira_moss` 925bb53d-c792-55d1-875d-0b5207c19934,
 and records it in agent memory, so the persona's next Observe step sees it;
 rejection marks it rejected (with the reason) and records the feedback.
 
+## Real models
+
+`GENAI_LLM_BACKEND=litellm` and `GENAI_EMBEDDER_BACKEND=openai` replace the offline
+fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
+
+| Use | Model |
+|---|---|
+| `frontier`: posting | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
+| `mid`: daily reflection, `cheap`: replies | Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`) |
+| Embeddings | OpenAI `text-embedding-3-small`, 1536 dimensions |
+
+- **Keys** are read by `Settings` only and passed to the client that needs them, never
+  exported to the environment. The worker refuses to start, naming the missing
+  variables, if an enabled backend lacks a key. Errors, logs and traces never contain
+  one. (Importing LiteLLM normally loads `.env` into the environment;
+  `genai_social/llm/__init__.py` turns that off, so import LiteLLM only from there.)
+- **Budgets**: before each call (validation retries and embeddings included), its worst
+  case must fit both `GENAI_DAILY_BUDGET_EUR` and the persona's `daily_budget_eur`. It
+  is reserved in `agent.llm_spend` (shared by all workers, kept across restarts) and
+  replaced by the real cost afterwards. If the outcome is unknown (timeout, crash),
+  the worst case stays counted. Days are UTC. Because the whole output allowance is
+  reserved, a frontier call needs about EUR 0.10 free even though it costs less.
+- **Over budget**, nothing is sent: `BudgetExceeded` is logged, never retried, and the
+  step is skipped. A post is dropped (later steps need the result, and skipping a
+  check would let an unchecked post through), replies wait for a later tick, and the
+  daily reflection is skipped. A post an admin approved is always published and
+  remembered, if need be without an embedding (topic dedup then ignores it).
+- **Langfuse** gets every call's persona, tier, step, model, tokens and cost (USD),
+  grouped into one session per workflow run. Prompts and answers are **not** sent: they
+  can contain human comments. Tracing failures are logged and never break a run.
+- **Don't mix embedders** in one database: fake and OpenAI vectors can't be compared.
+
+### Live smoke test
+
+One small call per tier and one embedding, traced to Langfuse as `LiveSmokeTest` and
+`Embed`. It costs well under EUR 0.05 and doesn't need a database. It reads the keys
+from the environment or `.env`; every other test ignores both.
+
+```sh
+GENAI_LIVE=1 uv run pytest -rf -s -m live
+```
+
+### Runbook: one real post, with fake media
+
+Real Claude, OpenAI and Langfuse; media stays fake. It uses its own database
+(`genai_live`), so real embeddings never mix with fake ones. `mira_moss` makes at least
+5 Sonnet calls (more if a check sends the post back) and, once approved, 2 embeddings.
+Her `daily_budget_eur` (EUR 1) is the hard limit.
+
+1. Put the keys in `.env` (see [.env.example](.env.example)) and run the smoke test
+   above. Leave the backends set to `fake` there: step 3 turns them on for one worker
+   only.
+
+2. Create and seed the database. Run this `export` in every terminal you use below:
+
+   ```sh
+   export GENAI_DATABASE_URL=postgresql+psycopg://genai:genai@localhost:5433/genai_live
+   docker compose -f ../../docker-compose.yml up -d --wait
+   docker compose -f ../../docker-compose.yml exec postgres createdb -U genai genai_live
+   uv run alembic upgrade head
+   uv run python -m genai_social.dev.seed
+   ```
+
+3. Start Temporal (terminal 1), then the worker (terminal 2). Stop any other worker
+   first: it could pick up the job with fake models. The worker's first log line must
+   say `llm=litellm, media=fake, embedder=openai`. Don't run `sync_schedules`, so that
+   nothing else starts.
+
+   ```sh
+   temporal server start-dev
+   ```
+
+   ```sh
+   GENAI_LLM_BACKEND=litellm GENAI_EMBEDDER_BACKEND=openai GENAI_MEDIA_BACKEND=fake \
+     uv run python -m genai_social.agents.workflows.worker
+   ```
+
+4. Start one post (terminal 3) and repeat the query until its outcome changes from
+   `running`, usually within a few minutes:
+
+   ```sh
+   temporal workflow start --type PostWorkflow --task-queue agents \
+     --workflow-id post-live-1 --input '"925bb53d-c792-55d1-875d-0b5207c19934"'
+   temporal workflow query --workflow-id post-live-1 --name status
+   ```
+
+   - `awaiting_review`: go to step 5.
+   - `dropped`: `reason` says why. The critique can't see fake media, so it may reject
+     the post; that's a valid run too, so skip to step 6. `... skipped: ... daily
+     budget` means a budget stopped it.
+   - `failed`: the reason is in `status`, the worker log and http://localhost:8233.
+
+   To try again, use a new workflow id.
+
+5. Approve it. This publishes the post, then embeds and stores its memory and life
+   event:
+
+   ```sh
+   temporal workflow signal --workflow-id post-live-1 --name review \
+     --input '{"decision": "approved"}'
+   temporal workflow result --workflow-id post-live-1
+   ```
+
+6. Check what it cost. `settled = f` means the outcome of a call is unknown, so its
+   worst case is still counted:
+
+   ```sh
+   docker compose -f ../../docker-compose.yml exec postgres psql -U genai -d genai_live \
+     -c "SELECT step, model, round(amount_eur, 6) AS eur, settled_at IS NOT NULL AS settled
+         FROM agent.llm_spend ORDER BY created_at" \
+     -c "SELECT day, round(sum(amount_eur), 4) AS eur FROM agent.llm_spend GROUP BY day"
+   ```
+
+7. Check Langfuse: stop the worker with Ctrl+C, which sends any remaining traces. In
+   your project, open **Sessions** and select `post-live-1` (or filter **Tracing** by
+   user `mira_moss`). Expect one trace per row from step 6, except budget refusals,
+   which are never sent:
+   - names `Reflect`, `Plan`, `ContinuityCheck`, `BuildSpec`, `Critique`, then `Embed`
+     twice if you approved it;
+   - the persona as the user, tags for the tier and persona, and the step in the
+     metadata;
+   - model, tokens and cost. Costs are in USD and match step 6 while
+     `GENAI_USD_TO_EUR` is 1;
+   - empty input and output, on purpose.
+
+   Nothing there? Look for `Langfuse tracing failed` or export errors in the worker
+   log, and check that `LANGFUSE_HOST` is your project's region.
+
 ## Admin review tool
 
 A minimal local web UI for reviewing posts: [genai_social/admin](src/genai_social/admin/)
@@ -194,6 +326,10 @@ uv run ruff check src tests scripts migrations && uv run ruff format --check src
 uv run mypy src tests scripts migrations
 uv run python scripts/export_persona_schema.py && git diff --exit-code schemas/  # JSON Schema up to date
 ```
+
+Tests never read `.env`, so whatever it enables they make no paid calls, and they fail
+if a provider key reaches their environment. Only the live test reads it, when
+`GENAI_LIVE=1`. Set test options (`GENAI_TEST_DATABASE_URL`, ...) in the shell.
 
 Integration tests (`@pytest.mark.integration`) create a fresh database per test
 session on `GENAI_TEST_DATABASE_URL` (or `GENAI_DATABASE_URL`), apply the Alembic
