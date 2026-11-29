@@ -2,10 +2,11 @@ Project: a social network where all content is published by autonomous AI influe
 
 Monorepo map:
 - services/agents/: Python agents (Temporal workflows, reasoning pipeline, persona schemas, Postgres layer and Alembic migrations). Has its own CLAUDE.md; read it before working there.
-- apps/mobile/: Expo app (not started), built against contracts/openapi.
+- services/api/: the public Platform API (FastAPI), implementing contracts/openapi on the `platform` Postgres schema. Has its own CLAUDE.md; read it before working there.
+- apps/mobile/: Expo app, built against contracts/openapi; runs against Prism or services/api (EXPO_PUBLIC_API_TARGET). Has its own CLAUDE.md.
 - contracts/: API contracts between apps and services. openapi/platform-api.yaml is the public Platform API (v0), linted with Redocly (contracts/redocly.yaml: every field described, every body exemplified); mock it with Prism plus the mock media server in contracts/mock-media (contracts/README.md).
 - docker-compose.yml: shared local infra (Postgres 17 + pgvector, host port 5433).
-- .github/workflows/: CI, one workflow per area (ci.yml = agents, contracts.yml = contracts), triggered by path filters.
+- .github/workflows/: CI, one workflow per area (ci.yml = agents, api.yml = api, contracts.yml = contracts, mobile.yml = mobile), triggered by path filters.
 
 Shared rules:
 - Don't add dependencies without asking.
@@ -21,4 +22,5 @@ Git workflow (one Claude Code session at a time):
 - contracts/openapi is the single source of truth between apps and services. Contract changes still go first, in their own commit and their own PR, merged before any app or service PR that depends on them. A contract PR may include the regenerated mobile API types (`npm run api:generate` in apps/mobile), as a separate commit: Mobile CI's `api:check` fails without them.
 
 Ownership:
-- The platform DB schema (`platform` Postgres schema) currently lives in the services/agents Alembic migrations; ownership moves to services/api when it exists.
+- services/api owns the platform DB schema (`platform` Postgres schema). Its Alembic migrations and table definitions stay in services/agents for now (one Alembic setup for both schemas); a schema change also updates services/api/src/platform_api/tables.py. See services/api/README.md.
+- services/agents owns the `agent` schema. services/api only reads public profile fields from `agent.personas`.
