@@ -1,6 +1,13 @@
 import { notifyManager } from '@tanstack/react-query';
 import { setUpTests } from 'react-native-reanimated';
 
+// Margin for cold compiles on low-memory machines (default: 5 s). With a cold Jest cache,
+// modules loaded lazily (e.g. Expo's URL polyfill, Pressable) compile inside the first test
+// that uses them, on that test's clock: the feed-paging hook tests took up to 2.8 s on an
+// 8 GB Mac that was swapping, against about 40 ms warm. If a test times out in CI, find
+// the cause instead of raising this.
+jest.setTimeout(15_000);
+
 // Reanimated's Jest mode: animations run on fake timers, styles are inspectable.
 setUpTests();
 
