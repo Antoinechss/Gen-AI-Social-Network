@@ -350,3 +350,18 @@ def test_sources_are_escaped_and_only_link_to_https_pages() -> None:
     html = card(spec=spec(), sources=sources)
     assert "<script>alert" not in html
     assert "javascript:x" in html and 'href="javascript:' not in html
+
+
+# --- Addresses ---
+
+
+def test_the_queue_has_its_own_address_for_the_costs_hostname() -> None:
+    admin = client(FakeStore(item()), FakeSignaller())
+    assert admin.get("/queue").text == admin.get("/").text
+    assert '<a href="/queue">Review queue</a>' in admin.get("/history").text
+
+
+def test_the_queue_address_needs_the_token() -> None:
+    anonymous = client(FakeStore(item()), FakeSignaller(), logged_in=False)
+    response = anonymous.get("/queue")
+    assert (response.status_code, response.headers["location"]) == (303, "/login")
