@@ -1,13 +1,15 @@
-"""Opt-in smoke test of the real providers. Costs well under EUR 0.05.
+"""Opt-in tests of the real providers: a smoke test, which costs well under EUR 0.05,
+and the model part of the fact check, about $0.02 per case.
 
     GENAI_LIVE=1 uv run pytest -rf -s -m live
 
-Reads keys from the environment or services/agents/.env, makes one small call per tier
-and one embedding, and traces them to Langfuse. Uses an in-memory budget, no database.
+Reads keys from the environment or services/agents/.env, and traces every call to
+Langfuse. Uses an in-memory budget, no database.
 """
 
 import asyncio
 import os
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 
 import pytest
@@ -15,18 +17,25 @@ from pydantic import BaseModel, Field
 
 from genai_social.agents.llm_models import load_llm_model_map
 from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.drafting_steps import check_with_model
 from genai_social.agents.reasoning.ports import (
     EMBEDDING_DIMENSIONS,
     BudgetExceeded,
+    Embedder,
+    LLMClient,
     LLMTier,
     TransientError,
+    Vector,
 )
+from genai_social.agents.schemas.drafting import FactCheck
+from genai_social.agents.schemas.persona import Persona
 from genai_social.container import build_embedder, build_llm, build_tracer
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import load_price_book
 from genai_social.settings import DEFAULT_ENV_FILE, Settings
+from tests.cases import FactCheckCase, load_cases
 from tests.fakes import FakeLedger, FakePersonas
-from tests.helpers import FACELESS
+from tests.helpers import FACELESS, FACELESS_KNOWLEDGE
 
 pytestmark = [
     pytest.mark.live,
@@ -42,7 +51,12 @@ class Greeting(BaseModel):
     text: str = Field(description="A greeting of at most five words.", min_length=1)
 
 
-def test_one_call_per_tier_and_one_embedding() -> None:
+def run_live(
+    main: Callable[[LLMClient, Embedder], Awaitable[None]],
+    persona: Persona,
+    budget_eur: Decimal,
+) -> FakeLedger:
+    """Run `main` on the real providers, and return what it spent."""
     settings = Settings(
         _env_file=DEFAULT_ENV_FILE,  # type: ignore[call-arg]
         llm_backend="litellm",
@@ -54,15 +68,37 @@ def test_one_call_per_tier_and_one_embedding() -> None:
     calls = PaidCalls(
         ledger=ledger,
         prices=load_price_book(),
-        personas=FakePersonas(FACELESS),
+        personas=FakePersonas(persona),
         tracer=tracer,
-        daily_budget_eur=Decimal("0.5"),
-        weekly_media_budget_eur=Decimal("0.5"),
+        daily_budget_eur=budget_eur,
+        weekly_media_budget_eur=budget_eur,
         usd_to_eur=settings.usd_to_eur,
     )
 
-    async def main() -> None:
-        llm = build_llm(settings, calls)
+    async def start() -> None:
+        await main(build_llm(settings, calls), build_embedder(settings, calls))
+
+    problem: str | None = None
+    try:
+        asyncio.run(start())
+    except Exception as exc:  # noqa: BLE001 - reported below, without a traceback
+        # Our own errors are safe to show; anything else could quote a key.
+        expected = isinstance(exc, (StepFailed, TransientError, BudgetExceeded))
+        problem = f"{type(exc).__name__}: {exc}" if expected else type(exc).__name__
+    finally:
+        tracer.shutdown()
+    if problem:
+        pytest.fail(problem, pytrace=False)
+    # Every call was settled, and our prices match LiteLLM's.
+    assert ledger.settlements.keys() == ledger.reservations.keys()
+    assert not any(s.mismatch for s in ledger.settlements.values())
+    return ledger
+
+
+def test_one_call_per_tier_and_one_embedding() -> None:
+    vectors: list[Vector] = []
+
+    async def main(llm: LLMClient, embedder: Embedder) -> None:
         for tier in TIERS:
             greeting = await llm.generate(
                 persona=FACELESS,
@@ -73,30 +109,37 @@ def test_one_call_per_tier_and_one_embedding() -> None:
                 output_type=Greeting,
             )
             assert greeting.text
-        embedder = build_embedder(settings, calls)
-        [vector] = await embedder.embed(["hello"], persona_id=FACELESS.core.id)
-        assert len(vector) == EMBEDDING_DIMENSIONS
+        vectors.extend(await embedder.embed(["hello"], persona_id=FACELESS.core.id))
 
-    problem: str | None = None
-    try:
-        asyncio.run(main())
-    except Exception as exc:  # noqa: BLE001 - reported below, without a traceback
-        # Our own errors are safe to show; anything else could quote a key.
-        expected = isinstance(exc, (StepFailed, TransientError, BudgetExceeded))
-        problem = f"{type(exc).__name__}: {exc}" if expected else type(exc).__name__
-    finally:
-        tracer.shutdown()
-    if problem:
-        pytest.fail(problem, pytrace=False)
-
+    ledger = run_live(main, FACELESS, Decimal("0.5"))
+    assert [len(vector) for vector in vectors] == [EMBEDDING_DIMENSIONS]
     models = load_llm_model_map()
     reservations = list(ledger.reservations.values())
     assert [f"{r.provider}/{r.model}" for r in reservations][:3] == [
         models.spec_for(FACELESS.core.llm_profile, tier).model for tier in TIERS
     ]
     assert len(reservations) >= 4
-    # Every call was settled, and our prices match LiteLLM's.
-    assert ledger.settlements.keys() == ledger.reservations.keys()
-    assert not any(s.mismatch for s in ledger.settlements.values())
     assert 0 < ledger.total < Decimal("0.05")
     print(f"\nlive smoke test cost: USD {ledger.total:.6f}")
+
+
+CASES = load_cases()
+
+
+@pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
+def test_fact_check_model_part(case: FactCheckCase) -> None:
+    """Without the code part, so this shows what the model catches on its own."""
+    results: list[FactCheck] = []
+
+    async def main(llm: LLMClient, _: Embedder) -> None:
+        results.append(
+            await check_with_model(llm, FACELESS_KNOWLEDGE, case.draft, case.sources)
+        )
+
+    ledger = run_live(main, FACELESS_KNOWLEDGE, Decimal("0.2"))
+    [result] = results
+    print(f"\ncost: USD {ledger.total:.6f}; issues: {list(result.issues)}")
+    assert (not result.issues) == case.model_passes
+    if case.model_rejects:
+        rejected = [check.claim for check in result.claims if not check.supported]
+        assert any(case.model_rejects in claim for claim in rejected)

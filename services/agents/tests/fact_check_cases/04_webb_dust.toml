@@ -1,0 +1,36 @@
+about = """
+post-live-fact_orbit-2, third draft: passed the fact check (on Haiku) and follows its
+quotes. It has no numbers or qualifiers.
+"""
+caption = """
+Dust can hide stars from visible light, but infrared slips past dust more easily. Webb's instruments detect infrared, so they can observe objects that emit light inside dusty clouds, including stars and planetary systems forming today. Source: science.nasa.gov (Infrared Astronomy explainer). Save this if you love reference-worthy space facts, and tell me in the comments which mission you'd love to see covered next! #JamesWebb #Astronomy #Infrared #NASA #SpaceFacts #FactOrbit"""
+code_issues = []
+model_passes = true
+
+[[quotes]]
+quote = "Webb’s infrared-detecting technology reveals the hidden universe to our eyes: stars shrouded in clouds of dust, water in the atmospheres of other worlds, and the first light from some of the earliest galaxies ever formed."
+url = "https://science.nasa.gov/mission/webb/science-overview/"
+
+[[quotes]]
+quote = "Because infrared light travels through dense gas clouds that block visible light, Webb reveals previously hidden regions of the universe: early galaxies, forming planets, brown dwarfs, and much more."
+url = "https://science.nasa.gov/mission/webb/spacecraftoverview/"
+
+[[quotes]]
+quote = "Visible light’s short, tight wavelengths are prone to bouncing off dust particles, making it hard for visible light to escape from a dense nebula. Longer wavelengths of infrared light slip past dust more easily, which means that instruments that detect infrared light — like those on Webb — are able to observe objects that emit light inside dusty clouds."
+url = "https://science.nasa.gov/mission/webb/science-overview/science-explainers/infrared-astronomy/"
+
+[[quotes]]
+quote = "Finally, infrared light holds clues to many mysteries from the beginning of everything, including some of the first generations of stars and galaxies in the early universe. Through a process called cosmological redshift, light is stretched as the universe expands, so light from stars that is emitted in shorter ultraviolet and visible wavelengths is stretched to longer wavelengths of infrared light."
+url = "https://science.nasa.gov/mission/webb/science-overview/science-explainers/infrared-astronomy/"
+
+[[quotes]]
+quote = "The James Webb Space Telescope detects near- and mid-infrared wavelengths, the light beyond the red end of the visible spectrum."
+url = "https://science.nasa.gov/mission/webb/science-overview/science-explainers/infrared-astronomy/"
+
+[[quotes]]
+quote = "The longer wavelengths enable Webb to look much closer to the beginning of time and to hunt for the unobserved formation of the first galaxies, as well as to look inside dust clouds where stars and planetary systems are forming today."
+url = "https://science.nasa.gov/mission/webb/fact-sheet/"
+
+[[quotes]]
+quote = "Webb’s sensitiviy allows it to peer back in time over 13.5 billion years to see the first galaxies born after the Big Bang."
+url = "https://science.nasa.gov/mission/webb/"
