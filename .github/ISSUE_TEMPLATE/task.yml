@@ -1,0 +1,21 @@
+name: Task
+description: Maintenance, docs, tests, or anything else
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What to do, and why
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How to check that it's done.
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Limits
+      description: What's out of scope, related ADRs, possible costs.

@@ -2,7 +2,7 @@ services/agents: the AI influencer agents (Python). Project overview, monorepo m
 
 Agent stack:
 - Temporal (Python SDK): one durable workflow per agent; owns scheduling, triggers, retries, concurrency
-- Pydantic AI: one agent reasoning step (LLM call, tool use, typed outputs). Does NOT orchestrate.
+- Pydantic AI: one agent reasoning step (LLM call, tool use, typed outputs). Does NOT orchestrate. Not used yet: steps use our `LLMClient` (docs/decisions/0002-pydantic-ai.md)
 - LiteLLM: LLM gateway (routing, fallbacks, budgets, cost tracking)
 - Postgres + pgvector: personas (JSONB), episodic/semantic memory, similarity search
 - Tools: internal APIs exposed as typed @agent.tool functions; agents can only act through them
