@@ -66,17 +66,27 @@ def time_left(delta: timedelta) -> str:
     return f"{hours}h {rest // 60:02d}m left"
 
 
-def usd(amount: Decimal | None) -> str:
-    """Cents from $1, and enough decimals below for costs that are often tiny."""
+def _exact(symbol: str, amount: Decimal | None) -> str:
+    """Cents from 1, and enough decimals below for costs that are often tiny."""
     if amount is None:
         return "–"
     if amount >= 1 or amount == 0:
-        return f"${amount:,.2f}"
-    return "<$0.0001" if amount < Decimal("0.0001") else f"${amount:.4f}"
+        return f"{symbol}{amount:,.2f}"
+    small = amount < Decimal("0.0001")
+    return f"<{symbol}0.0001" if small else f"{symbol}{amount:.4f}"
+
+
+def usd(amount: Decimal | None) -> str:
+    """Only for tooltips: pages are in euros."""
+    return _exact("$", amount)
+
+
+def eur_exact(amount: Decimal | None) -> str:
+    return _exact("€", amount)
 
 
 def eur(amount: Decimal | None) -> str:
-    """Cents are enough next to a budget; exact costs are in dollars."""
+    """In cents, which is enough for the main view."""
     if amount is None:
         return "–"
     return "<€0.01" if 0 < amount < Decimal("0.01") else f"€{amount:,.2f}"
@@ -94,6 +104,7 @@ TEMPLATES.env.filters |= {
     "time_left": time_left,
     "usd": usd,
     "eur": eur,
+    "eur_exact": eur_exact,
     "percent": percent,
     "utc": utc,
 }
@@ -212,7 +223,7 @@ def create_app(
             spending=spending(report, caps, now),
             chart=daily_bars([day.in_euros(caps.usd_to_eur) for day in report.trend]),
             categories=CATEGORIES,
-            caps=caps,
+            rate=caps.usd_to_eur,
             days=DAYS,
             demo=demo,
             query="?demo=1" if demo else "",

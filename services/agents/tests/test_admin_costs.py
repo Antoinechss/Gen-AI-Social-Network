@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from genai_social.admin.__main__ import langfuse_project_url
-from genai_social.admin.app import create_app, eur, usd
+from genai_social.admin.app import create_app, eur, eur_exact, usd
 from genai_social.admin.charts import (
     LEFT,
     RIGHT,
@@ -179,30 +179,30 @@ def test_the_page_shows_every_section() -> None:
     assert store.asked == [("report", NOW, False)]
     text = text_of(response.text)
     for expected in (
-        # The main view, in euros.
+        # The main view.
         "Today €0.01 of €1.50",
-        "This week €3.15 of €10.50",
-        "This month €1,120.05 of €45.00 Cap reached",
+        "This week €3.15 of €10.50 · derived (7 × daily cap)",
+        "This month €1,120.05 of €45.00 · derived (30 × daily cap) Cap reached",
         "Everyone, today OK €0.30 of €1.50 (20.0%)",
         "Media, this week Close to cap €4.50 of €5.00 (90.0%)",
         "Highest: @nova_chef, today Cap reached €1.20 of €1.00 (120.0%)",
         "Waste 25.0% of what posts cost",
         "@nova_chef €1.80 20.0%",
         "(deleted persona) – –",
-        # Details, in dollars.
-        "Media, this week Close to cap 4.5000 5.00 90.0%",
-        "Today $0.0123 $0.00 $0.00 $0.00 $0.0123",
-        "@nova_chef $6.00 3 $2.00 20.0%",
-        "(deleted persona) $1.00 0 – –",
-        "Waste: $2.00",
-        "rejected 2 $1.50",
-        "2026-11-29 12:00 published 7 $1.25 Langfuse trace",
-        "anthropic/claude-haiku-5-5 llm 12 12,345 tokens in, 678 tokens out $0.5000",
+        # Details.
+        "Media, this week Close to cap €4.50 €5.00 90.0%",
+        "Today €0.0111 €0.00 €0.00 €0.00 €0.0111",
+        "@nova_chef €5.40 3 €1.80 20.0%",
+        "(deleted persona) €0.9000 0 – –",
+        "Waste: €1.80",
+        "rejected 2 €1.35",
+        "2026-11-29 12:00 published 7 €1.12 Langfuse trace",
+        "anthropic/claude-haiku-5-5 llm 12 12,345 tokens in, 678 tokens out €0.4500",
         "Details · 2 price mismatches · 1 unsettled call",
-        "Unsettled calls ($0.0900)",
+        "Unsettled calls (€0.0810)",
         "at €0.9 for $1",
     ):
-        assert expected in text.replace("( $", "($").replace(" )", ")"), expected
+        assert expected in text.replace("( €", "(€").replace(" )", ")"), expected
     assert "Demo data." not in text
 
 
@@ -210,7 +210,7 @@ def test_the_page_works_without_any_costs() -> None:
     response, _ = page(EMPTY)
     assert response.status_code == 200
     text = text_of(response.text)
-    for expected in ("No costs yet.", "No runs yet.", "No calls yet.", "Waste: $0.00"):
+    for expected in ("No costs yet.", "No runs yet.", "No calls yet.", "Waste: €0.00"):
         assert expected in text
     assert "price mismatch" not in text and "unsettled" not in text
     assert "Waste – of what posts cost" in text
@@ -241,8 +241,8 @@ def test_the_page_compares_a_post_before_and_after() -> None:
     response, _ = page(replace(REPORT, comparisons=[comparison]))
     text = text_of(response.text)
     at = "2026-11-29 12:00"
-    assert f"@nova_chef Before post-old {at} video 19 $0.1400 $0.0800" in text
-    assert f"@nova_chef After post-new {at} image 9 $0.0350 (-75%) $0.00" in text
+    assert f"@nova_chef Before post-old {at} video 19 €0.1260 €0.0720" in text
+    assert f"@nova_chef After post-new {at} image 9 €0.0315 (-75%) €0.00" in text
 
     without, _ = page()
     assert "before and after" not in without.text
@@ -364,11 +364,11 @@ def test_the_svg_is_valid_and_the_same_numbers_are_in_a_table() -> None:
     assert len(root.findall("g")) == 30
     titles = [title.text or "" for title in root.iter("title")]
     assert titles[-2].split("\n") == [
-        "2026-11-28: €1.35",
+        "2026-11-28: €1.35 (billed $1.50)",
         "llm: €0.45",
         "video: €0.90",
     ]
-    assert "2026-11-28 $0.5000 $0.00 $0.00 $1.00 $1.50" in text_of(response.text)
+    assert "2026-11-28 €0.4500 €0.00 €0.00 €0.9000 €1.35" in text_of(response.text)
 
 
 # --- Main view ---
@@ -392,11 +392,14 @@ def test_the_state_of_a_budget(share: str, expected: str) -> None:
 def test_weeks_and_months_are_compared_with_the_daily_cap_times_their_days() -> None:
     caps = Caps(Decimal("1.5"), Decimal(5), Decimal("0.5"))
     leap_day = datetime(2028, 2, 29, tzinfo=UTC)
-    found = [(g.name, g.spent_eur, g.cap_eur) for g in spending(REPORT, caps, leap_day)]
+    found = [
+        (s.name, s.spent_eur, s.cap_eur, s.days)
+        for s in spending(REPORT, caps, leap_day)
+    ]
     assert found == [
-        ("Today", Decimal("0.00615"), Decimal("1.5")),
-        ("This week", Decimal("1.75"), Decimal("10.5")),
-        ("This month", Decimal("622.25"), Decimal("43.5")),
+        ("Today", Decimal("0.00615"), Decimal("1.5"), 1),
+        ("This week", Decimal("1.75"), Decimal("10.5"), 7),
+        ("This month", Decimal("622.25"), Decimal("43.5"), 29),
     ]
 
 
@@ -449,6 +452,34 @@ def test_only_the_essentials_are_outside_the_closed_details() -> None:
 )
 def test_euros_are_shown_in_cents(amount: str | None, shown: str) -> None:
     assert eur(None if amount is None else Decimal(amount)) == shown
+
+
+def test_details_keep_small_amounts_in_euros() -> None:
+    shown = [eur_exact(Decimal(a)) for a in ("0", "0.00004", "0.0126", "1234.567")]
+    assert shown == ["€0.00", "<€0.0001", "€0.0126", "€1,234.57"]
+
+
+def test_amounts_are_in_euros_with_the_billed_dollars_only_in_tooltips() -> None:
+    before = PipelineRun("old", NOW, "video", 19, Decimal("0.14"), Decimal("0.08"))
+    comparison = Comparison("@nova_chef", before, before)
+    response, _ = page(replace(REPORT, comparisons=[comparison]))
+    visible = re.sub(r"<title>.*?</title>", "", response.text, flags=re.DOTALL)
+    amounts = re.findall(r"\$\d+(?:[.,]\d+)*", text_of(visible))
+    assert amounts == ["$1"]  # the exchange rate
+    for tooltip in (
+        'title="Billed in dollars: $3.50">€3.15<',  # a number
+        'title="Billed in dollars: $5.00">€4.50<',  # a gauge
+        'title="Billed in dollars: $2.00">€1.80<',  # an influencer
+        'title="Billed in dollars: $0.1400">€0.1260<',  # in Details
+        'title="Worst case in dollars, not billed yet: $0.0900">€0.0810<',
+    ):
+        assert tooltip in response.text, tooltip
+
+
+def test_budget_amounts_are_not_changed_by_the_exchange_rate() -> None:
+    gauge = Gauge("Everyone, today", Decimal("0.01"), Decimal("1.5"))
+    response, _ = page(replace(REPORT, gauges=[gauge, *REPORT.gauges[1:]]))
+    assert "€0.01 of €1.50 (0.7%)" in text_of(response.text)
 
 
 # --- Export ---

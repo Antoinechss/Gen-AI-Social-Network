@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import state %}
+{% from "_macros.html" import cost, spent, state %}
 {% block title %}Costs{% endblock %}
 {% block body %}
 <style>
@@ -33,8 +33,8 @@
   {% for period in spending %}
   <div>
     <span class="muted">{{ period.name }}</span>
-    <span class="number">{{ period.spent_eur | eur }}</span>
-    <span class="muted">of {{ period.cap_eur | eur }}</span>
+    <span class="number">{{ spent(period.spent_eur, rate, cents=true) }}</span>
+    <span class="muted">of {{ period.cap_eur | eur }}{% if period.days > 1 %} · derived ({{ period.days }} × daily cap){% endif %}</span>
     {% if period.level != "ok" %}{{ state(period.level) }}{% endif %}
   </div>
   {% endfor %}
@@ -46,7 +46,7 @@
   <div class="gauge">
     <div class="name"><span>{% if loop.index == 3 %}Highest: {% endif %}{{ gauge.name }}</span>{{ state(gauge.level) }}</div>
     <div class="meter" role="meter" aria-label="{{ gauge.name }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ width | round | int }}"><span class="{{ gauge.level }}" style="width: {{ width | round(1) }}%"></span></div>
-    <span class="muted">{{ gauge.spent_eur | eur }} of {{ gauge.cap_eur | eur }} ({{ gauge.share | percent }})</span>
+    <span class="muted">{{ spent(gauge.spent_eur, rate, cents=true) }} of {{ gauge.cap_eur | eur }} ({{ gauge.share | percent }})</span>
   </div>
   {% endfor %}
 </section>
@@ -61,7 +61,7 @@
     {% endfor %}
     {% for bar in chart.bars %}
     <g>
-      <title>{{ bar.day.day }}: {{ bar.day.total | eur }}{% for category in categories if bar.day.costs[category] %}
+      <title>{{ bar.day.day }}: {{ bar.day.total | eur }} (billed {{ (bar.day.total / rate) | usd }}){% for category in categories if bar.day.costs[category] %}
 {{ category }}: {{ bar.day.costs[category] | eur }}{% endfor %}</title>
       <rect class="hit" x="{{ "%.1f" | format(bar.x) }}" y="{{ chart.top }}" width="{{ "%.1f" | format(chart.band) }}" height="{{ chart.baseline - chart.top }}"/>
       {% if bar.height %}<rect class="bar" x="{{ "%.1f" | format(bar.centre - chart.bar_width / 2) }}" y="{{ "%.1f" | format(bar.y) }}" width="{{ chart.bar_width }}" height="{{ "%.1f" | format(bar.height) }}" rx="1"/>{% endif %}
@@ -91,7 +91,7 @@
       <thead><tr><th>Influencer</th><th class="num">Cost per published post</th><th class="num">Budget share</th></tr></thead>
       <tbody>
       {% for persona in report.personas %}
-        <tr><td>{{ persona.name }}</td><td class="num">{{ (persona.per_published * caps.usd_to_eur if persona.per_published is not none else none) | eur }}</td><td class="num">{% if persona.level != "ok" %}{{ state(persona.level) }} {% endif %}{{ persona.budget_share | percent }}</td></tr>
+        <tr><td>{{ persona.name }}</td><td class="num">{{ cost(persona.per_published, rate, cents=true) }}</td><td class="num">{% if persona.level != "ok" %}{{ state(persona.level) }} {% endif %}{{ persona.budget_share | percent }}</td></tr>
       {% endfor %}
       </tbody>
     </table></div>
@@ -103,19 +103,19 @@
   <summary>Details
     {%- if report.mismatches %} · <span class="flag">{{ report.mismatches }} price mismatch{{ "es" if report.mismatches != 1 }}</span>{% endif %}
     {%- if report.unsettled %} · <span class="flag">{{ report.unsettled }} unsettled call{{ "s" if report.unsettled != 1 }}</span>{% endif %}</summary>
-  <p class="muted">Above, costs are in euros, like the budgets (at €{{ caps.usd_to_eur }} for $1). Below, they're in US dollars, as billed. Days, weeks (from Monday) and months are UTC.
-    Only days have an overall cap: the week and month are compared with that cap times their number of days. Unless stated otherwise, the tables cover the last {{ days }} days.</p>
-  <p><a href="/costs.csv{{ query }}">Export CSV ({{ days }} days)</a>{% if not demo %} · <a href="/costs?demo=1">Show demo data</a>{% endif %}</p>
+  <p class="muted">Costs are in euros, at €{{ rate }} for $1. Hover over one to see it in dollars, as billed. Days, weeks (from Monday) and months are UTC.
+    Only days have an overall cap. The week and month caps are derived from it, and nothing enforces them. Unless stated otherwise, the tables cover the last {{ days }} days.</p>
+  <p><a href="/costs.csv{{ query }}">Export CSV ({{ days }} days, as billed in dollars)</a>{% if not demo %} · <a href="/costs?demo=1">Show demo data</a>{% endif %}</p>
   {% if report.mismatches %}<p><strong>Price mismatches:</strong> the reported cost and the one from <code>config/prices.toml</code> are more than 5% apart. Check the prices of the models flagged below.</p>{% endif %}
-  {% if report.unsettled %}<p><strong>Unsettled calls</strong> ({{ report.unsettled_cost | usd }}): still in progress, or with an unknown result (a timeout or a crash). Counted at the worst case.</p>{% endif %}
+  {% if report.unsettled %}<p><strong>Unsettled calls</strong> ({{ cost(report.unsettled_cost, rate, label="Worst case in dollars, not billed yet") }}): still in progress, or with an unknown result (a timeout or a crash). Counted at the worst case.</p>{% endif %}
 
 <section>
   <h2>All budgets</h2>
   <div class="scroll"><table>
-    <thead><tr><th>Budget</th><th>State</th><th class="num">Spent (€)</th><th class="num">Cap (€)</th><th class="num">Share</th></tr></thead>
+    <thead><tr><th>Budget</th><th>State</th><th class="num">Spent</th><th class="num">Cap</th><th class="num">Share</th></tr></thead>
     <tbody>
     {% for gauge in report.gauges %}
-      <tr><td>{{ gauge.name }}</td><td>{{ state(gauge.level) }}</td><td class="num">{{ "%.4f" | format(gauge.spent_eur) }}</td><td class="num">{{ "%.2f" | format(gauge.cap_eur) }}</td><td class="num">{{ gauge.share | percent }}</td></tr>
+      <tr><td>{{ gauge.name }}</td><td>{{ state(gauge.level) }}</td><td class="num">{{ spent(gauge.spent_eur, rate) }}</td><td class="num">{{ gauge.cap_eur | eur }}</td><td class="num">{{ gauge.share | percent }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
@@ -127,7 +127,7 @@
     <thead><tr><th>Period</th>{% for category in categories %}<th class="num">{{ category }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
     <tbody>
     {% for key, title in (("today", "Today"), ("week", "This week"), ("month", "This month")) %}
-      <tr><td>{{ title }}</td>{% for category in categories %}<td class="num">{{ report.totals[key][category] | usd }}</td>{% endfor %}<td class="num">{{ report.totals[key].values() | sum | usd }}</td></tr>
+      <tr><td>{{ title }}</td>{% for category in categories %}<td class="num">{{ cost(report.totals[key][category], rate) }}</td>{% endfor %}<td class="num">{{ cost(report.totals[key].values() | sum, rate) }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
@@ -140,7 +140,7 @@
     <thead><tr><th>Influencer</th><th class="num">Total</th><th class="num">Published posts</th><th class="num">Cost per published post</th><th class="num">Budget share</th></tr></thead>
     <tbody>
     {% for persona in report.personas %}
-      <tr><td>{{ persona.name }}</td><td class="num">{{ persona.total | usd }}</td><td class="num">{{ persona.published }}</td><td class="num">{{ persona.per_published | usd }}</td><td class="num">{{ persona.budget_share | percent }}</td></tr>
+      <tr><td>{{ persona.name }}</td><td class="num">{{ cost(persona.total, rate) }}</td><td class="num">{{ persona.published }}</td><td class="num">{{ cost(persona.per_published, rate) }}</td><td class="num">{{ persona.budget_share | percent }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
@@ -149,12 +149,12 @@
 {% endif %}
 
 <section>
-  <h2>Waste: {{ report.wasted | usd }}</h2>
+  <h2>Waste: {{ cost(report.wasted, rate) }}</h2>
   <div class="scroll"><table>
     <thead><tr><th>Outcome</th><th class="num">Posts</th><th class="num">Cost</th></tr></thead>
     <tbody>
     {% for waste in report.waste %}
-      <tr><td>{{ waste.outcome }}</td><td class="num">{{ waste.runs }}</td><td class="num">{{ waste.cost | usd }}</td></tr>
+      <tr><td>{{ waste.outcome }}</td><td class="num">{{ waste.runs }}</td><td class="num">{{ cost(waste.cost, rate) }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
@@ -169,7 +169,7 @@
     {% for run in report.runs %}
       <tr>
         <td><code>{{ run.workflow_id }}</code></td><td>{{ run.persona }}</td><td>{{ run.started_at | utc }}</td><td>{{ run.outcome or "–" }}</td>
-        <td class="num">{{ run.calls }}</td><td class="num">{{ run.total | usd }}</td>
+        <td class="num">{{ run.calls }}</td><td class="num">{{ cost(run.total, rate) }}</td>
         <td>{% set url = trace_url(run.trace_id) %}{% if url %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">Langfuse trace</a>{% elif run.trace_id %}<code>{{ run.trace_id }}</code>{% else %}–{% endif %}</td>
       </tr>
     {% endfor %}
@@ -188,7 +188,7 @@
     {% for comparison in report.comparisons %}
       {% for name, run in (("Before", comparison.before), ("After", comparison.after)) %}
       <tr><td>{{ comparison.persona }}</td><td>{{ name }}</td><td><code>{{ run.workflow_id }}</code></td><td>{{ run.started_at | utc }}</td><td>{{ run.format }}</td>
-      <td class="num">{{ run.calls }}</td><td class="num">{{ run.cost | usd }}{% if name == "After" and comparison.change is not none %} ({{ "%+.0f%%" | format(comparison.change * 100) }}){% endif %}</td><td class="num">{{ run.rework | usd }}</td></tr>
+      <td class="num">{{ run.calls }}</td><td class="num">{{ cost(run.cost, rate) }}{% if name == "After" and comparison.change is not none %} ({{ "%+.0f%%" | format(comparison.change * 100) }}){% endif %}</td><td class="num">{{ cost(run.rework, rate) }}</td></tr>
       {% endfor %}
     {% endfor %}
     </tbody>
@@ -206,7 +206,7 @@
     {% for model in report.models %}
       <tr><td>{{ model.provider }}/{{ model.model }}</td><td>{{ model.category }}</td><td class="num">{{ model.calls }}</td>
       <td>{% for name, value in model.units.items() %}{{ "{:,.0f}".format(value) }} {{ name | replace("_", " ") }}{{ ", " if not loop.last }}{% endfor %}</td>
-      <td class="num">{{ model.total | usd }}</td><td class="num{% if model.mismatches %} flag{% endif %}">{{ model.mismatches }}</td></tr>
+      <td class="num">{{ cost(model.total, rate) }}</td><td class="num{% if model.mismatches %} flag{% endif %}">{{ model.mismatches }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
@@ -219,7 +219,7 @@
       <thead><tr><th>Day</th>{% for category in categories %}<th class="num">{{ category }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
       <tbody>
       {% for day in report.trend | reverse %}
-        <tr><td>{{ day.day }}</td>{% for category in categories %}<td class="num">{{ day.costs[category] | usd }}</td>{% endfor %}<td class="num">{{ day.total | usd }}</td></tr>
+        <tr><td>{{ day.day }}</td>{% for category in categories %}<td class="num">{{ cost(day.costs[category], rate) }}</td>{% endfor %}<td class="num">{{ cost(day.total, rate) }}</td></tr>
       {% endfor %}
       </tbody>
     </table></div>

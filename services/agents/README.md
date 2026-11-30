@@ -330,12 +330,11 @@ through it.
   outcome. Nor do runs that Temporal terminates or times out, because no workflow code
   runs then.
 
-The admin tool's **Costs page** (`/costs`) starts with the essentials, in euros like the
-budgets:
+The admin tool's **Costs page** (`/costs`) starts with the essentials:
 
 - **Today, this week and this month**, against their caps. Only days have an overall cap
   (`GENAI_DAILY_BUDGET_EUR`), so weeks and months are compared with that cap times their
-  number of days. Nothing enforces those two.
+  number of days. Those two are labelled "derived", and nothing enforces them.
 - **Three budget gauges**: everyone today, media this week, and the influencer closest to
   its daily cap. They use the same conditions as the guards: amber over 80%, red from
   100%.
@@ -343,12 +342,17 @@ budgets:
   per published post and budget share, and **waste**: the share of what posts cost that
   went to unpublished posts, with an arrow comparing it with the 30 days before.
 
-The rest is in **Details**, closed by default and in dollars: every budget, totals by
+The rest is in **Details**, closed by default: every budget, totals by
 category, by influencer, by model and by day, waste, the most expensive runs and the CSV
 export. Its title shows any price mismatches and unsettled calls. It also compares the
 text cost of each persona's latest submitted post with the old pipeline (checks after the
 media) and the new one, and how much of it was rework: model calls replaced by a later
-call of the same step. To try the page with made-up data:
+call of the same step.
+
+Every amount is in euros, like the budgets, at `GENAI_USD_TO_EUR`. Hover over a cost to
+see the dollars billed. The CSV export is a copy of the ledger, so it stays in dollars.
+
+To try the page with made-up data:
 
 ```sh
 uv run python -m genai_social.dev.seed          # the personas

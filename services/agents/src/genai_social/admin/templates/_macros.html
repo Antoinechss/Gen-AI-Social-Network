@@ -6,3 +6,18 @@
 {% macro decided(decision) -%}
 {{ state("ok" if decision == "approved" else "reached", decision | capitalize) }}
 {%- endmacro %}
+
+{# Costs are shown in euros. The dollars are only in the tooltip. #}
+{% macro _cost(euros, dollars, cents, label) -%}
+<span title="{{ label }}: {{ dollars | usd }}">{{ euros | eur if cents else euros | eur_exact }}</span>
+{%- endmacro %}
+
+{# From dollars, as in the ledger. #}
+{% macro cost(dollars, rate, cents=false, label="Billed in dollars") -%}
+{% if dollars is none %}–{% else %}{{ _cost(dollars * rate, dollars, cents, label) }}{% endif %}
+{%- endmacro %}
+
+{# From euros, as in the budgets: never converted back and forth, which could round. #}
+{% macro spent(euros, rate, cents=false) -%}
+{{ _cost(euros, euros / rate, cents, "Billed in dollars") }}
+{%- endmacro %}

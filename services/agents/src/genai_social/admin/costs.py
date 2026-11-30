@@ -192,16 +192,23 @@ class CostReport:
         return [*self.gauges[:2], *personas[:1]]
 
 
-def spending(report: CostReport, caps: Caps, now: datetime) -> list[Gauge]:
+@dataclass(frozen=True)
+class Spending(Gauge):
+    days: int
+    """Only days have an overall cap: longer periods' caps are derived from it."""
+
+
+def spending(report: CostReport, caps: Caps, now: datetime) -> list[Spending]:
     """Today, this week and this month. Only days have an overall cap, so the others
     are compared with that cap times their number of days."""
     days = {"today": 1, "week": 7, "month": monthrange(now.year, now.month)[1]}
     names = {"today": "Today", "week": "This week", "month": "This month"}
     return [
-        Gauge(
+        Spending(
             names[period],
             sum(report.totals[period].values(), ZERO) * caps.usd_to_eur,
             caps.daily_eur * count,
+            count,
         )
         for period, count in days.items()
     ]
