@@ -115,6 +115,7 @@ class PostgresPlatformClient:
         plan = request.plan
         context = context or ReviewContext()
         workflow, critique = context.workflow, context.critique
+        spec, sources = context.spec, context.sources
         statement = insert(PostRow).values(
             id=request.request_id,
             persona_id=request.persona_id,
@@ -128,6 +129,8 @@ class PostgresPlatformClient:
             workflow_run_id=workflow.run_id if workflow else None,
             rationale=plan.rationale,
             critique=critique.model_dump(mode="json") if critique else None,
+            spec=spec.model_dump(mode="json") if spec else None,
+            sources=sources.model_dump(mode="json") if sources else None,
         )
         excluded = statement.excluded
         statement = statement.on_conflict_do_update(
@@ -137,6 +140,8 @@ class PostgresPlatformClient:
                 "workflow_id": excluded.workflow_id,
                 "workflow_run_id": excluded.workflow_run_id,
                 "critique": excluded.critique,
+                "spec": excluded.spec,
+                "sources": excluded.sources,
             },
             where=PostRow.status == "pending_review",
         )

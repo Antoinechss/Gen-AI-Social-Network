@@ -17,10 +17,15 @@ from genai_social.admin.costs import Caps, CostReport
 from genai_social.admin.signals import SignalFailed
 from genai_social.admin.store import Decision, QueueItem
 from genai_social.agents.reasoning.ports import WorkflowRef
-from genai_social.agents.schemas.drafting import PostCritique
+from genai_social.agents.schemas.drafting import (
+    PostCritique,
+    SourcedNotes,
+    SourceQuote,
+)
 from genai_social.agents.schemas.loop import CritiqueResult
 from genai_social.agents.workflows.models import ReviewDecision
-from tests.helpers import media_critique, text_critique
+from tests.factories import VOICE
+from tests.helpers import NOTES, PAGE_URL, QUOTE, media_critique, spec, text_critique
 
 TOKEN = "s3cret-admin-token"
 SUBMITTED = datetime(2026, 11, 27, 9, 0, tzinfo=UTC)
@@ -300,3 +305,48 @@ def test_posts_show_what_was_critiqued_and_what_could_not_be() -> None:
 
     older = client(FakeStore(item()), FakeSignaller()).get("/")
     assert "quality 0.81" in older.text
+
+
+# --- Narration, generation prompt and sources ---
+
+
+def card(**overrides: Any) -> str:
+    return client(FakeStore(item(**overrides)), FakeSignaller()).get("/").text
+
+
+def test_posts_show_their_narration_prompt_and_sources() -> None:
+    html = card(
+        spec=spec(
+            prompt="A bowl of lentils",
+            negative_prompt="no logos",
+            voice=VOICE,
+            narration_script="Lentils <b>rock</b>.",
+        ),
+        sources=NOTES,
+    )
+    assert "Lentils &lt;b&gt;rock&lt;/b&gt;." in html
+    assert "A bowl of lentils" in html and "no logos" in html
+    assert QUOTE in html
+    assert f'<a href="{PAGE_URL}" target="_blank" rel="noopener noreferrer">' in html
+    assert "not recorded for this post" not in html
+
+
+def test_posts_without_narration_or_sources_say_so() -> None:
+    html = card(spec=spec(audio="ambient", voice=None, narration_script=None))
+    assert "</strong> none (only music or ambient sounds)" in html
+    assert "none (not written from fetched pages)" in html
+    assert "Negative prompt" not in html
+
+
+def test_posts_from_before_specs_were_recorded_say_so() -> None:
+    html = card()
+    assert "not recorded for this post" in html
+    assert "Generation prompt:" not in html
+
+
+def test_sources_are_escaped_and_only_link_to_https_pages() -> None:
+    quote = "<script>alert('a quote from a web page')</script>"
+    sources = SourcedNotes(quotes=(SourceQuote(quote=quote, url="javascript:x"),))
+    html = card(spec=spec(), sources=sources)
+    assert "<script>alert" not in html
+    assert "javascript:x" in html and 'href="javascript:' not in html

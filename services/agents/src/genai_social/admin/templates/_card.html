@@ -18,6 +18,29 @@
     <p class="caption">{{ item.caption }}</p>
     <div>{% for tag in item.hashtags %}<span class="tag">{{ tag }}</span>{% endfor %}</div>
     <p><strong>Rationale:</strong> {{ item.rationale or "not recorded" }}</p>
+    {% if item.spec %}
+    <p class="detail"><strong>Narration:</strong> {{ item.spec.narration_script or "none" }}
+      {%- if item.spec.audio == "ambient" %} (only music or ambient sounds){% endif %}</p>
+    <p class="detail"><strong>Generation prompt:</strong> {{ item.spec.prompt }}</p>
+    {% if item.spec.negative_prompt %}
+    <p class="detail"><strong>Negative prompt:</strong> {{ item.spec.negative_prompt }}</p>
+    {% endif %}
+    {% if item.sources and item.sources.quotes %}
+    <p><strong>Sources:</strong> exact quotes from the pages that were fetched. Check that
+      they support the caption and narration.</p>
+    <ol class="detail">
+      {%- for source in item.sources.quotes %}
+      <li>“{{ source.quote }}”<br>
+        {%- if source.url.startswith("https://") %}<a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.url }}</a>
+        {%- else %}{{ source.url }}{% endif %}</li>
+      {%- endfor %}
+    </ol>
+    {% else %}
+    <p><strong>Sources:</strong> none (not written from fetched pages)</p>
+    {% endif %}
+    {% else %}
+    <p class="muted">Narration, generation prompt and sources: not recorded for this post.</p>
+    {% endif %}
     {% if item.critique and item.critique.text %}
       {% set text, media = item.critique.text, item.critique.media %}
       <p><strong>Text critique:</strong> persona fit {{ "%.2f" | format(text.persona_fit) }},
