@@ -1,135 +1,160 @@
 {% extends "base.html" %}
+{% from "_macros.html" import cost, spent, state %}
 {% block title %}Costs{% endblock %}
-{% macro swatch(category) %}<span class="swatch fill-{{ category }}"></span>{% endmacro %}
 {% block body %}
 <style>
-  {# Chart colours: every pair stays distinct for colour-blind readers. #}
-  .costs { --llm: #2563eb; --embedding: #111827; --image: #93c5fd; --video: #6b7280; }
-  .costs section { margin: 0 0 2.5rem; }
-  .costs h2 { margin: 0 0 .75rem; font-size: 1rem; font-weight: 500; }
-  .costs .bar { display: flex; gap: 1.25rem; align-items: baseline; flex-wrap: wrap; }
-  .costs .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem 2rem; }
-  .costs .tile { border-top: 1px solid var(--line); padding: .75rem 0 0; }
-  .costs .tile > strong { display: block; font-size: 1.75rem; font-weight: 300; letter-spacing: -.02em; }
-  .costs .tile dl { display: grid; grid-template-columns: 1fr auto; gap: .1rem .5rem; margin: .5rem 0 0; font-size: 13px; color: var(--muted); }
-  .costs dd { margin: 0; color: var(--ink); }
-  .costs .num, .costs dd { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .costs .scroll { overflow-x: auto; }
-  .costs .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: .45rem; }
-  .costs .legend { display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: .5rem; }
-  .fill-llm { fill: var(--llm); background: var(--llm); } .fill-embedding { fill: var(--embedding); background: var(--embedding); }
-  .fill-image { fill: var(--image); background: var(--image); } .fill-video { fill: var(--video); background: var(--video); }
-  .costs .chart { min-width: 720px; width: 100%; height: auto; }
-  .costs .chart text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .costs .chart line { stroke: var(--line); stroke-width: 1; }
-  .costs .chart .hit { fill: transparent; } .costs .chart g:hover .hit { fill: var(--soft); }
-  .costs .meter { height: 3px; background: var(--line); overflow: hidden; margin: .6rem 0; }
-  .costs .meter span { display: block; height: 100%; background: var(--blue); }
-  .costs .meter .close, .costs .meter .reached { background: var(--ink); }
-  .costs .flag { color: var(--ink); font-weight: 600; }
-  .costs .notice { border-left: 1px solid var(--ink); padding: .1rem 0 .1rem .75rem; margin: 0 0 1rem; font-size: 13px; }
-  .costs .notice + section { margin-top: 2rem; }
-  .costs summary { color: var(--muted); font-size: 13px; cursor: pointer; } .costs summary:hover { color: var(--blue); }
-  .costs code { overflow-wrap: anywhere; font-size: 12px; }
+  {# Fills the screen, so that the rest always starts below it. #}
+  .first { display: flex; flex-direction: column; justify-content: space-between; gap: 3rem; min-height: calc(100vh - 6rem); }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem; }
+  .three .number { display: block; font-size: 2.5rem; font-weight: 300; line-height: 1.2; letter-spacing: -.02em; }
+  .gauge .name { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+  .meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin: .6rem 0 .4rem; }
+  .meter span { display: block; height: 100%; border-radius: 2px; }
+  .meter .ok { background: linear-gradient(90deg, #cfe8d7, #8fc8a2); }
+  .meter .close { background: linear-gradient(90deg, #f8e7bd, #e4b865); }
+  .meter .reached { background: linear-gradient(90deg, #f5d3cf, #dd958d); }
+  .chart { display: block; width: 100%; min-width: 640px; height: auto; }
+  .chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chart line { stroke: var(--line); stroke-width: 1; }
+  .chart .bar { fill: var(--control); } .chart g:hover .bar { fill: var(--ink); }
+  .chart .hit { fill: transparent; } .chart g:hover .hit { fill: var(--soft); }
+  .below { display: grid; grid-template-columns: 1fr 2fr; gap: 3rem; margin: 3rem 0; }
+  .below .number { font-size: 2.5rem; font-weight: 300; line-height: 1.2; }
+  .below .arrow { font-size: 1.25rem; color: var(--muted); }
+  .more { border-top: 1px solid var(--line); padding: 1rem 0; } .more section { margin-top: 2.5rem; }
+  .more code { overflow-wrap: anywhere; font-size: 14px; } .flag { font-weight: 500; }
+  @media (max-width: 760px) { .three, .below { grid-template-columns: 1fr; gap: 1.5rem; } }
 </style>
-<div class="costs">
-<div class="bar">
-  <h1>Costs{% if demo %} (demo){% endif %}</h1>
-  <a href="/costs.csv{{ query }}">Export CSV ({{ days }} days)</a>
-  {% if demo %}<a href="/costs">Show real costs</a>{% else %}<a href="/costs?demo=1">Show demo data</a>{% endif %}
-</div>
-<p class="muted">Costs are in US dollars, budgets in euros (at €{{ caps.usd_to_eur }} for $1). Days, weeks (from Monday) and months are UTC.</p>
+<h1 class="hidden">Costs</h1>
+{% if demo %}<p><strong>Demo data.</strong> These costs are made up. They never count towards budgets or real totals. <a href="/costs">Show real costs</a></p>{% endif %}
 
-{% if demo %}<p class="notice"><strong>Demo data.</strong> These costs are made up. They never count towards budgets or real totals.</p>{% endif %}
-{% if report.mismatches %}<p class="notice"><strong>{{ report.mismatches }} price mismatch{{ "es" if report.mismatches != 1 }}.</strong> The reported cost and the one from <code>config/prices.toml</code> are more than 5% apart. Check the prices of the models flagged below.</p>{% endif %}
-{% if report.unsettled %}<p class="notice"><strong>{{ report.unsettled }} unsettled call{{ "s" if report.unsettled != 1 }}</strong> ({{ report.unsettled_cost | usd }}): still in progress, or with an unknown result (a timeout or a crash). Counted at the worst case.</p>{% endif %}
-
-<section>
-  <h2>Totals</h2>
-  <div class="tiles">
-  {% for key, title in (("today", "Today"), ("week", "This week"), ("month", "This month")) %}
-    <div class="tile">
-      <span class="muted">{{ title }}</span>
-      <strong>{{ report.totals[key].values() | sum | usd }}</strong>
-      <dl>
-      {% for category in categories %}<dt>{{ swatch(category) }}{{ category }}</dt><dd>{{ report.totals[key][category] | usd }}</dd>{% endfor %}
-      </dl>
-    </div>
-  {% endfor %}
+<div class="first">
+<section class="three" aria-label="Spending">
+  {% for period in spending %}
+  <div>
+    <span class="muted">{{ period.name }}</span>
+    <span class="number">{{ spent(period.spent_eur, rate, cents=true) }}</span>
+    <span class="muted">of {{ period.cap_eur | eur }}{% if period.days > 1 %} · derived ({{ period.days }} × daily cap){% endif %}</span>
+    {% if period.level != "ok" %}{{ state(period.level) }}{% endif %}
   </div>
+  {% endfor %}
+</section>
+
+<section class="three" aria-label="Budgets">
+  {% for gauge in report.main_gauges %}
+  {% set width = [gauge.share * 100, 100] | min %}
+  <div class="gauge">
+    <div class="name"><span>{% if loop.index == 3 %}Highest: {% endif %}{{ gauge.name }}</span>{{ state(gauge.level) }}</div>
+    <div class="meter" role="meter" aria-label="{{ gauge.name }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ width | round | int }}"><span class="{{ gauge.level }}" style="width: {{ width | round(1) }}%"></span></div>
+    <span class="muted">{{ spent(gauge.spent_eur, rate, cents=true) }} of {{ gauge.cap_eur | eur }} ({{ gauge.share | percent }})</span>
+  </div>
+  {% endfor %}
 </section>
 
 <section>
-  <h2>Budgets</h2>
-  <div class="tiles">
-  {% for gauge in report.gauges %}
-    <div class="tile">
-      <span>{{ gauge.name }}</span>
-      <div class="meter" role="meter" aria-label="{{ gauge.name }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ [gauge.share * 100, 100] | min | round | int }}"><span class="{{ gauge.level }}" style="width: {{ [gauge.share * 100, 100] | min | round(1) }}%"></span></div>
-      <span class="muted">€{{ "%.4f" | format(gauge.spent_eur) }} of €{{ "%.2f" | format(gauge.cap_eur) }} ({{ gauge.share | percent }})
-      {% if gauge.level == "reached" %}<span class="flag">Cap reached</span>{% elif gauge.level == "close" %}<span class="flag">Close to the cap</span>{% endif %}</span>
-    </div>
-  {% endfor %}
-  </div>
-</section>
-
-<section>
-  <h2>Daily costs, last {{ days }} days</h2>
-  <div class="legend">{% for category in categories %}<span>{{ swatch(category) }}{{ category }}</span>{% endfor %}</div>
+  <h2>Last {{ days }} days</h2>
   <div class="scroll">
-  <svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="Daily costs by category over the last {{ days }} days; the same numbers are in the table below">
+  <svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="Cost per day over the last {{ days }} days; exact costs by category are in a table in Details">
     {% for tick in chart.ticks %}
     <line x1="{{ chart.left }}" x2="{{ chart.width - chart.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}"/>
-    <text x="{{ chart.left - 8 }}" y="{{ tick.y + 4 }}" text-anchor="end">{{ tick.label }}</text>
+    <text x="{{ chart.left - 10 }}" y="{{ tick.y + 4 }}" text-anchor="end">{{ tick.label }}</text>
     {% endfor %}
     {% for bar in chart.bars %}
     <g>
-      <title>{{ bar.day.day }}: {{ bar.day.total | usd }}{% for category in categories if bar.day.costs[category] %}
-{{ category }}: {{ bar.day.costs[category] | usd }}{% endfor %}</title>
+      <title>{{ bar.day.day }}: {{ bar.day.total | eur }} (billed {{ (bar.day.total / rate) | usd }}){% for category in categories if bar.day.costs[category] %}
+{{ category }}: {{ bar.day.costs[category] | eur }}{% endfor %}</title>
       <rect class="hit" x="{{ "%.1f" | format(bar.x) }}" y="{{ chart.top }}" width="{{ "%.1f" | format(chart.band) }}" height="{{ chart.baseline - chart.top }}"/>
-      {% for segment in bar.segments %}<path class="fill-{{ segment.category }}" d="{{ segment.path }}"/>{% endfor %}
-      {% if bar.label %}<text x="{{ "%.1f" | format(bar.centre) }}" y="{{ chart.baseline + 18 }}" text-anchor="middle">{{ bar.label }}</text>{% endif %}
+      {% if bar.height %}<rect class="bar" x="{{ "%.1f" | format(bar.centre - chart.bar_width / 2) }}" y="{{ "%.1f" | format(bar.y) }}" width="{{ chart.bar_width }}" height="{{ "%.1f" | format(bar.height) }}" rx="1"/>{% endif %}
+      {% if bar.label %}<text x="{{ "%.1f" | format(bar.centre) }}" y="{{ chart.baseline + 20 }}" text-anchor="{{ "end" if loop.last else "middle" }}">{{ bar.label }}</text>{% endif %}
     </g>
     {% endfor %}
   </svg>
   </div>
-  <details>
-    <summary>Show as a table</summary>
+</section>
+</div>
+
+<div class="below">
+  <section>
+    <h2>Waste</h2>
+    {% set now, before = report.waste_share, report.previous_waste_share %}
+    <span class="number">{{ now | percent }}</span>
+    {% if now is not none and before is not none %}
+    <span class="arrow" aria-hidden="true">{{ "↑" if now > before else "↓" if now < before else "→" }}</span>
+    {% endif %}
+    <p class="muted">of what posts cost was for posts that weren't published, in the last {{ days }} days.
+      {% if before is not none %}It was {{ before | percent }} in the {{ days }} days before.{% else %}There's nothing earlier to compare it with.{% endif %}</p>
+  </section>
+  <section>
+    <h2>Influencers, last {{ days }} days</h2>
+    {% if report.personas %}
     <div class="scroll"><table>
-      <thead><tr><th>Day</th>{% for category in categories %}<th class="num">{{ category }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
+      <thead><tr><th>Influencer</th><th class="num">Cost per published post</th><th class="num">Budget share</th></tr></thead>
       <tbody>
-      {% for day in report.trend | reverse %}
-        <tr><td>{{ day.day }}</td>{% for category in categories %}<td class="num">{{ day.costs[category] | usd }}</td>{% endfor %}<td class="num">{{ day.total | usd }}</td></tr>
+      {% for persona in report.personas %}
+        <tr><td>{{ persona.name }}</td><td class="num">{{ cost(persona.per_published, rate, cents=true) }}</td><td class="num">{% if persona.level != "ok" %}{{ state(persona.level) }} {% endif %}{{ persona.budget_share | percent }}</td></tr>
       {% endfor %}
       </tbody>
     </table></div>
-  </details>
-</section>
+    {% else %}<p class="muted">No costs yet.</p>{% endif %}
+  </section>
+</div>
 
-<p class="muted">Everything below covers the last {{ days }} days.</p>
+<details class="more">
+  <summary>Details
+    {%- if report.mismatches %} · <span class="flag">{{ report.mismatches }} price mismatch{{ "es" if report.mismatches != 1 }}</span>{% endif %}
+    {%- if report.unsettled %} · <span class="flag">{{ report.unsettled }} unsettled call{{ "s" if report.unsettled != 1 }}</span>{% endif %}</summary>
+  <p class="muted">Costs are in euros, at €{{ rate }} for $1. Hover over one to see it in dollars, as billed. Days, weeks (from Monday) and months are UTC.
+    Only days have an overall cap. The week and month caps are derived from it, and nothing enforces them. Unless stated otherwise, the tables cover the last {{ days }} days.</p>
+  <p><a href="/costs.csv{{ query }}">Export CSV ({{ days }} days, as billed in dollars)</a>{% if not demo %} · <a href="/costs?demo=1">Show demo data</a>{% endif %}</p>
+  {% if report.mismatches %}<p><strong>Price mismatches:</strong> the reported cost and the one from <code>config/prices.toml</code> are more than 5% apart. Check the prices of the models flagged below.</p>{% endif %}
+  {% if report.unsettled %}<p><strong>Unsettled calls</strong> ({{ cost(report.unsettled_cost, rate, label="Worst case in dollars, not billed yet") }}): still in progress, or with an unknown result (a timeout or a crash). Counted at the worst case.</p>{% endif %}
 
 <section>
-  <h2>By persona</h2>
-  {% if report.personas %}
+  <h2>All budgets</h2>
   <div class="scroll"><table>
-    <thead><tr><th>Persona</th><th class="num">Total</th><th class="num">Published posts</th><th class="num">Cost per published post</th><th class="num">Budget share</th></tr></thead>
+    <thead><tr><th>Budget</th><th>State</th><th class="num">Spent</th><th class="num">Cap</th><th class="num">Share</th></tr></thead>
     <tbody>
-    {% for persona in report.personas %}
-      <tr><td>{{ persona.name }}</td><td class="num">{{ persona.total | usd }}</td><td class="num">{{ persona.published }}</td><td class="num">{{ persona.per_published | usd }}</td><td class="num">{{ persona.budget_share | percent }}</td></tr>
+    {% for gauge in report.gauges %}
+      <tr><td>{{ gauge.name }}</td><td>{{ state(gauge.level) }}</td><td class="num">{{ spent(gauge.spent_eur, rate) }}</td><td class="num">{{ gauge.cap_eur | eur }}</td><td class="num">{{ gauge.share | percent }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
-  <p class="muted">Cost per published post is everything the persona spent (replies, reflections and waste included) divided by its published posts. Budget share is what it spent out of {{ days }} days of its daily budget.</p>
-  {% else %}<p class="muted">No costs yet.</p>{% endif %}
 </section>
 
 <section>
-  <h2>Waste: {{ report.wasted | usd }}{% if report.post_costs %} ({{ (report.wasted / report.post_costs) | percent }} of what posts cost){% endif %}</h2>
+  <h2>Totals by category</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Period</th>{% for category in categories %}<th class="num">{{ category }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
+    <tbody>
+    {% for key, title in (("today", "Today"), ("week", "This week"), ("month", "This month")) %}
+      <tr><td>{{ title }}</td>{% for category in categories %}<td class="num">{{ cost(report.totals[key][category], rate) }}</td>{% endfor %}<td class="num">{{ cost(report.totals[key].values() | sum, rate) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+{% if report.personas %}
+<section>
+  <h2>Influencer totals</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Influencer</th><th class="num">Total</th><th class="num">Published posts</th><th class="num">Cost per published post</th><th class="num">Budget share</th></tr></thead>
+    <tbody>
+    {% for persona in report.personas %}
+      <tr><td>{{ persona.name }}</td><td class="num">{{ cost(persona.total, rate) }}</td><td class="num">{{ persona.published }}</td><td class="num">{{ cost(persona.per_published, rate) }}</td><td class="num">{{ persona.budget_share | percent }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted">Cost per published post is everything the influencer spent (replies, reflections and waste included) divided by its published posts. Budget share is what it spent out of {{ days }} days of its daily budget.</p>
+</section>
+{% endif %}
+
+<section>
+  <h2>Waste: {{ cost(report.wasted, rate) }}</h2>
   <div class="scroll"><table>
     <thead><tr><th>Outcome</th><th class="num">Posts</th><th class="num">Cost</th></tr></thead>
     <tbody>
     {% for waste in report.waste %}
-      <tr><td>{{ waste.outcome }}</td><td class="num">{{ waste.runs }}</td><td class="num">{{ waste.cost | usd }}</td></tr>
+      <tr><td>{{ waste.outcome }}</td><td class="num">{{ waste.runs }}</td><td class="num">{{ cost(waste.cost, rate) }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
@@ -139,12 +164,12 @@
   <h2>Most expensive runs</h2>
   {% if report.runs %}
   <div class="scroll"><table>
-    <thead><tr><th>Run</th><th>Persona</th><th>First call</th><th>Outcome</th><th class="num">Calls</th><th class="num">Cost</th><th>Costliest call</th></tr></thead>
+    <thead><tr><th>Run</th><th>Influencer</th><th>First call</th><th>Outcome</th><th class="num">Calls</th><th class="num">Cost</th><th>Costliest call</th></tr></thead>
     <tbody>
     {% for run in report.runs %}
       <tr>
         <td><code>{{ run.workflow_id }}</code></td><td>{{ run.persona }}</td><td>{{ run.started_at | utc }}</td><td>{{ run.outcome or "–" }}</td>
-        <td class="num">{{ run.calls }}</td><td class="num">{{ run.total | usd }}</td>
+        <td class="num">{{ run.calls }}</td><td class="num">{{ cost(run.total, rate) }}</td>
         <td>{% set url = trace_url(run.trace_id) %}{% if url %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">Langfuse trace</a>{% elif run.trace_id %}<code>{{ run.trace_id }}</code>{% else %}–{% endif %}</td>
       </tr>
     {% endfor %}
@@ -158,12 +183,12 @@
 <section>
   <h2>Text cost of a post, before and after checking before the media</h2>
   <div class="scroll"><table>
-    <thead><tr><th>Persona</th><th>Pipeline</th><th>Run</th><th>First call</th><th>Format</th><th class="num">Calls</th><th class="num">Text cost</th><th class="num">Of which rework</th></tr></thead>
+    <thead><tr><th>Influencer</th><th>Pipeline</th><th>Run</th><th>First call</th><th>Format</th><th class="num">Calls</th><th class="num">Text cost</th><th class="num">Of which rework</th></tr></thead>
     <tbody>
     {% for comparison in report.comparisons %}
       {% for name, run in (("Before", comparison.before), ("After", comparison.after)) %}
       <tr><td>{{ comparison.persona }}</td><td>{{ name }}</td><td><code>{{ run.workflow_id }}</code></td><td>{{ run.started_at | utc }}</td><td>{{ run.format }}</td>
-      <td class="num">{{ run.calls }}</td><td class="num">{{ run.cost | usd }}{% if name == "After" and comparison.change is not none %} ({{ "%+.0f%%" | format(comparison.change * 100) }}){% endif %}</td><td class="num">{{ run.rework | usd }}</td></tr>
+      <td class="num">{{ run.calls }}</td><td class="num">{{ cost(run.cost, rate) }}{% if name == "After" and comparison.change is not none %} ({{ "%+.0f%%" | format(comparison.change * 100) }}){% endif %}</td><td class="num">{{ cost(run.rework, rate) }}</td></tr>
       {% endfor %}
     {% endfor %}
     </tbody>
@@ -181,11 +206,23 @@
     {% for model in report.models %}
       <tr><td>{{ model.provider }}/{{ model.model }}</td><td>{{ model.category }}</td><td class="num">{{ model.calls }}</td>
       <td>{% for name, value in model.units.items() %}{{ "{:,.0f}".format(value) }} {{ name | replace("_", " ") }}{{ ", " if not loop.last }}{% endfor %}</td>
-      <td class="num">{{ model.total | usd }}</td><td class="num{% if model.mismatches %} flag{% endif %}">{{ model.mismatches }}</td></tr>
+      <td class="num">{{ cost(model.total, rate) }}</td><td class="num{% if model.mismatches %} flag{% endif %}">{{ model.mismatches }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
   {% else %}<p class="muted">No calls yet.</p>{% endif %}
 </section>
-</div>
+
+<section>
+  <h2>Costs by day</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Day</th>{% for category in categories %}<th class="num">{{ category }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
+      <tbody>
+      {% for day in report.trend | reverse %}
+        <tr><td>{{ day.day }}</td>{% for category in categories %}<td class="num">{{ cost(day.costs[category], rate) }}</td>{% endfor %}<td class="num">{{ cost(day.total, rate) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+</section>
+</details>
 {% endblock %}

@@ -330,12 +330,29 @@ through it.
   outcome. Nor do runs that Temporal terminates or times out, because no workflow code
   runs then.
 
-The admin tool's **Costs page** (`/costs`) shows totals, budgets, a 30-day trend, costs by
-persona and by model, waste, and the most expensive runs, with a CSV export. Its budget
-gauges use the same conditions as the guards. It also compares the
+The admin tool's **Costs page** (`/costs`) starts with the essentials:
+
+- **Today, this week and this month**, against their caps. Only days have an overall cap
+  (`GENAI_DAILY_BUDGET_EUR`), so weeks and months are compared with that cap times their
+  number of days. Those two are labelled "derived", and nothing enforces them.
+- **Three budget gauges**: everyone today, media this week, and the influencer closest to
+  its daily cap. They use the same conditions as the guards: amber over 80%, red from
+  100%.
+- **A 30-day trend** (hover over a day to see its categories), **each influencer's** cost
+  per published post and budget share, and **waste**: the share of what posts cost that
+  went to unpublished posts, with an arrow comparing it with the 30 days before.
+
+The rest is in **Details**, closed by default: every budget, totals by
+category, by influencer, by model and by day, waste, the most expensive runs and the CSV
+export. Its title shows any price mismatches and unsettled calls. It also compares the
 text cost of each persona's latest submitted post with the old pipeline (checks after the
 media) and the new one, and how much of it was rework: model calls replaced by a later
-call of the same step. To try the page with made-up data:
+call of the same step.
+
+Every amount is in euros, like the budgets, at `GENAI_USD_TO_EUR`. Hover over a cost to
+see the dollars billed. The CSV export is a copy of the ledger, so it stays in dollars.
+
+To try the page with made-up data:
 
 ```sh
 uv run python -m genai_social.dev.seed          # the personas
@@ -465,12 +482,14 @@ uv run python -m genai_social.admin            # http://127.0.0.1:8400 (--host/-
   clients can send `Authorization: Bearer <token>` instead. Without
   `GENAI_ADMIN_TOKEN` the tool refuses to start (exit code 2). It binds to
   127.0.0.1: local use only.
-- **Review queue** (`/`): pending posts, oldest first, with the media preview
-  (http(s) URLs only; `fake://` media shows a placeholder), caption, hashtags,
-  persona handle and archetype, the plan's rationale, the narration, the generation
-  prompt, the sources (verified quotes, each linked to its page), the agent's critique
-  scores and issues, and the time left before the 72h review window expires.
-- **Approve / Reject**: sends the existing `review` signal
+- **Review queue** (`/`): pending posts, oldest first, one per screen: the media preview
+  (http(s) URLs only; `fake://` media shows a placeholder), the caption and hashtags,
+  then the persona and the time left before the 72h review window expires. Two closed
+  sections hold the rest, and their titles count the quotes and issues:
+  - the narration, generation prompt and sources (verified quotes, each linked to its
+    page)
+  - the plan's rationale, and the agent's critique scores and issues
+- **Approve / Reject** (always visible): sends the existing `review` signal
   (`{"decision": "approved" | "rejected", "reason": ...}`) to the post's
   PostWorkflow run; a reason is required to reject. The worker's hooks then publish
   or reject the post, so it leaves the queue once the worker applies the decision.

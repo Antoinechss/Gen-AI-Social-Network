@@ -2,10 +2,12 @@
 {% block title %}Log in{% endblock %}
 {% block nav %}{% endblock %}
 {% block body %}
-<h1>GenAI admin</h1>
-<form method="post" action="/login">
-  <label>Admin token <input type="password" name="token" required autofocus autocomplete="current-password"></label>
-  <button>Log in</button>
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
-</form>
+<div class="login">
+  <h1>GenAI admin</h1>
+  <form method="post" action="/login">
+    <label>Admin token <input type="password" name="token" required autofocus autocomplete="current-password"></label>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button>Log in</button>
+  </form>
+</div>
 {% endblock %}

@@ -212,12 +212,25 @@ def test_waste_is_the_cost_of_posts_that_were_not_published(ledger: str) -> None
         event(ledger, cost, **run(run_id, outcome))
     event(ledger, "100", FIRST_DAY - SECOND, **run("f", "dropped"))
     result = report(ledger)
+    assert result.waste_share == Decimal("2.75") / Decimal("6.75")
     assert [(w.outcome, w.cost, w.runs) for w in result.waste] == [
         ("rejected", Decimal("2.5"), 2),
         ("dropped", Decimal(0), 0),
         ("failed", Decimal("0.25"), 1),
     ]
     assert (result.wasted, result.post_costs) == (Decimal("2.75"), Decimal("6.75"))
+
+
+def test_waste_is_compared_with_the_30_days_before(ledger: str) -> None:
+    assert report(ledger).previous_waste_share is None
+    start = FIRST_DAY - timedelta(days=30)
+    event(ledger, "1", start, **run("a", "dropped"))
+    event(ledger, "3", FIRST_DAY - SECOND, **run("b", "published"))
+    event(ledger, "50", FIRST_DAY - SECOND)  # not a post
+    event(ledger, "100", start - SECOND, **run("c", "failed"))  # too old
+    event(ledger, "100", FIRST_DAY, **run("d", "rejected"))  # in the current period
+    event(ledger, "100", start, **run("e", "failed"), demo=True)
+    assert report(ledger).previous_waste_share == Decimal("0.25")
 
 
 def test_the_10_most_expensive_runs_with_their_costliest_trace(ledger: str) -> None:

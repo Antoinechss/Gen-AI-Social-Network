@@ -1,8 +1,9 @@
-<div class="done" id="post-{{ post_id }}">
+{% from "_macros.html" import decided %}
+<div class="done" id="post-{{ post_id }}" role="status">
   {% if error %}
     <span class="error">{{ error }}</span>
   {% else %}
-    <strong class="{{ decision.decision }}">{{ decision.decision | capitalize }}</strong>
+    {{ decided(decision.decision) }}
     @{{ item.handle }}{% if decision.reason %}: {{ decision.reason }}{% endif %}.
     <span class="muted">Sent to {{ item.workflow.workflow_id }}; the post updates once the worker applies it.</span>
   {% endif %}

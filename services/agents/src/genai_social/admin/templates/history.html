@@ -1,22 +1,23 @@
 {% extends "base.html" %}
+{% from "_macros.html" import decided %}
 {% block title %}History{% endblock %}
 {% block body %}
 <h1>Last {{ decisions | length }} decisions</h1>
 {% if decisions %}
-<table>
-  <thead><tr><th>When (UTC)</th><th>Persona</th><th>Decision</th><th>Reason</th><th>Caption</th></tr></thead>
+<div class="scroll"><table>
+  <thead><tr><th>Decision</th><th>Influencer</th><th>Caption</th><th>Reason</th><th>When (UTC)</th></tr></thead>
   <tbody>
   {% for d in decisions %}
     <tr>
-      <td>{{ d.reviewed_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td>{{ decided(d.decision) }}</td>
       <td>@{{ d.handle }}</td>
-      <td class="{{ d.decision }}">{{ d.decision }}</td>
-      <td>{{ d.reason or "" }}</td>
       <td>{{ d.caption | truncate(80) }}</td>
+      <td>{{ d.reason or "" }}</td>
+      <td class="muted when">{{ d.reviewed_at | utc }}</td>
     </tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% else %}
 <p class="muted">No decisions yet.</p>
 {% endif %}

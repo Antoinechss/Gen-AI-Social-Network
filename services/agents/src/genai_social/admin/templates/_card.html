@@ -1,84 +1,91 @@
 {% set left = item.time_left(now) %}
 <article class="card" id="post-{{ item.post_id }}">
-  <div class="media">
-    {% if item.preview_url and item.format == "video" %}
-      <video src="{{ item.preview_url }}" controls muted preload="metadata"></video>
-    {% elif item.preview_url %}
-      <img src="{{ item.preview_url }}" alt="Post media" loading="lazy">
-    {% else %}
-      <div class="placeholder">No preview ({{ item.format }})<br>{{ item.media_uri }}</div>
-    {% endif %}
-  </div>
-  <div>
-    <div class="meta">
-      <strong>@{{ item.handle }}</strong> · {{ item.archetype }} · {{ item.format }}
-      · submitted {{ item.submitted_at.strftime("%Y-%m-%d %H:%M UTC") }}
-      · <span class="{{ 'urgent' if left.total_seconds() < 6 * 3600 else '' }}">{{ left | time_left }}</span>
-    </div>
-    <p class="caption">{{ item.caption }}</p>
-    <div>{% for tag in item.hashtags %}<span class="tag">{{ tag }}</span>{% endfor %}</div>
-    <p><strong>Rationale:</strong> {{ item.rationale or "not recorded" }}</p>
-    {% if item.spec %}
-    <p class="detail"><strong>Narration:</strong> {{ item.spec.narration_script or "none" }}
-      {%- if item.spec.audio == "ambient" %} (only music or ambient sounds){% endif %}</p>
-    <p class="detail"><strong>Generation prompt:</strong> {{ item.spec.prompt }}</p>
-    {% if item.spec.negative_prompt %}
-    <p class="detail"><strong>Negative prompt:</strong> {{ item.spec.negative_prompt }}</p>
-    {% endif %}
-    {% if item.sources and item.sources.quotes %}
-    <p><strong>Sources:</strong> exact quotes from the pages that were fetched. Check that
-      they support the caption and narration.</p>
-    <ol class="detail">
-      {%- for source in item.sources.quotes %}
-      <li>“{{ source.quote }}”<br>
-        {%- if source.url.startswith("https://") %}<a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.url }}</a>
-        {%- else %}{{ source.url }}{% endif %}</li>
-      {%- endfor %}
-    </ol>
-    {% else %}
-    <p><strong>Sources:</strong> none (not written from fetched pages)</p>
-    {% endif %}
-    {% else %}
-    <p class="muted">Narration, generation prompt and sources: not recorded for this post.</p>
-    {% endif %}
-    {% if item.critique and item.critique.text %}
-      {% set text, media = item.critique.text, item.critique.media %}
-      <p><strong>Text critique:</strong> persona fit {{ "%.2f" | format(text.persona_fit) }},
-        plan adherence {{ "%.2f" | format(text.plan_adherence) }}</p>
-      {% if text.issues %}<ul>{% for issue in text.issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
-      {% if media %}
-      <p><strong>Media critique:</strong> quality {{ "%.2f" | format(media.quality) }},
-        spec adherence {{ "%.2f" | format(media.spec_adherence) }}</p>
-      {% if media.issues %}<ul>{% for issue in media.issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
+  <div class="post">
+    <div class="media">
+      {% if item.preview_url and item.format == "video" %}
+        <video src="{{ item.preview_url }}" controls muted preload="metadata"></video>
+      {% elif item.preview_url %}
+        <img src="{{ item.preview_url }}" alt="Post media" loading="lazy">
       {% else %}
-      <p class="muted">The media wasn't critiqued: it couldn't be viewed.</p>
+        <div class="placeholder">No preview ({{ item.format }})<br>{{ item.media_uri }}</div>
       {% endif %}
-    {% elif item.critique %}
-      {% set s = item.critique.scores %}
-      <p><strong>Critique:</strong> quality {{ "%.2f" | format(s.quality) }},
-        persona fit {{ "%.2f" | format(s.persona_fit) }},
-        plan adherence {{ "%.2f" | format(s.plan_adherence) }}</p>
-      {% if item.critique.issues %}
-        <ul>{% for issue in item.critique.issues %}<li>{{ issue }}</li>{% endfor %}</ul>
-      {% else %}<p class="muted">No issues raised.</p>{% endif %}
-    {% else %}
-      <p class="muted">No critique recorded.</p>
-    {% endif %}
-    {% if error and error_post == item.post_id %}<p class="error">{{ error }}</p>{% endif %}
-    {% if item.workflow %}
-    <div class="actions">
-      <form method="post" action="/posts/{{ item.post_id }}/approve"
-            hx-post="/posts/{{ item.post_id }}/approve" hx-target="#post-{{ item.post_id }}" hx-swap="outerHTML">
-        <button>Approve</button>
-      </form>
-      <form method="post" action="/posts/{{ item.post_id }}/reject"
-            hx-post="/posts/{{ item.post_id }}/reject" hx-target="#post-{{ item.post_id }}" hx-swap="outerHTML">
-        <input name="reason" required placeholder="Reason (required to reject)" maxlength="500">
-        <button>Reject</button>
-      </form>
     </div>
+    <div class="text">
+      <div class="caption">{{ item.caption }}
+        {%- if item.hashtags %}<span class="muted">{{ item.hashtags | join(" ") }}</span>{% endif %}</div>
+      <details>
+        <summary>Narration, prompt and sources
+          <span class="muted">{% if not item.spec %}not recorded{% elif item.sources and item.sources.quotes %}{{ item.sources.quotes | length }} quote{{ "s" if item.sources.quotes | length != 1 }}{% else %}no sources{% endif %}</span></summary>
+        {% if item.spec %}
+        <p><strong>Narration:</strong> {{ item.spec.narration_script or "none" }}
+          {%- if item.spec.audio == "ambient" %} (only music or ambient sounds){% endif %}</p>
+        <p><strong>Generation prompt:</strong> {{ item.spec.prompt }}</p>
+        {% if item.spec.negative_prompt %}
+        <p><strong>Negative prompt:</strong> {{ item.spec.negative_prompt }}</p>
+        {% endif %}
+        {% if item.sources and item.sources.quotes %}
+        <p><strong>Sources:</strong> exact quotes from the pages that were fetched. Check that they support the caption and narration.</p>
+        <ol>
+          {%- for source in item.sources.quotes %}
+          <li>“{{ source.quote }}”<br>
+            {%- if source.url.startswith("https://") %}<a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.url }}</a>
+            {%- else %}{{ source.url }}{% endif %}</li>
+          {%- endfor %}
+        </ol>
+        {% else %}
+        <p><strong>Sources:</strong> none (not written from fetched pages)</p>
+        {% endif %}
+        {% else %}
+        <p class="muted">Narration, generation prompt and sources: not recorded for this post.</p>
+        {% endif %}
+      </details>
+      {% set critique = item.critique %}
+      {% set issues = [] %}
+      {% if critique and critique.text %}
+        {% set issues = critique.text.issues + (critique.media.issues if critique.media else ()) %}
+      {% elif critique %}
+        {% set issues = critique.issues %}
+      {% endif %}
+      <details>
+        <summary>Rationale and critique
+          <span class="muted">{% if not critique %}no critique{% else %}{{ issues | length }} issue{{ "s" if issues | length != 1 }}{% endif %}</span></summary>
+        <p><strong>Rationale:</strong> {{ item.rationale or "not recorded" }}</p>
+        {% if critique and critique.text %}
+        {% set text, media = critique.text, critique.media %}
+        <p><strong>Text critique:</strong> persona fit {{ "%.2f" | format(text.persona_fit) }}, plan adherence {{ "%.2f" | format(text.plan_adherence) }}</p>
+        {% if text.issues %}<ul>{% for issue in text.issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
+        {% if media %}
+        <p><strong>Media critique:</strong> quality {{ "%.2f" | format(media.quality) }}, spec adherence {{ "%.2f" | format(media.spec_adherence) }}</p>
+        {% if media.issues %}<ul>{% for issue in media.issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
+        {% else %}
+        <p class="muted">The media wasn't critiqued: it couldn't be viewed.</p>
+        {% endif %}
+        {% elif critique %}
+        {% set s = critique.scores %}
+        <p><strong>Critique:</strong> quality {{ "%.2f" | format(s.quality) }}, persona fit {{ "%.2f" | format(s.persona_fit) }}, plan adherence {{ "%.2f" | format(s.plan_adherence) }}</p>
+        {% if issues %}<ul>{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
+        {% else %}
+        <p class="muted">No critique recorded.</p>
+        {% endif %}
+      </details>
+      <p class="muted">@{{ item.handle }} · {{ item.archetype }} · {{ item.format }} · submitted {{ item.submitted_at | utc }} UTC
+        · <span class="{{ 'urgent' if left.total_seconds() < 6 * 3600 else '' }}">{{ left | time_left }}</span></p>
+    </div>
+  </div>
+  <div class="actions">
+    {% if error and error_post == item.post_id %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% if item.workflow %}
+    <form method="post" action="/posts/{{ item.post_id }}/approve"
+          hx-post="/posts/{{ item.post_id }}/approve" hx-target="#post-{{ item.post_id }}" hx-swap="outerHTML">
+      <button>Approve</button>
+    </form>
+    <form class="reject" method="post" action="/posts/{{ item.post_id }}/reject"
+          hx-post="/posts/{{ item.post_id }}/reject" hx-target="#post-{{ item.post_id }}" hx-swap="outerHTML">
+      <input name="reason" required aria-label="Reason to reject" placeholder="Reason (required to reject)" maxlength="500">
+      <button>Reject</button>
+    </form>
     {% else %}
-      <p class="muted">No workflow run recorded for this post: it can't be reviewed here.</p>
+    <p class="muted">No workflow run recorded for this post: it can't be reviewed here.</p>
     {% endif %}
   </div>
 </article>
