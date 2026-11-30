@@ -26,7 +26,15 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     StepName,
 )
+from genai_social.agents.reasoning.drafting_steps import (
+    DraftText,
+    FactCheck,
+    MediaCritique,
+    TextCritique,
+    WriteSpec,
+)
 from genai_social.agents.reasoning.ports import PipelineDeps
+from genai_social.agents.reasoning.research import GroundedResearch
 from genai_social.agents.reasoning.steps import (
     BuildSpec,
     Critique,
@@ -65,11 +73,48 @@ IO_STEPS: dict[StepName, Callable[[PipelineDeps], Step]] = {
     "Critique": Critique,
     "FactCheckGate": FactCheckGate,
     "SubmitForReview": SubmitForReview,
+    "GroundedResearch": GroundedResearch,
+    "DraftText": DraftText,
+    "FactCheck": FactCheck,
+    "WriteSpec": WriteSpec,
+    "TextCritique": TextCritique,
+    "MediaCritique": MediaCritique,
 }
 
 
-def step_names(persona: Persona) -> list[StepName]:
-    """Shared steps with archetype and knowledge steps slotted in where they apply."""
+def step_names(persona: Persona, *, checks_before_media: bool = True) -> list[StepName]:
+    """Shared steps with archetype and knowledge steps slotted in where they apply.
+
+    Everything that can be checked without the media is checked before paying for it:
+    words first, then the spec. `checks_before_media=False` is the order of runs that
+    started before that (workflow.patched): keep it until none are left.
+    """
+    if not checks_before_media:
+        return _media_first_step_names(persona)
+    module = persona.module
+    knowledge = persona.core.content_mode == "knowledge"
+
+    names: list[StepName] = ["Observe", "Reflect", "Plan"]
+    if isinstance(module, EmbodiedModule):
+        names.append("ContinuityCheck")
+    if isinstance(module, FacelessModule):
+        names.append("TopicDedup")
+    if knowledge:
+        names.append("GroundedResearch")
+    names.append("DraftText")
+    if knowledge:
+        names.append("FactCheck")
+    # The words are final from here: the (frontier) spec is only written for them.
+    names.append("WriteSpec")
+    if isinstance(module, EmbodiedModule):
+        names.append("IdentityInjection")
+    if isinstance(module, PartialModule):
+        names.append("SignatureInjection")
+    names += ["TextCritique", "Generate", "MediaCritique", "SubmitForReview"]
+    return names
+
+
+def _media_first_step_names(persona: Persona) -> list[StepName]:
     module = persona.module
     knowledge = persona.core.content_mode == "knowledge"
 
@@ -96,10 +141,13 @@ def step_names(persona: Persona) -> list[StepName]:
     return names
 
 
-def build_pipeline(persona: Persona, deps: PipelineDeps) -> list[Step]:
+def build_pipeline(
+    persona: Persona, deps: PipelineDeps, *, checks_before_media: bool = True
+) -> list[Step]:
+    names = step_names(persona, checks_before_media=checks_before_media)
     return [
         LOCAL_STEPS[name]() if name in LOCAL_STEPS else IO_STEPS[name](deps)
-        for name in step_names(persona)
+        for name in names
     ]
 
 

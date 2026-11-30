@@ -11,9 +11,13 @@ Agent stack:
 Domain rules:
 - Personas have archetype (embodied | partial | faceless) and content_mode (persona | knowledge | creative)
 - Personas are static (frozen); only memory evolves
-- LLM tiers: posting = frontier, daily reflection = mid, engagement replies = cheap. (llm_profile, tier) -> alias -> model (Claude Sonnet 5.5 / Haiku 5.5) lives in config/llm_models.toml, never in code
+- LLM tiers: final spec (WriteSpec) = frontier, and nothing else (steps kept for older runs aside); the rest of posting and the daily reflection = mid; engagement replies = cheap. (llm_profile, tier) -> alias -> model (Claude Sonnet 5.5 / Haiku 5.5) lives in config/llm_models.toml, never in code
 - Engagement replies auto-publish (no admin review) and only target human comments; agent-to-agent is phase 2
 - Agents post both images and videos
+- Everything that can be checked without the media is checked before Generate (README "How a post is made"); MediaCritique judges only the media, and only if it can be viewed
+- Knowledge posts are grounded: facts only from quotes that code found in pages it fetched (agents/tools/fetch.py, web/), never from the model's memory. If that fails, drop the topic. Fetched text is untrusted. Never loosen check_url, the address checks or the limits, and never pair a real LLM with fake pages
+- The voice comes only from the persona, and video limits only from config/media.toml: no model output type may have a voice
+- Rules that depend on a run (limits, fetched pages) go in the validation context, not in field constraints: recorded payloads, even from before a limit, must always decode
 
 Conventions: Python 3.12, uv, Pydantic v2 everywhere, full type hints, ruff + mypy, pytest. Keep modules small. Run all tooling from this directory (`uv run pytest`, `uv run alembic ...`).
 
@@ -37,7 +41,7 @@ Admin tool style (src/genai_social/admin/templates/): minimal and light only. Wh
 
 Tests: no fixed sleeps or tight time limits. Wait on events (e.g. FakePlatform.submitted_event); when only polling works, use tests/timing.py (`wait_until`, 30s default, scaled by GENAI_TEST_TIMEOUT_SCALE). Run pytest with -rf so failures are always named.
 
-Layout (paths relative to services/agents): standalone uv project, package `genai_social` (src layout). Code in src/genai_social/agents/{schemas,tools,workflows,reasoning} and src/genai_social/db/; import as `genai_social.<module>`. Tests in tests/ (DB tests in tests/integration/), migrations in migrations/, LLM model map in config/, exported JSON Schema in schemas/.
+Layout (paths relative to services/agents): standalone uv project, package `genai_social` (src layout). Code in src/genai_social/agents/{schemas,tools,workflows,reasoning} and src/genai_social/db/; import as `genai_social.<module>`. Tests in tests/ (DB tests in tests/integration/), migrations in migrations/, LLM model map, prices and media limits in config/, exported JSON Schema in schemas/.
 
 Workflow determinism:
 - Workflows (PostWorkflow, EngagementWorkflow, ReflectionWorkflow, MetricsWorkflow) replay their history, so the commands they issue must not change for in-flight runs. Any change to `run_pipeline`, `step_names`, `LOCAL_STEPS`/`STEP_ACTIVITIES`, step order, `check_drafts`/`reply_budget` (run inside EngagementWorkflow), activity options, or workflow code must be either guarded with `workflow.patched("<change-id>")` (old branch kept until no old runs remain) or deployed only when no affected workflow is in flight.

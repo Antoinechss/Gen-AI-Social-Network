@@ -6,6 +6,18 @@ from genai_social.agents.schemas.archetypes import (
     FacelessModule,
     PartialModule,
 )
+from genai_social.agents.schemas.drafting import (
+    ClaimCheck,
+    FactCheck,
+    MediaCritique,
+    PageChoice,
+    PostCritique,
+    PostDraft,
+    SourcedNotes,
+    SourceQuote,
+    TextCritique,
+    VisualSpec,
+)
 from genai_social.agents.schemas.engagement import (
     DailyReflection,
     ReplyBatch,
@@ -64,6 +76,16 @@ MODELS: list[type[BaseModel]] = [
     ReplyBatch,
     ReplyRecord,
     DailyReflection,
+    PageChoice,
+    SourceQuote,
+    SourcedNotes,
+    PostDraft,
+    ClaimCheck,
+    FactCheck,
+    VisualSpec,
+    TextCritique,
+    MediaCritique,
+    PostCritique,
 ]
 
 

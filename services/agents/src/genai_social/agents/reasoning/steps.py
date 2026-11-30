@@ -16,6 +16,7 @@ from genai_social.agents.reasoning.ports import (
     WorkflowRef,
 )
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
+from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
     GenerationSpec,
@@ -72,7 +73,7 @@ class Reflect(DepsStep):
         reflection = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
-            tier="frontier",
+            tier="mid",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Reflect on how your recent content performed. Judge quality by "
@@ -98,7 +99,7 @@ class Plan(DepsStep):
         plan = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
-            tier="frontier",
+            tier="mid",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Plan your next post. Favour topics, formats and angles whose posts "
@@ -112,10 +113,14 @@ class Plan(DepsStep):
             ),
             output_type=PostPlan,
         )
-        return ctx.model_copy(update={"plan": plan})
+        # What was written for the previous plan mustn't carry over to this one.
+        stale = {"sources": None, "draft": None, "text_critique": None}
+        return ctx.model_copy(update={"plan": plan} | stale)
 
 
 class BuildSpec(DepsStep):
+    """Only for runs that started before CHECKS_BEFORE_MEDIA; see WriteSpec."""
+
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
         research = (
@@ -153,6 +158,8 @@ class Generate(DepsStep):
 
 
 class Critique(DepsStep):
+    """Only for runs that started before CHECKS_BEFORE_MEDIA; see drafting_steps.py."""
+
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
         spec = need(ctx.spec, "spec")
@@ -200,10 +207,15 @@ class SubmitForReview(DepsStep):
             persona_id=ctx.persona.core.id,
             plan=plan,
             media_uri=need(ctx.media_uri, "media_uri"),
-            caption=plan.caption_draft,
+            caption=ctx.draft.caption if ctx.draft else plan.caption_draft,
             status="pending_review",
         )
+        critique = (
+            PostCritique(text=ctx.text_critique, media=ctx.media_critique)
+            if ctx.text_critique
+            else ctx.critique
+        )
         await self.deps.platform.submit_for_review(
-            request, ReviewContext(workflow=self.workflow, critique=ctx.critique)
+            request, ReviewContext(workflow=self.workflow, critique=critique)
         )
         return ctx.model_copy(update={"publish_request": request})

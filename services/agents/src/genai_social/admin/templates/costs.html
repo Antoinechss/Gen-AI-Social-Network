@@ -154,6 +154,24 @@
   {% else %}<p class="muted">No runs yet.</p>{% endif %}
 </section>
 
+{% if report.comparisons %}
+<section>
+  <h2>Text cost of a post, before and after checking before the media</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Persona</th><th>Pipeline</th><th>Run</th><th>First call</th><th>Format</th><th class="num">Calls</th><th class="num">Text cost</th><th class="num">Of which rework</th></tr></thead>
+    <tbody>
+    {% for comparison in report.comparisons %}
+      {% for name, run in (("Before", comparison.before), ("After", comparison.after)) %}
+      <tr><td>{{ comparison.persona }}</td><td>{{ name }}</td><td><code>{{ run.workflow_id }}</code></td><td>{{ run.started_at | utc }}</td><td>{{ run.format }}</td>
+      <td class="num">{{ run.calls }}</td><td class="num">{{ run.cost | usd }}{% if name == "After" and comparison.change is not none %} ({{ "%+.0f%%" | format(comparison.change * 100) }}){% endif %}</td><td class="num">{{ run.rework | usd }}</td></tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted">Each persona's latest post that reached review with each pipeline, over all time. Media isn't counted. Rework is model calls replaced by a later call of the same step.</p>
+</section>
+{% endif %}
+
 <section>
   <h2>By model</h2>
   {% if report.models %}

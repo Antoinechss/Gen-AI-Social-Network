@@ -109,6 +109,52 @@ LLM models are picked per `(persona.llm_profile, tier)` from
 [config/llm_models.toml](config/llm_models.toml) (override the path with
 `GENAI_LLM_MODELS`), see [Real models](#real-models).
 
+## How a post is made
+
+Everything that can be checked without the media is checked before paying for it:
+
+| Step | Tier | If it fails |
+|---|---|---|
+| `Observe`, `Reflect` | `Reflect`: mid | |
+| `Plan` | mid | |
+| `ContinuityCheck` (embodied), `TopicDedup` (faceless) | `ContinuityCheck`: mid | back to `Plan` |
+| `GroundedResearch` (knowledge) | mid | the topic is dropped: back to `Plan` |
+| `DraftText`: final caption and narration, video length | mid | |
+| `FactCheck` (knowledge) | mid | back to `DraftText` |
+| `WriteSpec`: the visuals | frontier | |
+| `IdentityInjection` (embodied), `SignatureInjection` (partial) | no model | |
+| `TextCritique`: plan, words and spec | mid | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
+| `Generate` | | |
+| `MediaCritique`: only the media, and only if it can be viewed | mid | back to `Generate`, or dropped |
+| `SubmitForReview` | | |
+
+All checks share two retries per post. After that, the post is dropped.
+
+- **Research uses real pages.** The model suggests pages, and the
+  [fetch tool](src/genai_social/agents/tools/fetch.py) only fetches https pages on the
+  persona's `knowledge_sources` domains and their subdomains (checked again on every
+  redirect). It respects robots.txt, only contacts public addresses, and limits time and
+  size ([web/](src/genai_social/web/)). Code then checks that each quote is really in its
+  page. If no page can be fetched, the pages don't cover the topic or the quotes can't be
+  verified, the topic is dropped. Nothing is written from the model's memory.
+- **The fact check only sees those quotes**, the caption and the narration. Each supported
+  claim must name its quotes. It's still a model's judgement: keep reading the posts.
+- **Quotes override the plan**, which is made before the research. The text critique sees
+  the quotes, and is told not to check facts again or ask for any the quotes don't state.
+  If they can't carry the post, it asks for a new plan.
+- **Video length and narration** must fit the provider's limits in
+  [config/media.toml](config/media.toml) (Kling Omni: 3-15 s, 8 by default, about 2.5
+  words per second). Drafts that don't are sent back to the model.
+- **The voice only comes from the persona.** No model output can set it. A video without
+  narration (always the case for personas without a voice) only has music or ambient
+  sounds.
+- **Media that can't be viewed** (placeholders) isn't critiqued, and the reviewer is told.
+  A media client's `preview` returns the images a model can look at.
+
+Runs that started before this order keep the old one (`workflow.patched`,
+`checks-before-media`): media first, then critique and fact check. Their steps stay in
+the code until no such run is left.
+
 ## Post metrics
 
 Every 15 minutes, the `platform-metrics` schedule runs `MetricsWorkflow` (overlap: skip;
@@ -220,8 +266,8 @@ fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
 
 | Use | Model |
 |---|---|
-| `frontier`: posting | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
-| `mid`: daily reflection, `cheap`: replies | Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`) |
+| `frontier`: final spec of a post | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
+| `mid`: the rest of posting, daily reflection; `cheap`: replies | Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`) |
 | Embeddings | OpenAI `text-embedding-3-small`, 1536 dimensions |
 
 - **Keys** are read by `Settings` only and passed to the client that needs them, never
@@ -274,7 +320,10 @@ through it.
 
 The admin tool's **Costs page** (`/costs`) shows totals, budgets, a 30-day trend, costs by
 persona and by model, waste, and the most expensive runs, with a CSV export. Its budget
-gauges use the same conditions as the guards. To try it with made-up data:
+gauges use the same conditions as the guards. It also compares the
+text cost of each persona's latest submitted post with the old pipeline (checks after the
+media) and the new one, and how much of it was rework: model calls replaced by a later
+call of the same step. To try the page with made-up data:
 
 ```sh
 uv run python -m genai_social.dev.seed          # the personas
@@ -373,8 +422,8 @@ Her `daily_budget_eur` (EUR 1) is the hard limit.
    your project, open **Sessions** and select `post-live-1` (or filter **Tracing** by
    user `mira_moss`). Expect one trace per row from step 6, except budget refusals,
    which are never sent:
-   - names `Reflect`, `Plan`, `ContinuityCheck`, `BuildSpec`, `Critique`, then `Embed`
-     twice if you approved it;
+   - names `Reflect`, `Plan`, `ContinuityCheck`, `DraftText`, `WriteSpec`,
+     `TextCritique`, then `Embed` twice if you approved it;
    - the persona as the user, tags for the tier and persona, and the step in the
      metadata;
    - model, tokens and cost, in USD as in step 6;

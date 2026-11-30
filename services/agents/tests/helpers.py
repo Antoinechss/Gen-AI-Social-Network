@@ -18,6 +18,18 @@ from genai_social.agents.reasoning.pipeline import (
     build_pipeline,
     run_pipeline,
 )
+from genai_social.agents.reasoning.ports import MediaImage
+from genai_social.agents.schemas.drafting import (
+    ClaimCheck,
+    FactCheck,
+    MediaCritique,
+    PageChoice,
+    PostDraft,
+    SourcedNotes,
+    SourceQuote,
+    TextCritique,
+    VisualSpec,
+)
 from genai_social.agents.schemas.engagement import ReplyRecord
 from genai_social.agents.schemas.loop import (
     Comment,
@@ -92,6 +104,61 @@ def critique(action: str) -> CritiqueResult:
     )
 
 
+PAGE_URL = "https://www.usda.gov/lentils"
+PAGE_CHOICE = PageChoice(urls=(PAGE_URL,))  # repeated, so one round of fetching
+QUOTE = "Cooked lentils provide about 9 grams of protein per 100 grams."
+NOTES = SourcedNotes(quotes=(SourceQuote(quote=QUOTE, url=PAGE_URL),))
+DRAFT = PostDraft(caption="Five lunches, one hour, lentils included.")
+IMAGE = MediaImage("image/png", b"not really a png")
+VISUAL = VisualSpec(prompt="top-down shot of lunch boxes being filled")
+
+
+def fact_check(problem: str | None = None) -> FactCheck:
+    check = (
+        ClaimCheck(claim="9g of protein", supported=False, problem=problem)
+        if problem
+        else ClaimCheck(claim="9g of protein", supported=True, quote_numbers=(1,))
+    )
+    return FactCheck(claims=(check,))
+
+
+def text_critique(action: str = "accept") -> TextCritique:
+    passed = action == "accept"
+    return TextCritique.model_validate(
+        {
+            "passed": passed,
+            "persona_fit": 0.9,
+            "plan_adherence": 0.8,
+            "issues": () if passed else (f"needs {action}",),
+            "action": action,
+        }
+    )
+
+
+def media_critique(action: str = "accept") -> MediaCritique:
+    passed = action == "accept"
+    return MediaCritique.model_validate(
+        {
+            "passed": passed,
+            "quality": 0.7,
+            "spec_adherence": 0.6,
+            "issues": () if passed else (f"needs {action}",),
+            "action": action,
+        }
+    )
+
+
+NEW_STEP_ANSWERS = (
+    PAGE_CHOICE,
+    NOTES,
+    DRAFT,
+    fact_check(),
+    VISUAL,
+    text_critique(),
+    media_critique(),
+)
+
+
 def fail(issue: str) -> Verdict:
     return Verdict(passed=False, issues=(issue,))
 
@@ -103,13 +170,20 @@ def setup(
     media: FakeMedia | None = None,
 ) -> FakeDeps:
     """Fakes with a passing default script; `responses` override per output type."""
-    llm = FakeLLM([REFLECTION, plan(), spec(), critique("publish"), RESEARCH, PASS])
+    llm = FakeLLM(
+        [
+            *(REFLECTION, plan(), spec(), critique("publish"), RESEARCH, PASS),
+            *NEW_STEP_ANSWERS,
+        ]
+    )
     llm.script(*responses)
     return FakeDeps(llm, OBSERVATION, memory or FakeMemory(), persona, media)
 
 
-def run(persona: Persona, fakes: FakeDeps) -> PipelineResult:
-    steps = build_pipeline(persona, fakes.deps)
+def run(
+    persona: Persona, fakes: FakeDeps, *, checks_before_media: bool = True
+) -> PipelineResult:
+    steps = build_pipeline(persona, fakes.deps, checks_before_media=checks_before_media)
     return asyncio.run(run_pipeline(steps, PipelineContext(persona=persona)))
 
 

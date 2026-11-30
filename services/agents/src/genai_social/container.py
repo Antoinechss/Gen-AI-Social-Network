@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from pydantic import SecretStr
 
 from genai_social.agents.llm_models import load_llm_model_map
+from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.ports import (
     Embedder,
     LLMClient,
@@ -22,6 +23,7 @@ from genai_social.agents.reasoning.ports import (
     PersonaRepository,
     PipelineDeps,
 )
+from genai_social.agents.tools.fetch import PageFetcher
 from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.db.memory import PostgresMemoryStore
@@ -30,6 +32,7 @@ from genai_social.db.platform import PostgresPlatformClient
 from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
+from genai_social.fakes.web import CannedPages
 from genai_social.settings import (
     MediaBackend,
     MissingCredentials,
@@ -100,6 +103,15 @@ def build_media(backend: MediaBackend) -> MediaClient:
             return PlaceholderMedia()
 
 
+def build_pages(settings: Settings) -> PageFetcher:
+    """Real pages whenever the model is real: it must never be grounded on fake ones."""
+    if settings.llm_backend == "fake":
+        return CannedPages()
+    from genai_social.web.fetcher import HttpPageFetcher
+
+    return HttpPageFetcher()
+
+
 def build_embedder(settings: Settings, calls: "PaidCalls | None") -> Embedder:
     if settings.embedder_backend == "fake" or calls is None:
         return FakeEmbedder()
@@ -141,6 +153,8 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             platform=PostgresPlatformClient(sessions),
             personas=personas,
             costs=PostgresCostLedger(sessions),
+            pages=build_pages(settings),
+            video_limits=load_video_limits(),
             topic_similarity_threshold=settings.topic_similarity_threshold,
         )
     finally:

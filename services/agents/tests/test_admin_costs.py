@@ -26,11 +26,13 @@ from genai_social.admin.charts import (
 from genai_social.admin.costs import (
     CSV_COLUMNS,
     Caps,
+    Comparison,
     CostReport,
     Day,
     Gauge,
     ModelCosts,
     PersonaCosts,
+    PipelineRun,
     RunCosts,
     Waste,
     to_csv,
@@ -221,6 +223,20 @@ def test_the_page_needs_no_script_and_escapes_names() -> None:
         "unsafe-inline"
         not in (response.headers["content-security-policy"].split("style-src")[0])
     )
+
+
+def test_the_page_compares_a_post_before_and_after() -> None:
+    before = PipelineRun("post-old", NOW, "video", 19, Decimal("0.14"), Decimal("0.08"))
+    after = PipelineRun("post-new", NOW, "image", 9, Decimal("0.035"), Decimal(0))
+    comparison = Comparison("@nova_chef", before, after)
+    response, _ = page(replace(REPORT, comparisons=[comparison]))
+    text = text_of(response.text)
+    at = "2026-11-29 12:00"
+    assert f"@nova_chef Before post-old {at} video 19 $0.1400 $0.0800" in text
+    assert f"@nova_chef After post-new {at} image 9 $0.0350 (-75%) $0.00" in text
+
+    without, _ = page()
+    assert "before and after" not in without.text
 
 
 # --- Langfuse links ---

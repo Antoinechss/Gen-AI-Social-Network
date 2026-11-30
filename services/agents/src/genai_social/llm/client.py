@@ -2,7 +2,8 @@
 
 import asyncio
 import json
-from collections.abc import Mapping
+from base64 import b64encode
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -12,7 +13,7 @@ from pydantic import BaseModel, SecretStr
 from genai_social.agents.llm_models import LLMModelMap
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.llm_output import validate_with_retries
-from genai_social.agents.reasoning.ports import LLMTier, TransientError
+from genai_social.agents.reasoning.ports import LLMTier, MediaImage, TransientError
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.gateway import max_tokens_in, price_usd
 from genai_social.llm.metering import PaidCalls
@@ -24,6 +25,19 @@ DEADLINE_S = 110.0
 timeout, so a slow call isn't still running (and billed) when Temporal retries."""
 PROMPT_OVERHEAD_TOKENS = 2000
 """Margin for what the provider adds to a prompt (structured output instructions)."""
+MAX_IMAGE_TOKENS = 5000
+"""More than an image can cost: Claude uses at most 4,784 tokens for one."""
+
+
+def _user_content(prompt: str, images: Sequence[MediaImage]) -> Any:
+    if not images:
+        return prompt
+    parts: list[dict[str, Any]] = []
+    for image in images:
+        data = b64encode(image.data).decode()
+        url = f"data:{image.media_type};base64,{data}"
+        parts.append({"type": "image_url", "image_url": {"url": url}})
+    return [*parts, {"type": "text", "text": prompt}]
 
 
 def output_schema(output_type: type[BaseModel]) -> dict[str, Any]:
@@ -75,6 +89,7 @@ class LiteLLMClient:
         prompt: str,
         output_type: type[T],
         validation_context: Mapping[str, object] | None = None,
+        images: Sequence[MediaImage] = (),
     ) -> T:
         spec = self._models.spec_for(persona.core.llm_profile, tier)
         schema = output_schema(output_type)
@@ -85,7 +100,10 @@ class LiteLLMClient:
                     model=spec.model,
                     messages=[
                         {"role": "system", "content": system},
-                        {"role": "user", "content": attempt_prompt},
+                        {
+                            "role": "user",
+                            "content": _user_content(attempt_prompt, images),
+                        },
                     ],
                     response_format={
                         "type": "json_schema",
@@ -108,6 +126,7 @@ class LiteLLMClient:
             input_tokens = PROMPT_OVERHEAD_TOKENS + max_tokens_in(
                 system, attempt_prompt, json.dumps(schema)
             )
+            input_tokens += MAX_IMAGE_TOKENS * len(images)
             response = await self._calls.run(
                 category="llm",
                 persona_id=persona.core.id,

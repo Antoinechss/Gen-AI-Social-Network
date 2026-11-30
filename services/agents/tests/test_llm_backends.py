@@ -4,6 +4,7 @@ these check the requests actually built. No network, dummy keys."""
 import asyncio
 import json
 import logging
+from base64 import b64decode
 from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
@@ -21,7 +22,17 @@ from genai_social.agents.reasoning.ports import (
     EMBEDDING_DIMENSIONS,
     BudgetExceeded,
     LLMTier,
+    MediaImage,
     TransientError,
+)
+from genai_social.agents.schemas.drafting import (
+    FactCheck,
+    MediaCritique,
+    PageChoice,
+    PostDraft,
+    SourcedNotes,
+    TextCritique,
+    VisualSpec,
 )
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyBatch
 from genai_social.agents.schemas.loop import (
@@ -51,6 +62,13 @@ OUTPUT_TYPES: list[type[BaseModel]] = [
     Verdict,
     ReplyBatch,
     DailyReflection,
+    PageChoice,
+    SourcedNotes,
+    PostDraft,
+    FactCheck,
+    VisualSpec,
+    TextCritique,
+    MediaCritique,
 ]
 Responder = Callable[[httpx.Request], httpx.Response]
 
@@ -125,7 +143,10 @@ class Backend:
         return [json.loads(r.content) for r in self.requests]
 
     def generate[T: BaseModel](
-        self, output_type: type[T], tier: LLMTier = "frontier"
+        self,
+        output_type: type[T],
+        tier: LLMTier = "frontier",
+        images: tuple[MediaImage, ...] = (),
     ) -> T:
         async def main() -> T:
             http = AsyncHTTPHandler()
@@ -144,6 +165,7 @@ class Backend:
                 system="You are Nova.",
                 prompt="Plan a post.",
                 output_type=output_type,
+                images=images,
             )
 
         return asyncio.run(main())
@@ -239,6 +261,26 @@ def test_schema_drops_regexes_but_not_a_field_called_pattern() -> None:
 
     assert "pattern" in output_schema(Shape)["properties"]
     assert '"pattern"' not in json.dumps(output_schema(PostPlan))
+
+
+def test_images_are_sent_before_the_prompt_and_counted_in_the_worst_case() -> None:
+    def worst_case(*images: MediaImage) -> tuple[Decimal, Any]:
+        backend = Backend(message({"passed": True}))
+        backend.generate(Verdict, images=images)
+        [reservation] = backend.ledger.reservations.values()
+        content = backend.bodies[0]["messages"][0]["content"]
+        return reservation.worst_case_usd, content
+
+    without, _ = worst_case()
+    images = [MediaImage("image/png", b"one"), MediaImage("image/jpeg", b"two")]
+    with_two, content = worst_case(*images)
+    assert with_two - without == Decimal("0.02")  # 2 x 5000 tokens at $2/M
+    assert [part["type"] for part in content] == ["image", "image", "text"]
+    sources = [part["source"] for part in content[:2]]
+    assert [(s["media_type"], b64decode(s["data"])) for s in sources] == [
+        ("image/png", b"one"),
+        ("image/jpeg", b"two"),
+    ]
 
 
 # --- Answers ---

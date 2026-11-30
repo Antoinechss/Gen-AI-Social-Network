@@ -1,7 +1,7 @@
 """In-memory fakes for the pipeline ports. No network, fully scripted."""
 
 import asyncio
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -10,11 +10,13 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel
 
+from genai_social.agents.media_limits import VideoLimits, load_video_limits
 from genai_social.agents.reasoning.llm_output import validate_with_retries
 from genai_social.agents.reasoning.ports import (
     RECENT_TOPICS_WINDOW,
     CostOutcome,
     LLMTier,
+    MediaImage,
     PipelineDeps,
     ReviewContext,
     TopicMatch,
@@ -28,6 +30,7 @@ from genai_social.agents.schemas.loop import (
     PublishRequest,
 )
 from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.tools.fetch import FetchedPage, FetchFailed, check_url
 from genai_social.llm.budget import (
     MEDIA,
     CostReservation,
@@ -47,6 +50,7 @@ class LLMCall:
     profile: str
     tier: LLMTier
     step: str
+    images: tuple[MediaImage, ...] = ()
 
 
 class FakeLLM:
@@ -86,6 +90,7 @@ class FakeLLM:
         prompt: str,
         output_type: type[T],
         validation_context: Mapping[str, object] | None = None,
+        images: Sequence[MediaImage] = (),
     ) -> T:
         """Each scripted response is one model attempt, validated (with context) the
         way a real client must: invalid answers are fed back and retried."""
@@ -98,7 +103,12 @@ class FakeLLM:
         async def complete(attempt_prompt: str) -> dict[str, Any]:
             self.calls.append(
                 LLMCall(
-                    output_type, attempt_prompt, persona.core.llm_profile, tier, step
+                    output_type,
+                    attempt_prompt,
+                    persona.core.llm_profile,
+                    tier,
+                    step,
+                    tuple(images),
                 )
             )
             queue = self.responses.get(output_type)
@@ -121,6 +131,7 @@ class FakeMedia:
         self.specs: list[GenerationSpec] = []
         self.gate = gate
         self.errors = list(errors)
+        self.previews: tuple[MediaImage, ...] = ()
 
     async def generate(self, spec: GenerationSpec) -> str:
         self.specs.append(spec)
@@ -130,6 +141,32 @@ class FakeMedia:
             raise self.errors.pop(0)
         extension = "mp4" if spec.media_type == "video" else "png"
         return f"fake://media/{len(self.specs)}.{extension}"
+
+    async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
+        return self.previews
+
+
+PAGE_TEXT = (
+    "Cooked lentils provide about 9 grams of protein per 100 grams. "
+    "Lentils are also a good source of fibre."
+)
+
+
+class FakePages:
+    """Every allowed URL has the same page, except those in `failures`."""
+
+    def __init__(self) -> None:
+        self.text = PAGE_TEXT
+        self.failures: dict[str, str] = {}
+        self.fail_all: str | None = None
+        self.requested: list[str] = []
+
+    async def fetch(self, url: str, domains: tuple[str, ...]) -> FetchedPage:
+        self.requested.append(url)
+        check_url(url, domains)
+        if reason := self.fail_all or self.failures.get(url):
+            raise FetchFailed(reason)
+        return FetchedPage(url, "A page", self.text)
 
 
 class FakeMemory:
@@ -335,6 +372,8 @@ class FakeDeps:
         self.platform = FakePlatform(observation)
         self.personas = FakePersonas(persona)
         self.costs = FakeCosts()
+        self.pages = FakePages()
+        self.video_limits: VideoLimits = load_video_limits()
         self.deps = PipelineDeps(
             llm=self.llm,
             media=self.media,
@@ -342,6 +381,8 @@ class FakeDeps:
             platform=self.platform,
             personas=self.personas,
             costs=self.costs,
+            pages=self.pages,
+            video_limits=self.video_limits,
         )
 
 

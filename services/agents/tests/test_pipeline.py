@@ -1,270 +1,426 @@
+"""The posting pipeline: words and spec are checked before any media is generated."""
+
+import asyncio
 import logging
+from typing import Any
 
 import pytest
 
-from genai_social.agents.reasoning.context import (
-    StepFailed,
+from genai_social.agents.reasoning.context import PipelineContext, StepFailed
+from genai_social.agents.reasoning.drafting_steps import (
+    AMBIENT_AUDIO,
+    QUOTES_FIRST,
+    WriteSpec,
 )
-from genai_social.agents.reasoning.pipeline import (
-    MAX_RETRIES,
-    build_pipeline,
+from genai_social.agents.reasoning.pipeline import MAX_RETRIES, build_pipeline
+from genai_social.agents.reasoning.ports import ReviewContext
+from genai_social.agents.schemas.drafting import (
+    FactCheck,
+    MediaCritique,
+    PostCritique,
+    PostDraft,
+    SourcedNotes,
+    TextCritique,
+    VisualSpec,
 )
-from genai_social.agents.schemas.loop import (
-    GenerationSpec,
-    PostPlan,
-    ResearchNotes,
-)
+from genai_social.agents.schemas.loop import PostPlan, Reflection
 from genai_social.agents.schemas.persona import Persona
-from tests.factories import (
-    HANDLE,
-    VOICE,
-    embodied_module,
-    partial_module,
-)
-from tests.fakes import FakeMemory
+from tests.factories import VOICE, embodied_module, faceless_module, make_persona
+from tests.fakes import FakeDeps, FakeMemory
 from tests.helpers import (
+    DRAFT,
     EMBODIED,
     EMBODIED_KNOWLEDGE,
     FACELESS,
     FACELESS_KNOWLEDGE,
+    IMAGE,
+    NOTES,
     PARTIAL,
     PASS,
-    critique,
+    QUOTE,
+    VISUAL,
+    fact_check,
     fail,
+    media_critique,
     plan,
     run,
     setup,
-    spec,
+    text_critique,
 )
 
-# --- Assembly ---
+FACELESS_WITH_VOICE = make_persona(faceless_module(voice=VOICE))
+TWENTY_WORDS = " ".join(["word"] * 20)
+
+# --- Order ---
 
 HEAD = ["Observe", "Reflect", "Plan"]
-TAIL = ["Generate", "Critique"]
+TAIL = ["TextCritique", "Generate", "MediaCritique", "SubmitForReview"]
 
 
 @pytest.mark.parametrize(
-    ("persona", "expected"),
+    ("persona", "middle"),
     [
         (
             EMBODIED,
-            [
-                *HEAD,
-                "ContinuityCheck",
-                "BuildSpec",
-                "IdentityInjection",
-                *TAIL,
-                "SubmitForReview",
-            ],
+            ["ContinuityCheck", "DraftText", "WriteSpec", "IdentityInjection"],
         ),
-        (PARTIAL, [*HEAD, "BuildSpec", "SignatureInjection", *TAIL, "SubmitForReview"]),
-        (FACELESS, [*HEAD, "TopicDedup", "BuildSpec", *TAIL, "SubmitForReview"]),
+        (PARTIAL, ["DraftText", "WriteSpec", "SignatureInjection"]),
+        (FACELESS, ["TopicDedup", "DraftText", "WriteSpec"]),
         (
             FACELESS_KNOWLEDGE,
-            [
-                *HEAD,
-                "TopicDedup",
-                "KnowledgeResearch",
-                "BuildSpec",
-                *TAIL,
-                "FactCheckGate",
-                "SubmitForReview",
-            ],
+            ["TopicDedup", "GroundedResearch", "DraftText", "FactCheck", "WriteSpec"],
         ),
         (
             EMBODIED_KNOWLEDGE,
             [
-                *HEAD,
-                "ContinuityCheck",
-                "KnowledgeResearch",
-                "BuildSpec",
-                "IdentityInjection",
-                *TAIL,
-                "FactCheckGate",
-                "SubmitForReview",
+                *("ContinuityCheck", "GroundedResearch", "DraftText", "FactCheck"),
+                *("WriteSpec", "IdentityInjection"),
             ],
         ),
     ],
     ids=["embodied", "partial", "faceless", "faceless-knowledge", "embodied-knowledge"],
 )
-def test_build_pipeline(persona: Persona, expected: list[str]) -> None:
+def test_everything_but_the_media_is_checked_before_generating_it(
+    persona: Persona, middle: list[str]
+) -> None:
     steps = build_pipeline(persona, setup(persona).deps)
-    assert [type(step).__name__ for step in steps] == expected
-
-
-# --- Happy paths ---
+    assert [type(step).__name__ for step in steps] == [*HEAD, *middle, *TAIL]
 
 
 @pytest.mark.parametrize(
     "persona", [EMBODIED, PARTIAL, FACELESS, FACELESS_KNOWLEDGE, EMBODIED_KNOWLEDGE]
 )
-def test_submits_pending_review_request(persona: Persona) -> None:
+def test_submits_the_final_caption_for_review(persona: Persona) -> None:
     fakes = setup(persona)
     result = run(persona, fakes)
 
-    assert result.status == "submitted"
-    assert result.context.retries == 0
+    assert (result.status, result.context.retries) == ("submitted", 0)
     [request] = fakes.platform.submitted
     assert request.status == "pending_review"
-    assert request.persona_id == persona.core.id
-    assert request.caption == plan().caption_draft
+    assert request.caption == DRAFT.caption != plan().caption_draft
     assert request.media_uri == "fake://media/1.mp4"
-    assert request.request_id is not None
 
 
 def test_each_submission_gets_its_own_request_id() -> None:
     fakes = setup(FACELESS)
     run(FACELESS, fakes)
     run(FACELESS, fakes)
-
     first, second = fakes.platform.submitted
     assert first.request_id is not None and second.request_id is not None
     assert first.request_id != second.request_id
 
 
-def test_embodied_identity_injected_and_no_life_event_before_approval() -> None:
-    fakes = setup(EMBODIED)
-    run(EMBODIED, fakes)
-
-    [generated] = fakes.media.specs
-    module = embodied_module()
-    assert generated.reference_images == tuple(module["reference_images"])
-    assert generated.voice is not None and generated.voice.voice_id == VOICE["voice_id"]
-    assert module["character_description"] in generated.prompt
-    assert fakes.memory.events == []  # logged by on_post_approved, not the pipeline
-
-
-def test_partial_signature_injected() -> None:
-    fakes = setup(PARTIAL)
-    run(PARTIAL, fakes)
-
-    [generated] = fakes.media.specs
-    assert partial_module()["visual_signature"] in generated.prompt
-    assert generated.voice is not None and generated.voice.voice_id == VOICE["voice_id"]
-
-
-# --- Retry paths ---
+def test_only_the_final_spec_uses_frontier() -> None:
+    fakes = setup(EMBODIED_KNOWLEDGE)
+    fakes.media.previews = (IMAGE,)
+    run(EMBODIED_KNOWLEDGE, fakes)
+    tiers = {call.step: call.tier for call in fakes.llm.calls}
+    assert tiers == {
+        "Reflect": "mid",
+        "Plan": "mid",
+        "ContinuityCheck": "mid",
+        "FindPages1": "mid",
+        "FindPages2": "mid",
+        "GroundedResearch": "mid",
+        "DraftText": "mid",
+        "FactCheck": "mid",
+        "WriteSpec": "frontier",
+        "TextCritique": "mid",
+        "MediaCritique": "mid",
+    }
 
 
-def test_regenerate_reruns_generate_only() -> None:
-    fakes = setup(FACELESS, critique("regenerate"), critique("publish"))
-    result = run(FACELESS, fakes)
-
-    assert result.status == "submitted"
-    assert result.context.retries == 1
-    assert len(fakes.media.specs) == 2
-    assert fakes.llm.count(PostPlan) == 1
-    assert fakes.llm.count(GenerationSpec) == 1
-    assert fakes.platform.submitted[0].media_uri == "fake://media/2.mp4"
+# --- Retries before the media ---
 
 
-def test_replan_reruns_from_plan_with_feedback() -> None:
-    fakes = setup(FACELESS, critique("replan"), critique("publish"))
-    result = run(FACELESS, fakes)
-
-    assert result.status == "submitted"
-    assert result.context.retries == 1
-    assert fakes.llm.count(PostPlan) == 2
-    assert fakes.llm.count(GenerationSpec) == 2
-    assert result.context.feedback == ("critique asked to replan: needs replan",)
-    second_plan_prompt = fakes.llm.prompts(PostPlan)[1]
-    assert "needs replan" in second_plan_prompt
+def counts(fakes: FakeDeps) -> dict[str, int]:
+    types = (PostPlan, SourcedNotes, PostDraft, VisualSpec)
+    return {t.__name__: fakes.llm.count(t) for t in types} | {
+        "media": len(fakes.media.specs)
+    }
 
 
-def test_drop_after_max_retries(caplog: pytest.LogCaptureFixture) -> None:
-    fakes = setup(
-        FACELESS, critique("regenerate"), critique("replan"), critique("regenerate")
-    )
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        pytest.param(
+            (fact_check("invented"), fact_check()),
+            {"PostPlan": 1, "SourcedNotes": 1, "PostDraft": 2, "VisualSpec": 1},
+            id="fact check",
+        ),
+        pytest.param(
+            (text_critique("rewrite"), text_critique()),
+            {"PostPlan": 1, "SourcedNotes": 1, "PostDraft": 2, "VisualSpec": 2},
+            id="rewrite",
+        ),
+        pytest.param(
+            (text_critique("respec"), text_critique()),
+            {"PostPlan": 1, "SourcedNotes": 1, "PostDraft": 1, "VisualSpec": 2},
+            id="respec",
+        ),
+        pytest.param(
+            (text_critique("replan"), text_critique()),
+            {"PostPlan": 2, "SourcedNotes": 2, "PostDraft": 2, "VisualSpec": 2},
+            id="replan",
+        ),
+    ],
+)
+def test_a_failed_check_only_redoes_what_it_must_and_costs_no_media(
+    answers: tuple[Any, ...], expected: dict[str, int]
+) -> None:
+    fakes = setup(FACELESS_KNOWLEDGE, *answers)
+    result = run(FACELESS_KNOWLEDGE, fakes)
+    assert (result.status, result.context.retries) == ("submitted", 1)
+    assert counts(fakes) == expected | {"media": 1}
+
+
+@pytest.mark.parametrize(
+    "answer", [fact_check("invented"), text_critique("rewrite")], ids=["fact", "text"]
+)
+def test_a_post_that_never_passes_the_checks_costs_no_media(
+    answer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    fakes = setup(FACELESS_KNOWLEDGE, answer)
     with caplog.at_level(logging.WARNING):
-        result = run(FACELESS, fakes)
-
+        result = run(FACELESS_KNOWLEDGE, fakes)
     assert result.status == "dropped"
-    assert result.context.retries == MAX_RETRIES
     assert result.reason is not None and "max retries (2) reached" in result.reason
-    assert len(fakes.media.specs) == MAX_RETRIES + 1
-    assert fakes.platform.submitted == []
-    assert f"@{HANDLE} post dropped" in caplog.text
+    assert fakes.llm.count(PostDraft) == MAX_RETRIES + 1
+    assert fakes.media.specs == [] and fakes.platform.submitted == []
+    assert "post dropped" in caplog.text
 
 
-def test_critique_drop_stops_immediately(caplog: pytest.LogCaptureFixture) -> None:
-    fakes = setup(FACELESS, critique("drop"))
-    with caplog.at_level(logging.WARNING):
-        result = run(FACELESS, fakes)
-
-    assert result.status == "dropped"
-    assert result.context.retries == 0
-    assert fakes.platform.submitted == []
-    assert "critique dropped the post" in caplog.text
-
-
-def test_gates_and_critique_share_the_retry_budget() -> None:
-    memory = FakeMemory(topics=["meal prep"])  # every plan is a duplicate
-    fakes = setup(FACELESS, memory=memory)
+def test_the_text_critique_can_drop_a_post_at_once() -> None:
+    fakes = setup(FACELESS, text_critique("drop"))
     result = run(FACELESS, fakes)
-
-    assert result.status == "dropped"
-    assert fakes.llm.count(PostPlan) == MAX_RETRIES + 1
+    assert (result.status, result.context.retries) == ("dropped", 0)
     assert fakes.media.specs == []
 
 
-# --- Archetype gates ---
+def test_a_rewrite_gets_the_problem_and_the_previous_draft() -> None:
+    fakes = setup(FACELESS_KNOWLEDGE, fact_check("9g isn't quoted"), fact_check())
+    result = run(FACELESS_KNOWLEDGE, fakes)
+    assert result.context.feedback == (
+        "fact check failed: '9g of protein': 9g isn't quoted",
+    )
+    first, second = fakes.llm.prompts(PostDraft)
+    assert "Your previous version" not in first
+    assert "Your previous version" in second and "9g isn't quoted" in second
 
 
-def test_topic_dedup_replans_duplicate_topic() -> None:
+def test_a_new_plan_starts_from_a_clean_draft() -> None:
+    fakes = setup(FACELESS, text_critique("replan"), text_critique())
+    run(FACELESS, fakes)
+    assert "needs replan" in fakes.llm.prompts(PostPlan)[1]
+    assert "Your previous version" not in fakes.llm.prompts(PostDraft)[1]
+
+
+def test_gates_and_checks_share_the_retry_limit() -> None:
+    fakes = setup(FACELESS, memory=FakeMemory(topics=["meal prep"]))
+    result = run(FACELESS, fakes)  # every plan is a duplicate
+    assert result.status == "dropped"
+    assert fakes.llm.count(PostPlan) == MAX_RETRIES + 1
+    assert fakes.llm.count(PostDraft) == 0
+
+
+def test_topic_dedup_and_continuity_replan() -> None:
     fakes = setup(
         FACELESS, plan("meal prep"), plan("air fryer"), memory=FakeMemory(["meal prep"])
     )
-    result = run(FACELESS, fakes)
-
-    assert result.status == "submitted"
-    assert result.context.retries == 1
+    run(FACELESS, fakes)
     assert fakes.platform.submitted[0].plan.topic == "air fryer"
 
-
-def test_continuity_failure_replans() -> None:
     fakes = setup(EMBODIED, fail("character never owned a car"), PASS)
-    result = run(EMBODIED, fakes)
-
-    assert result.status == "submitted"
-    assert result.context.retries == 1
+    assert run(EMBODIED, fakes).context.retries == 1
     assert fakes.llm.count(PostPlan) == 2
 
 
-def test_fact_check_failure_replans() -> None:
-    fakes = setup(FACELESS_KNOWLEDGE, fail("protein figure unsupported"), PASS)
-    result = run(FACELESS_KNOWLEDGE, fakes)
+# --- What each check sees ---
 
+
+def test_the_fact_check_only_sees_the_quotes_and_the_words() -> None:
+    fakes = setup(FACELESS_KNOWLEDGE)
+    run(FACELESS_KNOWLEDGE, fakes)
+    [prompt] = fakes.llm.prompts(FactCheck)
+    assert f'1. "{QUOTE}" ({NOTES.quotes[0].url})' in prompt
+    assert DRAFT.caption in prompt
+    for hidden in (plan().caption_draft, plan().angle, VISUAL.prompt):
+        assert hidden not in prompt
+
+
+def test_the_text_critique_sees_the_plan_words_and_spec_but_no_media() -> None:
+    fakes = setup(EMBODIED, PostDraft(caption="Final words.", narration="Hello all."))
+    run(EMBODIED, fakes)
+    [prompt] = fakes.llm.prompts(TextCritique)
+    for seen in (plan().angle, "Final words.", "Hello all.", VISUAL.prompt):
+        assert seen in prompt
+    assert "fake://media" not in prompt
+    assert plan().caption_draft not in prompt  # replaced by the final caption
+
+
+def test_the_quotes_override_a_plan_made_before_the_research() -> None:
+    """In a real run, the fact check rejected the plan's hook, then the text critique
+    rejected the post for leaving it out, until it was dropped."""
+    fakes = setup(FACELESS_KNOWLEDGE)
+    run(FACELESS_KNOWLEDGE, fakes)
+    for output_type in (PostDraft, VisualSpec, TextCritique):
+        [prompt] = fakes.llm.prompts(output_type)
+        assert QUOTES_FIRST in prompt, output_type
+    [critique_prompt] = fakes.llm.prompts(TextCritique)
+    assert f'1. "{QUOTE}"' in critique_prompt
+    assert "Don't check them again, correct them from memory" in critique_prompt
+    assert "choose replan" in critique_prompt
+
+    other = setup(EMBODIED)  # no research, so nothing overrides its plan
+    run(EMBODIED, other)
+    for output_type in (PostDraft, VisualSpec, TextCritique):
+        [prompt] = other.llm.prompts(output_type)
+        assert QUOTES_FIRST not in prompt and "Quotes:" not in prompt
+
+
+def test_minor_issues_do_not_fail_the_text_critique() -> None:
+    minor = text_critique().model_copy(update={"issues": ("a bit long",)})
+    fakes = setup(FACELESS, minor)
+    result = run(FACELESS, fakes)
+    assert (result.status, result.context.retries) == ("submitted", 0)
+    assert "list the minor" in fakes.llm.prompts(TextCritique)[0]
+
+
+def test_the_media_critique_only_judges_the_media_it_can_see() -> None:
+    fakes = setup(FACELESS)
+    fakes.media.previews = (IMAGE, IMAGE)
+    result = run(FACELESS, fakes)
+    assert result.context.media_critique == media_critique()
+    [call] = [c for c in fakes.llm.calls if c.output_type is MediaCritique]
+    assert call.images == (IMAGE, IMAGE)
+    assert VISUAL.prompt in call.prompt
+    for hidden in (DRAFT.caption, plan().angle):
+        assert hidden not in call.prompt
+
+
+def test_media_that_cannot_be_seen_is_not_judged() -> None:
+    fakes = setup(FACELESS)  # no previews, like placeholder media
+    result = run(FACELESS, fakes)
     assert result.status == "submitted"
+    assert result.context.media_critique is None
+    assert fakes.llm.count(MediaCritique) == 0
+
+
+def test_rejected_media_is_generated_again_without_redoing_the_text() -> None:
+    fakes = setup(FACELESS, media_critique("regenerate"), media_critique())
+    fakes.media.previews = (IMAGE,)
+    result = run(FACELESS, fakes)
     assert result.context.retries == 1
-    assert fakes.llm.count(ResearchNotes) == 2
-    assert "fact check failed: protein figure unsupported" in result.context.feedback
+    assert fakes.platform.submitted[0].media_uri == "fake://media/2.mp4"
+    assert (fakes.llm.count(VisualSpec), fakes.llm.count(TextCritique)) == (1, 1)
+
+    fakes = setup(FACELESS, media_critique("drop"))
+    fakes.media.previews = (IMAGE,)
+    assert run(FACELESS, fakes).status == "dropped"
 
 
-# --- BuildSpec validation ---
+def test_the_reviewer_gets_both_critiques() -> None:
+    fakes = setup(FACELESS)
+    run(FACELESS, fakes)
+    fakes.media.previews = (IMAGE,)
+    run(FACELESS, fakes)
+    assert fakes.platform.contexts == [
+        ReviewContext(critique=PostCritique(text=text_critique())),
+        ReviewContext(
+            critique=PostCritique(text=text_critique(), media=media_critique())
+        ),
+    ]
 
 
-def test_build_spec_fails_on_reference_images_for_non_embodied() -> None:
-    images = (f"assets/personas/{HANDLE}/front.png",)
-    fakes = setup(FACELESS, spec(reference_images=images))
-
-    with pytest.raises(StepFailed, match="only allowed for embodied personas"):
-        run(FACELESS, fakes)
-    assert fakes.media.specs == []
+# --- Duration, narration and voice ---
 
 
-def test_build_spec_fails_on_unregistered_reference_image() -> None:
-    images = (f"assets/personas/{HANDLE}/not_registered.png",)
-    fakes = setup(EMBODIED, spec(reference_images=images))
-
-    with pytest.raises(StepFailed, match="not among the persona's references"):
-        run(EMBODIED, fakes)
+def test_videos_last_8_seconds_by_default() -> None:
+    fakes = setup(FACELESS)
+    run(FACELESS, fakes)
+    assert fakes.media.specs[0].duration_s == 8
 
 
-def test_build_spec_fails_on_media_type_mismatch() -> None:
-    fakes = setup(
-        FACELESS,
-        spec(media_type="image", duration_s=None, voice=None, narration_script=None),
+def test_narration_that_is_too_long_is_sent_back_to_the_model() -> None:
+    long = PostDraft(caption="c", narration=f"{TWENTY_WORDS} word")
+    short = PostDraft(caption="c", narration=TWENTY_WORDS)
+    fakes = setup(EMBODIED, long, short)
+    result = run(EMBODIED, fakes)
+    assert (result.status, result.context.retries) == ("submitted", 0)
+    assert (
+        "narration has 21 words, but at most 20 fit in 8 seconds"
+        in (fakes.llm.prompts(PostDraft)[1])
+    )
+    [spec] = fakes.media.specs
+    assert (spec.narration_script, spec.duration_s) == (TWENTY_WORDS, 8)
+
+
+@pytest.mark.parametrize(
+    "persona", [EMBODIED, PARTIAL, FACELESS_WITH_VOICE], ids=lambda p: p.core.archetype
+)
+def test_the_voice_always_comes_from_the_persona(persona: Persona) -> None:
+    fakes = setup(persona, PostDraft(caption="c", narration="Hello.", duration_s=5))
+    run(persona, fakes)
+    [spec] = fakes.media.specs
+    assert spec.voice == persona.module.voice
+    assert spec.voice is not None and spec.voice.voice_id == VOICE["voice_id"]
+    assert (spec.audio, spec.narration_script, spec.duration_s) == (
+        "narration",
+        "Hello.",
+        5,
     )
 
-    with pytest.raises(StepFailed, match="does not match plan format"):
-        run(FACELESS, fakes)
+
+def test_no_model_output_can_set_a_voice_duration_or_reference_image() -> None:
+    assert set(VisualSpec.model_fields) == {"prompt", "negative_prompt", "aspect_ratio"}
+    assert "voice" not in str(PostDraft.model_json_schema()["properties"].keys())
+
+
+def test_faceless_personas_without_a_voice_only_have_music_or_ambient_sound() -> None:
+    narrated = PostDraft(caption="c", narration="Hello.")
+    fakes = setup(FACELESS, narrated, DRAFT)
+    run(FACELESS, fakes)
+    first, second = fakes.llm.prompts(PostDraft)
+    assert "This persona has no voice" in first
+    assert "this persona has no voice: narration must be null" in second
+    [spec] = fakes.media.specs
+    assert (spec.audio, spec.voice, spec.narration_script) == ("ambient", None, None)
+    assert AMBIENT_AUDIO in spec.prompt
+
+
+def test_a_video_without_narration_is_ambient_even_with_a_voice() -> None:
+    fakes = setup(EMBODIED)
+    run(EMBODIED, fakes)
+    [spec] = fakes.media.specs
+    assert (spec.audio, spec.voice) == ("ambient", None)
+    module = embodied_module()
+    assert spec.reference_images == tuple(module["reference_images"])
+    assert module["character_description"] in spec.prompt
+
+
+def test_images_have_no_sound_or_duration() -> None:
+    image = plan().model_copy(update={"format": "image"})
+    fakes = setup(FACELESS, image)
+    run(FACELESS, fakes)
+    [spec] = fakes.media.specs
+    assert spec.media_type == "image"
+    assert spec.audio is spec.duration_s is spec.narration_script is None
+    assert AMBIENT_AUDIO not in spec.prompt
+
+
+def test_a_spec_outside_the_providers_limits_never_reaches_it() -> None:
+    """E.g. a draft written before the limits changed."""
+    fakes = setup(FACELESS)
+    ctx = PipelineContext(
+        persona=FACELESS,
+        plan=plan(),
+        draft=PostDraft(caption="c", duration_s=30),
+    )
+    with pytest.raises(StepFailed, match="30 s is outside kling-omni's limits"):
+        asyncio.run(WriteSpec(fakes.deps).run(ctx))
+
+
+def test_reflection_still_runs_once() -> None:
+    fakes = setup(FACELESS, text_critique("replan"), text_critique())
+    run(FACELESS, fakes)
+    assert fakes.llm.count(Reflection) == 1

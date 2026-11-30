@@ -181,7 +181,7 @@
       "description": "Grounding for personas whose content_mode is \"knowledge\".",
       "properties": {
         "knowledge_sources": {
-          "description": "Sources the persona draws facts from; at least one.",
+          "description": "Domains the persona can research, e.g. 'nasa.gov'; at least one.",
           "items": {
             "type": "string"
           },
