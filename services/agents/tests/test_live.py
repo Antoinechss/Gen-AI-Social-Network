@@ -4,7 +4,9 @@ and the model part of the fact check, about $0.02 per case.
     GENAI_LIVE=1 uv run pytest -rf -s -m live
 
 Reads keys from the environment or services/agents/.env, and traces every call to
-Langfuse. Uses an in-memory budget, no database.
+Langfuse. Uses an in-memory budget, no database. GENAI_LIVE_BUDGET_EUR caps the whole
+session, on top of each test's own budget: a call whose worst case doesn't fit what's
+left is never sent.
 """
 
 import asyncio
@@ -44,6 +46,21 @@ pytestmark = [
     ),
 ]
 
+SPENT_EUR: list[Decimal] = []
+"""By each test so far. Calls that weren't settled count at their worst case."""
+
+
+def live_budget(test_budget_eur: Decimal) -> Decimal:
+    """What a test may spend: its own budget, or what's left for the session."""
+    total = os.environ.get("GENAI_LIVE_BUDGET_EUR")
+    if not total:
+        return test_budget_eur
+    left = Decimal(total) - sum(SPENT_EUR, Decimal(0))
+    if not left > 0:  # also refuses NaN
+        pytest.fail("GENAI_LIVE_BUDGET_EUR is used up", pytrace=False)
+    return min(test_budget_eur, left)
+
+
 TIERS: tuple[LLMTier, ...] = ("frontier", "mid", "cheap")
 
 
@@ -57,6 +74,7 @@ def run_live(
     budget_eur: Decimal,
 ) -> FakeLedger:
     """Run `main` on the real providers, and return what it spent."""
+    budget_eur = live_budget(budget_eur)
     settings = Settings(
         _env_file=DEFAULT_ENV_FILE,  # type: ignore[call-arg]
         llm_backend="litellm",
@@ -86,6 +104,7 @@ def run_live(
         expected = isinstance(exc, (StepFailed, TransientError, BudgetExceeded))
         problem = f"{type(exc).__name__}: {exc}" if expected else type(exc).__name__
     finally:
+        SPENT_EUR.append(ledger.total * settings.usd_to_eur)
         tracer.shutdown()
     if problem:
         pytest.fail(problem, pytrace=False)
