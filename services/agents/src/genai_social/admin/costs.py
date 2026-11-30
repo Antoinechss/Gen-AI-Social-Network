@@ -6,6 +6,7 @@ agree. Everything is in UTC. Real and demo events are never mixed.
 
 import csv
 import io
+from calendar import monthrange
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -40,6 +41,13 @@ class Caps:
     usd_to_eur: Decimal
 
 
+def level(share: Decimal) -> str:
+    """The state of a budget, which decides its colour."""
+    if share >= 1:
+        return "reached"
+    return "close" if share > Decimal("0.8") else "ok"
+
+
 @dataclass(frozen=True)
 class Gauge:
     name: str
@@ -52,19 +60,21 @@ class Gauge:
 
     @property
     def level(self) -> str:
-        if self.share >= 1:
-            return "reached"
-        return "close" if self.share >= Decimal("0.8") else "ok"
+        return level(self.share)
 
 
 @dataclass(frozen=True)
 class Day:
     day: date
     costs: ByCategory
+    """In dollars, or in euros after `in_euros`."""
 
     @property
     def total(self) -> Decimal:
         return sum(self.costs.values(), ZERO)
+
+    def in_euros(self, usd_to_eur: Decimal) -> "Day":
+        return Day(self.day, {name: c * usd_to_eur for name, c in self.costs.items()})
 
 
 @dataclass(frozen=True)
@@ -79,6 +89,10 @@ class PersonaCosts:
     @property
     def per_published(self) -> Decimal | None:
         return self.total / self.published if self.published else None
+
+    @property
+    def level(self) -> str:
+        return level(self.budget_share or ZERO)
 
 
 @dataclass(frozen=True)
@@ -159,10 +173,38 @@ class CostReport:
     mismatches: int = field(default=0)
     comparisons: Sequence[Comparison] = ()
     """Over all time, unlike the rest."""
+    previous_waste_share: Decimal | None = None
+    """Over the period before this one; None if no run had an outcome then."""
 
     @property
     def wasted(self) -> Decimal:
         return sum((w.cost for w in self.waste), ZERO)
+
+    @property
+    def waste_share(self) -> Decimal | None:
+        """Of what posts cost."""
+        return self.wasted / self.post_costs if self.post_costs else None
+
+    @property
+    def main_gauges(self) -> Sequence[Gauge]:
+        """Everyone, media, and the persona closest to its cap."""
+        personas = sorted(self.gauges[2:], key=lambda g: g.share, reverse=True)
+        return [*self.gauges[:2], *personas[:1]]
+
+
+def spending(report: CostReport, caps: Caps, now: datetime) -> list[Gauge]:
+    """Today, this week and this month. Only days have an overall cap, so the others
+    are compared with that cap times their number of days."""
+    days = {"today": 1, "week": 7, "month": monthrange(now.year, now.month)[1]}
+    names = {"today": "Today", "week": "This week", "month": "This month"}
+    return [
+        Gauge(
+            names[period],
+            sum(report.totals[period].values(), ZERO) * caps.usd_to_eur,
+            caps.daily_eur * count,
+        )
+        for period, count in days.items()
+    ]
 
 
 class CostStore(Protocol):
@@ -220,6 +262,14 @@ class PostgresCostStore:
                 unsettled_cost=Decimal(health[1]),
                 mismatches=health[2],
                 comparisons=await _comparisons(session, demo, personas),
+                previous_waste_share=await _waste_share(
+                    session,
+                    (
+                        Event.demo.is_(demo),
+                        Event.ts >= since - timedelta(days=DAYS),
+                        Event.ts < since,
+                    ),
+                ),
             )
 
     async def _totals(
@@ -368,6 +418,14 @@ async def _waste(session: AsyncSession, recent: Conditions) -> list[Waste]:
         if outcome is not None
     }
     return [found.get(outcome, Waste(outcome, ZERO, 0)) for outcome in WASTED]
+
+
+async def _waste_share(session: AsyncSession, period: Conditions) -> Decimal | None:
+    query = select(
+        total_usd(Event.outcome.in_(WASTED)), total_usd(Event.outcome.is_not(None))
+    ).where(*period)
+    wasted, post_costs = (await session.execute(query)).one()
+    return Decimal(wasted) / Decimal(post_costs) if post_costs else None
 
 
 async def _runs(

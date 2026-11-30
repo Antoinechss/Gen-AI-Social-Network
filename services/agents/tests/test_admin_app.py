@@ -283,7 +283,7 @@ def test_history_lists_decisions_with_reasons() -> None:
 
     assert "Last 2 decisions" in html
     assert html.index("@studio_hands") < html.index("@fact_orbit")
-    assert "off-brand" in html and "approved" in html
+    assert "off-brand" in html and "Approved" in html
 
 
 # --- Critiques from before and after the media ---
@@ -350,3 +350,46 @@ def test_sources_are_escaped_and_only_link_to_https_pages() -> None:
     html = card(spec=spec(), sources=sources)
     assert "<script>alert" not in html
     assert "javascript:x" in html and 'href="javascript:' not in html
+
+
+# --- Layout ---
+
+
+def test_cards_show_media_then_caption_then_closed_details_then_the_decision() -> None:
+    html = card(spec=spec(), sources=NOTES)
+    order = [
+        html.index(part)
+        for part in (
+            '<div class="media">',
+            '<div class="caption">',
+            "<summary>Narration, prompt and sources",
+            "<summary>Rationale and critique",
+            '<div class="actions">',
+        )
+    ]
+    assert order == sorted(order)
+    assert "<details open" not in html
+    # The decision isn't inside anything that can be closed.
+    assert html.rindex("</details>") < html.index("/approve")
+    text = " ".join(html.split())
+    assert '<span class="muted">1 quote</span>' in text
+    assert '<span class="muted">1 issue</span>' in text
+
+
+def test_decisions_are_shown_in_words_and_colour() -> None:
+    decisions = [
+        Decision(uuid4(), "a", "One", "approved", None, NOW),
+        Decision(uuid4(), "b", "Two", "rejected", "off-brand", NOW),
+    ]
+    html = client(FakeStore(history=decisions), FakeSignaller()).get("/history").text
+    assert '<span class="state ok">Approved</span>' in html
+    assert '<span class="state reached">Rejected</span>' in html
+    assert '<a href="/history" aria-current="page">History</a>' in html
+
+
+def test_every_page_has_the_same_light_style() -> None:
+    http = client(FakeStore(item()), FakeSignaller())
+    for path in ("/", "/history", "/login"):
+        html = http.get(path).text
+        assert "color-scheme: light;" in html and "prefers-color-scheme" not in html
+        assert "gradient(" not in html  # only on the budget gauges

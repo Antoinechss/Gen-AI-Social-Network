@@ -12,16 +12,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from genai_social.admin.__main__ import langfuse_project_url
-from genai_social.admin.app import create_app, usd
+from genai_social.admin.app import create_app, eur, usd
 from genai_social.admin.charts import (
-    GAP,
     LEFT,
     RIGHT,
     TOP,
     WIDTH,
     axis_labels,
     axis_step,
-    stacked_bars,
+    daily_bars,
 )
 from genai_social.admin.costs import (
     CSV_COLUMNS,
@@ -35,6 +34,8 @@ from genai_social.admin.costs import (
     PipelineRun,
     RunCosts,
     Waste,
+    level,
+    spending,
     to_csv,
 )
 from genai_social.db.agent_tables import CostEventRow
@@ -178,23 +179,30 @@ def test_the_page_shows_every_section() -> None:
     assert store.asked == [("report", NOW, False)]
     text = text_of(response.text)
     for expected in (
-        "Today $0.0123",
-        "This week $3.50",
-        "This month $1,244.50",
-        "€0.3000 of €1.50 (20.0%)",
-        "€4.5000 of €5.00 (90.0%) Close to the cap",
-        "€1.2000 of €1.00 (120.0%) Cap reached",
+        # The main view, in euros.
+        "Today €0.01 of €1.50",
+        "This week €3.15 of €10.50",
+        "This month €1,120.05 of €45.00 Cap reached",
+        "Everyone, today OK €0.30 of €1.50 (20.0%)",
+        "Media, this week Close to cap €4.50 of €5.00 (90.0%)",
+        "Highest: @nova_chef, today Cap reached €1.20 of €1.00 (120.0%)",
+        "Waste 25.0% of what posts cost",
+        "@nova_chef €1.80 20.0%",
+        "(deleted persona) – –",
+        # Details, in dollars.
+        "Media, this week Close to cap 4.5000 5.00 90.0%",
+        "Today $0.0123 $0.00 $0.00 $0.00 $0.0123",
         "@nova_chef $6.00 3 $2.00 20.0%",
         "(deleted persona) $1.00 0 – –",
-        "Waste: $2.00 (25.0% of what posts cost)",
+        "Waste: $2.00",
         "rejected 2 $1.50",
         "2026-11-29 12:00 published 7 $1.25 Langfuse trace",
         "anthropic/claude-haiku-5-5 llm 12 12,345 tokens in, 678 tokens out $0.5000",
-        "2 price mismatches.",
-        "1 unsettled call ( $0.0900 )",
+        "Details · 2 price mismatches · 1 unsettled call",
+        "Unsettled calls ($0.0900)",
         "at €0.9 for $1",
     ):
-        assert expected in text.replace("($0.0900)", "( $0.0900 )"), expected
+        assert expected in text.replace("( $", "($").replace(" )", ")"), expected
     assert "Demo data." not in text
 
 
@@ -204,8 +212,9 @@ def test_the_page_works_without_any_costs() -> None:
     text = text_of(response.text)
     for expected in ("No costs yet.", "No runs yet.", "No calls yet.", "Waste: $0.00"):
         assert expected in text
-    assert "mismatch" not in text.replace("Price mismatches", "")
-    assert "unsettled" not in text
+    assert "price mismatch" not in text and "unsettled" not in text
+    assert "Waste – of what posts cost" in text
+    assert "nothing earlier to compare it with" in text
 
 
 def test_demo_data_is_only_shown_when_asked_for_and_is_labelled() -> None:
@@ -302,63 +311,50 @@ def test_small_costs_stay_readable(amount: str | None, shown: str) -> None:
 @pytest.mark.parametrize(
     ("highest", "step"),
     [
-        ("0", "0.25"),
-        ("0.0003", "0.0001"),
-        ("4", "1"),
-        ("4.01", "2"),
-        ("9", "2.5"),
-        ("15", "5"),
-        ("39", "10"),
+        ("0", "0.5"),
+        ("0.0002", "0.0001"),
+        ("2", "1"),
+        ("2.01", "2"),
+        ("4.5", "2.5"),
+        ("7.5", "5"),
+        ("19", "10"),
     ],
 )
 def test_the_axis_uses_round_steps_that_fit_the_highest_bar(
     highest: str, step: str
 ) -> None:
     assert axis_step(Decimal(highest)) == Decimal(step)
-    assert axis_step(Decimal(highest)) * 4 >= Decimal(highest)
+    assert axis_step(Decimal(highest)) * 2 >= Decimal(highest)
 
 
 @pytest.mark.parametrize(
     ("step", "labels"),
     [
-        ("0.5", ["$0.00", "$0.50", "$1.00", "$1.50", "$2.00"]),
-        ("0.0001", ["$0.0000", "$0.0001", "$0.0002", "$0.0003", "$0.0004"]),
-        ("2.5", ["$0.00", "$2.50", "$5.00", "$7.50", "$10.00"]),
-        ("500", ["$0", "$500", "$1,000", "$1,500", "$2,000"]),
+        ("0.5", ["€0.00", "€0.50", "€1.00"]),
+        ("0.0001", ["€0.0000", "€0.0001", "€0.0002"]),
+        ("2.5", ["€0.00", "€2.50", "€5.00"]),
+        ("500", ["€0", "€500", "€1,000"]),
     ],
 )
 def test_axis_labels_all_have_the_same_decimals(step: str, labels: list[str]) -> None:
     assert axis_labels(Decimal(step)) == labels
 
 
-def test_bars_stack_categories_in_a_fixed_order_at_their_exact_height() -> None:
-    chart = stacked_bars(days(costs(video="1", llm="3"), costs(image="2")))
-    stacked, single = chart.bars[-2:]
-    assert [s.category for s in stacked.segments] == ["llm", "video"]
-    assert [s.category for s in single.segments] == ["image"]
-    assert all(bar.segments == [] for bar in chart.bars[:-2])
-
-    plot = chart.baseline - TOP  # $4 is the top of the axis
-    tops = [min(heights(bar.segments[-1].path)) for bar in (stacked, single)]
-    assert tops == pytest.approx([TOP, TOP + plot / 2], abs=0.1)
-    first, second = (heights(segment.path) for segment in stacked.segments)
-    assert max(first) == chart.baseline
-    assert min(first) - max(second) == pytest.approx(GAP, abs=0.11)
-
-
-def heights(path: str) -> list[float]:
-    """The y coordinates in a segment's path."""
-    values = re.findall(r"V([\d.]+)|[MQ ][\d.]+,([\d.]+)", path)
-    return [float(vertical or point) for vertical, point in values]
+def test_each_bar_is_the_total_of_its_day() -> None:
+    chart = daily_bars(days(costs(video="1", llm="3"), costs(image="2")))
+    plot = chart.baseline - TOP  # 4 is the top of the axis
+    assert [bar.height for bar in chart.bars[-2:]] == [plot, plot / 2]
+    assert [bar.y for bar in chart.bars[-2:]] == [TOP, TOP + plot / 2]
+    assert all(bar.height == 0 for bar in chart.bars[:-2])
 
 
 def test_the_chart_stays_inside_its_frame_and_labels_today() -> None:
-    chart = stacked_bars(REPORT.trend)
+    chart = daily_bars(REPORT.trend)
     assert len(chart.bars) == 30
     assert chart.bars[0].x == LEFT
     assert chart.bars[-1].x + chart.band == pytest.approx(WIDTH - RIGHT)
     assert chart.bars[-1].label == "29 Nov"
-    assert sum(bar.label is not None for bar in chart.bars) == 6
+    assert sum(bar.label is not None for bar in chart.bars) == 5
 
 
 def test_the_svg_is_valid_and_the_same_numbers_are_in_a_table() -> None:
@@ -368,13 +364,91 @@ def test_the_svg_is_valid_and_the_same_numbers_are_in_a_table() -> None:
     assert len(root.findall("g")) == 30
     titles = [title.text or "" for title in root.iter("title")]
     assert titles[-2].split("\n") == [
-        "2026-11-28: $1.50",
-        "llm: $0.5000",
-        "video: $1.00",
+        "2026-11-28: €1.35",
+        "llm: €0.45",
+        "video: €0.90",
     ]
     assert "2026-11-28 $0.5000 $0.00 $0.00 $1.00 $1.50" in text_of(response.text)
-    for category in CATEGORIES:  # colour is never the only clue
-        assert f"fill-{category}" in response.text
+
+
+# --- Main view ---
+
+
+@pytest.mark.parametrize(
+    ("share", "expected"),
+    [
+        ("0", "ok"),
+        ("0.8", "ok"),
+        ("0.8001", "close"),
+        ("0.9999", "close"),
+        ("1", "reached"),
+        ("1.5", "reached"),
+    ],
+)
+def test_the_state_of_a_budget(share: str, expected: str) -> None:
+    assert level(Decimal(share)) == expected
+
+
+def test_weeks_and_months_are_compared_with_the_daily_cap_times_their_days() -> None:
+    caps = Caps(Decimal("1.5"), Decimal(5), Decimal("0.5"))
+    leap_day = datetime(2028, 2, 29, tzinfo=UTC)
+    found = [(g.name, g.spent_eur, g.cap_eur) for g in spending(REPORT, caps, leap_day)]
+    assert found == [
+        ("Today", Decimal("0.00615"), Decimal("1.5")),
+        ("This week", Decimal("1.75"), Decimal("10.5")),
+        ("This month", Decimal("622.25"), Decimal("43.5")),
+    ]
+
+
+def test_the_third_gauge_is_the_influencer_closest_to_its_cap() -> None:
+    low = Gauge("@low, today", Decimal("0.9"), Decimal(10))
+    high = Gauge("@high, today", Decimal("0.2"), Decimal("0.21"))
+    report = replace(REPORT, gauges=[*REPORT.gauges[:2], low, high])
+    assert report.main_gauges == [*REPORT.gauges[:2], high]
+    assert replace(REPORT, gauges=REPORT.gauges[:2]).main_gauges == REPORT.gauges[:2]
+
+
+@pytest.mark.parametrize(
+    ("before", "arrow", "words"),
+    [
+        ("0.2", "↑", "It was 20.0% in the 30 days before."),
+        ("0.3", "↓", "It was 30.0% in the 30 days before."),
+        ("0.25", "→", "It was 25.0% in the 30 days before."),
+    ],
+)
+def test_the_waste_arrow_also_says_what_it_means(
+    before: str, arrow: str, words: str
+) -> None:
+    response, _ = page(replace(REPORT, previous_waste_share=Decimal(before)))
+    text = text_of(response.text)
+    assert f"25.0% {arrow} of what posts cost" in text and words in text
+
+    without, _ = page()
+    assert not set("↑↓→") & set(without.text)
+
+
+def test_only_the_essentials_are_outside_the_closed_details() -> None:
+    response, _ = page()
+    main, details = response.text.split('<details class="more">')
+    assert "<details" not in main + details  # one section, closed by default
+    assert (main.count('class="number"'), main.count('role="meter"')) == (4, 3)
+    assert (main.count("<svg"), main.count("<table")) == (1, 1)
+    for hidden in ("/costs.csv", "claude-haiku-5-5", "Most expensive runs"):
+        assert hidden not in main and hidden in details
+
+
+@pytest.mark.parametrize(
+    ("amount", "shown"),
+    [
+        (None, "–"),
+        ("0", "€0.00"),
+        ("0.0099", "<€0.01"),
+        ("0.01", "€0.01"),
+        ("1234.567", "€1,234.57"),
+    ],
+)
+def test_euros_are_shown_in_cents(amount: str | None, shown: str) -> None:
+    assert eur(None if amount is None else Decimal(amount)) == shown
 
 
 # --- Export ---

@@ -1,0 +1,8 @@
+{# The only colours in the admin tool. The text always says the state too. #}
+{% macro state(level, text=none) -%}
+<span class="state {{ level }}">{{ text or {"ok": "OK", "close": "Close to cap", "reached": "Cap reached"}[level] }}</span>
+{%- endmacro %}
+
+{% macro decided(decision) -%}
+{{ state("ok" if decision == "approved" else "reached", decision | capitalize) }}
+{%- endmacro %}
