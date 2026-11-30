@@ -1,13 +1,15 @@
 """Interfaces to external services. Tests and offline runs use fakes (genai_social.fakes)."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel
 
+from genai_social.agents.media_limits import VideoLimits
+from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
 from genai_social.agents.schemas.loop import (
     Comment,
@@ -17,6 +19,7 @@ from genai_social.agents.schemas.loop import (
     PublishRequest,
 )
 from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.tools.fetch import PageFetcher
 
 
 class TransientError(Exception):
@@ -37,7 +40,16 @@ RECENT_TOPICS_WINDOW = 20
 Vector = list[float]
 
 LLMTier = Literal["frontier", "mid", "cheap"]
-"""Posting uses frontier, daily reflection mid, engagement cheap."""
+"""Final specs, critiques and the posting reflection use frontier; drafting, research,
+fact checks and the daily reflection mid; engagement cheap."""
+
+
+@dataclass(frozen=True)
+class MediaImage:
+    """An image a model can look at."""
+
+    media_type: Literal["image/jpeg", "image/png", "image/webp"]
+    data: bytes = field(repr=False)
 
 
 class PersonaRepository(Protocol):
@@ -68,6 +80,7 @@ class LLMClient(Protocol):
         prompt: str,
         output_type: type[T],
         validation_context: Mapping[str, object] | None = None,
+        images: Sequence[MediaImage] = (),
     ) -> T: ...
 
 
@@ -92,6 +105,11 @@ class MediaClient(Protocol):
 
     async def generate(self, spec: GenerationSpec) -> str:
         """Generate media for the spec and return its storage URI."""
+        ...
+
+    async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
+        """The image itself, or frames of the video, for a model to look at. Empty if
+        there is nothing to see (placeholders)."""
         ...
 
 
@@ -183,7 +201,8 @@ class ReviewContext:
     """What the admin reviewer needs beyond the post itself."""
 
     workflow: WorkflowRef | None = None
-    critique: CritiqueResult | None = None
+    critique: CritiqueResult | PostCritique | None = None
+    """CritiqueResult for posts that were critiqued after their media."""
 
 
 CostOutcome = Literal["published", "rejected", "dropped", "failed"]
@@ -251,4 +270,6 @@ class PipelineDeps:
     platform: PlatformClient
     personas: PersonaRepository
     costs: CostTagger
+    pages: PageFetcher
+    video_limits: VideoLimits
     topic_similarity_threshold: float = DEFAULT_TOPIC_SIMILARITY_THRESHOLD

@@ -3,12 +3,13 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from sqlalchemy import Select, select
 
 from genai_social.agents.reasoning.ports import WorkflowRef
+from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import CritiqueResult, MediaType
 from genai_social.agents.workflows.post_workflow import REVIEW_TIMEOUT
 from genai_social.db.agent_tables import PersonaRow
@@ -29,7 +30,8 @@ class QueueItem:
     caption: str
     hashtags: tuple[str, ...]
     rationale: str | None
-    critique: CritiqueResult | None
+    critique: CritiqueResult | PostCritique | None
+    """CritiqueResult for posts that were critiqued after their media."""
     submitted_at: datetime
     workflow: WorkflowRef | None
     """None for posts submitted before workflow runs were recorded."""
@@ -113,6 +115,11 @@ class PostgresReviewStore:
         ]
 
 
+def _critique(data: dict[str, Any]) -> CritiqueResult | PostCritique:
+    kind = PostCritique if "text" in data else CritiqueResult
+    return kind.model_validate(data)
+
+
 def _pending() -> Select[PostRow, str, str]:
     return (
         select(PostRow, PersonaRow.handle, PersonaRow.archetype)
@@ -136,9 +143,7 @@ def _item(post: PostRow, handle: str, archetype: str) -> QueueItem:
         caption=post.caption,
         hashtags=tuple(post.hashtags),
         rationale=post.rationale,
-        critique=CritiqueResult.model_validate(post.critique)
-        if post.critique
-        else None,
+        critique=_critique(post.critique) if post.critique else None,
         submitted_at=post.created_at,
         workflow=workflow,
     )

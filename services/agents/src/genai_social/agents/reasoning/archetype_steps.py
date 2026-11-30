@@ -156,7 +156,8 @@ class TopicDedup(DepsStep):
 
 
 class KnowledgeResearch(DepsStep):
-    """Gather sourced facts for the planned topic from the persona's sources."""
+    """Only for runs that started before CHECKS_BEFORE_MEDIA: its notes come from the
+    model's memory, not from real pages. See GroundedResearch."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         knowledge = need(ctx.persona.knowledge, "persona.knowledge")
@@ -176,7 +177,7 @@ class KnowledgeResearch(DepsStep):
 
 
 class FactCheckGate(DepsStep):
-    """Block posts whose caption or narration isn't backed by the research notes."""
+    """Only for runs that started before CHECKS_BEFORE_MEDIA; see FactCheck."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")

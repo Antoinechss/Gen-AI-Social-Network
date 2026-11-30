@@ -27,6 +27,7 @@ from genai_social.agents.workflows.worker import build_worker
 from tests.helpers import (
     EMBODIED_KNOWLEDGE,
     FACELESS,
+    FACELESS_KNOWLEDGE,
     PARTIAL,
     human_comment,
     setup,
@@ -41,6 +42,10 @@ SCENARIOS: dict[str, Persona] = {
     "partial_approved": PARTIAL,
     "faceless_approved": FACELESS,
     "faceless_approved_costs_tagged": FACELESS,  # after the tag-cost-outcome patch
+    # After the checks-before-media patch:
+    "partial_checks_before_media": PARTIAL,
+    "embodied_knowledge_checks_before_media": EMBODIED_KNOWLEDGE,
+    "faceless_knowledge_checks_before_media": FACELESS_KNOWLEDGE,
 }
 
 

@@ -1,0 +1,10 @@
+# What the video provider accepts. New drafts and specs must fit; the model is told these
+# limits, and answers that break them are sent back to it.
+
+[video]
+provider = "kling-omni"
+min_duration_s = 3
+max_duration_s = 15
+default_duration_s = 8
+# Narration must fit the video at this speaking speed.
+words_per_second = 2.5

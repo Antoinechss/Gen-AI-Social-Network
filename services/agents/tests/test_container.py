@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
+from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.engagement import check_drafts
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
@@ -18,13 +19,15 @@ from genai_social.agents.workflows.models import (
     DraftRepliesInput,
 )
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
-from genai_social.container import open_deps
+from genai_social.container import build_pages, open_deps
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PLACEHOLDER_SCHEME, PlaceholderMedia
+from genai_social.fakes.web import CannedPages
 from genai_social.settings import Settings
+from genai_social.web.fetcher import HttpPageFetcher
 from tests.fakes import FakeCosts, FakeMemory, FakePersonas, FakePlatform
 from tests.helpers import (
     EMBODIED,
@@ -51,6 +54,8 @@ def offline_deps(persona: Persona) -> PipelineDeps:
         platform=FakePlatform(OBSERVATION),
         personas=FakePersonas(persona),
         costs=FakeCosts(),
+        pages=CannedPages(),
+        video_limits=load_video_limits(),
     )
 
 
@@ -83,6 +88,11 @@ def test_backends_and_threshold_come_from_the_environment(
     monkeypatch.setenv("GENAI_MEDIA_BACKEND", "litellm")  # not implemented yet
     with pytest.raises(ValidationError, match="media_backend"):
         Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_a_real_model_is_never_grounded_on_fake_pages() -> None:
+    assert isinstance(build_pages(settings(llm_backend="fake")), CannedPages)
+    assert isinstance(build_pages(settings(llm_backend="litellm")), HttpPageFetcher)
 
 
 # --- Offline backends ---

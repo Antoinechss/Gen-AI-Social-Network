@@ -4,6 +4,12 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
+from genai_social.agents.schemas.drafting import (
+    MediaCritique,
+    PostDraft,
+    SourcedNotes,
+    TextCritique,
+)
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
     GenerationSpec,
@@ -29,6 +35,10 @@ class PipelineContext(BaseModel):
     spec: GenerationSpec | None = None
     media_uri: str | None = None
     critique: CritiqueResult | None = None
+    sources: SourcedNotes | None = None
+    draft: PostDraft | None = None
+    text_critique: TextCritique | None = None
+    media_critique: MediaCritique | None = None
     publish_request: PublishRequest | None = None
     retries: int = 0
     feedback: tuple[str, ...] = ()
@@ -49,6 +59,12 @@ StepName = Literal[
     "Critique",
     "FactCheckGate",
     "SubmitForReview",
+    "GroundedResearch",
+    "DraftText",
+    "FactCheck",
+    "WriteSpec",
+    "TextCritique",
+    "MediaCritique",
 ]
 """Steps the posting pipeline can contain; also the targets a Rewind can name."""
 

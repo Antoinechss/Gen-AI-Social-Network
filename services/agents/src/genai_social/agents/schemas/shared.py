@@ -28,8 +28,10 @@ class KnowledgeConfig(BaseModel):
 
     knowledge_sources: tuple[str, ...] = Field(
         min_length=1,
-        description="Sources the persona draws facts from; at least one.",
+        description="Domains the persona can research, e.g. 'nasa.gov'; at least one.",
     )
+    """Checked when fetching, not here: recorded runs have personas whose sources are
+    only names, and must still decode. Those can't be fetched."""
     fact_check: bool = Field(
         default=True,
         description="Fact-check claims against sources before posting; must be true.",

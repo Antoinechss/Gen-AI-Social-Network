@@ -17,8 +17,10 @@ from genai_social.admin.costs import Caps, CostReport
 from genai_social.admin.signals import SignalFailed
 from genai_social.admin.store import Decision, QueueItem
 from genai_social.agents.reasoning.ports import WorkflowRef
+from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import CritiqueResult
 from genai_social.agents.workflows.models import ReviewDecision
+from tests.helpers import media_critique, text_critique
 
 TOKEN = "s3cret-admin-token"
 SUBMITTED = datetime(2026, 11, 27, 9, 0, tzinfo=UTC)
@@ -277,3 +279,24 @@ def test_history_lists_decisions_with_reasons() -> None:
     assert "Last 2 decisions" in html
     assert html.index("@studio_hands") < html.index("@fact_orbit")
     assert "off-brand" in html and "approved" in html
+
+
+# --- Critiques from before and after the media ---
+
+
+def test_posts_show_what_was_critiqued_and_what_could_not_be() -> None:
+    text = text_critique()
+    unseen = client(
+        FakeStore(item(critique=PostCritique(text=text))), FakeSignaller()
+    ).get("/")
+    assert "persona fit 0.90" in unseen.text
+    assert "couldn't be viewed" in unseen.text
+    assert "Media critique" not in unseen.text
+
+    critique = PostCritique(text=text, media=media_critique())
+    seen = client(FakeStore(item(critique=critique)), FakeSignaller()).get("/")
+    assert "quality 0.70" in seen.text and "spec adherence 0.60" in seen.text
+    assert "couldn't be viewed" not in seen.text
+
+    older = client(FakeStore(item()), FakeSignaller()).get("/")
+    assert "quality 0.81" in older.text

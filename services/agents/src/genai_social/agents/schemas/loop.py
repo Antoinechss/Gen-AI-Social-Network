@@ -190,6 +190,8 @@ class GenerationSpec(BaseModel):
         le=30,
         description="Video length in seconds, 3-30; required for video, null for image.",
     )
+    """New specs must also fit the provider's limits (config/media.toml). Not enforced
+    here, so that older recorded specs still decode."""
     aspect_ratio: AspectRatio = Field(
         default="9:16", description="Output aspect ratio; vertical 9:16 by default."
     )
@@ -204,6 +206,10 @@ class GenerationSpec(BaseModel):
     )
     narration_script: str | None = Field(
         default=None, description="Spoken narration text; video only, requires a voice."
+    )
+    audio: Literal["narration", "ambient"] | None = Field(
+        default=None,
+        description="Video sound: narration, or only music and ambient sounds.",
     )
 
     @model_validator(mode="after")

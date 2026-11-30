@@ -40,7 +40,7 @@ VOICE: dict[str, Any] = {
     "speaking_pace": "medium",
 }
 
-KNOWLEDGE: dict[str, Any] = {"knowledge_sources": ["usda_fooddata", "nhs_eatwell"]}
+KNOWLEDGE: dict[str, Any] = {"knowledge_sources": ["usda.gov", "nhs.uk"]}
 
 
 def embodied_module(**overrides: Any) -> dict[str, Any]:

@@ -18,18 +18,23 @@ from temporalio.testing import WorkflowEnvironment
 
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import BudgetExceeded, WorkflowRef
-from genai_social.agents.schemas.loop import (
-    CritiqueResult,
-    GenerationSpec,
-    PostPlan,
-)
+from genai_social.agents.schemas.drafting import TextCritique, VisualSpec
+from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.models import PostStatus, ReviewDecision
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.worker import build_worker
-from tests.factories import HANDLE
 from tests.fakes import FakeDeps
-from tests.helpers import EMBODIED, FACELESS, critique, setup, spec
+from tests.helpers import (
+    EMBODIED,
+    FACELESS,
+    FACELESS_KNOWLEDGE,
+    IMAGE,
+    fact_check,
+    media_critique,
+    setup,
+    text_critique,
+)
 from tests.timing import wait_for_event, wait_until
 
 Handle = WorkflowHandle[PostWorkflow, PostStatus]
@@ -148,7 +153,8 @@ def test_review_timeout_rejects_as_expired() -> None:
 
 
 def test_regenerate_reruns_generate_activity() -> None:
-    fakes = setup(FACELESS, critique("regenerate"), critique("publish"))
+    fakes = setup(FACELESS, media_critique("regenerate"), media_critique())
+    fakes.media.previews = (IMAGE,)
     waiting, final = run_workflow(
         FACELESS, fakes, review_then_result(ReviewDecision(decision="approved"))
     )
@@ -161,20 +167,20 @@ def test_regenerate_reruns_generate_activity() -> None:
 
 
 def test_replan_reruns_from_plan_activity() -> None:
-    fakes = setup(FACELESS, critique("replan"), critique("publish"))
+    fakes = setup(FACELESS, text_critique("replan"), text_critique())
     waiting, _ = run_workflow(
         FACELESS, fakes, review_then_result(ReviewDecision(decision="approved"))
     )
 
     assert waiting.retries == 1
     assert fakes.llm.count(PostPlan) == 2
-    assert fakes.llm.count(GenerationSpec) == 2
+    assert fakes.llm.count(VisualSpec) == 2
+    assert len(fakes.media.specs) == 1  # no media for the rejected plan
 
 
 def test_drop_after_max_retries() -> None:
-    fakes = setup(
-        FACELESS, critique("regenerate"), critique("replan"), critique("regenerate")
-    )
+    fakes = setup(FACELESS, media_critique("regenerate"))
+    fakes.media.previews = (IMAGE,)
     final = run_workflow(FACELESS, fakes, result)
 
     assert final.outcome == "dropped"
@@ -185,8 +191,8 @@ def test_drop_after_max_retries() -> None:
 
 
 def test_step_failed_is_not_retried() -> None:
-    images = (f"assets/personas/{HANDLE}/front.png",)
-    fakes = setup(FACELESS, spec(reference_images=images))
+    fakes = setup(FACELESS)
+    fakes.llm.errors[VisualSpec] = StepFailed("the model refused")
 
     async def scenario(handle: Handle, _: FakeDeps) -> PostStatus:
         with pytest.raises(WorkflowFailureError) as failure:
@@ -202,14 +208,14 @@ def test_step_failed_is_not_retried() -> None:
     status = run_workflow(FACELESS, fakes, scenario)
 
     assert status.outcome == "failed"
-    assert status.step == "BuildSpec"
-    assert fakes.llm.count(GenerationSpec) == 1  # one attempt, no activity retry
+    assert status.step == "WriteSpec"
+    assert fakes.llm.count(VisualSpec) == 1  # one attempt, no activity retry
     assert fakes.media.specs == []
 
 
 @pytest.mark.parametrize(
     ("persona", "output_type", "step"),
-    [(FACELESS, PostPlan, "Plan"), (FACELESS, CritiqueResult, "Critique")],
+    [(FACELESS, PostPlan, "Plan"), (FACELESS, TextCritique, "TextCritique")],
     ids=["plan", "critique"],
 )
 def test_budget_exceeded_skips_the_step_and_drops_the_post(
@@ -223,6 +229,27 @@ def test_budget_exceeded_skips_the_step_and_drops_the_post(
     assert final.reason == f"{step} skipped: global daily budget: used up"
     assert fakes.llm.count(output_type) == 1  # not retried
     assert fakes.platform.submitted == []  # never submitted without its critique
+
+
+def test_failed_fact_checks_cost_no_media_and_no_spec() -> None:
+    fakes = setup(FACELESS_KNOWLEDGE, fact_check("not in the quotes"), fact_check())
+    waiting, final = run_workflow(
+        FACELESS_KNOWLEDGE,
+        fakes,
+        review_then_result(ReviewDecision(decision="approved")),
+    )
+    assert (waiting.retries, final.outcome) == (1, "approved")
+    assert (fakes.llm.count(PostPlan), fakes.llm.count(VisualSpec)) == (1, 1)
+    assert len(fakes.media.specs) == 1
+
+
+def test_a_topic_whose_pages_cannot_be_fetched_is_never_posted() -> None:
+    fakes = setup(FACELESS_KNOWLEDGE)
+    fakes.pages.fail_all = "HTTP 503"
+    final = run_workflow(FACELESS_KNOWLEDGE, fakes, result)
+    assert final.outcome == "dropped"
+    assert final.reason is not None and "no page could be fetched" in final.reason
+    assert fakes.media.specs == [] and fakes.platform.submitted == []
 
 
 # --- Cost outcomes ---
@@ -272,7 +299,7 @@ def test_costs_of_an_expired_review_are_rejected() -> None:
 
 
 def test_costs_of_a_post_dropped_by_the_pipeline_or_a_budget_are_dropped() -> None:
-    by_pipeline = setup(FACELESS, critique("regenerate"))
+    by_pipeline = setup(FACELESS, text_critique("rewrite"))
     by_budget = setup(FACELESS)
     by_budget.llm.errors[PostPlan] = BudgetExceeded("used up")
     for fakes in (by_pipeline, by_budget):

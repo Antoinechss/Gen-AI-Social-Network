@@ -7,15 +7,18 @@ import pytest
 
 from genai_social.admin.store import PostgresReviewStore
 from genai_social.agents.reasoning.ports import ReviewContext, WorkflowRef
+from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import PublishRequest
 from genai_social.agents.schemas.persona import Persona
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
-from tests.helpers import EMBODIED, FACELESS, critique, plan
+from tests.helpers import EMBODIED, FACELESS, critique, plan, text_critique
 from tests.integration.db import run_db, sql
 
 pytestmark = pytest.mark.integration
+
+NEW_CRITIQUE = PostCritique(text=text_critique())
 
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
 FLAT_LAY = FACELESS.model_copy(
@@ -52,6 +55,7 @@ def test_queue_pending_and_history(db: str) -> None:
         context = ReviewContext(workflow=RUN, critique=critique("publish"))
         for submitted in (oldest, newer, approved, rejected):
             await platform.submit_for_review(submitted, context)
+        await platform.submit_for_review(newer, ReviewContext(RUN, NEW_CRITIQUE))
         await platform.submit_for_review(legacy)
         await platform.mark_rejected(rid(rejected), "off-brand")  # decided at NOW
         later = PostgresPlatformClient(sessions, clock=lambda: NOW + timedelta(1))
@@ -82,6 +86,7 @@ def test_queue_pending_and_history(db: str) -> None:
         assert first.workflow == RUN
         assert first.rationale == "Budget content performed best."
         assert first.critique == critique("publish")
+        assert second.critique == NEW_CRITIQUE
         assert first.hashtags == ("#mealprep",)
         assert first.expires_at == NOW - timedelta(minutes=60) + timedelta(hours=72)
 

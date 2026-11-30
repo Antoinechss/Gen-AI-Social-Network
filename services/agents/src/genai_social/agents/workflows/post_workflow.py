@@ -51,6 +51,8 @@ with workflow.unsafe.imports_passed_through():
 REVIEW_TIMEOUT = timedelta(hours=72)
 GENERATE_TIMEOUT = timedelta(minutes=15)
 GENERATE_HEARTBEAT_TIMEOUT = timedelta(minutes=1)
+RESEARCH_TIMEOUT = timedelta(minutes=12)
+"""Up to four model calls (each has its own deadline) and several page downloads."""
 
 GENERATE_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=10),
@@ -60,6 +62,9 @@ GENERATE_RETRY = RetryPolicy(
     non_retryable_error_types=NON_RETRYABLE,
 )
 
+
+CHECKS_BEFORE_MEDIA = "checks-before-media"
+"""workflow.patched() id: before it, the critique and fact check came after Generate."""
 
 COST_OUTCOME_PATCH = "tag-cost-outcome"
 """workflow.patched() id: before it, runs ended without tagging their costs."""
@@ -84,11 +89,15 @@ class _WorkflowStep:
         if self.name in LOCAL_STEPS:
             return await LOCAL_STEPS[self.name]().run(ctx)
         is_generate = self.name == "Generate"
+        timeout = {
+            "Generate": GENERATE_TIMEOUT,
+            "GroundedResearch": RESEARCH_TIMEOUT,
+        }.get(self.name)
         outcome = await workflow.execute_activity_method(
             STEP_ACTIVITIES[self.name],
             ctx,
-            start_to_close_timeout=GENERATE_TIMEOUT if is_generate else DEFAULT_TIMEOUT,
-            heartbeat_timeout=GENERATE_HEARTBEAT_TIMEOUT if is_generate else None,
+            start_to_close_timeout=timeout or DEFAULT_TIMEOUT,
+            heartbeat_timeout=GENERATE_HEARTBEAT_TIMEOUT if timeout else None,
             retry_policy=GENERATE_RETRY if is_generate else DEFAULT_RETRY,
         )
         return outcome.unwrap()
@@ -134,7 +143,11 @@ class PostWorkflow:
             retry_policy=DEFAULT_RETRY,
         )
         steps: list[Step] = [
-            _WorkflowStep(name, self._enter_step) for name in step_names(persona)
+            _WorkflowStep(name, self._enter_step)
+            for name in step_names(
+                persona,
+                checks_before_media=workflow.patched(CHECKS_BEFORE_MEDIA),
+            )
         ]
         try:
             result = await run_pipeline(

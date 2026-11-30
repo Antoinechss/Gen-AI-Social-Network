@@ -322,3 +322,67 @@ def test_demo_data_fills_the_page_and_never_mixes_with_real_costs(db: str) -> No
 
     run_db(db, clear)
     assert sql(db, "SELECT id FROM agent.cost_events") == [(real,)]
+
+
+# --- Pipelines before and after ---
+
+
+def submitted(db: str, name: str, *calls: tuple[str, str], **values: Any) -> None:
+    """A run with these (step, cost) calls, in order, whose post was submitted."""
+    ids = run(name)
+    persona = values.pop("persona_id", PID)
+    start = values.pop("start", NOW - timedelta(hours=1))
+    for number, (step, cost) in enumerate(calls):
+        ts = start + timedelta(minutes=number)
+        event(db, cost, ts, **ids, step=step, persona_id=persona, **values)
+    sql(
+        db,
+        "INSERT INTO platform.posts (id, persona_id, format, topic, caption, "
+        "media_uri, status, workflow_id, workflow_run_id) "
+        "VALUES (%s, %s, 'video', 't', 'c', %s, 'pending_review', %s, %s)",
+        uuid4(),
+        persona,
+        f"fake://media/{name}",
+        ids["workflow_id"],
+        ids["run_id"],
+    )
+
+
+BEFORE = (("Plan", "1"), ("Critique", "2"), ("Plan", "4"), ("Critique", "8"))
+AFTER = (("Plan", "0.5"), ("DraftText", "1"), ("DraftText", "1"), ("TextCritique", "2"))
+
+
+def test_the_latest_submitted_post_of_each_pipeline_is_compared(ledger: str) -> None:
+    long_ago = NOW - timedelta(days=90)  # over all time, unlike the rest of the page
+    submitted(ledger, "older", ("Critique", "99"), start=long_ago - timedelta(days=1))
+    submitted(ledger, "before", *BEFORE, start=long_ago)
+    submitted(ledger, "after", *AFTER)
+    [comparison] = report(ledger).comparisons
+    assert comparison.persona == f"@{HANDLE}"
+    before, after = comparison.before, comparison.after
+    assert (before.workflow_id, before.calls, before.cost) == ("wf-before", 4, 15)
+    assert before.rework == 3  # the first Plan and the first Critique
+    assert (after.workflow_id, after.calls, after.format) == ("wf-after", 4, "video")
+    assert (after.cost, after.rework) == (Decimal("4.5"), 1)
+    assert comparison.change == Decimal("-0.7")
+
+
+def test_only_comparable_posts_are_compared(ledger: str) -> None:
+    submitted(ledger, "before", *BEFORE)
+    submitted(ledger, "other", *AFTER, persona_id=OID)  # another persona
+    submitted(ledger, "demo", *AFTER, demo=True)
+    for step, cost in AFTER:  # never submitted
+        event(ledger, cost, **run("dropped"), step=step)
+    assert report(ledger).comparisons == []
+
+
+def test_media_and_embeddings_never_count_as_rework(ledger: str) -> None:
+    submitted(ledger, "before", *BEFORE)
+    submitted(ledger, "after", *AFTER)
+    ids = run("after")
+    for _ in range(2):
+        event(ledger, "50", **ids, step="Generate", category="video")
+        event(ledger, "0.25", **ids, step="Embed", category="embedding")
+    [comparison] = report(ledger).comparisons
+    assert comparison.after.calls == 6
+    assert (comparison.after.cost, comparison.after.rework) == (5, 1)

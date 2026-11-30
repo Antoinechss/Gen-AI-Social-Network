@@ -18,7 +18,19 @@
     <p class="caption">{{ item.caption }}</p>
     <div>{% for tag in item.hashtags %}<span class="tag">{{ tag }}</span>{% endfor %}</div>
     <p><strong>Rationale:</strong> {{ item.rationale or "not recorded" }}</p>
-    {% if item.critique %}
+    {% if item.critique and item.critique.text %}
+      {% set text, media = item.critique.text, item.critique.media %}
+      <p><strong>Text critique:</strong> persona fit {{ "%.2f" | format(text.persona_fit) }},
+        plan adherence {{ "%.2f" | format(text.plan_adherence) }}</p>
+      {% if text.issues %}<ul>{% for issue in text.issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
+      {% if media %}
+      <p><strong>Media critique:</strong> quality {{ "%.2f" | format(media.quality) }},
+        spec adherence {{ "%.2f" | format(media.spec_adherence) }}</p>
+      {% if media.issues %}<ul>{% for issue in media.issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
+      {% else %}
+      <p class="muted">The media wasn't critiqued: it couldn't be viewed.</p>
+      {% endif %}
+    {% elif item.critique %}
       {% set s = item.critique.scores %}
       <p><strong>Critique:</strong> quality {{ "%.2f" | format(s.quality) }},
         persona fit {{ "%.2f" | format(s.persona_fit) }},

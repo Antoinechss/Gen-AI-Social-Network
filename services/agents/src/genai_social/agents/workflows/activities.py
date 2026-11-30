@@ -27,6 +27,13 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     StepName,
 )
+from genai_social.agents.reasoning.drafting_steps import (
+    DraftText,
+    FactCheck,
+    MediaCritique,
+    TextCritique,
+    WriteSpec,
+)
 from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.reasoning.ports import (
     BudgetExceeded,
@@ -34,6 +41,7 @@ from genai_social.agents.reasoning.ports import (
     TransientError,
     WorkflowRef,
 )
+from genai_social.agents.reasoning.research import GroundedResearch
 from genai_social.agents.reasoning.steps import (
     BuildSpec,
     Critique,
@@ -93,6 +101,12 @@ class PostingActivities:
             self.critique,
             self.fact_check_gate,
             self.submit_for_review,
+            self.grounded_research,
+            self.draft_text,
+            self.fact_check,
+            self.write_spec,
+            self.text_critique,
+            self.media_critique,
             self.on_post_approved,
             self.on_post_rejected,
         ]
@@ -135,21 +149,29 @@ class PostingActivities:
     async def generate(self, ctx: PipelineContext) -> StepOutcome:
         """Heartbeats while the media provider works. Only transient errors are
         left retryable; anything else unexpected is marked non-retryable."""
-        task = asyncio.create_task(_run_step(Generate(self._deps), ctx))
         try:
-            while True:
-                done, _ = await asyncio.wait({task}, timeout=self._heartbeat_interval_s)
-                if done:
-                    return task.result()
-                activity.heartbeat("waiting for media provider")
+            return await self._with_heartbeats(
+                Generate(self._deps), ctx, "waiting for media provider"
+            )
         except (*TRANSIENT_ERRORS, ApplicationError):
             raise
         except Exception as exc:
             raise ApplicationError(
                 f"{type(exc).__name__}: {exc}", type=NON_TRANSIENT, non_retryable=True
             ) from exc
+
+    async def _with_heartbeats(
+        self, step: Step, ctx: PipelineContext, detail: str
+    ) -> StepOutcome:
+        task = asyncio.create_task(_run_step(step, ctx))
+        try:
+            while True:
+                done, _ = await asyncio.wait({task}, timeout=self._heartbeat_interval_s)
+                if done:
+                    return task.result()
+                activity.heartbeat(detail)
         finally:
-            task.cancel()  # no-op once finished; stops the provider call on cancellation
+            task.cancel()  # no-op once finished; stops the step on cancellation
 
     @activity.defn(name="critique")
     async def critique(self, ctx: PipelineContext) -> StepOutcome:
@@ -170,6 +192,33 @@ class PostingActivities:
             else None
         )
         return await _run_step(SubmitForReview(self._deps, workflow=workflow), ctx)
+
+    @activity.defn(name="grounded_research")
+    async def grounded_research(self, ctx: PipelineContext) -> StepOutcome:
+        """Heartbeats: several model calls and page downloads."""
+        return await self._with_heartbeats(
+            GroundedResearch(self._deps), ctx, "researching"
+        )
+
+    @activity.defn(name="draft_text")
+    async def draft_text(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(DraftText(self._deps), ctx)
+
+    @activity.defn(name="fact_check")
+    async def fact_check(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(FactCheck(self._deps), ctx)
+
+    @activity.defn(name="write_spec")
+    async def write_spec(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(WriteSpec(self._deps), ctx)
+
+    @activity.defn(name="text_critique")
+    async def text_critique(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(TextCritique(self._deps), ctx)
+
+    @activity.defn(name="media_critique")
+    async def media_critique(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(MediaCritique(self._deps), ctx)
 
     # --- Review hooks ---
 
@@ -197,5 +246,11 @@ STEP_ACTIVITIES: dict[StepName, StepActivity] = {
     "Critique": PostingActivities.critique,
     "FactCheckGate": PostingActivities.fact_check_gate,
     "SubmitForReview": PostingActivities.submit_for_review,
+    "GroundedResearch": PostingActivities.grounded_research,
+    "DraftText": PostingActivities.draft_text,
+    "FactCheck": PostingActivities.fact_check,
+    "WriteSpec": PostingActivities.write_spec,
+    "TextCritique": PostingActivities.text_critique,
+    "MediaCritique": PostingActivities.media_critique,
 }
 """Activity for each I/O step; local steps (see pipeline.LOCAL_STEPS) run in the workflow."""

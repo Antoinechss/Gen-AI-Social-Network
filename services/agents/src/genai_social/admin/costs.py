@@ -13,13 +13,14 @@ from decimal import Decimal
 from typing import Any, Protocol
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from genai_social.db.agent_tables import CostEventRow, PersonaRow
 from genai_social.db.costs import media_in_week_of, on_day_of, total_usd
 from genai_social.db.engine import Sessions
+from genai_social.db.platform_tables import PostRow
 from genai_social.llm.budget import CATEGORIES, day_start, week_start
 
 DAYS = 30
@@ -112,6 +113,35 @@ class ModelCosts:
 
 
 @dataclass(frozen=True)
+class PipelineRun:
+    """What the text of one submitted post cost: models and embeddings, no media."""
+
+    workflow_id: str
+    started_at: datetime
+    format: str
+    calls: int
+    cost: Decimal
+    rework: Decimal
+    """Model calls that a later call of the same step replaced."""
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """A persona's latest submitted post from each pipeline: checks after the media,
+    then before it."""
+
+    persona: str
+    before: PipelineRun
+    after: PipelineRun
+
+    @property
+    def change(self) -> Decimal | None:
+        if not self.before.cost:
+            return None
+        return (self.after.cost - self.before.cost) / self.before.cost
+
+
+@dataclass(frozen=True)
 class CostReport:
     totals: Mapping[str, ByCategory]
     """today, week and month -> category -> cost."""
@@ -127,6 +157,8 @@ class CostReport:
     """Calls still counted at their worst case."""
     unsettled_cost: Decimal
     mismatches: int = field(default=0)
+    comparisons: Sequence[Comparison] = ()
+    """Over all time, unlike the rest."""
 
     @property
     def wasted(self) -> Decimal:
@@ -187,6 +219,7 @@ class PostgresCostStore:
                 unsettled=health[0],
                 unsettled_cost=Decimal(health[1]),
                 mismatches=health[2],
+                comparisons=await _comparisons(session, demo, personas),
             )
 
     async def _totals(
@@ -414,6 +447,81 @@ async def _models(session: AsyncSession, recent: Conditions) -> list[ModelCosts]
             },
         )
         for row in await session.execute(query)
+    ]
+
+
+NEW_PIPELINE_STEP = "TextCritique"
+"""Only runs that check before generating media have this step."""
+OLD_PIPELINE_STEP = "Critique"
+
+
+async def _comparisons(
+    session: AsyncSession, demo: bool, personas: Mapping[UUID, PersonaRow]
+) -> list[Comparison]:
+    position = func.row_number().over(
+        partition_by=(Event.workflow_id, Event.run_id, Event.step),
+        order_by=(Event.ts.desc(), Event.id),
+    )
+    calls = (
+        select(
+            Event.workflow_id,
+            Event.run_id,
+            Event.persona_id,
+            Event.ts,
+            Event.step,
+            Event.category,
+            Event.cost_usd,
+            position.label("position"),
+        )
+        .where(Event.demo.is_(demo), Event.category.in_(("llm", "embedding")))
+        .subquery()
+    )
+    replaced = and_(calls.c.position > 1, calls.c.category == "llm")
+    is_new = func.bool_or(calls.c.step == NEW_PIPELINE_STEP)
+    is_old = func.bool_or(calls.c.step == OLD_PIPELINE_STEP)
+    started = func.min(calls.c.ts)
+    query = (
+        select(
+            calls.c.persona_id,
+            calls.c.workflow_id,
+            started,
+            PostRow.format,
+            func.count(),
+            func.sum(calls.c.cost_usd),
+            func.coalesce(func.sum(calls.c.cost_usd).filter(replaced), 0),
+            is_new,
+        )
+        # Only runs whose post was submitted for review.
+        .join(
+            PostRow,
+            and_(
+                PostRow.workflow_id == calls.c.workflow_id,
+                PostRow.workflow_run_id == calls.c.run_id,
+            ),
+        )
+        .where(calls.c.persona_id.is_not(None))
+        .group_by(
+            calls.c.persona_id, calls.c.workflow_id, calls.c.run_id, PostRow.format
+        )
+        .having(or_(is_new, is_old))
+        .order_by(started)
+    )
+    latest: dict[tuple[UUID, bool], PipelineRun] = {}
+    for persona_id, workflow_id, at, format_, count, cost, rework, new in (
+        await session.execute(query)
+    ).all():
+        latest[persona_id, new] = PipelineRun(
+            workflow_id=workflow_id,
+            started_at=at,
+            format=format_,
+            calls=count,
+            cost=Decimal(cost),
+            rework=Decimal(rework),
+        )
+    return [
+        Comparison(f"@{persona.handle}", latest[key, False], latest[key, True])
+        for key, persona in personas.items()
+        if (key, False) in latest and (key, True) in latest
     ]
 
 
