@@ -1,0 +1,17 @@
+# A signed-in user can comment on a post.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: ../shared/sign-up.yaml
+    env:
+      NAME: e2e_comment
+- tapOn: "Home"
+- tapOn:
+    text: "Comments, .*"
+    index: 0
+- tapOn: "Add a comment…"
+- inputText: "Hello from the e2e test"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: ".*Hello from the e2e test.*"
+    timeout: 20000

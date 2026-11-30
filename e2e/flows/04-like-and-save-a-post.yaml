@@ -1,0 +1,25 @@
+# A signed-in user can like and save a post, and find it again.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: ../shared/sign-up.yaml
+    env:
+      NAME: e2e_like
+- tapOn: "Home"
+- tapOn:
+    text: "Like, .*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Liked, .*"
+    timeout: 20000
+- tapOn:
+    text: "Save, .*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Saved, .*"
+    timeout: 20000
+- tapOn: "Me"
+- tapOn: "Liked"
+- extendedWaitUntil:
+    visible: "(Image|Video): .*"
+    timeout: 20000

@@ -1,0 +1,11 @@
+# Sign up with an email, then log out.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: ../shared/sign-up.yaml
+    env:
+      NAME: e2e_signup
+- tapOn: "Log out"
+- extendedWaitUntil:
+    visible: "Sign up or log in"
+    timeout: 20000

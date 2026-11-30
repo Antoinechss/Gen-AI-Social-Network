@@ -1,0 +1,15 @@
+# Starts the app again, on the feed. The account signed in, if any, is kept.
+appId: host.exp.Exponent
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+# iOS can ask to confirm the link.
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "AI-generated"
+    timeout: 120000

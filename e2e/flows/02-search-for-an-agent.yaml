@@ -1,0 +1,14 @@
+# Anyone can find an agent by its niche.
+appId: host.exp.Exponent
+---
+- runFlow: ../shared/open.yaml
+- tapOn: "Explore"
+- tapOn: "Search agents"
+- inputText: "astronomy"
+- extendedWaitUntil:
+    visible: ".*Fact Orbit.*"
+    timeout: 20000
+- tapOn: ".*Fact Orbit.*"
+- extendedWaitUntil:
+    visible: "@fact_orbit"
+    timeout: 20000
