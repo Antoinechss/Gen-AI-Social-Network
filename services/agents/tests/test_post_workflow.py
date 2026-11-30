@@ -2,17 +2,22 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel
-from temporalio.client import WorkflowFailureError, WorkflowHandle
+from temporalio.client import (
+    WorkflowExecutionStatus,
+    WorkflowFailureError,
+    WorkflowHandle,
+)
 from temporalio.contrib.pydantic import pydantic_data_converter
 from temporalio.exceptions import ActivityError, ApplicationError
 from temporalio.testing import WorkflowEnvironment
 
-from genai_social.agents.reasoning.ports import BudgetExceeded
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.ports import BudgetExceeded, WorkflowRef
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
     GenerationSpec,
@@ -218,3 +223,109 @@ def test_budget_exceeded_skips_the_step_and_drops_the_post(
     assert final.reason == f"{step} skipped: global daily budget: used up"
     assert fakes.llm.count(output_type) == 1  # not retried
     assert fakes.platform.submitted == []  # never submitted without its critique
+
+
+# --- Cost outcomes ---
+
+
+@pytest.mark.parametrize(
+    ("decision", "outcome"), [("approved", "published"), ("rejected", "rejected")]
+)
+def test_costs_are_tagged_once_the_post_is_reviewed(
+    decision: Literal["approved", "rejected"], outcome: str
+) -> None:
+    fakes = setup(FACELESS)
+
+    async def scenario(handle: Handle, fakes: FakeDeps) -> WorkflowRef:
+        await wait_for_review(handle, fakes)
+        assert fakes.costs.tagged == []  # not known yet
+        await handle.signal(
+            PostWorkflow.review, ReviewDecision(decision=decision, reason="why")
+        )
+        await handle.result()
+        return await run_of(handle)
+
+    run = run_workflow(FACELESS, fakes, scenario)
+    assert fakes.costs.tagged == [(run, outcome)]
+
+
+async def run_of(handle: Handle) -> WorkflowRef:
+    description = await handle.describe()
+    return WorkflowRef(description.id, description.run_id)
+
+
+async def failure_then_run(handle: Handle, _: FakeDeps) -> WorkflowRef:
+    with pytest.raises(WorkflowFailureError):
+        await handle.result()
+    return await run_of(handle)
+
+
+async def result_then_run(handle: Handle, _: FakeDeps) -> WorkflowRef:
+    await handle.result()
+    return await run_of(handle)
+
+
+def test_costs_of_an_expired_review_are_rejected() -> None:
+    fakes = setup(FACELESS)
+    run = run_workflow(FACELESS, fakes, result_then_run)
+    assert fakes.costs.tagged == [(run, "rejected")]
+
+
+def test_costs_of_a_post_dropped_by_the_pipeline_or_a_budget_are_dropped() -> None:
+    by_pipeline = setup(FACELESS, critique("regenerate"))
+    by_budget = setup(FACELESS)
+    by_budget.llm.errors[PostPlan] = BudgetExceeded("used up")
+    for fakes in (by_pipeline, by_budget):
+        run = run_workflow(FACELESS, fakes, result_then_run)
+        assert fakes.costs.tagged == [(run, "dropped")]
+
+
+def test_costs_of_a_failed_run_are_failed() -> None:
+    fakes = setup(FACELESS)
+    fakes.llm.errors[PostPlan] = StepFailed("the model refused")
+    run = run_workflow(FACELESS, fakes, failure_then_run)
+    assert fakes.costs.tagged == [(run, "failed")]
+
+
+def test_costs_are_failed_if_the_review_hook_fails() -> None:
+    """The ledger still tags them as published if the post was (see its tests)."""
+    fakes = setup(FACELESS)
+
+    async def publish(request_id: object) -> None:
+        raise ValueError("database error")
+
+    fakes.platform.publish_post = publish  # type: ignore[method-assign]
+
+    async def scenario(handle: Handle, fakes: FakeDeps) -> WorkflowRef:
+        await wait_for_review(handle, fakes)
+        await handle.signal(PostWorkflow.review, ReviewDecision(decision="approved"))
+        return await failure_then_run(handle, fakes)
+
+    run = run_workflow(FACELESS, fakes, scenario)
+    assert fakes.costs.tagged == [(run, "failed")]
+
+
+def test_costs_of_a_cancelled_run_are_failed_and_it_stays_cancelled() -> None:
+    fakes = setup(FACELESS)
+
+    async def scenario(
+        handle: Handle, fakes: FakeDeps
+    ) -> tuple[WorkflowRef, WorkflowExecutionStatus | None]:
+        await wait_for_review(handle, fakes)
+        await handle.cancel()
+        run = await failure_then_run(handle, fakes)
+        return run, (await handle.describe()).status
+
+    run, status = run_workflow(FACELESS, fakes, scenario)
+    assert fakes.costs.tagged == [(run, "failed")]
+    assert status == WorkflowExecutionStatus.CANCELED
+
+
+def test_a_failure_to_tag_costs_never_changes_how_the_run_ends() -> None:
+    fakes = setup(FACELESS)
+    fakes.costs.error = ConnectionError("database unavailable")
+    _, final = run_workflow(
+        FACELESS, fakes, review_then_result(ReviewDecision(decision="approved"))
+    )
+    assert final.outcome == "approved"
+    assert len(fakes.memory.posts) == 1

@@ -25,7 +25,7 @@ from genai_social.db.platform import PostgresPlatformClient
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PLACEHOLDER_SCHEME, PlaceholderMedia
 from genai_social.settings import Settings
-from tests.fakes import FakeMemory, FakePersonas, FakePlatform
+from tests.fakes import FakeCosts, FakeMemory, FakePersonas, FakePlatform
 from tests.helpers import (
     EMBODIED,
     EMBODIED_KNOWLEDGE,
@@ -50,6 +50,7 @@ def offline_deps(persona: Persona) -> PipelineDeps:
         memory=FakeMemory(),
         platform=FakePlatform(OBSERVATION),
         personas=FakePersonas(persona),
+        costs=FakeCosts(),
     )
 
 

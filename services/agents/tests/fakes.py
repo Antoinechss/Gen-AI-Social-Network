@@ -1,7 +1,7 @@
 """In-memory fakes for the pipeline ports. No network, fully scripted."""
 
 import asyncio
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -13,10 +13,12 @@ from pydantic import BaseModel
 from genai_social.agents.reasoning.llm_output import validate_with_retries
 from genai_social.agents.reasoning.ports import (
     RECENT_TOPICS_WINDOW,
+    CostOutcome,
     LLMTier,
     PipelineDeps,
     ReviewContext,
     TopicMatch,
+    WorkflowRef,
 )
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
 from genai_social.agents.schemas.loop import (
@@ -26,7 +28,15 @@ from genai_social.agents.schemas.loop import (
     PublishRequest,
 )
 from genai_social.agents.schemas.persona import Persona
-from genai_social.llm.budget import SpendRequest, check_limits
+from genai_social.llm.budget import (
+    MEDIA,
+    CostReservation,
+    Settlement,
+    Spent,
+    check_limits,
+    day_start,
+    week_start,
+)
 from genai_social.llm.tracing import CallInfo, Usage
 
 
@@ -324,50 +334,84 @@ class FakeDeps:
         self.memory = memory
         self.platform = FakePlatform(observation)
         self.personas = FakePersonas(persona)
+        self.costs = FakeCosts()
         self.deps = PipelineDeps(
             llm=self.llm,
             media=self.media,
             memory=self.memory,
             platform=self.platform,
             personas=self.personas,
+            costs=self.costs,
         )
 
 
 class FakeLedger:
-    """One day of spend, in memory."""
+    """The cost ledger, in memory. Amounts are in USD."""
 
     def __init__(self) -> None:
-        self.requests: dict[UUID, SpendRequest] = {}
-        self.amounts: dict[UUID, Decimal] = {}
+        self.reservations: dict[UUID, CostReservation] = {}
+        self.settlements: dict[UUID, Settlement] = {}
         self.settle_error: Exception | None = None
+
+    def cost(self, call_id: UUID) -> Decimal:
+        settled = self.settlements.get(call_id)
+        return (
+            settled.cost_usd if settled else self.reservations[call_id].worst_case_usd
+        )
 
     @property
     def total(self) -> Decimal:
-        return sum(self.amounts.values(), Decimal(0))
+        return sum(map(self.cost, self.reservations), Decimal(0))
 
-    async def reserve(self, request: SpendRequest) -> UUID:
-        persona_spent = sum(
-            (
-                amount
-                for key, amount in self.amounts.items()
-                if self.requests[key].persona_id == request.persona_id
+    async def reserve(self, reservation: CostReservation) -> None:
+        if reservation.call_id in self.reservations:
+            return
+
+        def total(keep: Callable[[CostReservation], bool]) -> Decimal:
+            kept = (i for i, r in self.reservations.items() if keep(r))
+            return sum(map(self.cost, kept), Decimal(0))
+
+        at, persona_id = reservation.ts, reservation.persona_id
+        spent = Spent(
+            global_today=total(lambda r: day_start(r.ts) == day_start(at)),
+            persona_today=total(
+                lambda r: (
+                    day_start(r.ts) == day_start(at) and r.persona_id == persona_id
+                )
             ),
-            Decimal(0),
+            media_this_week=total(
+                lambda r: week_start(r.ts) == week_start(at) and r.category in MEDIA
+            ),
         )
-        check_limits(request, global_spent=self.total, persona_spent=persona_spent)
-        key = uuid4()
-        self.requests[key], self.amounts[key] = request, request.amount_eur
-        return key
+        check_limits(reservation, spent)
+        self.reservations[reservation.call_id] = reservation
 
-    async def settle(self, reservation_id: UUID, amount_eur: Decimal) -> None:
+    async def settle(self, call_id: UUID, settlement: Settlement) -> None:
         if self.settle_error:
             raise self.settle_error
-        self.amounts[reservation_id] = amount_eur
+        self.settlements.setdefault(call_id, settlement)
+
+
+class FakeCosts:
+    """CostTagger that records what it's asked."""
+
+    def __init__(self) -> None:
+        self.tagged: list[tuple[WorkflowRef, CostOutcome]] = []
+        self.error: Exception | None = None
+
+    async def tag_outcome(self, run: WorkflowRef, outcome: CostOutcome) -> int:
+        if self.error:
+            raise self.error
+        self.tagged.append((run, outcome))
+        return 1
 
 
 class FakeTracer:
     def __init__(self) -> None:
         self.calls: list[tuple[CallInfo, Usage | str]] = []
+
+    def trace_id(self, call_id: UUID) -> str | None:
+        return call_id.hex
 
     def start(self, info: CallInfo) -> "FakeTrace":
         return FakeTrace(self, info)

@@ -11,6 +11,7 @@ from pydantic import SecretStr
 from genai_social.agents.reasoning.ports import EMBEDDING_DIMENSIONS, Vector
 from genai_social.llm.gateway import max_tokens_in, price_usd
 from genai_social.llm.metering import PaidCalls
+from genai_social.llm.prices import Units
 from genai_social.llm.tracing import Usage
 
 EMBEDDING_MODEL = "openai/text-embedding-3-small"
@@ -26,7 +27,9 @@ class OpenAIEmbedder:
         self, *, api_key: SecretStr, calls: PaidCalls, http_client: Any | None = None
     ) -> None:
         """`http_client` replaces the OpenAI client in tests."""
-        _price(1)  # budgets need a price: fail at startup
+        # Budgets need prices: fail at startup.
+        calls.check_price(EMBEDDING_MODEL, Units(tokens_in=1))
+        _price(1)
         self._api_key = api_key
         self._calls = calls
         self._http_client = http_client
@@ -50,15 +53,17 @@ class OpenAIEmbedder:
 
         def usage(response: Any) -> Usage:
             tokens = response.usage.prompt_tokens
-            return Usage(tokens, 0, _price(tokens) if tokens else None)
+            return Usage(Units(tokens), _price(tokens) if tokens else None)
 
+        max_tokens = max(1, max_tokens_in(*texts))
         response = await self._calls.run(
-            kind="embedding",
+            category="embedding",
             persona_id=persona_id,
             tier="embedding",
             step="Embed",
             model=EMBEDDING_MODEL,
-            worst_case_usd=_price(max(1, max_tokens_in(*texts))),
+            worst_case=Units(max_tokens),
+            worst_case_usd=_price(max_tokens),
             send=send,
             usage_of=usage,
             secrets=(self._api_key,),

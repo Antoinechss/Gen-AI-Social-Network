@@ -16,6 +16,7 @@ from genai_social.agents.reasoning.ports import LLMTier, TransientError
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.gateway import max_tokens_in, price_usd
 from genai_social.llm.metering import PaidCalls
+from genai_social.llm.prices import Units
 from genai_social.llm.tracing import Usage
 
 DEADLINE_S = 110.0
@@ -55,7 +56,9 @@ class LiteLLMClient:
     ) -> None:
         """`http_client` replaces LiteLLM's HTTP client in tests."""
         for spec in models.models.values():
-            price_usd(spec.model, 1, 1)  # budgets need a price: fail at startup
+            # Budgets need prices: fail at startup.
+            calls.check_price(spec.model, Units(tokens_in=1, tokens_out=1))
+            price_usd(spec.model, 1, 1)
         self._models = models
         self._api_key = api_key
         self._calls = calls
@@ -106,11 +109,12 @@ class LiteLLMClient:
                 system, attempt_prompt, json.dumps(schema)
             )
             response = await self._calls.run(
-                kind="generation",
+                category="llm",
                 persona_id=persona.core.id,
                 tier=tier,
                 step=step,
                 model=spec.model,
+                worst_case=Units(input_tokens, spec.max_output_tokens),
                 worst_case_usd=price_usd(
                     spec.model, input_tokens, spec.max_output_tokens
                 ),
@@ -139,8 +143,7 @@ def _usage(response: Any, model: str) -> Usage:
     except Exception:  # noqa: BLE001 - an unpriced answer keeps its worst case as spent
         cost = 0.0
     return Usage(
-        input_tokens=response.usage.prompt_tokens,
-        output_tokens=response.usage.completion_tokens,
+        Units(response.usage.prompt_tokens, response.usage.completion_tokens),
         cost_usd=Decimal(str(cost)) if cost else None,
     )
 

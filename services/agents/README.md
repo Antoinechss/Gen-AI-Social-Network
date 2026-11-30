@@ -30,10 +30,12 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_MEDIA_BACKEND` | `fake` | `fake`: placeholder `fake://media/...` URIs |
 | `GENAI_EMBEDDER_BACKEND` | `fake` | `fake`: deterministic bag-of-words vectors; `openai`: text-embedding-3-small (paid) |
 | `GENAI_DAILY_BUDGET_EUR` | `1.5` | cap on all paid calls per UTC day |
+| `GENAI_WEEKLY_MEDIA_BUDGET_EUR` | `5` | cap on images and videos per week (from Monday, UTC); they count towards the daily caps too |
 | `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets |
 | `ANTHROPIC_API_KEY` | none | required by `litellm` |
 | `OPENAI_API_KEY` | none | required by `openai` |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | none | required by `litellm` and `openai` |
+| `LANGFUSE_PROJECT_ID` | none | optional, not a secret: lets the Costs page link to traces |
 | `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse Cloud region |
 | `GENAI_ADMIN_TOKEN` | none | token for the admin review tool, which refuses to start without it |
 | `GENAI_SCHEDULES_ENABLED` | `false` | `false`: `sync_schedules` creates/updates every persona's schedules paused |
@@ -45,7 +47,7 @@ for creating new ones.
 
 Tables live in two schemas: `agent` (personas as validated JSONB, post memory with
 topic embeddings, review feedback, life events, daily reflections, replies,
-engagement cursors, LLM spend) and `platform` (posts, comments, post metric snapshots, and
+engagement cursors, cost events) and `platform` (posts, comments, post metric snapshots, and
 the accounts and interactions of humans, which only services/api writes).
 [services/api](../api/README.md#database) owns the `platform` schema; its migrations stay
 here for now.
@@ -228,9 +230,10 @@ fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
   one. (Importing LiteLLM normally loads `.env` into the environment;
   `genai_social/llm/__init__.py` turns that off, so import LiteLLM only from there.)
 - **Budgets**: before each call (validation retries and embeddings included), its worst
-  case must fit both `GENAI_DAILY_BUDGET_EUR` and the persona's `daily_budget_eur`. It
-  is reserved in `agent.llm_spend` (shared by all workers, kept across restarts) and
-  replaced by the real cost afterwards. If the outcome is unknown (timeout, crash),
+  case must fit both `GENAI_DAILY_BUDGET_EUR` and the persona's `daily_budget_eur` (and
+  `GENAI_WEEKLY_MEDIA_BUDGET_EUR` for images and videos). It is reserved in
+  `agent.cost_events` (shared by all workers, kept across restarts) and replaced by the
+  real cost afterwards: see [Costs](#costs). If the outcome is unknown (timeout, crash),
   the worst case stays counted. Days are UTC. Because the whole output allowance is
   reserved, a frontier call needs about EUR 0.10 free even though it costs less.
 - **Over budget**, nothing is sent: `BudgetExceeded` is logged, never retried, and the
@@ -242,6 +245,44 @@ fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
   grouped into one session per workflow run. Prompts and answers are **not** sent: they
   can contain human comments. Tracing failures are logged and never break a run.
 - **Don't mix embedders** in one database: fake and OpenAI vectors can't be compared.
+
+### Costs
+
+Every paid call has one event in `agent.cost_events`, and the budgets read their totals
+only from there. `PaidCalls.run` ([metering.py](src/genai_social/llm/metering.py)) writes
+it, inside the activity; every paid client, including future media clients, must go
+through it.
+
+- **One event per call id.** It is written at the call's worst case before the call is
+  sent, then settled once with its real usage and cost. Writing or settling it again
+  changes nothing. A retry is a new call, because it's billed again, unless its client
+  passes the same `call_id` (for providers that deduplicate retries).
+- **Prices** are in [config/prices.toml](config/prices.toml), by provider, model and unit,
+  versioned by `effective_from`. When a price changes, add an entry; never edit one. A
+  model without a price can't be called.
+- **`cost_usd`**, which counts, is the cost LiteLLM reports if there is one, and ours
+  otherwise. Ours is always stored in `computed_usd` when the usage can be priced. If
+  they are more than 5% apart, the event is flagged, a warning is logged and the Costs
+  page shows it: check `prices.toml`.
+- **Unknown results** (timeouts, crashes) stay at their worst case. Errors that the
+  provider doesn't bill cost 0.
+- **Outcomes.** When a PostWorkflow run ends, all its events are tagged `published`,
+  `rejected` (or expired), `dropped` or `failed` (or cancelled). A post that was published
+  counts as published even if the run failed afterwards. Replies and reflections have no
+  outcome. Nor do runs that Temporal terminates or times out, because no workflow code
+  runs then.
+
+The admin tool's **Costs page** (`/costs`) shows totals, budgets, a 30-day trend, costs by
+persona and by model, waste, and the most expensive runs, with a CSV export. Its budget
+gauges use the same conditions as the guards. To try it with made-up data:
+
+```sh
+uv run python -m genai_social.dev.seed          # the personas
+uv run python -m genai_social.dev.seed_costs    # 30 days of demo costs (--clear deletes them)
+```
+
+Demo costs are only shown at `/costs?demo=1`. They never count towards budgets or real
+totals.
 
 ### Live smoke test
 
@@ -319,10 +360,14 @@ Her `daily_budget_eur` (EUR 1) is the hard limit.
 
    ```sh
    docker compose -f ../../docker-compose.yml exec postgres psql -U genai -d genai_live \
-     -c "SELECT step, model, round(amount_eur, 6) AS eur, settled_at IS NOT NULL AS settled
-         FROM agent.llm_spend ORDER BY created_at" \
-     -c "SELECT day, round(sum(amount_eur), 4) AS eur FROM agent.llm_spend GROUP BY day"
+     -c "SELECT step, model, round(cost_usd, 6) AS usd, mismatch, outcome,
+         settled_at IS NOT NULL AS settled FROM agent.cost_events ORDER BY ts" \
+     -c "SELECT category, round(sum(cost_usd), 4) AS usd FROM agent.cost_events GROUP BY category"
    ```
+
+   Every row should have the run's `outcome` once the workflow ends, and `mismatch = f`
+   (otherwise, check `config/prices.toml`). The admin tool's Costs page shows the same
+   costs: start it in a terminal with the same `GENAI_DATABASE_URL`.
 
 7. Check Langfuse: stop the worker with Ctrl+C, which sends any remaining traces. In
    your project, open **Sessions** and select `post-live-1` (or filter **Tracing** by
@@ -332,8 +377,7 @@ Her `daily_budget_eur` (EUR 1) is the hard limit.
      twice if you approved it;
    - the persona as the user, tags for the tier and persona, and the step in the
      metadata;
-   - model, tokens and cost. Costs are in USD and match step 6 while
-     `GENAI_USD_TO_EUR` is 1;
+   - model, tokens and cost, in USD as in step 6;
    - empty input and output, on purpose.
 
    Nothing there? Look for `Langfuse tracing failed` or export errors in the worker
@@ -364,6 +408,9 @@ uv run python -m genai_social.admin            # http://127.0.0.1:8400 (--host/-
   or reject the post, so it leaves the queue once the worker applies the decision.
 - **History** (`/history`): the last 50 decisions applied, with reasons (expired
   posts show as rejected with reason `expired`).
+
+The **Costs** page (`/costs`) shows what agents spend, against their budgets: see
+[Costs](#costs).
 
 The submit activity stores the waiting run with each post (`platform.posts.workflow_id`
 and `workflow_run_id`; the run id matters because schedule runs can share a workflow

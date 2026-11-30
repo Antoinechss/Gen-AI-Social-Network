@@ -8,6 +8,7 @@ from uuid import UUID
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -18,7 +19,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -157,26 +160,57 @@ class EngagementCursorRow(Base):
     )
 
 
-class LLMSpendRow(Base):
-    """One paid call: its worst case while in flight, then its real cost."""
+class CostEventRow(Base):
+    """One paid call: its worst case while in flight, then its real cost. The budgets
+    and the admin tool's Costs page read nothing else."""
 
-    __tablename__ = "llm_spend"
+    __tablename__ = "cost_events"
     __table_args__ = (
-        CheckConstraint("amount_eur >= 0", name="amount_eur_non_negative"),
-        Index("ix_llm_spend_day_persona_id", "day", "persona_id"),
+        CheckConstraint(
+            "category IN ('llm', 'embedding', 'image', 'video')", name="category"
+        ),
+        CheckConstraint(
+            "outcome IN ('published', 'rejected', 'dropped', 'failed')", name="outcome"
+        ),
+        CheckConstraint("cost_usd >= 0", name="cost_usd_non_negative"),
+        Index(None, "ts"),
+        Index(None, "persona_id", "ts"),
+        Index(None, "workflow_id", "run_id"),
         {"schema": AGENT_SCHEMA},
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    day: Mapped[date] = mapped_column(Date)
-    """UTC day the call counts towards."""
+    """The call id: one event per call."""
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    """When the call was about to be sent. Decides its price and budget period."""
+    category: Mapped[str] = mapped_column(String(16))
+    provider: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    tier: Mapped[str | None] = mapped_column(Text)
     persona_id: Mapped[UUID | None] = mapped_column(
         ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="SET NULL")
     )
     """Kept (as null) when the persona is deleted: it still counts globally."""
+    workflow_id: Mapped[str | None] = mapped_column(Text)
+    run_id: Mapped[str | None] = mapped_column(Text)
     step: Mapped[str] = mapped_column(Text)
-    model: Mapped[str] = mapped_column(Text)
-    amount_eur: Mapped[Decimal] = mapped_column(Numeric(16, 10))
+    units: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
+    """tokens_in, tokens_out, seconds, images: those used. Empty until settled."""
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(16, 10))
+    """What counts: reported_usd if there is one, otherwise computed_usd. The worst
+    case until settled."""
+    computed_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
+    """From config/prices.toml."""
+    reported_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
+    """From the provider's client (LiteLLM)."""
+    price_date: Mapped[date | None] = mapped_column(Date)
+    """effective_from of the price behind computed_usd."""
+    mismatch: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """computed_usd and reported_usd are more than 5% apart."""
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    """Null while in flight, or if the call's outcome was never known."""
-    created_at: Mapped[datetime] = created_at_column()
+    """Null while in flight, or if the call's result was never known."""
+    outcome: Mapped[str | None] = mapped_column(String(16))
+    """What became of the run's post, set when the run ends. Null for other runs."""
+    langfuse_trace_id: Mapped[str | None] = mapped_column(Text)
+    demo: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """Made up by dev/seed_costs.py: never counted in budgets or real totals."""

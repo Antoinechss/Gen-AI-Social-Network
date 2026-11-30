@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     """GENAI_DAILY_BUDGET_EUR: cap on all paid calls per UTC day, on top of each
     persona's own daily_budget_eur."""
 
+    weekly_media_budget_eur: Decimal = Field(default=Decimal(5), gt=0)
+    """GENAI_WEEKLY_MEDIA_BUDGET_EUR: cap on images and videos per week (from Monday,
+    UTC). They count towards the daily budgets too."""
+
     usd_to_eur: Decimal = Field(default=Decimal(1), gt=0)
     """GENAI_USD_TO_EUR: converts provider prices (USD) for the budgets. The default
     counts $1 as EUR 1, which overestimates spend while the euro is worth more."""
@@ -81,6 +85,12 @@ class Settings(BaseSettings):
         default="https://cloud.langfuse.com", validation_alias="LANGFUSE_HOST"
     )
     """Langfuse Cloud region, e.g. https://us.cloud.langfuse.com (default: EU)."""
+
+    langfuse_project_id: str | None = Field(
+        default=None, validation_alias="LANGFUSE_PROJECT_ID"
+    )
+    """Not a secret: it's in the project's URLs. The Costs page needs it to link to
+    traces, and only shows their ids without it."""
 
     admin_token: SecretStr | None = None
     """GENAI_ADMIN_TOKEN: the single token of the admin review tool, which refuses

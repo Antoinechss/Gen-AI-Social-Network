@@ -22,11 +22,11 @@ from genai_social.agents.reasoning.ports import (
     PersonaRepository,
     PipelineDeps,
 )
+from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
-from genai_social.db.spend import PostgresSpendLedger
 from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
@@ -69,12 +69,15 @@ def build_paid_calls(
     tracer: "Tracer",
 ) -> "PaidCalls":
     from genai_social.llm.metering import PaidCalls
+    from genai_social.llm.prices import load_price_book
 
     return PaidCalls(
-        ledger=PostgresSpendLedger(sessions),
+        ledger=PostgresCostLedger(sessions),
+        prices=load_price_book(),
         personas=personas,
         tracer=tracer,
         daily_budget_eur=settings.daily_budget_eur,
+        weekly_media_budget_eur=settings.weekly_media_budget_eur,
         usd_to_eur=settings.usd_to_eur,
     )
 
@@ -137,6 +140,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             memory=PostgresMemoryStore(sessions, build_embedder(settings, calls)),
             platform=PostgresPlatformClient(sessions),
             personas=personas,
+            costs=PostgresCostLedger(sessions),
             topic_similarity_threshold=settings.topic_similarity_threshold,
         )
     finally:

@@ -12,6 +12,7 @@ from genai_social.agents.reasoning.context import (
     StepName,
     need,
 )
+from genai_social.agents.reasoning.ports import CostOutcome
 from genai_social.agents.schemas.engagement import (
     DailyReflection,
     ReplyRecord,
@@ -151,6 +152,15 @@ class EngagementResult(BaseModel):
     cursor: AwareDatetime | None = None
     skipped: str | None = None
     """Why drafting was skipped (daily budget); the cursor wasn't advanced."""
+
+
+# --- Costs ---
+
+
+class TagOutcomeInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    outcome: CostOutcome
 
 
 # --- Metrics ---

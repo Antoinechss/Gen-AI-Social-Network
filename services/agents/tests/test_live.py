@@ -23,6 +23,7 @@ from genai_social.agents.reasoning.ports import (
 )
 from genai_social.container import build_embedder, build_llm, build_tracer
 from genai_social.llm.metering import PaidCalls
+from genai_social.llm.prices import load_price_book
 from genai_social.settings import DEFAULT_ENV_FILE, Settings
 from tests.fakes import FakeLedger, FakePersonas
 from tests.helpers import FACELESS
@@ -52,9 +53,11 @@ def test_one_call_per_tier_and_one_embedding() -> None:
     tracer = build_tracer(settings)
     calls = PaidCalls(
         ledger=ledger,
+        prices=load_price_book(),
         personas=FakePersonas(FACELESS),
         tracer=tracer,
         daily_budget_eur=Decimal("0.5"),
+        weekly_media_budget_eur=Decimal("0.5"),
         usd_to_eur=settings.usd_to_eur,
     )
 
@@ -87,9 +90,13 @@ def test_one_call_per_tier_and_one_embedding() -> None:
         pytest.fail(problem, pytrace=False)
 
     models = load_llm_model_map()
-    assert [r.model for r in ledger.requests.values()][:3] == [
+    reservations = list(ledger.reservations.values())
+    assert [f"{r.provider}/{r.model}" for r in reservations][:3] == [
         models.spec_for(FACELESS.core.llm_profile, tier).model for tier in TIERS
     ]
-    assert len(ledger.amounts) >= 4
+    assert len(reservations) >= 4
+    # Every call was settled, and our prices match LiteLLM's.
+    assert ledger.settlements.keys() == ledger.reservations.keys()
+    assert not any(s.mismatch for s in ledger.settlements.values())
     assert 0 < ledger.total < Decimal("0.05")
-    print(f"\nlive smoke test cost: EUR {ledger.total:.6f}")
+    print(f"\nlive smoke test cost: USD {ledger.total:.6f}")

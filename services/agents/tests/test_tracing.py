@@ -1,6 +1,7 @@
 """Langfuse tracing: what is sent, and that its failures never break a call."""
 
 import logging
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -11,6 +12,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from temporalio.testing import ActivityEnvironment
 
+from genai_social.llm.prices import Units
 from genai_social.llm.tracing import CallInfo, LangfuseTracer, Usage
 
 PERSONA_ID = uuid4()
@@ -21,8 +23,9 @@ INFO = CallInfo(
     tier="frontier",
     step="Plan",
     model="anthropic/claude-sonnet-5-5",
+    trace_id=None,
 )
-USAGE = Usage(input_tokens=1000, output_tokens=200, cost_usd=Decimal("0.004"))
+USAGE = Usage(Units(tokens_in=1000, tokens_out=200), Decimal("0.004"))
 
 
 def in_memory_tracer() -> tuple[LangfuseTracer, InMemorySpanExporter]:
@@ -79,6 +82,35 @@ def test_traces_persona_tier_step_tokens_and_cost_but_no_content() -> None:
     assert attributes["langfuse.observation.cost_details"] == '{"total": 0.004}'
     assert not [k for k in attributes if k.endswith((".input", ".output"))]
     assert dict(failed.attributes or {})["langfuse.observation.level"] == "ERROR"
+
+
+def test_the_trace_id_is_known_before_the_call_and_is_the_one_used() -> None:
+    tracer, exporter = in_memory_tracer()
+    call_ids = [uuid4(), uuid4()]
+    trace_ids = [tracer.trace_id(call_id) for call_id in call_ids]
+    assert trace_ids == [call_id.hex for call_id in call_ids]
+    for trace_id in trace_ids:
+        tracer.start(replace(INFO, trace_id=trace_id)).succeed(USAGE)
+    tracer.shutdown()
+    spans = exporter.get_finished_spans()
+    assert [
+        format(span.context.trace_id, "032x") for span in spans if span.context
+    ] == trace_ids
+    assert {dict(s.attributes or {})["langfuse.trace.name"] for s in spans} == {"Plan"}
+
+
+def test_calls_that_cannot_be_traced_have_no_trace_id() -> None:
+    assert LangfuseTracer(broken_setup).trace_id(uuid4()) is None
+
+
+def test_media_usage_is_traced_as_whole_numbers() -> None:
+    tracer, exporter = in_memory_tracer()
+    tracer.start(INFO).succeed(Usage(Units(seconds=Decimal("4.2")), Decimal(1)))
+    tracer.start(INFO).succeed(Usage(Units(images=2), Decimal(1)))
+    tracer.shutdown()
+    key = "langfuse.observation.usage_details"
+    details = [dict(s.attributes or {})[key] for s in exporter.get_finished_spans()]
+    assert details == ['{"seconds": 5}', '{"images": 2}']
 
 
 class BrokenObservation:

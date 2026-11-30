@@ -1,0 +1,471 @@
+"""Read side of the Costs page, from agent.cost_events.
+
+The gauges use the same conditions as the budget guards (db/costs.py), so they always
+agree. Everything is in UTC. Real and demo events are never mixed.
+"""
+
+import csv
+import io
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Any, Protocol
+from uuid import UUID
+
+from sqlalchemy import Select, func, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from genai_social.db.agent_tables import CostEventRow, PersonaRow
+from genai_social.db.costs import media_in_week_of, on_day_of, total_usd
+from genai_social.db.engine import Sessions
+from genai_social.llm.budget import CATEGORIES, day_start, week_start
+
+DAYS = 30
+"""Days in the trend, the tables and the export, today included."""
+TOP_RUNS = 10
+WASTED = ("rejected", "dropped", "failed")
+ZERO = Decimal(0)
+
+Event = CostEventRow
+ByCategory = Mapping[str, Decimal]
+
+
+@dataclass(frozen=True)
+class Caps:
+    daily_eur: Decimal
+    weekly_media_eur: Decimal
+    usd_to_eur: Decimal
+
+
+@dataclass(frozen=True)
+class Gauge:
+    name: str
+    spent_eur: Decimal
+    cap_eur: Decimal
+
+    @property
+    def share(self) -> Decimal:
+        return self.spent_eur / self.cap_eur if self.cap_eur else ZERO
+
+    @property
+    def level(self) -> str:
+        if self.share >= 1:
+            return "reached"
+        return "close" if self.share >= Decimal("0.8") else "ok"
+
+
+@dataclass(frozen=True)
+class Day:
+    day: date
+    costs: ByCategory
+
+    @property
+    def total(self) -> Decimal:
+        return sum(self.costs.values(), ZERO)
+
+
+@dataclass(frozen=True)
+class PersonaCosts:
+    name: str
+    total: Decimal
+    published: int
+    """Published posts with paid calls."""
+    budget_share: Decimal | None
+    """Of its daily budget over the whole period; None if the persona was deleted."""
+
+    @property
+    def per_published(self) -> Decimal | None:
+        return self.total / self.published if self.published else None
+
+
+@dataclass(frozen=True)
+class Waste:
+    outcome: str
+    cost: Decimal
+    runs: int
+
+
+@dataclass(frozen=True)
+class RunCosts:
+    workflow_id: str
+    run_id: str
+    persona: str
+    started_at: datetime
+    calls: int
+    total: Decimal
+    outcome: str | None
+    trace_id: str | None
+    """Of its most expensive traced call."""
+
+
+@dataclass(frozen=True)
+class ModelCosts:
+    provider: str
+    model: str
+    category: str
+    calls: int
+    total: Decimal
+    units: Mapping[str, Decimal]
+    mismatches: int
+
+
+@dataclass(frozen=True)
+class CostReport:
+    totals: Mapping[str, ByCategory]
+    """today, week and month -> category -> cost."""
+    gauges: Sequence[Gauge]
+    trend: Sequence[Day]
+    personas: Sequence[PersonaCosts]
+    waste: Sequence[Waste]
+    post_costs: Decimal
+    """Cost of every run that has an outcome, to put the waste in proportion."""
+    runs: Sequence[RunCosts]
+    models: Sequence[ModelCosts]
+    unsettled: int
+    """Calls still counted at their worst case."""
+    unsettled_cost: Decimal
+    mismatches: int = field(default=0)
+
+    @property
+    def wasted(self) -> Decimal:
+        return sum((w.cost for w in self.waste), ZERO)
+
+
+class CostStore(Protocol):
+    async def report(self, now: datetime, *, demo: bool) -> CostReport: ...
+
+    async def export(self, now: datetime, *, demo: bool) -> str:
+        """The period's events as CSV, oldest first."""
+        ...
+
+
+def _by_category(rows: Iterable[tuple[str, Any]]) -> dict[str, Decimal]:
+    costs = dict.fromkeys(CATEGORIES, ZERO) | {name: Decimal(c) for name, c in rows}
+    return {str(name): cost for name, cost in costs.items()}
+
+
+def _count_runs() -> Any:
+    return func.count(func.distinct(Event.run_id))
+
+
+class PostgresCostStore:
+    def __init__(self, sessions: Sessions, caps: Caps) -> None:
+        self._sessions = sessions
+        self._caps = caps
+
+    async def report(self, now: datetime, *, demo: bool) -> CostReport:
+        since = day_start(now) - timedelta(days=DAYS - 1)
+        recent = (Event.demo.is_(demo), Event.ts >= since, Event.ts <= now)
+        async with self._sessions() as session:
+            personas = {
+                persona.id: persona
+                for persona in await session.scalars(
+                    select(PersonaRow).order_by(PersonaRow.handle)
+                )
+            }
+            health = (
+                await session.execute(
+                    select(
+                        func.count().filter(Event.settled_at.is_(None)),
+                        total_usd(Event.settled_at.is_(None)),
+                        func.count().filter(Event.mismatch.is_(True)),
+                        total_usd(Event.outcome.is_not(None)),
+                    ).where(*recent)
+                )
+            ).one()
+            return CostReport(
+                totals=await self._totals(session, now, demo),
+                gauges=await self._gauges(session, now, demo, personas),
+                trend=await _trend(session, since, recent),
+                personas=await _personas(session, recent, personas, self._caps),
+                waste=await _waste(session, recent),
+                post_costs=Decimal(health[3]),
+                runs=await _runs(session, recent, personas),
+                models=await _models(session, recent),
+                unsettled=health[0],
+                unsettled_cost=Decimal(health[1]),
+                mismatches=health[2],
+            )
+
+    async def _totals(
+        self, session: AsyncSession, now: datetime, demo: bool
+    ) -> dict[str, ByCategory]:
+        today, week = day_start(now), week_start(now)
+        month = today.replace(day=1)
+        query = (
+            select(
+                Event.category,
+                total_usd(Event.ts >= today),
+                total_usd(Event.ts >= week),
+                total_usd(Event.ts >= month),
+            )
+            .where(Event.demo.is_(demo), Event.ts >= min(week, month), Event.ts <= now)
+            .group_by(Event.category)
+        )
+        rows = (await session.execute(query)).all()
+        return {
+            name: _by_category((row[0], row[index]) for row in rows)
+            for index, name in enumerate(("today", "week", "month"), start=1)
+        }
+
+    async def _gauges(
+        self,
+        session: AsyncSession,
+        now: datetime,
+        demo: bool,
+        personas: Mapping[UUID, PersonaRow],
+    ) -> list[Gauge]:
+        caps, rate = self._caps, self._caps.usd_to_eur
+        today = on_day_of(now)
+        everyone, media = (
+            await session.execute(
+                select(total_usd(today), total_usd(media_in_week_of(now))).where(
+                    Event.demo.is_(demo), Event.ts >= week_start(now)
+                )
+            )
+        ).one()
+        by_persona = {
+            persona_id: total
+            for persona_id, total in (
+                await session.execute(
+                    select(Event.persona_id, total_usd())
+                    .where(Event.demo.is_(demo), today)
+                    .group_by(Event.persona_id)
+                )
+            ).all()
+        }
+        return [
+            Gauge("Everyone, today", Decimal(everyone) * rate, caps.daily_eur),
+            Gauge("Media, this week", Decimal(media) * rate, caps.weekly_media_eur),
+            *(
+                Gauge(
+                    f"@{persona.handle}, today",
+                    Decimal(by_persona.get(persona.id, 0)) * rate,
+                    _daily_budget(persona),
+                )
+                for persona in personas.values()
+            ),
+        ]
+
+    async def export(self, now: datetime, *, demo: bool) -> str:
+        since = day_start(now) - timedelta(days=DAYS - 1)
+        query = (
+            select(Event, PersonaRow.handle)
+            .outerjoin(PersonaRow, PersonaRow.id == Event.persona_id)
+            .where(Event.demo.is_(demo), Event.ts >= since, Event.ts <= now)
+            .order_by(Event.ts, Event.id)
+        )
+        async with self._sessions() as session:
+            rows = (await session.execute(query)).all()
+        return to_csv((event, handle) for event, handle in rows)
+
+
+# --- Queries ---
+
+Conditions = tuple[Any, ...]
+
+
+def _daily_budget(persona: PersonaRow) -> Decimal:
+    return Decimal(str(persona.data["core"]["daily_budget_eur"]))
+
+
+def _name(persona_id: UUID | None, personas: Mapping[UUID, PersonaRow]) -> str:
+    persona = personas.get(persona_id) if persona_id else None
+    return f"@{persona.handle}" if persona else "(deleted persona)"
+
+
+async def _trend(
+    session: AsyncSession, since: datetime, recent: Conditions
+) -> list[Day]:
+    day = func.date_trunc("day", Event.ts, "UTC").label("day")
+    query = select(day, Event.category, total_usd()).where(*recent)
+    costs: dict[date, list[tuple[str, Any]]] = {}
+    for start, category, total in await session.execute(
+        query.group_by(day, Event.category)
+    ):
+        costs.setdefault(day_start(start).date(), []).append((category, total))
+    first = since.date()
+    days = (first + timedelta(days=n) for n in range(DAYS))
+    return [Day(d, _by_category(costs.get(d, []))) for d in days]
+
+
+async def _personas(
+    session: AsyncSession,
+    recent: Conditions,
+    personas: Mapping[UUID, PersonaRow],
+    caps: Caps,
+) -> list[PersonaCosts]:
+    query = (
+        select(
+            Event.persona_id,
+            total_usd(),
+            _count_runs().filter(Event.outcome == "published"),
+        )
+        .where(*recent)
+        .group_by(Event.persona_id)
+    )
+    result = []
+    for persona_id, total, published in await session.execute(query):
+        persona = personas.get(persona_id)
+        budget = _daily_budget(persona) * DAYS if persona else None
+        result.append(
+            PersonaCosts(
+                name=_name(persona_id, personas),
+                total=Decimal(total),
+                published=published,
+                budget_share=(
+                    Decimal(total) * caps.usd_to_eur / budget if budget else None
+                ),
+            )
+        )
+    return sorted(result, key=lambda p: (-p.total, p.name))
+
+
+async def _waste(session: AsyncSession, recent: Conditions) -> list[Waste]:
+    query = (
+        select(Event.outcome, total_usd(), _count_runs())
+        .where(*recent, Event.outcome.in_(WASTED))
+        .group_by(Event.outcome)
+    )
+    found = {
+        outcome: Waste(outcome, Decimal(total), runs)
+        for outcome, total, runs in await session.execute(query)
+        if outcome is not None
+    }
+    return [found.get(outcome, Waste(outcome, ZERO, 0)) for outcome in WASTED]
+
+
+async def _runs(
+    session: AsyncSession,
+    recent: Conditions,
+    personas: Mapping[UUID, PersonaRow],
+) -> list[RunCosts]:
+    traces = func.array_agg(
+        aggregate_order_by(Event.langfuse_trace_id, Event.cost_usd.desc(), Event.id)
+    ).filter(Event.langfuse_trace_id.is_not(None))
+    # A run's calls are all for one persona.
+    owners = func.array_agg(Event.persona_id)
+    total = total_usd()
+    query = (
+        select(
+            Event.workflow_id,
+            Event.run_id,
+            func.min(Event.ts),
+            func.count(),
+            total,
+            func.max(Event.outcome),
+            owners,
+            traces,
+        )
+        .where(*recent, Event.workflow_id.is_not(None), Event.run_id.is_not(None))
+        .group_by(Event.workflow_id, Event.run_id)
+        .order_by(total.desc(), Event.workflow_id, Event.run_id)
+        .limit(TOP_RUNS)
+    )
+    return [
+        RunCosts(
+            workflow_id=row[0] or "",  # never null: filtered in the query
+            run_id=row[1] or "",
+            persona=_name(row[6][0], personas),
+            started_at=row[2],
+            calls=row[3],
+            total=Decimal(row[4]),
+            outcome=row[5],
+            trace_id=row[7][0] if row[7] else None,
+        )
+        for row in await session.execute(query)
+    ]
+
+
+UNITS = ("tokens_in", "tokens_out", "seconds", "images")
+
+
+async def _models(session: AsyncSession, recent: Conditions) -> list[ModelCosts]:
+    total = total_usd()
+    units = [func.sum(Event.units[name].as_numeric(20, 4)) for name in UNITS]
+    query: Select[Any] = (
+        select(
+            Event.provider,
+            Event.model,
+            Event.category,
+            func.count(),
+            total,
+            func.count().filter(Event.mismatch.is_(True)),
+            *units,
+        )
+        .where(*recent)
+        .group_by(Event.provider, Event.model, Event.category)
+        .order_by(total.desc(), Event.provider, Event.model)
+    )
+    return [
+        ModelCosts(
+            provider=row[0],
+            model=row[1],
+            category=row[2],
+            calls=row[3],
+            total=Decimal(row[4]),
+            mismatches=row[5],
+            units={
+                name: Decimal(value)
+                for name, value in zip(UNITS, row[6:], strict=True)
+                if value
+            },
+        )
+        for row in await session.execute(query)
+    ]
+
+
+# --- Export ---
+
+CSV_COLUMNS = (
+    "id",
+    "ts",
+    "category",
+    "provider",
+    "model",
+    "tier",
+    "persona_id",
+    "persona",
+    "workflow_id",
+    "run_id",
+    "step",
+    *UNITS,
+    "cost_usd",
+    "computed_usd",
+    "reported_usd",
+    "price_date",
+    "mismatch",
+    "settled_at",
+    "outcome",
+    "langfuse_trace_id",
+    "demo",
+)
+
+
+def _cell(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return f"{value:f}"  # never in scientific notation
+    text = str(value)
+    # Spreadsheets would run text that starts like this as a formula.
+    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
+
+
+def to_csv(rows: Iterable[tuple[CostEventRow, str | None]]) -> str:
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(CSV_COLUMNS)
+    for event, handle in rows:
+        extra = {"persona": handle} | {name: event.units.get(name) for name in UNITS}
+        writer.writerow(
+            _cell(extra[name] if name in extra else getattr(event, name))
+            for name in CSV_COLUMNS
+        )
+    return out.getvalue()

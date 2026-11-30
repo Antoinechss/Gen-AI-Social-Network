@@ -36,6 +36,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.client import LiteLLMClient, output_schema
 from genai_social.llm.embedder import OpenAIEmbedder
 from genai_social.llm.metering import PaidCalls
+from genai_social.llm.prices import Units, load_price_book
 from genai_social.llm.tracing import Usage
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
 from tests.helpers import FACELESS, plan
@@ -110,9 +111,11 @@ class Backend:
         self.transport = httpx.MockTransport(handle)
         self.calls = PaidCalls(
             ledger=self.ledger,
+            prices=load_price_book(),
             personas=FakePersonas(persona),
             tracer=self.tracer,
             daily_budget_eur=Decimal(budget),
+            weekly_media_budget_eur=Decimal(5),
             usd_to_eur=Decimal(usd_to_eur),
         )
         self.deadline_s = deadline_s
@@ -247,7 +250,7 @@ def test_invalid_answers_are_fed_back_and_each_attempt_is_paid_and_traced() -> N
 
     retry = json.dumps(backend.bodies[1]["messages"])
     assert "failed validation" in retry
-    assert len(backend.ledger.amounts) == len(backend.tracer.calls) == 2
+    assert len(backend.ledger.settlements) == len(backend.tracer.calls) == 2
 
 
 def test_still_invalid_after_the_retries() -> None:
@@ -274,16 +277,21 @@ def test_refused_or_truncated_answers_fail_the_step_but_are_paid(
 
 
 def test_real_cost_replaces_the_reservation_and_is_traced() -> None:
-    backend = Backend(message({"passed": True}), usd_to_eur="0.5")
+    backend = Backend(message({"passed": True}))
     backend.generate(Verdict)
 
-    [request] = backend.ledger.requests.values()
+    [reservation] = backend.ledger.reservations.values()
     # Worst case: at least the whole output allowance (8000 tokens at $10/M).
-    assert request.amount_eur > Decimal("0.04")
+    assert reservation.worst_case_usd > Decimal("0.08")
     # Real: 1000 input at $2/M + 200 output at $10/M = $0.004.
-    assert backend.ledger.total == Decimal("0.002")
+    assert backend.ledger.total == Decimal("0.004")
+    [settlement] = backend.ledger.settlements.values()
+    assert settlement.computed_usd == settlement.reported_usd == Decimal("0.004")
+    assert not settlement.mismatch
     [(info, usage)] = backend.tracer.calls
-    assert usage == Usage(1000, 200, Decimal("0.004"))
+    assert usage == Usage(Units(1000, 200), Decimal("0.004"))
+    assert info.trace_id == reservation.langfuse_trace_id
+    assert info.trace_id == reservation.call_id.hex
     assert (info.persona, info.tier, info.step) == ("nova_chef", "frontier", "Plan")
     assert info.model == "anthropic/claude-sonnet-5-5"
 
@@ -300,6 +308,14 @@ def test_nothing_is_sent_when_a_call_could_pass_a_budget(
         backend.generate(Verdict)
     assert backend.requests == [] and backend.ledger.total == 0
     assert "@nova_chef Plan (frontier) not sent" in caplog.text
+
+
+def test_costs_are_converted_to_euros_before_they_are_compared() -> None:
+    """The worst case is a bit over $0.08, so over EUR 0.04 at 0.5."""
+    cheap = Backend(message({"passed": True}), budget="0.06", usd_to_eur="0.5")
+    assert cheap.generate(Verdict).passed
+    with pytest.raises(BudgetExceeded):
+        Backend(budget="0.06", usd_to_eur="1").generate(Verdict)
 
 
 def test_validation_retries_also_need_budget() -> None:
@@ -463,6 +479,8 @@ def test_embedder_requests_1536_dimensions_and_keeps_the_input_order() -> None:
     assert body["dimensions"] == EMBEDDING_DIMENSIONS
     assert backend.ledger.total == Decimal("0.00002")  # 1000 tokens at $0.02/M
     [(info, _)] = backend.tracer.calls
+    [reservation] = backend.ledger.reservations.values()
+    assert reservation.category == "embedding"
     assert (info.kind, info.tier, info.persona) == (
         "embedding",
         "embedding",

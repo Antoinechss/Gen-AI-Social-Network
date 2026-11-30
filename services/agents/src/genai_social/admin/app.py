@@ -1,4 +1,4 @@
-"""The admin review app: queue, approve/reject, history. Local use only.
+"""The admin app: review queue, approve/reject, history, costs. Local use only.
 
 Auth is one admin token: sent once to /login, then kept in an HttpOnly,
 SameSite=Strict cookie (which also blocks cross-site form posts); API clients can
@@ -11,17 +11,22 @@ post's card in place instead of reloading the page.
 import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Form, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from genai_social.admin.charts import stacked_bars
+from genai_social.admin.costs import DAYS, Caps, CostStore
 from genai_social.admin.signals import ReviewSignaller, SignalFailed
 from genai_social.admin.store import ReviewStore
 from genai_social.agents.workflows.models import ReviewDecision
+from genai_social.llm.budget import CATEGORIES
 
 COOKIE = "genai_admin_token"
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -61,7 +66,29 @@ def time_left(delta: timedelta) -> str:
     return f"{hours}h {rest // 60:02d}m left"
 
 
-TEMPLATES.env.filters["time_left"] = time_left
+def usd(amount: Decimal | None) -> str:
+    """Cents from $1, and enough decimals below for costs that are often tiny."""
+    if amount is None:
+        return "–"
+    if amount >= 1 or amount == 0:
+        return f"${amount:,.2f}"
+    return "<$0.0001" if amount < Decimal("0.0001") else f"${amount:.4f}"
+
+
+def percent(share: Decimal | None) -> str:
+    return "–" if share is None else f"{share:.1%}"
+
+
+def utc(at: datetime) -> str:
+    return f"{at.astimezone(UTC):%Y-%m-%d %H:%M}"
+
+
+TEMPLATES.env.filters |= {
+    "time_left": time_left,
+    "usd": usd,
+    "percent": percent,
+    "utc": utc,
+}
 
 
 def create_app(
@@ -69,8 +96,12 @@ def create_app(
     token: str,
     store: ReviewStore,
     signaller: ReviewSignaller,
+    costs: CostStore,
+    caps: Caps,
+    langfuse_project_url: str | None = None,
     clock: Clock = _utcnow,
 ) -> FastAPI:
+    """Without `langfuse_project_url`, the Costs page shows trace ids, not links."""
     if not token.strip():
         raise ValueError("an admin token is required (GENAI_ADMIN_TOKEN)")
     expected = token.encode()
@@ -151,6 +182,40 @@ def create_app(
     @app.get("/history", dependencies=[Depends(page_auth)])
     async def history(request: Request) -> Response:
         return render(request, "history.html", decisions=await store.history())
+
+    # --- Costs ---
+
+    def trace_url(trace_id: str | None) -> str | None:
+        if not (trace_id and langfuse_project_url):
+            return None
+        return f"{langfuse_project_url}/traces/{quote(trace_id, safe='')}"
+
+    @app.get("/costs", dependencies=[Depends(page_auth)])
+    async def costs_page(request: Request, demo: bool = False) -> Response:
+        report = await costs.report(clock(), demo=demo)
+        return render(
+            request,
+            "costs.html",
+            report=report,
+            chart=stacked_bars(report.trend),
+            categories=CATEGORIES,
+            caps=caps,
+            days=DAYS,
+            demo=demo,
+            query="?demo=1" if demo else "",
+            links=langfuse_project_url is not None,
+            trace_url=trace_url,
+        )
+
+    @app.get("/costs.csv", dependencies=[Depends(page_auth)])
+    async def costs_csv(demo: bool = False) -> Response:
+        now = clock()
+        name = f"costs{'-demo' if demo else ''}-{now.astimezone(UTC):%Y-%m-%d}.csv"
+        return Response(
+            await costs.export(now, demo=demo),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
 
     # --- Decisions ---
 
