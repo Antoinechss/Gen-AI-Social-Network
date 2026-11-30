@@ -42,7 +42,10 @@ address has its own login. The direct ports still work: 8400 (admin) and 8000 (A
 scripts/app-sim.sh     # needs Xcode with an iPhone simulator, and `npm install` in apps/mobile
 ```
 
-It ignores the API settings in `apps/mobile/.env.local`. Ctrl-C stops it.
+It starts the simulator and Expo Go before Expo, which gives up if the app is slow to
+open. If Expo Go isn't installed yet, the first try can still time out: run it again. It
+ignores the API settings in `apps/mobile/.env.local`, and only this Mac can reach its
+server. Add `--clear` to clear Expo's cache. Ctrl-C stops it.
 
 `dev-up.sh` also starts Postgres and the agents worker. It waits until each service
 really responds. If one doesn't start, it stops the others (except Postgres) and tells
