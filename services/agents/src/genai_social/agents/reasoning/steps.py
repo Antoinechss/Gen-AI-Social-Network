@@ -73,7 +73,7 @@ class Reflect(DepsStep):
         reflection = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
-            tier="frontier",
+            tier="mid",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Reflect on how your recent content performed. Judge quality by "

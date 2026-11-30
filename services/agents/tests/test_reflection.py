@@ -166,7 +166,7 @@ def test_next_post_reflect_step_reads_latest_daily_reflection() -> None:
 
     [reflect_prompt] = fakes.llm.prompts(Reflection)
     assert "short budget recipes get saved the most" in reflect_prompt
-    assert fakes.llm.tiers(Reflection) == {"frontier"}
+    assert fakes.llm.tiers(Reflection) == {"mid"}
 
 
 def test_budget_exceeded_skips_the_daily_reflection() -> None:

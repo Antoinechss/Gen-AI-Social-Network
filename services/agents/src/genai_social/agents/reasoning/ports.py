@@ -40,8 +40,8 @@ RECENT_TOPICS_WINDOW = 20
 Vector = list[float]
 
 LLMTier = Literal["frontier", "mid", "cheap"]
-"""Final specs, critiques and the posting reflection use frontier; drafting, research,
-fact checks and the daily reflection mid; engagement cheap."""
+"""Only final specs use frontier. The rest of posting, and the daily reflection, use mid;
+engagement uses cheap."""
 
 
 @dataclass(frozen=True)

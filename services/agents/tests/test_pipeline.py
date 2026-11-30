@@ -110,23 +110,23 @@ def test_each_submission_gets_its_own_request_id() -> None:
     assert first.request_id != second.request_id
 
 
-def test_drafting_and_checking_facts_use_mid_and_the_spec_frontier() -> None:
+def test_only_the_final_spec_uses_frontier() -> None:
     fakes = setup(EMBODIED_KNOWLEDGE)
     fakes.media.previews = (IMAGE,)
     run(EMBODIED_KNOWLEDGE, fakes)
     tiers = {call.step: call.tier for call in fakes.llm.calls}
     assert tiers == {
-        "Reflect": "frontier",
+        "Reflect": "mid",
         "Plan": "mid",
-        "ContinuityCheck": "frontier",
+        "ContinuityCheck": "mid",
         "FindPages1": "mid",
         "FindPages2": "mid",
         "GroundedResearch": "mid",
         "DraftText": "mid",
         "FactCheck": "mid",
         "WriteSpec": "frontier",
-        "TextCritique": "frontier",
-        "MediaCritique": "frontier",
+        "TextCritique": "mid",
+        "MediaCritique": "mid",
     }
 
 

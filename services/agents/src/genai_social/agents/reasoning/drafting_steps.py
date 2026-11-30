@@ -239,7 +239,7 @@ class TextCritique(DepsStep):
         critique = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
-            tier="frontier",
+            tier="mid",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Critique this post before its media is generated: the plan, caption, "
@@ -286,7 +286,7 @@ class MediaCritique(DepsStep):
         critique = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
-            tier="frontier",
+            tier="mid",
             system=(
                 "You check generated media before it is published. Judge only what you "
                 "can see."

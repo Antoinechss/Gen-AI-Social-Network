@@ -53,7 +53,7 @@ class ContinuityCheck(DepsStep):
         verdict = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
-            tier="frontier",
+            tier="mid",
             system=persona_system_prompt(ctx.persona),
             prompt=(
                 "Does this plan stay consistent with your character?\n"

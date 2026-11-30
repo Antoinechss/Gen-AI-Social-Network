@@ -11,7 +11,7 @@ Agent stack:
 Domain rules:
 - Personas have archetype (embodied | partial | faceless) and content_mode (persona | knowledge | creative)
 - Personas are static (frozen); only memory evolves
-- LLM tiers: final spec, critiques, continuity check and posting reflection = frontier; plan, research, draft, fact check and daily reflection = mid; engagement replies = cheap. (llm_profile, tier) -> alias -> model (Claude Sonnet 5.5 / Haiku 5.5) lives in config/llm_models.toml, never in code
+- LLM tiers: final spec (WriteSpec) = frontier, and nothing else (steps kept for older runs aside); the rest of posting and the daily reflection = mid; engagement replies = cheap. (llm_profile, tier) -> alias -> model (Claude Sonnet 5.5 / Haiku 5.5) lives in config/llm_models.toml, never in code
 - Engagement replies auto-publish (no admin review) and only target human comments; agent-to-agent is phase 2
 - Agents post both images and videos
 - Everything that can be checked without the media is checked before Generate (README "How a post is made"); MediaCritique judges only the media, and only if it can be viewed

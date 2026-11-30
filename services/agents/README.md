@@ -115,17 +115,17 @@ Everything that can be checked without the media is checked before paying for it
 
 | Step | Tier | If it fails |
 |---|---|---|
-| `Observe`, `Reflect` | `Reflect`: frontier | |
+| `Observe`, `Reflect` | `Reflect`: mid | |
 | `Plan` | mid | |
-| `ContinuityCheck` (embodied), `TopicDedup` (faceless) | `ContinuityCheck`: frontier | back to `Plan` |
+| `ContinuityCheck` (embodied), `TopicDedup` (faceless) | `ContinuityCheck`: mid | back to `Plan` |
 | `GroundedResearch` (knowledge) | mid | the topic is dropped: back to `Plan` |
 | `DraftText`: final caption and narration, video length | mid | |
 | `FactCheck` (knowledge) | mid | back to `DraftText` |
 | `WriteSpec`: the visuals | frontier | |
 | `IdentityInjection` (embodied), `SignatureInjection` (partial) | no model | |
-| `TextCritique`: plan, words and spec | frontier | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
+| `TextCritique`: plan, words and spec | mid | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
 | `Generate` | | |
-| `MediaCritique`: only the media, and only if it can be viewed | frontier | back to `Generate`, or dropped |
+| `MediaCritique`: only the media, and only if it can be viewed | mid | back to `Generate`, or dropped |
 | `SubmitForReview` | | |
 
 All checks share two retries per post. After that, the post is dropped.
@@ -266,8 +266,8 @@ fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
 
 | Use | Model |
 |---|---|
-| `frontier`: posting reflection, continuity check, final spec, critiques | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
-| `mid`: plan, research, draft, fact check, daily reflection; `cheap`: replies | Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`) |
+| `frontier`: final spec of a post | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
+| `mid`: the rest of posting, daily reflection; `cheap`: replies | Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`) |
 | Embeddings | OpenAI `text-embedding-3-small`, 1536 dimensions |
 
 - **Keys** are read by `Settings` only and passed to the client that needs them, never
