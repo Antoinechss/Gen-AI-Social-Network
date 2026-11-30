@@ -1,6 +1,6 @@
 # 0002: Pydantic AI for reasoning steps
 
-- **Status:** Accepted, **not implemented**
+- **Status:** Superseded by [0011](0011-own-llm-client.md), never implemented
 - **Date:** 2026-11-27
 - **Source:** b00ce34 (dependency), f3b032e (first CLAUDE.md)
 

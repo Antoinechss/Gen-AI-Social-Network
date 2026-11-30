@@ -16,7 +16,6 @@ dependencies = [
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.4",
-    "pydantic-ai>=2.76.0",
     "pydantic-settings>=2.16.3",
     "python-multipart>=0.0.34",
     "sqlalchemy[asyncio]>=2.1.9",
