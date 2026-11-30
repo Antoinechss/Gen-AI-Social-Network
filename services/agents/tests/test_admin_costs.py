@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from genai_social.admin.__main__ import langfuse_project_url
 from genai_social.admin.app import create_app, usd
 from genai_social.admin.charts import (
+    GAP,
     LEFT,
     RIGHT,
     TOP,
@@ -179,8 +180,8 @@ def test_the_page_shows_every_section() -> None:
         "This week $3.50",
         "This month $1,244.50",
         "€0.3000 of €1.50 (20.0%)",
-        "€4.5000 of €5.00 (90.0%) ⚠ close to the cap",
-        "€1.2000 of €1.00 (120.0%) ⛔ cap reached",
+        "€4.5000 of €5.00 (90.0%) Close to the cap",
+        "€1.2000 of €1.00 (120.0%) Cap reached",
         "@nova_chef $6.00 3 $2.00 20.0%",
         "(deleted persona) $1.00 0 – –",
         "Waste: $2.00 (25.0% of what posts cost)",
@@ -326,7 +327,7 @@ def test_bars_stack_categories_in_a_fixed_order_at_their_exact_height() -> None:
     assert tops == pytest.approx([TOP, TOP + plot / 2], abs=0.1)
     first, second = (heights(segment.path) for segment in stacked.segments)
     assert max(first) == chart.baseline
-    assert min(first) - max(second) == pytest.approx(2, abs=0.11)  # the gap
+    assert min(first) - max(second) == pytest.approx(GAP, abs=0.11)
 
 
 def heights(path: str) -> list[float]:
