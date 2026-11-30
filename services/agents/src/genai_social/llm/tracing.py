@@ -5,6 +5,7 @@ answers: they can contain human comments.
 """
 
 import logging
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -13,6 +14,8 @@ from uuid import UUID
 
 from pydantic import SecretStr
 from temporalio import activity
+
+from genai_social.llm.prices import Units
 
 logger = logging.getLogger(__name__)
 
@@ -26,14 +29,15 @@ class CallInfo:
     tier: str
     step: str
     model: str
+    trace_id: str | None
+    """From Tracer.trace_id. Known before the call, so its event can have it."""
 
 
 @dataclass(frozen=True)
 class Usage:
-    input_tokens: int
-    output_tokens: int
+    units: Units
     cost_usd: Decimal | None
-    """None when the price couldn't be computed."""
+    """None when unknown."""
 
 
 class CallTrace(Protocol):
@@ -43,6 +47,10 @@ class CallTrace(Protocol):
 
 
 class Tracer(Protocol):
+    def trace_id(self, call_id: UUID) -> str | None:
+        """The trace id for a call; None if it won't be traced."""
+        ...
+
     def start(self, info: CallInfo) -> CallTrace: ...
 
     def shutdown(self) -> None:
@@ -64,6 +72,15 @@ def _session_id() -> str | None:
     return activity.info().workflow_id if activity.in_activity() else None
 
 
+def _usage_details(units: Units) -> dict[str, int]:
+    """Langfuse's names for tokens, and whole numbers only."""
+    names = {"tokens_in": "input", "tokens_out": "output"}
+    return {
+        names.get(name, name): math.ceil(value)
+        for name, value in units.as_json().items()
+    }
+
+
 class _LangfuseTrace:
     def __init__(self, observation: Any | None) -> None:
         self._observation = observation
@@ -71,7 +88,7 @@ class _LangfuseTrace:
     def succeed(self, usage: Usage) -> None:
         cost = None if usage.cost_usd is None else {"total": float(usage.cost_usd)}
         self._end(
-            usage_details={"input": usage.input_tokens, "output": usage.output_tokens},
+            usage_details=_usage_details(usage.units),
             cost_details=cost,
         )
 
@@ -90,6 +107,9 @@ class LangfuseTracer:
     def __init__(self, client_factory: Callable[[], Any]) -> None:
         self._client = _safely("setup", client_factory)
 
+    def trace_id(self, call_id: UUID) -> str | None:
+        return None if self._client is None else call_id.hex
+
     def start(self, info: CallInfo) -> CallTrace:
         return _LangfuseTrace(_safely("start", lambda: self._start(info)))
 
@@ -105,6 +125,7 @@ class LangfuseTracer:
             tags=[info.tier, info.persona],
         ):
             return self._client.start_observation(
+                trace_context={"trace_id": info.trace_id} if info.trace_id else None,
                 name=info.step,
                 as_type=info.kind,
                 model=info.model,

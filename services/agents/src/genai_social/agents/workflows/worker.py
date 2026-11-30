@@ -15,6 +15,7 @@ from temporalio.worker import Worker
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.workflows.activities import PostingActivities
 from genai_social.agents.workflows.common import TASK_QUEUE
+from genai_social.agents.workflows.cost_activities import CostActivities
 from genai_social.agents.workflows.engagement_activities import EngagementActivities
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
 from genai_social.agents.workflows.metrics_activities import MetricsActivities
@@ -42,6 +43,7 @@ def build_worker(
             *EngagementActivities(deps).all(),
             *ReflectionActivities(deps).all(),
             *MetricsActivities(deps).all(),
+            *CostActivities(deps).all(),
         ],
     )
 

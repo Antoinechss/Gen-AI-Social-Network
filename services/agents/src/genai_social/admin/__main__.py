@@ -8,11 +8,13 @@ use only. Reads Postgres (GENAI_DATABASE_URL) and signals Temporal
 import argparse
 import sys
 from collections.abc import Sequence
+from urllib.parse import quote
 
 import uvicorn
 from fastapi import FastAPI
 
 from genai_social.admin.app import create_app
+from genai_social.admin.costs import Caps, PostgresCostStore
 from genai_social.admin.signals import TemporalReviewSignaller
 from genai_social.admin.store import PostgresReviewStore
 from genai_social.agents.workflows.worker import connect
@@ -27,11 +29,26 @@ def build_app(settings: Settings) -> FastAPI:
     if not token.strip():
         raise ValueError("GENAI_ADMIN_TOKEN is not set")
     sessions = create_sessions(create_engine(settings.database_url))
+    caps = Caps(
+        daily_eur=settings.daily_budget_eur,
+        weekly_media_eur=settings.weekly_media_budget_eur,
+        usd_to_eur=settings.usd_to_eur,
+    )
     return create_app(
         token=token,
         store=PostgresReviewStore(sessions),
         signaller=TemporalReviewSignaller(connect),
+        costs=PostgresCostStore(sessions, caps),
+        caps=caps,
+        langfuse_project_url=langfuse_project_url(settings),
     )
+
+
+def langfuse_project_url(settings: Settings) -> str | None:
+    host = settings.langfuse_host.rstrip("/")
+    if not settings.langfuse_project_id or not host.startswith(("http://", "https://")):
+        return None
+    return f"{host}/project/{quote(settings.langfuse_project_id, safe='')}"
 
 
 def main(argv: Sequence[str] | None = None) -> int:

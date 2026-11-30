@@ -1,0 +1,39 @@
+# What each paid model costs, in USD. Every paid call is priced from this file: first its
+# worst case (for the budgets), then its real usage.
+#
+# Versioned: a call uses the entry with the latest effective_from (UTC) that isn't after
+# the call. When a price changes, add an entry with the new date. Never edit or delete
+# one: past costs must stay explainable. A model with no entry for a call's date can't be
+# called.
+#
+#   tokens_in, tokens_out   per million tokens
+#   seconds                 per second of video
+#   images                  per image
+#   long_prompt             replaces the token prices of the whole request (output too)
+#                           when its input is over `over` tokens
+#
+# effective_from is when we started relying on a price, not when the provider set it.
+# Media models are missing until a provider is chosen: add its prices with its client.
+
+# https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-11-29)
+[[prices]]
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+effective_from = 2026-11-01
+tokens_in = 2.00
+tokens_out = 10.00
+
+[[prices]]
+provider = "anthropic"
+model = "claude-haiku-5-5"
+effective_from = 2026-11-01
+tokens_in = 0.10
+tokens_out = 0.50
+long_prompt = { over = 100_000, tokens_in = 0.50, tokens_out = 2.50 }
+
+# https://developers.openai.com/api/docs/models/text-embedding-3-small (checked 2026-11-29)
+[[prices]]
+provider = "openai"
+model = "text-embedding-3-small"
+effective_from = 2026-11-01
+tokens_in = 0.02

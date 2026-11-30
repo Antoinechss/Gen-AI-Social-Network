@@ -7,6 +7,7 @@ import pytest
 from genai_social.agents.reasoning.hooks import on_post_approved
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.schemas.loop import PublishRequest
+from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
@@ -40,6 +41,7 @@ def test_on_post_approved_twice_logs_one_life_event_and_one_memory_post(
             memory=PostgresMemoryStore(sessions, FakeEmbedder()),
             platform=PostgresPlatformClient(sessions),
             personas=personas,
+            costs=PostgresCostLedger(sessions),
         )
         await deps.platform.submit_for_review(request)
         for _ in range(2):  # the hook activity is retried

@@ -1,6 +1,8 @@
 """Alembic migrations upgrade and downgrade cleanly, and match the ORM models."""
 
 import asyncio
+from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -16,6 +18,8 @@ from tests.integration.db import alembic_config, fresh_database, sql
 
 pytestmark = pytest.mark.integration
 
+NOON = datetime(2026, 11, 29, 12, tzinfo=UTC)
+
 EXPECTED_TABLES = {
     ("agent", "personas"),
     ("agent", "post_memory"),
@@ -24,7 +28,7 @@ EXPECTED_TABLES = {
     ("agent", "daily_reflections"),
     ("agent", "replies"),
     ("agent", "engagement_cursors"),
-    ("agent", "llm_spend"),
+    ("agent", "cost_events"),
     ("platform", "posts"),
     ("platform", "comments"),
     ("platform", "post_metrics"),
@@ -289,6 +293,64 @@ def test_0010_marks_only_the_seeded_posts_metrics_as_seeded() -> None:
                 "ck_post_metrics_completion_rate",
             }
             command.downgrade(config, "0009")
+
+
+def test_0011_moves_past_spend_both_ways() -> None:
+    """So upgrading in the middle of a day doesn't reset its budgets."""
+    with fresh_database("genai_migrations") as url:
+        config = alembic_config(url)
+        command.upgrade(config, "0010")
+        llm, embedding = uuid4(), uuid4()
+        for row in (
+            (llm, "Plan", "anthropic/claude-sonnet-5-5", "0.25", None),
+            (embedding, "Embed", "openai/text-embedding-3-small", "0.0001", NOON),
+        ):
+            sql(
+                url,
+                "INSERT INTO agent.llm_spend (id, day, step, model, amount_eur, "
+                "settled_at, created_at) "
+                "VALUES (%s, '2026-11-29', %s, %s, %s, %s, '2026-11-29 12:00+00')",
+                *row,
+            )
+        before = sql(url, "SELECT * FROM agent.llm_spend ORDER BY id")
+
+        command.upgrade(config, "0011")
+        rows = sql(
+            url,
+            "SELECT id, ts, category, provider, model, cost_usd, settled_at, demo "
+            "FROM agent.cost_events",
+        )
+        assert set(rows) == {
+            (
+                llm,
+                NOON,
+                "llm",
+                "anthropic",
+                "claude-sonnet-5-5",
+                Decimal("0.25"),
+                None,
+                False,
+            ),
+            (
+                embedding,
+                NOON,
+                "embedding",
+                "openai",
+                "text-embedding-3-small",
+                Decimal("0.0001"),
+                NOON,
+                False,
+            ),
+        }
+
+        sql(
+            url,
+            "INSERT INTO agent.cost_events (id, ts, category, provider, model, step, "
+            "cost_usd, demo) VALUES (%s, now(), 'llm', 'p', 'm', 's', 1, true)",
+            uuid4(),
+        )
+        command.downgrade(config, "0010")  # without the demo event
+        assert sql(url, "SELECT * FROM agent.llm_spend ORDER BY id") == before
 
 
 def check_constraints(url: str) -> set[object]:

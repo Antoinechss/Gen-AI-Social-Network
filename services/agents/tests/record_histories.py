@@ -40,6 +40,7 @@ SCENARIOS: dict[str, Persona] = {
     "embodied_knowledge_approved": EMBODIED_KNOWLEDGE,
     "partial_approved": PARTIAL,
     "faceless_approved": FACELESS,
+    "faceless_approved_costs_tagged": FACELESS,  # after the tag-cost-outcome patch
 }
 
 

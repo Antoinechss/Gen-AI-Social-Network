@@ -4,6 +4,7 @@ The step order and the rewind/retry/drop logic are not reimplemented here: the
 workflow feeds activity-backed steps to the same `run_pipeline` used locally.
 """
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -11,7 +12,7 @@ from uuid import UUID
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError
+from temporalio.exceptions import ActivityError, FailureError
 
 with workflow.unsafe.imports_passed_through():
     from genai_social.agents.reasoning.context import (
@@ -27,6 +28,7 @@ with workflow.unsafe.imports_passed_through():
         run_pipeline,
         step_names,
     )
+    from genai_social.agents.reasoning.ports import CostOutcome
     from genai_social.agents.workflows.activities import (
         STEP_ACTIVITIES,
         PostingActivities,
@@ -38,10 +40,12 @@ with workflow.unsafe.imports_passed_through():
         skipped_for_budget,
         step_failed_error,
     )
+    from genai_social.agents.workflows.cost_activities import CostActivities
     from genai_social.agents.workflows.models import (
         PostStatus,
         ReviewDecision,
         ReviewInput,
+        TagOutcomeInput,
     )
 
 REVIEW_TIMEOUT = timedelta(hours=72)
@@ -55,6 +59,17 @@ GENERATE_RETRY = RetryPolicy(
     maximum_attempts=5,
     non_retryable_error_types=NON_RETRYABLE,
 )
+
+
+COST_OUTCOME_PATCH = "tag-cost-outcome"
+"""workflow.patched() id: before it, runs ended without tagging their costs."""
+COST_OUTCOMES: dict[str, CostOutcome] = {
+    "approved": "published",
+    "rejected": "rejected",
+    "dropped": "dropped",
+}
+"""PostStatus.outcome of a run that returned -> the outcome of its costs."""
+TAG_RETRY = RetryPolicy(maximum_attempts=10, non_retryable_error_types=NON_RETRYABLE)
 
 
 @dataclass(frozen=True)
@@ -87,6 +102,31 @@ class PostWorkflow:
 
     @workflow.run
     async def run(self, persona_id: UUID) -> PostStatus:
+        try:
+            status = await self._run(persona_id)
+        except (FailureError, asyncio.CancelledError):  # failed or cancelled
+            await self._tag_costs("failed")
+            raise
+        await self._tag_costs(COST_OUTCOMES[status.outcome])
+        return status
+
+    async def _tag_costs(self, outcome: CostOutcome) -> None:
+        """Last step of every run. It never changes how the run ends."""
+        if not workflow.patched(COST_OUTCOME_PATCH):
+            return
+        try:
+            await workflow.execute_activity_method(
+                CostActivities.tag_outcome,
+                TagOutcomeInput(outcome=outcome),
+                start_to_close_timeout=DEFAULT_TIMEOUT,
+                retry_policy=TAG_RETRY,
+            )
+        except ActivityError as exc:
+            workflow.logger.warning(
+                "costs not tagged as %s: %s", outcome, exc.cause or exc
+            )
+
+    async def _run(self, persona_id: UUID) -> PostStatus:
         persona = await workflow.execute_activity_method(
             PostingActivities.load_persona,
             persona_id,

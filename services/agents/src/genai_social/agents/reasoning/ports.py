@@ -24,7 +24,7 @@ class TransientError(Exception):
 
 
 class BudgetExceeded(Exception):
-    """A paid call would pass a daily budget (global or the persona's), so it wasn't
+    """A paid call would pass a budget (daily, or weekly for media), so it wasn't
     sent. Not worth retrying: the step that needed it is skipped."""
 
 
@@ -186,6 +186,17 @@ class ReviewContext:
     critique: CritiqueResult | None = None
 
 
+CostOutcome = Literal["published", "rejected", "dropped", "failed"]
+"""What became of the post that a run's paid calls were for."""
+
+
+class CostTagger(Protocol):
+    async def tag_outcome(self, run: WorkflowRef, outcome: CostOutcome) -> int:
+        """Tag every paid call of a run with its outcome; returns how many there are.
+        Idempotent."""
+        ...
+
+
 class PlatformClient(Protocol):
     """The social network's internal API."""
 
@@ -239,4 +250,5 @@ class PipelineDeps:
     memory: MemoryStore
     platform: PlatformClient
     personas: PersonaRepository
+    costs: CostTagger
     topic_similarity_threshold: float = DEFAULT_TOPIC_SIMILARITY_THRESHOLD

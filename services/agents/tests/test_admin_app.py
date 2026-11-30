@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from genai_social.admin.__main__ import EXIT_NO_TOKEN, main
 from genai_social.admin.app import COOKIE, SECURITY_HEADERS, create_app
+from genai_social.admin.costs import Caps, CostReport
 from genai_social.admin.signals import SignalFailed
 from genai_social.admin.store import Decision, QueueItem
 from genai_social.agents.reasoning.ports import WorkflowRef
@@ -74,10 +76,28 @@ class FakeSignaller:
         self.sent.append((workflow, decision))
 
 
+CAPS = Caps(Decimal("1.5"), Decimal(5), Decimal(1))
+
+
+class NoCosts:
+    async def report(self, now: datetime, *, demo: bool) -> CostReport:
+        raise AssertionError("not used here (see test_admin_costs.py)")
+
+    async def export(self, now: datetime, *, demo: bool) -> str:
+        raise AssertionError("not used here (see test_admin_costs.py)")
+
+
 def client(
     store: FakeStore, signaller: FakeSignaller, *, logged_in: bool = True
 ) -> TestClient:
-    app = create_app(token=TOKEN, store=store, signaller=signaller, clock=lambda: NOW)
+    app = create_app(
+        token=TOKEN,
+        store=store,
+        signaller=signaller,
+        costs=NoCosts(),
+        caps=CAPS,
+        clock=lambda: NOW,
+    )
     http = TestClient(app, follow_redirects=False)
     if logged_in:
         http.headers["Authorization"] = f"Bearer {TOKEN}"
@@ -96,7 +116,13 @@ def test_app_and_cli_refuse_to_start_without_a_token(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(ValueError, match="GENAI_ADMIN_TOKEN"):
-        create_app(token="  ", store=FakeStore(), signaller=FakeSignaller())
+        create_app(
+            token="  ",
+            store=FakeStore(),
+            signaller=FakeSignaller(),
+            costs=NoCosts(),
+            caps=CAPS,
+        )
 
     monkeypatch.chdir(tmp_path)  # no stray .env
     monkeypatch.delenv("GENAI_ADMIN_TOKEN", raising=False)
