@@ -23,7 +23,7 @@ from genai_social.llm.budget import (
     CostReservation,
     Settlement,
 )
-from genai_social.llm.gateway import ProviderFailure, provider_failure
+from genai_social.llm.gateway import FailedCall, ProviderFailure, provider_failure
 from genai_social.llm.prices import (
     ComputedCost,
     PriceBook,
@@ -90,6 +90,7 @@ class PaidCalls:
         worst_case_usd: Decimal = Decimal(0),
         secrets: tuple[SecretStr, ...] = (),
         call_id: UUID | None = None,
+        count_highest: bool = False,
     ) -> R:
         """Raises BudgetExceeded before sending anything if a limit would be passed,
         TransientError for failures worth retrying, StepFailed for the others.
@@ -99,6 +100,10 @@ class PaidCalls:
         Each attempt is normally a new call, because it's billed again. A client whose
         provider deduplicates retries (e.g. a video job resumed by another attempt)
         passes the same `call_id` every time, so it's only counted once.
+        `count_highest` counts the highest of our cost and the reported one, for
+        providers whose reported cost isn't sure: an error there can't loosen a budget.
+        A failed call costs what `send` says (FailedCall); if it doesn't know, its worst
+        case stays reserved, unless it definitely wasn't billed.
         """
         # Current limits, not the snapshot a running workflow may carry.
         core = (await self._personas.get(persona_id)).core
@@ -148,23 +153,29 @@ class PaidCalls:
             )
         )
         failure: ProviderFailure | None = None
+        failure_cost: Decimal | None = None
         try:
             response = await send()
         except Exception as exc:  # noqa: BLE001 - every failure is translated below
             failure = provider_failure(exc, model, *secrets)
+            failure_cost = exc.cost_usd if isinstance(exc, FailedCall) else None
             trace.fail(type(exc).__name__)
         except BaseException as exc:  # cancelled: may be billed, keep the reservation
             trace.fail(type(exc).__name__)
             raise
         if failure is not None:
-            if not failure.billed:
+            if failure_cost is not None:
+                known = self._price(model, Usage(Units(), failure_cost), ts)
+                if known is not None:
+                    await self._settle(call_id, known)
+            elif not failure.billed:
                 await self._settle(call_id, NOT_BILLED)
             # Raised outside the except block, so the provider's exception isn't even
             # attached as __context__: its message and frames can contain the key.
             raise failure.error
 
         usage = usage_of(response)
-        settlement = self._price(model, usage, ts)
+        settlement = self._price(model, usage, ts, count_highest)
         trace.succeed(Usage(usage.units, settlement.cost_usd if settlement else None))
         if settlement is None:
             logger.warning("no price for %s; keeping its worst case as spent", model)
@@ -179,7 +190,9 @@ class PaidCalls:
             problem = str(exc)
         raise StepFailed(f"not sent: {problem}")
 
-    def _price(self, model: str, usage: Usage, at: datetime) -> Settlement | None:
+    def _price(
+        self, model: str, usage: Usage, at: datetime, count_highest: bool = False
+    ) -> Settlement | None:
         """None if the call can't be priced at all."""
         reported = usage.cost_usd
         computed: ComputedCost | None = None
@@ -205,6 +218,8 @@ class PaidCalls:
             )
         cost = reported if reported is not None else computed.usd if computed else None
         assert cost is not None  # one of them is set, checked above
+        if count_highest and computed is not None:
+            cost = max(cost, computed.usd)
         return Settlement(
             units=usage.units,
             cost_usd=cost,

@@ -40,11 +40,30 @@ class ProviderFailure:
     """False only when the provider definitely didn't bill the request."""
 
 
+class FailedCall(Exception):
+    """A failure that a client has already classified, with an error that's safe to
+    show: no key, and no provider exception attached."""
+
+    def __init__(
+        self,
+        error: TransientError | StepFailed,
+        *,
+        billed: bool,
+        cost_usd: Decimal | None = None,
+    ) -> None:
+        """`cost_usd`: what the provider says the failed call cost, if it does."""
+        super().__init__(str(error))
+        self.failure = ProviderFailure(error, billed)
+        self.cost_usd = cost_usd
+
+
 def provider_failure(
     exc: Exception, model: str, *secrets: SecretStr
 ) -> ProviderFailure:
     """Translate a LiteLLM error: transient ones are retried by Temporal, the rest
     (bad request, bad key, unknown model) fail the step. No key ever gets through."""
+    if isinstance(exc, FailedCall):
+        return exc.failure
     summary = f"{model}: {type(exc).__name__}"
     if isinstance(exc, MAYBE_BILLED):
         return ProviderFailure(TransientError(summary), billed=True)

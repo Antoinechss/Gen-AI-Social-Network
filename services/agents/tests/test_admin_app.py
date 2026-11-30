@@ -24,6 +24,7 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import CritiqueResult
 from genai_social.agents.workflows.models import ReviewDecision
+from genai_social.media.storage import LocalMediaStorage
 from tests.factories import VOICE
 from tests.helpers import NOTES, PAGE_URL, QUOTE, media_critique, spec, text_critique
 
@@ -410,3 +411,37 @@ def test_the_queue_address_needs_the_token() -> None:
     anonymous = client(FakeStore(item()), FakeSignaller(), logged_in=False)
     response = anonymous.get("/queue")
     assert (response.status_code, response.headers["location"]) == (303, "/login")
+
+
+# --- Our own media ---
+
+
+def test_our_media_is_shown_in_the_card_and_needs_the_token(tmp_path: Path) -> None:
+    storage = LocalMediaStorage(tmp_path / "media")
+    with storage.incoming() as path:
+        path.write_bytes(b"0123456789")
+        uri = storage.save(path, f"{uuid4()}.mp4")
+    url = f"/media/{uri.removeprefix('media://')}"
+    assert f'<video src="{url}"' in card(format="video", media_uri=uri)
+
+    app = create_app(
+        token=TOKEN,
+        store=FakeStore(),
+        signaller=FakeSignaller(),
+        costs=NoCosts(),
+        caps=CAPS,
+        media=storage,
+    )
+    http = TestClient(app, follow_redirects=False)
+    assert http.get(url).status_code == 303
+    auth = {"Authorization": f"Bearer {TOKEN}"}
+    whole = http.get(url, headers=auth)
+    assert (whole.status_code, whole.content) == (200, b"0123456789")
+    assert whole.headers["content-type"] == "video/mp4"
+    assert whole.headers["x-content-type-options"] == "nosniff"
+    part = http.get(url, headers=auth | {"Range": "bytes=2-4"})
+    assert (part.status_code, part.content) == (206, b"234")
+    for other in (f"{uuid4()}.mp4", "..%2Fsecret.mp4", "secret.mp4"):
+        assert http.get(f"/media/{other}", headers=auth).status_code == 404
+    without = client(FakeStore(), FakeSignaller())
+    assert without.get(url).status_code == 404

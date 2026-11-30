@@ -20,5 +20,6 @@ or alternative had been recorded, they say so instead of guessing.
 | [0006: A human reviews every post](0006-human-review.md) | Accepted |
 | [0007: One cost ledger for every budget](0007-cost-ledger.md) | Accepted |
 | [0008: Fact checks with code, then Sonnet](0008-fact-check.md) | Accepted |
-| [0009: Kling for video](0009-kling.md) | Planned |
+| [0009: Kling for video](0009-kling.md) | Superseded by 0012 |
 | [0010: The API contract comes first](0010-contract-first.md) | Accepted |
+| [0012: Kling through fal.ai, with our own copies](0012-kling-through-fal.md) | Accepted, not used yet |

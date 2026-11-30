@@ -13,6 +13,7 @@ from temporalio.testing import ActivityEnvironment
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.llm.budget import Category
+from genai_social.llm.gateway import FailedCall
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Price, PriceBook, Units
 from genai_social.llm.tracing import Usage
@@ -207,3 +208,45 @@ def test_calls_made_in_an_activity_are_linked_to_its_run() -> None:
         env.info.workflow_run_id,
     )
     assert outside.workflow_id is outside.run_id is None
+
+
+# --- Failures that the client classified ---
+
+
+@pytest.mark.parametrize(
+    ("billed", "cost", "settled", "counted"),
+    [
+        (False, None, True, "0"),
+        (True, None, False, "0.25"),  # unknown: the worst case
+        (True, "0.10", True, "0.10"),
+        (False, "0", True, "0"),
+    ],
+)
+def test_a_failed_call_is_recorded_with_its_cost(
+    billed: bool, cost: str | None, settled: bool, counted: str
+) -> None:
+    media = Media()
+    failure = FailedCall(
+        StepFailed("moderated"),
+        billed=billed,
+        cost_usd=None if cost is None else Decimal(cost),
+    )
+
+    async def send() -> str:
+        raise failure
+
+    run = media.calls.run(
+        category="video",
+        persona_id=PID,
+        tier=None,
+        step="Generate",
+        model="acme/video",
+        worst_case=Units(seconds=Decimal(5)),
+        send=send,
+        usage_of=lambda _: Usage(Units(), None),
+    )
+    with pytest.raises(StepFailed, match="moderated") as raised:
+        asyncio.run(run)
+    assert raised.value.__context__ is None
+    assert bool(media.ledger.settlements) is settled
+    assert media.ledger.total == Decimal(counted)

@@ -5,6 +5,7 @@
 | start, stop or restart everything | [stack.md](stack.md) |
 | apply or write a database migration | [migrations.md](migrations.md) |
 | make a real (paid) post | [first-real-post.md](first-real-post.md) |
+| turn on real media, or fix a media job | [media.md](media.md) |
 | react to high or unexpected costs | [cost-alert.md](cost-alert.md) |
 | replace an API key | [rotate-api-key.md](rotate-api-key.md) |
 | release a version | [release.md](release.md) |

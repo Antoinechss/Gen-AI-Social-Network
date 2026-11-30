@@ -23,6 +23,8 @@ class VideoLimits(BaseModel):
     max_duration_s: float = Field(gt=0)
     default_duration_s: float = Field(gt=0)
     words_per_second: float = Field(gt=0)
+    max_visual_chars: int = Field(default=1200, gt=0)
+    """For the visual prompts of images too."""
 
     @model_validator(mode="after")
     def _check_order(self) -> Self:

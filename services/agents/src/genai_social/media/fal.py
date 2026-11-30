@@ -1,0 +1,275 @@
+"""Kling on fal.ai, through its queue API (https://fal.ai/docs, read 2026-11-30).
+
+- Files are sent inside each request, from our copies: nothing is uploaded first.
+- A voice is bound to a character ("element"), which needs reference images.
+- fal doesn't recognise a request sent twice: see client.py.
+- It never bills server errors (5xx). It may bill rejected requests (422), moderated
+  ones included, so those count at their worst case unless it says what it billed.
+"""
+
+import base64
+import json
+import logging
+import mimetypes
+from decimal import Decimal, InvalidOperation
+from typing import Any
+from urllib.parse import urlencode
+
+from pydantic import SecretStr
+
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.schemas.loop import GenerationSpec
+from genai_social.llm.prices import Units
+from genai_social.media.client import (
+    Asset,
+    Done,
+    JobFailed,
+    PaidMediaClient,
+    Request,
+    whole_seconds,
+)
+from genai_social.media.http import Answer, Auth, NoAnswer, NotSent, is_allowed
+from genai_social.media.jobs import MediaJob
+
+logger = logging.getLogger(__name__)
+
+QUEUE_HOST = "queue.fal.run"
+PRICING_URL = "https://api.fal.ai/v1/models/pricing"
+MAX_BODY_BYTES = 60_000_000
+"""fal's limit is 64 MiB."""
+MAX_ELEMENT_IMAGES = 4
+"""One from the front, and up to 3 others."""
+KEEP_OUTPUT_S = 24 * 3600
+"""How long fal keeps the file: we download it at once."""
+MODERATED = "content_policy_violation"
+NOT_ACCEPTED = (429, 503)
+"""Answers to a new job that mean it wasn't queued, and can be sent again."""
+REFS = ("status_url", "response_url", "cancel_url")
+
+
+def data_uri(asset: Asset) -> str:
+    kind = mimetypes.guess_type(asset.path.name)[0] or "application/octet-stream"
+    return f"data:{kind};base64,{base64.b64encode(asset.data).decode()}"
+
+
+def error_types(answer: Answer) -> list[str]:
+    """The error's types. Never its messages: they can quote the request."""
+    data = answer.json()
+    detail = data.get("detail")
+    found = (
+        [e.get("type") for e in detail if isinstance(e, dict)]
+        if isinstance(detail, list)
+        else []
+    )
+    found += [data.get("error_type"), answer.headers.get("x-fal-error-type")]
+    return list(dict.fromkeys(t[:60] for t in found if isinstance(t, str)))
+
+
+class FalMediaClient(PaidMediaClient):
+    provider = "fal"
+
+    def __init__(self, *, api_key: SecretStr, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._auth = Auth("Key", api_key)
+
+    # --- Requests ---
+
+    def _build(
+        self, spec: GenerationSpec, references: list[Asset], voice_id: str | None
+    ) -> Request:
+        if spec.media_type == "video":
+            request = self._video(spec, references, voice_id)
+        else:
+            request = self._image(spec, references)
+        return request
+
+    def _video(
+        self, spec: GenerationSpec, references: list[Asset], voice_id: str | None
+    ) -> Request:
+        if spec.narration_script and not (references and voice_id):
+            raise StepFailed("fal can only narrate with a character and its voice")
+        seconds = whole_seconds(spec)
+        audio = spec.audio is not None or spec.narration_script is not None
+        body: dict[str, Any] = {
+            "duration": str(seconds),
+            "aspect_ratio": self._aspect_ratio(spec),
+            "generate_audio": audio,
+            "enable_safety_checker": True,
+        }
+        prompt = spec.prompt
+        model = self._config.video
+        if references:
+            model = self._config.video_with_references
+            front, *others = references[:MAX_ELEMENT_IMAGES]
+            element: dict[str, Any] = {
+                "frontal_image_url": data_uri(front),
+                "reference_image_urls": [data_uri(image) for image in others],
+            }
+            if voice_id:
+                element["voice_id"] = voice_id
+            body["elements"] = [element]
+            prompt = f"@Element1 is the main character. {prompt}"
+        if spec.narration_script:
+            prompt += f'\n@Element1 says: "{spec.narration_script}"'
+        body["prompt"] = self._with_negative(prompt, spec)
+        length = Decimal(seconds)
+        units = Units(audio_seconds=length) if audio else Units(seconds=length)
+        return Request("video", model, body, units)
+
+    def _image(self, spec: GenerationSpec, references: list[Asset]) -> Request:
+        model = self._config.image_with_references if references else self._config.image
+        if model is None:
+            raise StepFailed("fal has no image model in config/media.toml")
+        body: dict[str, Any] = {
+            "aspect_ratio": self._aspect_ratio(spec),
+            "resolution": "1K",
+            "result_type": "single",
+            "num_images": 1,
+            "output_format": "png",
+            "enable_safety_checker": True,
+        }
+        prompt = spec.prompt
+        if references:
+            body["image_urls"] = [data_uri(image) for image in references]
+            names = ", ".join(f"@Image{n}" for n in range(1, len(references) + 1))
+            prompt = f"{names} show the same main character. {prompt}"
+        body["prompt"] = self._with_negative(prompt, spec)
+        return Request("image", model, body, Units(images=1))
+
+    def _build_voice(self, clip: Asset) -> Request:
+        if self._config.voice is None:
+            return super()._build_voice(clip)
+        body = {"voice_url": data_uri(clip), "enable_safety_checker": True}
+        return Request("voice", self._config.voice, body, Units(requests=1))
+
+    def _aspect_ratio(self, spec: GenerationSpec) -> str:
+        ratios = (
+            self._config.video_aspect_ratios
+            if spec.media_type == "video"
+            else self._config.image_aspect_ratios
+        )
+        if spec.aspect_ratio not in ratios:
+            raise StepFailed(f"fal can't make a {spec.aspect_ratio} {spec.media_type}")
+        return ratios[spec.aspect_ratio]
+
+    @staticmethod
+    def _with_negative(prompt: str, spec: GenerationSpec) -> str:
+        """These models have no field for it."""
+        negative = spec.negative_prompt
+        return f"{prompt}\nAvoid: {negative}" if negative else prompt
+
+    # --- Jobs ---
+
+    async def _submit(self, request: Request) -> dict[str, str]:
+        if len(json.dumps(request.body)) > MAX_BODY_BYTES:
+            raise JobFailed("the persona's files are too large to send", billed=False)
+        answer = await self._http.request(
+            "POST",
+            f"https://{QUEUE_HOST}/{request.model}",
+            self._auth,
+            body=request.body,
+            headers={
+                "X-Fal-Object-Lifecycle-Preference": json.dumps(
+                    {"expiration_duration_seconds": KEEP_OUTPUT_S}
+                )
+            },
+        )
+        if answer.status in NOT_ACCEPTED:
+            raise JobFailed(f"HTTP {answer.status}", billed=False, can_retry=True)
+        if 400 <= answer.status < 500 and answer.status != 408:
+            raise JobFailed(self._describe(answer), billed=False)
+        data = answer.json()
+        ref = {name: data.get(name) for name in ("request_id", *REFS)}
+        if answer.status != 200 or not all(isinstance(v, str) for v in ref.values()):
+            # It may be queued, e.g. if a proxy failed after passing it on.
+            raise NoAnswer(f"HTTP {answer.status}")
+        urls = {name: str(value) for name, value in ref.items()}
+        if not all(is_allowed(urls[name], (QUEUE_HOST,)) for name in REFS):
+            raise NoAnswer("its URLs aren't on fal's queue")  # they'd get our key
+        return urls
+
+    async def _poll(self, job: MediaJob) -> Done | None:
+        status = await self._get(job.ref["status_url"])
+        if status.status == 404:
+            raise JobFailed("fal doesn't have the job any more", billed=True)
+        data = status.json()
+        state = data.get("status")
+        if status.status not in (200, 202) or state not in (
+            "IN_QUEUE",
+            "IN_PROGRESS",
+            "COMPLETED",
+        ):
+            raise NoAnswer(f"HTTP {status.status}")
+        if state != "COMPLETED":
+            return None
+        # Failed jobs are completed too: only the result says what happened.
+        result = await self._get(job.ref["response_url"])
+        if result.status == 400:
+            return None  # "still in progress"
+        reported = await self._reported_usd(job, result)
+        if result.status == 200:
+            if output := self._output(job, result.json()):
+                return Done(output, reported)
+            raise JobFailed("no output in its answer", billed=True, cost_usd=reported)
+        if result.status in (401, 403, 408, 429):
+            raise NoAnswer(f"HTTP {result.status}")
+        if result.status >= 500 and not (data.get("error") or data.get("error_type")):
+            # A problem reaching the result, not a failed job: the job may be paid.
+            raise NoAnswer(f"HTTP {result.status}")
+        raise JobFailed(
+            self._describe(result),
+            billed=result.status < 500,
+            moderated=MODERATED in error_types(result),
+            can_retry=result.status >= 500,
+            cost_usd=reported if result.status < 500 else None,
+        )
+
+    async def _cancel(self, job: MediaJob) -> None:
+        await self._http.request("PUT", job.ref["cancel_url"], self._auth)
+
+    async def _get(self, url: str) -> Answer:
+        return await self._http.request("GET", url, self._auth)
+
+    @staticmethod
+    def _describe(answer: Answer) -> str:
+        types = ", ".join(error_types(answer))
+        return f"HTTP {answer.status}" + (f" ({types})" if types else "")
+
+    @staticmethod
+    def _output(job: MediaJob, data: dict[str, Any]) -> str | None:
+        found: object = None
+        if job.kind == "voice":
+            found = data.get("voice_id")
+        elif job.kind == "video" and isinstance(video := data.get("video"), dict):
+            found = video.get("url")
+        elif isinstance(images := data.get("images"), list) and images:
+            found = images[0].get("url") if isinstance(images[0], dict) else None
+        return found if isinstance(found, str) and found else None
+
+    async def _reported_usd(self, job: MediaJob, result: Answer) -> Decimal | None:
+        """What fal says it billed: its units at its current price. None if it doesn't
+        say. Used to check prices.toml, so it never uses our own price."""
+        header = result.headers.get("x-fal-billable-units")
+        if header is None:
+            return None
+        try:
+            units = Decimal(header)
+            if units == 0:
+                return Decimal(0)
+            query = urlencode({"endpoint_id": job.model})
+            prices = (await self._get(f"{PRICING_URL}?{query}")).json()["prices"]
+            [price] = [p for p in prices if p["endpoint_id"] == job.model]
+            if price["currency"] != "USD":
+                raise ValueError(price["currency"])
+            cost = units * Decimal(str(price["unit_price"]))
+        except (
+            NotSent,
+            NoAnswer,
+            InvalidOperation,
+            ValueError,
+            KeyError,
+            TypeError,
+        ) as exc:
+            logger.warning("couldn't work out fal's cost: %s", type(exc).__name__)
+            return None
+        return cost if cost.is_finite() and cost >= 0 else None

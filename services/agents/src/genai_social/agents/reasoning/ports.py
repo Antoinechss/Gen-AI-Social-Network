@@ -103,8 +103,18 @@ class TopicMatch:
 class MediaClient(Protocol):
     """Image and video generation backend."""
 
-    async def generate(self, spec: GenerationSpec) -> str:
-        """Generate media for the spec and return its storage URI."""
+    async def generate(
+        self, spec: GenerationSpec, *, persona: Persona, step: str
+    ) -> str:
+        """Generate media for the spec, save it in our own storage and return its URI
+        there, never the provider's. `persona` pays for it, and its own voice and
+        reference files are used. A paid client raises BudgetExceeded instead of
+        passing a budget, and never pays twice when an activity is retried."""
+        ...
+
+    def can_narrate(self, persona: Persona) -> bool:
+        """Whether a video can be narrated in this persona's own voice. If not, it has
+        no narration: never another voice."""
         ...
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:

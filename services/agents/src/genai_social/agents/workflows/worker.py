@@ -24,7 +24,7 @@ from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from genai_social.container import open_deps
-from genai_social.settings import MissingCredentials, get_settings
+from genai_social.settings import BackendNotReady, get_settings
 
 WORKFLOWS = [PostWorkflow, EngagementWorkflow, ReflectionWorkflow, MetricsWorkflow]
 
@@ -61,19 +61,22 @@ async def main() -> None:
     settings = get_settings()
     try:
         settings.check_credentials()
-    except MissingCredentials as exc:
+    except BackendNotReady as exc:
         raise SystemExit(f"worker not started: {exc}") from None
     client = await connect()
-    async with open_deps(settings) as deps:
-        worker = build_worker(client, deps)
-        logger.info(
-            "worker listening on task queue %r (llm=%s, media=%s, embedder=%s)",
-            TASK_QUEUE,
-            settings.llm_backend,
-            settings.media_backend,
-            settings.embedder_backend,
-        )
-        await worker.run()
+    try:
+        async with open_deps(settings) as deps:
+            worker = build_worker(client, deps)
+            logger.info(
+                "worker listening on task queue %r (llm=%s, media=%s, embedder=%s)",
+                TASK_QUEUE,
+                settings.llm_backend,
+                settings.media_backend,
+                settings.embedder_backend,
+            )
+            await worker.run()
+    except BackendNotReady as exc:
+        raise SystemExit(f"worker not started: {exc}") from None
 
 
 if __name__ == "__main__":

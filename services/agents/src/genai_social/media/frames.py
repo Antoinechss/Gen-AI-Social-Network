@@ -1,0 +1,115 @@
+"""What a model looks at, made with ffmpeg: an image, or frames of a video."""
+
+import asyncio
+import json
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.ports import MediaImage
+
+TOOLS = ("ffmpeg", "ffprobe")
+MAX_SIDE = 1024
+TIMEOUT_S = 60
+LOCAL_ONLY = ("-v", "error", "-protocol_whitelist", "file,pipe")
+"""A generated file can't make ffmpeg open anything else."""
+
+
+class MissingTool(RuntimeError):
+    """ffmpeg isn't installed."""
+
+
+@dataclass(frozen=True)
+class VideoInfo:
+    width: int
+    height: int
+    duration_s: float
+    has_audio: bool
+
+
+class Frames(Protocol):
+    async def video_info(self, path: Path) -> VideoInfo: ...
+
+    async def of_video(self, path: Path, count: int) -> tuple[MediaImage, ...]:
+        """Exactly `count` frames, evenly spaced and in order."""
+        ...
+
+    async def of_image(self, path: Path) -> MediaImage: ...
+
+
+def _run(*command: str) -> bytes:
+    try:
+        return subprocess.run(
+            command,
+            check=True,
+            capture_output=True,
+            timeout=TIMEOUT_S,
+            stdin=subprocess.DEVNULL,
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        problem = f"{command[0]} failed: {type(exc).__name__}"
+    # Media that can't be looked at must never be submitted unchecked.
+    raise StepFailed(problem)
+
+
+def _jpeg(path: Path, at_s: float | None) -> MediaImage:
+    seek = () if at_s is None else ("-ss", f"{at_s:.3f}")
+    scale = (
+        f"scale='min({MAX_SIDE},iw)':'min({MAX_SIDE},ih)'"
+        ":force_original_aspect_ratio=decrease"
+    )
+    data = _run(
+        "ffmpeg", *LOCAL_ONLY, *seek, "-i", f"file:{path}", "-frames:v", "1",
+        "-vf", scale, "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "pipe:1",
+    )  # fmt: skip
+    if not data:
+        raise StepFailed("ffmpeg found no image in the media")
+    return MediaImage("image/jpeg", data)
+
+
+def _video_info(path: Path) -> VideoInfo:
+    output = _run(
+        "ffprobe", *LOCAL_ONLY, "-of", "json",
+        "-show_entries", "stream=codec_type,width,height:format=duration",
+        f"file:{path}",
+    )  # fmt: skip
+    try:
+        data = json.loads(output)
+        video = next(s for s in data["streams"] if s["codec_type"] == "video")
+        return VideoInfo(
+            width=int(video["width"]),
+            height=int(video["height"]),
+            duration_s=float(data["format"]["duration"]),
+            has_audio=any(s["codec_type"] == "audio" for s in data["streams"]),
+        )
+    except (ValueError, KeyError, StopIteration, TypeError):
+        pass
+    raise StepFailed("the generated file isn't a readable video")
+
+
+def _of_video(path: Path, count: int) -> tuple[MediaImage, ...]:
+    duration = _video_info(path).duration_s
+    # In the middle of equal parts: the very first and last frames are often blank.
+    times = ((n + 0.5) * duration / count for n in range(count))
+    return tuple(_jpeg(path, at_s) for at_s in times)
+
+
+class FfmpegFrames:
+    def __init__(self) -> None:
+        missing = [tool for tool in TOOLS if shutil.which(tool) is None]
+        if missing:
+            raise MissingTool(
+                f"real media needs {' and '.join(missing)}: install ffmpeg"
+            )
+
+    async def video_info(self, path: Path) -> VideoInfo:
+        return await asyncio.to_thread(_video_info, path)
+
+    async def of_video(self, path: Path, count: int) -> tuple[MediaImage, ...]:
+        return await asyncio.to_thread(_of_video, path, count)
+
+    async def of_image(self, path: Path) -> MediaImage:
+        return await asyncio.to_thread(_jpeg, path, None)

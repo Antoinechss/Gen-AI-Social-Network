@@ -1,8 +1,8 @@
 """Dependency container: builds the worker's PipelineDeps from Settings.
 
 Each port picks its backend from Settings (GENAI_LLM_BACKEND / GENAI_MEDIA_BACKEND /
-GENAI_EMBEDDER_BACKEND): offline fakes by default, or LiteLLM and OpenAI, whose calls
-all go through the same budgets and tracing (genai_social.llm). Personas, memory and
+GENAI_EMBEDDER_BACKEND): offline fakes by default, or LiteLLM, fal or Replicate, and
+OpenAI, whose calls all go through the same budgets and tracing (genai_social.llm). Personas, memory and
 the platform are always Postgres (GENAI_DATABASE_URL).
 """
 
@@ -26,6 +26,7 @@ from genai_social.agents.reasoning.ports import (
 from genai_social.agents.tools.fetch import PageFetcher
 from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions, create_engine, create_sessions
+from genai_social.db.media import PostgresMediaJobs
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
@@ -33,8 +34,10 @@ from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
 from genai_social.fakes.web import CannedPages
+from genai_social.media.jobs import MediaJobs
+from genai_social.media.storage import LocalMediaStorage
 from genai_social.settings import (
-    MediaBackend,
+    BackendNotReady,
     MissingCredentials,
     Settings,
     get_settings,
@@ -97,10 +100,41 @@ def build_llm(settings: Settings, calls: "PaidCalls | None") -> LLMClient:
     )
 
 
-def build_media(backend: MediaBackend) -> MediaClient:
-    match backend:
-        case "fake":
-            return PlaceholderMedia()
+def build_media(
+    settings: Settings, calls: "PaidCalls | None", jobs: MediaJobs
+) -> MediaClient:
+    """Raises BackendNotReady if a model has no price, or without ffmpeg."""
+    if settings.media_backend == "fake" or calls is None:
+        return PlaceholderMedia()
+    from genai_social.llm.prices import UnknownPrice
+    from genai_social.media.client import PaidMediaClient
+    from genai_social.media.config import load_media_config
+    from genai_social.media.fal import FalMediaClient
+    from genai_social.media.frames import FfmpegFrames, MissingTool
+    from genai_social.media.http import HttpsClient
+    from genai_social.media.replicate import ReplicateMediaClient
+
+    client: type[PaidMediaClient]
+    if settings.media_backend == "fal":
+        client, key = FalMediaClient, _key(settings.fal_key, "FAL_KEY")
+    else:
+        client = ReplicateMediaClient
+        key = _key(settings.replicate_api_token, "REPLICATE_API_TOKEN")
+    try:
+        return client(
+            api_key=key,
+            config=load_media_config(settings.media_backend),
+            calls=calls,
+            jobs=jobs,
+            storage=LocalMediaStorage(settings.media_dir),
+            frames=FfmpegFrames(),
+            http=HttpsClient(),
+            assets=settings.assets_dir,
+        )
+    except (UnknownPrice, MissingTool) as exc:
+        raise BackendNotReady(
+            f"GENAI_MEDIA_BACKEND={settings.media_backend}: {exc}"
+        ) from None
 
 
 def build_pages(settings: Settings) -> PageFetcher:
@@ -148,7 +182,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
         )
         yield PipelineDeps(
             llm=build_llm(settings, calls),
-            media=build_media(settings.media_backend),
+            media=build_media(settings, calls, PostgresMediaJobs(sessions)),
             memory=PostgresMemoryStore(sessions, build_embedder(settings, calls)),
             platform=PostgresPlatformClient(sessions),
             personas=personas,

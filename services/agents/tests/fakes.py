@@ -129,18 +129,25 @@ class FakeMedia:
         self, gate: asyncio.Event | None = None, errors: Iterable[Exception] = ()
     ) -> None:
         self.specs: list[GenerationSpec] = []
+        self.paid_by: list[tuple[UUID, str]] = []
         self.gate = gate
         self.errors = list(errors)
         self.previews: tuple[MediaImage, ...] = ()
 
-    async def generate(self, spec: GenerationSpec) -> str:
+    async def generate(
+        self, spec: GenerationSpec, *, persona: Persona, step: str
+    ) -> str:
         self.specs.append(spec)
+        self.paid_by.append((persona.core.id, step))
         if self.gate is not None:
             await self.gate.wait()
         if self.errors:
             raise self.errors.pop(0)
         extension = "mp4" if spec.media_type == "video" else "png"
         return f"fake://media/{len(self.specs)}.{extension}"
+
+    def can_narrate(self, persona: Persona) -> bool:
+        return persona.module.voice is not None
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
         return self.previews

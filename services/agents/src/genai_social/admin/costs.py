@@ -477,7 +477,14 @@ async def _runs(
     ]
 
 
-UNITS = ("tokens_in", "tokens_out", "seconds", "images")
+UNITS = (
+    "tokens_in",
+    "tokens_out",
+    "seconds",
+    "audio_seconds",
+    "images",
+    "requests",
+)
 
 
 async def _models(session: AsyncSession, recent: Conditions) -> list[ModelCosts]:

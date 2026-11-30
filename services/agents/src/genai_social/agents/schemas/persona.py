@@ -23,7 +23,7 @@ from genai_social.agents.schemas.archetypes import (
     EmbodiedModule,
     reference_image_handle,
 )
-from genai_social.agents.schemas.shared import KnowledgeConfig
+from genai_social.agents.schemas.shared import KnowledgeConfig, asset_handle
 
 HANDLE_PATTERN = r"^[a-z0-9_]{3,30}$"
 FORMATS_SUM_TOLERANCE = 0.01
@@ -218,6 +218,13 @@ class Persona(BaseModel):
             raise ValueError(
                 f"knowledge config is only allowed with content_mode 'knowledge', "
                 f"got {core.content_mode!r}"
+            )
+
+        clip = module.voice.clip if module.voice else None
+        if clip and asset_handle(clip) != core.handle:
+            raise ValueError(
+                f"the voice clip must be under assets/personas/{core.handle}/, "
+                f"got {clip!r}"
             )
 
         if isinstance(module, EmbodiedModule):

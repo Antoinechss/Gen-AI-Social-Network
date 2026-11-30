@@ -4,14 +4,20 @@ from uuid import uuid4
 
 from genai_social.agents.reasoning.ports import MediaImage
 from genai_social.agents.schemas.loop import GenerationSpec
+from genai_social.agents.schemas.persona import Persona
 
 PLACEHOLDER_SCHEME = "fake://media/"
 
 
 class PlaceholderMedia:
-    async def generate(self, spec: GenerationSpec) -> str:
+    async def generate(
+        self, spec: GenerationSpec, *, persona: Persona, step: str
+    ) -> str:
         extension = "mp4" if spec.media_type == "video" else "png"
         return f"{PLACEHOLDER_SCHEME}{uuid4()}.{extension}"
+
+    def can_narrate(self, persona: Persona) -> bool:
+        return persona.module.voice is not None
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
         return ()  # there is nothing to see

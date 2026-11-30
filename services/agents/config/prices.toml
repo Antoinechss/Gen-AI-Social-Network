@@ -7,13 +7,16 @@
 # called.
 #
 #   tokens_in, tokens_out   per million tokens
-#   seconds                 per second of video
+#   seconds                 per second of video without sound
+#   audio_seconds           per second of video with sound
 #   images                  per image
+#   requests                per request (e.g. creating a voice)
 #   long_prompt             replaces the token prices of the whole request (output too)
 #                           when its input is over `over` tokens
 #
 # effective_from is when we started relying on a price, not when the provider set it.
-# Media models are missing until a provider is chosen: add its prices with its client.
+# Media models have no price until the owner confirms their ids (config/media.toml) and
+# prices. Until then, their backends refuse to start.
 
 # https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-11-29)
 [[prices]]

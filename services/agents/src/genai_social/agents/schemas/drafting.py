@@ -30,6 +30,9 @@ PAGES_KEY = "pages"
 """Validation context of SourcedNotes: fetched URL -> the text the model was given."""
 QUOTE_COUNT_KEY = "quote_count"
 """Validation context of FactCheck: how many quotes it was given."""
+VISUAL_CHARS_KEY = "max_visual_chars"
+"""Validation context of VisualSpec: the most its prompts can have together, so that
+the character and narration, which code adds, still fit the provider's limit."""
 RULES_KEY = "draft_rules"
 """Validation context of PostDraft: a DraftRules."""
 
@@ -236,6 +239,17 @@ class VisualSpec(BaseModel):
     aspect_ratio: AspectRatio = Field(
         default="9:16", description="Output aspect ratio; vertical 9:16 by default."
     )
+
+    @model_validator(mode="after")
+    def _check_length(self, info: ValidationInfo) -> Self:
+        most = (info.context or {}).get(VISUAL_CHARS_KEY)
+        length = len(self.prompt) + len(self.negative_prompt)
+        if most is not None and length > most:
+            raise ValueError(
+                f"prompt and negative_prompt have {length} characters together, but "
+                f"at most {most} are allowed"
+            )
+        return self
 
 
 # --- Critiques ---

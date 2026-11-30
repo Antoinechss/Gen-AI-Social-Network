@@ -363,6 +363,32 @@ def test_the_reviewer_gets_the_spec_that_was_generated_and_the_sources(
 # --- Duration, narration and voice ---
 
 
+def test_a_voice_the_media_client_cannot_use_is_never_replaced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fakes = setup(PARTIAL)
+    assert PARTIAL.module.voice is not None
+    monkeypatch.setattr(fakes.media, "can_narrate", lambda persona: False)
+    run(PARTIAL, fakes)
+    assert "has no voice: narration must be null" in fakes.llm.prompts(PostDraft)[0]
+    [spec] = fakes.media.specs
+    assert (spec.voice, spec.narration_script, spec.audio) == (None, None, "ambient")
+
+
+def test_visual_prompts_that_are_too_long_are_sent_back_to_the_model() -> None:
+    long = VisualSpec(prompt="x" * 1000, negative_prompt="y" * 201)
+    fakes = setup(FACELESS, long, VISUAL)
+    result = run(FACELESS, fakes)
+    assert (result.status, result.context.retries) == ("submitted", 0)
+    assert "1201 characters together" in fakes.llm.prompts(VisualSpec)[1]
+
+
+def test_the_persona_pays_for_its_media() -> None:
+    fakes = setup(EMBODIED)
+    run(EMBODIED, fakes)
+    assert fakes.media.paid_by == [(EMBODIED.core.id, "Generate")]
+
+
 def test_videos_last_8_seconds_by_default() -> None:
     fakes = setup(FACELESS)
     run(FACELESS, fakes)

@@ -1,8 +1,34 @@
 """Building blocks shared by several persona archetypes."""
 
-from typing import Literal
+from pathlib import PurePosixPath
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+ASSETS_ROOT = PurePosixPath("assets/personas")
+
+
+def asset_handle(path: str) -> str | None:
+    """The <handle> of assets/personas/<handle>/...; None for any other path."""
+    parts = PurePosixPath(path).parts
+    depth = len(ASSETS_ROOT.parts)
+    if (
+        PurePosixPath(path).is_absolute()
+        or ".." in parts
+        or len(parts) < depth + 2
+        or parts[:depth] != ASSETS_ROOT.parts
+    ):
+        return None
+    return parts[depth]
+
+
+def _check_voice_clip(path: str) -> str:
+    if asset_handle(path) is None:
+        raise ValueError(
+            f"voice clip must be a relative path under {ASSETS_ROOT}/<handle>/, "
+            f"got {path!r}"
+        )
+    return path
 
 
 class VoiceProfile(BaseModel):
@@ -19,6 +45,11 @@ class VoiceProfile(BaseModel):
     speaking_pace: Literal["slow", "medium", "fast"] = Field(
         description="Default speaking speed."
     )
+    clip: Annotated[str, AfterValidator(_check_voice_clip)] | None = Field(
+        default=None,
+        description="Our 5-30 s mp3 or wav of the voice, under assets/personas/<handle>/.",
+    )
+    """Media providers' own voice ids are only a cache, made again from this file."""
 
 
 class KnowledgeConfig(BaseModel):

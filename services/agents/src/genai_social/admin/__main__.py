@@ -19,6 +19,7 @@ from genai_social.admin.signals import TemporalReviewSignaller
 from genai_social.admin.store import PostgresReviewStore
 from genai_social.agents.workflows.worker import connect
 from genai_social.db.engine import create_engine, create_sessions
+from genai_social.media.storage import LocalMediaStorage
 from genai_social.settings import Settings
 
 EXIT_NO_TOKEN = 2
@@ -41,6 +42,7 @@ def build_app(settings: Settings) -> FastAPI:
         costs=PostgresCostStore(sessions, caps),
         caps=caps,
         langfuse_project_url=langfuse_project_url(settings),
+        media=LocalMediaStorage(settings.media_dir),
     )
 
 

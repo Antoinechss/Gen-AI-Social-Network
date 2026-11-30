@@ -1,5 +1,7 @@
 """Opt-in tests of the real providers: a smoke test, which costs well under EUR 0.05,
-and the model part of the fact check, about $0.02 per case.
+the model part of the fact check, about $0.007 per case, and real media (one image and
+one 5 s video), which needs FAL_KEY, ffmpeg and confirmed prices, and is capped at
+EUR 0.99.
 
     GENAI_LIVE=1 uv run pytest -rf -s -m live
 
@@ -19,25 +21,38 @@ from pydantic import BaseModel, Field
 
 from genai_social.agents.llm_models import load_llm_model_map
 from genai_social.agents.reasoning.context import StepFailed
-from genai_social.agents.reasoning.drafting_steps import check_with_model
+from genai_social.agents.reasoning.drafting_steps import (
+    check_with_model,
+    critique_media,
+)
 from genai_social.agents.reasoning.ports import (
     EMBEDDING_DIMENSIONS,
     BudgetExceeded,
     Embedder,
     LLMClient,
     LLMTier,
+    MediaClient,
     TransientError,
     Vector,
 )
 from genai_social.agents.schemas.drafting import FactCheck
+from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
-from genai_social.container import build_embedder, build_llm, build_tracer
+from genai_social.container import (
+    build_embedder,
+    build_llm,
+    build_media,
+    build_tracer,
+)
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import load_price_book
-from genai_social.settings import DEFAULT_ENV_FILE, Settings
+from genai_social.media.frames import FfmpegFrames
+from genai_social.media.storage import LocalMediaStorage
+from genai_social.settings import DEFAULT_ENV_FILE, BackendNotReady, Settings
 from tests.cases import FactCheckCase, load_cases
 from tests.fakes import FakeLedger, FakePersonas
 from tests.helpers import FACELESS, FACELESS_KNOWLEDGE
+from tests.media_fakes import FakeMediaJobs
 
 pytestmark = [
     pytest.mark.live,
@@ -69,9 +84,11 @@ class Greeting(BaseModel):
 
 
 def run_live(
-    main: Callable[[LLMClient, Embedder], Awaitable[None]],
+    main: Callable[[LLMClient, Embedder, MediaClient], Awaitable[None]],
     persona: Persona,
     budget_eur: Decimal,
+    *,
+    media: bool = False,
 ) -> FakeLedger:
     """Run `main` on the real providers, and return what it spent."""
     budget_eur = live_budget(budget_eur)
@@ -79,6 +96,7 @@ def run_live(
         _env_file=DEFAULT_ENV_FILE,  # type: ignore[call-arg]
         llm_backend="litellm",
         embedder_backend="openai",
+        media_backend="fal" if media else "fake",
     )
     settings.check_credentials()
     ledger = FakeLedger()
@@ -94,14 +112,21 @@ def run_live(
     )
 
     async def start() -> None:
-        await main(build_llm(settings, calls), build_embedder(settings, calls))
+        await main(
+            build_llm(settings, calls),
+            build_embedder(settings, calls),
+            build_media(settings, calls, FakeMediaJobs()),
+        )
 
     problem: str | None = None
     try:
         asyncio.run(start())
     except Exception as exc:  # noqa: BLE001 - reported below, without a traceback
         # Our own errors are safe to show; anything else could quote a key.
-        expected = isinstance(exc, (StepFailed, TransientError, BudgetExceeded))
+        expected = isinstance(
+            exc,
+            (StepFailed, TransientError, BudgetExceeded, BackendNotReady),
+        )
         problem = f"{type(exc).__name__}: {exc}" if expected else type(exc).__name__
     finally:
         SPENT_EUR.append(ledger.total * settings.usd_to_eur)
@@ -117,7 +142,7 @@ def run_live(
 def test_one_call_per_tier_and_one_embedding() -> None:
     vectors: list[Vector] = []
 
-    async def main(llm: LLMClient, embedder: Embedder) -> None:
+    async def main(llm: LLMClient, embedder: Embedder, _: MediaClient) -> None:
         for tier in TIERS:
             greeting = await llm.generate(
                 persona=FACELESS,
@@ -150,7 +175,7 @@ def test_fact_check_model_part(case: FactCheckCase) -> None:
     """Without the code part, so this shows what the model catches on its own."""
     results: list[FactCheck] = []
 
-    async def main(llm: LLMClient, _: Embedder) -> None:
+    async def main(llm: LLMClient, _: Embedder, __: MediaClient) -> None:
         results.append(
             await check_with_model(llm, FACELESS_KNOWLEDGE, case.draft, case.sources)
         )
@@ -162,3 +187,58 @@ def test_fact_check_model_part(case: FactCheckCase) -> None:
     if case.model_rejects:
         rejected = [check.claim for check in result.claims if not check.supported]
         assert any(case.model_rejects in claim for claim in rejected)
+
+
+MEDIA_SPECS = (
+    GenerationSpec(
+        media_type="image",
+        prompt="A deep-blue fact card with white line art of a comet. No text.",
+        negative_prompt="people, logos, text",
+    ),
+    GenerationSpec(
+        media_type="video",
+        prompt=(
+            "A slow camera move past a comet, in white line art on deep blue. "
+            "Audio: soft ambient music only, with no speech or voice-over."
+        ),
+        negative_prompt="people, logos, text",
+        duration_s=5,
+        audio="ambient",
+    ),
+)
+
+
+def test_real_media_one_image_and_one_video() -> None:
+    """Saves both files in the media folder (.media) and keeps them, to look at."""
+    folder = Settings(_env_file=DEFAULT_ENV_FILE).media_dir  # type: ignore[call-arg]
+    problems: list[str] = []
+
+    async def main(llm: LLMClient, _: Embedder, media: MediaClient) -> None:
+        for spec in MEDIA_SPECS:
+            uri = await media.generate(spec, persona=FACELESS, step="LiveMedia")
+            path = LocalMediaStorage(folder).path(uri)
+            print(f"\n{spec.media_type}: {path} ({uri})")
+            if spec.media_type == "video":
+                info = await FfmpegFrames().video_info(path)
+                print(info)
+                if min(info.width, info.height) != 720 or info.width > info.height:
+                    problems.append("the video isn't vertical 720p")
+                if abs(info.duration_s - 5) > 0.5:
+                    problems.append("the video doesn't last 5 s")
+                if not info.has_audio:
+                    problems.append("the video has no sound")
+            images = await media.preview(uri)
+            print(f"images given to the critique: {len(images)}")
+            critique = await critique_media(llm, FACELESS, spec, images)
+            print(critique.model_dump_json(indent=2))
+
+    ledger = run_live(main, FACELESS, Decimal("0.99"), media=True)
+    for call_id, reservation in ledger.reservations.items():
+        settled = ledger.settlements[call_id]
+        print(
+            f"{reservation.step} {reservation.model}: USD {settled.cost_usd:.6f} "
+            f"(ours {settled.computed_usd}, reported {settled.reported_usd})"
+        )
+    print(f"total: USD {ledger.total:.6f}")
+    assert ledger.total < 1
+    assert problems == []

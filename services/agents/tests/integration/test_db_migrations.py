@@ -29,6 +29,8 @@ EXPECTED_TABLES = {
     ("agent", "replies"),
     ("agent", "engagement_cursors"),
     ("agent", "cost_events"),
+    ("agent", "media_jobs"),
+    ("agent", "media_voices"),
     ("platform", "posts"),
     ("platform", "comments"),
     ("platform", "post_metrics"),

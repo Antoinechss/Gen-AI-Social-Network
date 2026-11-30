@@ -15,12 +15,13 @@ from genai_social.agents.reasoning.context import (
     StepName,
     need,
 )
-from genai_social.agents.reasoning.ports import LLMClient
+from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.schemas import drafting
 from genai_social.agents.schemas.drafting import (
     QUOTE_COUNT_KEY,
     RULES_KEY,
+    VISUAL_CHARS_KEY,
     DraftRules,
     PostDraft,
     SourcedNotes,
@@ -97,7 +98,7 @@ class DraftText(DepsStep):
         limits = self.deps.video_limits
         rules = DraftRules(
             format=plan.format,
-            has_voice=ctx.persona.module.voice is not None,
+            has_voice=self.deps.media.can_narrate(ctx.persona),
             limits=limits,
         )
         parts = [
@@ -216,6 +217,9 @@ class WriteSpec(DepsStep):
                 if part
             ),
             output_type=VisualSpec,
+            validation_context={
+                VISUAL_CHARS_KEY: self.deps.video_limits.max_visual_chars
+            },
         )
         return ctx.model_copy(update={"spec": self._spec(ctx, plan, draft, visual)})
 
@@ -294,6 +298,35 @@ class TextCritique(DepsStep):
         return ctx
 
 
+async def critique_media(
+    llm: LLMClient,
+    persona: Persona,
+    spec: GenerationSpec,
+    images: tuple[MediaImage, ...],
+) -> drafting.MediaCritique:
+    """The model part of MediaCritique, also used by the live test."""
+    return await llm.generate(
+        persona=persona,
+        step="MediaCritique",
+        tier="mid",
+        system=(
+            "You check generated media before it is published. Judge only what you "
+            "can see."
+        ),
+        prompt=(
+            f"These images show the generated {spec.media_type}"
+            + (" (frames, in order)" if spec.media_type == "video" else "")
+            + ". Judge only the media: its quality (artefacts, distorted shapes, "
+            "unreadable or misspelled text) and whether it follows the spec. The "
+            "idea, caption and narration were already checked.\n"
+            f"Visual spec: {spec.prompt}\n"
+            f"Must not contain: {spec.negative_prompt or '(nothing listed)'}"
+        ),
+        output_type=drafting.MediaCritique,
+        images=images,
+    )
+
+
 class MediaCritique(DepsStep):
     """Judge the generated media only, and only if it can really be seen."""
 
@@ -304,26 +337,7 @@ class MediaCritique(DepsStep):
         if not images:
             logger.info("media not critiqued: %s can't be viewed", media_uri)
             return ctx.model_copy(update={"media_critique": None})
-        critique = await self.deps.llm.generate(
-            persona=ctx.persona,
-            step=self.name,
-            tier="mid",
-            system=(
-                "You check generated media before it is published. Judge only what you "
-                "can see."
-            ),
-            prompt=(
-                f"These images show the generated {spec.media_type}"
-                + (" (frames, in order)" if spec.media_type == "video" else "")
-                + ". Judge only the media: its quality (artefacts, distorted shapes, "
-                "unreadable or misspelled text) and whether it follows the spec. The "
-                "idea, caption and narration were already checked.\n"
-                f"Visual spec: {spec.prompt}\n"
-                f"Must not contain: {spec.negative_prompt or '(nothing listed)'}"
-            ),
-            output_type=drafting.MediaCritique,
-            images=images,
-        )
+        critique = await critique_media(self.deps.llm, ctx.persona, spec, images)
         ctx = ctx.model_copy(update={"media_critique": critique})
         reason = "; ".join(critique.issues)
         match critique.action:

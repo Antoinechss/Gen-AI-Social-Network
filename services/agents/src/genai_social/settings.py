@@ -17,7 +17,7 @@ from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.reasoning.ports import DEFAULT_TOPIC_SIMILARITY_THRESHOLD
 
 LLMBackend = Literal["fake", "litellm"]
-MediaBackend = Literal["fake"]
+MediaBackend = Literal["fake", "fal", "replicate"]
 EmbedderBackend = Literal["fake", "openai"]
 
 DEFAULT_ENV_FILE = SERVICE_ROOT / ".env"
@@ -25,7 +25,11 @@ ENV_FILE = Path(os.environ.get("GENAI_ENV_FILE", DEFAULT_ENV_FILE))
 """GENAI_ENV_FILE replaces the .env file (tests point it at nothing)."""
 
 
-class MissingCredentials(RuntimeError):
+class BackendNotReady(RuntimeError):
+    """A real backend is enabled, but something it needs is missing."""
+
+
+class MissingCredentials(BackendNotReady):
     """A real backend is enabled but a key it needs isn't set."""
 
 
@@ -50,7 +54,16 @@ class Settings(BaseSettings):
     "litellm" calls the models in config/llm_models.toml (paid)."""
 
     media_backend: MediaBackend = "fake"
-    """GENAI_MEDIA_BACKEND: "fake" returns placeholder fake://media/ URIs."""
+    """GENAI_MEDIA_BACKEND: "fake" returns placeholder fake://media/ URIs; "fal" and
+    "replicate" make real images and videos (paid) with the models in
+    config/media.toml. They need the real LLM too: it checks what they make."""
+
+    media_dir: Path = SERVICE_ROOT / ".media"
+    """GENAI_MEDIA_DIR: where our copies of generated media are kept."""
+
+    assets_dir: Path = SERVICE_ROOT
+    """GENAI_ASSETS_DIR: the folder that contains assets/personas/<handle>/, with our
+    copies of each persona's reference images and voice clip."""
 
     embedder_backend: EmbedderBackend = "fake"
     """GENAI_EMBEDDER_BACKEND: "fake" is a deterministic bag-of-words embedding;
@@ -74,6 +87,10 @@ class Settings(BaseSettings):
     )
     openai_api_key: SecretStr | None = Field(
         default=None, validation_alias="OPENAI_API_KEY"
+    )
+    fal_key: SecretStr | None = Field(default=None, validation_alias="FAL_KEY")
+    replicate_api_token: SecretStr | None = Field(
+        default=None, validation_alias="REPLICATE_API_TOKEN"
     )
     langfuse_public_key: SecretStr | None = Field(
         default=None, validation_alias="LANGFUSE_PUBLIC_KEY"
@@ -107,15 +124,28 @@ class Settings(BaseSettings):
 
     @property
     def has_paid_backend(self) -> bool:
-        return self.llm_backend == "litellm" or self.embedder_backend == "openai"
+        return (
+            self.llm_backend == "litellm"
+            or self.embedder_backend == "openai"
+            or self.media_backend != "fake"
+        )
 
     def check_credentials(self) -> None:
         """Raise MissingCredentials, naming every missing variable (never a value)."""
+        if self.media_backend != "fake" and self.llm_backend == "fake":
+            raise MissingCredentials(
+                f"GENAI_MEDIA_BACKEND={self.media_backend} needs "
+                "GENAI_LLM_BACKEND=litellm: a fake LLM can't check real media"
+            )
         required: dict[str, SecretStr | None] = {}
         if self.llm_backend == "litellm":
             required["ANTHROPIC_API_KEY"] = self.anthropic_api_key
         if self.embedder_backend == "openai":
             required["OPENAI_API_KEY"] = self.openai_api_key
+        if self.media_backend == "fal":
+            required["FAL_KEY"] = self.fal_key
+        if self.media_backend == "replicate":
+            required["REPLICATE_API_TOKEN"] = self.replicate_api_token
         if self.has_paid_backend:  # every paid call is traced
             required["LANGFUSE_PUBLIC_KEY"] = self.langfuse_public_key
             required["LANGFUSE_SECRET_KEY"] = self.langfuse_secret_key
@@ -127,7 +157,8 @@ class Settings(BaseSettings):
         if missing:
             raise MissingCredentials(
                 f"missing {', '.join(missing)} (GENAI_LLM_BACKEND={self.llm_backend}, "
-                f"GENAI_EMBEDDER_BACKEND={self.embedder_backend}): set them in the "
+                f"GENAI_EMBEDDER_BACKEND={self.embedder_backend}, "
+                f"GENAI_MEDIA_BACKEND={self.media_backend}): set them in the "
                 f"environment or in {ENV_FILE}, or use the fake backends"
             )
 
