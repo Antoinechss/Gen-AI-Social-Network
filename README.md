@@ -25,9 +25,24 @@ scripts/dev-down.sh    # stop everything; data and logs are kept
 
 | Service | URL |
 | --- | --- |
-| Platform API | http://127.0.0.1:8000/v0 |
-| Admin review tool | http://127.0.0.1:8400 |
+| Admin portal | http://admin.genial.localhost |
+| Costs dashboard | http://costs.genial.localhost |
+| Platform API | http://api.genial.localhost/v0 |
 | Temporal UI | http://127.0.0.1:8233 |
+
+`*.localhost` names always mean this machine, so there's no `/etc/hosts` to edit. A small
+[Caddy](https://caddyserver.com) proxy ([scripts/Caddyfile](scripts/Caddyfile)), run by
+Docker Desktop, serves them on port 80 of `127.0.0.1` only, so `dev-up.sh` needs that
+port to be free. Admin and Costs are the same tool and ask for the same token, but each
+address has its own login. The direct ports still work: 8400 (admin) and 8000 (API).
+
+**The app, in the iOS simulator**, against the real API (after `dev-up.sh`):
+
+```sh
+scripts/app-sim.sh     # needs Xcode with an iPhone simulator, and `npm install` in apps/mobile
+```
+
+It ignores the API settings in `apps/mobile/.env.local`. Ctrl-C stops it.
 
 `dev-up.sh` also starts Postgres and the agents worker. It waits until each service
 really responds. If one doesn't start, it stops the others (except Postgres) and tells

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts the local stack in the background: Postgres, the Temporal dev server, the
-# agents worker, the Platform API and the admin tool. Stop it with scripts/dev-down.sh.
+# agents worker, the Platform API, the admin tool and a proxy that gives them fixed
+# addresses (scripts/Caddyfile). Stop it with scripts/dev-down.sh.
 #
 # Logs go to .dev-logs/. If something fails to start, what was started is stopped again
 # (except Postgres). This script never prints a secret, nor anything from the logs.
@@ -55,7 +56,7 @@ fi
 for name in $SERVICES; do
   [ -z "$(running_pid "$name")" ] || fail "$name is already running: run scripts/dev-down.sh first"
 done
-for port in 7233 8233 8000 8400; do
+for port in 80 7233 8233 8000 8400; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
     fail "port $port is already in use by something dev-up didn't start"
   fi
@@ -106,6 +107,7 @@ cleanup() {
   trap - EXIT
   if [ -z "$ready" ]; then
     echo "dev-up: not everything started, stopping the rest" >&2
+    compose stop proxy >/dev/null 2>&1 || true
     stop_services >&2
     [ "$status" -ne 0 ] || status=1
   fi
@@ -181,14 +183,34 @@ wait_for api responds 401 http://127.0.0.1:8000/v0/me # up, and asking for a tok
 start admin "$AGENTS" .venv/bin/python -m genai_social.admin
 wait_for admin responds 200 http://127.0.0.1:8400/login
 
+# Through the proxy: each address must reach its own service.
+proxy_ready() {
+  responds 200 http://admin.genial.localhost/login &&
+    responds 302 http://costs.genial.localhost/ &&
+    responds 401 http://api.genial.localhost/v0/me
+}
+
+echo "Starting proxy..."
+compose up -d --force-recreate proxy >"$LOGS/proxy.log" 2>&1 ||
+  fail "the proxy didn't start: see .dev-logs/proxy.log"
+tries=0
+until proxy_ready; do
+  tries=$((tries + 1))
+  [ "$tries" -le "$START_TIMEOUT_S" ] ||
+    fail "the proxy isn't ready after ${START_TIMEOUT_S}s: run 'docker compose logs proxy'"
+  sleep 1
+done
+
 ready=yes
 
 cat <<INFO
 
 Everything is up:
-  API          http://127.0.0.1:8000/v0
-  Admin        http://127.0.0.1:8400  (log in with GENAI_ADMIN_TOKEN from services/agents/.env)
-  Temporal UI  http://127.0.0.1:8233
+  Admin        http://admin.genial.localhost
+  Costs        http://costs.genial.localhost
+  API          http://api.genial.localhost/v0
+Admin and Costs each ask for GENAI_ADMIN_TOKEN (in services/agents/.env).
+Temporal UI: http://127.0.0.1:8233    App in the iOS simulator: scripts/app-sim.sh
 
 Logs: .dev-logs/    Stop: scripts/dev-down.sh
 First time, or after changing personas or schedule settings, in services/agents:

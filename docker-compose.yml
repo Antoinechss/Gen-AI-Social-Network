@@ -16,5 +16,15 @@ services:
       timeout: 5s
       retries: 10
 
+  # Fixed local addresses (scripts/Caddyfile). Only dev-up.sh starts it: the profile
+  # keeps it out of a plain `docker compose up`.
+  proxy:
+    image: caddy:2-alpine
+    profiles: ["dev"]
+    ports:
+      - "127.0.0.1:80:80" # this machine only
+    volumes:
+      - ./scripts/Caddyfile:/etc/caddy/Caddyfile:ro
+
 volumes:
   postgres-data:

@@ -1,0 +1,27 @@
+# Fixed local addresses for the stack that dev-up.sh starts. Runs in Docker (the `proxy`
+# service), which publishes it on 127.0.0.1 only. The services run on the host.
+{
+	auto_https off
+	admin off
+	persist_config off
+}
+
+http://admin.genial.localhost {
+	reverse_proxy host.docker.internal:8400
+}
+
+# The admin tool, opened on its Costs page. It has its own login: cookies aren't shared
+# between hostnames.
+http://costs.genial.localhost {
+	redir / /costs 302
+	reverse_proxy host.docker.internal:8400
+}
+
+http://api.genial.localhost {
+	reverse_proxy host.docker.internal:8000
+}
+
+# Any other hostname, so no website can reach the services under its own name.
+http:// {
+	abort
+}

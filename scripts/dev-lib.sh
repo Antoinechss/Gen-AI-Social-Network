@@ -9,7 +9,7 @@ LOGS="$ROOT/.dev-logs"
 SERVICES="temporal worker api admin" # in start order; stopped in reverse
 STOP_TIMEOUT_S=20
 
-compose() { docker compose -f "$ROOT/docker-compose.yml" "$@"; }
+compose() { docker compose -f "$ROOT/docker-compose.yml" --profile dev "$@"; }
 
 # started_at <pid>: when a process started; empty if it isn't running.
 started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null || true; }
