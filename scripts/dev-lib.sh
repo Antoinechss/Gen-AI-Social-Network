@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by dev-up.sh and dev-down.sh, which source it. Works with macOS's bash 3.2.
 #
 # Each service runs in the background, with its output in .dev-logs/<name>.log. Its

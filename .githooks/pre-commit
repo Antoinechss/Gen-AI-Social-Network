@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Lints and tests the areas that the staged files affect, as they are in the working
+# tree. Turn these hooks on with: git config core.hooksPath .githooks
+#
+# Faster than CI, which runs everything: integration tests are left out for agents, and
+# skipped for the API if Postgres isn't running.
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+areas="$(git diff --cached --name-only --no-renames | scripts/affected-areas.sh)"
+
+# Git sets these in hooks: tests that use Git would change this repo instead.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars) VIRTUAL_ENV
+export GENAI_ENV_FILE=/dev/null API_ENV_FILE=/dev/null
+
+step() {
+  echo "pre-commit: $*"
+  "$@" >"$log" 2>&1 || {
+    tail -n 40 "$log" >&2
+    echo "pre-commit: failed: $*" >&2
+    exit 1
+  }
+}
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+
+for area in $areas; do
+  echo "pre-commit: checking $area"
+  case "$area" in
+    agents)
+      cd "$ROOT/services/agents"
+      step uv run --frozen ruff check src tests scripts migrations
+      step uv run --frozen ruff format --check src tests scripts migrations
+      step uv run --frozen mypy src tests scripts migrations
+      step uv run --frozen pytest -x -q -rf -m "not integration"
+      ;;
+    api)
+      cd "$ROOT/services/api"
+      step uv run --frozen ruff check src tests
+      step uv run --frozen ruff format --check src tests
+      step uv run --frozen mypy src tests
+      step uv run --frozen pytest -x -q -rf
+      ;;
+    contracts)
+      cd "$ROOT/contracts"
+      step npx --yes @redocly/cli@2.84.0 lint openapi/platform-api.yaml
+      step node mock-media/check-urls.mjs openapi/platform-api.yaml
+      ;;
+    mobile)
+      cd "$ROOT/apps/mobile"
+      step npm run lint
+      step npm run format:check
+      step npm run typecheck
+      step npm test -- --ci
+      ;;
+    repo)
+      cd "$ROOT"
+      step scripts/check-repo.sh
+      ;;
+  esac
+done

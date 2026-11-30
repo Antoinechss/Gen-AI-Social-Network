@@ -24,6 +24,9 @@ htmlcov/
 .env.*
 !.env.example
 
+# Personal Claude Code settings
+.claude/settings.local.json
+
 # OS / editors
 .DS_Store
 .vscode/
