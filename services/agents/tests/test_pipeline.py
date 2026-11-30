@@ -110,7 +110,7 @@ def test_each_submission_gets_its_own_request_id() -> None:
     assert first.request_id != second.request_id
 
 
-def test_only_the_final_spec_uses_frontier() -> None:
+def test_only_the_fact_check_and_final_spec_use_frontier() -> None:
     fakes = setup(EMBODIED_KNOWLEDGE)
     fakes.media.previews = (IMAGE,)
     run(EMBODIED_KNOWLEDGE, fakes)
@@ -123,7 +123,7 @@ def test_only_the_final_spec_uses_frontier() -> None:
         "FindPages2": "mid",
         "GroundedResearch": "mid",
         "DraftText": "mid",
-        "FactCheck": "mid",
+        "FactCheck": "frontier",
         "WriteSpec": "frontier",
         "TextCritique": "mid",
         "MediaCritique": "mid",
@@ -206,6 +206,17 @@ def test_a_rewrite_gets_the_problem_and_the_previous_draft() -> None:
     first, second = fakes.llm.prompts(PostDraft)
     assert "Your previous version" not in first
     assert "Your previous version" in second and "9g isn't quoted" in second
+
+
+def test_wrong_numbers_are_sent_back_without_asking_the_model() -> None:
+    wrong = PostDraft(caption="Lentils: 19 grams of protein per 100 grams.")
+    fakes = setup(FACELESS_KNOWLEDGE, wrong, DRAFT)
+    result = run(FACELESS_KNOWLEDGE, fakes)
+    assert (result.status, result.context.retries) == ("submitted", 1)
+    [problem] = result.context.feedback
+    assert problem.startswith("fact check failed: '19 grams' in ")
+    assert problem in fakes.llm.prompts(PostDraft)[1]
+    assert fakes.llm.count(FactCheck) == 1  # only for the corrected draft
 
 
 def test_a_new_plan_starts_from_a_clean_draft() -> None:

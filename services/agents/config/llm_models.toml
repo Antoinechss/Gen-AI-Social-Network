@@ -1,6 +1,6 @@
 # Maps (persona.llm_profile, tier) -> model alias -> LiteLLM model, so swapping a
 # model never requires a code change. Every profile must define all three tiers.
-#   frontier: final spec only
+#   frontier: fact check and final spec only
 #   mid: the rest of posting, daily reflection
 #   cheap: engagement replies
 

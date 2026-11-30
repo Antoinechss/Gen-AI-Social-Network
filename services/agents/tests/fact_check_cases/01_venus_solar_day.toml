@@ -1,0 +1,48 @@
+about = """
+post-live-fact_orbit-3: passed every check, then was rejected in review. 243 Earth days
+is the sidereal rotation (quote 1). The solar day is 2802 hours (quote 2), about 117
+Earth days.
+"""
+caption = """
+Venus spins backwards. NASA says it rotates in a retrograde direction, opposite the other planets. A solar day there would be 243 Earth days long, longer than a Venus year of about 225 Earth days. Sources: NASA Venus Facts (science.nasa.gov/venus/venus-facts) and NASA NSSDC Venus Fact Sheet (nssdc.gsfc.nasa.gov/planetary/factsheet/venusfact.html). Which planet detail surprised you most? #Venus #Planets #Astronomy #SpaceFacts #NASA #SpaceScience #FactOrbit"""
+code_issues = [
+  "'243 Earth days' in 'A solar day there would be 243 Earth days long, longer than a Venus year of about 225 Earth days.': quote 7 doesn't say 'solar' about this number; quote 1 gives that amount (-5832.6 hour) as 'sidereal', not 'solar'",
+]
+model_passes = false
+model_rejects = "243"
+
+[[quotes]]
+quote = "Sidereal rotation period (hrs) -5832.6"
+url = "https://nssdc.gsfc.nasa.gov/planetary/factsheet/venusfact.html"
+
+[[quotes]]
+quote = "Length of day (hrs) 2802.0"
+url = "https://nssdc.gsfc.nasa.gov/planetary/factsheet/venusfact.html"
+
+[[quotes]]
+quote = "Sidereal orbit period (days) 224.701"
+url = "https://nssdc.gsfc.nasa.gov/planetary/factsheet/venusfact.html"
+
+[[quotes]]
+quote = "A minus sign indicates retrograde rotation."
+url = "https://nssdc.gsfc.nasa.gov/planetary/factsheet/fact_notes.html"
+
+[[quotes]]
+quote = "Negative numbers indicate retrograde (backwards relative to the Earth) rotation."
+url = "https://nssdc.gsfc.nasa.gov/planetary/factsheet/planetfact_notes.html"
+
+[[quotes]]
+quote = "Venus rotates in a retrograde direction, opposite the other planets, so the tilt is almost 180 degrees"
+url = "https://nssdc.gsfc.nasa.gov/planetary/factsheet/planetfact_notes.html"
+
+[[quotes]]
+quote = "For one thing, your “day” would be 243 Earth days long — longer even than a Venus year (one trip around the Sun), which takes only 225 Earth days."
+url = "https://science.nasa.gov/venus/venus-facts/"
+
+[[quotes]]
+quote = "Venus spins slowly in the opposite direction from most planets."
+url = "https://science.nasa.gov/venus/venus-facts/"
+
+[[quotes]]
+quote = "because Venus spins backward compared to Earth."
+url = "https://science.nasa.gov/venus/venus-facts/"

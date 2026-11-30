@@ -120,7 +120,7 @@ Everything that can be checked without the media is checked before paying for it
 | `ContinuityCheck` (embodied), `TopicDedup` (faceless) | `ContinuityCheck`: mid | back to `Plan` |
 | `GroundedResearch` (knowledge) | mid | the topic is dropped: back to `Plan` |
 | `DraftText`: final caption and narration, video length | mid | |
-| `FactCheck` (knowledge) | mid | back to `DraftText` |
+| `FactCheck` (knowledge): code, then a model | frontier | back to `DraftText` |
 | `WriteSpec`: the visuals | frontier | |
 | `IdentityInjection` (embodied), `SignatureInjection` (partial) | no model | |
 | `TextCritique`: plan, words and spec | mid | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
@@ -137,8 +137,20 @@ All checks share two retries per post. After that, the post is dropped.
   size ([web/](src/genai_social/web/)). Code then checks that each quote is really in its
   page. If no page can be fetched, the pages don't cover the topic or the quotes can't be
   verified, the topic is dropped. Nothing is written from the model's memory.
-- **The fact check only sees those quotes**, the caption and the narration. Each supported
-  claim must name its quotes. It's still a model's judgement: keep reading the posts.
+- **The fact check only sees those quotes**, the caption and the narration. It has two
+  parts, and the model is only called if the first one passes:
+  1. **Code** ([claims.py](src/genai_social/agents/reasoning/claims.py)): each number
+     must be in one quote, with the same unit and qualifiers (solar or sidereal, average
+     or maximum, radius or diameter, "more than", "first", "only", "largest"...).
+     Conversions and rounding don't count, and leaving out a qualifier such as
+     "average" fails too. A qualifier without a number must be in a quote. It only knows
+     its own list of words and units, can't tell what a number is about, and reads each
+     sentence on its own.
+  2. **A model**: each supported claim must name its quotes, and no quote may
+     contradict it. It's still a judgement: keep reading the posts.
+
+  Facts that got through, and good posts, are kept as
+  [test cases](tests/fact_check_cases/README.md).
 - **Quotes override the plan**, which is made before the research. The text critique sees
   the quotes, and is told not to check facts again or ask for any the quotes don't state.
   If they can't carry the post, it asks for a new plan.
@@ -266,7 +278,7 @@ fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
 
 | Use | Model |
 |---|---|
-| `frontier`: final spec of a post | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
+| `frontier`: fact check and final spec of a post | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
 | `mid`: the rest of posting, daily reflection; `cheap`: replies | Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`) |
 | Embeddings | OpenAI `text-embedding-3-small`, 1536 dimensions |
 
@@ -333,15 +345,21 @@ uv run python -m genai_social.dev.seed_costs    # 30 days of demo costs (--clear
 Demo costs are only shown at `/costs?demo=1`. They never count towards budgets or real
 totals.
 
-### Live smoke test
+### Live tests
 
-One small call per tier and one embedding, traced to Langfuse as `LiveSmokeTest` and
-`Embed`. It costs well under EUR 0.05 and doesn't need a database. It reads the keys
-from the environment or `.env`; every other test ignores both.
+These make real, paid calls, but don't need a database. They read the keys from the
+environment or `.env`; every other test ignores both.
 
 ```sh
-GENAI_LIVE=1 uv run pytest -rf -s -m live
+GENAI_LIVE=1 uv run pytest -rf -s -m live                # all of them
+GENAI_LIVE=1 uv run pytest -rf -s -m live -k fact_check  # only the fact check
 ```
+
+- **Smoke test:** one small call per tier and one embedding, traced to Langfuse as
+  `LiveSmokeTest` and `Embed`. It costs well under EUR 0.05.
+- **Fact check:** one `frontier` call per
+  [test case](tests/fact_check_cases/README.md), traced as `FactCheck`, without the code
+  part. It should cost about $0.02 per case, and each one is capped at EUR 0.20.
 
 ### Runbook: one real post, with fake media
 
