@@ -81,8 +81,8 @@
   <header>
     <strong>GenAI admin</strong>
     <nav>
-      {% for href, name in (("/", "Review queue"), ("/history", "History"), ("/costs", "Costs")) %}
-      <a href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% for href, name in (("/queue", "Review queue"), ("/history", "History"), ("/costs", "Costs")) %}
+      <a href="{{ href }}"{% if request.url.path == href or (href == "/queue" and request.url.path == "/") %} aria-current="page"{% endif %}>{{ name }}</a>
       {% endfor %}
     </nav>
     <form method="post" action="/logout"><button>Log out</button></form>

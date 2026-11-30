@@ -393,3 +393,20 @@ def test_every_page_has_the_same_light_style() -> None:
         html = http.get(path).text
         assert "color-scheme: light;" in html and "prefers-color-scheme" not in html
         assert "gradient(" not in html  # only on the budget gauges
+
+
+# --- Addresses ---
+
+
+def test_the_queue_has_its_own_address_for_the_costs_hostname() -> None:
+    admin = client(FakeStore(item()), FakeSignaller())
+    assert admin.get("/queue").text == admin.get("/").text
+    assert '<a href="/queue">Review queue</a>' in admin.get("/history").text
+    current = '<a href="/queue" aria-current="page">Review queue</a>'
+    assert current in admin.get("/queue").text
+
+
+def test_the_queue_address_needs_the_token() -> None:
+    anonymous = client(FakeStore(item()), FakeSignaller(), logged_in=False)
+    response = anonymous.get("/queue")
+    assert (response.status_code, response.headers["location"]) == (303, "/login")

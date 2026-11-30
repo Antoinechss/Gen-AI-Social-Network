@@ -5,8 +5,8 @@ Monorepo map:
 - services/api/: the public Platform API (FastAPI), implementing contracts/openapi on the `platform` Postgres schema. Has its own CLAUDE.md; read it before working there.
 - apps/mobile/: Expo app, built against contracts/openapi; runs against Prism or services/api (EXPO_PUBLIC_API_TARGET). Has its own CLAUDE.md.
 - contracts/: API contracts between apps and services. openapi/platform-api.yaml is the public Platform API (v0), linted with Redocly (contracts/redocly.yaml: every field described, every body exemplified); mock it with Prism plus the mock media server in contracts/mock-media (contracts/README.md).
-- scripts/: dev-up.sh and dev-down.sh start and stop the whole local stack (README "Running everything locally"); dev-lib.sh is shared by both. They must work with bash 3.2 and never print secrets or log contents.
-- docker-compose.yml: shared local infra (Postgres 17 + pgvector, host port 5433).
+- scripts/: dev-up.sh and dev-down.sh start and stop the whole local stack (README "Running everything locally"); dev-lib.sh is shared by both, and Caddyfile gives the stack its fixed *.genial.localhost addresses (127.0.0.1 only). app-sim.sh opens the app in the iOS simulator against the real API. They must work with bash 3.2 and never print secrets or log contents.
+- docker-compose.yml: shared local infra (Postgres 17 + pgvector, host port 5433), and the local proxy (profile `dev`, only started by dev-up.sh).
 - .github/workflows/: CI, one workflow per area (ci.yml = agents, api.yml = api, contracts.yml = contracts, mobile.yml = mobile), triggered by path filters.
 
 Shared rules:

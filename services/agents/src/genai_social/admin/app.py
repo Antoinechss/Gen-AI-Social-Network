@@ -182,7 +182,10 @@ def create_app(
 
     # --- Pages ---
 
+    # The local proxy sends "/" to the Costs page on its Costs address (scripts/Caddyfile),
+    # so links use /queue.
     @app.get("/", dependencies=[Depends(page_auth)])
+    @app.get("/queue", dependencies=[Depends(page_auth)])
     async def queue(request: Request) -> Response:
         items = await store.queue()
         return render(request, "queue.html", items=items, now=clock())
