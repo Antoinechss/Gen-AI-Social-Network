@@ -3,38 +3,33 @@
 {% macro swatch(category) %}<span class="swatch fill-{{ category }}"></span>{% endmacro %}
 {% block body %}
 <style>
-  .costs {
-    --surface: #ffffff; --grid: #e4e4e4; --track: #cce3fd; --accent: #257de0; --warn: #fbb315; --crit: #dc3c3d;
-    --llm: #257de0; --embedding: #f47230; --image: #00b894; --video: #f2a600;
-  }
-  @media (prefers-color-scheme: dark) {
-    .costs {
-      --surface: #191919; --grid: #383838; --track: #0e3d7e; --accent: #338ced;
-      --llm: #338ced; --embedding: #e76624; --image: #00a888; --video: #d28e05;
-    }
-  }
-  .costs section { margin: 0 0 2rem; }
-  .costs h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
-  .costs .bar { display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; }
-  .costs .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
-  .costs .tile { border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; }
-  .costs .tile > strong { display: block; font-size: 1.6rem; font-weight: 600; }
-  .costs .tile dl { display: grid; grid-template-columns: 1fr auto; gap: .1rem .5rem; margin: .5rem 0 0; font-size: 13px; }
-  .costs dd { margin: 0; }
+  {# Chart colours: every pair stays distinct for colour-blind readers. #}
+  .costs { --llm: #2563eb; --embedding: #111827; --image: #93c5fd; --video: #6b7280; }
+  .costs section { margin: 0 0 2.5rem; }
+  .costs h2 { margin: 0 0 .75rem; font-size: 1rem; font-weight: 500; }
+  .costs .bar { display: flex; gap: 1.25rem; align-items: baseline; flex-wrap: wrap; }
+  .costs .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem 2rem; }
+  .costs .tile { border-top: 1px solid var(--line); padding: .75rem 0 0; }
+  .costs .tile > strong { display: block; font-size: 1.75rem; font-weight: 300; letter-spacing: -.02em; }
+  .costs .tile dl { display: grid; grid-template-columns: 1fr auto; gap: .1rem .5rem; margin: .5rem 0 0; font-size: 13px; color: var(--muted); }
+  .costs dd { margin: 0; color: var(--ink); }
   .costs .num, .costs dd { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .costs .scroll { overflow-x: auto; }
-  .costs .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: .4rem; }
-  .costs .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 13px; margin-bottom: .25rem; }
+  .costs .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: .45rem; }
+  .costs .legend { display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: .5rem; }
   .fill-llm { fill: var(--llm); background: var(--llm); } .fill-embedding { fill: var(--embedding); background: var(--embedding); }
   .fill-image { fill: var(--image); background: var(--image); } .fill-video { fill: var(--video); background: var(--video); }
-  .costs .chart { background: var(--surface); border-radius: 8px; min-width: 720px; width: 100%; height: auto; }
+  .costs .chart { min-width: 720px; width: 100%; height: auto; }
   .costs .chart text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .costs .chart line { stroke: var(--grid); stroke-width: 1; }
-  .costs .chart .hit { fill: transparent; } .costs .chart g:hover .hit { fill: #8882; }
-  .costs .meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; margin: .35rem 0; }
-  .costs .meter span { display: block; height: 100%; background: var(--accent); }
-  .costs .meter .close { background: var(--warn); } .costs .meter .reached { background: var(--crit); }
-  .costs .notice { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 6px; padding: .5rem .75rem; margin: 0 0 1rem; }
+  .costs .chart line { stroke: var(--line); stroke-width: 1; }
+  .costs .chart .hit { fill: transparent; } .costs .chart g:hover .hit { fill: var(--soft); }
+  .costs .meter { height: 3px; background: var(--line); overflow: hidden; margin: .6rem 0; }
+  .costs .meter span { display: block; height: 100%; background: var(--blue); }
+  .costs .meter .close, .costs .meter .reached { background: var(--ink); }
+  .costs .flag { color: var(--ink); font-weight: 600; }
+  .costs .notice { border-left: 1px solid var(--ink); padding: .1rem 0 .1rem .75rem; margin: 0 0 1rem; font-size: 13px; }
+  .costs .notice + section { margin-top: 2rem; }
+  .costs summary { color: var(--muted); font-size: 13px; cursor: pointer; } .costs summary:hover { color: var(--blue); }
   .costs code { overflow-wrap: anywhere; font-size: 12px; }
 </style>
 <div class="costs">
@@ -72,7 +67,7 @@
       <span>{{ gauge.name }}</span>
       <div class="meter" role="meter" aria-label="{{ gauge.name }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ [gauge.share * 100, 100] | min | round | int }}"><span class="{{ gauge.level }}" style="width: {{ [gauge.share * 100, 100] | min | round(1) }}%"></span></div>
       <span class="muted">€{{ "%.4f" | format(gauge.spent_eur) }} of €{{ "%.2f" | format(gauge.cap_eur) }} ({{ gauge.share | percent }})
-      {% if gauge.level == "reached" %}<span class="error">⛔ cap reached</span>{% elif gauge.level == "close" %}<strong>⚠ close to the cap</strong>{% endif %}</span>
+      {% if gauge.level == "reached" %}<span class="flag">Cap reached</span>{% elif gauge.level == "close" %}<span class="flag">Close to the cap</span>{% endif %}</span>
     </div>
   {% endfor %}
   </div>
@@ -168,7 +163,7 @@
     {% for model in report.models %}
       <tr><td>{{ model.provider }}/{{ model.model }}</td><td>{{ model.category }}</td><td class="num">{{ model.calls }}</td>
       <td>{% for name, value in model.units.items() %}{{ "{:,.0f}".format(value) }} {{ name | replace("_", " ") }}{{ ", " if not loop.last }}{% endfor %}</td>
-      <td class="num">{{ model.total | usd }}</td><td class="num">{% if model.mismatches %}⚠ {% endif %}{{ model.mismatches }}</td></tr>
+      <td class="num">{{ model.total | usd }}</td><td class="num{% if model.mismatches %} flag{% endif %}">{{ model.mismatches }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>

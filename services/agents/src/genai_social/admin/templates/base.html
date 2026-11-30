@@ -8,23 +8,37 @@
   <meta name="htmx-config" content='{"responseHandling": [{"code": "204", "swap": false}, {"code": "[2345]..", "swap": true}]}'>
   <script src="{{ htmx_url }}" integrity="{{ htmx_integrity }}" crossorigin="anonymous" defer></script>
   <style>
-    :root { color-scheme: light dark; --muted: #888; --ok: #2e7d32; --bad: #c62828; --line: #8884; }
-    body { font: 15px/1.45 system-ui, sans-serif; max-width: 980px; margin: 0 auto; padding: 1rem; }
-    nav { display: flex; gap: 1rem; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: .5rem; margin-bottom: 1rem; }
+    {# White, black, greys and one blue, with thin lines. Other colours are kept for
+       alerts, so that they stand out. #}
+    :root {
+      color-scheme: light;
+      --ink: #111827; --muted: #6b7280; --line: #e5e7eb; --control: #9ca3af; --soft: #f9fafb; --blue: #2563eb;
+    }
+    * { box-sizing: border-box; }
+    body { font: 14px/1.5 system-ui, sans-serif; color: var(--ink); background: #fff; max-width: 980px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+    h1 { font-size: 1.5rem; font-weight: 500; letter-spacing: -.01em; margin: 1.5rem 0 1rem; }
+    strong, th { font-weight: 500; }
+    a { color: var(--blue); text-decoration: none; } a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    button, input { font: inherit; color: inherit; background: #fff; border: 1px solid var(--control); border-radius: 4px; padding: .3rem .7rem; }
+    button { cursor: pointer; } button:hover { color: var(--blue); border-color: var(--blue); }
+    :focus-visible { outline: 1px solid var(--blue); outline-offset: 2px; }
+    nav { display: flex; gap: 1.25rem; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: .75rem; }
+    nav a { color: var(--muted); } nav a:hover { color: var(--blue); text-decoration: none; }
     nav form { margin-left: auto; }
-    .card { display: grid; grid-template-columns: 240px 1fr; gap: 1rem; border: 1px solid var(--line); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
-    .media img, .media video, .placeholder { width: 240px; max-height: 320px; object-fit: cover; border-radius: 6px; }
-    .placeholder { display: grid; place-items: center; height: 240px; background: #8882; color: var(--muted); font-size: 12px; padding: .5rem; overflow-wrap: anywhere; text-align: center; }
+    .card { display: grid; grid-template-columns: 240px 1fr; gap: 1.25rem; border-top: 1px solid var(--line); padding: 1.25rem 0; }
+    .media img, .media video, .placeholder { width: 240px; max-height: 320px; object-fit: cover; border-radius: 4px; }
+    .placeholder { display: grid; place-items: center; height: 240px; background: var(--soft); border: 1px solid var(--line); color: var(--muted); font-size: 12px; padding: .5rem; overflow-wrap: anywhere; text-align: center; }
     .meta, .muted { color: var(--muted); font-size: 13px; }
+    .meta strong { color: var(--ink); }
     .caption { white-space: pre-wrap; margin: .5rem 0; }
-    .tag { font-size: 13px; margin-right: .4rem; }
-    .urgent { color: var(--bad); font-weight: 600; }
+    .tag { font-size: 13px; margin-right: .4rem; color: var(--blue); }
+    .urgent, .error { color: var(--ink); font-weight: 600; }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: .75rem; }
     .actions input[name=reason] { min-width: 18rem; }
-    .error { color: var(--bad); font-weight: 600; }
-    .done { border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; margin-bottom: 1rem; }
-    .approved { color: var(--ok); } .rejected { color: var(--bad); }
-    table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: .4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .done { border-top: 1px solid var(--line); padding: .75rem 0; }
+    .approved { color: var(--blue); } .rejected { color: var(--ink); }
+    table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: .5rem .4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>

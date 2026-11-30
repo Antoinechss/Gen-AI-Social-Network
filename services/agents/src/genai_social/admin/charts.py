@@ -9,10 +9,10 @@ from genai_social.llm.budget import CATEGORIES
 
 WIDTH, HEIGHT = 940, 260
 LEFT, RIGHT, TOP, BOTTOM = 64, 8, 12, 28
-BAR_WIDTH = 18
-GAP = 2
+BAR_WIDTH = 8
+GAP = 1
 """Between the segments of a bar, so neighbours stay distinct without borders."""
-RADIUS = 4
+RADIUS = 1
 LABEL_EVERY = 5
 """Days between the labels of the horizontal axis."""
 TICKS = 4
