@@ -7,7 +7,11 @@ from typing import Any
 import pytest
 
 from genai_social.agents.reasoning.context import PipelineContext, StepFailed
-from genai_social.agents.reasoning.drafting_steps import AMBIENT_AUDIO, WriteSpec
+from genai_social.agents.reasoning.drafting_steps import (
+    AMBIENT_AUDIO,
+    QUOTES_FIRST,
+    WriteSpec,
+)
 from genai_social.agents.reasoning.pipeline import MAX_RETRIES, build_pipeline
 from genai_social.agents.reasoning.ports import ReviewContext
 from genai_social.agents.schemas.drafting import (
@@ -252,6 +256,34 @@ def test_the_text_critique_sees_the_plan_words_and_spec_but_no_media() -> None:
         assert seen in prompt
     assert "fake://media" not in prompt
     assert plan().caption_draft not in prompt  # replaced by the final caption
+
+
+def test_the_quotes_override_a_plan_made_before_the_research() -> None:
+    """In a real run, the fact check rejected the plan's hook, then the text critique
+    rejected the post for leaving it out, until it was dropped."""
+    fakes = setup(FACELESS_KNOWLEDGE)
+    run(FACELESS_KNOWLEDGE, fakes)
+    for output_type in (PostDraft, VisualSpec, TextCritique):
+        [prompt] = fakes.llm.prompts(output_type)
+        assert QUOTES_FIRST in prompt, output_type
+    [critique_prompt] = fakes.llm.prompts(TextCritique)
+    assert f'1. "{QUOTE}"' in critique_prompt
+    assert "Don't check them again, correct them from memory" in critique_prompt
+    assert "choose replan" in critique_prompt
+
+    other = setup(EMBODIED)  # no research, so nothing overrides its plan
+    run(EMBODIED, other)
+    for output_type in (PostDraft, VisualSpec, TextCritique):
+        [prompt] = other.llm.prompts(output_type)
+        assert QUOTES_FIRST not in prompt and "Quotes:" not in prompt
+
+
+def test_minor_issues_do_not_fail_the_text_critique() -> None:
+    minor = text_critique().model_copy(update={"issues": ("a bit long",)})
+    fakes = setup(FACELESS, minor)
+    result = run(FACELESS, fakes)
+    assert (result.status, result.context.retries) == ("submitted", 0)
+    assert "list the minor" in fakes.llm.prompts(TextCritique)[0]
 
 
 def test_the_media_critique_only_judges_the_media_it_can_see() -> None:

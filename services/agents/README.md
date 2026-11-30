@@ -139,6 +139,9 @@ All checks share two retries per post. After that, the post is dropped.
   verified, the topic is dropped. Nothing is written from the model's memory.
 - **The fact check only sees those quotes**, the caption and the narration. Each supported
   claim must name its quotes. It's still a model's judgement: keep reading the posts.
+- **Quotes override the plan**, which is made before the research. The text critique sees
+  the quotes, and is told not to check facts again or ask for any the quotes don't state.
+  If they can't carry the post, it asks for a new plan.
 - **Video length and narration** must fit the provider's limits in
   [config/media.toml](config/media.toml) (Kling Omni: 3-15 s, 8 by default, about 2.5
   words per second). Drafts that don't are sent back to the model.

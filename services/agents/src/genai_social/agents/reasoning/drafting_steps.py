@@ -28,6 +28,12 @@ from genai_social.agents.schemas.loop import GenerationSpec, PostPlan
 
 logger = logging.getLogger(__name__)
 
+QUOTES_FIRST = (
+    "The plan was made before the research. Where the quotes don't support its hook or "
+    "angle, the quotes win: leaving that part out is right, not a mistake."
+)
+"""Otherwise the fact check rejects what the plan promises, and the text critique
+rejects the post for leaving it out: no rewrite can pass both."""
 AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
 
 
@@ -40,6 +46,18 @@ def _numbered(sources: SourcedNotes) -> str:
     return "\n".join(
         f'{number}. "{source.quote}" ({source.url})'
         for number, source in enumerate(sources.quotes, start=1)
+    )
+
+
+def _already_checked(sources: SourcedNotes | None) -> str:
+    """For the text critique of knowledge posts."""
+    if sources is None:
+        return ""
+    return (
+        "The facts in the caption and narration were already checked against the quotes "
+        "below. Don't check them again, correct them from memory, or ask for any that "
+        f"the quotes don't state. {QUOTES_FIRST} If the quotes can't carry a good post, "
+        f"choose replan.\nQuotes:\n{_numbered(sources)}\n"
     )
 
 
@@ -89,7 +107,8 @@ class DraftText(DepsStep):
             sources = need(ctx.sources, "sources")
             parts.append(
                 "State only facts that these quotes state, without adding details, "
-                "conclusions or promises. You can name their websites as sources.\n"
+                "conclusions or promises. You can name their websites as sources. "
+                f"{QUOTES_FIRST}\n"
                 f"Quotes:\n{_numbered(sources)}"
             )
         if ctx.draft:
@@ -170,6 +189,7 @@ class WriteSpec(DepsStep):
                     f"Plan (JSON):\n{_plan_json(plan)}",
                     f"Caption: {draft.caption}",
                     f"Narration: {draft.narration or '(none)'}",
+                    QUOTES_FIRST if ctx.sources else "",
                     _feedback(ctx),
                 )
                 if part
@@ -225,9 +245,11 @@ class TextCritique(DepsStep):
                 "Critique this post before its media is generated: the plan, caption, "
                 "narration and generation spec. The media doesn't exist yet, so don't "
                 "judge it. Any on-screen text in the spec must not state facts that the "
-                "caption or narration doesn't. If something is wrong, choose the "
-                "smallest fix: rewrite (caption or narration), respec (the spec), "
-                "replan (the idea), or drop.\n"
+                "caption or narration doesn't. Only fail it for problems serious enough "
+                "that it shouldn't be published; otherwise accept it and list the minor "
+                "ones as issues. If it fails, choose the smallest fix: rewrite (caption "
+                "or narration), respec (the spec), replan (the idea), or drop.\n"
+                f"{_already_checked(ctx.sources)}"
                 f"Plan (JSON):\n{_plan_json(plan)}\n"
                 f"Caption: {draft.caption}\n"
                 f"Narration: {draft.narration or '(none)'}\n"
