@@ -9,8 +9,12 @@ from uuid import UUID
 from sqlalchemy import Select, select
 
 from genai_social.agents.reasoning.ports import WorkflowRef
-from genai_social.agents.schemas.drafting import PostCritique
-from genai_social.agents.schemas.loop import CritiqueResult, MediaType
+from genai_social.agents.schemas.drafting import PostCritique, SourcedNotes
+from genai_social.agents.schemas.loop import (
+    CritiqueResult,
+    GenerationSpec,
+    MediaType,
+)
 from genai_social.agents.workflows.post_workflow import REVIEW_TIMEOUT
 from genai_social.db.agent_tables import PersonaRow
 from genai_social.db.engine import Sessions
@@ -35,6 +39,10 @@ class QueueItem:
     submitted_at: datetime
     workflow: WorkflowRef | None
     """None for posts submitted before workflow runs were recorded."""
+    spec: GenerationSpec | None = None
+    """None for posts submitted before specs and sources were recorded."""
+    sources: SourcedNotes | None = None
+    """None if the post wasn't written from fetched pages, or like `spec`."""
 
     @property
     def expires_at(self) -> datetime:
@@ -146,4 +154,6 @@ def _item(post: PostRow, handle: str, archetype: str) -> QueueItem:
         critique=_critique(post.critique) if post.critique else None,
         submitted_at=post.created_at,
         workflow=workflow,
+        spec=GenerationSpec.model_validate(post.spec) if post.spec else None,
+        sources=SourcedNotes.model_validate(post.sources) if post.sources else None,
     )

@@ -13,7 +13,15 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
-from tests.helpers import EMBODIED, FACELESS, critique, plan, text_critique
+from tests.helpers import (
+    EMBODIED,
+    FACELESS,
+    NOTES,
+    critique,
+    plan,
+    spec,
+    text_critique,
+)
 from tests.integration.db import run_db, sql
 
 pytestmark = pytest.mark.integration
@@ -55,7 +63,9 @@ def test_queue_pending_and_history(db: str) -> None:
         context = ReviewContext(workflow=RUN, critique=critique("publish"))
         for submitted in (oldest, newer, approved, rejected):
             await platform.submit_for_review(submitted, context)
-        await platform.submit_for_review(newer, ReviewContext(RUN, NEW_CRITIQUE))
+        await platform.submit_for_review(
+            newer, ReviewContext(RUN, NEW_CRITIQUE, spec(), NOTES)
+        )
         await platform.submit_for_review(legacy)
         await platform.mark_rejected(rid(rejected), "off-brand")  # decided at NOW
         later = PostgresPlatformClient(sessions, clock=lambda: NOW + timedelta(1))
@@ -87,6 +97,8 @@ def test_queue_pending_and_history(db: str) -> None:
         assert first.rationale == "Budget content performed best."
         assert first.critique == critique("publish")
         assert second.critique == NEW_CRITIQUE
+        assert (second.spec, second.sources) == (spec(), NOTES)
+        assert (first.spec, first.sources) == (None, None)
         assert first.hashtags == ("#mealprep",)
         assert first.expires_at == NOW - timedelta(minutes=60) + timedelta(hours=72)
 

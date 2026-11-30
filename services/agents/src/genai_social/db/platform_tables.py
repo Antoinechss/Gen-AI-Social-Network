@@ -102,7 +102,11 @@ class PostRow(Base):
     rationale: Mapped[str | None] = mapped_column(Text)
     """Why the agent planned this post (PostPlan.rationale)."""
     critique: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    """The agent's own CritiqueResult (model_dump(mode="json"))."""
+    """The agent's own CritiqueResult or PostCritique (model_dump(mode="json"))."""
+    spec: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """What the media was generated from: a GenerationSpec (same format)."""
+    sources: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """The verified quotes the post was written from: SourcedNotes (same format)."""
 
 
 class CommentRow(Base):

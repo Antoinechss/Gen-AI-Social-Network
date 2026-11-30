@@ -324,11 +324,28 @@ def test_the_reviewer_gets_both_critiques() -> None:
     run(FACELESS, fakes)
     fakes.media.previews = (IMAGE,)
     run(FACELESS, fakes)
+    assert [context and context.critique for context in fakes.platform.contexts] == [
+        PostCritique(text=text_critique()),
+        PostCritique(text=text_critique(), media=media_critique()),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("persona", "sources"),
+    [(EMBODIED, None), (FACELESS, None), (EMBODIED_KNOWLEDGE, NOTES)],
+)
+def test_the_reviewer_gets_the_spec_that_was_generated_and_the_sources(
+    persona: Persona, sources: SourcedNotes | None
+) -> None:
+    fakes = setup(persona)
+    run(persona, fakes)
+    [generated] = fakes.media.specs
     assert fakes.platform.contexts == [
-        ReviewContext(critique=PostCritique(text=text_critique())),
         ReviewContext(
-            critique=PostCritique(text=text_critique(), media=media_critique())
-        ),
+            critique=PostCritique(text=text_critique()),
+            spec=generated,
+            sources=sources,
+        )
     ]
 
 

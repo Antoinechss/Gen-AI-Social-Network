@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from genai_social.agents.media_limits import VideoLimits
-from genai_social.agents.schemas.drafting import PostCritique
+from genai_social.agents.schemas.drafting import PostCritique, SourcedNotes
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
 from genai_social.agents.schemas.loop import (
     Comment,
@@ -203,6 +203,10 @@ class ReviewContext:
     workflow: WorkflowRef | None = None
     critique: CritiqueResult | PostCritique | None = None
     """CritiqueResult for posts that were critiqued after their media."""
+    spec: GenerationSpec | None = None
+    """What the media was generated from, narration included."""
+    sources: SourcedNotes | None = None
+    """The verified quotes the post was written from; only knowledge posts have any."""
 
 
 CostOutcome = Literal["published", "rejected", "dropped", "failed"]

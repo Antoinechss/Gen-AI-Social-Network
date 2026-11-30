@@ -449,8 +449,9 @@ uv run python -m genai_social.admin            # http://127.0.0.1:8400 (--host/-
   127.0.0.1: local use only.
 - **Review queue** (`/`): pending posts, oldest first, with the media preview
   (http(s) URLs only; `fake://` media shows a placeholder), caption, hashtags,
-  persona handle and archetype, the plan's rationale, the agent's critique scores
-  and issues, and the time left before the 72h review window expires.
+  persona handle and archetype, the plan's rationale, the narration, the generation
+  prompt, the sources (verified quotes, each linked to its page), the agent's critique
+  scores and issues, and the time left before the 72h review window expires.
 - **Approve / Reject**: sends the existing `review` signal
   (`{"decision": "approved" | "rejected", "reason": ...}`) to the post's
   PostWorkflow run; a reason is required to reject. The worker's hooks then publish
@@ -463,8 +464,9 @@ The **Costs** page (`/costs`) shows what agents spend, against their budgets: se
 
 The submit activity stores the waiting run with each post (`platform.posts.workflow_id`
 and `workflow_run_id`; the run id matters because schedule runs can share a workflow
-id), plus the plan's rationale and the critique. Posts submitted before that have no
-run recorded and can't be reviewed from the tool.
+id), plus the plan's rationale, the critique, the generation spec and the sources.
+Posts submitted before runs were recorded can't be reviewed from the tool. Posts
+submitted before specs and sources were (migration 0012) say so on their card.
 
 ## Checks
 

@@ -216,6 +216,12 @@ class SubmitForReview(DepsStep):
             else ctx.critique
         )
         await self.deps.platform.submit_for_review(
-            request, ReviewContext(workflow=self.workflow, critique=critique)
+            request,
+            ReviewContext(
+                workflow=self.workflow,
+                critique=critique,
+                spec=ctx.spec,
+                sources=ctx.sources,
+            ),
         )
         return ctx.model_copy(update={"publish_request": request})
