@@ -7,18 +7,26 @@ Monorepo map:
 - contracts/: API contracts between apps and services. openapi/platform-api.yaml is the public Platform API (v0), linted with Redocly (contracts/redocly.yaml: every field described, every body exemplified); mock it with Prism plus the mock media server in contracts/mock-media (contracts/README.md).
 - scripts/: dev-up.sh and dev-down.sh start and stop the whole local stack (README "Running everything locally"); dev-lib.sh is shared by both, and Caddyfile gives the stack its fixed *.genial.localhost addresses (127.0.0.1 only). app-sim.sh opens the app in the iOS simulator against the real API. They must work with bash 3.2 and never print secrets or log contents.
 - docker-compose.yml: shared local infra (Postgres 17 + pgvector, host port 5433), and the local proxy (profile `dev`, only started by dev-up.sh).
-- .github/workflows/: CI, one workflow per area (ci.yml = agents, api.yml = api, contracts.yml = contracts, mobile.yml = mobile), triggered by path filters.
+- .github/workflows/: checks.yml runs on every PR and on main. It calls the workflows of the areas that changed (ci.yml = agents, api.yml = api, contracts.yml = contracts, mobile.yml = mobile; scripts/affected-areas.sh decides which), then `gate`, the only check that branch protection requires. nightly.yml runs everything. live-tests.yml (paid) is only started by hand. claude.yml is the night runner (docs/runbooks/night-runner.md).
+- docs/decisions/: architecture decisions (ADRs). docs/runbooks/: how to run, fix and release things.
+- .claude/: shared Claude Code settings, the guard hook (hooks/guard.py), the reviewer subagent and the commands (/review-pr, /new-persona, /cost-check, /triage).
+- e2e/: Maestro flows for the app's key journeys, run locally with scripts/e2e.sh before a release. Never on macOS runners: they cost too much.
 
 Shared rules:
 - Don't add dependencies without asking.
 - Each area is self-contained: run its tooling from its own directory (e.g. `cd services/agents && uv run pytest`).
-- Commit messages: `type(scope): summary` (e.g. feat(agents), fix(db), ci, refactor).
-- Never commit secrets (.env files are gitignored).
+- Commit messages are conventional commits: `type(scope): summary` (e.g. feat(agents), fix(db), ci, refactor). scripts/check-commit-message.sh checks them in CI and in the Git hooks, and the changelog is made from them.
+- Turn on the Git hooks once per clone: `git config core.hooksPath .githooks`. Never skip them with `--no-verify`.
+- Before changing the architecture (a service, database, provider, framework, the contract process, or how posts are checked, reviewed or paid for), read docs/decisions/README.md and the ADRs that apply. If your change contradicts one, add a new ADR in the same PR.
+- Never commit secrets (.env files are gitignored). Never read a .env file or work around the guard hook: if it blocks something you need, ask.
+- Paid calls need my explicit approval each time. Put what they cost in the PR.
 
 Git workflow (one Claude Code session at a time):
+- One issue = one session = one PR. If there's no issue, ask whether to create one. Put anything else you find in a new issue, not in the same PR.
 - One feature branch per task, created from an up-to-date origin/main (`git fetch && git switch -c <type>/<topic> origin/main`).
 - One PR per task, targeting main.
-- CI must be green before merging.
+- Fill in every section of the PR template. CI (`gate`) must be green before merging.
+- Never merge your own PR without my approval of that PR. Approval of a task or of another PR doesn't count. `main` only changes through PRs: never push to it, force-push, or change its protection without asking.
 - Merge with a merge commit (no squash or rebase merges), then delete the branch, remote and local.
 - contracts/openapi is the single source of truth between apps and services. Contract changes still go first, in their own commit and their own PR, merged before any app or service PR that depends on them. A contract PR may include the regenerated mobile API types (`npm run api:generate` in apps/mobile), as a separate commit: Mobile CI's `api:check` fails without them.
 

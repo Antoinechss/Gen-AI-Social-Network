@@ -70,6 +70,16 @@ Logs are in `.dev-logs/` (gitignored). To reach the API from a phone on your Wi-
 with `DEV_API_HOST=0.0.0.0 scripts/dev-up.sh`. Anyone on that network can then reach it,
 so only do this on a network you trust.
 
+## How we work
+
+- **Rules:** [CLAUDE.md](CLAUDE.md). One issue = one session = one PR.
+- **Why it's built this way:** [docs/decisions](docs/decisions/README.md).
+- **How to run, fix and release things:** [docs/runbooks](docs/runbooks/README.md).
+- **Git hooks** check commit messages, and lint and test the areas you change. Turn them on
+  once per clone: `git config core.hooksPath .githooks`.
+- **Before a release,** test the app's key journeys with `scripts/e2e.sh`
+  ([e2e/README.md](e2e/README.md)).
+
 ## Running each part
 
 **Shared infra** (from the repo root):

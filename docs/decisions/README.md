@@ -1,0 +1,24 @@
+# Architecture decisions
+
+Short records of why the system is built the way it is. Read the relevant ones before
+changing the architecture.
+
+To add one, copy [0000-template.md](0000-template.md) with the next number, in the same PR
+as the change. Once accepted, a decision isn't rewritten. To change it, add a new ADR and
+set the old one's status to "Superseded by NNNN".
+
+0001 to 0010 were written on 2026-11-30 from the Git history and the code. Where no reason
+or alternative had been recorded, they say so instead of guessing.
+
+| ADR | Status |
+|---|---|
+| [0001: Temporal for agent workflows](0001-temporal.md) | Accepted |
+| [0002: Pydantic AI for reasoning steps](0002-pydantic-ai.md) | Accepted, **not implemented** |
+| [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted |
+| [0004: pgvector for agent memory](0004-pgvector.md) | Accepted |
+| [0005: One Postgres, one schema per service](0005-shared-postgres.md) | Accepted |
+| [0006: A human reviews every post](0006-human-review.md) | Accepted |
+| [0007: One cost ledger for every budget](0007-cost-ledger.md) | Accepted |
+| [0008: Fact checks with code, then Sonnet](0008-fact-check.md) | Accepted |
+| [0009: Kling for video](0009-kling.md) | Planned |
+| [0010: The API contract comes first](0010-contract-first.md) | Accepted |

@@ -1,0 +1,121 @@
+name: Nightly
+
+# Every suite in full, on Linux, whatever changed. If anything fails, it comments on the
+# "Nightly checks failed" issue (and opens it if needed). Nothing here is paid: every
+# model is fake.
+on:
+  schedule:
+    - cron: "17 2 * * *" # UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+
+jobs:
+  repo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/check-repo.sh
+
+  # Includes the replay tests (tests/test_replay.py).
+  agents:
+    uses: ./.github/workflows/ci.yml
+    with:
+      all_failures: true
+
+  # Includes the contract tests: every response is checked against the contract.
+  api:
+    uses: ./.github/workflows/api.yml
+    with:
+      all_failures: true
+
+  contracts:
+    uses: ./.github/workflows/contracts.yml
+
+  mobile:
+    uses: ./.github/workflows/mobile.yml
+
+  # On demo data: the real ledger is in a local database, which GitHub can't reach. This
+  # checks that the report works. For real costs, use /cost-check.
+  cost-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/agents
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: genai
+          POSTGRES_PASSWORD: genai
+          POSTGRES_DB: genai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U genai -d genai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      GENAI_DATABASE_URL: postgresql+psycopg://genai:genai@localhost:5432/genai
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          working-directory: services/agents
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --frozen
+      - name: Demo ledger
+        run: |
+          uv run --frozen alembic upgrade head
+          uv run --frozen python -m genai_social.dev.seed
+          uv run --frozen python -m genai_social.dev.seed_costs
+      - name: Cost report
+        id: report
+        run: |
+          report="$(uv run --frozen python -m genai_social.admin.cost_report --demo)"
+          echo "$report" >> "$GITHUB_STEP_SUMMARY"
+          { echo "report<<END_OF_REPORT"; echo "$report"; echo "END_OF_REPORT"; } >> "$GITHUB_OUTPUT"
+
+  report-failures:
+    needs: [repo, agents, api, contracts, mobile, cost-report]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Comment on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEEDS: ${{ toJSON(needs) }}
+          REPORT: ${{ needs.cost-report.outputs.report }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Nightly checks failed
+        run: |
+          {
+            echo "[Nightly run]($RUN_URL) on \`${GITHUB_SHA:0:7}\`:"
+            echo
+            echo "$NEEDS" | jq -r 'to_entries[] | "- \(.key): **\(.value.result)**"'
+            echo
+            echo "${REPORT:-The cost report failed.}"
+          } > comment.md
+          number="$(gh issue list --state open --limit 500 --json number,title \
+            --jq "[.[] | select(.title == env.TITLE)][0].number // empty")"
+          if [ -z "$number" ]; then
+            url="$(gh issue create --title "$TITLE" --label bug \
+              --body "Each failed nightly run is a comment below. Close this once they pass.")"
+            number="${url##*/}"
+          fi
+          gh issue comment "$number" --body-file comment.md

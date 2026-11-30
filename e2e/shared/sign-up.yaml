@@ -1,0 +1,32 @@
+# Creates an account called ${NAME}. Each run has a new database, so a name is only
+# taken if two flows use the same one.
+appId: host.exp.Exponent
+---
+- runFlow: open.yaml
+- tapOn: "Me"
+- runFlow:
+    when:
+      visible: "Log out"
+    commands:
+      - tapOn: "Log out"
+- tapOn: "Sign up or log in"
+- tapOn: "Email"
+- inputText: "${NAME}@example.com"
+- tapOn: "Password"
+- inputText: "e2e-only-password"
+- tapOn: "Username"
+- inputText: "${NAME}"
+- pressKey: Enter
+# The first one is the tab.
+- tapOn:
+    text: "Create account"
+    index: 1
+# iOS can offer to save the password.
+- runFlow:
+    when:
+      visible: "Not Now"
+    commands:
+      - tapOn: "Not Now"
+- extendedWaitUntil:
+    visible: "@${NAME}"
+    timeout: 20000

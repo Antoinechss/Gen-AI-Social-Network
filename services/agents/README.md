@@ -376,14 +376,18 @@ GENAI_LIVE=1 uv run pytest -rf -s -m live -k fact_check  # only the fact check
   `LiveSmokeTest` and `Embed`. It costs well under EUR 0.05.
 - **Fact check:** one `frontier` call per
   [test case](tests/fact_check_cases/README.md), traced as `FactCheck`, without the code
-  part. It should cost about $0.02 per case, and each one is capped at EUR 0.20.
+  part. Each case costs about $0.007, and is capped at EUR 0.20.
+
+`GENAI_LIVE_BUDGET_EUR` also caps the whole session: a call whose worst case doesn't fit
+what's left is never sent. The **Live tests** workflow on GitHub, only started by hand,
+always sets it.
 
 ### Runbook: one real post, with fake media
 
 Real Claude, OpenAI and Langfuse; media stays fake. It uses its own database
-(`genai_live`), so real embeddings never mix with fake ones. `mira_moss` makes at least
-5 Sonnet calls (more if a check sends the post back) and, once approved, 2 embeddings.
-Her `daily_budget_eur` (EUR 1) is the hard limit.
+(`genai_live`), so real embeddings never mix with fake ones. `mira_moss` makes at
+least one Sonnet call, for the final spec, and several Haiku calls (more if a check sends
+the post back). Once approved, she makes 2 embeddings. Her `daily_budget_eur` (EUR 1) is the hard limit.
 
 1. Put the keys in `.env` (see [.env.example](.env.example)) and run the smoke test
    above. Leave the backends set to `fake` there: step 3 turns them on for one worker

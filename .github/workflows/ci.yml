@@ -1,17 +1,13 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "services/agents/**"
-      - "docker-compose.yml"
-      - ".github/workflows/ci.yml"
-  pull_request:
-    paths:
-      - "services/agents/**"
-      - "docker-compose.yml"
-      - ".github/workflows/ci.yml"
+  # Called by checks.yml (pull requests and main) and nightly.yml.
+  workflow_call:
+    inputs:
+      all_failures:
+        description: Run every test, even after a failure
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -76,4 +72,4 @@ jobs:
         run: uv run --frozen mypy src tests scripts migrations
 
       - name: Pytest (unit + integration)
-        run: uv run --frozen pytest -x -rf
+        run: uv run --frozen pytest ${{ !inputs.all_failures && '-x' || '' }} -rf

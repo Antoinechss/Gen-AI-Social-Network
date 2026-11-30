@@ -1,15 +1,8 @@
 name: Contracts
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "contracts/**"
-      - ".github/workflows/contracts.yml"
-  pull_request:
-    paths:
-      - "contracts/**"
-      - ".github/workflows/contracts.yml"
+  # Called by checks.yml (pull requests and main) and nightly.yml.
+  workflow_call:
 
 permissions:
   contents: read

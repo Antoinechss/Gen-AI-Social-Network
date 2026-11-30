@@ -1,18 +1,8 @@
 name: Mobile
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/mobile/**"
-      # The generated API types must match the contract.
-      - "contracts/openapi/**"
-      - ".github/workflows/mobile.yml"
-  pull_request:
-    paths:
-      - "apps/mobile/**"
-      - "contracts/openapi/**"
-      - ".github/workflows/mobile.yml"
+  # Called by checks.yml (pull requests and main) and nightly.yml.
+  workflow_call:
 
 permissions:
   contents: read

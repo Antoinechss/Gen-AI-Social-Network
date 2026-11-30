@@ -1,0 +1,68 @@
+name: Live tests (paid)
+
+# Real, paid model calls. Only ever started by hand, from main. GENAI_LIVE_BUDGET_EUR caps
+# the whole run: a call whose worst case doesn't fit what's left is never sent.
+on:
+  workflow_dispatch:
+    inputs:
+      budget_eur:
+        description: Most this run can spend, in euros (0.01 to 2)
+        required: true
+        default: "0.20"
+      tests:
+        description: Which tests
+        type: choice
+        options: [fact_check, smoke, all]
+        default: fact_check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-tests
+
+jobs:
+  live:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/agents
+    steps:
+      - name: Check the budget
+        working-directory: .
+        env:
+          BUDGET: ${{ inputs.budget_eur }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          budget = os.environ["BUDGET"]
+          if not re.fullmatch(r"\d(\.\d{1,2})?", budget) or not 0.01 <= float(budget) <= 2:
+              sys.exit("budget_eur must be between 0.01 and 2, such as 0.20")
+          PY
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          working-directory: services/agents
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --frozen
+      - name: Live tests
+        env:
+          GENAI_LIVE: "1"
+          GENAI_LIVE_BUDGET_EUR: ${{ inputs.budget_eur }}
+          TESTS: ${{ inputs.tests }}
+          ANTHROPIC_API_KEY: ${{ secrets.LIVE_ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.LIVE_OPENAI_API_KEY }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LIVE_LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LIVE_LANGFUSE_SECRET_KEY }}
+          LANGFUSE_HOST: ${{ vars.LIVE_LANGFUSE_HOST || 'https://cloud.langfuse.com' }}
+        run: |
+          case "$TESTS" in
+            fact_check) filter=fact_check ;;
+            smoke) filter=one_call_per_tier ;;
+            all) filter=test_ ;;
+          esac
+          uv run --frozen pytest -x -rf -s -m live -k "$filter"

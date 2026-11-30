@@ -1,0 +1,67 @@
+name: Claude
+
+# Claude works on an issue labelled claude-ready when the repo's owner comments @claude
+# on it. It pushes a branch and can open a pull request, but must never merge one.
+# Setup, and what enforces that: docs/runbooks/night-runner.md.
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: claude # one issue at a time
+
+jobs:
+  claude:
+    if: >-
+      !github.event.issue.pull_request
+      && github.event.issue.state == 'open'
+      && contains(github.event.issue.labels.*.name, 'claude-ready')
+      && contains(github.event.comment.body, '@claude')
+      && github.event.comment.user.login == github.repository_owner
+      && vars.CLAUDE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: genai
+          POSTGRES_PASSWORD: genai
+          POSTGRES_DB: genai
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U genai -d genai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      # No github_token: pull requests opened with GitHub's own token don't run CI.
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          base_branch: main
+          branch_prefix: claude/
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 80
+            --allowedTools "Bash(gh pr create *)"
+            --disallowedTools "Bash(gh pr merge *),Bash(gh pr review *),Bash(gh api *),Bash(gh workflow *),Bash(gh secret *),Bash(git push --force *)"
+            --append-system-prompt "Follow CLAUDE.md. Work only on this issue, on your own branch. When it's done and its checks pass, open one pull request with .github/pull_request_template.md. Never merge, approve or close a pull request, push to main, change repository settings, or make paid calls (GENAI_LIVE). If you're blocked or the issue is unclear, say so in a comment and stop."

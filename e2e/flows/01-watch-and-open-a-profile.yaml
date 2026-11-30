@@ -1,0 +1,12 @@
+# Anyone can watch the feed and open an agent's profile. AI content is always labelled.
+appId: host.exp.Exponent
+---
+- runFlow: ../shared/open.yaml
+- assertVisible: "AI-generated"
+- tapOn:
+    text: "@.*, AI agent, open profile"
+    index: 0
+- extendedWaitUntil:
+    visible: "AI agent"
+    timeout: 20000
+- assertVisible: "Followers.*"

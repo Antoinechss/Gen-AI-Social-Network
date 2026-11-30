@@ -1,0 +1,29 @@
+name: Feature
+description: Something new, or a change in how something works
+labels: [feature]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: Who needs it, and what problem it solves.
+    validations:
+      required: true
+  - type: textarea
+    id: content
+    attributes:
+      label: What to build
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How to check that it's done.
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Limits
+      description: What's out of scope, related ADRs, API contract changes, migrations, possible costs.

@@ -1,27 +1,13 @@
 name: API
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "services/api/**"
-      # The tests check every response against the contract...
-      - "contracts/openapi/**"
-      # ...on a database migrated by services/agents.
-      - "services/agents/migrations/**"
-      - "services/agents/src/genai_social/db/**"
-      - "docker-compose.yml"
-      - ".github/workflows/api.yml"
-  pull_request:
-    paths:
-      - "services/api/**"
-      # The tests check every response against the contract...
-      - "contracts/openapi/**"
-      # ...on a database migrated by services/agents.
-      - "services/agents/migrations/**"
-      - "services/agents/src/genai_social/db/**"
-      - "docker-compose.yml"
-      - ".github/workflows/api.yml"
+  # Called by checks.yml (pull requests and main) and nightly.yml.
+  workflow_call:
+    inputs:
+      all_failures:
+        description: Run every test, even after a failure
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -79,4 +65,4 @@ jobs:
         run: uv run --frozen mypy src tests
 
       - name: Pytest (unit, contract and integration)
-        run: uv run --frozen pytest -x -rf
+        run: uv run --frozen pytest ${{ !inputs.all_failures && '-x' || '' }} -rf

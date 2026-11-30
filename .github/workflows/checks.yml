@@ -1,0 +1,87 @@
+name: Checks
+
+# The only workflow for pull requests and main. It runs the areas that changed, then
+# `gate`, the check that branch protection requires: it always runs, while a required
+# check that is skipped by a path filter would block a pull request forever.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      areas: ${{ steps.areas.outputs.areas }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Commit messages
+        if: github.event_name == 'pull_request'
+        # A pull request is checked out as its merge commit into main.
+        run: git log --no-merges --format=%s HEAD^1..HEAD^2 | scripts/check-commit-message.sh
+
+      - name: Areas that changed
+        id: areas
+        env:
+          # All of a pull request (its `before` is only the previous push), or all of a
+          # push to main.
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          areas="$(git diff --name-only --no-renames "$BEFORE" HEAD | scripts/affected-areas.sh)"
+          echo "areas: ${areas:-none}"
+          echo "areas=$(echo "$areas" | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+
+  repo:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.areas), 'repo')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/check-repo.sh
+
+  agents:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.areas), 'agents')
+    uses: ./.github/workflows/ci.yml
+
+  api:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.areas), 'api')
+    uses: ./.github/workflows/api.yml
+
+  contracts:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.areas), 'contracts')
+    uses: ./.github/workflows/contracts.yml
+
+  mobile:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.areas), 'mobile')
+    uses: ./.github/workflows/mobile.yml
+
+  gate:
+    needs: [changes, repo, agents, api, contracts, mobile]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every check passed or wasn't needed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          # If `changes` fails, the others are skipped: it must succeed.
+          echo "$NEEDS" | jq -e '.changes.result == "success"
+            and all(.[]; .result == "success" or .result == "skipped")' > /dev/null

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Conventional commits only. Turn these hooks on with: git config core.hooksPath .githooks
+set -euo pipefail
+head -n 1 "$1" | "$(git rev-parse --show-toplevel)/scripts/check-commit-message.sh"
