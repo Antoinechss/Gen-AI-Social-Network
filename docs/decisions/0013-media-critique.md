@@ -1,6 +1,6 @@
 # 0013: Media critiques on Sonnet, with checks that code enforces
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Source:** the owner's request, after the first live media test (PR #30)
 
