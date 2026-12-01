@@ -8,9 +8,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from platform_api.context import Services
 from platform_api.media import mount_placeholders
+from platform_api.media_files import MediaFiles
 from platform_api.problems import install_handlers
 from platform_api.rate_limit import RateLimiter
-from platform_api.routes import router
+from platform_api.routes import media_router, router
 from platform_api.security import AccessTokens, Passwords
 from platform_api.settings import Settings, get_settings
 
@@ -33,6 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tokens=tokens,
             passwords=Passwords(),
             limiter=RateLimiter(enabled=config.rate_limits),
+            files=MediaFiles(config.media_dir, config.thumbnail_dir),
         )
         try:
             yield
@@ -48,5 +50,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     install_handlers(app)
     app.include_router(router, prefix=API_PREFIX)
+    app.include_router(media_router)  # files, not part of the contract
     mount_placeholders(app)
     return app

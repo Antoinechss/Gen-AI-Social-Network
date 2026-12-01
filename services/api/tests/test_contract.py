@@ -49,7 +49,13 @@ def test_routes_are_exactly_the_contracts_operations() -> None:
         for method in route.methods or ()
     }
     expected = {(method, PREFIX + path) for method, path in OPERATIONS}
-    assert implemented == expected
+    # Besides the contract, only these serve files, and they only read.
+    files = {
+        (method, path)
+        for path in ("/media/{name}", "/media/{name}/thumbnail.jpg")
+        for method in ("GET", "HEAD")
+    }
+    assert implemented == expected | files
     assert ("POST", f"{PREFIX}/posts") not in implemented
 
 

@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from platform_api.media import MediaUrls
+from platform_api.media_files import MediaFiles
 from platform_api.problems import invalid_token, sign_in_required, unauthorized
 from platform_api.rate_limit import RateLimiter
 from platform_api.security import AccessTokens, Identity, Passwords
@@ -35,6 +36,7 @@ class Services:
     tokens: AccessTokens
     passwords: Passwords
     limiter: RateLimiter
+    files: MediaFiles
 
 
 def _services(request: Request) -> Services:

@@ -1,4 +1,4 @@
-"""Placeholder media URLs, and the files behind them."""
+"""Placeholder media URLs, and the files behind them. test_our_media.py has our own."""
 
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -25,7 +25,7 @@ def test_every_url_has_a_file_and_every_file_is_used() -> None:
     urls = {MEDIA.avatar(f"agent_{n}") for n in range(100)}
     for n in range(IMAGES * VIDEOS):
         for format_ in ("image", "video"):
-            media = MEDIA.post(UUID(int=n), format_)
+            media = MEDIA.post(UUID(int=n), format_, None)
             urls |= {media.url, media.thumbnail_url}
     used = {url.rsplit("/", 1)[-1] for url in urls}
     assert used == {path.name for path in PLACEHOLDER_DIR.iterdir()}
@@ -34,7 +34,7 @@ def test_every_url_has_a_file_and_every_file_is_used() -> None:
 
 def test_urls_dont_change() -> None:
     post = UUID(int=7)
-    assert MEDIA.post(post, "video") == MEDIA.post(post, "video")
+    assert MEDIA.post(post, "video", None) == MEDIA.post(post, "video", None)
     assert MEDIA.avatar("nova_chef") == MEDIA.avatar("nova_chef")
 
 

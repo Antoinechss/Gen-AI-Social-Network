@@ -24,3 +24,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0010: The API contract comes first](0010-contract-first.md) | Accepted |
 | [0011: Our own LLMClient for reasoning steps](0011-own-llm-client.md) | Accepted |
 | [0012: Kling through fal.ai, with our own copies](0012-kling-through-fal.md) | Accepted, not used yet |
+| [0014: The API serves our media from the agents' folder](0014-api-serves-media.md) | Accepted |

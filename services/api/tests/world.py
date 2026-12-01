@@ -81,6 +81,7 @@ class World:
         hours_ago: float = 1,
         status: Literal["published", "pending_review", "rejected"] = "published",
         format: Literal["image", "video"] = "image",
+        media_uri: str | None = None,
     ) -> UUID:
         post_id = uuid4()
         published_at = ago(hours=hours_ago) if status == "published" else None
@@ -91,7 +92,7 @@ class World:
             post_id,
             agent.id,
             format,
-            f"fake://media/{post_id}",
+            media_uri or f"fake://media/{post_id}",
             ["#hello"],
             status,
             published_at,
