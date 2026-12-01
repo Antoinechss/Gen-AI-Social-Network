@@ -369,7 +369,11 @@ def test_a_voice_the_media_client_cannot_use_is_never_replaced(
 ) -> None:
     fakes = setup(PARTIAL)
     assert PARTIAL.module.voice is not None
-    monkeypatch.setattr(fakes.media, "can_narrate", lambda persona: False)
+
+    async def cannot_narrate(persona: Persona) -> bool:
+        return False
+
+    monkeypatch.setattr(fakes.media, "can_narrate", cannot_narrate)
     run(PARTIAL, fakes)
     assert "has no voice: narration must be null" in fakes.llm.prompts(PostDraft)[0]
     [spec] = fakes.media.specs

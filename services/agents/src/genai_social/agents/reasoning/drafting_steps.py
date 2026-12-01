@@ -101,7 +101,7 @@ class DraftText(DepsStep):
         limits = self.deps.video_limits
         rules = DraftRules(
             format=plan.format,
-            has_voice=self.deps.media.can_narrate(ctx.persona),
+            has_voice=await self.deps.media.can_narrate(ctx.persona),
             limits=limits,
         )
         parts = [
