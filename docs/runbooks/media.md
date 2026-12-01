@@ -118,14 +118,20 @@ alone. It never deletes local files: delete the folder yourself once the app sho
 
 By hand, in the Cloudflare dashboard:
 
-1. Create two buckets, one private and one public. Leave public access **off** on both, and
-   don't enable the `r2.dev` address.
-2. Connect a custom domain (e.g. `media.example.com`) to the public bucket **only**.
+1. Create two buckets, one private and one public. Don't enable the `r2.dev` address on
+   either.
+2. Connect a custom domain (e.g. `media.example.com`) to the public bucket **only**: that
+   is what makes it readable. The private bucket gets no domain.
 3. Create an R2 API token with "Object Read & Write", limited to these two buckets.
-4. Create a second token with only "Cache Purge" on the domain's zone.
+4. Create a second token with only "Cache Purge" on the domain's zone. The services
+   refuse to start on R2 without it.
 5. Set `GENAI_S3_ENDPOINT`, `GENAI_S3_REGION=auto`, the keys, both bucket names,
    `GENAI_MEDIA_PUBLIC_URL`, `GENAI_CLOUDFLARE_ZONE_ID` and `GENAI_CLOUDFLARE_API_TOKEN`
    for the agents, and `API_MEDIA_PUBLIC_URL` for the API.
+6. In the zone, add a WAF custom rule that blocks
+   `http.host eq "media.example.com" and http.request.uri.query ne ""`. We never link to a
+   file with a query string, and a purge wouldn't remove a copy cached under one.
 
 Check it: `https://media.example.com/` and the private bucket must show nothing, and a
-published post's video must answer `curl -r 0-1 -D - -o /dev/null <url>` with `206`.
+published post's video must answer `curl -r 0-1 -D - -o /dev/null <url>` with `206`, and
+the same URL with `?x=1` with `403`.

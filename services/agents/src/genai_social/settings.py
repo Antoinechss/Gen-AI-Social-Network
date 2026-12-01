@@ -9,6 +9,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -174,6 +175,11 @@ class Settings(BaseSettings):
             or self.media_backend != "fake"
         )
 
+    @property
+    def _uses_r2(self) -> bool:
+        host = urlsplit(self.s3_endpoint).hostname or ""
+        return host.endswith(".r2.cloudflarestorage.com")
+
     def check_credentials(self) -> None:
         """Raise MissingCredentials, naming every missing variable (never a value)."""
         if self.media_storage == "s3" and (
@@ -181,6 +187,16 @@ class Settings(BaseSettings):
         ):
             raise MissingCredentials(
                 "GENAI_S3_PRIVATE_BUCKET and GENAI_S3_PUBLIC_BUCKET must be different"
+            )
+        if (
+            self.media_storage == "s3"
+            and self._uses_r2
+            and self.cloudflare_zone_id is None
+            and self.cloudflare_api_token is None
+        ):
+            raise MissingCredentials(
+                "R2 needs GENAI_CLOUDFLARE_ZONE_ID and GENAI_CLOUDFLARE_API_TOKEN: "
+                "Cloudflare caches its files, so removed ones must be purged"
             )
         if (self.cloudflare_zone_id is None) != (self.cloudflare_api_token is None):
             raise MissingCredentials(

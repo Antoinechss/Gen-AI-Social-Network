@@ -1,7 +1,7 @@
 """Manage media storage: `uv run python -m genai_social.media <command>`.
 
-  buckets                     create the two buckets if missing (local storage server
-                              only: on R2, create them by hand)
+  buckets                     create the two buckets if missing (for the local storage
+                              server: on R2, create them by hand)
   migrate [--from DIR] [--apply]
                               upload the media made before object storage to the
                               private bucket, then publish published posts' files.
@@ -102,7 +102,7 @@ async def run(
             except (PostNotFound, PostStateConflict) as exc:
                 out(f"not removed: {exc}")
                 return EXIT_FAILED
-            out(f"post {args.post_id} is no longer published")
+            out(f"post {args.post_id} isn't published")
             await public.withdraw(media_uri)
             out("its public files are deleted")
             return 0

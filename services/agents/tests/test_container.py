@@ -152,6 +152,15 @@ def test_the_media_storage_is_chosen_by_the_setting(tmp_path: Path) -> None:
     assert isinstance(build_public_media(local, sessions, storage), NoPublicMedia)
 
 
+def test_r2_without_a_cdn_purge_stops_startup() -> None:
+    r2 = "https://account.r2.cloudflarestorage.com"
+    with pytest.raises(MissingCredentials, match="must be purged"):
+        settings(media_storage="s3", s3_endpoint=r2).check_credentials()
+    purging = {"cloudflare_zone_id": "zone", "cloudflare_api_token": "not-a-token"}
+    settings(media_storage="s3", s3_endpoint=r2, **purging).check_credentials()
+    settings(media_storage="s3").check_credentials()  # local: nothing caches it
+
+
 def test_the_buckets_must_differ(tmp_path: Path) -> None:
     chosen = settings(media_storage="s3", s3_public_bucket="genai-private")
 

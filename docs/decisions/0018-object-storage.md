@@ -46,8 +46,11 @@ of 0015 must stay: nobody can load pending or rejected media.
 - The public API needs no ffmpeg and holds no storage secret. The worker needs ffmpeg, even
   with fake media, once there are real files to publish.
 - A post removed other than by the `remove` command stays loadable until the next sync, at
-  most 5 minutes while the worker and its schedule run. After removal, a browser or phone
-  can keep a file for up to an hour.
+  most 5 minutes while the worker runs and its schedule exists (`sync_schedules --apply`).
+  The same applies to a file left by a process that died while publishing it. After
+  removal, a browser or phone can keep a file for up to an hour.
+- On R2, the agents refuse to start without the CDN purge settings, and the media domain
+  must refuse query strings (docs/runbooks/media.md).
 - SeaweedFS and R2 differ in how public access is set up: locally in
   `scripts/s3/seaweedfs-s3.json`, on R2 by hand (docs/runbooks/media.md).
 - The private bucket is the only lasting copy of the media, and nothing backs it up yet.

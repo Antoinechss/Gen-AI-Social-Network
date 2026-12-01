@@ -93,14 +93,34 @@ class BucketPublicMedia:
         self._frames = frames
         self._cdn = cdn
         self._public_url = public_url.rstrip("/")
+        self._uploads: set[asyncio.Task[None]] = set()
 
     async def publish(self, media_uri: str) -> None:
         name = media_name(media_uri)
         if name is None or not await self._index.is_published(name):
             return
-        file = await self._upload(name)
-        if not await self._index.add(file):  # removed while we were uploading it
-            await self._delete(name)
+        upload = asyncio.create_task(self._upload_and_list(name))
+        self._uploads.add(upload)  # kept until done, even if our caller gives up
+        upload.add_done_callback(self._finished)
+        # A copy running in a thread can't be stopped. Cancelling us (the approval
+        # hook's timeout) must not skip what comes after it: listing the file, or
+        # deleting it again if its post was removed meanwhile.
+        await asyncio.shield(upload)
+
+    def _finished(self, upload: "asyncio.Task[None]") -> None:
+        self._uploads.discard(upload)
+        if not upload.cancelled() and (error := upload.exception()):
+            logger.warning("a public media upload failed: %s", error)
+
+    async def _upload_and_list(self, name: str) -> None:
+        listed = False
+        try:
+            listed = await self._index.add(await self._upload(name))
+        finally:
+            # Removed while we were uploading it, or something failed part way:
+            # nothing unlisted stays public.
+            if not listed:
+                await self._delete(name)
 
     async def _upload(self, name: str) -> PublicFile:
         path = await asyncio.to_thread(self._storage.path, f"media://{name}")

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import threading
 import urllib.request
 from collections.abc import Sequence
 from io import BytesIO
@@ -24,6 +25,7 @@ from genai_social.media.publishing import (
 from genai_social.media.s3 import PublicBucket, StorageUnavailable, thumbnail_key
 from genai_social.media.storage import LocalMediaStorage
 from tests.media_fakes import FakeFrames
+from tests.timing import wait_until
 
 PUBLIC_URL = "https://media.example.com"
 
@@ -163,6 +165,56 @@ def test_a_video_without_a_length_is_not_published(lab: Lab) -> None:
     with pytest.raises(StepFailed):
         lab.publish(lab.file())
     assert (lab.bucket.objects, lab.index.files) == (set(), {})
+
+
+def test_a_file_that_cannot_be_listed_is_not_left_public(lab: Lab) -> None:
+    name = lab.file()
+
+    async def broken(file: PublicFile) -> bool:
+        raise OSError("database is down")
+
+    lab.index.add = broken  # type: ignore[method-assign]
+    with pytest.raises(OSError, match="database is down"):
+        lab.publish(name)
+    assert lab.bucket.objects == set()
+
+
+@pytest.mark.parametrize("removed", [False, True], ids=["published", "removed"])
+def test_giving_up_on_a_slow_upload_still_finishes_it(lab: Lab, removed: bool) -> None:
+    """The approval hook times out, but the copy can't be stopped."""
+    name = lab.file()
+    release = threading.Event()
+    copy = lab.bucket.copy_from_private
+
+    def slow(name: str) -> None:
+        assert release.wait(30)
+        copy(name)
+
+    lab.bucket.copy_from_private = slow  # type: ignore[method-assign]
+
+    async def main() -> None:
+        caller = asyncio.create_task(lab.public.publish(f"media://{name}"))
+
+        async def uploading() -> bool:
+            return thumbnail_key(name) in lab.bucket.objects
+
+        async def finished() -> bool:
+            return not lab.public._uploads
+
+        await wait_until(uploading, "the upload to start")
+        caller.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await caller
+        if removed:
+            lab.index.shown.discard(name)
+            await lab.public.withdraw(f"media://{name}")
+        release.set()
+        await wait_until(finished, "the upload to finish")
+
+    asyncio.run(main())
+    expected = set() if removed else {name, thumbnail_key(name)}
+    assert lab.bucket.objects == expected
+    assert set(lab.index.files) == (set() if removed else {name})
 
 
 def test_withdrawing_deletes_the_files_and_purges_the_cdn(lab: Lab) -> None:

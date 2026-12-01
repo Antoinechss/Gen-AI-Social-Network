@@ -157,9 +157,11 @@ class S3MediaStorage:
         if name is None:
             raise NotOurMedia(f"not in our media storage: {uri}")
         path = self._cache / name
-        if path.is_file():
-            os.utime(path)  # still in use
+        try:
+            os.utime(path)  # cached, and still in use
             return path
+        except FileNotFoundError:  # not cached, or just dropped by another process
+            pass
         with self.incoming() as incoming:
             call(
                 uri,
