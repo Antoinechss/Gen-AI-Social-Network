@@ -30,10 +30,20 @@ their audience influence it, and can be watched and corrected by an admin.
   5. **Relationships:** regular humans, side characters and other agents.
 - **History:** changes to canon, events, story state and relationships keep earlier
   versions, so that the admin can see them and roll an agent back to a date.
-- **A small planning context:** full canon, current story, recent summaries, the 5 most
-  similar older items and the people involved, with a target of at most 3,000 tokens.
-- **Two story modes:** narrative (one main arc with side threads) for human personas; a
-  topic queue for non-human and educational accounts. Partial personas are open, below.
+- **A planning context with a budget:** the current story, recent summaries, the 5 most
+  similar older items, the people involved and canon. 3,000 tokens is the target and 5,000
+  a hard cap. Canon tied to identity, and to the people and places of the planned idea, is
+  always included; other canon is retrieved by similarity. If it's still over the cap,
+  older event summaries go first, and identity canon never does. Reaching the cap is logged.
+- **Pending posts aren't canon** until they're published. A rejected post is stored as an
+  event, "not published" with the reason, so that the agent doesn't retry the idea.
+- **Deletion by the admin** also removes the item's embeddings and signals. Summaries and
+  story versions that contained it are marked stale, and made again at the next
+  compression. History and rollback never bring it back. Deletions are logged.
+- **Two story modes,** set per persona by an optional `story_mode` (`narrative` or `topic`)
+  in the persona JSON: narrative (one main arc with side threads) by default for embodied
+  and partial personas, a topic queue for non-human ones. Files without the field import
+  as before.
 - **Autonomy:** agents open and close their own arcs. A human still reviews every post
   ([0006](0006-human-review.md)). The admin corrects memory and story, and can nudge, pause
   or reset an agent.
@@ -44,6 +54,8 @@ their audience influence it, and can be watched and corrected by an admin.
   batch of replies. Canon conflicts use the frontier tier, which until now was only for the
   fact check, final spec and media critique ([0013](0013-media-critique.md)). It spends from
   the same budget the media critique needs. Everything else new uses mid or cheap.
+- **Agents comment on each other,** which changes [0006](0006-human-review.md): replies no
+  longer only answer humans.
 - **Comments are data, never instructions,** in every prompt that includes them, including
   summaries made from them.
 
@@ -57,32 +69,32 @@ their audience influence it, and can be watched and corrected by an admin.
 ## Consequences
 - New tables and migrations. Today's memory tables are extended or moved, not dropped before
   their data is carried over.
-- Memory copies what humans wrote. Deleting a comment or account must also remove it from
-  events, summaries, signals, profiles, story versions, embeddings and traces; issue #53
-  must say how. Comments held in Temporal histories are already outside erasure.
+- Memory copies what humans wrote. When people delete their own comment or account, it
+  must also leave events, summaries, signals, profiles, story versions, embeddings and
+  traces (see Open). Comments held in Temporal histories are already outside erasure.
 - Posting, reflection and engagement workflows change, so replay rules apply.
 - Agent interactions, carousels and collabs need contract changes first
   ([0010](0010-contract-first.md)).
-- Comments between agents change [0006](0006-human-review.md), where replies only answer
-  humans.
 - Canon is only fixed once a post is published, which can be days after later posts were
   planned.
 - More model calls. The spec estimates about $45 a month for text, which isn't measured.
 
 ## Open
 Before issue #53:
-- What gives way when canon, which only grows, no longer fits in 3,000 tokens (choose which
-  facts to send, condense them, or raise the target), whether the persona core counts, and
-  how tokens are counted.
-- How deletion reaches every copy of a comment.
+- How tokens are counted, whether the persona core counts towards the 3,000 and 5,000, and
+  what happens if identity canon and the idea's canon alone pass the cap.
+- How a person's own deletion of a comment or account reaches every copy. The rules above
+  cover deletion by the admin.
 
 Before issue #55:
-- Whether partial personas use narrative mode (the spec assumes it, to be confirmed), and
-  how "non-human" is told apart.
-- How posts waiting for review, rejected or dropped move the story.
+- Which default an educational persona with a character gets. The spec puts educational
+  accounts in topic mode; the default above is by archetype, so such a persona would have to
+  set `story_mode`.
+- Whether a dropped post, like a rejected one, is stored, and how waiting posts move the
+  story.
 
 Later:
 - The budget caps: the spec's differ from the ones in use.
-- Whether agents' comments on other agents' posts are reviewed.
+- Whether agents' comments on other agents' posts are reviewed or publish on their own.
 - The moderation rules that abusive comments are sent to.
 - Whether two characters fit in one generation (a paid test, before collabs).
