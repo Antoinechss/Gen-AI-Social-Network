@@ -18,6 +18,7 @@ from genai_social.agents.reasoning.ports import DEFAULT_TOPIC_SIMILARITY_THRESHO
 
 LLMBackend = Literal["fake", "litellm"]
 MediaBackend = Literal["fake", "fal", "replicate"]
+MediaStorageKind = Literal["s3", "local"]
 EmbedderBackend = Literal["fake", "openai"]
 
 DEFAULT_ENV_FILE = SERVICE_ROOT / ".env"
@@ -58,8 +59,43 @@ class Settings(BaseSettings):
     "replicate" make real images and videos (paid) with the models in
     config/media.toml. They need the real LLM too: it checks what they make."""
 
+    media_storage: MediaStorageKind = "s3"
+    """GENAI_MEDIA_STORAGE: where our copies of generated media are kept. "s3" is
+    any S3-compatible object storage (Cloudflare R2, or the container in
+    docker-compose.yml, which the S3 defaults below match). "local" keeps them in
+    GENAI_MEDIA_DIR, and is only for tests."""
+
+    s3_endpoint: str = "http://127.0.0.1:8333"
+    """GENAI_S3_ENDPOINT, e.g. https://<account-id>.r2.cloudflarestorage.com."""
+
+    s3_region: str = "auto"
+    """GENAI_S3_REGION: "auto" for R2."""
+
+    s3_access_key_id: SecretStr = SecretStr("genai")
+    s3_secret_access_key: SecretStr = SecretStr("genai-local-secret")
+    s3_private_bucket: str = "genai-private"
+    """GENAI_S3_PRIVATE_BUCKET: every generated file. Never public."""
+
+    s3_public_bucket: str = "genai-public"
+    """GENAI_S3_PUBLIC_BUCKET: only published posts' files, which anyone can read."""
+
+    media_public_url: str = "http://127.0.0.1:8333/genai-public"
+    """GENAI_MEDIA_PUBLIC_URL: where the public bucket is read, e.g. its CDN domain.
+    The API's API_MEDIA_PUBLIC_URL: set both to the same."""
+
+    cloudflare_zone_id: str | None = None
+    """GENAI_CLOUDFLARE_ZONE_ID: the zone of the public bucket's domain. With the
+    token, removed files are purged from the CDN."""
+
+    cloudflare_api_token: SecretStr | None = None
+    """GENAI_CLOUDFLARE_API_TOKEN: only needs "Cache Purge" on that zone."""
+
+    media_cache_dir: Path = SERVICE_ROOT / ".media-cache"
+    """GENAI_MEDIA_CACHE_DIR: with s3, downloaded copies of the files in use."""
+
     media_dir: Path = SERVICE_ROOT / ".media"
-    """GENAI_MEDIA_DIR: where our copies of generated media are kept."""
+    """GENAI_MEDIA_DIR: the folder of the "local" storage, and of the media made
+    before object storage, which `python -m genai_social.media migrate` uploads."""
 
     assets_dir: Path = SERVICE_ROOT
     """GENAI_ASSETS_DIR: the folder that contains assets/personas/<handle>/, with our
@@ -140,6 +176,17 @@ class Settings(BaseSettings):
 
     def check_credentials(self) -> None:
         """Raise MissingCredentials, naming every missing variable (never a value)."""
+        if self.media_storage == "s3" and (
+            self.s3_private_bucket == self.s3_public_bucket
+        ):
+            raise MissingCredentials(
+                "GENAI_S3_PRIVATE_BUCKET and GENAI_S3_PUBLIC_BUCKET must be different"
+            )
+        if (self.cloudflare_zone_id is None) != (self.cloudflare_api_token is None):
+            raise MissingCredentials(
+                "set both GENAI_CLOUDFLARE_ZONE_ID and GENAI_CLOUDFLARE_API_TOKEN, "
+                "or neither: removed media must be purged from the CDN"
+            )
         if self.media_backend != "fake" and self.llm_backend == "fake":
             raise MissingCredentials(
                 f"GENAI_MEDIA_BACKEND={self.media_backend} needs "

@@ -5,6 +5,7 @@ workflow code). Every write is idempotent per request_id (platform review, memor
 post, life event), so a retried hook changes nothing the second time.
 """
 
+import asyncio
 import logging
 from uuid import UUID
 
@@ -16,6 +17,9 @@ from genai_social.agents.schemas.loop import PublishRequest
 from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
+
+PUBLISH_MEDIA_TIMEOUT_S = 60
+"""Within the hook's activity timeout, with room for the rest of it."""
 
 
 def _check_owner(request: PublishRequest, persona: Persona) -> None:
@@ -36,6 +40,16 @@ def _platform_post_id(request: PublishRequest) -> UUID | None:
     return request.request_id
 
 
+async def _make_public(media_uri: str, deps: PipelineDeps) -> None:
+    """A failure never undoes or blocks the approval: the post shows a placeholder
+    until the next media sync."""
+    try:
+        async with asyncio.timeout(PUBLISH_MEDIA_TIMEOUT_S):
+            await deps.public_media.publish(media_uri)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("media not public yet (%s): %s", media_uri, exc)
+
+
 async def on_post_approved(
     request: PublishRequest, persona: Persona, deps: PipelineDeps
 ) -> None:
@@ -44,6 +58,7 @@ async def on_post_approved(
     _check_owner(request, persona)
     if (post_id := _platform_post_id(request)) is not None:
         await deps.platform.publish_post(post_id)
+        await _make_public(request.media_uri, deps)
     await deps.memory.record_post(request.model_copy(update={"status": "approved"}))
     if isinstance(persona.module, EmbodiedModule):
         ctx = PipelineContext(

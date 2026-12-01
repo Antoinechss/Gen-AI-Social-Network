@@ -28,7 +28,14 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_TOPIC_SIMILARITY_THRESHOLD` | `0.85` | faceless topic dedup (cosine) |
 | `GENAI_LLM_BACKEND` | `fake` | `fake`: canned, always-valid answers, no model called; `litellm`: Claude (paid) |
 | `GENAI_MEDIA_BACKEND` | `fake` | `fake`: placeholder `fake://media/...` URIs; `fal` or `replicate`: real images and videos (paid), see [Real media](#real-media) |
-| `GENAI_MEDIA_DIR` | `.media` here | our copies of generated media |
+| `GENAI_MEDIA_STORAGE` | `s3` | where our copies of generated media are: `s3` (see [Media storage](#media-storage)), or `local`, for tests only |
+| `GENAI_S3_ENDPOINT`, `GENAI_S3_REGION` | `http://127.0.0.1:8333`, `auto` | the S3-compatible server |
+| `GENAI_S3_ACCESS_KEY_ID`, `GENAI_S3_SECRET_ACCESS_KEY` | the local server's | its keys |
+| `GENAI_S3_PRIVATE_BUCKET`, `GENAI_S3_PUBLIC_BUCKET` | `genai-private`, `genai-public` | every file; published posts' files |
+| `GENAI_MEDIA_PUBLIC_URL` | `http://127.0.0.1:8333/genai-public` | where the public bucket is read (the API's `API_MEDIA_PUBLIC_URL`) |
+| `GENAI_CLOUDFLARE_ZONE_ID`, `GENAI_CLOUDFLARE_API_TOKEN` | none | purge removed files from the CDN |
+| `GENAI_MEDIA_CACHE_DIR` | `.media-cache` here | downloaded copies of files in use |
+| `GENAI_MEDIA_DIR` | `.media` here | the `local` storage, and media made before object storage |
 | `GENAI_ASSETS_DIR` | this folder | the folder that contains `assets/personas/<handle>/` |
 | `GENAI_EMBEDDER_BACKEND` | `fake` | `fake`: deterministic bag-of-words vectors; `openai`: text-embedding-3-small (paid) |
 | `GENAI_DAILY_BUDGET_EUR` | `1.5` | cap on all paid calls per UTC day |
@@ -56,6 +63,20 @@ the accounts and interactions of humans, which only services/api writes).
 [services/api](../api/README.md#database) owns the `platform` schema; its migrations stay
 here for now.
 Embedding columns are `vector(1536)` with HNSW cosine indexes.
+
+## Media storage
+
+Two S3 buckets ([ADR 0018](../../docs/decisions/0018-object-storage.md)): every generated
+file goes to the private one, and is copied to the public one only once its post is
+published, with a video's still image and a row in `platform.public_media` that the API
+reads. Locally, both are on the `s3` service of docker-compose.yml.
+
+- `MediaSyncWorkflow` (schedule `platform-media`, every 5 minutes, always on) makes the
+  public bucket match the published posts: it repairs failed copies, and removes the files
+  of posts that are no longer published.
+- `uv run python -m genai_social.media` creates local buckets, migrates older local files,
+  syncs now, and takes a published post down: see the
+  [runbook](../../docs/runbooks/media.md).
 
 ## Running the agent workflows locally
 
@@ -254,13 +275,15 @@ the same steps.
 #    Idempotent; prints the persona ids.
 docker compose -f ../../docker-compose.yml up -d --wait
 uv run alembic upgrade head
+uv run python -m genai_social.media buckets
 uv run python -m genai_social.dev.seed
 
 # 2. Temporal dev server (terminal 1) and the worker (terminal 2)
 temporal server start-dev
 uv run python -m genai_social.agents.workflows.worker
 
-# 3. Create the schedules. Only platform-metrics (free) runs by default: the
+# 3. Create the schedules. Only platform-metrics and platform-media (free) run by
+#    default: the
 #    personas' schedules are paused (GENAI_SCHEDULES_ENABLED is false by default), so
 #    agents do nothing on their own; manual triggers still work.
 uv run python -m genai_social.agents.workflows.sync_schedules --apply
@@ -355,10 +378,10 @@ to do when a job fails: [runbook](../../docs/runbooks/media.md).
   over 5% is flagged, and the higher cost counts. Replicate doesn't report a cost.
   Failed and moderated jobs are recorded too. If their cost isn't known, the worst case
   counts.
-- **Our copies:** each file is downloaded at once to `GENAI_MEDIA_DIR`, and only from the
-  provider's own file hosts. Its content is checked before it's saved. Posts store
-  `media://<name>`, never the provider's link. The admin tool shows these files, behind the
-  token. The public API still uses placeholders.
+- **Our copies:** each file is downloaded at once into [our storage](#media-storage), and
+  only from the provider's own file hosts. Its content is checked before it's saved. Posts
+  store `media://<name>`, never the provider's link. The admin tool shows these files,
+  behind the token.
 - **Personas' files:** reference images and voice clips are sent from our copies in each
   request, and only from that persona's folder. A provider's voice id is cached in
   `agent.media_voices`, and made again from our clip if it's missing or the clip changes.

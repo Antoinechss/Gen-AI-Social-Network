@@ -281,6 +281,33 @@ class PlatformClient(Protocol):
         ...
 
 
+class MediaSyncResult(BaseModel):
+    """What PublicMedia.sync did."""
+
+    published: int = 0
+    removed: int = 0
+    failed: int = 0
+    """Files that couldn't be published or removed: the next sync tries again."""
+
+
+class PublicMedia(Protocol):
+    """What anyone can load: exactly the files of published posts."""
+
+    async def publish(self, media_uri: str) -> None:
+        """Make a published post's file public. Does nothing for a URI that isn't
+        ours, or that no published post shows. Safe to repeat."""
+        ...
+
+    async def withdraw(self, media_uri: str) -> None:
+        """Remove a file from public view, unless a published post still shows it.
+        Safe to repeat."""
+        ...
+
+    async def sync(self) -> MediaSyncResult:
+        """Publish what's missing and remove what shouldn't be there."""
+        ...
+
+
 @dataclass(frozen=True)
 class PipelineDeps:
     """Everything steps need to talk to the outside world."""
@@ -293,4 +320,5 @@ class PipelineDeps:
     costs: CostTagger
     pages: PageFetcher
     video_limits: VideoLimits
+    public_media: PublicMedia
     topic_similarity_threshold: float = DEFAULT_TOPIC_SIMILARITY_THRESHOLD

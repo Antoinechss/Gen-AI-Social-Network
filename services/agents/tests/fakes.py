@@ -17,6 +17,7 @@ from genai_social.agents.reasoning.ports import (
     CostOutcome,
     LLMTier,
     MediaImage,
+    MediaSyncResult,
     PipelineDeps,
     ReviewContext,
     TopicMatch,
@@ -387,6 +388,7 @@ class FakeDeps:
         self.costs = FakeCosts()
         self.pages = FakePages()
         self.video_limits: VideoLimits = load_video_limits()
+        self.public_media = FakePublicMedia(self.platform)
         self.deps = PipelineDeps(
             llm=self.llm,
             media=self.media,
@@ -396,7 +398,30 @@ class FakeDeps:
             costs=self.costs,
             pages=self.pages,
             video_limits=self.video_limits,
+            public_media=self.public_media,
         )
+
+
+class FakePublicMedia:
+    """Records what was made public, and in which state its post was."""
+
+    def __init__(self, platform: "FakePlatform") -> None:
+        self._platform = platform
+        self.published: list[tuple[str, tuple[UUID, ...]]] = []
+        self.error: Exception | None = None
+        self.syncs = 0
+
+    async def publish(self, media_uri: str) -> None:
+        if self.error:
+            raise self.error
+        self.published.append((media_uri, tuple(self._platform.published_posts)))
+
+    async def withdraw(self, media_uri: str) -> None:
+        raise AssertionError("no workflow withdraws media")
+
+    async def sync(self) -> MediaSyncResult:
+        self.syncs += 1
+        return MediaSyncResult(published=1)
 
 
 class FakeLedger:

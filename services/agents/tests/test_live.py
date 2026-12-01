@@ -42,6 +42,7 @@ from genai_social.container import (
     build_embedder,
     build_llm,
     build_media,
+    build_storage,
     build_tracer,
 )
 from genai_social.llm.metering import PaidCalls
@@ -97,6 +98,7 @@ def run_live(
         llm_backend="litellm",
         embedder_backend="openai",
         media_backend="fal" if media else "fake",
+        media_storage="local",  # so that the files are easy to look at
     )
     settings.check_credentials()
     ledger = FakeLedger()
@@ -115,7 +117,7 @@ def run_live(
         await main(
             build_llm(settings, calls),
             build_embedder(settings, calls),
-            build_media(settings, calls, FakeMediaJobs()),
+            build_media(settings, calls, FakeMediaJobs(), build_storage(settings)),
         )
 
     problem: str | None = None

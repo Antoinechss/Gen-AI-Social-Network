@@ -24,6 +24,7 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import CritiqueResult
 from genai_social.agents.workflows.models import ReviewDecision
+from genai_social.media.s3 import StorageUnavailable
 from genai_social.media.storage import LocalMediaStorage
 from tests.factories import VOICE
 from tests.helpers import NOTES, PAGE_URL, QUOTE, media_critique, spec, text_critique
@@ -445,3 +446,21 @@ def test_our_media_is_shown_in_the_card_and_needs_the_token(tmp_path: Path) -> N
         assert http.get(f"/media/{other}", headers=auth).status_code == 404
     without = client(FakeStore(), FakeSignaller())
     assert without.get(url).status_code == 404
+
+
+def test_storage_that_is_down_is_not_a_missing_file(tmp_path: Path) -> None:
+    class Down(LocalMediaStorage):
+        def path(self, uri: str) -> Path:
+            raise StorageUnavailable("object storage failed")
+
+    app = create_app(
+        token=TOKEN,
+        store=FakeStore(),
+        signaller=FakeSignaller(),
+        costs=NoCosts(),
+        caps=CAPS,
+        media=Down(tmp_path),
+    )
+    auth = {"Authorization": f"Bearer {TOKEN}"}
+    response = TestClient(app).get(f"/media/{uuid4()}.mp4", headers=auth)
+    assert response.status_code == 503

@@ -22,6 +22,7 @@ from genai_social.agents.reasoning.ports import (
     MediaClient,
     PersonaRepository,
     PipelineDeps,
+    PublicMedia,
 )
 from genai_social.agents.tools.fetch import PageFetcher
 from genai_social.db.costs import PostgresCostLedger
@@ -30,12 +31,16 @@ from genai_social.db.media import PostgresMediaJobs
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
+from genai_social.db.public_media import PostgresPublicMediaIndex
 from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
 from genai_social.fakes.web import CannedPages
+from genai_social.media.cdn import CdnPurger, CloudflarePurger, NoCdn
 from genai_social.media.jobs import MediaJobs
-from genai_social.media.storage import LocalMediaStorage
+from genai_social.media.publishing import BucketPublicMedia, NoPublicMedia
+from genai_social.media.s3 import PublicBucket, S3MediaStorage, s3_client
+from genai_social.media.storage import LocalMediaStorage, MediaStorage
 from genai_social.settings import (
     BackendNotReady,
     MissingCredentials,
@@ -44,8 +49,11 @@ from genai_social.settings import (
 )
 
 if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when enabled
+    from mypy_boto3_s3 import S3Client
+
     from genai_social.llm.metering import PaidCalls
     from genai_social.llm.tracing import Tracer
+    from genai_social.media.frames import Frames
 
 logger = logging.getLogger(__name__)
 
@@ -100,8 +108,57 @@ def build_llm(settings: Settings, calls: "PaidCalls | None") -> LLMClient:
     )
 
 
+def _s3(settings: Settings) -> "S3Client":
+    return s3_client(
+        endpoint=settings.s3_endpoint,
+        region=settings.s3_region,
+        access_key_id=settings.s3_access_key_id,
+        secret_access_key=settings.s3_secret_access_key,
+    )
+
+
+def build_storage(settings: Settings) -> MediaStorage:
+    """Where our copies of generated media are. Nothing connects until it's used."""
+    if settings.media_storage == "local":
+        return LocalMediaStorage(settings.media_dir)
+    return S3MediaStorage(
+        _s3(settings), settings.s3_private_bucket, settings.media_cache_dir
+    )
+
+
+def build_public_media(
+    settings: Settings, sessions: Sessions, storage: MediaStorage
+) -> PublicMedia:
+    if settings.media_storage == "local":
+        return NoPublicMedia()
+    cdn: CdnPurger = NoCdn()
+    if settings.cloudflare_zone_id and settings.cloudflare_api_token:
+        cdn = CloudflarePurger(
+            settings.cloudflare_zone_id, settings.cloudflare_api_token
+        )
+
+    def frames() -> "Frames":
+        from genai_social.media.frames import FfmpegFrames
+
+        return FfmpegFrames()
+
+    return BucketPublicMedia(
+        storage=storage,
+        bucket=PublicBucket(
+            _s3(settings), settings.s3_public_bucket, settings.s3_private_bucket
+        ),
+        index=PostgresPublicMediaIndex(sessions),
+        frames=frames,
+        cdn=cdn,
+        public_url=settings.media_public_url,
+    )
+
+
 def build_media(
-    settings: Settings, calls: "PaidCalls | None", jobs: MediaJobs
+    settings: Settings,
+    calls: "PaidCalls | None",
+    jobs: MediaJobs,
+    storage: MediaStorage,
 ) -> MediaClient:
     """Raises BackendNotReady if a model has no price, or without ffmpeg."""
     if settings.media_backend == "fake" or calls is None:
@@ -126,7 +183,7 @@ def build_media(
             config=load_media_config(settings.media_backend),
             calls=calls,
             jobs=jobs,
-            storage=LocalMediaStorage(settings.media_dir),
+            storage=storage,
             frames=FfmpegFrames(),
             http=HttpsClient(),
             assets=settings.assets_dir,
@@ -180,9 +237,11 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
         calls = (
             build_paid_calls(settings, sessions, personas, tracer) if tracer else None
         )
+        storage = build_storage(settings)
         yield PipelineDeps(
             llm=build_llm(settings, calls),
-            media=build_media(settings, calls, PostgresMediaJobs(sessions)),
+            media=build_media(settings, calls, PostgresMediaJobs(sessions), storage),
+            public_media=build_public_media(settings, sessions, storage),
             memory=PostgresMemoryStore(sessions, build_embedder(settings, calls)),
             platform=PostgresPlatformClient(sessions),
             personas=personas,
