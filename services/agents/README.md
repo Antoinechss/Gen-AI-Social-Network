@@ -161,6 +161,12 @@ All checks share two retries per post. After that, the post is dropped.
 - **Video length and narration** must fit the provider's limits in
   [config/media.toml](config/media.toml) (Kling Omni: 3-15 s, 8 by default, about 2.5
   words per second). Drafts that don't are sent back to the model.
+- **Prompt length:** providers accept 2,500 characters, including the text that code adds:
+  the persona's look, the narration and the provider's own text. The spec's visuals get
+  what's left, at most 1,200 characters, and the model is told how many. A persona's look
+  can add at most 1,500 (`max_added_chars`). If it adds more, the run fails in its first
+  step, before any paid call
+  ([added_prompt.py](src/genai_social/agents/reasoning/added_prompt.py)).
 - **The voice only comes from the persona.** No model output can set it. A video without
   narration (always the case for personas without a voice) only has music or ambient
   sounds.

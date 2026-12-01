@@ -2,6 +2,10 @@
 
 from typing import Any
 
+from genai_social.agents.reasoning.added_prompt import (
+    identity_prompt,
+    signature_prompt,
+)
 from genai_social.agents.reasoning.context import (
     PipelineContext,
     Rewind,
@@ -14,11 +18,7 @@ from genai_social.agents.reasoning.steps import (
     LocalStep,
     persona_system_prompt,
 )
-from genai_social.agents.schemas.archetypes import (
-    FICTIONAL_PERSON,
-    EmbodiedModule,
-    PartialModule,
-)
+from genai_social.agents.schemas.archetypes import EmbodiedModule, PartialModule
 from genai_social.agents.schemas.loop import GenerationSpec, ResearchNotes, Verdict
 from genai_social.agents.schemas.persona import Persona
 
@@ -73,15 +73,6 @@ class ContinuityCheck(DepsStep):
         return ctx
 
 
-def identity_prompt(module: EmbodiedModule) -> str:
-    """Added to every prompt that generates an embodied persona."""
-    adult = "adult, " if module.art_style == "photoreal" else ""
-    return (
-        f"Character ({adult}{FICTIONAL_PERSON}): {module.character_description}. "
-        f"Signature elements: {', '.join(module.signature_elements)}."
-    )
-
-
 class IdentityInjection(LocalStep):
     """Pin the character's look and voice onto the spec, whatever the LLM wrote."""
 
@@ -126,7 +117,7 @@ class SignatureInjection(LocalStep):
         spec = need(ctx.spec, "spec")
         spec = _revalidated(
             spec,
-            prompt=f"{spec.prompt}\nVisual signature: {module.visual_signature}.",
+            prompt=f"{spec.prompt}\n{signature_prompt(module)}",
             voice=module.voice.model_dump() if spec.narration_script else None,
         )
         return ctx.model_copy(update={"spec": spec})
