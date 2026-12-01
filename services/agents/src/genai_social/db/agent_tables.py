@@ -250,6 +250,35 @@ class MediaJobRow(Base):
     can_retry: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
+class VoiceApprovalRow(Base):
+    """The owner's approvals to create a persona's voice (a paid call), kept as a log.
+    One approval pays for one voice job."""
+
+    __tablename__ = "voice_approvals"
+    __table_args__ = (
+        CheckConstraint("approved_by <> ''", name="approved_by"),
+        # At most one unused approval for the same voice.
+        Index(
+            "uq_voice_approvals_unused",
+            "persona_id",
+            "provider",
+            "clip_sha256",
+            unique=True,
+            postgresql_where=text("call_id IS NULL"),
+        ),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    provider: Mapped[str] = mapped_column(Text)
+    clip_sha256: Mapped[str] = mapped_column(String(64))
+    approved_by: Mapped[str] = mapped_column(Text)
+    approved_at: Mapped[datetime] = created_at_column()
+    call_id: Mapped[UUID | None]
+    """The voice job that used it (agent.media_jobs and the cost ledger)."""
+
+
 class MediaVoiceRow(Base):
     """A provider's id for a voice made from one of our clips. Only a cache: deleting a
     row makes the voice again (paid) the next time it's needed."""

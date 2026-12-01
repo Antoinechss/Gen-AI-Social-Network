@@ -66,6 +66,8 @@ class Request:
     body: Mapping[str, Any]
     units: Units
     """What it will use: also its worst case."""
+    clip_sha256: str | None = None
+    """For voice jobs: the clip the owner's approval must be for."""
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,14 @@ def _work_key() -> str:
         return str(uuid4())
     info = activity.info()
     return f"{info.workflow_run_id}/{info.activity_id}"
+
+
+def _not_approved(persona: Persona) -> str:
+    handle = persona.core.handle
+    return (
+        f"creating @{handle}'s voice is a paid call that isn't approved: the owner "
+        f"runs `uv run personas approve-voice {handle} --by NAME`"
+    )
 
 
 def whole_seconds(spec: GenerationSpec) -> int:
@@ -197,7 +207,19 @@ class PaidMediaClient(ABC):
 
     # --- MediaClient ---
 
-    def can_narrate(self, persona: Persona) -> bool:
+    async def can_narrate(self, persona: Persona) -> bool:
+        """Only with a voice that exists already, or that the owner approved creating."""
+        voice = persona.module.voice
+        if not self._supports_narration(persona) or voice is None or not voice.clip:
+            return False
+        clip = self._asset(voice.clip, persona)
+        if await self._jobs.voice(self.provider, clip.sha256):
+            return True
+        return await self._jobs.voice_approved(
+            persona.core.id, self.provider, clip.sha256
+        )
+
+    def _supports_narration(self, persona: Persona) -> bool:
         """Providers bind a voice to a character with reference images: it takes our
         recording of the voice, and those images."""
         voice = persona.module.voice
@@ -263,7 +285,7 @@ class PaidMediaClient(ABC):
         if spec.narration_script is None:
             return None
         voice = persona.module.voice
-        if not self.can_narrate(persona) or voice is None or voice.clip is None:
+        if not self._supports_narration(persona) or voice is None or voice.clip is None:
             raise StepFailed(
                 f"{self.provider} can't narrate in @{persona.core.handle}'s own voice"
             )
@@ -273,11 +295,19 @@ class PaidMediaClient(ABC):
         self, key: str, clip: Asset, persona: Persona, step: str
     ) -> str:
         """The provider's id is only a cache: it's made again from our clip if it's
-        unknown, or if the clip changes."""
+        unknown, or if the clip changes. Each creation needs the owner's approval."""
         known = await self._jobs.voice(self.provider, clip.sha256)
         if known:
             return known
-        request = self._build_voice(clip)
+        request = replace(self._build_voice(clip), clip_sha256=clip.sha256)
+        previous = await self._jobs.latest(f"{key}/voice")
+        # A job that was approved and sent is continued; a new one needs approval.
+        # Checked here so that nothing is reserved, and again when it's sent.
+        continuing = previous and previous.status not in ("failed", "moderated")
+        if not continuing and not await self._jobs.voice_approved(
+            persona.core.id, self.provider, clip.sha256
+        ):
+            raise StepFailed(_not_approved(persona))
         job = await self._run(f"{key}/voice", request, persona, step)
         assert job.output is not None  # it's generated
         await self._jobs.save_voice(self.provider, clip.sha256, job.output)
@@ -365,6 +395,15 @@ class PaidMediaClient(ABC):
         )
 
     async def _send(self, job: MediaJob, request: Request) -> MediaJob:
+        # The only place a job is sent: no voice is created without claiming one.
+        if job.kind == "voice" and not (
+            request.clip_sha256
+            and await self._jobs.claim_voice_approval(
+                job.persona_id, job.provider, request.clip_sha256, job.call_id
+            )
+        ):
+            message = "the approval to create this voice is missing or already used"
+            raise FailedCall(StepFailed(message), billed=False)
         await self._jobs.save(job)
         failure: JobFailed | None = None
         unknown: str | None = None

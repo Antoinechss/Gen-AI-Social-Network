@@ -364,6 +364,10 @@ to do when a job fails: [runbook](../../docs/runbooks/media.md).
   `agent.media_voices`, and made again from our clip if it's missing or the clip changes.
 - **Narration** needs a voice `clip` and reference images, so only embodied personas can
   have it, and only on fal. The others get videos with no narration, never another voice.
+- **Voice approval:** creating a voice is paid, so the owner approves each one with
+  `uv run personas approve-voice <handle> --by NAME`
+  ([ADR 0020](../../docs/decisions/0020-voice-approval.md)). Until then, that persona's
+  videos have no narration. `uv run personas voices` lists the approvals.
 - **Critique:** the model sees the image, or 5 frames spread evenly over the video. A
   warning is logged if a video isn't 720p.
 

@@ -19,7 +19,7 @@ from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, EmbodiedMod
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.prices import Units, UnknownPrice, load_price_book
-from genai_social.media.client import REFERENCE_SIDE
+from genai_social.media.client import REFERENCE_SIDE, PaidMediaClient
 from genai_social.media.config import ProviderName, load_media_config
 from genai_social.media.frames import VideoInfo
 from genai_social.media.http import DownloadFailed, NoAnswer, NotSent
@@ -471,6 +471,7 @@ def narration_lab(folder: Path) -> tuple[MediaLab, GenerationSpec]:
         lab.add_asset(path, path.encode())
     assert persona.module.voice and persona.module.voice.clip
     lab.add_asset(persona.module.voice.clip, b"my voice")
+    lab.jobs.approve(persona, b"my voice")
     return lab, spec
 
 
@@ -515,23 +516,38 @@ def test_a_provider_voice_is_only_a_cache_of_our_clip(tmp_path: Path) -> None:
         [element] = (lab.provider.submits[-1].body or {})["elements"]
         assert element["voice_id"] == voice_id
 
-    lab.jobs.voices.clear()  # lost: made again
+    lab.jobs.voices.clear()  # lost: made again, with a new approval
+    with pytest.raises(StepFailed, match="isn't approved"):
+        asyncio.run(lab.generate(spec))
+    lab.jobs.approve(lab.persona, b"my voice")
     again("v-456")
     voice = lab.persona.module.voice
     assert voice and voice.clip
     lab.add_asset(voice.clip, b"a new recording")
+    with pytest.raises(StepFailed, match="isn't approved"):
+        asyncio.run(lab.generate(spec))
+    lab.jobs.approve(lab.persona, b"a new recording")
     again("v-789")
     assert len(lab.provider.submits) == 7
 
 
 def test_only_characters_with_their_own_clip_can_be_narrated(tmp_path: Path) -> None:
-    fal = MediaLab(tmp_path, FACELESS, FakeProvider()).client
+    lab = MediaLab(tmp_path, FACELESS, FakeProvider())
     replicate = MediaLab(tmp_path, FACELESS, FakeProvider(), "replicate").client
     with_voice = make_persona(faceless_module(voice=VOICE))
-    assert fal.can_narrate(narrator())
-    assert not replicate.can_narrate(narrator())
-    for persona in (EMBODIED, PARTIAL, FACELESS, with_voice, narrator(clip=None)):
-        assert not fal.can_narrate(persona)
+    persona = narrator()
+    assert persona.module.voice and persona.module.voice.clip
+    lab.add_asset(persona.module.voice.clip, b"my voice")
+
+    def can(client: PaidMediaClient, who: Persona) -> bool:
+        return asyncio.run(client.can_narrate(who))
+
+    assert not can(lab.client, persona)  # its voice isn't approved
+    lab.jobs.approve(persona, b"my voice")
+    assert can(lab.client, persona)
+    assert not can(replicate, persona)
+    for other in (EMBODIED, PARTIAL, FACELESS, with_voice, narrator(clip=None)):
+        assert not can(lab.client, other)
 
 
 @pytest.mark.parametrize("persona", [EMBODIED, PARTIAL], ids=["no clip", "no images"])
