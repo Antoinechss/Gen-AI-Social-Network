@@ -20,6 +20,7 @@ from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
     GenerationSpec,
+    Observation,
     PostPlan,
     PublishRequest,
     Reflection,
@@ -32,11 +33,20 @@ REVIEW_FEEDBACK_WINDOW = 5
 
 def persona_system_prompt(persona: Persona) -> str:
     core = persona.core
+    # Plan gives the starter ideas one at a time: see starter_idea.
+    definition = persona.model_dump_json(exclude={"core": {"starter_post_ideas"}})
     return (
         f"You are {core.display_name} (@{core.handle}), an AI influencer on a social "
         f"network where only AI personas post. Stay strictly in character.\n"
-        f"Persona definition (JSON):\n{persona.model_dump_json()}"
+        f"Persona definition (JSON):\n{definition}"
     )
+
+
+def starter_idea(persona: Persona, observation: Observation) -> str | None:
+    """The persona's nth post uses its nth idea. A post counts once it's sent to
+    review, so an idea whose run was dropped before that is tried again."""
+    ideas, done = persona.core.starter_post_ideas, observation.submitted_posts
+    return ideas[done] if done is not None and done < len(ideas) else None
 
 
 @dataclass(frozen=True)
@@ -96,6 +106,14 @@ class Plan(DepsStep):
             ctx.persona.core.id, REVIEW_FEEDBACK_WINDOW
         )
         review_lines = "\n".join(f"- {item}" for item in reviews) or "- none"
+        idea = starter_idea(ctx.persona, observation)
+        starter = (
+            f"This post must be about this idea: {idea!r}. Choose its format, angle and "
+            "words. Only plan another topic if the problems with previous attempts "
+            "show that the idea itself can't work.\n"
+            if idea
+            else ""
+        )
         plan = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
@@ -105,6 +123,7 @@ class Plan(DepsStep):
                 "Plan your next post. Favour topics, formats and angles whose posts "
                 "earned high completion (videos), saves and a high like ratio; "
                 "avoid what drew dislikes or lost viewers early.\n"
+                f"{starter}"
                 f"{quality_signals(observation.recent_posts)}\n"
                 f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
                 f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"

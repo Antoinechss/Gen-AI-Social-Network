@@ -133,6 +133,9 @@ class FakeMedia:
         self.gate = gate
         self.errors = list(errors)
         self.previews: tuple[MediaImage, ...] = ()
+        self.reference_images: tuple[MediaImage, ...] = (
+            MediaImage("image/png", b"reference"),
+        )
 
     async def generate(
         self, spec: GenerationSpec, *, persona: Persona, step: str
@@ -151,6 +154,9 @@ class FakeMedia:
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
         return self.previews
+
+    async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
+        return self.reference_images if persona.module.kind == "embodied" else ()
 
 
 PAGE_TEXT = (

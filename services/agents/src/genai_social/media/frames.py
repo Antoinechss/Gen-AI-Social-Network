@@ -37,7 +37,7 @@ class Frames(Protocol):
         """Exactly `count` frames, evenly spaced and in order."""
         ...
 
-    async def of_image(self, path: Path) -> MediaImage: ...
+    async def of_image(self, path: Path, max_side: int = MAX_SIDE) -> MediaImage: ...
 
 
 def _run(*command: str) -> bytes:
@@ -55,10 +55,10 @@ def _run(*command: str) -> bytes:
     raise StepFailed(problem)
 
 
-def _jpeg(path: Path, at_s: float | None) -> MediaImage:
+def _jpeg(path: Path, at_s: float | None, max_side: int = MAX_SIDE) -> MediaImage:
     seek = () if at_s is None else ("-ss", f"{at_s:.3f}")
     scale = (
-        f"scale='min({MAX_SIDE},iw)':'min({MAX_SIDE},ih)'"
+        f"scale='min({max_side},iw)':'min({max_side},ih)'"
         ":force_original_aspect_ratio=decrease"
     )
     data = _run(
@@ -67,7 +67,7 @@ def _jpeg(path: Path, at_s: float | None) -> MediaImage:
     )  # fmt: skip
     if not data:
         raise StepFailed("ffmpeg found no image in the media")
-    return MediaImage("image/jpeg", data, max_side=MAX_SIDE)
+    return MediaImage("image/jpeg", data, max_side=max_side)
 
 
 def _video_info(path: Path) -> VideoInfo:
@@ -111,5 +111,5 @@ class FfmpegFrames:
     async def of_video(self, path: Path, count: int) -> tuple[MediaImage, ...]:
         return await asyncio.to_thread(_of_video, path, count)
 
-    async def of_image(self, path: Path) -> MediaImage:
-        return await asyncio.to_thread(_jpeg, path, None)
+    async def of_image(self, path: Path, max_side: int = MAX_SIDE) -> MediaImage:
+        return await asyncio.to_thread(_jpeg, path, None, max_side)

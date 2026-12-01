@@ -21,3 +21,6 @@ class PlaceholderMedia:
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
         return ()  # there is nothing to see
+
+    async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
+        return ()

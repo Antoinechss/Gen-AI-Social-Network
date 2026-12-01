@@ -74,11 +74,17 @@ class PostgresPlatformClient:
                 else ()
             )
             trending = await session.scalars(_trending_topics(now - TRENDING_WINDOW))
+            submitted = await session.scalar(
+                select(func.count())
+                .select_from(PostRow)
+                .where(PostRow.persona_id == persona_id)
+            )
             return Observation(
                 recent_posts=tuple(_post_metrics(row) for row in posts),
                 top_comments=tuple(_comment(row) for row in top),
                 trending_topics=tuple(trending),
                 observed_at=now,
+                submitted_posts=submitted,
             )
 
     # --- Metrics ---

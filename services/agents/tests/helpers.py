@@ -20,6 +20,7 @@ from genai_social.agents.reasoning.pipeline import (
 )
 from genai_social.agents.reasoning.ports import MediaImage
 from genai_social.agents.schemas.drafting import (
+    CharacterInspection,
     ClaimCheck,
     FactCheck,
     MediaCheck,
@@ -157,6 +158,20 @@ def media_inspection(
     )
 
 
+def character_inspection(
+    action: str = "accept", *, images: int = 1, failed: Sequence[str] = ()
+) -> CharacterInspection:
+    """The same for embodied personas, with their two extra checks."""
+    common = media_inspection(action, images=images, failed=failed)
+    return CharacterInspection.model_validate(
+        common.model_dump()
+        | {
+            name: MediaCheck(evidence="seen", passed=name not in failed)
+            for name in ("no_real_person_likeness", "matches_references")
+        }
+    )
+
+
 def media_critique(action: str = "accept") -> MediaCritique:
     """What is stored."""
     return media_inspection(action).critique
@@ -170,6 +185,7 @@ NEW_STEP_ANSWERS = (
     VISUAL,
     text_critique(),
     media_inspection(),
+    character_inspection(),
 )
 
 

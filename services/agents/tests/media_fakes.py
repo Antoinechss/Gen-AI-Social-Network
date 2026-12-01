@@ -20,7 +20,7 @@ from genai_social.llm.prices import Price, PriceBook
 from genai_social.media.client import PaidMediaClient
 from genai_social.media.config import ProviderName, load_media_config
 from genai_social.media.fal import FalMediaClient
-from genai_social.media.frames import VideoInfo
+from genai_social.media.frames import MAX_SIDE, VideoInfo
 from genai_social.media.http import Answer, Auth
 from genai_social.media.jobs import MediaJob
 from genai_social.media.replicate import ReplicateMediaClient
@@ -182,9 +182,9 @@ class FakeFrames:
         self.asked.append((path.name, count))
         return tuple(MediaImage("image/jpeg", b"%d" % n) for n in range(count))
 
-    async def of_image(self, path: Path) -> MediaImage:
+    async def of_image(self, path: Path, max_side: int = MAX_SIDE) -> MediaImage:
         self.asked.append((path.name, 1))
-        return MediaImage("image/jpeg", b"image")
+        return MediaImage("image/jpeg", b"image", max_side)
 
 
 def media_prices(name: ProviderName) -> list[Price]:

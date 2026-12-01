@@ -14,6 +14,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -30,6 +31,9 @@ FORMATS_SUM_TOLERANCE = 0.01
 
 HourUTC = Annotated[int, Field(ge=0, le=23)]
 Ratio = Annotated[float, Field(ge=0, le=1)]
+PostIdea = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
 
 
 class Cadence(BaseModel):
@@ -147,6 +151,10 @@ class PersonaCore(BaseModel):
         min_length=1,
         description="What the persona tries to achieve with its content; at least one.",
     )
+    starter_post_ideas: tuple[PostIdea, ...] = Field(
+        default=(),
+        description="Short topics for the first posts: each used once, in order.",
+    )
     formats: FormatMix = Field(description="Target share of image versus video posts.")
     posting_cadence: Cadence = Field(
         description="How many posts per day and during which UTC hours."
@@ -228,11 +236,6 @@ class Persona(BaseModel):
             )
 
         if isinstance(module, EmbodiedModule):
-            # MVP lock: photoreal characters are disabled for now (too close to
-            # passing as real people). Kept in the Literal so it can be re-enabled.
-            if module.art_style == "photoreal":
-                raise ValueError("art_style 'photoreal' is not allowed in the MVP")
-
             foreign = [
                 path
                 for path in module.reference_images

@@ -15,9 +15,11 @@ from temporalio.testing import ActivityEnvironment
 
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import BudgetExceeded, TransientError
+from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, EmbodiedModule
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.prices import Units, UnknownPrice, load_price_book
+from genai_social.media.client import REFERENCE_SIDE
 from genai_social.media.config import ProviderName, load_media_config
 from genai_social.media.frames import VideoInfo
 from genai_social.media.http import DownloadFailed, NoAnswer, NotSent
@@ -58,6 +60,9 @@ def image(**changes: Any) -> GenerationSpec:
     return GenerationSpec.model_validate(
         {"media_type": "image", "prompt": "a comet"} | changes
     )
+
+
+CHARACTER = f"a comet watcher ({FICTIONAL_PERSON})"
 
 
 def attempt(lab: MediaLab, spec: GenerationSpec) -> str:
@@ -447,6 +452,7 @@ def test_the_critique_gets_frames_of_a_video_or_the_image(tmp_path: Path) -> Non
 
 def narrated(persona: Persona) -> GenerationSpec:
     return video(
+        prompt=CHARACTER,
         audio="narration",
         narration_script="Look at this fern.",
         voice=VOICE | {"voice_id": "picked-by-a-model"},
@@ -531,7 +537,9 @@ def test_only_characters_with_their_own_clip_can_be_narrated(tmp_path: Path) -> 
 @pytest.mark.parametrize("persona", [EMBODIED, PARTIAL], ids=["no clip", "no images"])
 def test_another_voice_is_never_used(persona: Persona, tmp_path: Path) -> None:
     lab = MediaLab(tmp_path, persona, fal_provider())
-    spec = video(audio="narration", narration_script="Hello.", voice=VOICE)
+    spec = video(
+        prompt=CHARACTER, audio="narration", narration_script="Hello.", voice=VOICE
+    )
     with pytest.raises(StepFailed, match="own voice"):
         attempt(lab, spec)
     assert lab.provider.sent == [] and lab.ledger.reservations == {}
@@ -545,8 +553,32 @@ def test_only_the_personas_own_files_are_sent(tmp_path: Path) -> None:
     (tmp_path / "assets/personas" / handle / "link.png").symlink_to("/etc/hosts")
     for path in ("someone_else/front.png", f"{handle}/link.png", f"{handle}/none.png"):
         with pytest.raises(StepFailed):
-            attempt(lab, image(reference_images=[f"assets/personas/{path}"]))
+            attempt(
+                lab,
+                image(prompt=CHARACTER, reference_images=[f"assets/personas/{path}"]),
+            )
     assert lab.provider.sent == [] and lab.ledger.reservations == {}
+
+
+def test_an_embodied_prompt_must_say_the_person_is_fictional(tmp_path: Path) -> None:
+    lab = MediaLab(tmp_path, EMBODIED, fal_provider())
+    for spec in (video(), image(), video(prompt="a fictional person")):
+        with pytest.raises(StepFailed, match="doesn't say that the person is fict"):
+            attempt(lab, spec)
+    assert lab.provider.sent == [] and lab.ledger.reservations == {}
+
+
+def test_the_critique_gets_the_personas_own_references(tmp_path: Path) -> None:
+    lab = MediaLab(tmp_path, EMBODIED, fal_provider())
+    with pytest.raises(StepFailed, match="can't be read"):
+        asyncio.run(lab.client.references(EMBODIED))
+    assert isinstance(EMBODIED.module, EmbodiedModule)
+    paths = EMBODIED.module.reference_images
+    for path in paths:
+        lab.add_asset(path)
+    images = asyncio.run(lab.client.references(EMBODIED))
+    assert [image.max_side for image in images] == [REFERENCE_SIDE] * len(paths)
+    assert asyncio.run(lab.client.references(FACELESS)) == ()
 
 
 def test_a_voice_clip_must_be_the_personas_own() -> None:
@@ -566,7 +598,12 @@ def test_images_follow_the_spec_and_show_the_character(tmp_path: Path) -> None:
     lab.add_asset(path)
     attempt(
         lab,
-        image(aspect_ratio="4:5", negative_prompt="logos", reference_images=[path]),
+        image(
+            prompt=CHARACTER,
+            aspect_ratio="4:5",
+            negative_prompt="logos",
+            reference_images=[path],
+        ),
     )
     [sent] = lab.provider.submits
     body = sent.body or {}
@@ -598,7 +635,7 @@ def test_replicate_makes_720p_videos_with_references(tmp_path: Path) -> None:
     lab = MediaLab(tmp_path, EMBODIED, replicate_provider(), "replicate")
     path = f"assets/personas/{EMBODIED.core.handle}/front.png"
     lab.add_asset(path)
-    attempt(lab, video(reference_images=[path]))
+    attempt(lab, video(prompt=CHARACTER, reference_images=[path]))
     body = (lab.provider.submits[0].body or {})["input"]
     assert (body["mode"], body["duration"], body["aspect_ratio"]) == (
         "standard",
@@ -631,7 +668,7 @@ def test_replicate_refuses_large_references_before_paying(tmp_path: Path) -> Non
     path = f"assets/personas/{EMBODIED.core.handle}/front.png"
     lab.add_asset(path, b"x" * 256_001)
     with pytest.raises(StepFailed, match="256 KB"):
-        attempt(lab, video(reference_images=[path]))
+        attempt(lab, video(prompt=CHARACTER, reference_images=[path]))
     assert lab.provider.sent == []
 
 

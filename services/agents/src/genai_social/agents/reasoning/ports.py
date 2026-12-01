@@ -124,6 +124,11 @@ class MediaClient(Protocol):
         there is nothing to see (placeholders)."""
         ...
 
+    async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
+        """An embodied persona's reference images, for a model to compare the media
+        with. Empty for other personas, and if there are none (placeholders)."""
+        ...
+
 
 class MemoryStore(Protocol):
     """Persona memory: what it has posted and what has happened to it."""
