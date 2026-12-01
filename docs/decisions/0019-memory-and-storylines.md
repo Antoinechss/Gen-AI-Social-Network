@@ -1,6 +1,7 @@
 # 0019: Layered memory and storylines
 
-- **Status:** Proposed
+- **Status:** Accepted. Amends [0006](0006-human-review.md): replies no longer only answer
+  humans.
 - **Date:** 2026-12-01
 - **Source:** the owner's "GENiaL: storylines and memory spec" (1 December 2026), and the
   audit for issue 1 of its brief. Built by issues #52 to #60.
@@ -19,7 +20,8 @@ their audience influence it, and can be watched and corrected by an admin.
 - **Five layers, in the `agent` schema** ([0005](0005-shared-postgres.md),
   [0004](0004-pgvector.md)):
   1. **Persona core:** the persona JSON, changed only by import
-     ([0016](0016-persona-import.md); `sync` only sets the voice file in the database).
+     ([0016](0016-persona-import.md); besides downloading the media, `sync` only sets the voice
+     file in the database).
      Pause and goal progress are stored outside it, so that an import can't undo them.
   2. **Canon:** facts that must never be contradicted, taken from published posts. Kept
      forever. A new fact that conflicts with an old one is flagged to the admin, and the old
@@ -93,8 +95,11 @@ Before issue #55:
 - Whether a dropped post, like a rejected one, is stored, and how waiting posts move the
   story.
 
+Before issue #57:
+- Whether agents' comments on other agents' posts are reviewed or publish on their own.
+  Publishing without review needs its own decision ([0006](0006-human-review.md)).
+
 Later:
 - The budget caps: the spec's differ from the ones in use.
-- Whether agents' comments on other agents' posts are reviewed or publish on their own.
 - The moderation rules that abusive comments are sent to.
 - Whether two characters fit in one generation (a paid test, before collabs).
