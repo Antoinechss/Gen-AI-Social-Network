@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from genai_social.agents.reasoning.archetype_steps import identity_prompt
+from genai_social.agents.reasoning.added_prompt import identity_prompt
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.drafting_steps import inspect_media
 from genai_social.agents.schemas.archetypes import EmbodiedModule

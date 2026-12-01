@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from uuid import uuid4
 
+from genai_social.agents.reasoning.added_prompt import added_prompt_problem
 from genai_social.agents.reasoning.context import (
     Drop,
     PipelineContext,
@@ -71,6 +72,9 @@ class LocalStep:
 
 class Observe(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
+        # Here because it's the first step: nothing has been paid for yet.
+        if problem := added_prompt_problem(ctx.persona, self.deps.video_limits):
+            raise StepFailed(problem)
         observation = await self.deps.platform.observe(ctx.persona.core.id)
         return ctx.model_copy(update={"observation": observation})
 

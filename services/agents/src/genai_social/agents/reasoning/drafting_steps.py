@@ -6,6 +6,7 @@ and nothing before Generate costs any media.
 
 import logging
 
+from genai_social.agents.reasoning.added_prompt import added_prompt
 from genai_social.agents.reasoning.claims import check_claims
 from genai_social.agents.reasoning.context import (
     Drop,
@@ -195,6 +196,12 @@ class WriteSpec(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
         draft = need(ctx.draft, "draft")
+        limits = self.deps.video_limits
+        most = limits.visual_chars(
+            len(added_prompt(ctx.persona)), len(draft.narration or "")
+        )
+        if most < limits.min_visual_chars:
+            raise StepFailed(f"only {most} characters are left for the visuals")
         visual = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
@@ -206,7 +213,9 @@ class WriteSpec(DepsStep):
                     (
                         "Describe the media of this post for the generator. Its words are "
                         "final: don't write any narration or voice. Any on-screen text may "
-                        "only repeat the caption or narration, with no new facts."
+                        "only repeat the caption or narration, with no new facts. "
+                        f"prompt and negative_prompt: at most {most} characters "
+                        "together."
                     ),
                     f"Format: {plan.format}"
                     + (f", {draft.duration_s:g} seconds" if draft.duration_s else ""),
@@ -219,9 +228,7 @@ class WriteSpec(DepsStep):
                 if part
             ),
             output_type=VisualSpec,
-            validation_context={
-                VISUAL_CHARS_KEY: self.deps.video_limits.max_visual_chars
-            },
+            validation_context={VISUAL_CHARS_KEY: most},
         )
         return ctx.model_copy(update={"spec": self._spec(ctx, plan, draft, visual)})
 

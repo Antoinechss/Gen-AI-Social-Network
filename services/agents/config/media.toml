@@ -9,8 +9,12 @@ default_duration_s = 8
 # Narration must fit the video at this speaking speed.
 words_per_second = 2.5
 # The most characters a model can write in an image or video's prompts (what it shows and
-# what it must not contain, together). Code then adds the character and narration.
+# what it must not contain, together). Code then adds the character and narration. If they
+# leave less room than this, the model gets less, but never under min_visual_chars.
 max_visual_chars = 1200
+min_visual_chars = 500
+# For the whole prompt: the lowest max_prompt_chars of the providers below.
+max_prompt_chars = 2500
 
 # --- Real media (GENAI_MEDIA_BACKEND=fal or replicate) ---
 
