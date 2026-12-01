@@ -20,6 +20,8 @@ while IFS= read -r path; do
     services/agents/migrations/* | services/agents/src/genai_social/db/*) add agents api ;;
     services/agents/*) add agents ;;
     services/api/*) add api ;;
+    # The agents' tests run against this storage server.
+    scripts/s3/*) add agents repo ;;
     contracts/openapi/*) add contracts api mobile ;;
     contracts/*) add contracts ;;
     apps/mobile/*) add mobile ;;

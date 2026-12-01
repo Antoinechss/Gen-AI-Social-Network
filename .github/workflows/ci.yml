@@ -36,6 +36,8 @@ jobs:
       GENAI_DATABASE_URL: postgresql+psycopg://genai:genai@localhost:5432/genai
       # Integration tests fail (instead of skipping) if Postgres is unreachable.
       GENAI_REQUIRE_DB: "1"
+      # Likewise for the S3 tests.
+      GENAI_REQUIRE_S3: "1"
     steps:
       - uses: actions/checkout@v7
 
@@ -61,6 +63,10 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --frozen
+
+      # The service from docker-compose.yml: a job service can't take its command.
+      - name: Start the S3 server
+        run: docker compose -f ../../docker-compose.yml up -d --wait s3
 
       - name: Ruff lint
         run: uv run --frozen ruff check src tests scripts migrations
