@@ -29,6 +29,11 @@ def reference_image_handle(path: str) -> str:
     return PurePosixPath(path).parts[len(ASSETS_ROOT.parts)]
 
 
+FICTIONAL_PERSON = "fictional person, must not resemble any real, identifiable person"
+"""In every prompt that generates an embodied persona (ADR 0014). Paid media clients
+refuse prompts without it."""
+
+
 class EmbodiedModule(BaseModel):
     """A persona with a recurring, visible character."""
 
@@ -38,7 +43,7 @@ class EmbodiedModule(BaseModel):
         description="Archetype discriminator; must equal core.archetype."
     )
     art_style: Literal["stylised_3d", "anime", "illustrated", "photoreal"] = Field(
-        description="Rendering style of the character; 'photoreal' is currently rejected."
+        description="Rendering style of the character; 'photoreal' is for fictional adults only."
     )
     character_description: str = Field(
         description="Physical appearance of the character, kept consistent across posts."

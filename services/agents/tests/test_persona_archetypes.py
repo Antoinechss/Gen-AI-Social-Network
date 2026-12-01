@@ -87,9 +87,10 @@ def test_rule3_knowledge_forbidden_outside_knowledge_mode() -> None:
         make_persona(faceless_module(), content_mode="creative", knowledge=KNOWLEDGE)
 
 
-def test_rule4_photoreal_rejected() -> None:
-    with pytest.raises(ValidationError, match="'photoreal' is not allowed"):
-        make_persona(embodied_module(art_style="photoreal"))
+def test_photoreal_characters_are_allowed() -> None:
+    """ADR 0014: what keeps them safe is in the prompts, the critique and the review."""
+    module = make_persona(embodied_module(art_style="photoreal")).module
+    assert isinstance(module, EmbodiedModule) and module.art_style == "photoreal"
 
 
 def test_rule5_reference_images_must_belong_to_handle() -> None:

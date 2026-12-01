@@ -169,6 +169,22 @@ def test_observe_recent_posts_with_latest_metrics(db: str) -> None:
     ]
 
 
+def test_observe_counts_every_post_sent_to_review(db: str) -> None:
+    """Starter ideas rely on this: a rejected post's idea isn't used again."""
+
+    async def scenario(p: Platform) -> list[int | None]:
+        counts = [(await p.client.observe(PID)).submitted_posts]
+        await p.post(topic="published")
+        rejected = await p.post(topic="rejected", hours_ago=None)
+        await p.client.mark_rejected(rejected, "off-brand")
+        await p.post(topic="pending review", hours_ago=None)
+        await p.post(OTHER.core.id, topic="someone else's")
+        counts.append((await p.client.observe(PID)).submitted_posts)
+        return counts
+
+    assert with_platform(db, scenario) == [0, 3]
+
+
 def test_observe_limits_recent_posts(db: str) -> None:
     async def scenario(p: Platform) -> int:
         for hours in range(RECENT_POSTS + 3):

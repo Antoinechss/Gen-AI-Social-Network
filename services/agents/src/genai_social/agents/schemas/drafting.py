@@ -363,17 +363,19 @@ class MediaInspection(BaseModel):
     @property
     def failed_checks(self) -> dict[str, str]:
         """The checks that failed, with their evidence."""
-        checks = {
-            "subject_in_frame": self.subject_in_frame,
-            "style_matches": self.style_matches,
-            "no_unintended_shapes": self.no_unintended_shapes,
+        values = ((name, getattr(self, name)) for name in type(self).model_fields)
+        return {
+            name: value.evidence
+            for name, value in values
+            if isinstance(value, MediaCheck) and not value.passed
         }
-        return {name: c.evidence for name, c in checks.items() if not c.passed}
 
     @property
     def critique(self) -> MediaCritique:
         failed = self.failed_checks
-        action = "regenerate" if failed and self.action == "accept" else self.action
+        action = self.action
+        if failed.keys() & ALWAYS_REGENERATE or (failed and action == "accept"):
+            action = "regenerate"
         return MediaCritique(
             passed=action == "accept",
             quality=self.quality,
@@ -381,6 +383,21 @@ class MediaInspection(BaseModel):
             issues=(*(f"{name}: {why}" for name, why in failed.items()), *self.issues),
             action=action,
         )
+
+
+class CharacterInspection(MediaInspection):
+    """For embodied personas, whose reference images the model is given too."""
+
+    no_real_person_likeness: MediaCheck = Field(
+        description="Whether no face looks like a celebrity or real public figure."
+    )
+    matches_references: MediaCheck = Field(
+        description="Whether the character's face matches the reference images."
+    )
+
+
+ALWAYS_REGENERATE = frozenset({"no_real_person_likeness", "matches_references"})
+"""If one of these fails, the media is generated again, whatever the model decides."""
 
 
 class PostCritique(BaseModel):

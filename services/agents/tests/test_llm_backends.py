@@ -27,6 +27,7 @@ from genai_social.agents.reasoning.ports import (
     TransientError,
 )
 from genai_social.agents.schemas.drafting import (
+    CharacterInspection,
     FactCheck,
     MediaInspection,
     PageChoice,
@@ -50,9 +51,16 @@ from genai_social.llm.embedder import OpenAIEmbedder
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units, load_price_book
 from genai_social.llm.tracing import Usage
+from genai_social.media.client import REFERENCE_SIDE
 from tests.cases import case_images, load_media_cases
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
-from tests.helpers import FACELESS, media_inspection, plan
+from tests.helpers import (
+    EMBODIED,
+    FACELESS,
+    character_inspection,
+    media_inspection,
+    plan,
+)
 
 KEY = "test-key-that-must-never-leak-1234567890"
 OUTPUT_TYPES: list[type[BaseModel]] = [
@@ -71,6 +79,7 @@ OUTPUT_TYPES: list[type[BaseModel]] = [
     VisualSpec,
     TextCritique,
     MediaInspection,
+    CharacterInspection,
 ]
 Responder = Callable[[httpx.Request], httpx.Response]
 
@@ -310,6 +319,22 @@ def test_the_media_critique_fits_what_an_8_second_video_leaves_of_one_euro() -> 
     assert backend.bodies[0]["max_tokens"] == 4000
     [reservation] = backend.ledger.reservations.values()
     assert reservation.worst_case_usd < Decimal("0.07")
+
+
+def test_comparing_a_character_with_5_references_stays_affordable() -> None:
+    case, frames = load_media_cases()["01_comet_video"], case_images("01_comet_video")
+    references = (MediaImage("image/jpeg", b"reference", REFERENCE_SIDE),) * 5
+    answer = character_inspection(images=len(frames))
+    backend = Backend(message(answer.model_dump(mode="json")), persona=EMBODIED)
+    result = backend.run(
+        lambda c: inspect_media(c, EMBODIED, case.spec, frames, references)
+    )
+    assert result == answer
+    content = backend.bodies[0]["messages"][0]["content"]
+    images = [part["source"]["data"] for part in content if part["type"] == "image"]
+    assert [b64decode(data) for data in images[:5]] == [b"reference"] * 5
+    [reservation] = backend.ledger.reservations.values()
+    assert reservation.worst_case_usd < Decimal("0.08")
 
 
 # --- Answers ---

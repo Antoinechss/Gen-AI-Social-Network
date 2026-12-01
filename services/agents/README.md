@@ -170,6 +170,15 @@ All checks share two retries per post. After that, the post is dropped.
   in every image, the style is the one the spec asks for, and nothing looks like something
   else by accident. If one fails, code rejects the media, even if the model accepts it.
   Bad media that got through is kept as [test cases](tests/media_critique_cases/README.md).
+  For embodied personas, the model also gets the reference images and makes two more
+  checks: no face looks like a celebrity or real public figure, and the character's face
+  matches the references. If either fails, the media is always generated again, until the
+  post's retries run out ([ADR 0014](../../docs/decisions/0014-photoreal-characters.md)).
+- **Starter ideas** (`starter_post_ideas`, optional): a persona's nth post uses its nth
+  idea, and then it plans on its own. A post counts once it's sent to review, even if it's
+  rejected. If a run is dropped before that, the next one tries the same idea. If the checks
+  show that an idea can't work, the model can plan another topic. Ideas go through all the
+  usual checks, and knowledge posts still need sources.
 
 Runs that started before this order keep the old one (`workflow.patched`,
 `checks-before-media`): media first, then critique and fact check. Their steps stay in

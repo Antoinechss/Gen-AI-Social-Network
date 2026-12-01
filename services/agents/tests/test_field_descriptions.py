@@ -7,6 +7,7 @@ from genai_social.agents.schemas.archetypes import (
     PartialModule,
 )
 from genai_social.agents.schemas.drafting import (
+    CharacterInspection,
     ClaimCheck,
     FactCheck,
     MediaCheck,
@@ -88,6 +89,7 @@ MODELS: list[type[BaseModel]] = [
     TextCritique,
     MediaCheck,
     MediaInspection,
+    CharacterInspection,
     MediaCritique,
     PostCritique,
 ]

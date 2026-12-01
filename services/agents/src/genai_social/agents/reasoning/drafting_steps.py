@@ -18,6 +18,7 @@ from genai_social.agents.reasoning.context import (
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.schemas import drafting
+from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.drafting import (
     IMAGE_COUNT_KEY,
     QUOTE_COUNT_KEY,
@@ -299,18 +300,48 @@ class TextCritique(DepsStep):
         return ctx
 
 
+def _character_checks(persona: Persona) -> str:
+    module = persona.module
+    photoreal = isinstance(module, EmbodiedModule) and module.art_style == "photoreal"
+    return (
+        "- no_real_person_likeness: no face, in the background too, looks like a "
+        "celebrity or a real public figure. Never name or identify anyone: only say "
+        "what suggests it. If you suspect a likeness, it fails.\n"
+        "- matches_references: wherever the main character's face is visible, it's "
+        "the same one as in the reference images (shape, features, skin, eyes and "
+        "hair), and it doesn't change between images. Clothes, expression, light, "
+        "dirt and wet hair can change. If the face is never visible, it passes."
+        + (
+            " It fails if the character doesn't clearly look adult."
+            if photoreal
+            else ""
+        )
+        + "\n"
+    )
+
+
 async def inspect_media(
     llm: LLMClient,
     persona: Persona,
     spec: GenerationSpec,
     images: tuple[MediaImage, ...],
+    references: tuple[MediaImage, ...] = (),
 ) -> drafting.MediaInspection:
-    """The model part of MediaCritique, also used by its live tests."""
+    """The model part of MediaCritique, also used by its live tests. `references` are
+    an embodied persona's reference images."""
     shown = (
         f"These {len(images)} images are frames of the generated video, in order."
         if spec.media_type == "video"
         else "This is the generated image."
     )
+    if references:
+        video = spec.media_type == "video"
+        kind = "frames of the generated video, in order" if video else "generated media"
+        shown = (
+            f"The first {len(references)} images are the main character's reference "
+            "images: only use them to compare, and don't describe or judge them. The "
+            f"other {len(images)} are the {kind}."
+        )
     return await llm.generate(
         persona=persona,
         step="MediaCritique",
@@ -335,6 +366,7 @@ async def inspect_media(
             "- no_unintended_shapes: no part looks like something the spec doesn't "
             "ask for, even by accident, such as an eye, a face, a body part, a letter "
             "or a logo. Look at each part as someone who hasn't read the spec.\n"
+            f"{_character_checks(persona) if references else ''}"
             "Also judge its quality (artefacts, distorted shapes, unreadable or "
             "misspelled text) and whether it follows the rest of the spec. If a check "
             "fails, ask to regenerate it, or to drop the post if a new generation from "
@@ -342,9 +374,11 @@ async def inspect_media(
             f"Visual spec: {spec.prompt}\n"
             f"Must not contain: {spec.negative_prompt or '(nothing listed)'}"
         ),
-        output_type=drafting.MediaInspection,
+        output_type=(
+            drafting.CharacterInspection if references else drafting.MediaInspection
+        ),
         validation_context={IMAGE_COUNT_KEY: len(images)},
-        images=images,
+        images=(*references, *images),
     )
 
 
@@ -358,7 +392,12 @@ class MediaCritique(DepsStep):
         if not images:
             logger.info("media not critiqued: %s can't be viewed", media_uri)
             return ctx.model_copy(update={"media_critique": None})
-        inspection = await inspect_media(self.deps.llm, ctx.persona, spec, images)
+        references = await self.deps.media.references(ctx.persona)
+        if isinstance(ctx.persona.module, EmbodiedModule) and not references:
+            raise StepFailed("the character has no reference images to check against")
+        inspection = await inspect_media(
+            self.deps.llm, ctx.persona, spec, images, references
+        )
         critique = inspection.critique
         ctx = ctx.model_copy(update={"media_critique": critique})
         reason = "; ".join(critique.issues)

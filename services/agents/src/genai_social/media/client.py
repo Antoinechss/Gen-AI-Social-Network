@@ -21,7 +21,7 @@ from temporalio import activity
 
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import MediaImage, TransientError
-from genai_social.agents.schemas.archetypes import EmbodiedModule
+from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, EmbodiedModule
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.gateway import FailedCall
@@ -37,6 +37,8 @@ from genai_social.media.storage import MediaStorage, extension_of, media_name
 logger = logging.getLogger(__name__)
 
 PLACEHOLDER_SCHEME = "fake://"
+REFERENCE_SIDE = 768
+"""In pixels, for the critique: enough for a face, and cheaper than full size."""
 MAX_POLL_PROBLEMS = 5
 """In a row, before leaving it to Temporal's retry, which continues the job."""
 ONE_SECOND = Decimal(1)
@@ -209,6 +211,11 @@ class PaidMediaClient(ABC):
     async def generate(
         self, spec: GenerationSpec, *, persona: Persona, step: str
     ) -> str:
+        if (
+            isinstance(persona.module, EmbodiedModule)
+            and FICTIONAL_PERSON not in spec.prompt
+        ):
+            raise StepFailed("the prompt doesn't say that the person is fictional")
         key = _work_key()
         references = [self._asset(path, persona) for path in spec.reference_images]
         clip = self._voice_clip(spec, persona)
@@ -230,6 +237,12 @@ class PaidMediaClient(ABC):
         if path.suffix == ".mp4":
             return await self._frames.of_video(path, self._generation.frames)
         return (await self._frames.of_image(path),)
+
+    async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
+        if not isinstance(persona.module, EmbodiedModule):
+            return ()
+        paths = [self._asset(p, persona).path for p in persona.module.reference_images]
+        return tuple([await self._frames.of_image(p, REFERENCE_SIDE) for p in paths])
 
     # --- Our files ---
 

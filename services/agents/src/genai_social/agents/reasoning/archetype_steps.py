@@ -14,7 +14,11 @@ from genai_social.agents.reasoning.steps import (
     LocalStep,
     persona_system_prompt,
 )
-from genai_social.agents.schemas.archetypes import EmbodiedModule, PartialModule
+from genai_social.agents.schemas.archetypes import (
+    FICTIONAL_PERSON,
+    EmbodiedModule,
+    PartialModule,
+)
 from genai_social.agents.schemas.loop import GenerationSpec, ResearchNotes, Verdict
 from genai_social.agents.schemas.persona import Persona
 
@@ -69,19 +73,24 @@ class ContinuityCheck(DepsStep):
         return ctx
 
 
+def identity_prompt(module: EmbodiedModule) -> str:
+    """Added to every prompt that generates an embodied persona."""
+    adult = "adult, " if module.art_style == "photoreal" else ""
+    return (
+        f"Character ({adult}{FICTIONAL_PERSON}): {module.character_description}. "
+        f"Signature elements: {', '.join(module.signature_elements)}."
+    )
+
+
 class IdentityInjection(LocalStep):
     """Pin the character's look and voice onto the spec, whatever the LLM wrote."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         module = _embodied(ctx.persona)
         spec = need(ctx.spec, "spec")
-        identity = (
-            f"Character: {module.character_description}. "
-            f"Signature elements: {', '.join(module.signature_elements)}."
-        )
         spec = _revalidated(
             spec,
-            prompt=f"{spec.prompt}\n{identity}",
+            prompt=f"{spec.prompt}\n{identity_prompt(module)}",
             reference_images=module.reference_images,
             voice=module.voice.model_dump() if spec.narration_script else None,
         )

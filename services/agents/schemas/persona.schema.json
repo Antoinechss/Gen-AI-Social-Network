@@ -47,7 +47,7 @@
           "type": "string"
         },
         "art_style": {
-          "description": "Rendering style of the character; 'photoreal' is currently rejected.",
+          "description": "Rendering style of the character; 'photoreal' is for fictional adults only.",
           "enum": [
             "stylised_3d",
             "anime",
@@ -367,6 +367,17 @@
           },
           "minItems": 1,
           "title": "Goals",
+          "type": "array"
+        },
+        "starter_post_ideas": {
+          "default": [],
+          "description": "Short topics for the first posts: each used once, in order.",
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Starter Post Ideas",
           "type": "array"
         },
         "formats": {

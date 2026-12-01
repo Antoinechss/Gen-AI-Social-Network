@@ -112,6 +112,11 @@ class Observation(BaseModel):
         description="Topics currently trending on the network."
     )
     observed_at: AwareDatetime = Field(description="When this snapshot was taken.")
+    submitted_posts: int | None = Field(
+        default=None,
+        ge=0,
+        description="Posts ever sent to review, whatever the decision; null if unknown.",
+    )
 
 
 # --- Reflect ---
