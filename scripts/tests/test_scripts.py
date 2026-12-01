@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).parents[1]
+LIB = SCRIPTS / "simulator-lib.sh"
 
 
 def run(script: str, text: str) -> subprocess.CompletedProcess[str]:
@@ -62,6 +63,52 @@ class CommitMessageTest(unittest.TestCase):
             with self.subTest(subject=subject):
                 result = run("check-commit-message.sh", f"{subject}\n")
                 self.assertEqual(result.returncode == 0, valid)
+
+
+class ShowSimulatorTest(unittest.TestCase):
+    """With stand-ins for xcode-select and open, which shows its arguments."""
+
+    def show(self, *apps: str) -> subprocess.CompletedProcess[str]:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.contents = Path(folder.name) / "My Xcode.app" / "Contents"
+        developer = self.contents / "Developer"
+        developer.mkdir(parents=True)
+        for app in apps:
+            (self.contents / app).mkdir(parents=True)
+        commands = {
+            "xcode-select": 'echo "$DEVELOPER"',
+            "open": "printf '%s\\n' \"$@\"",
+        }
+        tools = Path(folder.name) / "bin"
+        tools.mkdir()
+        for name, command in commands.items():
+            (tools / name).write_text(f"#!/bin/bash\n{command}\n")
+            (tools / name).chmod(0o755)
+        return subprocess.run(
+            ["/bin/bash", "-c", 'source "$0" && show_simulator ID', LIB],
+            env={"PATH": f"{tools}:/usr/bin:/bin", "DEVELOPER": str(developer)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_the_app_is_opened_by_its_full_path(self) -> None:
+        simulator = "Developer/Applications/Simulator.app"
+        device_hub = "Applications/DeviceHub.app"
+        for apps in ((simulator,), (simulator, device_hub)):
+            shown = self.show(*apps).stdout.splitlines()
+            expected = [f"{self.contents}/{simulator}", "--args"]
+            self.assertEqual(shown, [*expected, "-CurrentDeviceUDID", "ID"])
+
+        shown = self.show(device_hub).stdout.splitlines()
+        link = "devices://device/open?id=ID"
+        self.assertEqual(shown, ["-a", f"{self.contents}/{device_hub}", link])
+
+    def test_it_fails_if_xcode_has_neither_app(self) -> None:
+        result = self.show()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
 
 
 class ChangelogTest(unittest.TestCase):

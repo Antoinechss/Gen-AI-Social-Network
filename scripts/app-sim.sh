@@ -6,6 +6,9 @@
 # scripts/app-sim.sh --clear also clears Metro's cache (slower), if the app looks stale.
 set -euo pipefail
 
+# shellcheck source=scripts/simulator-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/simulator-lib.sh"
+
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../apps/mobile" && pwd)"
 EXPO_GO=host.exp.Exponent
 
@@ -43,6 +46,8 @@ status="$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:8000/v0/m
 # simulator starts is the slow part, so do it now, before Metro also uses the CPU.
 echo "Starting the simulator..."
 xcrun simctl bootstatus "$device" -b >/dev/null || fail "the simulator didn't start"
+show_simulator "$device" ||
+  fail "couldn't open Simulator or DeviceHub in Xcode: check 'xcode-select -p'"
 if xcrun simctl get_app_container "$device" "$EXPO_GO" >/dev/null 2>&1; then
   echo "Starting Expo Go..."
   tries=1
