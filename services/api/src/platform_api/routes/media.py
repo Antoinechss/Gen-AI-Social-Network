@@ -1,4 +1,5 @@
-"""The files behind published posts' media URLs.
+"""The files behind published posts' media URLs, with local storage (with object
+storage, these routes don't exist: the public bucket serves the files).
 
 Not under /v0, and without a token: image views and video players load these URLs
 themselves. Only a published post's file is served, whoever knows its name.
@@ -11,7 +12,7 @@ from fastapi.responses import FileResponse
 
 from platform_api.context import ServicesDep, SessionDep
 from platform_api.media import MEDIA_PATH, THUMBNAIL
-from platform_api.media_files import content_type, is_media_name
+from platform_api.media_files import MediaFiles, content_type, is_media_name
 from platform_api.problems import not_found
 from platform_api.queries import posts
 
@@ -20,6 +21,11 @@ CACHE_CONTROL = "public, max-age=3600"
 After that, clients check again, and get a 304 if it's still there."""
 
 router = APIRouter(prefix=MEDIA_PATH)
+
+
+def _files(services: ServicesDep) -> MediaFiles:
+    assert services.files is not None  # the routes only exist with local storage
+    return services.files
 
 
 async def _require_published(session: SessionDep, name: str) -> None:
@@ -53,7 +59,7 @@ async def get_media(
     request: Request, services: ServicesDep, session: SessionDep, name: str
 ) -> Response:
     await _require_published(session, name)
-    path = services.files.path(name)
+    path = _files(services).path(name)
     if path is None:
         raise not_found("No media with this name.")
     return _file(request, path, content_type(name))
@@ -65,7 +71,8 @@ async def get_media_thumbnail(
 ) -> Response:
     """A video's still image."""
     await _require_published(session, name)
-    file = await services.files.describe(name)
+    files = _files(services)
+    file = await files.describe(name)
     if file is None or file.type != "video":
         raise not_found("No media with this name.")
-    return _file(request, services.files.thumbnail_path(name), "image/jpeg")
+    return _file(request, files.thumbnail_path(name), "image/jpeg")

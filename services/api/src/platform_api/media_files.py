@@ -1,7 +1,8 @@
 """Our copies of generated media, which services/agents writes and posts point to with
-media://<name>. A local folder for now; object storage later behind MediaFiles.
+media://<name>. This module's MediaFiles is the local storage that tests use: with
+object storage, services/agents records what a file is in platform.public_media.
 
-This service only reads that folder. What the contract needs and isn't stored (size,
+This service only reads the local folder. What the contract needs and isn't stored (size,
 length, a video's still image) is worked out with ffprobe and ffmpeg, and the still
 images are kept in a folder of our own.
 """
