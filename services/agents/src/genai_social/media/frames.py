@@ -30,6 +30,17 @@ class VideoInfo:
     has_audio: bool
 
 
+@dataclass(frozen=True)
+class FileInfo:
+    """What ffprobe says about a persona's file."""
+
+    format_name: str
+    duration_s: float | None
+    width: int | None
+    height: int | None
+    has_audio: bool
+
+
 class Frames(Protocol):
     async def video_info(self, path: Path) -> VideoInfo: ...
 
@@ -88,6 +99,32 @@ def _video_info(path: Path) -> VideoInfo:
     except (ValueError, KeyError, StopIteration, TypeError):
         pass
     raise StepFailed("the generated file isn't a readable video")
+
+
+def file_info(path: Path) -> FileInfo:
+    """Raises StepFailed if ffprobe can't read it."""
+    output = _run(
+        "ffprobe", *LOCAL_ONLY, "-of", "json",
+        "-show_entries", "stream=codec_type,width,height:format=duration,format_name",
+        f"file:{path}",
+    )  # fmt: skip
+    try:
+        data = json.loads(output)
+        streams = data["streams"]
+        picture: dict[str, int] = next(
+            (s for s in streams if s["codec_type"] == "video"), {}
+        )
+        duration = data["format"].get("duration")
+        return FileInfo(
+            format_name=str(data["format"]["format_name"]),
+            duration_s=None if duration is None else float(duration),
+            width=picture.get("width"),
+            height=picture.get("height"),
+            has_audio=any(s["codec_type"] == "audio" for s in streams),
+        )
+    except (ValueError, KeyError, TypeError):
+        pass
+    raise StepFailed("ffprobe can't describe this file")
 
 
 def _of_video(path: Path, count: int) -> tuple[MediaImage, ...]:

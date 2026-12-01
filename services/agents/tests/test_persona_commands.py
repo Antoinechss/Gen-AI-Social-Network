@@ -1,0 +1,83 @@
+"""The commands themselves, with a fake Drive and without Git or GitHub."""
+
+import asyncio
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from genai_social.personas import __main__ as commands
+from genai_social.personas.importer import RepoState
+from genai_social.personas.manifest import Manifest
+from genai_social.settings import Settings
+from tests.persona_fakes import ROOT, FakeDrive, folder_files, probe
+
+
+class Opened(list[tuple[dict[str, bytes], str, str]]):
+    def __call__(
+        self, root: Path, files: dict[str, bytes], body: str, branch: str
+    ) -> str:
+        self.append((files, body, branch))
+        return "https://example.com/pr/1"
+
+
+@pytest.fixture
+def opened(monkeypatch: pytest.MonkeyPatch) -> Opened:
+    calls = Opened()
+    drive = FakeDrive({"Nova_01": folder_files()})
+    monkeypatch.setattr(commands, "build_drive", lambda _: drive)
+    monkeypatch.setattr(commands, "read_main", lambda _: RepoState(Manifest(), {}))
+    monkeypatch.setattr(commands, "file_info", probe)
+    monkeypatch.setattr(commands.shutil, "which", lambda tool: f"/bin/{tool}")
+    monkeypatch.setattr(commands, "open_pr", calls)
+    return calls
+
+
+def settings(**changes: Any) -> Settings:
+    return Settings(drive_folder_id=ROOT, **changes)
+
+
+def run(*words: str) -> int:
+    args = commands.parse_args(["import", *words])
+    return asyncio.run(commands.run_import(args, settings()))
+
+
+def test_a_dry_run_only_reports(
+    opened: Opened, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run() == 0
+    assert opened == []
+    out = capsys.readouterr().out
+    assert "1 new, 0 changed, 0 unchanged, 0 skipped" in out
+    assert "dry run: nothing was changed" in out
+
+
+def test_apply_opens_one_pr_without_any_image_or_voice(opened: Opened) -> None:
+    assert run("--apply", "--confirm-rights", "Antoine") == 0
+    [(files, body, branch)] = opened
+    assert sorted(Path(name).name for name in files) == [
+        "manifest.json",
+        "nova_chef.json",
+    ]
+    assert "Antoine" in body
+    datetime.strptime(branch, "personas/import-%Y%m%d-%H%M%S")
+
+
+@pytest.mark.parametrize(
+    ("given", "problem"),
+    [
+        ({}, "GENAI_DRIVE_KEY_FILE isn't set"),
+        ({"drive_key_file": "/nowhere/key.json"}, "there is no file"),
+    ],
+)
+def test_a_missing_key_is_explained(given: dict[str, str], problem: str) -> None:
+    with pytest.raises(commands.NotReady, match=problem):
+        commands.build_drive(settings(**given))
+
+
+def test_the_folder_id_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(commands.shutil, "which", lambda tool: f"/bin/{tool}")
+    args = commands.parse_args(["import"])
+    with pytest.raises(commands.NotReady, match="GENAI_DRIVE_FOLDER_ID"):
+        asyncio.run(commands.run_import(args, Settings()))

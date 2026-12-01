@@ -190,6 +190,13 @@ Runs that started before this order keep the old one (`workflow.patched`,
 `checks-before-media`): media first, then critique and fact check. Their steps stay in
 the code until no such run is left.
 
+## Personas from Drive
+
+`uv run personas import` checks the team's Drive folder and, with `--apply`, opens a PR with
+the personas. After it's merged, `uv run personas sync` loads them and their files. Setup
+and details: [runbook](../../docs/runbooks/persona-import.md),
+[ADR 0016](../../docs/decisions/0016-persona-import.md).
+
 ## Post metrics
 
 Every 15 minutes, the `platform-metrics` schedule runs `MetricsWorkflow` (overlap: skip;

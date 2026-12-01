@@ -65,6 +65,14 @@ class Settings(BaseSettings):
     """GENAI_ASSETS_DIR: the folder that contains assets/personas/<handle>/, with our
     copies of each persona's reference images and voice clip."""
 
+    drive_key_file: Path | None = None
+    """GENAI_DRIVE_KEY_FILE: the JSON key of the Google service account that reads the
+    team's persona folder. Keep it outside the repo."""
+
+    drive_folder_id: str | None = None
+    """GENAI_DRIVE_FOLDER_ID: the Drive id of the folder that has one subfolder per
+    persona (the end of its URL)."""
+
     embedder_backend: EmbedderBackend = "fake"
     """GENAI_EMBEDDER_BACKEND: "fake" is a deterministic bag-of-words embedding;
     "openai" is text-embedding-3-small (paid). Vectors from different backends aren't
