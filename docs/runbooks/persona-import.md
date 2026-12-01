@@ -10,9 +10,10 @@ neither deletes a persona. Why it works this way:
 - `persona.json`: the full persona (`core`, `module`, `knowledge`)
 - for an embodied persona, 3 to 5 PNG reference images, named as the end of each path in
   `module.reference_images`, such as `assets/personas/<handle>/front.png`
-- if it has a voice, `voice.mp3` or `voice.wav`, 5 to 30 s, a synthetic voice made by the
-  team. To narrate its videos, `module.voice.clip` must be
-  `assets/personas/<handle>/voice.mp3` (or `.wav`)
+- if it has a voice, one of `voice.mp3` or `voice.wav`, 5 to 30 s, a synthetic voice made by
+  the team. `sync` points the persona at that file, so `module.voice.clip` isn't needed (it's
+  ignored). Without the file, the persona is imported with a warning, and its videos aren't
+  narrated. Only embodied personas are narrated, for now
 
 Other files are ignored. A persona's `id` and `handle` never change after its first import.
 
@@ -31,6 +32,12 @@ Other files are ignored. A persona's `id` and `handle` never change after its fi
    ```
 5. Share **only `Personas/`** with the account's email (`...iam.gserviceaccount.com`) as
    **Viewer**.
+6. In `services/agents/.env`, set both settings, with absolute paths (`.env` doesn't expand
+   `~` or variables):
+   ```sh
+   GENAI_DRIVE_KEY_FILE=/Users/yourname/.config/genial/drive-import.json
+   GENAI_DRIVE_FOLDER_ID=the-id-at-the-end-of-the-folder-url
+   ```
 
 ffmpeg must be installed, and `gh` signed in for `--apply`.
 
@@ -44,7 +51,7 @@ uv run personas import --apply --confirm-rights "Your name"
   sizes, the voice's length, and the length of the text code adds to its prompts against
   the 1,500 limit (with how much to shorten it).
 - **Errors** skip that persona. **Warnings** don't: for example a daily budget above the
-  global cap, which still applies, or no `voice.clip`, so no narration.
+  global cap, which still applies, or no voice file, so no narration.
 - **`--confirm-rights`** records that the team has the rights to the images and voices, that
   each character is a fictional adult not based on a real person, and that each voice is
   synthetic. Only confirm it if it's true.

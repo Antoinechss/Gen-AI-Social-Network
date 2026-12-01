@@ -15,6 +15,9 @@ agents run must be reviewed first, and media files don't belong in Git.
   manifest with Drive ids, checksums, modified times and a rights confirmation
   ([0014](0014-photoreal-characters.md)). `sync` downloads the media and refuses anything
   that doesn't match its checksum.
+- **The voice is the imported file:** in the database only, `sync` sets
+  `module.voice.clip` to the folder's `voice.mp3` or `voice.wav`, or to nothing without one.
+  The JSON files are never changed.
 - **Access:** a Google service account that can only read the folder. `google-auth` makes
   its credentials; requests use our own HTTP client, and the key stays outside the repo.
 - **Nothing is deleted.** Personas missing from Drive or the repo are reported.

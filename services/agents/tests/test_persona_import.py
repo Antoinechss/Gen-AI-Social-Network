@@ -144,15 +144,10 @@ def test_a_long_look_says_how_much_to_shorten(tmp_path: Path) -> None:
         ({"persona_json": persona_json(handle="No")}, "schema: core.handle"),
         ({"front_png": None}, "'front.png' is in the JSON but not in the folder"),
         ({"front_png": b"GIF89a"}, "'front.png' isn't a readable PNG image"),
-        ({"voice_mp3": None}, "no voice.mp3 or voice.wav"),
         ({"voice_mp3": b"4.9"}, "the voice lasts 4.9 s: it must last 5 to 30 s"),
         ({"voice_mp3": b"30.1"}, "the voice lasts 30.1 s"),
         ({"voice_mp3": b"noise"}, "voice.mp3 isn't a readable mp3 recording"),
         ({"voice_wav": b"10"}, "keep only one voice file"),
-        (
-            {"persona_json": persona_json(clip=f"assets/personas/{HANDLE}/other.mp3")},
-            f"module.voice.clip must be '{CLIP}'",
-        ),
     ],
 )
 def test_problems_are_reported_and_the_persona_is_skipped(
@@ -179,12 +174,28 @@ def test_reference_images_must_be_directly_in_the_personas_folder(
     assert len([e for e in candidate.errors if "directly in" in e]) == 3
 
 
-def test_without_a_clip_there_is_a_warning_and_the_json_stays(tmp_path: Path) -> None:
-    written = persona_json(clip=None)
-    candidate = one(tmp_path, persona_json=written)
-    assert candidate.ok and candidate.json_bytes == written
-    [warning] = candidate.warnings
-    assert "no narration" in warning and f'"clip": "{CLIP}"' in warning
+@pytest.mark.parametrize("kind", ["mp3", "wav"])
+@pytest.mark.parametrize("clip", [None, f"assets/personas/{HANDLE}/other.mp3", CLIP])
+def test_either_voice_file_is_accepted_whatever_the_clip_says(
+    kind: str, clip: str | None, tmp_path: Path
+) -> None:
+    written = persona_json(clip=clip)
+    files = {"persona_json": written, "voice_mp3": None, f"voice_{kind}": b"10"}
+    if kind == "mp3":
+        files = {"persona_json": written, "voice_mp3": b"10"}
+    candidate = one(tmp_path, **files)  # type: ignore[arg-type]
+    assert candidate.ok and candidate.warnings == [] and candidate.json_bytes == written
+    assert f"voice voice.{kind}: 10.0 s" in candidate.details
+    assert f"voice.{kind}" in candidate.files
+
+
+def test_a_missing_voice_file_only_warns(tmp_path: Path) -> None:
+    candidate = one(tmp_path, voice_mp3=None)
+    assert candidate.ok
+    assert candidate.warnings == [
+        "no voice.mp3 or voice.wav: its videos will have no narration"
+    ]
+    assert "voice.mp3" not in candidate.files
 
 
 def test_other_files_are_not_imported(tmp_path: Path) -> None:

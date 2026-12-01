@@ -233,22 +233,13 @@ async def _check_voice(
         candidate.errors.append("keep only one voice file")
         return set(present)
     if not present:
-        problem = f"no {' or '.join(VOICE_FILES)}"
-        (candidate.errors if embodied else candidate.warnings).append(problem)
-        if voice.clip:
-            candidate.errors.append("module.voice.clip names a file that isn't there")
+        silent = ": its videos will have no narration" if embodied else ""
+        candidate.warnings.append(f"no {' or '.join(VOICE_FILES)}{silent}")
         return set()
     [name] = present
-    expected = str(ASSETS_ROOT / persona.core.handle / name)
-    if voice.clip and voice.clip != expected:
-        candidate.errors.append(f"module.voice.clip must be {expected!r}")
-    elif not voice.clip:
-        candidate.warnings.append(
-            "videos have no narration: module.voice.clip isn't set. To narrate, add "
-            f'"clip": "{expected}" to module.voice'
-        )
+    # `sync` points the persona at this file, whatever module.voice.clip says.
     if not embodied:
-        candidate.warnings.append("only embodied personas can be narrated, for now")
+        candidate.details.append("narration: only for embodied personas, for now")
     path = await _fetch(drive, candidate, files[name], into)
     info = _describe(probe, path)
     kind = name.rsplit(".", 1)[1]

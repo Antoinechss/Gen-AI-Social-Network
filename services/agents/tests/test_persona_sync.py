@@ -11,7 +11,7 @@ from genai_social.personas.importer import RepoState, plan_import, repo_files
 from genai_social.personas.manifest import Manifest
 from genai_social.personas.sync import SyncError, SyncReport, sync
 from tests.factories import HANDLE, faceless_module, make_persona
-from tests.persona_fakes import IMAGES, FakeDrive, check, folder_files
+from tests.persona_fakes import IMAGES, FakeDrive, check, folder_files, persona_json
 
 ASSETS = f"assets/personas/{HANDLE}"
 
@@ -19,8 +19,8 @@ ASSETS = f"assets/personas/{HANDLE}"
 class Repo:
     """Drive, the repo's folder after a merged import, and an assets folder."""
 
-    def __init__(self, folder: Path) -> None:
-        self.drive = FakeDrive({"Nova_01": folder_files()})
+    def __init__(self, folder: Path, files: dict[str, bytes] | None = None) -> None:
+        self.drive = FakeDrive({"Nova_01": files or folder_files()})
         candidates = asyncio.run(check(self.drive, folder / "work"))
         plan = plan_import(candidates, RepoState(Manifest(), {}))
         self.personas = folder / "personas"
@@ -35,7 +35,7 @@ class Repo:
     def sync(self, existing: tuple[Persona, ...] = ()) -> SyncReport:
         async def upsert(persona: Persona) -> None:
             # Its files are there first.
-            assert (self.assets / ASSETS / "voice.mp3").is_file()
+            assert (self.assets / ASSETS / "front.png").is_file()
             self.loaded.append(persona)
 
         return asyncio.run(
@@ -58,6 +58,27 @@ def test_loads_the_persona_and_copies_its_files(tmp_path: Path) -> None:
     repo.drive.downloads.clear()
     assert repo.sync().copied == []  # nothing is downloaded twice
     assert repo.drive.downloads == []
+
+
+@pytest.mark.parametrize(
+    ("files", "clip"),
+    [
+        (folder_files(persona_json=persona_json(clip=None)), f"{ASSETS}/voice.mp3"),
+        (folder_files(voice_mp3=None, voice_wav=b"10"), f"{ASSETS}/voice.wav"),
+        (folder_files(voice_mp3=None), None),
+    ],
+    ids=["no clip in the JSON", "wav, JSON says mp3", "no voice file"],
+)
+def test_the_database_gets_the_imported_voice(
+    files: dict[str, bytes], clip: str | None, tmp_path: Path
+) -> None:
+    repo = Repo(tmp_path, files)
+    written = (repo.personas / f"{HANDLE}.json").read_bytes()
+    assert repo.sync().loaded == [HANDLE]
+    [persona] = repo.loaded
+    assert persona.module.voice is not None and persona.module.voice.clip == clip
+    assert clip is None or (repo.assets / clip).is_file()
+    assert (repo.personas / f"{HANDLE}.json").read_bytes() == written
 
 
 def test_a_file_that_changed_in_drive_replaces_nothing(tmp_path: Path) -> None:

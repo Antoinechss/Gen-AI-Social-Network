@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import ASSETS_ROOT
-from genai_social.personas.checks import MAX_ASSET_BYTES
+from genai_social.personas.checks import MAX_ASSET_BYTES, VOICE_FILES
 from genai_social.personas.drive import Drive, DriveError
 from genai_social.personas.manifest import (
     MANIFEST_NAME,
@@ -76,7 +76,7 @@ async def sync(
             report.missing_files.append(handle)
             continue
         try:
-            persona = _persona(handle, entry, source)
+            persona = _with_voice(_persona(handle, entry, source), entry)
             report.copied += await _copy_assets(drive, handle, entry, assets_dir)
             # Only once its files are in place.
             await upsert(persona)
@@ -102,6 +102,19 @@ def _persona(handle: str, entry: Entry, source: Path) -> Persona:
     if persona.core.handle != handle:
         raise SyncError(f"{source.name} is for another handle")
     return persona
+
+
+def _with_voice(persona: Persona, entry: Entry) -> Persona:
+    """The persona as the database gets it: its voice clip is the imported voice file,
+    or none, whatever its JSON says. The JSON itself is never changed."""
+    if persona.module.voice is None:
+        return persona
+    name = next((name for name in VOICE_FILES if name in entry.files), None)
+    data = persona.model_dump(mode="json")
+    data["module"]["voice"]["clip"] = (
+        str(ASSETS_ROOT / persona.core.handle / name) if name else None
+    )
+    return Persona.model_validate(data)
 
 
 async def _copy_assets(
