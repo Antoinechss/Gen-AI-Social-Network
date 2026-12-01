@@ -1,10 +1,12 @@
 """Settings-driven container and the offline backends it selects (no database)."""
 
 import asyncio
+import shutil
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.context import PipelineContext
@@ -19,14 +21,20 @@ from genai_social.agents.workflows.models import (
     DraftRepliesInput,
 )
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
-from genai_social.container import build_pages, open_deps
+from genai_social.container import build_media, build_pages, open_deps
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PLACEHOLDER_SCHEME, PlaceholderMedia
 from genai_social.fakes.web import CannedPages
-from genai_social.settings import Settings
+from genai_social.llm import prices
+from genai_social.llm.prices import PriceBook, load_price_book
+from genai_social.media.client import PaidMediaClient
+from genai_social.media.config import ProviderName
+from genai_social.media.fal import FalMediaClient
+from genai_social.media.replicate import ReplicateMediaClient
+from genai_social.settings import BackendNotReady, Settings
 from genai_social.web.fetcher import HttpPageFetcher
 from tests.fakes import FakeCosts, FakeMemory, FakePersonas, FakePlatform
 from tests.helpers import (
@@ -38,6 +46,7 @@ from tests.helpers import (
     PARTIAL,
     human_comment,
 )
+from tests.media_fakes import FakeMediaJobs, FakeProvider, MediaLab
 
 UNREACHABLE_DB = "postgresql+psycopg://genai:genai@localhost:1/none"
 
@@ -85,7 +94,7 @@ def test_backends_and_threshold_come_from_the_environment(
     loaded = Settings(_env_file=None)  # type: ignore[call-arg]
     assert (loaded.topic_similarity_threshold, loaded.llm_backend) == (0.7, "fake")
 
-    monkeypatch.setenv("GENAI_MEDIA_BACKEND", "litellm")  # not implemented yet
+    monkeypatch.setenv("GENAI_MEDIA_BACKEND", "litellm")  # doesn't make media
     with pytest.raises(ValidationError, match="media_backend"):
         Settings(_env_file=None)  # type: ignore[call-arg]
 
@@ -93,6 +102,63 @@ def test_backends_and_threshold_come_from_the_environment(
 def test_a_real_model_is_never_grounded_on_fake_pages() -> None:
     assert isinstance(build_pages(settings(llm_backend="fake")), CannedPages)
     assert isinstance(build_pages(settings(llm_backend="litellm")), HttpPageFetcher)
+
+
+@pytest.mark.parametrize(
+    ("backend", "client"),
+    [("fal", FalMediaClient), ("replicate", ReplicateMediaClient)],
+)
+def test_the_media_backend_is_chosen_by_the_setting(
+    backend: ProviderName,
+    client: type[PaidMediaClient],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda tool: f"/usr/bin/{tool}")
+    chosen = settings(
+        media_backend=backend,
+        media_dir=tmp_path,
+        fal_key=SecretStr("not-a-real-key"),
+        replicate_api_token=SecretStr("not-a-real-key"),
+    )
+    calls = MediaLab(tmp_path, FACELESS, FakeProvider(), backend).client._calls
+    built = build_media(chosen, calls, FakeMediaJobs())
+    assert type(built) is client
+    assert isinstance(build_media(settings(), calls, FakeMediaJobs()), PlaceholderMedia)
+
+
+@pytest.mark.parametrize("backend", ["fal", "replicate"])
+def test_media_without_confirmed_prices_or_ffmpeg_stops_startup(
+    backend: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    others = [
+        price
+        for versions in load_price_book()._versions.values()
+        for price in versions
+        if price.provider != backend
+    ]
+    monkeypatch.setattr(prices, "load_price_book", lambda: PriceBook(others))
+    secret = SecretStr("not-a-real-key")
+    chosen = settings(
+        media_backend=backend,
+        llm_backend="litellm",
+        anthropic_api_key=secret,
+        fal_key=secret,
+        replicate_api_token=secret,
+        langfuse_public_key=secret,
+        langfuse_secret_key=secret,
+        langfuse_host="http://localhost:1",
+    )
+
+    async def start() -> None:
+        async with open_deps(chosen):
+            raise AssertionError("started")
+
+    for tool, problem in ((None, "ffmpeg"), ("/usr/bin/x", "has no price for")):
+        monkeypatch.setattr(shutil, "which", lambda _, found=tool: found)
+        with pytest.raises(BackendNotReady, match=problem) as error:
+            asyncio.run(start())
+        assert "not-a-real-key" not in str(error.value)
 
 
 # --- Offline backends ---

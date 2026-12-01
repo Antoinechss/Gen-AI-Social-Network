@@ -27,12 +27,16 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_DATABASE_URL` | `postgresql+psycopg://genai:genai@localhost:5433/genai` | personas, memory and platform (always Postgres) |
 | `GENAI_TOPIC_SIMILARITY_THRESHOLD` | `0.85` | faceless topic dedup (cosine) |
 | `GENAI_LLM_BACKEND` | `fake` | `fake`: canned, always-valid answers, no model called; `litellm`: Claude (paid) |
-| `GENAI_MEDIA_BACKEND` | `fake` | `fake`: placeholder `fake://media/...` URIs |
+| `GENAI_MEDIA_BACKEND` | `fake` | `fake`: placeholder `fake://media/...` URIs; `fal` or `replicate`: real images and videos (paid), see [Real media](#real-media) |
+| `GENAI_MEDIA_DIR` | `.media` here | our copies of generated media |
+| `GENAI_ASSETS_DIR` | this folder | the folder that contains `assets/personas/<handle>/` |
 | `GENAI_EMBEDDER_BACKEND` | `fake` | `fake`: deterministic bag-of-words vectors; `openai`: text-embedding-3-small (paid) |
 | `GENAI_DAILY_BUDGET_EUR` | `1.5` | cap on all paid calls per UTC day |
 | `GENAI_WEEKLY_MEDIA_BUDGET_EUR` | `5` | cap on images and videos per week (from Monday, UTC); they count towards the daily caps too |
 | `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets |
 | `ANTHROPIC_API_KEY` | none | required by `litellm` |
+| `FAL_KEY` | none | required by `fal` |
+| `REPLICATE_API_TOKEN` | none | required by `replicate` |
 | `OPENAI_API_KEY` | none | required by `openai` |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | none | required by `litellm` and `openai` |
 | `LANGFUSE_PROJECT_ID` | none | optional, not a secret: lets the Costs page link to traces |
@@ -304,6 +308,37 @@ fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
   can contain human comments. Tracing failures are logged and never break a run.
 - **Don't mix embedders** in one database: fake and OpenAI vectors can't be compared.
 
+### Real media
+
+`GENAI_MEDIA_BACKEND=fal` (or `replicate`) makes real images and videos
+([genai_social/media](src/genai_social/media/)). It needs `GENAI_LLM_BACKEND=litellm`, which
+checks them, and ffmpeg. Models and limits are in [config/media.toml](config/media.toml).
+**A backend refuses to start if one of its models has no price in `config/prices.toml`**
+(fal's have one, Replicate's don't yet). Why it works this
+way: [ADR 0012](../../docs/decisions/0012-kling-through-fal.md). How to turn it on, and what
+to do when a job fails: [runbook](../../docs/runbooks/media.md).
+
+- **Jobs:** each one is saved in `agent.media_jobs` before it's sent, then polled while the
+  activity sends heartbeats. A retry, even by another worker, continues the same job. Only
+  failures that were definitely free are sent again, as new jobs. If we can't tell whether
+  a job was sent, it never is again. After 40 minutes, a job is cancelled.
+- **Costs:** the most a job can cost is reserved before it's sent. Video has separate prices
+  with and without sound. fal's usage figure is compared with `prices.toml`: a difference
+  over 5% is flagged, and the higher cost counts. Replicate doesn't report a cost.
+  Failed and moderated jobs are recorded too. If their cost isn't known, the worst case
+  counts.
+- **Our copies:** each file is downloaded at once to `GENAI_MEDIA_DIR`, and only from the
+  provider's own file hosts. Its content is checked before it's saved. Posts store
+  `media://<name>`, never the provider's link. The admin tool shows these files, behind the
+  token. The public API still uses placeholders.
+- **Personas' files:** reference images and voice clips are sent from our copies in each
+  request, and only from that persona's folder. A provider's voice id is cached in
+  `agent.media_voices`, and made again from our clip if it's missing or the clip changes.
+- **Narration** needs a voice `clip` and reference images, so only embodied personas can
+  have it, and only on fal. The others get videos with no narration, never another voice.
+- **Critique:** the model sees the image, or 5 frames spread evenly over the video. A
+  warning is logged if a video isn't 720p.
+
 ### Costs
 
 Every paid call has one event in `agent.cost_events`, and the budgets read their totals
@@ -377,6 +412,10 @@ GENAI_LIVE=1 uv run pytest -rf -s -m live -k fact_check  # only the fact check
 - **Fact check:** one `frontier` call per
   [test case](tests/fact_check_cases/README.md), traced as `FactCheck`, without the code
   part. Each case costs about $0.007, and is capped at EUR 0.20.
+
+- **Real media:** one image and one 5-second video, with their costs and critiques. It
+  needs `FAL_KEY`, ffmpeg and prices, and is capped at EUR 0.99. It isn't part of the
+  GitHub workflow. Read the [runbook](../../docs/runbooks/media.md) first.
 
 `GENAI_LIVE_BUDGET_EUR` also caps the whole session: a call whose worst case doesn't fit
 what's left is never sent. The **Live tests** workflow on GitHub, only started by hand,
@@ -487,7 +526,7 @@ uv run python -m genai_social.admin            # http://127.0.0.1:8400 (--host/-
   `GENAI_ADMIN_TOKEN` the tool refuses to start (exit code 2). It binds to
   127.0.0.1: local use only.
 - **Review queue** (`/`): pending posts, oldest first, one per screen: the media preview
-  (http(s) URLs only; `fake://` media shows a placeholder), the caption and hashtags,
+  (http(s) URLs and our own `media://` files; `fake://` media shows a placeholder), the caption and hashtags,
   then the persona and the time left before the 72h review window expires. Two closed
   sections hold the rest, and their titles count the quotes and issues:
   - the narration, generation prompt and sources (verified quotes, each linked to its

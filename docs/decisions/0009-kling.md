@@ -1,6 +1,6 @@
 # 0009: Kling for video
 
-- **Status:** Planned, not implemented
+- **Status:** Superseded by [0012](0012-kling-through-fal.md)
 - **Date:** 2026-11-30
 - **Source:** PR #19 (`config/media.toml`)
 

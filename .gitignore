@@ -19,6 +19,9 @@ htmlcov/
 # Local stack (scripts/dev-up.sh)
 .dev-logs/
 
+# Generated media (our copies)
+services/agents/.media/
+
 # Env / secrets
 .env
 .env.*

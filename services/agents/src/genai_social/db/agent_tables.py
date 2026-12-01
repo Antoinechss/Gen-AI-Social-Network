@@ -195,14 +195,14 @@ class CostEventRow(Base):
     run_id: Mapped[str | None] = mapped_column(Text)
     step: Mapped[str] = mapped_column(Text)
     units: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
-    """tokens_in, tokens_out, seconds, images: those used. Empty until settled."""
+    """The fields of prices.Units that were used. Empty until settled."""
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(16, 10))
-    """What counts: reported_usd if there is one, otherwise computed_usd. The worst
-    case until settled."""
+    """What counts: reported_usd if there is one, otherwise computed_usd (the highest of
+    the two for media). The worst case until settled."""
     computed_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
     """From config/prices.toml."""
     reported_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
-    """From the provider's client (LiteLLM)."""
+    """From LiteLLM, or worked out from the media provider's billing units."""
     price_date: Mapped[date | None] = mapped_column(Date)
     """effective_from of the price behind computed_usd."""
     mismatch: Mapped[bool] = mapped_column(Boolean, server_default=false())
@@ -214,3 +214,50 @@ class CostEventRow(Base):
     langfuse_trace_id: Mapped[str | None] = mapped_column(Text)
     demo: Mapped[bool] = mapped_column(Boolean, server_default=false())
     """Made up by dev/seed_costs.py: never counted in budgets or real totals."""
+
+
+class MediaJobRow(Base):
+    """A paid job sent to a media provider, saved before it's sent so that a retry
+    never pays twice. Its cost is the event with the same id in cost_events. Failed and
+    moderated jobs are kept. See genai_social.media.jobs.MediaJob."""
+
+    __tablename__ = "media_jobs"
+    __table_args__ = (
+        CheckConstraint("kind IN ('image', 'video', 'voice')", name="kind"),
+        CheckConstraint(
+            "status IN ('sending', 'sent', 'generated', 'stored', 'failed', "
+            "'moderated')",
+            name="status",
+        ),
+        Index(None, "key", "started_at"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    call_id: Mapped[UUID] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(Text)
+    persona_id: Mapped[UUID] = persona_id_column()
+    provider: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(8))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16))
+    ref: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
+    output: Mapped[str | None] = mapped_column(Text)
+    """The provider's temporary URL, or the voice id: never stored with a post."""
+    reported_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
+    media_uri: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    can_retry: Mapped[bool] = mapped_column(Boolean, server_default=false())
+
+
+class MediaVoiceRow(Base):
+    """A provider's id for a voice made from one of our clips. Only a cache: deleting a
+    row makes the voice again (paid) the next time it's needed."""
+
+    __tablename__ = "media_voices"
+    __table_args__ = ({"schema": AGENT_SCHEMA},)
+
+    provider: Mapped[str] = mapped_column(Text, primary_key=True)
+    clip_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    voice_id: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()

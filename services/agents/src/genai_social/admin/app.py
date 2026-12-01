@@ -18,7 +18,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Form, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from genai_social.admin.charts import daily_bars
@@ -27,6 +27,12 @@ from genai_social.admin.signals import ReviewSignaller, SignalFailed
 from genai_social.admin.store import ReviewStore
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.llm.budget import CATEGORIES
+from genai_social.media.storage import (
+    MEDIA_TYPES,
+    SCHEME,
+    MediaStorage,
+    NotOurMedia,
+)
 
 COOKIE = "genai_admin_token"
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -43,6 +49,7 @@ SECURITY_HEADERS = {
         "form-action 'self'; frame-ancestors 'none'"
     ),
     "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
 }
@@ -118,9 +125,11 @@ def create_app(
     costs: CostStore,
     caps: Caps,
     langfuse_project_url: str | None = None,
+    media: MediaStorage | None = None,
     clock: Clock = _utcnow,
 ) -> FastAPI:
-    """Without `langfuse_project_url`, the Costs page shows trace ids, not links."""
+    """Without `langfuse_project_url`, the Costs page shows trace ids, not links.
+    Without `media`, generated media can't be previewed."""
     if not token.strip():
         raise ValueError("an admin token is required (GENAI_ADMIN_TOKEN)")
     expected = token.encode()
@@ -204,6 +213,18 @@ def create_app(
     @app.get("/history", dependencies=[Depends(page_auth)])
     async def history(request: Request) -> Response:
         return render(request, "history.html", decisions=await store.history())
+
+    @app.get("/media/{name}", dependencies=[Depends(page_auth)])
+    async def media_file(name: str) -> Response:
+        """Our copy of a post's media, which nobody can see before it's reviewed."""
+        try:
+            if media is None:
+                raise NotOurMedia(name)
+            path = media.path(f"{SCHEME}{name}")
+        except NotOurMedia:
+            return Response("not found", status_code=404)
+        # Range requests work, which browsers need for videos.
+        return FileResponse(path, media_type=MEDIA_TYPES[path.suffix[1:]])
 
     # --- Costs ---
 

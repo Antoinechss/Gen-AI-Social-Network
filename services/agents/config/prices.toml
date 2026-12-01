@@ -7,13 +7,16 @@
 # called.
 #
 #   tokens_in, tokens_out   per million tokens
-#   seconds                 per second of video
+#   seconds                 per second of video without sound
+#   audio_seconds           per second of video with sound
 #   images                  per image
+#   requests                per request (e.g. creating a voice)
 #   long_prompt             replaces the token prices of the whole request (output too)
 #                           when its input is over `over` tokens
 #
 # effective_from is when we started relying on a price, not when the provider set it.
-# Media models are missing until a provider is chosen: add its prices with its client.
+# A media model has no price until the owner confirms its id (config/media.toml) and its
+# price. Until then, its backend refuses to start: Replicate has none yet.
 
 # https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-11-29)
 [[prices]]
@@ -37,3 +40,37 @@ provider = "openai"
 model = "text-embedding-3-small"
 effective_from = 2026-11-01
 tokens_in = 0.02
+
+# https://fal.ai/models/<model> (read 2026-11-30, accepted by the owner on 2026-12-01)
+[[prices]]
+provider = "fal"
+model = "fal-ai/kling-video/o3/standard/text-to-video"
+effective_from = 2026-12-01
+seconds = 0.084
+audio_seconds = 0.112
+
+[[prices]]
+provider = "fal"
+model = "fal-ai/kling-video/o3/standard/reference-to-video"
+effective_from = 2026-12-01
+seconds = 0.084
+audio_seconds = 0.112
+
+# At 1K, the only resolution we ask for.
+[[prices]]
+provider = "fal"
+model = "fal-ai/kling-image/o3/text-to-image"
+effective_from = 2026-12-01
+images = 0.028
+
+[[prices]]
+provider = "fal"
+model = "fal-ai/kling-image/o3/image-to-image"
+effective_from = 2026-12-01
+images = 0.028
+
+[[prices]]
+provider = "fal"
+model = "fal-ai/kling-video/create-voice"
+effective_from = 2026-12-01
+requests = 0.007

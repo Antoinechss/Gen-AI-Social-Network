@@ -469,6 +469,19 @@
           ],
           "title": "Speaking Pace",
           "type": "string"
+        },
+        "clip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Our 5-30 s mp3 or wav of the voice, under assets/personas/<handle>/.",
+          "title": "Clip"
         }
       },
       "required": [

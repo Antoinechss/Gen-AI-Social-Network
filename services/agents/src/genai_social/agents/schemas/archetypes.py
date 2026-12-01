@@ -5,19 +5,15 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from genai_social.agents.schemas.shared import VoiceProfile
-
-ASSETS_ROOT = PurePosixPath("assets/personas")
+from genai_social.agents.schemas.shared import (
+    ASSETS_ROOT,
+    VoiceProfile,
+    asset_handle,
+)
 
 
 def _check_reference_image(path: str) -> str:
-    parts = PurePosixPath(path).parts
-    if (
-        PurePosixPath(path).is_absolute()
-        or ".." in parts
-        or len(parts) < len(ASSETS_ROOT.parts) + 2
-        or parts[: len(ASSETS_ROOT.parts)] != ASSETS_ROOT.parts
-    ):
+    if asset_handle(path) is None:
         raise ValueError(
             f"reference image must be a relative path under "
             f"{ASSETS_ROOT}/<handle>/, got {path!r}"

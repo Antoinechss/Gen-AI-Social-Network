@@ -17,6 +17,8 @@ from genai_social.settings import ENV_FILE, MissingCredentials, Settings
 KEYS = {
     "ANTHROPIC_API_KEY": "anthropic-secret",
     "OPENAI_API_KEY": "openai-secret",
+    "FAL_KEY": "fal-secret",
+    "REPLICATE_API_TOKEN": "replicate-secret",
     "LANGFUSE_PUBLIC_KEY": "pk-lf-secret",
     "LANGFUSE_SECRET_KEY": "sk-lf-secret",
 }
@@ -86,6 +88,15 @@ def test_importing_our_code_never_loads_dotenv_files(module: str) -> None:
     assert not failed, "load_dotenv was called, or the import failed"
 
 
+@pytest.mark.parametrize("backend", ["fal", "replicate"])
+def test_real_media_is_never_checked_by_a_fake_model(
+    backend: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = load(monkeypatch, GENAI_MEDIA_BACKEND=backend)
+    with pytest.raises(MissingCredentials, match="GENAI_LLM_BACKEND=litellm"):
+        settings.check_credentials()
+
+
 def test_defaults_are_offline_and_need_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = load(monkeypatch)
     settings.check_credentials()
@@ -107,8 +118,18 @@ def test_defaults_are_offline_and_need_no_key(monkeypatch: pytest.MonkeyPatch) -
             ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"),
             "OPENAI_API_KEY",
         ),
+        (
+            {"GENAI_LLM_BACKEND": "litellm", "GENAI_MEDIA_BACKEND": "fal"},
+            ("ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"),
+            "FAL_KEY",
+        ),
+        (
+            {"GENAI_LLM_BACKEND": "litellm", "GENAI_MEDIA_BACKEND": "replicate"},
+            ("ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"),
+            "REPLICATE_API_TOKEN",
+        ),
     ],
-    ids=["litellm", "openai"],
+    ids=["litellm", "openai", "fal", "replicate"],
 )
 def test_missing_or_blank_keys_stop_startup_by_name(
     backends: dict[str, str],

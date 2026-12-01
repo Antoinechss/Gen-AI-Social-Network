@@ -19,6 +19,7 @@ from genai_social.agents.workflows.post_workflow import REVIEW_TIMEOUT
 from genai_social.db.agent_tables import PersonaRow
 from genai_social.db.engine import Sessions
 from genai_social.db.platform_tables import PostRow
+from genai_social.media.storage import media_name
 
 HISTORY_LIMIT = 50
 PREVIEWABLE_SCHEMES = ("http://", "https://")
@@ -54,7 +55,10 @@ class QueueItem:
 
     @property
     def preview_url(self) -> str | None:
-        """The media URI if a browser can load it (fake:// and s3:// can't)."""
+        """Where a browser can load the media, if it can (fake:// can't). Our own media
+        is served by the admin tool, only once logged in."""
+        if name := media_name(self.media_uri):
+            return f"/media/{name}"
         return (
             self.media_uri if self.media_uri.startswith(PREVIEWABLE_SCHEMES) else None
         )

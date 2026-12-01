@@ -153,7 +153,9 @@ class BuildSpec(DepsStep):
 
 class Generate(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
-        media_uri = await self.deps.media.generate(need(ctx.spec, "spec"))
+        media_uri = await self.deps.media.generate(
+            need(ctx.spec, "spec"), persona=ctx.persona, step=self.name
+        )
         return ctx.model_copy(update={"media_uri": media_uri})
 
 

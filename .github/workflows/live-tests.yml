@@ -63,6 +63,7 @@ jobs:
           case "$TESTS" in
             fact_check) filter=fact_check ;;
             smoke) filter=one_call_per_tier ;;
-            all) filter=test_ ;;
+            # Real media is only tested on the owner's machine, to keep the files.
+            all) filter="fact_check or one_call_per_tier" ;;
           esac
           uv run --frozen pytest -x -rf -s -m live -k "$filter"
