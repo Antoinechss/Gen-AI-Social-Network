@@ -25,10 +25,13 @@ is **paid**: get the owner's approval first.
    Look at both files. They're kept in `services/agents/.media/`. These costs aren't in our
    ledger. If it fails, **check the provider's dashboard before running it again**: it
    doesn't save its jobs, so running it again makes and pays for new ones.
-5. Add each persona's files under `services/agents/assets/personas/<handle>/`: its reference
-   images and, to narrate with a character, the voice clip that its `voice.clip` names (mp3
-   or wav, 5-30 seconds, a single clean voice that we have the right to use).
-6. Start the stack with `GENAI_MEDIA_BACKEND=fal` and `GENAI_LLM_BACKEND=litellm`.
+5. Get each persona's files under `services/agents/assets/personas/<handle>/` with
+   [`personas sync`](persona-import.md): its reference images and, to narrate with a
+   character, its voice clip (mp3 or wav, 5-30 seconds, a single clean voice that we have the
+   right to use).
+6. **Approve each voice** that may be created (see below). Without approval, that persona's
+   videos have no narration.
+7. Start the stack with `GENAI_MEDIA_BACKEND=fal` and `GENAI_LLM_BACKEND=litellm`.
 
 **Check the budgets.** A video must fit what's left of the persona's daily budget, the
 overall daily cap and the weekly media cap. At fal's listed price, 8
@@ -61,11 +64,24 @@ where `id` is the job's `call_id`:
   case if it doesn't say (shown as unsettled on the Costs page).
 - **Over 40 minutes:** cancelled. They may still be billed, so their worst case counts.
 
+## Approve a voice
+
+Creating a persona's voice is paid, and needs your approval
+([ADR 0020](../decisions/0020-voice-approval.md)). After `personas sync`, with the database
+running, from `services/agents`, in your own terminal:
+```sh
+uv run personas approve-voice <handle> --by "Your name"   # shows the price, asks you to type the handle
+uv run personas voices                                    # who approved what, and when
+```
+The voice is then created with the persona's next narrated video. An approval is for the
+clip as it is now and for one paid job. After a new clip, or a failed job that may have been
+billed, approve again.
+
 ## A voice stopped working
 
 Provider voice ids are only a cache. Delete the persona's row from `agent.media_voices`. The
-next narrated video makes the voice again from our clip (paid). Replacing the clip does the
-same. To find its row, run `shasum -a 256` on the clip and look for that `clip_sha256`.
+next narrated video makes the voice again from our clip (paid), once you've approved it
+again. Replacing the clip does the same. To find its row, run `shasum -a 256` on the clip and look for that `clip_sha256`.
 
 ## Files
 

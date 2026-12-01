@@ -1,6 +1,7 @@
 """Fakes for the paid media clients: providers, saved jobs and ffmpeg."""
 
 import asyncio
+import hashlib
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -148,6 +149,8 @@ class FakeMediaJobs:
     def __init__(self) -> None:
         self.jobs: dict[UUID, MediaJob] = {}
         self.voices: dict[tuple[str, str], str] = {}
+        self.approvals: list[tuple[tuple[UUID, str, str], UUID | None]] = []
+        """(persona, provider, clip), and the job that used it."""
         self.history: list[str] = []
         self.fail_on: str | None = None
         """Fail once when saving this status."""
@@ -168,6 +171,37 @@ class FakeMediaJobs:
 
     async def save_voice(self, provider: str, clip_sha256: str, voice_id: str) -> None:
         self.voices[provider, clip_sha256] = voice_id
+
+    def approve(self, persona: Persona, clip: bytes, provider: str = "fal") -> None:
+        """What the admin command does."""
+        voice = (persona.core.id, provider, hashlib.sha256(clip).hexdigest())
+        self.approvals.append((voice, None))
+
+    def _usable(self, voice: tuple[UUID, str, str]) -> int | None:
+        for index, (approved, call_id) in enumerate(self.approvals):
+            job = self.jobs.get(call_id) if call_id else None
+            free = call_id is None or (
+                job is not None
+                and job.status in ("failed", "moderated")
+                and job.can_retry
+            )
+            if approved == voice and free:
+                return index
+        return None
+
+    async def voice_approved(
+        self, persona_id: UUID, provider: str, clip_sha256: str
+    ) -> bool:
+        return self._usable((persona_id, provider, clip_sha256)) is not None
+
+    async def claim_voice_approval(
+        self, persona_id: UUID, provider: str, clip_sha256: str, call_id: UUID
+    ) -> bool:
+        voice = (persona_id, provider, clip_sha256)
+        if (index := self._usable(voice)) is None:
+            return False
+        self.approvals[index] = (voice, call_id)
+        return True
 
 
 class FakeFrames:

@@ -28,3 +28,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0014: Photoreal characters, with safeguards](0014-photoreal-characters.md) | Accepted |
 | [0015: The API serves our media from the agents' folder](0015-api-serves-media.md) | Accepted |
 | [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
+| [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
