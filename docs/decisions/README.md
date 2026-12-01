@@ -13,7 +13,7 @@ or alternative had been recorded, they say so instead of guessing.
 | ADR | Status |
 |---|---|
 | [0001: Temporal for agent workflows](0001-temporal.md) | Accepted |
-| [0002: Pydantic AI for reasoning steps](0002-pydantic-ai.md) | Accepted, **not implemented** |
+| [0002: Pydantic AI for reasoning steps](0002-pydantic-ai.md) | Superseded by 0011, never implemented |
 | [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted |
 | [0004: pgvector for agent memory](0004-pgvector.md) | Accepted |
 | [0005: One Postgres, one schema per service](0005-shared-postgres.md) | Accepted |
@@ -22,4 +22,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0008: Fact checks with code, then Sonnet](0008-fact-check.md) | Accepted |
 | [0009: Kling for video](0009-kling.md) | Superseded by 0012 |
 | [0010: The API contract comes first](0010-contract-first.md) | Accepted |
+| [0011: Our own LLMClient for reasoning steps](0011-own-llm-client.md) | Accepted |
 | [0012: Kling through fal.ai, with our own copies](0012-kling-through-fal.md) | Accepted, not used yet |
