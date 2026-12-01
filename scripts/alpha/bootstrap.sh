@@ -77,9 +77,10 @@ if [ ! -s "$home/.ssh/authorized_keys" ]; then
   install -m 600 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$SSH_PUBLIC_KEY_FILE" "$home/.ssh/authorized_keys"
 fi
 install -d -m 750 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$ROOT$GENIAL_HOME"
-# Keys for the containers (Drive, Temporal certificates): they run as another user, so
-# the files are readable, inside a folder only the deploy user can enter.
-install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$ROOT$GENIAL_HOME/secrets"
+# Keys for the containers (Drive, Temporal certificates). They run as another user, so
+# its files must be world-readable (chmod 644); the folder lets others in without listing
+# it (711), and only the deploy user can add to it. The settings file isn't in here.
+install -d -m 711 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$ROOT$GENIAL_HOME/secrets"
 
 step "SSH: keys only, no root"
 # The first value read wins, so this file must sort before cloud-init's.

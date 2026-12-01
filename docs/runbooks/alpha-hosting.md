@@ -113,7 +113,7 @@ From now on, use the scripts in `/opt/genial/live/scripts/alpha/`.
 
 Once persona imports are merged into the release ([persona-import.md](persona-import.md)),
 put the Drive service account key in `/opt/genial/secrets/drive-key.json`
-(`chmod 644`; the folder is private) and set
+(`chmod 644`: the containers run as another user; the folder can't be listed) and set
 `GENAI_DRIVE_KEY_FILE=/secrets/drive-key.json`. Deploy the current commit again, then
 (server):
 
