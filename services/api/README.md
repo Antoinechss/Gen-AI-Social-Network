@@ -77,7 +77,7 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
   so check it when you change how engagement is recorded.
 - **Media.** A post whose `media_uri` is one of ours (`media://<name>`) shows that file,
   served from `/media/<name>`, and a video's still image from
-  `/media/<name>/thumbnail.jpg` ([ADR 0014](../../docs/decisions/0014-api-serves-media.md)).
+  `/media/<name>/thumbnail.jpg` ([ADR 0015](../../docs/decisions/0015-api-serves-media.md)).
   - Only published posts' files are served. They need no token, as image views and video
     players load them themselves.
   - Size and length are read with ffprobe, and the still image is made with ffmpeg on

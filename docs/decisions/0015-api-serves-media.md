@@ -1,4 +1,4 @@
-# 0014: The API serves our media from the agents' folder
+# 0015: The API serves our media from the agents' folder
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
