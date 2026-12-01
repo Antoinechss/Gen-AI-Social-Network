@@ -313,7 +313,8 @@ fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
 `GENAI_MEDIA_BACKEND=fal` (or `replicate`) makes real images and videos
 ([genai_social/media](src/genai_social/media/)). It needs `GENAI_LLM_BACKEND=litellm`, which
 checks them, and ffmpeg. Models and limits are in [config/media.toml](config/media.toml).
-**It refuses to start until their prices are in `config/prices.toml`.** Why it works this
+**A backend refuses to start if one of its models has no price in `config/prices.toml`**
+(fal's have one, Replicate's don't yet). Why it works this
 way: [ADR 0012](../../docs/decisions/0012-kling-through-fal.md). How to turn it on, and what
 to do when a job fails: [runbook](../../docs/runbooks/media.md).
 

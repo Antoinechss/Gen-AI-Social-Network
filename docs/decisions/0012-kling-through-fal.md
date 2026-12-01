@@ -1,7 +1,8 @@
 # 0012: Kling through fal.ai, with our own copies
 
-- **Status:** Accepted, supersedes [0009](0009-kling.md). Not used until the owner confirms
-  the model ids and prices, and the live test has passed.
+- **Status:** Accepted, supersedes [0009](0009-kling.md). The owner accepted fal's
+  model ids and prices on 2026-12-01. Not used until the live test has passed. Replicate
+  isn't confirmed, and has no prices.
 - **Date:** 2026-11-30
 - **Source:** the owner's request for feat/media-fal
 

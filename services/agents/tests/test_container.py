@@ -28,6 +28,8 @@ from genai_social.db.platform import PostgresPlatformClient
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PLACEHOLDER_SCHEME, PlaceholderMedia
 from genai_social.fakes.web import CannedPages
+from genai_social.llm import prices
+from genai_social.llm.prices import PriceBook, load_price_book
 from genai_social.media.client import PaidMediaClient
 from genai_social.media.config import ProviderName
 from genai_social.media.fal import FalMediaClient
@@ -129,6 +131,13 @@ def test_the_media_backend_is_chosen_by_the_setting(
 def test_media_without_confirmed_prices_or_ffmpeg_stops_startup(
     backend: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    others = [
+        price
+        for versions in load_price_book()._versions.values()
+        for price in versions
+        if price.provider != backend
+    ]
+    monkeypatch.setattr(prices, "load_price_book", lambda: PriceBook(others))
     secret = SecretStr("not-a-real-key")
     chosen = settings(
         media_backend=backend,

@@ -5,11 +5,12 @@ is **paid**: get the owner's approval first.
 
 ## Turn it on
 
-1. **Confirm the models and prices** on the provider's own pages. Model ids are in
+1. **Confirm the models and prices** on the provider's own pages. fal's were accepted on
+   2026-12-01; Replicate's still need this. Model ids are in
    `services/agents/config/media.toml`. In `config/prices.toml`, add one entry per model:
    `seconds` **and** `audio_seconds` for video models, `images` for image models, and
    `requests` for the voice model. Then update
-   `test_the_real_price_file_has_no_unconfirmed_media_prices`.
+   `test_only_providers_the_owner_confirmed_have_real_prices`.
 2. Install ffmpeg (`brew install ffmpeg`), and apply the migrations
    ([migrations.md](migrations.md)).
 3. Add the key (`FAL_KEY` or `REPLICATE_API_TOKEN`) to the agents' settings file. Use a key
@@ -30,7 +31,7 @@ is **paid**: get the owner's approval first.
 6. Start the stack with `GENAI_MEDIA_BACKEND=fal` and `GENAI_LLM_BACKEND=litellm`.
 
 **Check the budgets.** A video must fit what's left of the persona's daily budget, the
-overall daily cap and the weekly media cap. At fal's listed price (not confirmed yet), 8
+overall daily cap and the weekly media cap. At fal's listed price, 8
 seconds with sound costs about $0.90. That's almost all of a EUR 1 persona budget, so a
 second attempt on the same day is refused and the post is dropped. The first video is still
 paid for. 15 seconds (about $1.68) doesn't fit at all.

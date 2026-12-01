@@ -14,6 +14,7 @@ you're done.
    |---|---|
    | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `LANGFUSE_*` | `services/agents/.env` |
    | the same, for live tests on GitHub | secrets named `LIVE_...` |
+   | `FAL_KEY`, `REPLICATE_API_TOKEN` (never on GitHub) | `services/agents/.env` |
    | `ANTHROPIC_API_KEY`, for Claude on GitHub | secret with that name |
    | `GENAI_ADMIN_TOKEN` | `services/agents/.env` (new value: `openssl rand -hex 32`) |
    | `API_JWT_SECRET` | `services/api/.env` (new value: `openssl rand -hex 32`) |

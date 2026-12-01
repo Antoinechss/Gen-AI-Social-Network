@@ -5,6 +5,7 @@ import base64
 import logging
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,7 @@ from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import BudgetExceeded, TransientError
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
-from genai_social.llm.prices import UnknownPrice, load_price_book
+from genai_social.llm.prices import Units, UnknownPrice, load_price_book
 from genai_social.media.config import ProviderName, load_media_config
 from genai_social.media.frames import VideoInfo
 from genai_social.media.http import DownloadFailed, NoAnswer, NotSent
@@ -656,15 +657,24 @@ def test_the_key_only_goes_to_the_providers_api(
     assert not any(leaks)
 
 
-def test_the_real_price_file_has_no_unconfirmed_media_prices() -> None:
-    """Remove a provider from here once the owner has confirmed its models and prices."""
-    book = load_price_book()
-    for name in ("fal", "replicate"):
-        models = load_media_config(name).provider
-        for model in (models.video, models.image, models.voice):
-            assert f"{name}/{model}" not in {
-                f"{provider}/{found}" for provider, found in book._versions
-            }
+def test_only_providers_the_owner_confirmed_have_real_prices() -> None:
+    book, at = load_price_book(), datetime(2026, 12, 1, tzinfo=UTC)
+    fal = load_media_config("fal").provider
+    second = Decimal(1)
+    for model, units, price in (
+        (fal.video, Units(seconds=second), "0.084"),
+        (fal.video, Units(audio_seconds=second), "0.112"),
+        (fal.video_with_references, Units(seconds=second), "0.084"),
+        (fal.video_with_references, Units(audio_seconds=second), "0.112"),
+        (fal.image, Units(images=1), "0.028"),
+        (fal.image_with_references, Units(images=1), "0.028"),
+        (fal.voice, Units(requests=1), "0.007"),
+    ):
+        assert book.cost(f"fal/{model}", units, at).usd == Decimal(price)
+
+    replicate = load_media_config("replicate").provider
+    with pytest.raises(UnknownPrice):
+        book.cost(f"replicate/{replicate.video}", Units(seconds=second), at)
 
 
 def test_a_stored_copy_can_replace_another(tmp_path: Path) -> None:
