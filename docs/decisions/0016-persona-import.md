@@ -1,6 +1,6 @@
 # 0016: Personas are imported from Drive through a pull request
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Source:** the owner's request, issue #38
 
