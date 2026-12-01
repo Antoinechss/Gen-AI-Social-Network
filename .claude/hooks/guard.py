@@ -15,6 +15,7 @@ tests in scripts/tests/test_guard.py.
 
 from __future__ import annotations  # for older versions of Python: a crash blocks nothing
 
+import ast
 import json
 import os
 import re
@@ -36,10 +37,18 @@ HEREDOC = re.compile(
     r"(?P<body>.*?)(?P<end>^[ \t]*(?P=tag)[ \t]*$)",
     re.DOTALL | re.MULTILINE,
 )
-ENV_NAME = re.compile(r"^\.env(?:$|[*?\[]|\.(?!example$))")
+# The whole name of a file or folder, so not text that only mentions one.
+ENV_NAME = re.compile(r"^\.env(?:$|[*?\[]|\.(?!example$)[\w.$*?\[\]{}-]*$)")
 ENV_IN_TEXT = re.compile(
     r"(?:^|[\s'\"/=<(:@,])\.env(?![\w-])(?!\.example\b)", re.MULTILINE
 )
+PYTHON = re.compile(r"^python[\d.]*$")
+RUNS_CODE = re.compile(
+    r"^(?:subprocess|create_subprocess_\w+|system|popen|pty|exec[lv]?p?e?|eval"
+    r"|(?:posix_)?spawn\w*|__import__|importlib|runpy)$"
+)
+"""In a script that uses one of these names, any text can be a command or code."""
+OPENS_ENV = {"dotenv", "load_dotenv", "dotenv_values", "find_dotenv"}
 ONLY_NAMES_FILES = {"ls", "test", "[", "echo", "printf", "gh"}
 """These don't show what's in a file they name."""
 
@@ -54,6 +63,36 @@ class Unsure(Exception):
 
 def is_env_file(path: str) -> bool:
     return any(ENV_NAME.match(part) for part in path.split("/"))
+
+
+def script_uses_env(source: str, *, python: bool) -> bool:
+    """Whether a script can open a .env file. Python is parsed, so that one that only
+    writes about them (in documentation, for example) is fine. Any other script, and
+    Python that can't be parsed or that can run commands, can't mention one at all."""
+    mentioned = bool(ENV_IN_TEXT.search(source))
+    if not python:
+        return mentioned
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return mentioned
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
+            value = node.value
+            text = value if isinstance(value, str) else value.decode("latin-1")
+            if is_env_file(text.strip()):
+                return True
+        elif isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            names.add(node.attr)
+        elif isinstance(node, ast.alias):
+            names.update(node.name.split("."))
+        elif isinstance(node, ast.ImportFrom):
+            names.update((node.module or "").split("."))
+    runs_code = any(RUNS_CODE.match(name) for name in names)
+    return bool(names & OPENS_ENV) or (runs_code and mentioned)
 
 
 class Guard:
@@ -84,10 +123,13 @@ class Guard:
 
     def _check_heredoc(self, match: re.Match[str]) -> str:
         """Text such as a commit message is data, but not what a program runs."""
-        words = re.findall(r"[\w./-]+", match["start"].split("<<")[0])
+        # The whole line: the text can be piped to a program after it (`<<EOF | sh`).
+        words = re.findall(r"[\w./-]+", match["start"])
         programs = {os.path.basename(word) for word in words}
-        if any(INTERPRETER.match(program) for program in programs):
-            if ENV_IN_TEXT.search(match["body"]):
+        interpreters = {name for name in programs if INTERPRETER.match(name)}
+        if interpreters:
+            python = all(PYTHON.match(name) for name in interpreters)
+            if script_uses_env(match["body"], python=python):
                 raise Blocked("this script uses a .env file")
             if programs & SHELLS:
                 self._copy().check(match["body"])
@@ -155,11 +197,15 @@ class Guard:
     def _check_env(self, name: str, args: list[str]) -> None:
         if name in ONLY_NAMES_FILES or (name == "git" and "--no-index" not in args):
             return
+        # Also after a runner, as in `uv run python -c ...`.
+        programs = {os.path.basename(word) for word in (name, *args)}
+        interpreters = {word for word in programs if INTERPRETER.match(word)}
+        python = all(PYTHON.match(word) for word in interpreters)
         for arg in args:
-            in_script = INTERPRETER.match(name) and ENV_IN_TEXT.search(arg)
-            # Words with spaces are text, e.g. a message, unless a program runs them.
+            in_script = interpreters and script_uses_env(arg, python=python)
+            # Paths can have spaces: this repo's own does.
             value = arg.split("=", 1)[-1].lstrip("@")
-            if in_script or (" " not in value and is_env_file(value)):
+            if in_script or is_env_file(value):
                 raise Blocked("reading .env files isn't allowed")
 
     def _check_inner(self, name: str, args: list[str]) -> None:
