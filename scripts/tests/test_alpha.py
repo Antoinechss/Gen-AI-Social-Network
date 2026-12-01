@@ -58,13 +58,17 @@ def config(**settings: str) -> dict:
 
 
 class ExampleSettings(unittest.TestCase):
-    def test_it_has_names_only(self) -> None:
+    def test_it_has_no_secrets(self) -> None:
         for line in names_in_example():
-            self.assertRegex(line, r"^[A-Z0-9_]+=$")
+            name, _, value = line.partition("=")
+            self.assertRegex(name, r"^[A-Z0-9_]+$")
+            if re.search(r"KEY|SECRET|PASSWORD|TOKEN|DATABASE_URL", name):
+                self.assertEqual(value, "", name)
+            self.assertNotRegex(value, r"\s", name)
 
     def test_it_names_every_setting_the_compose_file_reads(self) -> None:
         used = set(re.findall(r"(?<!\$)\$\{(\w+)", COMPOSE.read_text()))
-        named = {line.removesuffix("=") for line in names_in_example()}
+        named = {line.partition("=")[0] for line in names_in_example()}
         self.assertEqual(used - named - SET_BY_SCRIPTS, set())
 
 

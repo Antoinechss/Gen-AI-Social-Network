@@ -10,8 +10,8 @@ Budget: $10 to $20 a month. Check each price before you buy.
 | What | Notes |
 |---|---|
 | A server in the EU | 4 vCPU, 8 GB, x86 or ARM, 80 GB disk or more, Ubuntu 24.04, with your SSH key |
-| A domain on Cloudflare | for `api.<domain>` and `media.<domain>` |
-| Cloudflare R2 | two media buckets ([media.md](media.md#cloudflare-r2)) and one backup bucket |
+| The domain `genialsocial.app`, on Cloudflare | for `api.genialsocial.app` and `media.genialsocial.app` |
+| Cloudflare R2, EU jurisdiction | three buckets, made: `genial-media-private`, `genial-media-public` and `genial-backups` ([media.md](media.md#cloudflare-r2)). The S3 endpoint is `https://<account id>.eu.r2.cloudflarestorage.com` |
 | A Tailscale account | the free plan is enough for the alpha |
 | A GitHub deploy key | read-only, for the server's clone (step 3) |
 | A GitHub token | classic, with only `read:packages`, to pull the images |
@@ -26,8 +26,8 @@ If your provider has a firewall of its own, allow only TCP 22, 80 and 443 there 
 
 | Name | Type | Value | Proxy |
 |---|---|---|---|
-| `api` | A (and AAAA if the server has IPv6) | the server's address | **DNS only** |
-| `media` | created by R2 when you connect the domain to the public bucket | | proxied |
+| `api.genialsocial.app` | A (and AAAA if the server has IPv6) | the server's address | **DNS only** |
+| `media.genialsocial.app` | created by R2 when you connect the domain to `genial-media-public` | | proxied |
 
 `api` must be "DNS only": Caddy gets its own certificate, and rate limits need testers'
 real addresses.
@@ -79,11 +79,15 @@ workflow pushes them for each commit on `main`.
    | Setting | Value |
    |---|---|
    | `COMPOSE_PROFILES` | `db,temporal,web,worker,admin` |
-   | `API_DOMAIN` | `api.<domain>` |
+   | `API_DOMAIN` | `api.genialsocial.app` (already in the template) |
    | `API_JWT_SECRET`, `GENAI_ADMIN_TOKEN` | `openssl rand -hex 32`, one each |
    | `POSTGRES_PASSWORD`, `DB_PASSWORD`, `TEMPORAL_DB_PASSWORD` | `openssl rand -hex 32`, one each |
-   | `GENAI_S3_*`, `GENAI_MEDIA_PUBLIC_URL`, `GENAI_CLOUDFLARE_*` | see [media.md](media.md#cloudflare-r2); the region is `auto` |
-   | `BACKUP_S3_*` | the backup bucket and its token; the region is `auto` |
+   | `GENAI_S3_ENDPOINT`, `GENAI_S3_ACCESS_KEY_ID`, `GENAI_S3_SECRET_ACCESS_KEY` | the EU endpoint, and a token limited to the two media buckets ([media.md](media.md#cloudflare-r2)) |
+   | `GENAI_CLOUDFLARE_ZONE_ID`, `GENAI_CLOUDFLARE_API_TOKEN` | the zone of `genialsocial.app`, and a token with only "Cache Purge" on it |
+   | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | the same endpoint, and a token limited to `genial-backups` |
+
+   The bucket names, the media address and the regions are in the template already.
+   The tokens aren't created yet: they are the last thing to do before the first deploy.
 
    Leave the backends and schedules empty: they are then fake and paused. Keep a copy of the
    file in a password manager. The database passwords are only read when the database is
@@ -95,7 +99,7 @@ workflow pushes them for each commit on `main`.
    ```
 
 7. **Check:**
-   - `curl -i https://api.<domain>/v0/me` answers `401`.
+   - `curl -i https://api.genialsocial.app/v0/me` answers `401`.
    - From a device on your tailnet: `http://<server's tailnet name>:8400` (admin, and
      `/costs`) and `:8233` (Temporal UI).
    - From a device **off** your tailnet, ports 8400, 8233, 5432 and 7233 don't answer on
