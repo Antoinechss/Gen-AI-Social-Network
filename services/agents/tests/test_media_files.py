@@ -290,6 +290,12 @@ def test_large_images_are_made_smaller(tmp_path: Path) -> None:
     source = ("-f", "lavfi", "-i", "testsrc=size=1536x2048", "-frames:v", "1")
     image = asyncio.run(FfmpegFrames().of_image(make(tmp_path / "i.png", *source)))
     assert image.media_type == "image/jpeg" and len(image.data) < 1_000_000
+    # The cost estimate relies on this limit.
+    small = tmp_path / "small.jpg"
+    small.write_bytes(image.data)
+    entries = ("-show_entries", "stream=width,height", "-of", "csv=p=0")
+    size = subprocess.check_output(["ffprobe", "-v", "error", *entries, str(small)])
+    assert (image.max_side, size.split()) == (1024, [b"768,1024"])
 
 
 @needs_ffmpeg

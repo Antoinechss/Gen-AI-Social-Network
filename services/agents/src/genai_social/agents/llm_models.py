@@ -12,7 +12,7 @@ import tomllib
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
 from genai_social.agents.reasoning.ports import LLMTier
 
@@ -44,6 +44,8 @@ class LLMModelMap(BaseModel):
 
     profiles: dict[str, TierModels]
     models: dict[str, ModelSpec]
+    step_max_output_tokens: dict[str, PositiveInt] = {}
+    """Lower output caps for some steps. They never raise a model's own cap."""
 
     @model_validator(mode="after")
     def _check_aliases(self) -> Self:
@@ -52,8 +54,14 @@ class LLMModelMap(BaseModel):
             raise ValueError(f"no [models.<alias>] section for: {', '.join(missing)}")
         return self
 
-    def spec_for(self, profile: str, tier: LLMTier) -> ModelSpec:
-        return self.models[self.model_for(profile, tier)]
+    def spec_for(
+        self, profile: str, tier: LLMTier, step: str | None = None
+    ) -> ModelSpec:
+        spec = self.models[self.model_for(profile, tier)]
+        cap = self.step_max_output_tokens.get(step or "", spec.max_output_tokens)
+        return spec.model_copy(
+            update={"max_output_tokens": min(cap, spec.max_output_tokens)}
+        )
 
     def model_for(self, profile: str, tier: LLMTier) -> str:
         try:

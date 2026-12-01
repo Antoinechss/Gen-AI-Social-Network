@@ -40,8 +40,8 @@ RECENT_TOPICS_WINDOW = 20
 Vector = list[float]
 
 LLMTier = Literal["frontier", "mid", "cheap"]
-"""Only fact checks and final specs use frontier. The rest of posting, and the daily
-reflection, use mid; engagement uses cheap."""
+"""Only fact checks, final specs and media critiques use frontier. The rest of posting,
+and the daily reflection, use mid; engagement uses cheap."""
 
 
 @dataclass(frozen=True)
@@ -50,6 +50,8 @@ class MediaImage:
 
     media_type: Literal["image/jpeg", "image/png", "image/webp"]
     data: bytes = field(repr=False)
+    max_side: int | None = None
+    """No side is longer than this, in pixels, if known. It limits what it can cost."""
 
 
 class PersonaRepository(Protocol):

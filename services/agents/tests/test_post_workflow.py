@@ -31,7 +31,7 @@ from tests.helpers import (
     FACELESS_KNOWLEDGE,
     IMAGE,
     fact_check,
-    media_critique,
+    media_inspection,
     setup,
     text_critique,
 )
@@ -153,7 +153,7 @@ def test_review_timeout_rejects_as_expired() -> None:
 
 
 def test_regenerate_reruns_generate_activity() -> None:
-    fakes = setup(FACELESS, media_critique("regenerate"), media_critique())
+    fakes = setup(FACELESS, media_inspection("regenerate"), media_inspection())
     fakes.media.previews = (IMAGE,)
     waiting, final = run_workflow(
         FACELESS, fakes, review_then_result(ReviewDecision(decision="approved"))
@@ -179,7 +179,7 @@ def test_replan_reruns_from_plan_activity() -> None:
 
 
 def test_drop_after_max_retries() -> None:
-    fakes = setup(FACELESS, media_critique("regenerate"))
+    fakes = setup(FACELESS, media_inspection("regenerate"))
     fakes.media.previews = (IMAGE,)
     final = run_workflow(FACELESS, fakes, result)
 

@@ -12,7 +12,7 @@ on:
       tests:
         description: Which tests
         type: choice
-        options: [fact_check, smoke, all]
+        options: [fact_check, media_critique, smoke, all]
         default: fact_check
 
 permissions:
@@ -62,8 +62,9 @@ jobs:
         run: |
           case "$TESTS" in
             fact_check) filter=fact_check ;;
+            media_critique) filter=media_critique ;;
             smoke) filter=one_call_per_tier ;;
             # Real media is only tested on the owner's machine, to keep the files.
-            all) filter="fact_check or one_call_per_tier" ;;
+            all) filter="fact_check or media_critique or one_call_per_tier" ;;
           esac
           uv run --frozen pytest -x -rf -s -m live -k "$filter"

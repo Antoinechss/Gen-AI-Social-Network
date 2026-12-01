@@ -1,7 +1,7 @@
 """Opt-in tests of the real providers: a smoke test, which costs well under EUR 0.05,
-the model part of the fact check, about $0.007 per case, and real media (one image and
-one 5 s video), which needs FAL_KEY, ffmpeg and confirmed prices, and is capped at
-EUR 0.99.
+the model part of the fact check, about $0.007 per case, the media critique on saved
+images, and real media (one image and one 5 s video), which needs FAL_KEY, ffmpeg and
+confirmed prices, and is capped at EUR 0.99.
 
     GENAI_LIVE=1 uv run pytest -rf -s -m live
 
@@ -23,7 +23,7 @@ from genai_social.agents.llm_models import load_llm_model_map
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.drafting_steps import (
     check_with_model,
-    critique_media,
+    inspect_media,
 )
 from genai_social.agents.reasoning.ports import (
     EMBEDDING_DIMENSIONS,
@@ -35,7 +35,7 @@ from genai_social.agents.reasoning.ports import (
     TransientError,
     Vector,
 )
-from genai_social.agents.schemas.drafting import FactCheck
+from genai_social.agents.schemas.drafting import FactCheck, MediaInspection
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.container import (
@@ -49,7 +49,7 @@ from genai_social.llm.prices import load_price_book
 from genai_social.media.frames import FfmpegFrames
 from genai_social.media.storage import LocalMediaStorage
 from genai_social.settings import DEFAULT_ENV_FILE, BackendNotReady, Settings
-from tests.cases import FactCheckCase, load_cases
+from tests.cases import FactCheckCase, case_images, load_cases, load_media_cases
 from tests.fakes import FakeLedger, FakePersonas
 from tests.helpers import FACELESS, FACELESS_KNOWLEDGE
 from tests.media_fakes import FakeMediaJobs
@@ -189,6 +189,26 @@ def test_fact_check_model_part(case: FactCheckCase) -> None:
         assert any(case.model_rejects in claim for claim in rejected)
 
 
+MEDIA_CASES = load_media_cases()
+
+
+@pytest.mark.parametrize("name", MEDIA_CASES)
+def test_media_critique_rejects_saved_case(name: str) -> None:
+    """Only looks at saved images: it makes no media."""
+    case = MEDIA_CASES[name]
+    results: list[MediaInspection] = []
+
+    async def main(llm: LLMClient, _: Embedder, __: MediaClient) -> None:
+        results.append(await inspect_media(llm, FACELESS, case.spec, case_images(name)))
+
+    ledger = run_live(main, FACELESS, Decimal("0.1"))
+    [result] = results
+    print(f"\ncost: USD {ledger.total:.6f}; calls: {len(ledger.reservations)}")
+    print(result.model_dump_json(indent=2))
+    assert not result.critique.passed
+    assert set(case.must_fail) <= set(result.failed_checks)
+
+
 MEDIA_SPECS = (
     GenerationSpec(
         media_type="image",
@@ -229,8 +249,8 @@ def test_real_media_one_image_and_one_video() -> None:
                     problems.append("the video has no sound")
             images = await media.preview(uri)
             print(f"images given to the critique: {len(images)}")
-            critique = await critique_media(llm, FACELESS, spec, images)
-            print(critique.model_dump_json(indent=2))
+            inspection = await inspect_media(llm, FACELESS, spec, images)
+            print(inspection.model_dump_json(indent=2))
 
     ledger = run_live(main, FACELESS, Decimal("0.99"), media=True)
     for call_id, reservation in ledger.reservations.items():

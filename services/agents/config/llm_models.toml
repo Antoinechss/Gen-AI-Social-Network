@@ -1,8 +1,13 @@
 # Maps (persona.llm_profile, tier) -> model alias -> LiteLLM model, so swapping a
 # model never requires a code change. Every profile must define all three tiers.
-#   frontier: fact check and final spec only
+#   frontier: fact check, final spec and media critique only
 #   mid: the rest of posting, daily reflection
 #   cheap: engagement replies
+
+# Lower output caps, per step. The media critique runs after the media is paid for, so
+# it reserves less, to fit in what's left of a persona's budget. Its answers are short.
+[step_max_output_tokens]
+MediaCritique = 4000
 
 [profiles.default]
 frontier = "agents-frontier"
