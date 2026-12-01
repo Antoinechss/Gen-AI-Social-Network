@@ -5,6 +5,7 @@ import json
 from base64 import b64encode
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
+from math import ceil
 from typing import Any
 
 import litellm
@@ -27,6 +28,15 @@ PROMPT_OVERHEAD_TOKENS = 2000
 """Margin for what the provider adds to a prompt (structured output instructions)."""
 MAX_IMAGE_TOKENS = 5000
 """More than an image can cost: Claude uses at most 4,784 tokens for one."""
+IMAGE_PATCH = 28
+"""Claude uses one token per 28x28 pixel patch, and counts partial patches as whole:
+https://platform.claude.com/docs/en/build-with-claude/vision (checked 2026-12-01)"""
+
+
+def max_image_tokens(image: MediaImage) -> int:
+    if image.max_side is None:
+        return MAX_IMAGE_TOKENS
+    return min(MAX_IMAGE_TOKENS, ceil(image.max_side / IMAGE_PATCH) ** 2)
 
 
 def _user_content(prompt: str, images: Sequence[MediaImage]) -> Any:
@@ -91,7 +101,7 @@ class LiteLLMClient:
         validation_context: Mapping[str, object] | None = None,
         images: Sequence[MediaImage] = (),
     ) -> T:
-        spec = self._models.spec_for(persona.core.llm_profile, tier)
+        spec = self._models.spec_for(persona.core.llm_profile, tier, step)
         schema = output_schema(output_type)
 
         async def complete(attempt_prompt: str) -> Any:
@@ -126,7 +136,7 @@ class LiteLLMClient:
             input_tokens = PROMPT_OVERHEAD_TOKENS + max_tokens_in(
                 system, attempt_prompt, json.dumps(schema)
             )
-            input_tokens += MAX_IMAGE_TOKENS * len(images)
+            input_tokens += sum(map(max_image_tokens, images))
             response = await self._calls.run(
                 category="llm",
                 persona_id=persona.core.id,

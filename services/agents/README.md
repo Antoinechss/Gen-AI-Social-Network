@@ -129,7 +129,7 @@ Everything that can be checked without the media is checked before paying for it
 | `IdentityInjection` (embodied), `SignatureInjection` (partial) | no model | |
 | `TextCritique`: plan, words and spec | mid | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
 | `Generate` | | |
-| `MediaCritique`: only the media, and only if it can be viewed | mid | back to `Generate`, or dropped |
+| `MediaCritique`: only the media, and only if it can be viewed | frontier | back to `Generate`, or dropped |
 | `SubmitForReview` | | |
 
 All checks share two retries per post. After that, the post is dropped.
@@ -166,6 +166,10 @@ All checks share two retries per post. After that, the post is dropped.
   sounds.
 - **Media that can't be viewed** (placeholders) isn't critiqued, and the reviewer is told.
   A media client's `preview` returns the images a model can look at.
+- **The media critique** describes each image, then makes three checks: the subject stays
+  in every image, the style is the one the spec asks for, and nothing looks like something
+  else by accident. If one fails, code rejects the media, even if the model accepts it.
+  Bad media that got through is kept as [test cases](tests/media_critique_cases/README.md).
 
 Runs that started before this order keep the old one (`workflow.patched`,
 `checks-before-media`): media first, then critique and fact check. Their steps stay in
@@ -282,7 +286,7 @@ fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
 
 | Use | Model |
 |---|---|
-| `frontier`: fact check and final spec of a post | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
+| `frontier`: fact check, final spec and media critique of a post | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
 | `mid`: the rest of posting, daily reflection; `cheap`: replies | Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`) |
 | Embeddings | OpenAI `text-embedding-3-small`, 1536 dimensions |
 
@@ -297,7 +301,9 @@ fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
   `agent.cost_events` (shared by all workers, kept across restarts) and replaced by the
   real cost afterwards: see [Costs](#costs). If the outcome is unknown (timeout, crash),
   the worst case stays counted. Days are UTC. Because the whole output allowance is
-  reserved, a frontier call needs about EUR 0.10 free even though it costs less.
+  reserved, a frontier call needs about EUR 0.10 free even though it costs less. A step
+  can have a lower output cap (`step_max_output_tokens` in `config/llm_models.toml`). The
+  media critique does: it runs after the media is paid for.
 - **Over budget**, nothing is sent: `BudgetExceeded` is logged, never retried, and the
   step is skipped. A post is dropped (later steps need the result, and skipping a
   check would let an unchecked post through), replies wait for a later tick, and the
@@ -413,6 +419,9 @@ GENAI_LIVE=1 uv run pytest -rf -s -m live -k fact_check  # only the fact check
   [test case](tests/fact_check_cases/README.md), traced as `FactCheck`, without the code
   part. Each case costs about $0.007, and is capped at EUR 0.20.
 
+- **Media critique** (`-k media_critique`): one `frontier` call per
+  [saved case](tests/media_critique_cases/README.md), capped at EUR 0.10 each. It makes no
+  media.
 - **Real media:** one image and one 5-second video, with their costs and critiques. It
   needs `FAL_KEY`, ffmpeg and prices, and is capped at EUR 0.99. It isn't part of the
   GitHub workflow. Read the [runbook](../../docs/runbooks/media.md) first.

@@ -16,7 +16,7 @@ from genai_social.agents.reasoning.pipeline import MAX_RETRIES, build_pipeline
 from genai_social.agents.reasoning.ports import ReviewContext
 from genai_social.agents.schemas.drafting import (
     FactCheck,
-    MediaCritique,
+    MediaInspection,
     PostCritique,
     PostDraft,
     SourcedNotes,
@@ -42,6 +42,7 @@ from tests.helpers import (
     fact_check,
     fail,
     media_critique,
+    media_inspection,
     plan,
     run,
     setup,
@@ -110,7 +111,7 @@ def test_each_submission_gets_its_own_request_id() -> None:
     assert first.request_id != second.request_id
 
 
-def test_only_the_fact_check_and_final_spec_use_frontier() -> None:
+def test_only_the_fact_check_final_spec_and_media_critique_use_frontier() -> None:
     fakes = setup(EMBODIED_KNOWLEDGE)
     fakes.media.previews = (IMAGE,)
     run(EMBODIED_KNOWLEDGE, fakes)
@@ -126,7 +127,7 @@ def test_only_the_fact_check_and_final_spec_use_frontier() -> None:
         "FactCheck": "frontier",
         "WriteSpec": "frontier",
         "TextCritique": "mid",
-        "MediaCritique": "mid",
+        "MediaCritique": "frontier",
     }
 
 
@@ -298,11 +299,11 @@ def test_minor_issues_do_not_fail_the_text_critique() -> None:
 
 
 def test_the_media_critique_only_judges_the_media_it_can_see() -> None:
-    fakes = setup(FACELESS)
+    fakes = setup(FACELESS, media_inspection(images=2))
     fakes.media.previews = (IMAGE, IMAGE)
     result = run(FACELESS, fakes)
     assert result.context.media_critique == media_critique()
-    [call] = [c for c in fakes.llm.calls if c.output_type is MediaCritique]
+    [call] = [c for c in fakes.llm.calls if c.output_type is MediaInspection]
     assert call.images == (IMAGE, IMAGE)
     assert VISUAL.prompt in call.prompt
     for hidden in (DRAFT.caption, plan().angle):
@@ -314,18 +315,18 @@ def test_media_that_cannot_be_seen_is_not_judged() -> None:
     result = run(FACELESS, fakes)
     assert result.status == "submitted"
     assert result.context.media_critique is None
-    assert fakes.llm.count(MediaCritique) == 0
+    assert fakes.llm.count(MediaInspection) == 0
 
 
 def test_rejected_media_is_generated_again_without_redoing_the_text() -> None:
-    fakes = setup(FACELESS, media_critique("regenerate"), media_critique())
+    fakes = setup(FACELESS, media_inspection("regenerate"), media_inspection())
     fakes.media.previews = (IMAGE,)
     result = run(FACELESS, fakes)
     assert result.context.retries == 1
     assert fakes.platform.submitted[0].media_uri == "fake://media/2.mp4"
     assert (fakes.llm.count(VisualSpec), fakes.llm.count(TextCritique)) == (1, 1)
 
-    fakes = setup(FACELESS, media_critique("drop"))
+    fakes = setup(FACELESS, media_inspection("drop"))
     fakes.media.previews = (IMAGE,)
     assert run(FACELESS, fakes).status == "dropped"
 

@@ -5,7 +5,7 @@ import asyncio
 import json
 import logging
 from base64 import b64decode
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from typing import Any
 
@@ -17,6 +17,7 @@ from pydantic import BaseModel, SecretStr
 
 from genai_social.agents.llm_models import load_llm_model_map
 from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.drafting_steps import inspect_media
 from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.reasoning.ports import (
     EMBEDDING_DIMENSIONS,
@@ -27,7 +28,7 @@ from genai_social.agents.reasoning.ports import (
 )
 from genai_social.agents.schemas.drafting import (
     FactCheck,
-    MediaCritique,
+    MediaInspection,
     PageChoice,
     PostDraft,
     SourcedNotes,
@@ -44,13 +45,14 @@ from genai_social.agents.schemas.loop import (
     Verdict,
 )
 from genai_social.agents.schemas.persona import Persona
-from genai_social.llm.client import LiteLLMClient, output_schema
+from genai_social.llm.client import LiteLLMClient, max_image_tokens, output_schema
 from genai_social.llm.embedder import OpenAIEmbedder
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units, load_price_book
 from genai_social.llm.tracing import Usage
+from tests.cases import case_images, load_media_cases
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
-from tests.helpers import FACELESS, plan
+from tests.helpers import FACELESS, media_inspection, plan
 
 KEY = "test-key-that-must-never-leak-1234567890"
 OUTPUT_TYPES: list[type[BaseModel]] = [
@@ -68,7 +70,7 @@ OUTPUT_TYPES: list[type[BaseModel]] = [
     FactCheck,
     VisualSpec,
     TextCritique,
-    MediaCritique,
+    MediaInspection,
 ]
 Responder = Callable[[httpx.Request], httpx.Response]
 
@@ -148,6 +150,19 @@ class Backend:
         tier: LLMTier = "frontier",
         images: tuple[MediaImage, ...] = (),
     ) -> T:
+        return self.run(
+            lambda client: client.generate(
+                persona=self.persona,
+                step="Plan",
+                tier=tier,
+                system="You are Nova.",
+                prompt="Plan a post.",
+                output_type=output_type,
+                images=images,
+            )
+        )
+
+    def run[T](self, call: Callable[[LiteLLMClient], Awaitable[T]]) -> T:
         async def main() -> T:
             http = AsyncHTTPHandler()
             http.client = httpx.AsyncClient(transport=self.transport)
@@ -158,15 +173,7 @@ class Backend:
                 deadline_s=self.deadline_s,
                 http_client=http,
             )
-            return await client.generate(
-                persona=self.persona,
-                step="Plan",
-                tier=tier,
-                system="You are Nova.",
-                prompt="Plan a post.",
-                output_type=output_type,
-                images=images,
-            )
+            return await call(client)
 
         return asyncio.run(main())
 
@@ -281,6 +288,28 @@ def test_images_are_sent_before_the_prompt_and_counted_in_the_worst_case() -> No
         ("image/png", b"one"),
         ("image/jpeg", b"two"),
     ]
+
+
+def test_a_known_image_size_lowers_its_worst_case() -> None:
+    def tokens(max_side: int | None) -> int:
+        return max_image_tokens(MediaImage("image/jpeg", b"x", max_side))
+
+    # The examples in Claude's documentation are 1,296 and 1,521.
+    assert (tokens(1000), tokens(1092)) == (1296, 1521)
+    assert tokens(1024) == 1369
+    assert tokens(None) == tokens(9999) == 5000
+
+
+def test_the_media_critique_fits_what_an_8_second_video_leaves_of_one_euro() -> None:
+    """It runs after the video is paid for: if it doesn't fit, the post is lost."""
+    case, images = load_media_cases()["01_comet_video"], case_images("01_comet_video")
+    answer = media_inspection(images=len(images))
+    backend = Backend(message(answer.model_dump(mode="json")))
+    result = backend.run(lambda c: inspect_media(c, FACELESS, case.spec, images))
+    assert result == answer
+    assert backend.bodies[0]["max_tokens"] == 4000
+    [reservation] = backend.ledger.reservations.values()
+    assert reservation.worst_case_usd < Decimal("0.07")
 
 
 # --- Answers ---

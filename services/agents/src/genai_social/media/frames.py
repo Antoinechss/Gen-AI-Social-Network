@@ -67,7 +67,7 @@ def _jpeg(path: Path, at_s: float | None) -> MediaImage:
     )  # fmt: skip
     if not data:
         raise StepFailed("ffmpeg found no image in the media")
-    return MediaImage("image/jpeg", data)
+    return MediaImage("image/jpeg", data, max_side=MAX_SIDE)
 
 
 def _video_info(path: Path) -> VideoInfo:

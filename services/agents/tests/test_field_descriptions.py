@@ -9,7 +9,9 @@ from genai_social.agents.schemas.archetypes import (
 from genai_social.agents.schemas.drafting import (
     ClaimCheck,
     FactCheck,
+    MediaCheck,
     MediaCritique,
+    MediaInspection,
     PageChoice,
     PostCritique,
     PostDraft,
@@ -84,6 +86,8 @@ MODELS: list[type[BaseModel]] = [
     FactCheck,
     VisualSpec,
     TextCritique,
+    MediaCheck,
+    MediaInspection,
     MediaCritique,
     PostCritique,
 ]

@@ -19,6 +19,7 @@ from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.schemas import drafting
 from genai_social.agents.schemas.drafting import (
+    IMAGE_COUNT_KEY,
     QUOTE_COUNT_KEY,
     RULES_KEY,
     VISUAL_CHARS_KEY,
@@ -298,31 +299,51 @@ class TextCritique(DepsStep):
         return ctx
 
 
-async def critique_media(
+async def inspect_media(
     llm: LLMClient,
     persona: Persona,
     spec: GenerationSpec,
     images: tuple[MediaImage, ...],
-) -> drafting.MediaCritique:
-    """The model part of MediaCritique, also used by the live test."""
+) -> drafting.MediaInspection:
+    """The model part of MediaCritique, also used by its live tests."""
+    shown = (
+        f"These {len(images)} images are frames of the generated video, in order."
+        if spec.media_type == "video"
+        else "This is the generated image."
+    )
     return await llm.generate(
         persona=persona,
         step="MediaCritique",
-        tier="mid",
+        tier="frontier",
         system=(
-            "You check generated media before it is published. Judge only what you "
-            "can see."
+            "You are a strict reviewer of generated media, before it is published. "
+            "Judge only what you can see, never what the spec makes you expect."
         ),
         prompt=(
-            f"These images show the generated {spec.media_type}"
-            + (" (frames, in order)" if spec.media_type == "video" else "")
-            + ". Judge only the media: its quality (artefacts, distorted shapes, "
-            "unreadable or misspelled text) and whether it follows the spec. The "
-            "idea, caption and narration were already checked.\n"
+            f"{shown} Judge only the media: the idea, caption and narration were "
+            "already checked. First describe each image on its own: the main subject, "
+            "where it is, and whether it's whole, cut off or missing. Then make these "
+            "checks. One fails if any image has a problem that a viewer would notice:\n"
+            "- subject_in_frame: the spec's main subject itself, not only a part or "
+            "trace of it, is visible and recognisable in every image. A camera move "
+            "doesn't excuse losing it. It can only be cut off or missing where the "
+            "spec explicitly asks for that, such as a close-up or a subject that "
+            "leaves. If there's no single subject, judge the scene it describes.\n"
+            "- style_matches: the style is the one the spec asks for (line art, solid "
+            "shapes, 3D...). Line art is drawn with lines: shapes filled with solid "
+            "colour don't match it. If the spec names no style, it passes.\n"
+            "- no_unintended_shapes: no part looks like something the spec doesn't "
+            "ask for, even by accident, such as an eye, a face, a body part, a letter "
+            "or a logo. Look at each part as someone who hasn't read the spec.\n"
+            "Also judge its quality (artefacts, distorted shapes, unreadable or "
+            "misspelled text) and whether it follows the rest of the spec. If a check "
+            "fails, ask to regenerate it, or to drop the post if a new generation from "
+            "the same spec can't fix it.\n"
             f"Visual spec: {spec.prompt}\n"
             f"Must not contain: {spec.negative_prompt or '(nothing listed)'}"
         ),
-        output_type=drafting.MediaCritique,
+        output_type=drafting.MediaInspection,
+        validation_context={IMAGE_COUNT_KEY: len(images)},
         images=images,
     )
 
@@ -337,7 +358,8 @@ class MediaCritique(DepsStep):
         if not images:
             logger.info("media not critiqued: %s can't be viewed", media_uri)
             return ctx.model_copy(update={"media_critique": None})
-        critique = await critique_media(self.deps.llm, ctx.persona, spec, images)
+        inspection = await inspect_media(self.deps.llm, ctx.persona, spec, images)
+        critique = inspection.critique
         ctx = ctx.model_copy(update={"media_critique": critique})
         reason = "; ".join(critique.issues)
         match critique.action:
