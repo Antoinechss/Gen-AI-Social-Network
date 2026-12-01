@@ -33,6 +33,8 @@ QUOTE_COUNT_KEY = "quote_count"
 VISUAL_CHARS_KEY = "max_visual_chars"
 """Validation context of VisualSpec: the most its prompts can have together, so that
 the character and narration, which code adds, still fit the provider's limit."""
+IMAGE_COUNT_KEY = "image_count"
+"""Validation context of MediaInspection: how many images the model was given."""
 RULES_KEY = "draft_rules"
 """Validation context of PostDraft: a DraftRules."""
 
@@ -306,6 +308,79 @@ class MediaCritique(BaseModel):
     def _check(self) -> Self:
         _check_critique(self.passed, self.action, self.issues)
         return self
+
+
+class MediaCheck(BaseModel):
+    """One check of the media. The evidence comes before the decision."""
+
+    model_config = ConfigDict(frozen=True)
+
+    evidence: str = Field(
+        min_length=1, description="What the images show about this, or the problem."
+    )
+    passed: bool = Field(description="False if any image fails the check.")
+
+
+class MediaInspection(BaseModel):
+    """What the model answers about the media. Code turns it into the critique, so
+    the model can't accept media that failed a check."""
+
+    model_config = ConfigDict(frozen=True)
+
+    images: tuple[str, ...] = Field(
+        min_length=1,
+        description="Per image, in order: the subject, its position, and if it's whole.",
+    )
+    subject_in_frame: MediaCheck = Field(
+        description="Whether the main subject stays visible in every image."
+    )
+    style_matches: MediaCheck = Field(
+        description="Whether the visual style is the one the spec asks for."
+    )
+    no_unintended_shapes: MediaCheck = Field(
+        description="Whether nothing looks like something the spec didn't ask for."
+    )
+    quality: Ratio = Field(description="Technical and aesthetic quality, 0-1.")
+    spec_adherence: Ratio = Field(
+        description="How faithfully it follows the spec, 0-1."
+    )
+    issues: tuple[str, ...] = Field(
+        default=(), description="Any other concrete problems seen."
+    )
+    action: Literal["accept", "regenerate", "drop"] = Field(
+        description="Accept it, generate it again, or drop the post."
+    )
+
+    @model_validator(mode="after")
+    def _check(self, info: ValidationInfo) -> Self:
+        count = (info.context or {}).get(IMAGE_COUNT_KEY)
+        if count is not None and len(self.images) != count:
+            raise ValueError(f"describe each of the {count} images, one by one")
+        if self.action != "accept" and not (self.issues or self.failed_checks):
+            raise ValueError("if it isn't accepted, a check must fail or list an issue")
+        return self
+
+    @property
+    def failed_checks(self) -> dict[str, str]:
+        """The checks that failed, with their evidence."""
+        checks = {
+            "subject_in_frame": self.subject_in_frame,
+            "style_matches": self.style_matches,
+            "no_unintended_shapes": self.no_unintended_shapes,
+        }
+        return {name: c.evidence for name, c in checks.items() if not c.passed}
+
+    @property
+    def critique(self) -> MediaCritique:
+        failed = self.failed_checks
+        action = "regenerate" if failed and self.action == "accept" else self.action
+        return MediaCritique(
+            passed=action == "accept",
+            quality=self.quality,
+            spec_adherence=self.spec_adherence,
+            issues=(*(f"{name}: {why}" for name, why in failed.items()), *self.issues),
+            action=action,
+        )
 
 
 class PostCritique(BaseModel):

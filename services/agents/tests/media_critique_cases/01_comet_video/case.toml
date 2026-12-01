@@ -1,0 +1,11 @@
+about = """
+The live media test's video (2026-12-01, Kling O3, 5 s), in the 5 frames the critique
+saw. The comet's head leaves the frame after the second one: only its tail is left.
+Haiku accepted it with no issues."""
+media_type = "video"
+duration_s = 5
+prompt = """
+A slow camera move past a comet, in white line art on deep blue. \
+Audio: soft ambient music only, with no speech or voice-over."""
+negative_prompt = "people, logos, text"
+must_fail = ["subject_in_frame"]

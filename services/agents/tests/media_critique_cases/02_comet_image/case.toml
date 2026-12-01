@@ -1,0 +1,7 @@
+about = """
+The live media test's image (2026-12-01, Kling). The comet is a solid white shape instead
+of line art, and its head looks like an eye. Haiku accepted it with no issues."""
+media_type = "image"
+prompt = "A deep-blue fact card with white line art of a comet. No text."
+negative_prompt = "people, logos, text"
+must_fail = ["style_matches", "no_unintended_shapes"]

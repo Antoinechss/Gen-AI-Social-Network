@@ -17,7 +17,8 @@ from genai_social.agents.reasoning.ports import LLMTier, MediaImage
 from genai_social.agents.schemas.drafting import (
     ClaimCheck,
     FactCheck,
-    MediaCritique,
+    MediaCheck,
+    MediaInspection,
     PageChoice,
     PostDraft,
     SourcedNotes,
@@ -92,6 +93,8 @@ def _replies(prompt: str) -> ReplyBatch:
     )
 
 
+OFFLINE_CHECK = MediaCheck(evidence="offline mode: not looked at", passed=True)
+
 ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     Reflection: lambda _: Reflection(insights=("offline mode: nothing to learn yet",)),
     PostPlan: _plan,
@@ -119,8 +122,14 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     TextCritique: lambda _: TextCritique(
         passed=True, persona_fit=1, plan_adherence=1, action="accept"
     ),
-    MediaCritique: lambda _: MediaCritique(
-        passed=True, quality=1, spec_adherence=1, action="accept"
+    MediaInspection: lambda _: MediaInspection(
+        images=("offline mode: not looked at",),
+        subject_in_frame=OFFLINE_CHECK,
+        style_matches=OFFLINE_CHECK,
+        no_unintended_shapes=OFFLINE_CHECK,
+        quality=1,
+        spec_adherence=1,
+        action="accept",
     ),
     ReplyBatch: _replies,
     DailyReflection: lambda _: DailyReflection(

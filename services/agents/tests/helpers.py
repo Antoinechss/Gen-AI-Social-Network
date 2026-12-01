@@ -1,7 +1,7 @@
 """Shared builders for pipeline, hook and workflow tests."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -22,7 +22,9 @@ from genai_social.agents.reasoning.ports import MediaImage
 from genai_social.agents.schemas.drafting import (
     ClaimCheck,
     FactCheck,
+    MediaCheck,
     MediaCritique,
+    MediaInspection,
     PageChoice,
     PostDraft,
     SourcedNotes,
@@ -135,17 +137,29 @@ def text_critique(action: str = "accept") -> TextCritique:
     )
 
 
-def media_critique(action: str = "accept") -> MediaCritique:
-    passed = action == "accept"
-    return MediaCritique.model_validate(
+def media_inspection(
+    action: str = "accept", *, images: int = 1, failed: Sequence[str] = ()
+) -> MediaInspection:
+    """What the model answers; `failed` names the checks that fail."""
+    checks = ("subject_in_frame", "style_matches", "no_unintended_shapes")
+    return MediaInspection.model_validate(
         {
-            "passed": passed,
+            name: MediaCheck(evidence="seen", passed=name not in failed)
+            for name in checks
+        }
+        | {
+            "images": ("a comet, in the middle, whole",) * images,
             "quality": 0.7,
             "spec_adherence": 0.6,
-            "issues": () if passed else (f"needs {action}",),
+            "issues": () if action == "accept" else (f"needs {action}",),
             "action": action,
         }
     )
+
+
+def media_critique(action: str = "accept") -> MediaCritique:
+    """What is stored."""
+    return media_inspection(action).critique
 
 
 NEW_STEP_ANSWERS = (
@@ -155,7 +169,7 @@ NEW_STEP_ANSWERS = (
     fact_check(),
     VISUAL,
     text_critique(),
-    media_critique(),
+    media_inspection(),
 )
 
 
