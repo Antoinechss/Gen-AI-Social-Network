@@ -39,6 +39,11 @@ VOICE = {
 }
 
 
+DAILY_BUDGET_EUR = 3.0
+"""For demo week only: two 8 s videos and one regeneration. EUR 1 the rest of the time
+(docs/runbooks/demo-week.md). Running the seed is what updates the database."""
+
+
 def _core(handle: str, **fields: Any) -> dict[str, Any]:
     return {
         "id": seed_id(f"persona/{handle}"),
@@ -50,7 +55,7 @@ def _core(handle: str, **fields: Any) -> dict[str, Any]:
         "posting_cadence": {"posts_per_day": 2, "active_hours_utc": (8, 22)},
         "engagement_style": "answers questions warmly, ignores trolls",
         "llm_profile": "default",
-        "daily_budget_eur": 1.0,
+        "daily_budget_eur": DAILY_BUDGET_EUR,
         **fields,
     }
 

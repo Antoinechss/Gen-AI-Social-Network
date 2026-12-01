@@ -5,7 +5,7 @@ import pytest
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
-from genai_social.dev.seed import PERSONAS, Seeded, seed
+from genai_social.dev.seed import DAILY_BUDGET_EUR, PERSONAS, Seeded, seed
 from tests.integration.db import run_db, sql
 
 pytestmark = pytest.mark.integration
@@ -37,3 +37,29 @@ def test_seed_is_idempotent_and_covers_every_archetype(db: str) -> None:
         "(SELECT count(*) FROM platform.comments WHERE NOT author_is_agent)",
     )
     assert counts == [(3, 3, 3, len(seeded.comment_ids))]
+
+
+def test_seeding_again_updates_budgets_but_not_posts(db: str) -> None:
+    """How a budget change reaches the database (docs/runbooks/demo-week.md)."""
+    budgets = (
+        "SELECT DISTINCT (data->'core'->>'daily_budget_eur')::float FROM agent.personas"
+    )
+
+    async def run_seed(sessions: Sessions) -> None:
+        await seed(sessions)
+
+    run_db(db, run_seed)
+    sql(
+        db,
+        "UPDATE agent.personas SET data = jsonb_set(data, "
+        "'{core,daily_budget_eur}', '1.0')",
+    )
+    sql(db, "UPDATE platform.posts SET caption = 'edited'")
+    assert sql(db, budgets) == [(1.0,)]
+
+    run_db(db, run_seed)
+    assert all(persona.core.formats.video > 0 for persona in PERSONAS)
+    assert sql(db, budgets) == [(DAILY_BUDGET_EUR,)]
+    assert sql(db, "SELECT caption, count(*) FROM platform.posts GROUP BY 1") == [
+        ("edited", 3)
+    ]
