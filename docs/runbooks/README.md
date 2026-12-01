@@ -10,6 +10,7 @@
 | react to high or unexpected costs | [cost-alert.md](cost-alert.md) |
 | replace an API key | [rotate-api-key.md](rotate-api-key.md) |
 | release a version | [release.md](release.md) |
+| set up, deploy, roll back or restore the alpha server | [alpha-hosting.md](alpha-hosting.md) |
 | let Claude work on issues | [night-runner.md](night-runner.md) |
 | set up GitHub (protection, board, labels) | [github-setup.md](github-setup.md) |
 

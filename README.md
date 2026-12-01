@@ -79,6 +79,11 @@ DEV_API_HOST=0.0.0.0 GENAI_MEDIA_BIND=0.0.0.0 API_MEDIA_PUBLIC_URL=$MEDIA \
 Anyone on that network can then reach the API and published media, so only do this on a
 network you trust.
 
+## Alpha server
+
+One server runs the whole stack from images that CI pushes for every commit on `main`:
+[runbook](docs/runbooks/alpha-hosting.md), [ADR 0017](docs/decisions/0017-alpha-hosting.md).
+
 ## How we work
 
 - **Rules:** [CLAUDE.md](CLAUDE.md). One issue = one session = one PR.

@@ -206,6 +206,10 @@ class Scripts(unittest.TestCase):
             self.run_script("deploy.sh", "rollback"), "no previous release"
         )
 
+    def test_compose_never_prints_the_settings(self) -> None:
+        for words in (("config",), ("--profile", "web", "config")):
+            self.assert_refused(self.run_script("compose.sh", *words), "secrets")
+
     def test_backup_and_restore_need_a_deployment(self) -> None:
         self.assert_refused(self.run_script("backup.sh"), "nothing is deployed")
         self.assert_refused(

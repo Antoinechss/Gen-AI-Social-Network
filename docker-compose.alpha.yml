@@ -167,10 +167,12 @@ services:
       SQL_VIS_MAX_CONNS: "5"
       BIND_ON_IP: 0.0.0.0
       LOG_LEVEL: warn
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/dynamicconfig/alpha.yaml
     # No authentication: only the backend network, and addresses you choose.
     ports:
       - "${TEMPORAL_BIND:-127.0.0.1}:${TEMPORAL_PORT:-7233}:7233"
     volumes:
+      - ./deploy/alpha/temporal-dynamicconfig.yaml:/etc/temporal/dynamicconfig/alpha.yaml:ro
       - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}:/secrets:ro
     networks: [backend]
     depends_on:
