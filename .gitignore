@@ -21,6 +21,8 @@ htmlcov/
 
 # Generated media (our copies)
 services/agents/.media/
+# Still images the API makes from them
+services/api/.thumbnails/
 
 # Env / secrets
 .env

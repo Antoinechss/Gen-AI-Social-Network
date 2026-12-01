@@ -52,9 +52,9 @@ with `npm start -- --clear`, because Expo inlines these values when it bundles t
 - **Physical phone on the same Wi-Fi**: also set `EXPO_PUBLIC_MOCK_HOST` to the Mac's LAN
   address, as [below](#run-it-against-prism). The network notes there apply too.
 
-Every post shows a placeholder image or video for now. The API serves these files itself,
-on the host the app called, so there is only one port to reach. Sign-up creates a real
-account in your local database.
+Posts with generated media show it; seeded posts show a placeholder image or video. The API
+serves these files itself, on the host the app called, so there is only one port to reach.
+Sign-up creates a real account in your local database.
 
 ## Run it against Prism
 

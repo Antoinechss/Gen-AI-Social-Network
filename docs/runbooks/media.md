@@ -70,6 +70,8 @@ same. To find its row, run `shasum -a 256` on the clip and look for that `clip_s
 ## Files
 
 Generated files are in `services/agents/.media/` (or `GENAI_MEDIA_DIR`), which isn't in Git.
+The API reads them from there (`API_MEDIA_DIR`) to show published posts. If a post shows a
+placeholder instead, the API's log says why (`.dev-logs/api.log`).
 **Back it up:** posts only store our URI, and providers delete their copies. A post's media
 is lost if its file is. Files of failed and rejected posts are kept too: nothing deletes
 them yet.
