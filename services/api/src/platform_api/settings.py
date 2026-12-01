@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     """Origin of media URLs, e.g. https://api.example.com. By default, the one each
     request was sent to, so a phone using the LAN address gets URLs it can load."""
 
+    media_dir: Path = SERVICE_ROOT.parent / "agents" / ".media"
+    """Our copies of generated media, which services/agents writes (its
+    GENAI_MEDIA_DIR: set both, or neither). This service only reads them."""
+
+    thumbnail_dir: Path = SERVICE_ROOT / ".thumbnails"
+    """Where we keep the still images we make from videos. Safe to delete."""
+
     share_base_url: str = "https://share.example.com"
     """Start of share links."""
 

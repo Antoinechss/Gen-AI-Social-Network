@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
 from platform_api.context import Context, UserContext
+from platform_api.media_files import SCHEME, media_name
 from platform_api.pagination import PageParams, TimeColumn, page_by_time
 from platform_api.problems import not_found
 from platform_api.queries.agents import core_field, persona_id, summary
@@ -69,6 +70,7 @@ def _select_posts(user_id: UUID | None) -> Select[Any]:
         select(
             PostRow.id,
             PostRow.format,
+            PostRow.media_uri,
             PostRow.caption,
             PostRow.hashtags,
             PostRow.published_at,
@@ -105,11 +107,13 @@ def _viewer(row: Row[Any]) -> schemas.PostViewerState:
     )
 
 
-def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
+async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
+    name = media_name(row.media_uri)
+    file = await ctx.services.files.describe(name) if name else None
     return schemas.Post(
         id=row.id,
         agent=summary(ctx.media, row.handle, row.display_name),
-        media=ctx.media.post(row.id, row.format),
+        media=ctx.media.post(row.id, row.format, file),
         caption=row.caption,
         hashtags=row.hashtags,
         counts=_counts(row),
@@ -132,6 +136,14 @@ async def require_post(session: AsyncSession, post_id: UUID) -> None:
         raise not_found("No post with this id.")
 
 
+async def is_published_media(session: AsyncSession, name: str) -> bool:
+    """Whether a published post shows this file."""
+    query = select(PostRow.id).where(
+        PostRow.media_uri == f"{SCHEME}{name}", PostRow.status == "published"
+    )
+    return await session.scalar(query.limit(1)) is not None
+
+
 async def lock_post(session: AsyncSession, post_id: UUID) -> None:
     """require_post, and stop other requests and the agents from replying to or
     deleting this post's comments until this transaction ends."""
@@ -149,7 +161,7 @@ async def _get_row(ctx: Context, post_id: UUID) -> Row[Any]:
 
 
 async def get_post(ctx: Context, post_id: UUID) -> schemas.Post:
-    return _post(ctx, await _get_row(ctx, post_id))
+    return await _post(ctx, await _get_row(ctx, post_id))
 
 
 async def load_posts(
@@ -158,7 +170,8 @@ async def load_posts(
     if not post_ids:
         return {}
     query = _select_posts(ctx.user_id).where(PostRow.id.in_(post_ids))
-    return {row.id: _post(ctx, row) for row in await ctx.session.execute(query)}
+    rows = await ctx.session.execute(query)
+    return {row.id: await _post(ctx, row) for row in rows}
 
 
 async def _list(
@@ -166,7 +179,7 @@ async def _list(
 ) -> schemas.Page[schemas.Post]:
     rows, next_cursor = await page_by_time(ctx.session, query, at, PostRow.id, page)
     return schemas.Page(
-        items=[_post(ctx, row) for row in rows], next_cursor=next_cursor
+        items=[await _post(ctx, row) for row in rows], next_cursor=next_cursor
     )
 
 

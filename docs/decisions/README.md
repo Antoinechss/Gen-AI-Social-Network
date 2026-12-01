@@ -26,3 +26,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0012: Kling through fal.ai, with our own copies](0012-kling-through-fal.md) | Accepted, not used yet |
 | [0013: Media critiques on Sonnet, with checks that code enforces](0013-media-critique.md) | Accepted |
 | [0014: Photoreal characters, with safeguards](0014-photoreal-characters.md) | Accepted |
+| [0015: The API serves our media from the agents' folder](0015-api-serves-media.md) | Accepted |

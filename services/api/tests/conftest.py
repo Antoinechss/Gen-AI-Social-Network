@@ -5,6 +5,7 @@ The environment must be set before anything else is imported.
 
 import os
 from collections.abc import Iterator
+from pathlib import Path
 
 os.environ["API_ENV_FILE"] = os.devnull
 os.environ.pop("API_JWT_SECRET", None)
@@ -46,8 +47,22 @@ def db(migrated_db: str) -> str:
 
 
 @pytest.fixture
-def settings(db: str) -> Settings:
-    return Settings(database_url=db, jwt_secret=TEST_SECRET, rate_limits=False)
+def media_dir(tmp_path: Path) -> Path:
+    """Where the app looks for generated media: never services/agents/.media."""
+    folder = tmp_path / "media"
+    folder.mkdir()
+    return folder
+
+
+@pytest.fixture
+def settings(db: str, media_dir: Path, tmp_path: Path) -> Settings:
+    return Settings(
+        database_url=db,
+        jwt_secret=TEST_SECRET,
+        rate_limits=False,
+        media_dir=media_dir,
+        thumbnail_dir=tmp_path / "thumbnails",
+    )
 
 
 @pytest.fixture
