@@ -119,7 +119,9 @@ async def run_import(args: argparse.Namespace, settings: Settings) -> int:
 
 async def run_sync(settings: Settings) -> int:
     drive = build_drive(settings)
-    check_merged(REPO_ROOT)
+    # A release image's personas are main's already (there is no checkout to compare).
+    if not settings.personas_from_release:
+        check_merged(REPO_ROOT)
     engine = create_engine(settings.database_url)
     result: SyncReport | None = None
     try:
