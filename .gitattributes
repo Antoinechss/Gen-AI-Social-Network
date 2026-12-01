@@ -1,0 +1,2 @@
+# The persona import compares these byte for byte (checksums in manifest.json).
+services/agents/personas/*.json -text

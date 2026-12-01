@@ -14,7 +14,7 @@ from pydantic import SecretStr
 
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.media import frames
-from genai_social.media.frames import FfmpegFrames, MissingTool
+from genai_social.media.frames import FfmpegFrames, MissingTool, file_info
 from genai_social.media.http import (
     Auth,
     DownloadFailed,
@@ -320,3 +320,17 @@ def test_real_media_needs_ffmpeg(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, "which", lambda _: None)
     with pytest.raises(MissingTool, match="ffmpeg and ffprobe"):
         FfmpegFrames()
+
+
+@needs_ffmpeg
+def test_ffprobe_describes_a_personas_files(tmp_path: Path) -> None:
+    source = ("-f", "lavfi", "-i", "sine=duration=6")
+    voice = file_info(make(tmp_path / "voice.wav", *source))
+    assert voice.has_audio and "wav" in voice.format_name.split(",")
+    assert voice.duration_s == pytest.approx(6, abs=0.1)
+    picture = ("-f", "lavfi", "-i", "testsrc=size=320x640", "-frames:v", "1")
+    image = file_info(make(tmp_path / "front.png", *picture))
+    assert (image.width, image.height, image.has_audio) == (320, 640, False)
+    (tmp_path / "bad.mp3").write_bytes(b"not audio")
+    with pytest.raises(StepFailed):
+        file_info(tmp_path / "bad.mp3")

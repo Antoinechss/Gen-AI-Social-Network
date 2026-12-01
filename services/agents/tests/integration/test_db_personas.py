@@ -211,3 +211,16 @@ def test_handle_is_unique(db: str) -> None:
 
     with pytest.raises(IntegrityError, match="uq_personas_handle"):
         run_db(db, scenario)
+
+
+def test_a_handle_used_by_another_persona_is_refused(db: str) -> None:
+    """`personas sync` reports this: it never replaces a persona with another id."""
+
+    async def scenario(sessions: Sessions) -> None:
+        repo = PostgresPersonaRepository(sessions)
+        await repo.upsert(FACELESS)
+        core = FACELESS.core.model_copy(update={"id": uuid4()})
+        with pytest.raises(IntegrityError):
+            await repo.upsert(FACELESS.model_copy(update={"core": core}))
+
+    run_db(db, scenario)

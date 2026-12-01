@@ -121,10 +121,24 @@ def _connected(url: str, timeout: float) -> Iterator[tuple[Any, str]]:
         connection.close()
 
 
+def send(
+    method: str, url: str, headers: Mapping[str, str], content: bytes | None
+) -> Answer:
+    """One request with only these headers: for signing in. Raises NotSent or
+    NoAnswer."""
+    return _request(method, url, None, content, headers)
+
+
+def _authorize(connection: Any, auth: Auth) -> None:
+    connection.putheader(
+        "Authorization", f"{auth.scheme} {auth.key.get_secret_value()}"
+    )
+
+
 def _request(
     method: str,
     url: str,
-    auth: Auth,
+    auth: Auth | None,
     body: bytes | None,
     headers: Mapping[str, str],
 ) -> Answer:
@@ -132,14 +146,14 @@ def _request(
         problem = ""
         try:
             connection.putrequest(method, target)
-            connection.putheader(
-                "Authorization", f"{auth.scheme} {auth.key.get_secret_value()}"
-            )
+            if auth:
+                _authorize(connection, auth)
             connection.putheader("User-Agent", USER_AGENT)
             for name, value in headers.items():
                 connection.putheader(name, value)
             if body is not None:
-                connection.putheader("Content-Type", "application/json")
+                if "content-type" not in {name.lower() for name in headers}:
+                    connection.putheader("Content-Type", "application/json")
                 connection.putheader("Content-Length", str(len(body)))
             connection.endheaders(body)
             response = connection.getresponse()
@@ -154,7 +168,11 @@ def _request(
         raise NoAnswer(problem)
 
 
-def _download(url: str, to: Path, hosts: tuple[str, ...], max_bytes: int) -> None:
+def _download(
+    url: str, to: Path, hosts: tuple[str, ...], max_bytes: int, auth: Auth | None
+) -> None:
+    signed_in_to = urlsplit(url).hostname
+    """The only host that gets the key: never one it redirects to."""
     deadline = time.monotonic() + DOWNLOAD_TIMEOUT_S
     for _ in range(MAX_REDIRECTS + 1):
         if not is_allowed(url, hosts):
@@ -162,7 +180,14 @@ def _download(url: str, to: Path, hosts: tuple[str, ...], max_bytes: int) -> Non
             raise DownloadFailed(f"{host} isn't an allowed host", transient=False)
         try:
             with _connected(url, TIMEOUT_S) as (connection, target):
-                connection.request("GET", target, headers={"User-Agent": USER_AGENT})
+                if auth and urlsplit(url).hostname == signed_in_to:
+                    connection.putrequest("GET", target)
+                    _authorize(connection, auth)
+                    connection.putheader("User-Agent", USER_AGENT)
+                    connection.endheaders()
+                else:
+                    headers = {"User-Agent": USER_AGENT}
+                    connection.request("GET", target, headers=headers)
                 response = connection.getresponse()
                 location = response.getheader("Location")
                 if response.status in (301, 302, 303, 307, 308) and location:
@@ -175,7 +200,7 @@ def _download(url: str, to: Path, hosts: tuple[str, ...], max_bytes: int) -> Non
                     )
                 _save(response, to, deadline, max_bytes)
                 return
-        except (OSError, http.client.HTTPException, NotSent) as exc:
+        except (OSError, http.client.HTTPException, ValueError, NotSent) as exc:
             raise DownloadFailed(type(exc).__name__, transient=True) from None
     raise DownloadFailed("too many redirects", transient=False)
 
@@ -215,6 +240,13 @@ class HttpsClient:
         )
 
     async def download(
-        self, url: str, to: Path, *, hosts: tuple[str, ...], max_bytes: int
+        self,
+        url: str,
+        to: Path,
+        *,
+        hosts: tuple[str, ...],
+        max_bytes: int,
+        auth: Auth | None = None,
     ) -> None:
-        await asyncio.to_thread(_download, url, to, hosts, max_bytes)
+        """`auth` is only sent to the URL's own host."""
+        await asyncio.to_thread(_download, url, to, hosts, max_bytes, auth)
