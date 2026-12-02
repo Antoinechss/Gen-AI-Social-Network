@@ -11,7 +11,6 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
-from uuid import UUID
 
 from pydantic import SecretStr
 
@@ -31,9 +30,7 @@ class ClassifierDown(Exception):
 
 
 class Classifier(Protocol):
-    async def judge(
-        self, text: str, kind: Literal["comment", "username"], persona_id: UUID | None
-    ) -> Verdict:
+    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Verdict:
         """Raises ClassifierDown."""
         ...
 
@@ -44,20 +41,23 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
 
 
 def parse_verdict(raw: bytes) -> Verdict:
-    """Raises ValueError for anything that isn't exactly a verdict."""
+    """Raises ValueError for anything that isn't a verdict. Its reason is checked and
+    dropped: what a person is told comes from the categories (verdict.REASONS)."""
     data = json.loads(raw)
     if not isinstance(data, dict) or set(data) - {"tier", "categories", "reason"}:
         raise ValueError
     tier = data["tier"]
     categories = data.get("categories", [])
     reason = data.get("reason", "")
-    if tier not in TIERS or not isinstance(reason, str):
+    if (
+        tier not in TIERS
+        or not isinstance(reason, str)
+        or len(reason) > MAX_REASON_CHARS
+    ):
         raise ValueError
     if not isinstance(categories, list) or not set(categories) <= CATEGORIES:
         raise ValueError
-    if len(reason) > MAX_REASON_CHARS or (tier == "block" and not reason.strip()):
-        raise ValueError
-    return Verdict(tier, tuple(categories), reason)
+    return Verdict(tier, tuple(categories))
 
 
 class RemoteClassifier:
@@ -72,14 +72,8 @@ class RemoteClassifier:
         # default executor.
         self._threads = ThreadPoolExecutor(4, thread_name_prefix="moderation")
 
-    async def judge(
-        self, text: str, kind: Literal["comment", "username"], persona_id: UUID | None
-    ) -> Verdict:
-        body: dict[str, object] = {
-            "text": text,
-            "kind": kind,
-            "persona_id": None if persona_id is None else str(persona_id),
-        }
+    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Verdict:
+        body: dict[str, object] = {"text": text, "kind": kind}
         try:
             return await asyncio.wait_for(
                 asyncio.get_running_loop().run_in_executor(

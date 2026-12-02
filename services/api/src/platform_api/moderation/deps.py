@@ -25,7 +25,7 @@ from platform_api.moderation.service import (
 from platform_api.moderation.verdict import Verdict
 from platform_api.problems import Problem
 from platform_api.queries.posts import require_post
-from platform_api.tables import PostRow
+from platform_api.tables import UserRow
 
 
 def _user_id(services: Services, credentials: Credentials) -> UUID | None:
@@ -38,17 +38,12 @@ def _user_id(services: Services, credentials: Credentials) -> UUID | None:
     return identity.id if identity.kind == "user" else None
 
 
-async def _post_persona(
-    session: AsyncSession, post_id: UUID
-) -> tuple[bool, UUID | None]:
-    """Whether the post is there, and the agent it belongs to (for the cost report)."""
+async def _post_exists(session: AsyncSession, post_id: UUID) -> bool:
     try:
         await require_post(session, post_id)
     except Problem:
-        return False, None
-    return True, await session.scalar(
-        select(PostRow.persona_id).where(PostRow.id == post_id)
-    )
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -75,7 +70,7 @@ async def judge_comment(
             user,
             post_id,
             body.text,
-            _post_persona,
+            _post_exists,
         ),
     )
 
@@ -86,13 +81,43 @@ class JudgedUsername:
     judgement: Judgement
 
 
+_NOT_JUDGED = Judgement(Verdict("publish"), scored=True)
+
+
 async def judge_new_username(
     services: ServicesDep, credentials: Credentials, body: schemas.UpdateMeRequest
 ) -> JudgedUsername:
-    if _user_id(services, credentials) is None:
-        return JudgedUsername(body, Judgement(Verdict("publish"), scored=True))
+    user = _user_id(services, credentials)
+    if user is None or not services.moderator.enabled:
+        return JudgedUsername(body, _NOT_JUDGED)
+    # Each judgement is a paid call: counted, and not made for the name they already have.
+    services.limiter.hit("username", str(user))
+    async with services.sessions() as session:
+        current = await session.scalar(
+            select(UserRow.username).where(UserRow.id == user)
+        )
+    if current == body.username:
+        return JudgedUsername(body, _NOT_JUDGED)
     return JudgedUsername(body, await judge_username(services.moderator, body.username))
+
+
+@dataclass(frozen=True)
+class JudgedSignup:
+    request: schemas.SignupRequest
+    judgement: Judgement
+
+
+async def judge_signup(
+    services: ServicesDep, body: schemas.SignupRequest
+) -> JudgedSignup:
+    """Listed before the session in the route, which would otherwise hold a connection
+    (a device token is checked in the database) during the call. The sign-up limit per
+    address is counted before this, by the route's own dependency."""
+    if isinstance(body, schemas.OAuthSignup):
+        return JudgedSignup(body, _NOT_JUDGED)
+    return JudgedSignup(body, await judge_username(services.moderator, body.username))
 
 
 JudgedCommentDep = Annotated[JudgedComment, Depends(judge_comment)]
 JudgedUsernameDep = Annotated[JudgedUsername, Depends(judge_new_username)]
+JudgedSignupDep = Annotated[JudgedSignup, Depends(judge_signup)]

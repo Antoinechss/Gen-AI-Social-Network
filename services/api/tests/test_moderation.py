@@ -25,7 +25,7 @@ from platform_api.moderation.classifier import (
 from platform_api.moderation.fake import FakeClassifier
 from platform_api.moderation.rules import PRIVATE_DATA, private_data
 from platform_api.moderation.service import Moderator, rescore_pending, text_hash
-from platform_api.moderation.verdict import Verdict
+from platform_api.moderation.verdict import REASONS, Verdict
 from platform_api.security import AccessTokens
 from platform_api.settings import InvalidConfiguration, Settings
 from tests.conftest import TEST_SECRET
@@ -33,9 +33,8 @@ from tests.contract import ContractClient
 from tests.test_auth import signup_body
 from tests.world import World
 
-THREAT = Verdict(
-    "block", ("threat",), "Threats of violence against a person aren't allowed."
-)
+THREAT = Verdict("block", ("threat",))
+THREAT_REASON = REASONS["threat"]
 SPICY = Verdict("queue", ("hate",))
 
 # --- Code rules ---
@@ -55,7 +54,8 @@ SPICY = Verdict("queue", ("hate",))
 def test_private_data_is_blocked_by_code(text: str) -> None:
     verdict = private_data(text)
     assert verdict is not None and verdict.tier == "block"
-    assert verdict.categories == (PRIVATE_DATA,) and "private data" in verdict.reason
+    assert verdict.categories == (PRIVATE_DATA,)
+    assert verdict.reason == REASONS["private_data"]
 
 
 @pytest.mark.parametrize(
@@ -170,22 +170,16 @@ def remote(server: Server, timeout: float = 2.0) -> RemoteClassifier:
     return RemoteClassifier(server.url, SecretStr("tok-" + "x" * 30), timeout)
 
 
-def test_the_remote_judge_sends_the_text_the_token_and_the_agent(
+def test_the_remote_judge_sends_only_the_text_and_the_kind_with_the_token(
     server: Server,
 ) -> None:
-    persona = uuid4()
-    server.body = (
-        b'{"tier": "block", "categories": ["threat"], "reason": "No threats."}'
-    )
-    verdict = asyncio.run(remote(server).judge("I will find you", "comment", persona))
-    assert verdict == Verdict("block", ("threat",), "No threats.")
+    server.body = b'{"tier": "block", "categories": ["threat"], "reason": "free text"}'
+    verdict = asyncio.run(remote(server).judge("I will find you", "comment"))
+    # What the person is told is ours, per category: never the model's own words.
+    assert verdict == Verdict("block", ("threat",)) and verdict.reason == THREAT_REASON
     ((auth, body),) = server.seen
     assert auth == "Bearer tok-" + "x" * 30
-    assert body == {
-        "text": "I will find you",
-        "kind": "comment",
-        "persona_id": str(persona),
-    }
+    assert body == {"text": "I will find you", "kind": "comment"}
 
 
 @pytest.mark.parametrize(
@@ -194,7 +188,6 @@ def test_the_remote_judge_sends_the_text_the_token_and_the_agent(
         b"not json",
         b'{"tier": "ban", "categories": [], "reason": ""}',
         b'{"tier": "queue", "categories": ["spam"], "reason": ""}',
-        b'{"tier": "block", "categories": ["threat"], "reason": ""}',
         b'{"tier": "queue", "extra": 1}',
         b'["queue"]',
         b'{"tier": "queue", "reason": "' + b"x" * 300 + b'"}',
@@ -205,7 +198,7 @@ def test_an_unusable_answer_is_a_judge_that_is_down(
 ) -> None:
     server.body = answer
     with pytest.raises(ClassifierDown):
-        asyncio.run(remote(server).judge("hi", "comment", None))
+        asyncio.run(remote(server).judge("hi", "comment"))
     with pytest.raises(ValueError):
         parse_verdict(answer)
 
@@ -214,7 +207,7 @@ def test_an_unusable_answer_is_a_judge_that_is_down(
 def test_an_error_status_is_a_judge_that_is_down(server: Server, status: int) -> None:
     server.status = status
     with pytest.raises(ClassifierDown):
-        asyncio.run(remote(server).judge("hi", "comment", None))
+        asyncio.run(remote(server).judge("hi", "comment"))
 
 
 def test_a_redirect_is_not_followed_so_the_token_only_goes_to_our_server(
@@ -222,7 +215,7 @@ def test_a_redirect_is_not_followed_so_the_token_only_goes_to_our_server(
 ) -> None:
     server.status = 302
     with pytest.raises(ClassifierDown):
-        asyncio.run(remote(server).judge("hi", "comment", None))
+        asyncio.run(remote(server).judge("hi", "comment"))
     handler = classifier_module._NoRedirects()
     request = urllib.request.Request(server.url)
     refused = handler.redirect_request(  # type: ignore[func-returns-value]
@@ -237,7 +230,7 @@ def test_a_slow_judge_is_given_up_on_at_the_timeout(server: Server) -> None:
     server.delay = 1.5
     started = time.monotonic()
     with pytest.raises(ClassifierDown) as caught:
-        asyncio.run(remote(server, timeout=0.2).judge("hi", "comment", None))
+        asyncio.run(remote(server, timeout=0.2).judge("hi", "comment"))
     assert time.monotonic() - started < 1.0
     assert "tok-" not in repr(caught.value) and caught.value.__cause__ is None
 
@@ -245,7 +238,7 @@ def test_a_slow_judge_is_given_up_on_at_the_timeout(server: Server) -> None:
 def test_a_server_that_is_not_there_is_a_judge_that_is_down() -> None:
     dead = RemoteClassifier("http://127.0.0.1:1", SecretStr("x" * 32), 0.5)
     with pytest.raises(ClassifierDown):
-        asyncio.run(dead.judge("hi", "comment", None))
+        asyncio.run(dead.judge("hi", "comment"))
 
 
 def test_the_url_must_be_http() -> None:
@@ -311,15 +304,13 @@ def test_banter_publishes_and_leaves_nothing_behind(moderated: Moderated) -> Non
     )
 
 
-def test_the_agent_whose_post_it_is_is_sent_for_the_cost_report(
+def test_the_judge_is_asked_only_for_the_text_and_never_for_an_agents_budget(
     moderated: Moderated,
 ) -> None:
     m = moderated
-    agent = m.world.agent("nova_chef")
-    post = m.world.post(agent)
+    post = m.world.post(m.world.agent("nova_chef"))
     comment(m, m.world.user("sam_eats").token, post, "nice")
-    ((text, kind, persona),) = m.classifier.calls
-    assert (text, kind, persona) == ("nice", "comment", agent.id)
+    assert m.classifier.calls == [("nice", "comment")]
 
 
 def test_a_queue_comment_publishes_at_once_and_is_queued_without_its_text(
@@ -350,7 +341,7 @@ def test_a_blocked_comment_is_refused_with_a_reason_and_not_published(
         m, m.world.user("sam_eats").token, post, "THREAT: I will find you", status=422
     )
     assert problem["code"] == "validation_failed"
-    assert problem["errors"] == [{"pointer": "/text", "message": THREAT.reason}]
+    assert problem["errors"] == [{"pointer": "/text", "message": THREAT_REASON}]
     assert m.world.count("comments") == 0
     assert m.world.count("moderation_blocks") == 1  # kept although the request failed
     assert "find you" not in str(
@@ -367,7 +358,7 @@ def test_a_blocked_comment_posted_again_is_blocked_without_a_new_call_and_counts
     comment(m, sam.token, post, "THREAT: I will find you", status=422)
     calls = len(m.classifier.calls)
     again = comment(m, sam.token, post, "threat:   i will FIND you", status=422)
-    assert again["errors"][0]["message"] == THREAT.reason
+    assert again["errors"][0]["message"] == THREAT_REASON
     assert (
         len(m.classifier.calls) == calls
     )  # the judge is not asked, and not paid, again
@@ -408,7 +399,7 @@ def test_private_data_is_blocked_by_code_even_with_the_judge_down(
         "her number is 555-123-4567",
         status=422,
     )
-    assert "private data" in problem["errors"][0]["message"]
+    assert problem["errors"][0]["message"] == REASONS["private_data"]
 
 
 def test_if_the_judge_is_down_comments_publish_and_are_judged_later(
@@ -577,3 +568,67 @@ def test_with_moderation_off_everything_publishes_unjudged(
             status=201,
         )
     assert world.count("moderation_items") == 0
+
+
+def test_a_signup_with_a_device_token_holds_no_connection_during_the_call(
+    moderated: Moderated,
+) -> None:
+    """The device token is checked in the database: the username is judged before."""
+    m = moderated
+    device = m.world.device()
+    gate = threading.Event()
+    m.classifier.gate = gate
+    results: list[Any] = []
+    thread = threading.Thread(
+        target=lambda: results.append(
+            m.api.post(
+                "/auth/signup",
+                device,
+                json=signup_body(username="fresh_name"),
+                status=201,
+            )
+        )
+    )
+    thread.start()
+    try:
+        assert m.classifier.entered.wait(10)
+        idle = m.world.sql(
+            "SELECT count(*) FROM pg_stat_activity "
+            "WHERE datname = current_database() AND state = 'idle in transaction'"
+        )
+        assert idle[0][0] == 0
+    finally:
+        gate.set()
+        thread.join(10)
+    assert len(results) == 1 and m.world.count("users", "username = 'fresh_name'") == 1
+
+
+def test_a_username_change_to_the_same_name_is_not_judged_again(
+    moderated: Moderated,
+) -> None:
+    m = moderated
+    user = m.world.user("plain_name")
+    m.api.patch("/me", user.token, json={"username": "plain_name"})
+    assert m.classifier.calls == []
+    m.api.patch("/me", user.token, json={"username": "other_name"})
+    assert m.classifier.calls == [("other_name", "username")]
+
+
+def test_changing_the_username_is_rate_limited_because_each_try_is_a_paid_call(
+    settings: Settings, world: World
+) -> None:
+    fake = FakeClassifier()
+    limited = settings.model_copy(update={"rate_limits": True})
+    with TestClient(create_app(limited, classifier=fake)) as http:
+        api = ContractClient(http)
+        user = world.user("plain_name")
+        for number in range(5):
+            api.patch("/me", user.token, json={"username": f"name_{number}"})
+        # Raw: the contract documents this 429 from #108 on (contract first).
+        sixth = http.patch(
+            "/v0/me",
+            headers={"Authorization": f"Bearer {user.token}"},
+            json={"username": "name_6"},
+        )
+        assert sixth.status_code == 429
+    assert len(fake.calls) == 5  # the sixth was never judged

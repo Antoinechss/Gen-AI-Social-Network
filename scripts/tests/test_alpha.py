@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = ROOT / "docker-compose.alpha.yml"
 EXAMPLE = ROOT / "alpha.env.example"
-EVERY_ROLE = "db,temporal,web,worker,admin,tools"
+EVERY_ROLE = "db,temporal,web,worker,admin,moderation,tools"
 SET_BY_SCRIPTS = {"IMAGE_TAG", "GENIAL_SECRETS_DIR"}
 
 spec = importlib.util.spec_from_file_location(
@@ -151,6 +151,22 @@ class Compose(unittest.TestCase):
         self.assertEqual(holders("GENAI_ADMIN_TOKEN"), {"admin"})
         self.assertEqual(holders("API_JWT_SECRET"), {"api"})
         self.assertEqual(holders("MODERATION_TOKEN"), {"api", "moderation"})
+
+    def test_moderation_only_runs_when_it_is_turned_on(self) -> None:
+        # The service refuses to start without its token: the default settings must not
+        # start it, or every deploy would fail.
+        services = config()["services"]
+        self.assertEqual(services["moderation"]["profiles"], ["moderation"])
+        example = EXAMPLE.read_text()
+        profiles = re.search(r"^COMPOSE_PROFILES=(.*)$", example, re.M)
+        assert profiles is not None
+        self.assertNotIn("moderation", profiles[1].split(","))
+        self.assertIn("API_MODERATION_BACKEND=off", example)
+        # Without the profile, the service isn't rendered at all.
+        self.assertNotIn(
+            "moderation",
+            config(COMPOSE_PROFILES=profiles[1])["services"],
+        )
 
     def test_caddy_can_only_reach_the_api(self) -> None:
         services = config()["services"]

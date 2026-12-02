@@ -62,17 +62,13 @@ class Moderator:
     def enabled(self) -> bool:
         return self.classifier is not None
 
-    async def judge(
-        self, text: str, kind: Target, persona_id: UUID | None = None
-    ) -> Judgement:
+    async def judge(self, text: str, kind: Target) -> Judgement:
         if (rule := private_data(text)) is not None:
             return Judgement(rule, scored=True)  # code first: free, and always there
         if self.classifier is None:
             return Judgement(PUBLISH, scored=True)
         try:
-            return Judgement(
-                await self.classifier.judge(text, kind, persona_id), scored=True
-            )
+            return Judgement(await self.classifier.judge(text, kind), scored=True)
         except ClassifierDown:
             return Judgement(PUBLISH, scored=False)
 
@@ -120,24 +116,21 @@ async def prejudge_comment(
     user_id: UUID,
     post_id: UUID,
     text: str,
-    post_persona: Callable[[AsyncSession, UUID], Awaitable[tuple[bool, UUID | None]]],
+    post_exists: Callable[[AsyncSession, UUID], Awaitable[bool]],
 ) -> Prejudged:
     """The slow part, done before the request locks anything or holds a connection: a
     short read-only session (closed before the call) looks for an identical recent block
-    and for the post (and the agent it belongs to, for the cost report); then the judge
-    is asked."""
+    and for the post; then the judge is asked."""
     if not moderator.enabled:
         return Prejudged()
     async with sessions() as session:
         earlier = await recent_block(session, moderator, user_id, text)
-        exists, persona = (
-            (True, None) if earlier else await post_persona(session, post_id)
-        )
+        exists = bool(earlier) or await post_exists(session, post_id)
     if earlier is not None:
         return Prejudged(refused=earlier)
     if not exists:  # a 404 follows: the text isn't sent anywhere
         return Prejudged()
-    return Prejudged(await moderator.judge(text, "comment", persona))
+    return Prejudged(await moderator.judge(text, "comment"))
 
 
 async def screen_comment(
@@ -157,7 +150,7 @@ async def screen_comment(
     judgement = prejudged.judgement or Judgement(PUBLISH, scored=False)
     verdict = judgement.verdict
     if verdict.tier == "block":
-        reason = verdict.reason or "This comment isn't allowed."
+        reason = verdict.reason  # fixed text for its category, never the model's own
         digest = text_hash(text, moderator.hash_key)
         # Two identical comments at the same moment count once.
         await session.execute(
@@ -195,7 +188,7 @@ async def judge_username(moderator: Moderator, username: str) -> Judgement:
         return Judgement(PUBLISH, scored=True)
     judgement = await moderator.judge(username, "username")
     if judgement.verdict.tier == "block":
-        reason = judgement.verdict.reason or "This username isn't allowed."
+        reason = judgement.verdict.reason
         raise blocked(reason, "/username")
     return judgement
 

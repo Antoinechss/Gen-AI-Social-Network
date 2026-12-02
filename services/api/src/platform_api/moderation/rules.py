@@ -1,7 +1,7 @@
-"""Code rules, before any classifier: private data (a phone number, an email address or a
-street address). OpenAI's model has no category for it. A rule scores 1 when it matches.
-It will sometimes match what isn't private (a long number): that blocks only the comment,
-with a reason, and a person can reword it."""
+"""Code rules, before the judge: private data (a phone number, an email address or a
+street address). Free and instant, and they work when the judge is down. A rule will
+sometimes match what isn't private (a long number): that blocks only the comment, with a
+reason, and a person can reword it."""
 
 import re
 
@@ -34,9 +34,5 @@ def _phone(text: str) -> bool:
 def private_data(text: str) -> Verdict | None:
     """A block, if the text has private data in it."""
     if _EMAIL.search(text) or _phone(text) or _ADDRESS.search(text):
-        return Verdict(
-            "block",
-            (PRIVATE_DATA,),
-            "Don't share someone's private data, such as a phone number or an address.",
-        )
+        return Verdict("block", (PRIVATE_DATA,))
     return None

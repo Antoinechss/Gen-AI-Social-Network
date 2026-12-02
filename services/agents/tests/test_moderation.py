@@ -4,6 +4,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -12,11 +13,11 @@ from pydantic import SecretStr, ValidationError
 
 from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.fakes.moderation import FakeJudge
-from genai_social.llm.metering import NO_PERSONA, PaidCalls
+from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Price, PriceBook, Units
 from genai_social.llm.tracing import Usage
 from genai_social.moderation.judge import load_policy, prompt_for
-from genai_social.moderation.schema import MAX_TEXT_CHARS, JudgeRequest, Verdict
+from genai_social.moderation.schema import MAX_TEXT_CHARS, Verdict
 from genai_social.moderation.server import create_app
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
 from tests.helpers import FACELESS
@@ -28,17 +29,9 @@ NOW = datetime(2026, 12, 2, 12, tzinfo=UTC)
 # --- The verdict ---
 
 
-def test_a_block_needs_a_reason_and_a_category() -> None:
-    with pytest.raises(ValidationError, match="needs a reason"):
-        Verdict(tier="block", categories=("threat",), reason="")
-    with pytest.raises(ValidationError, match="needs a reason"):
-        Verdict(tier="block", categories=(), reason="Not allowed.")
+def test_a_verdict_has_a_tier_categories_and_a_reason() -> None:
     ok = Verdict(tier="block", categories=("threat",), reason="No threats.")
-    assert ok.reason == "No threats."
-
-
-def test_only_a_block_has_a_reason_to_show() -> None:
-    assert Verdict(tier="queue", categories=("hate",), reason="chatty").reason == ""
+    assert (ok.tier, ok.categories, ok.reason) == ("block", ("threat",), "No threats.")
     assert Verdict(tier="publish").categories == ()
 
 
@@ -152,17 +145,6 @@ def test_the_global_budget_still_stops_moderation_before_anything_is_sent() -> N
     assert sent == [] and ledger.reservations == {}
 
 
-def test_a_persona_with_the_same_id_is_not_confused_with_no_persona() -> None:
-    ledger = FakeLedger()
-    paid = calls(ledger)
-    asyncio.run(one_call(paid, None))
-    asyncio.run(one_call(paid, FACELESS.core.id))
-    assert sorted(str(r.persona_id) for r in ledger.reservations.values()) == sorted(
-        ["None", str(FACELESS.core.id)]
-    )
-    assert NO_PERSONA == "moderation"
-
-
 # --- The server ---
 
 
@@ -191,8 +173,7 @@ def test_it_needs_the_token() -> None:
     assert judge.calls == []  # nothing is judged without the token
 
 
-def test_it_answers_a_verdict_and_passes_the_persona_for_the_cost_report() -> None:
-    persona = uuid4()
+def test_it_answers_a_verdict() -> None:
     judge = FakeJudge(
         {"THREAT": Verdict(tier="block", categories=("threat",), reason="No threats.")}
     )
@@ -203,7 +184,6 @@ def test_it_answers_a_verdict_and_passes_the_persona_for_the_cost_report() -> No
             json={
                 "text": "THREAT: I will find you",
                 "kind": "comment",
-                "persona_id": str(persona),
             },
         )
         assert answer.json() == {
@@ -215,7 +195,7 @@ def test_it_answers_a_verdict_and_passes_the_persona_for_the_cost_report() -> No
             "/v1/judge", headers=AUTH, json={"text": "lol", "kind": "username"}
         )
         assert fine.json()["tier"] == "publish"
-    assert judge.calls[0][2] == persona and judge.calls[1][2] is None
+    assert [kind for _, kind in judge.calls] == ["comment", "username"]
 
 
 @pytest.mark.parametrize(
@@ -225,6 +205,7 @@ def test_it_answers_a_verdict_and_passes_the_persona_for_the_cost_report() -> No
         {"text": "x" * (MAX_TEXT_CHARS + 1), "kind": "comment"},
         {"text": "hi", "kind": "post"},
         {"text": "hi", "kind": "comment", "extra": 1},
+        {"text": "hi", "kind": "comment", "persona_id": str(uuid4())},
         {"kind": "comment"},
     ],
 )
@@ -235,11 +216,14 @@ def test_a_bad_request_is_refused_before_judging(body: dict[str, object]) -> Non
     assert judge.calls == []
 
 
-def test_a_huge_body_is_refused() -> None:
+def test_a_huge_body_is_refused_before_it_is_read_and_before_the_token_is_checked() -> (
+    None
+):
     judge = FakeJudge()
     with client(judge) as http:
         big = {"text": "hi", "kind": "comment", "pad": "x" * 20_000}
-        assert http.post("/v1/judge", headers=AUTH, json=big).status_code in (413, 422)
+        assert http.post("/v1/judge", json=big).status_code == 413  # no token
+        assert http.post("/v1/judge", headers=AUTH, json=big).status_code == 413
     assert judge.calls == []
 
 
@@ -259,28 +243,31 @@ def test_any_failure_is_a_bare_503_that_says_nothing_about_the_text(
     assert "secret words" not in caplog.text and "RuntimeError" in caplog.text
 
 
-def test_the_request_model_rejects_non_uuid_personas() -> None:
-    with pytest.raises(ValidationError):
-        JudgeRequest(text="hi", kind="comment", persona_id="nope")  # type: ignore[arg-type]
+class Counter:
+    def __init__(self, today: int) -> None:
+        self.today = today
+        self.asked: list[tuple[object, str]] = []
+
+    async def calls_on_day(self, persona_id: object, step: str, at: datetime) -> int:
+        self.asked.append((persona_id, step))
+        return self.today
 
 
-def test_the_haiku_judge_asks_the_cheap_model_with_our_policy_and_no_persona_rules() -> (
-    None
-):
-    from typing import Any
-
+def haiku(counter: Counter, cap: int = 10, seen: dict[str, Any] | None = None) -> Any:
     from genai_social.moderation.judge import HaikuJudge
-
-    seen: dict[str, Any] = {}
 
     class StubLLM:
         async def generate_for(self, **kwargs: Any) -> Verdict:
-            seen.update(kwargs)
+            if seen is not None:
+                seen.update(kwargs)
             return Verdict(tier="queue", categories=("hate",))
 
-    persona = uuid4()
-    judge = HaikuJudge(StubLLM(), policy="THE POLICY")  # type: ignore[arg-type]
-    verdict = asyncio.run(judge.judge("some text", "comment", persona))
+    return HaikuJudge(StubLLM(), counter, cap, policy="THE POLICY")  # type: ignore[arg-type]
+
+
+def test_the_haiku_judge_asks_the_cheap_model_with_our_policy_and_no_persona() -> None:
+    seen: dict[str, Any] = {}
+    verdict = asyncio.run(haiku(Counter(0), seen=seen).judge("some text", "comment"))
     assert verdict.tier == "queue"
     assert (seen["step"], seen["tier"], seen["profile"]) == (
         "Moderation",
@@ -288,5 +275,15 @@ def test_the_haiku_judge_asks_the_cheap_model_with_our_policy_and_no_persona_rul
         "default",
     )
     assert seen["system"] == "THE POLICY" and seen["output_type"] is Verdict
-    assert seen["persona_id"] == persona
+    assert seen["persona_id"] is None  # never an agent's budget
     assert "some text" in seen["prompt"] and "THE POLICY" not in seen["prompt"]
+
+
+def test_moderation_stops_at_its_own_daily_cap_whatever_the_global_budget() -> None:
+    counter = Counter(today=10)
+    with pytest.raises(BudgetExceeded, match="the limit is 10"):
+        asyncio.run(haiku(counter, cap=10).judge("hi", "comment"))
+    assert counter.asked == [
+        (None, "Moderation")
+    ]  # counted among calls that are no agent's
+    assert asyncio.run(haiku(Counter(9), cap=10).judge("hi", "comment")).tier == "queue"

@@ -1,11 +1,13 @@
 """The judges: Claude Haiku with our policy, and a fake."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
 from uuid import UUID
 
 from genai_social.agents.llm_models import SERVICE_ROOT
+from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.llm.client import LiteLLMClient
 from genai_social.moderation.schema import Verdict
 
@@ -15,12 +17,16 @@ STEP = "Moderation"
 
 
 class Judge(Protocol):
-    async def judge(
-        self, text: str, kind: Literal["comment", "username"], persona_id: UUID | None
-    ) -> Verdict:
+    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Verdict:
         """Raises BudgetExceeded, TransientError or StepFailed if it can't: the caller
         fails open."""
         ...
+
+
+class CallCounter(Protocol):
+    async def calls_on_day(
+        self, persona_id: UUID | None, step: str, at: datetime
+    ) -> int: ...
 
 
 def load_policy(path: Path | None = None) -> str:
@@ -37,15 +43,31 @@ def prompt_for(text: str, kind: str) -> str:
 
 
 class HaikuJudge:
-    def __init__(self, llm: LiteLLMClient, policy: str | None = None) -> None:
+    """No call is an agent's: it never touches a persona's budget. Besides the global
+    daily budget, at most `max_calls_per_day` calls a day (UTC), so that what people
+    type can never spend the money the agents need. Past it, BudgetExceeded: the API
+    publishes unjudged and judges later."""
+
+    def __init__(
+        self,
+        llm: LiteLLMClient,
+        counter: CallCounter,
+        max_calls_per_day: int,
+        policy: str | None = None,
+    ) -> None:
         self._llm = llm
+        self._counter = counter
+        self._max_calls = max_calls_per_day
         self._policy = policy or load_policy()
 
-    async def judge(
-        self, text: str, kind: Literal["comment", "username"], persona_id: UUID | None
-    ) -> Verdict:
+    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Verdict:
+        today = await self._counter.calls_on_day(None, STEP, datetime.now(UTC))
+        if today >= self._max_calls:
+            raise BudgetExceeded(
+                f"moderation: {today} calls today, the limit is {self._max_calls}"
+            )
         return await self._llm.generate_for(
-            persona_id=persona_id,
+            persona_id=None,
             profile="default",
             step=STEP,
             tier="cheap",

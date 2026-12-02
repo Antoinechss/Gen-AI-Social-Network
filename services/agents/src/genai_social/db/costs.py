@@ -119,14 +119,19 @@ class PostgresCostLedger:
         async with self._sessions.begin() as session:
             await session.execute(statement)
 
-    async def calls_on_day(self, persona_id: UUID, step: str, at: datetime) -> int:
+    async def calls_on_day(
+        self, persona_id: UUID | None, step: str, at: datetime
+    ) -> int:
+        """Today's calls of a step; with no persona, those that are no agent's."""
         async with self._sessions() as session:
             return int(
                 await session.scalar(
                     select(func.count())
                     .select_from(CostEventRow)
                     .where(
-                        CostEventRow.persona_id == persona_id,
+                        CostEventRow.persona_id.is_(None)
+                        if persona_id is None
+                        else CostEventRow.persona_id == persona_id,
                         CostEventRow.step == step,
                         CostEventRow.demo.is_(False),
                         on_day_of(at),

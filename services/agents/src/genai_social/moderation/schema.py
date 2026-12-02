@@ -1,9 +1,8 @@
 """What the API asks, and what the judge answers."""
 
-from typing import Any, Literal, Self
-from uuid import UUID
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 MAX_TEXT_CHARS = 1000
 """A comment's longest text; usernames are far shorter."""
@@ -28,26 +27,11 @@ class Verdict(BaseModel):
     reason: str = Field(
         default="",
         max_length=200,
-        description="For a block: one short sentence to the person. Empty otherwise.",
+        description="For a block: one short sentence for the person. Empty otherwise.",
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _only_a_block_has_a_reason(cls, data: Any) -> Any:
-        """A model sometimes explains a queue: only a block's reason is ever shown."""
-        if (
-            isinstance(data, dict)
-            and data.get("tier") != "block"
-            and data.get("reason")
-        ):
-            data = {**data, "reason": ""}
-        return data
-
-    @model_validator(mode="after")
-    def _a_block_says_why(self) -> Self:
-        if self.tier == "block" and not (self.reason.strip() and self.categories):
-            raise ValueError("a block needs a reason and at least one category")
-        return self
+    """For the admin's eyes at most: services/api shows the person a fixed sentence for
+    the category, never this text, which a steered model could fill with the user's own
+    words."""
 
 
 class JudgeRequest(BaseModel):
@@ -55,7 +39,3 @@ class JudgeRequest(BaseModel):
 
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
     kind: Literal["comment", "username"]
-    persona_id: UUID | None = Field(
-        default=None,
-        description="The agent whose post it is under, for the cost report. None: none.",
-    )

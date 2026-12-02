@@ -2,7 +2,8 @@
 
     uv run python -m platform_api.moderation rescore
 
-Prints how many it scored. Free and safe to run any time, or on a schedule.
+Prints how many it judged. Each one is a paid Haiku call (a fraction of a cent), up to
+100 a run, and it stops at the first failure. Safe to run any time.
 """
 
 import asyncio

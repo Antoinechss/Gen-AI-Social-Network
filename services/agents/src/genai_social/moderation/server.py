@@ -10,11 +10,11 @@ fails open. Nothing here logs or returns the text it was sent.
 
 import hmac
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import SecretStr
 
 from genai_social.moderation.judge import Judge
@@ -23,7 +23,8 @@ from genai_social.moderation.schema import JudgeRequest, Verdict
 logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 16_384
-"""A text is at most 1,000 characters: nothing larger is read."""
+"""A text is at most 1,000 characters: a request that says it is larger is refused
+before it is read."""
 
 
 def create_app(token: SecretStr, judge: Judge | None = None) -> FastAPI:
@@ -60,15 +61,20 @@ def create_app(token: SecretStr, judge: Judge | None = None) -> FastAPI:
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.middleware("http")
+    async def small_bodies_only(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Before anything is parsed, and before the token is checked."""
+        length = request.headers.get("content-length", "")
+        if length.isdigit() and int(length) > MAX_BODY_BYTES:
+            return Response(status_code=413)
+        return await call_next(request)
+
     @app.post("/v1/judge", dependencies=[Depends(authorised)])
     async def judge_text(request: Request, body: JudgeRequest) -> Verdict:
-        length = request.headers.get("content-length")
-        if length is not None and length.isdigit() and int(length) > MAX_BODY_BYTES:
-            raise HTTPException(413)
         try:
-            return await request.app.state.judge.judge(
-                body.text, body.kind, body.persona_id
-            )
+            return await request.app.state.judge.judge(body.text, body.kind)
         except Exception as exc:  # noqa: BLE001 - the API fails open on any failure
             # The class only: a provider's message can quote the request.
             logger.warning("moderation unavailable: %s", type(exc).__name__)

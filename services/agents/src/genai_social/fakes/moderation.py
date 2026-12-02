@@ -2,7 +2,6 @@
 
 from collections.abc import Mapping
 from typing import Literal
-from uuid import UUID
 
 from genai_social.moderation.schema import Verdict
 
@@ -10,13 +9,11 @@ from genai_social.moderation.schema import Verdict
 class FakeJudge:
     def __init__(self, verdicts: Mapping[str, Verdict] | None = None) -> None:
         self.verdicts = dict(verdicts or {})
-        self.calls: list[tuple[str, str, UUID | None]] = []
+        self.calls: list[tuple[str, str]] = []
         self.down = False
 
-    async def judge(
-        self, text: str, kind: Literal["comment", "username"], persona_id: UUID | None
-    ) -> Verdict:
-        self.calls.append((text, kind, persona_id))
+    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Verdict:
+        self.calls.append((text, kind))
         if self.down:
             raise RuntimeError("down")
         for marker, verdict in self.verdicts.items():

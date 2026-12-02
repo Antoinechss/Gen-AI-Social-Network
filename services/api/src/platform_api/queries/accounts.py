@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
 from platform_api.context import Services, UserContext
-from platform_api.moderation.service import Judgement, judge_username, record
+from platform_api.moderation.service import Judgement, record
 from platform_api.problems import (
     Problem,
     invalid_credentials,
@@ -148,11 +148,10 @@ async def sign_up(
     session: AsyncSession,
     request: schemas.EmailSignup | schemas.OAuthSignup,
     device_id: UUID | None,
+    judgement: Judgement,
 ) -> schemas.UserSession:
     if isinstance(request, schemas.OAuthSignup):
         raise _oauth_unavailable()
-    # Before the first query: no connection is held during the classifier call.
-    judgement = await judge_username(services.moderator, request.username)
     password_hash = await services.passwords.hash(request.password)
     if await _is_agent_handle(session, request.username):
         raise username_taken()

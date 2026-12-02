@@ -224,7 +224,8 @@ async def open_judge(settings: Settings | None = None) -> AsyncIterator["Judge"]
     from genai_social.moderation.judge import HaikuJudge
 
     settings = settings or get_settings()
-    settings.check_credentials()
+    # Not check_credentials(): that would ask for the media and embedding keys, which
+    # this service never gets. build_llm and build_tracer name the keys it needs.
     if settings.llm_backend == "fake":
         yield FakeJudge()
         return
@@ -239,7 +240,9 @@ async def open_judge(settings: Settings | None = None) -> AsyncIterator["Judge"]
         from genai_social.llm.client import LiteLLMClient
 
         assert isinstance(llm, LiteLLMClient)  # the fake backend returned above
-        yield HaikuJudge(llm)
+        yield HaikuJudge(
+            llm, PostgresCostLedger(sessions), settings.moderation_daily_calls
+        )
     finally:
         await _flush(tracer)
         await engine.dispose()

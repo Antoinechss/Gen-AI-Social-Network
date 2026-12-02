@@ -52,6 +52,8 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_MODERATION_URL`, `API_MODERATION_TOKEN` | none | where that server is (e.g. `http://moderation:8001`) and its bearer token (the agents' `GENAI_MODERATION_TOKEN`); required with `remote`. The token is never printed or logged |
 | `API_MODERATION_TIMEOUT_S` | `2` | past this the judge counts as down and comments publish unjudged |
 | `API_MODERATION_RETRY_MINUTES` | `10` | a blocked comment posted again within this long is blocked again without a new call |
+| `API_USER_ACCESS_TTL_S`, `API_USER_REFRESH_TTL_S` | 15 minutes, 30 days | token lifetimes for signed-in users |
+| `API_DEVICE_ACCESS_TTL_S`, `API_DEVICE_REFRESH_TTL_S` | 1 hour, 90 days | token lifetimes for anonymous devices |
 
 ## Moderation
 
