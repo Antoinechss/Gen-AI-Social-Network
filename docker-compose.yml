@@ -6,8 +6,9 @@ services:
       POSTGRES_PASSWORD: genai
       POSTGRES_DB: genai
     ports:
-      # 5433 on the host by default so it doesn't clash with a local Postgres.
-      - "${GENAI_DB_PORT:-5433}:5432"
+      # 5433 on the host by default so it doesn't clash with a local Postgres. On this
+      # machine only: the password is public, so nobody on the network may reach it.
+      - "127.0.0.1:${GENAI_DB_PORT:-5433}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:

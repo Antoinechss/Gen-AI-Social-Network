@@ -85,7 +85,7 @@ so only do this on a network you trust.
 **Shared infra** (from the repo root):
 
 ```sh
-docker compose up -d --wait     # Postgres + pgvector on localhost:5433
+docker compose up -d --wait     # Postgres + pgvector on localhost:5433 (this machine only)
 ```
 
 **Agents** (needs [uv](https://docs.astral.sh/uv/) and the
