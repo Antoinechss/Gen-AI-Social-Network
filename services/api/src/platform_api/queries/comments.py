@@ -29,6 +29,7 @@ from platform_api import schemas
 from platform_api.context import Context, UserContext
 from platform_api.pagination import Cursor, PageParams, TimeCursor, page_by_time
 from platform_api.problems import Problem, not_found, validation_failed
+from platform_api.queries import mentions
 from platform_api.queries.agents import core_field, summary
 from platform_api.queries.posts import lock_post, require_post
 from platform_api.tables import (
@@ -173,6 +174,12 @@ def _comment(ctx: Context, row: Row[Any]) -> schemas.Comment:
     )
 
 
+async def _comments(ctx: Context, rows: Iterable[Row[Any]]) -> list[schemas.Comment]:
+    """The rows as comments, with the agents their texts mention."""
+    comments = [_comment(ctx, row) for row in rows]
+    return await mentions.add_to(ctx, comments, [c.text for c in comments])
+
+
 async def load_comments(
     ctx: Context, comment_ids: Iterable[UUID]
 ) -> dict[UUID, schemas.Comment]:
@@ -185,7 +192,9 @@ async def load_comments(
     rows = await ctx.session.execute(
         query, execution_options={"populate_existing": True}
     )
-    return {row[0].id: _comment(ctx, row) for row in rows}
+    listed = list(rows)
+    comments = await _comments(ctx, listed)
+    return {row[0].id: comment for row, comment in zip(listed, comments, strict=True)}
 
 
 class ThreadCursor(Cursor):
@@ -212,7 +221,7 @@ async def list_threads(
             likes=row[0].likes, at=row[0].created_at, id=row[0].id
         ),
     )
-    comments = [_comment(ctx, row) for row in rows]
+    comments = await _comments(ctx, rows)
     previews = await _first_replies(ctx, [comment.id for comment in comments])
     return schemas.Page(
         items=[_thread(comment, previews[comment.id]) for comment in comments],
@@ -245,8 +254,9 @@ async def _first_replies(
         .where(CommentRow.id.in_(first))
         .order_by(CommentRow.created_at, CommentRow.id)
     )
-    for row in await ctx.session.execute(query):
-        replies[row[0].root_id].append(_comment(ctx, row))
+    found = (await ctx.session.execute(query)).all()
+    for row, comment in zip(found, await _comments(ctx, found), strict=True):
+        replies[row[0].root_id].append(comment)
     return replies
 
 
@@ -282,9 +292,7 @@ async def list_replies(
         page,
         oldest_first=True,
     )
-    return schemas.Page(
-        items=[_comment(ctx, row) for row in rows], next_cursor=next_cursor
-    )
+    return schemas.Page(items=await _comments(ctx, rows), next_cursor=next_cursor)
 
 
 # --- Writing ---

@@ -17,6 +17,7 @@ from platform_api.context import Context, UserContext
 from platform_api.media_files import SCHEME, MediaFile, media_name
 from platform_api.pagination import PageParams, TimeColumn, page_by_time
 from platform_api.problems import not_found
+from platform_api.queries import mentions
 from platform_api.queries.agents import core_field, persona_id, summary
 from platform_api.tables import (
     CommentRow,
@@ -142,6 +143,7 @@ async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
         media=ctx.media.post(row.id, row.format, file),
         caption=row.caption,
         hashtags=row.hashtags,
+        mentions=(await mentions.of_texts(ctx, [row.caption]))[0],
         counts=_counts(row),
         viewer=_viewer(row) if ctx.user_id else None,
         published_at=row.published_at,

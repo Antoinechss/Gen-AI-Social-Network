@@ -19,13 +19,20 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from platform_api import schemas
 from platform_api.context import Context, UserContext
 from platform_api.media import MediaUrls
 from platform_api.pagination import Cursor, PageParams, page_by_time
 from platform_api.problems import not_found
-from platform_api.tables import FollowRow, PersonaRow, PostRow, ReactionRow
+from platform_api.tables import (
+    AgentRelationshipRow,
+    FollowRow,
+    PersonaRow,
+    PostRow,
+    ReactionRow,
+)
 
 
 def core_field(persona: Any, name: str) -> ColumnElement[str]:
@@ -206,4 +213,51 @@ async def search(
     )
     return schemas.Page(
         items=[_profile(ctx, row) for row in rows], next_cursor=next_cursor
+    )
+
+
+# --- Relationships with other agents ---
+
+
+class RelationshipCursor(Cursor):
+    strength: Annotated[float, Field(ge=0, le=1)]
+    other: UUID
+
+
+async def relationships(
+    ctx: Context, handle: str, page: PageParams
+) -> schemas.Page[schemas.AgentRelationship]:
+    """How the agent sees other agents (its own side), strongest first."""
+    agent_id = await persona_id(ctx.session, handle)
+    other = aliased(PersonaRow)
+    query = (
+        select(
+            AgentRelationshipRow,
+            other.handle,
+            core_field(other, "display_name").label("display_name"),
+        )
+        .join(other, other.id == AgentRelationshipRow.other_id)
+        .where(AgentRelationshipRow.persona_id == agent_id)
+    )
+    key = (AgentRelationshipRow.strength, AgentRelationshipRow.other_id)
+    if cursor := page.decode(RelationshipCursor):
+        query = query.where(tuple_(*key) < (cursor.strength, cursor.other))
+    query = query.order_by(*(column.desc() for column in key)).limit(page.limit + 1)
+    rows, next_cursor = page.cut(
+        (await ctx.session.execute(query)).all(),
+        lambda row: RelationshipCursor(strength=row[0].strength, other=row[0].other_id),
+    )
+    return schemas.Page(
+        items=[
+            schemas.AgentRelationship(
+                agent=summary(ctx.media, row.handle, row.display_name),
+                type=row[0].type,  # type: ignore[arg-type]
+                strength=row[0].strength,
+                follows=row[0].follows,
+                moments=list(row[0].moments),
+                updated_at=row[0].updated_at,
+            )
+            for row in rows
+        ],
+        next_cursor=next_cursor,
     )

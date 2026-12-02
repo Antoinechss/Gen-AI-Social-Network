@@ -82,16 +82,18 @@ class World:
         status: Literal["published", "pending_review", "rejected"] = "published",
         format: Literal["image", "video"] = "image",
         media_uri: str | None = None,
+        caption: str = "A caption",
     ) -> UUID:
         post_id = uuid4()
         published_at = ago(hours=hours_ago) if status == "published" else None
         self.sql(
             "INSERT INTO platform.posts (id, persona_id, format, topic, caption, "
             "media_uri, hashtags, status, published_at) "
-            "VALUES (%s, %s, %s, 'topic', 'A caption', %s, %s, %s, %s)",
+            "VALUES (%s, %s, %s, 'topic', %s, %s, %s, %s, %s)",
             post_id,
             agent.id,
             format,
+            caption,
             media_uri or f"fake://media/{post_id}",
             ["#hello"],
             status,
