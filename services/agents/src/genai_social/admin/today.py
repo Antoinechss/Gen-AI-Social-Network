@@ -23,7 +23,7 @@ from genai_social.db.platform_tables import (
 from genai_social.llm.budget import day_start
 
 STALE_AFTER = timedelta(hours=12)
-"""A post waiting for review this long is flagged: the run expires it."""
+"""A post waiting for review this long is flagged (a run only expires one after 72 h)."""
 
 Level = Literal["ok", "close", "reached"]
 
@@ -40,8 +40,9 @@ class Today:
     new_users: int
     relationships_changed: int
     failed_runs: int
-    """Post runs that ended as a failure today (cost events tagged `failed`): each one
-    needs a look."""
+    """Post runs that ended as a failure today, each counted once (the distinct runs of
+    the cost events tagged `failed`, like the Costs page). Only runs that made a paid call
+    today are seen: one that failed before any is not measured."""
     moderation_queued: int
     """Human texts published and waiting for an admin (queued by the judge)."""
     moderation_pending: int
@@ -101,7 +102,7 @@ class PostgresTodayStore:
                     AgentRelationshipRow.updated_at >= since,
                 ),
                 failed_runs=await count(
-                    CostEventRow.id,
+                    func.distinct(CostEventRow.run_id),
                     CostEventRow.ts >= since,
                     CostEventRow.outcome == "failed",
                     CostEventRow.demo.is_(False),

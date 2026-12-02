@@ -80,25 +80,32 @@ def test_it_counts_what_is_waiting_and_what_happened_since_midnight(db: str) -> 
         uuid4(),
         YESTERDAY,
     )
-    for human, agent, when, deleted in (
-        (True, False, NOW - timedelta(hours=1), False),
-        (True, False, NOW - timedelta(hours=2), True),  # deleted: not counted
-        (False, True, NOW - timedelta(hours=3), False),
-        (True, False, YESTERDAY, False),  # yesterday's
+    for human, agent, when in (
+        (True, False, NOW - timedelta(hours=1)),
+        (False, True, NOW - timedelta(hours=3)),
+        (True, False, YESTERDAY),  # yesterday's
     ):
         sql(
             db,
             "INSERT INTO platform.comments (id, post_id, user_id, author_handle, "
-            "author_is_agent, text, likes, created_at, deleted_at) "
-            "VALUES (%s, %s, %s, %s, %s, 'x', 0, %s, %s)",
+            "author_is_agent, text, likes, created_at) VALUES (%s, %s, %s, %s, %s, 'x', 0, %s)",
             uuid4(),
             first,
-            user if human and not deleted else None,
-            "sam_eats" if human and not deleted else "",
+            user if human else None,
+            "sam_eats" if human else "some_agent",
             agent,
             when,
-            when if deleted else None,
-        ) if not (human and deleted) else None
+        )
+    sql(  # a tombstone made today: a deleted comment is not counted
+        db,
+        "INSERT INTO platform.comments (id, post_id, user_id, author_handle, "
+        "author_is_agent, text, likes, created_at, deleted_at) "
+        "VALUES (%s, %s, NULL, '', false, '', 0, %s, %s)",
+        uuid4(),
+        first,
+        NOW - timedelta(hours=2),
+        NOW - timedelta(hours=1),
+    )
     sql(
         db,
         "INSERT INTO platform.agent_relationships (persona_id, other_id, type, strength, updated_at) "
@@ -110,9 +117,44 @@ def test_it_counts_what_is_waiting_and_what_happened_since_midnight(db: str) -> 
         PID,
         YESTERDAY,
     )
-    event(db, "0.01", NOW - timedelta(hours=1), outcome="failed")
-    event(db, "0.01", NOW - timedelta(hours=1), outcome="published")
-    event(db, "0.01", YESTERDAY, outcome="failed")  # yesterday's
+    run = "run-1"
+    for _ in range(3):  # one failed run, three paid calls: a single failed run
+        event(
+            db,
+            "0.01",
+            NOW - timedelta(hours=1),
+            outcome="failed",
+            workflow_id="w1",
+            run_id=run,
+        )
+    event(
+        db,
+        "0.01",
+        NOW - timedelta(hours=1),
+        outcome="failed",
+        workflow_id="w2",
+        run_id="run-2",
+    )
+    event(
+        db,
+        "0.01",
+        NOW - timedelta(hours=1),
+        outcome="published",
+        workflow_id="w3",
+        run_id="run-3",
+    )
+    event(
+        db, "0.01", YESTERDAY, outcome="failed", workflow_id="w4", run_id="run-4"
+    )  # yesterday's
+    event(
+        db,
+        "0.01",
+        NOW - timedelta(hours=1),
+        outcome="failed",
+        workflow_id="w5",
+        run_id="run-5",
+        demo=True,
+    )
     for tier, target in (("queue", uuid4()), ("queue", uuid4()), ("pending", uuid4())):
         sql(
             db,
@@ -131,5 +173,5 @@ def test_it_counts_what_is_waiting_and_what_happened_since_midnight(db: str) -> 
     assert found.new_users == 1
     assert (found.human_comments, found.agent_comments) == (1, 1)
     assert found.relationships_changed == 1
-    assert found.failed_runs == 1
+    assert found.failed_runs == 2  # runs, not calls; not yesterday's, not demo
     assert (found.moderation_queued, found.moderation_pending) == (2, 1)

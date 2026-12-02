@@ -173,7 +173,11 @@ def create_app(
     def render(
         request: Request, name: str, status_code: int = 200, **context: Any
     ) -> Response:
-        context |= {"htmx_url": HTMX_URL, "htmx_integrity": HTMX_INTEGRITY}
+        context |= {
+            "htmx_url": HTMX_URL,
+            "htmx_integrity": HTMX_INTEGRITY,
+            "has_today": today is not None,
+        }
         return TEMPLATES.TemplateResponse(
             request, name, context, status_code=status_code
         )

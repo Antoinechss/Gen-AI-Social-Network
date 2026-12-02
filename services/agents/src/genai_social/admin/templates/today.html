@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import state, spent %}
 {% block title %}Today{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="300">{% endblock %}
 {% block body %}
 <style>
   .gauge .name { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
@@ -16,7 +17,6 @@
   .alerts li { display: flex; gap: .75rem; align-items: baseline; padding: .75rem 0; border-bottom: 1px solid var(--line); }
   .alerts .state { flex: none; }
 </style>
-<meta http-equiv="refresh" content="300">
 <h1>Today <span class="muted">since {{ today.since | utc }} UTC · refreshes every 5 minutes</span></h1>
 
 <section aria-label="What needs a look">

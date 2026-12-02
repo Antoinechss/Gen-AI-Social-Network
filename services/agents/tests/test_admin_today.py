@@ -165,3 +165,18 @@ def test_the_page_shows_the_alerts_with_their_state_in_words() -> None:
     assert "Needs a look" in html and "Nothing needs a look." not in html
     assert "Act" in html and "Check" in html  # colour is never the only signal
     assert 'href="/costs"' in html
+
+
+def test_there_is_no_menu_entry_without_the_store() -> None:
+    app = create_app(
+        token=TOKEN,
+        store=FakeStore(),
+        signaller=FakeSignaller(),
+        costs=FakeCostStore(EMPTY),
+        caps=CAPS,
+        clock=lambda: NOW,
+    )
+    html = (
+        TestClient(app).get("/queue", headers={"Authorization": f"Bearer {TOKEN}"}).text
+    )
+    assert 'href="/today"' not in html and 'href="/queue"' in html
