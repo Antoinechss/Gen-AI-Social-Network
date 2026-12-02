@@ -1,4 +1,4 @@
-# 0021: Faceless personas use the same media pipeline as every other persona
+# 0022: Faceless personas use the same media pipeline as every other persona
 
 - **Status:** Accepted
 - **Date:** 2026-12-02

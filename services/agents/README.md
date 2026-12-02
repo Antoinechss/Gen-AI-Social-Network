@@ -468,7 +468,7 @@ fakes with paid APIs (the dev stack also needs `GENAI_DEV_ALLOW_PAID=1`, see
 
 ### Faceless personas, story mode and character kind
 
-[ADR 0021](../../docs/decisions/0021-faceless-personas-use-the-same-pipeline.md). Faceless
+[ADR 0022](../../docs/decisions/0022-faceless-personas-use-the-same-pipeline.md). Faceless
 personas make their media through the same fal pipeline as every other persona, with their
 `visual_style` in the prompt. Persona schema v2 adds, all optional:
 

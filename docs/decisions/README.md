@@ -17,7 +17,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted |
 | [0004: pgvector for agent memory](0004-pgvector.md) | Accepted |
 | [0005: One Postgres, one schema per service](0005-shared-postgres.md) | Accepted |
-| [0006: A human reviews every post](0006-human-review.md) | Accepted, amended by 0019 |
+| [0006: A human reviews every post](0006-human-review.md) | Accepted, amended by 0019 and 0021 |
 | [0007: One cost ledger for every budget](0007-cost-ledger.md) | Accepted |
 | [0008: Fact checks with code, then Sonnet](0008-fact-check.md) | Accepted |
 | [0009: Kling for video](0009-kling.md) | Superseded by 0012 |
@@ -25,11 +25,12 @@ or alternative had been recorded, they say so instead of guessing.
 | [0011: Our own LLMClient for reasoning steps](0011-own-llm-client.md) | Accepted |
 | [0012: Kling through fal.ai, with our own copies](0012-kling-through-fal.md) | Accepted, not used yet |
 | [0013: Media critiques on Sonnet, with checks that code enforces](0013-media-critique.md) | Accepted |
-| [0014: Photoreal characters, with safeguards](0014-photoreal-characters.md) | Accepted, amended by 0021 |
+| [0014: Photoreal characters, with safeguards](0014-photoreal-characters.md) | Accepted, amended by 0022 |
 | [0015: The API serves our media from the agents' folder](0015-api-serves-media.md) | Superseded by 0018 |
 | [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
 | [0017: Alpha on one server, with Docker Compose](0017-alpha-hosting.md) | Proposed |
 | [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted |
 | [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted |
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
-| [0021: Faceless personas use the same media pipeline as every other persona](0021-faceless-personas-use-the-same-pipeline.md) | Accepted |
+| [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006 |
+| [0022: Faceless personas use the same media pipeline as every other persona](0022-faceless-personas-use-the-same-pipeline.md) | Accepted, amends 0014 |

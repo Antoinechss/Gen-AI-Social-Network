@@ -39,7 +39,7 @@ FICTIONAL_CHARACTER = (
 )
 """In every prompt that generates an animal or non-human character (embodied personas
 with another character_kind, and mascots), where FICTIONAL_PERSON doesn't fit
-(ADR 0021, which amends ADR 0014)."""
+(ADR 0022, which amends ADR 0014)."""
 
 CharacterKind = Literal["human", "animal", "non_human"]
 
@@ -57,7 +57,7 @@ class EmbodiedModule(BaseModel):
         description="A person, an animal or another character; sets the prompt safeguard.",
     )
     """Humans get FICTIONAL_PERSON in their prompts; animals and other characters get
-    FICTIONAL_CHARACTER (ADR 0021)."""
+    FICTIONAL_CHARACTER (ADR 0022)."""
     art_style: Literal["stylised_3d", "anime", "illustrated", "photoreal"] = Field(
         description="Rendering style of the character; 'photoreal' is for fictional adults only."
     )
