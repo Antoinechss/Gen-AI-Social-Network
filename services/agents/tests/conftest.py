@@ -29,6 +29,9 @@ os.environ["LITELLM_MODE"] = "PRODUCTION"  # so LiteLLM doesn't even call it
 os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
 for name in ("GENAI_LLM_BACKEND", "GENAI_MEDIA_BACKEND", "GENAI_EMBEDDER_BACKEND"):
     os.environ[name] = "fake"
+os.environ["GENAI_MEDIA_STORAGE"] = "local"  # the S3 tests ask for s3 themselves
+for name in ("GENAI_CLOUDFLARE_ZONE_ID", "GENAI_CLOUDFLARE_API_TOKEN"):
+    os.environ.pop(name, None)
 if os.environ.get("GENAI_LIVE") != "1":
     for name in (*PROVIDER_KEYS, "LANGFUSE_HOST"):
         os.environ.pop(name, None)

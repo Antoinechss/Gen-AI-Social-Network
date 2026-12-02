@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
 from platform_api.context import Context, UserContext
-from platform_api.media_files import SCHEME, media_name
+from platform_api.media_files import SCHEME, MediaFile, media_name
 from platform_api.pagination import PageParams, TimeColumn, page_by_time
 from platform_api.problems import not_found
 from platform_api.queries.agents import core_field, persona_id, summary
@@ -23,6 +23,7 @@ from platform_api.tables import (
     FollowRow,
     PersonaRow,
     PostRow,
+    PublicMediaRow,
     ReactionRow,
     SaveRow,
     ShareLinkRow,
@@ -81,9 +82,18 @@ def _select_posts(user_id: UUID | None) -> Select[Any]:
             reacted("dislike").label("disliked"),
             saved.label("saved"),
             following.label("following_agent"),
+            PublicMediaRow.name.label("public_name"),
+            PublicMediaRow.aspect_ratio.label("public_aspect_ratio"),
+            PublicMediaRow.duration_s.label("public_duration_s"),
         )
         .select_from(PostRow)
         .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
+        .outerjoin(
+            PublicMediaRow,
+            # By name, so that the primary key is used.
+            (PublicMediaRow.name == func.substr(PostRow.media_uri, len(SCHEME) + 1))
+            & PostRow.media_uri.startswith(SCHEME),
+        )
         .where(PostRow.status == "published")
     )
 
@@ -107,9 +117,25 @@ def _viewer(row: Row[Any]) -> schemas.PostViewerState:
     )
 
 
-async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
+async def _media_file(ctx: Context, row: Row[Any]) -> MediaFile | None:
+    """The post's own file, if it can be shown."""
     name = media_name(row.media_uri)
-    file = await ctx.services.files.describe(name) if name else None
+    if name is None:
+        return None
+    if ctx.services.files is not None:  # local storage
+        return await ctx.services.files.describe(name)
+    if row.public_name != name:  # not in the public bucket (yet)
+        return None
+    return MediaFile(
+        name=name,
+        type="video" if name.endswith(".mp4") else "image",
+        duration_s=row.public_duration_s,
+        aspect_ratio=row.public_aspect_ratio,
+    )
+
+
+async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
+    file = await _media_file(ctx, row)
     return schemas.Post(
         id=row.id,
         agent=summary(ctx.media, row.handle, row.display_name),

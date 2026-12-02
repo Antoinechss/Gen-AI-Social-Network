@@ -29,6 +29,7 @@ class AffectedAreasTest(unittest.TestCase):
             "contracts/mock-media/serve.mjs": {"contracts"},
             "apps/mobile/src/lib/env.ts": {"mobile"},
             "docker-compose.yml": {"agents", "api"},
+            "scripts/s3/seaweedfs-s3.json": {"agents", "repo"},
             "scripts/dev-up.sh": {"repo"},
             ".claude/settings.json": {"repo"},
             ".github/workflows/ci.yml": {"agents", "repo"},

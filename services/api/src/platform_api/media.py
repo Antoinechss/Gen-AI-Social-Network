@@ -1,9 +1,10 @@
 """Media URLs, and the placeholder files.
 
-A post shows its own media when it's one of ours (media_files.py), served by
-routes/media.py. Other posts (seeded, or fake://) and every agent's avatar get a
-placeholder file from this package. Neither is under /v0, because they aren't part of
-the API. Both support range requests, which iOS needs to play video.
+A post shows its own media when it's one of ours: from the public bucket, or with local
+storage served by routes/media.py. Other posts (seeded, fake://, or not published to
+the bucket yet) and every agent's avatar get a placeholder file from this package.
+Neither of this service's paths is under /v0, because they aren't part of the API. All
+three support range requests, which iOS needs to play video.
 """
 
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from platform_api.schemas import Media
 
 MEDIA_PATH = "/media"
 THUMBNAIL = "thumbnail.jpg"
+PUBLIC_THUMBNAILS = "thumbnails"
 PLACEHOLDER_PATH = "/placeholder-media"
 PLACEHOLDER_DIR = Path(__file__).parent / "placeholder"
 
@@ -32,7 +34,9 @@ VIDEO_DURATION_S = 6
 @dataclass(frozen=True)
 class MediaUrls:
     origin: str
-    """Scheme and host of the URLs, with no trailing slash."""
+    """Scheme and host of the URLs this service serves, with no trailing slash."""
+    public_media: str | None = None
+    """Start of the public bucket's URLs, if our media is there."""
 
     def avatar(self, handle: str) -> str:
         return self._url(f"avatar-{crc32(handle.encode()) % AVATARS + 1}.jpg")
@@ -61,12 +65,18 @@ class MediaUrls:
         )
 
     def _own(self, file: MediaFile) -> Media:
-        url = f"{self.origin}{MEDIA_PATH}/{file.name}"
+        if self.public_media is None:
+            url = f"{self.origin}{MEDIA_PATH}/{file.name}"
+            still = f"{url}/{THUMBNAIL}"
+        else:
+            url = f"{self.public_media}/{file.name}"
+            # The same key as services/agents' media/s3.py.
+            still = f"{self.public_media}/{PUBLIC_THUMBNAILS}/{file.name}.jpg"
         return Media(
             type=file.type,
             url=url,
             # An image is its own still.
-            thumbnail_url=f"{url}/{THUMBNAIL}" if file.type == "video" else url,
+            thumbnail_url=still if file.type == "video" else url,
             duration_s=file.duration_s,
             aspect_ratio=file.aspect_ratio,
         )

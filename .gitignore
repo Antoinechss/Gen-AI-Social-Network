@@ -19,8 +19,10 @@ htmlcov/
 # Local stack (scripts/dev-up.sh)
 .dev-logs/
 
-# Generated media (our copies)
+# Generated media (our copies): the tests' storage, media from before object storage,
+# and downloaded copies
 services/agents/.media/
+services/agents/.media-cache/
 # Personas' reference images and voice clips (`personas sync`): never in Git
 services/agents/assets/
 # Still images the API makes from them

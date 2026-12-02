@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Starts the local stack in the background: Postgres, the Temporal dev server, the
-# agents worker, the Platform API, the admin tool and a proxy that gives them fixed
-# addresses (scripts/Caddyfile). Stop it with scripts/dev-down.sh.
+# Starts the local stack in the background: Postgres, the S3 storage server, the
+# Temporal dev server, the agents worker, the Platform API, the admin tool and a proxy
+# that gives them fixed addresses (scripts/Caddyfile). Stop it with scripts/dev-down.sh.
 #
 # Logs go to .dev-logs/. If something fails to start, what was started is stopped again
-# (except Postgres). This script never prints a secret, nor anything from the logs.
+# (except Postgres and the storage). This script never prints a secret, nor anything
+# from the logs.
 #
 # DEV_API_HOST=0.0.0.0 lets phones on your Wi-Fi reach the API (default: 127.0.0.1).
+# For generated media there too, see "Running everything locally" in the README.
 set -euo pipefail
 # Job control: without it, bash makes background processes ignore SIGINT, which the
 # worker needs to stop cleanly. It also keeps Ctrl-C here from reaching them.
@@ -168,6 +170,12 @@ compose up -d --wait postgres >"$LOGS/postgres.log" 2>&1 ||
 (cd "$AGENTS" && .venv/bin/python -m alembic current --check-heads) >"$LOGS/migrations.log" 2>&1 ||
   fail "the database isn't up to date: run 'uv run alembic upgrade head' in services/agents" \
     "(details: .dev-logs/migrations.log)"
+
+echo "Starting storage..."
+compose up -d --wait s3 >"$LOGS/s3.log" 2>&1 ||
+  fail "the storage server isn't healthy: see .dev-logs/s3.log"
+(cd "$AGENTS" && .venv/bin/python -m genai_social.media buckets) >>"$LOGS/s3.log" 2>&1 ||
+  fail "the storage buckets can't be created: see .dev-logs/s3.log"
 
 start temporal "$ROOT" "$TEMPORAL" server start-dev \
   --db-filename "$TEMPORAL_DB" --log-level warn

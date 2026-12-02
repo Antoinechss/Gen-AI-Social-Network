@@ -4,8 +4,10 @@ from uuid import uuid4
 import pytest
 
 from genai_social.agents.reasoning.hooks import on_post_approved, on_post_rejected
+from genai_social.agents.reasoning.ports import MediaSyncResult, TransientError
 from genai_social.agents.schemas.loop import PostPlan, PublishRequest
 from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.workflows.media_sync_activities import MediaSyncActivities
 from tests.helpers import (
     EMBODIED,
     FACELESS,
@@ -128,3 +130,40 @@ def test_hooks_reject_request_from_another_persona(hook: str) -> None:
             asyncio.run(on_post_rejected(request, FACELESS, fakes.deps, "nope"))
     assert fakes.memory.posts == [] and fakes.memory.feedback == []
     assert fakes.platform.published_posts == fakes.platform.rejected_posts == []
+
+
+def test_media_is_made_public_only_once_the_post_is_published() -> None:
+    fakes = setup(FACELESS)
+    request = request_for(FACELESS)
+
+    asyncio.run(on_post_approved(request, FACELESS, fakes.deps))
+
+    assert fakes.public_media.published == [(request.media_uri, (request.request_id,))]
+
+
+def test_rejected_media_is_never_made_public() -> None:
+    fakes = setup(FACELESS)
+
+    asyncio.run(
+        on_post_rejected(request_for(FACELESS), FACELESS, fakes.deps, "off-brand")
+    )
+
+    assert fakes.public_media.published == []
+
+
+def test_a_media_failure_does_not_block_the_approval() -> None:
+    fakes = setup(EMBODIED)
+    fakes.public_media.error = TransientError("storage is down")
+
+    asyncio.run(on_post_approved(request_for(EMBODIED), EMBODIED, fakes.deps))
+
+    assert len(fakes.platform.published_posts) == 1
+    assert len(fakes.memory.posts) == len(fakes.memory.events) == 1
+
+
+def test_the_media_sync_workflow_runs_the_sync() -> None:
+    fakes = setup(FACELESS)
+
+    result = asyncio.run(MediaSyncActivities(fakes.deps).sync())
+
+    assert (result, fakes.public_media.syncs) == (MediaSyncResult(published=1), 1)

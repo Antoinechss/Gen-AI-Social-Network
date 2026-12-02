@@ -190,3 +190,28 @@ class PostMetricsRow(Base):
     images."""
     seeded: Mapped[bool] = mapped_column(Boolean, server_default=false())
     """Made-up numbers from dev/seed.py. Posts that have them get no real snapshots."""
+
+
+class PublicMediaRow(Base):
+    """A file that is (or may still be) in the public bucket, with what the API needs
+    to say about it. Written only by media/publishing.py: added once the file and a
+    video's still image are there, and deleted once they are gone."""
+
+    __tablename__ = "public_media"
+    __table_args__ = (
+        CheckConstraint(
+            "aspect_ratio IN ('1:1', '4:5', '9:16', '16:9')", name="aspect_ratio"
+        ),
+        # Videos have a length, images don't.
+        CheckConstraint(
+            "(duration_s IS NOT NULL) = (name LIKE '%.mp4')", name="duration_s"
+        ),
+        CheckConstraint("duration_s > 0", name="duration_s_positive"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    """The file's name in media://<name>."""
+    aspect_ratio: Mapped[str] = mapped_column(Text)
+    duration_s: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = created_at_column()

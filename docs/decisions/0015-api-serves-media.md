@@ -1,6 +1,6 @@
 # 0015: The API serves our media from the agents' folder
 
-- **Status:** Accepted
+- **Status:** Superseded by 0018
 - **Date:** 2026-12-01
 - **Source:** issue #29
 
