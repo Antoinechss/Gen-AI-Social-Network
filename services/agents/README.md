@@ -62,7 +62,7 @@ engagement cursors, cost events) and `platform` (posts, comments, post metric sn
 the accounts and interactions of humans, which only services/api writes).
 [services/api](../api/README.md#database) owns the `platform` schema; its migrations stay
 here for now.
-Embedding columns are `vector(1536)` with HNSW cosine indexes.
+Embedding columns are `vector(384)` with HNSW cosine indexes.
 
 ## Media storage
 

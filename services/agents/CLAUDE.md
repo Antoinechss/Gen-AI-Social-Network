@@ -39,7 +39,7 @@ Paid calls and keys (src/genai_social/llm/):
 - PostWorkflow tags its run's costs as its last step, on every path except termination and timeouts (patch "tag-cost-outcome"). Tagging must never change how a run ends.
 - Langfuse gets metadata only, never prompts or answers.
 
-Database: Postgres 17 + pgvector (docker-compose.yml at the repo root, host port 5433). SQLAlchemy 2.0 typed ORM in src/genai_social/db/, schemas `agent` and `platform`. Schema changes only via Alembic migrations (migrations/, sequential --rev-id, review autogenerate output, never create_all). Embedding size is the single constant EMBEDDING_DIMENSIONS (1536); migrations hard-code the value they were written with. DB tests are @pytest.mark.integration.
+Database: Postgres 17 + pgvector (docker-compose.yml at the repo root, host port 5433). SQLAlchemy 2.0 typed ORM in src/genai_social/db/, schemas `agent` and `platform`. Schema changes only via Alembic migrations (migrations/, sequential --rev-id, review autogenerate output, never create_all). Embedding size is the single constant EMBEDDING_DIMENSIONS (384); migrations hard-code the value they were written with. DB tests are @pytest.mark.integration.
 
 `platform` schema: services/api owns it, but its migrations stay here for now, with the table definitions Alembic needs: db/platform_tables.py (tables the agents use) and db/api_tables.py (only services/api writes them; db/metrics.py reads them). A `platform` change also updates services/api/src/platform_api/tables.py, and its tests must pass. Comments can now be deleted: skip tombstones (`deleted_at`) when reading, and lock the post before replying (see CommentRow).
 

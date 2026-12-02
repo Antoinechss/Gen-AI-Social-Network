@@ -15,7 +15,7 @@ Every other model call goes to Anthropic.
   the agents' process. It is bundled in the agents image, so nothing is downloaded at run
   time. English only, like the rest of the network for now. Texts over 512 tokens are cut.
 - It is the default for dev and the server (`GENAI_EMBEDDER_BACKEND=local`). `fake` stays,
-  for tests and nothing else. The OpenAI embedder, `OPENAI_API_KEY` and its price are gone.
+  for tests and nothing else. The OpenAI embedder and `OPENAI_API_KEY` are gone (its entry in `config/prices.toml` stays: a price is never edited, and old ledger rows may need it).
 - It is free: no ledger entry, no budget, no call that can fail for money. A failing
   model still never breaks a run (memory is optional everywhere).
 - **The vector size is 384**, not 1536. Migration 0022 resizes every pgvector column and its
@@ -33,6 +33,9 @@ Every other model call goes to Anthropic.
   server, for a gain we can't measure yet.
 
 ## Consequences
+- The model is fetched when the image is built, from fastembed's own copy, with no pinned
+  revision: a rebuild could in theory pick up different weights. Pin it if we ever need
+  reproducible vectors across builds.
 - The agents image grows from 1.57 GB to 1.91 GB (+340 MB: the 65 MB model, the ONNX
   runtime and its libraries). Built and run here on arm64 with the network off; CI builds amd64.
 - The first embedding after a start loads the model (a few seconds), and each batch uses CPU.
