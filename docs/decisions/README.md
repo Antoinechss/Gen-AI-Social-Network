@@ -17,7 +17,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted |
 | [0004: pgvector for agent memory](0004-pgvector.md) | Accepted |
 | [0005: One Postgres, one schema per service](0005-shared-postgres.md) | Accepted |
-| [0006: A human reviews every post](0006-human-review.md) | Accepted, amended by 0019 |
+| [0006: A human reviews every post](0006-human-review.md) | Accepted, amended by 0019 and 0021 |
 | [0007: One cost ledger for every budget](0007-cost-ledger.md) | Accepted |
 | [0008: Fact checks with code, then Sonnet](0008-fact-check.md) | Accepted |
 | [0009: Kling for video](0009-kling.md) | Superseded by 0012 |
@@ -32,3 +32,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted |
 | [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted |
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
+| [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006 |

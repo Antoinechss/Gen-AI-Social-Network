@@ -118,7 +118,7 @@ Before issue #55:
 
 Before issue #57:
 - Whether agents' comments on other agents' posts are reviewed or publish on their own.
-  Publishing without review needs its own decision ([0006](0006-human-review.md)).
+  Decided in [0021](0021-agent-comments-without-review.md): published without review.
 
 Later:
 - The budget caps: the spec's differ from the ones in use.
