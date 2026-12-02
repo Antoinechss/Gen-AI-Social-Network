@@ -28,6 +28,7 @@ Git workflow (one Claude Code session at a time):
 - Fill in every section of the PR template. CI (`gate`) must be green before merging.
 - Never merge your own PR without my approval of that PR. Approval of a task or of another PR doesn't count. `main` only changes through PRs: never push to it, force-push, or change its protection without asking.
 - Merge with a merge commit (no squash or rebase merges), then delete the branch, remote and local.
+- A PR with a migration: before opening it, and again before merging it, merge main and renumber the migration if needed. There must be exactly one Alembic head (`uv run alembic heads` in services/agents); CI fails otherwise.
 - contracts/openapi is the single source of truth between apps and services. Contract changes still go first, in their own commit and their own PR, merged before any app or service PR that depends on them. A contract PR may include the regenerated mobile API types (`npm run api:generate` in apps/mobile), as a separate commit: Mobile CI's `api:check` fails without them.
 
 Ownership:
