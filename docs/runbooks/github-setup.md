@@ -18,6 +18,11 @@ gh api -X PUT repos/{owner}/{repo}/branches/main/protection \
 
 PRs opened before that don't have the `gate` check. Update them with `gh pr update-branch N`.
 
+A branch must also be **up to date with `main`** before it merges (`strict`): CI then always
+tests the result of the merge. Two PRs that are green alone can still break `main` together
+(#50 and #62 did). After another PR merges, update yours with `gh pr update-branch N` (or
+merge `main` into it) and wait for `gate` again.
+
 `gate` is the only required check because the others only run when their area changes. If a
 required check doesn't run, GitHub blocks the PR forever. `gate` always runs, and fails if
 any check that ran failed or was cancelled.

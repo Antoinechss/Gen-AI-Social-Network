@@ -39,9 +39,9 @@ jobs:
       # Likewise for the S3 tests.
       GENAI_REQUIRE_S3: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           working-directory: services/agents
           python-version: "3.12"
@@ -53,7 +53,7 @@ jobs:
       # Temporal CLI dev server used by schedule tests (~120 MB) into the system
       # temp dir on first use; file names include the SDK version.
       - name: Cache Temporal test binaries
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             /tmp/temporal-test-server-sdk-python-*
