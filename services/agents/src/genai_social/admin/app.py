@@ -249,7 +249,12 @@ def create_app(
         found = await stats.stats(clock())
         most = max([1, *(a.likes + a.comments for a in found.agents)])
         return render(
-            request, "stats.html", stats=found, chart=line_chart(found.days), most=most
+            request,
+            "stats.html",
+            stats=found,
+            chart=line_chart(found.days),
+            most=most,
+            rate=caps.usd_to_eur,
         )
 
     @app.get("/history", dependencies=[Depends(page_auth)])

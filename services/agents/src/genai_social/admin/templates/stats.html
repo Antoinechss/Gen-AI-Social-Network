@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import state %}
+{% from "_macros.html" import state, spent %}
 {% block title %}Stats{% endblock %}
 {% block head %}<meta http-equiv="refresh" content="300">{% endblock %}
 {% block body %}
@@ -30,7 +30,7 @@
       <tr>
         <td>{{ c.name }}{% if c.note %}<br><span class="muted">{{ c.note }}</span>{% endif %}</td>
         <td>{{ c.target }}</td>
-        <td>{{ c.value if c.value else "–" }}</td>
+        <td>{% if c.euros %}{{ spent(c.euros[0], rate, cents=true) }} of {{ c.euros[1] | eur }}{% else %}{{ c.value if c.value else "–" }}{% endif %}</td>
         <td>{% if c.status == "met" %}{{ state("ok", "Met") }}{% elif c.status == "missed" %}{{ state("reached", "Missed") }}{% else %}<span class="none">Not measured</span>{% endif %}</td>
       </tr>
     {% endfor %}
@@ -40,11 +40,11 @@
 
 <section aria-label="Activity">
   <h2 style="margin-top:2.5rem">Activity per day</h2>
-  <svg class="chart" viewBox="0 0 1000 240" role="img" aria-label="People active, comments by people and comments by agents per day; the numbers are in the table below">
-    <line x1="44" x2="992" y1="12" y2="12"/><line x1="44" x2="992" y1="214" y2="214"/>
-    <text x="38" y="16" text-anchor="end">{{ chart.top }}</text><text x="38" y="218" text-anchor="end">0</text>
+  <svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="People active, comments by people and comments by agents per day; the numbers are in the table below">
+    <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.top_y }}" y2="{{ chart.top_y }}"/><line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.bottom_y }}" y2="{{ chart.bottom_y }}"/>
+    <text x="{{ chart.left - 6 }}" y="{{ chart.top_y + 4 }}" text-anchor="end">{{ chart.top }}</text><text x="{{ chart.left - 6 }}" y="{{ chart.bottom_y + 4 }}" text-anchor="end">0</text>
     {% for line in chart.lines %}<polyline class="l{{ loop.index }}" points="{{ line.points }}"/>{% endfor %}
-    {% for x, label in chart.labels %}<text x="{{ x }}" y="234" text-anchor="middle">{{ label }}</text>{% endfor %}
+    {% for x, label in chart.labels %}<text x="{{ x }}" y="{{ chart.height - 6 }}" text-anchor="middle">{{ label }}</text>{% endfor %}
   </svg>
   <div class="legend">
     {% for line in chart.lines %}<span><svg width="30" height="10" aria-hidden="true"><line x1="0" x2="30" y1="5" y2="5" stroke="#1f2328" stroke-width="2" {% if loop.index == 2 %}stroke-dasharray="6 3"{% elif loop.index == 3 %}stroke-dasharray="2 3"{% endif %}/></svg> {{ line.name }} <span class="muted">(today {{ line.last }})</span></span>{% endfor %}

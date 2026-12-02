@@ -65,13 +65,18 @@ def test_what_is_not_recorded_is_not_measured_never_met_or_zero() -> None:
     assert "Posts published on schedule" in names
     assert "Canon contradictions published" in names
     assert "Prompt tricks that changed an agent's behaviour" in names
-    assert all(c.value is None and c.note for c in unmeasured)  # and it says why
+    assert all(c.note for c in unmeasured)  # each says why
+    # No value, except failed runs, whose "none recorded" is not proof of none.
+    assert [c.name for c in unmeasured if c.value is not None] == [
+        "Post runs that failed"
+    ]
 
 
 def test_the_measured_criteria_are_met_or_missed_against_their_targets() -> None:
     ok = by_name(crit())
     assert ok["Posts rejected at review"].status == "met"  # 10%
-    assert ok["Post runs that failed"].status == "met"
+    assert ok["Post runs that failed"].status == "not_measured"  # no record, no proof
+    assert ok["Post runs that failed"].value == "none recorded"
     assert ok["Median time to an agent's reply"].status == "met"
     assert ok["Spend"].status == "met"
     bad = by_name(

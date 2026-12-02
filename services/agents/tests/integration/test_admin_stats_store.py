@@ -41,7 +41,9 @@ def test_an_empty_database_has_a_full_window_of_zeros_and_nothing_measured(
     by = {c.name: c for c in found.criteria}
     assert by["Posts rejected at review"].status == "not_measured"
     assert by["Median time to an agent's reply"].status == "not_measured"
-    assert by["Post runs that failed"].status == "met"  # zero failures is a measurement
+    assert (
+        by["Post runs that failed"].status == "not_measured"
+    )  # nothing recorded proves nothing
 
 
 def test_it_counts_activity_engagement_and_the_measured_criteria(db: str) -> None:
@@ -128,7 +130,8 @@ def test_it_counts_activity_engagement_and_the_measured_criteria(db: str) -> Non
         ana,
         ago(hours=2),
     )
-    event(db, "2.00", ago(hours=1), outcome="failed", workflow_id="w", run_id="r")
+    for cost in ("1.00", "0.50", "0.50"):  # one failed run, three paid calls
+        event(db, cost, ago(hours=1), outcome="failed", workflow_id="w", run_id="r")
     event(db, "4.00", ago(hours=1), outcome="published", workflow_id="w2", run_id="r2")
     event(
         db,
@@ -138,6 +141,16 @@ def test_it_counts_activity_engagement_and_the_measured_criteria(db: str) -> Non
         workflow_id="w3",
         run_id="r3",
         demo=True,
+    )
+
+    sql(  # a tombstone made today: a deleted comment counts nowhere
+        db,
+        "INSERT INTO platform.comments (id, post_id, user_id, author_handle, author_is_agent, "
+        "text, likes, created_at, deleted_at) VALUES (%s, %s, NULL, '', false, '', 0, %s, %s)",
+        uuid4(),
+        posts["nova"],
+        ago(hours=1),
+        ago(minutes=30),
     )
 
     found = stats(db)
@@ -160,4 +173,6 @@ def test_it_counts_activity_engagement_and_the_measured_criteria(db: str) -> Non
     )
     assert by["Median time to an agent's reply"].value == "10 minutes"
     assert by["Median time to an agent's reply"].status == "met"
-    assert "EUR 3.00" in (by["Spend"].value or "")  # (2 + 4) x 0.5, never the demo 100
+    assert by["Spend"].euros is not None and by["Spend"].euros[0] == Decimal(
+        "3.00"
+    )  # (2 + 4) x 0.5, never the demo 100

@@ -13,7 +13,13 @@ from typing import Literal, Protocol
 from sqlalchemy import Date, cast, func, select, union_all
 
 from genai_social.db.agent_tables import CostEventRow, PersonaRow
-from genai_social.db.api_tables import FollowRow, ReactionRow, ViewRow
+from genai_social.db.api_tables import (
+    CommentLikeRow,
+    FollowRow,
+    ReactionRow,
+    SaveRow,
+    ViewRow,
+)
 from genai_social.db.engine import Sessions
 from genai_social.db.platform_tables import CommentRow, PostRow
 from genai_social.llm.budget import day_start
@@ -58,6 +64,9 @@ class Criterion:
     """What was measured, as text; None when it wasn't."""
     status: Status
     note: str = ""
+    euros: tuple[Decimal, Decimal] | None = None
+    """For spending: what was spent and what the pace allows, shown with the euro
+    macros (their dollars are in a tooltip)."""
 
 
 @dataclass(frozen=True)
@@ -97,12 +106,16 @@ def criteria(
             "90% or more of those planned",
             "Plans aren't recorded: nothing says what was meant to go out.",
         ),
+        # Only failed runs that made a paid call leave a record: a run that fails before
+        # one (or whose tagging failed, or that was terminated) isn't seen. So a count is
+        # proof of a miss, and no count proves nothing.
         Criterion(
             "Post runs that failed",
             "0 a week that need a hand fix",
-            f"{failed_runs_week} this week",
-            judge(failed_runs_week == 0),
-            "Counts every failed run, hand fix or not: an upper bound.",
+            f"{failed_runs_week} this week" if failed_runs_week else "none recorded",
+            "missed" if failed_runs_week else "not_measured",
+            "Last 7 days. Only failed runs that made a paid call are recorded, so this "
+            "can't show that nothing failed.",
         ),
         not_measured(
             "Story or topic changes traced to comments",
@@ -129,7 +142,7 @@ def criteria(
                 "Under 20%",
                 f"{share:.0%} ({rejected} of {decided})",
                 judge(share < MAX_REJECTED_AT_REVIEW),
-                "Includes posts that expired.",
+                "Posts created in the last 14 days; includes those that expired.",
             )
         )
     else:
@@ -160,7 +173,8 @@ def criteria(
                 "Under 30 minutes in active hours",
                 f"{median_reply_minutes:.0f} minutes",
                 judge(median_reply_minutes < MAX_MEDIAN_REPLY_MINUTES),
-                "Over all hours: the agents' active hours aren't used.",
+                "Last 14 days, all hours, and only comments an agent answered: unanswered "
+                "ones aren't counted.",
             )
         )
     days_in_month = (now.replace(day=28) + timedelta(days=4)).replace(
@@ -174,6 +188,7 @@ def criteria(
             f"EUR {month_spend_eur:,.2f} of EUR {pace:,.2f} (day {now.day})",
             judge(month_spend_eur <= pace),
             "This month, real calls only (never demo data).",
+            euros=(month_spend_eur, pace),
         )
     )
     return tuple(out)
@@ -211,13 +226,16 @@ class PostgresStatsStore:
                 live,
                 CommentRow.author_is_agent.is_(True),
             )
-            # Distinct people a day, over everything a person can do.
+            # Distinct people a day, over what a person does that is kept (an unlike or an
+            # unfollow removes its row, so earlier activity can drop out).
             actions = union_all(
                 select(
                     CommentRow.user_id.label("u"), CommentRow.created_at.label("at")
                 ).where(CommentRow.user_id.is_not(None), live),
                 select(ReactionRow.user_id, ReactionRow.created_at),
                 select(FollowRow.user_id, FollowRow.created_at),
+                select(SaveRow.user_id, SaveRow.created_at),
+                select(CommentLikeRow.user_id, CommentLikeRow.created_at),
                 select(ViewRow.user_id, ViewRow.created_at).where(
                     ViewRow.user_id.is_not(None)
                 ),
@@ -371,6 +389,12 @@ class Line:
 
 @dataclass(frozen=True)
 class LineChart:
+    width: int
+    height: int
+    left: int
+    right: int
+    top_y: int
+    bottom_y: int
     lines: tuple[Line, ...]
     top: int
     """What the highest gridline stands for."""
@@ -408,4 +432,14 @@ def line_chart(days: tuple[DayPoint, ...]) -> LineChart:
         for i, d in enumerate(days)
         if i % 2 == 0
     )
-    return LineChart(lines, top, labels)
+    return LineChart(
+        CHART_WIDTH,
+        CHART_HEIGHT,
+        CHART_LEFT,
+        CHART_WIDTH - CHART_RIGHT,
+        CHART_TOP,
+        CHART_HEIGHT - CHART_BOTTOM,
+        lines,
+        top,
+        labels,
+    )
