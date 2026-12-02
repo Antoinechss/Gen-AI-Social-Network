@@ -47,6 +47,35 @@ NOT_ACCEPTED = (429, 503)
 REFS = ("status_url", "response_url", "cancel_url")
 
 
+def _f5_tts(text: str, clip: Asset) -> dict[str, Any]:
+    # https://fal.ai/models/fal-ai/f5-tts/api (read 2026-12-02)
+    return {
+        "gen_text": text,
+        "ref_audio_url": data_uri(clip),
+        "ref_text": "",  # empty: fal transcribes the recording itself
+        "model_type": "F5-TTS",
+        "remove_silence": True,
+        "enable_safety_checker": True,
+    }
+
+
+def _heygen_turbo(text: str, clip: Asset) -> dict[str, Any]:
+    # https://fal.ai/models/heygen/heygen-voice/turbo/api (read 2026-12-02)
+    return {
+        "text": text,
+        "reference_audio_url": data_uri(clip),
+        "enable_safety_checker": True,
+    }
+
+
+SPEECH_MODELS = {
+    "fal-ai/f5-tts": _f5_tts,
+    "heygen/heygen-voice/turbo": _heygen_turbo,
+}
+"""Text-to-speech models whose request we know how to build, by fal's model id. A model
+needs an entry here, and a price in prices.toml, before config/media.toml can use it."""
+
+
 def data_uri(asset: Asset) -> str:
     kind = mimetypes.guess_type(asset.path.name)[0] or "application/octet-stream"
     return f"data:{kind};base64,{base64.b64encode(asset.data).decode()}"
@@ -132,7 +161,13 @@ class FalMediaClient(PaidMediaClient):
         if references:
             body["image_urls"] = [data_uri(image) for image in references]
             names = ", ".join(f"@Image{n}" for n in range(1, len(references) + 1))
-            prompt = f"{names} show the same main character. {prompt}"
+            if spec.reference_role == "style":
+                prompt = (
+                    f"{names} only show the style to match: its palette, composition "
+                    f"and texture. Don't copy what it shows. {prompt}"
+                )
+            else:
+                prompt = f"{names} show the same main character. {prompt}"
         body["prompt"] = self._with_negative(prompt, spec)
         return Request("image", model, body, Units(images=1))
 
@@ -141,6 +176,19 @@ class FalMediaClient(PaidMediaClient):
             return super()._build_voice(clip)
         body = {"voice_url": data_uri(clip), "enable_safety_checker": True}
         return Request("voice", self._config.voice, body, Units(requests=1))
+
+    def _build_speech(self, text: str, clip: Asset) -> Request:
+        model = self._config.tts
+        if model is None or model not in SPEECH_MODELS:
+            known = ", ".join(SPEECH_MODELS)
+            raise StepFailed(f"fal has no request for the tts model {model!r}: {known}")
+        # Priced by the characters it speaks.
+        return Request(
+            "speech",
+            model,
+            SPEECH_MODELS[model](text, clip),
+            Units(characters=len(text)),
+        )
 
     def _aspect_ratio(self, spec: GenerationSpec) -> str:
         ratios = (
@@ -240,6 +288,10 @@ class FalMediaClient(PaidMediaClient):
         found: object = None
         if job.kind == "voice":
             found = data.get("voice_id")
+        elif job.kind == "speech":
+            # f5-tts answers audio_url, heygen audio: both have the file's url.
+            audio = data.get("audio") or data.get("audio_url")
+            found = audio.get("url") if isinstance(audio, dict) else None
         elif job.kind == "video" and isinstance(video := data.get("video"), dict):
             found = video.get("url")
         elif isinstance(images := data.get("images"), list) and images:

@@ -224,7 +224,7 @@ class MediaJobRow(Base):
 
     __tablename__ = "media_jobs"
     __table_args__ = (
-        CheckConstraint("kind IN ('image', 'video', 'voice')", name="kind"),
+        CheckConstraint("kind IN ('image', 'video', 'voice', 'speech')", name="kind"),
         CheckConstraint(
             "status IN ('sending', 'sent', 'generated', 'stored', 'failed', "
             "'moderated')",

@@ -25,7 +25,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0011: Our own LLMClient for reasoning steps](0011-own-llm-client.md) | Accepted |
 | [0012: Kling through fal.ai, with our own copies](0012-kling-through-fal.md) | Accepted, not used yet |
 | [0013: Media critiques on Sonnet, with checks that code enforces](0013-media-critique.md) | Accepted |
-| [0014: Photoreal characters, with safeguards](0014-photoreal-characters.md) | Accepted |
+| [0014: Photoreal characters, with safeguards](0014-photoreal-characters.md) | Accepted, amended by 0022 |
 | [0015: The API serves our media from the agents' folder](0015-api-serves-media.md) | Superseded by 0018 |
 | [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
 | [0017: Alpha on one server, with Docker Compose](0017-alpha-hosting.md) | Proposed |
@@ -33,3 +33,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted |
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
 | [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006 |
+| [0022: Faceless personas use the same media pipeline as every other persona](0022-faceless-personas-use-the-same-pipeline.md) | Accepted, amends 0014 |

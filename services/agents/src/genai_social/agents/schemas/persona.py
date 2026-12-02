@@ -6,7 +6,7 @@ deeply immutable (and hashable).
 """
 
 import math
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -22,6 +22,7 @@ from pydantic import (
 from genai_social.agents.schemas.archetypes import (
     ArchetypeModule,
     EmbodiedModule,
+    FacelessModule,
     reference_image_handle,
 )
 from genai_social.agents.schemas.shared import KnowledgeConfig, asset_handle
@@ -122,6 +123,12 @@ class PersonaCore(BaseModel):
     content_mode: Literal["persona", "knowledge", "creative"] = Field(
         description="What drives content: personality, factual knowledge, or creative work."
     )
+    story_mode: Literal["narrative", "topic"] = Field(
+        default="narrative",
+        description="Story arcs ('narrative') or a topic queue ('topic'); see below.",
+    )
+    """Left out, it is 'narrative' for embodied and partial personas and 'topic' for
+    faceless ones (see the validator below). #55 builds the two modes on it."""
     niche: str = Field(
         description="Main subject area the persona is known for, e.g. 'vegan cooking'."
     )
@@ -174,6 +181,17 @@ class PersonaCore(BaseModel):
         default="active",
         description="Whether the persona's agent is currently publishing.",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_story_mode(cls, data: Any) -> Any:
+        """Older files have no story_mode: it follows from the archetype."""
+        if isinstance(data, dict) and data.get("story_mode") is None:
+            data = dict(data)
+            data.pop("story_mode", None)
+            if data.get("archetype") == "faceless":
+                data["story_mode"] = "topic"
+        return data
 
     @field_validator("stances")
     @classmethod
@@ -234,6 +252,18 @@ class Persona(BaseModel):
                 f"the voice clip must be under assets/personas/{core.handle}/, "
                 f"got {clip!r}"
             )
+
+        if isinstance(module, FacelessModule):
+            foreign = [
+                path
+                for path in module.style_reference_images
+                if asset_handle(path) != core.handle  # also paths outside assets/
+            ]
+            if foreign:
+                raise ValueError(
+                    f"style_reference_images must live under "
+                    f"assets/personas/{core.handle}/, got {foreign}"
+                )
 
         if isinstance(module, EmbodiedModule):
             foreign = [

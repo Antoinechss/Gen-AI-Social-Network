@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.reasoning.added_prompt import added_prompt
 from genai_social.agents.reasoning.context import StepFailed
-from genai_social.agents.schemas.archetypes import EmbodiedModule
+from genai_social.agents.schemas.archetypes import EmbodiedModule, FacelessModule
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import ASSETS_ROOT
 from genai_social.media.fal import MAX_BODY_BYTES
@@ -175,12 +175,18 @@ async def _check_images(
     into: Path,
     probe: Probe,
 ) -> set[str]:
-    """The names it used."""
-    if not isinstance(persona.module, EmbodiedModule):
+    """The names it used: an embodied persona's reference images, or a faceless one's
+    style images."""
+    module = persona.module
+    if isinstance(module, EmbodiedModule):
+        listed = list(module.reference_images)
+    elif isinstance(module, FacelessModule):
+        listed = list(module.style_reference_images)
+    else:
         return set()
     folder = ASSETS_ROOT / persona.core.handle
     names: list[str] = []
-    for reference in persona.module.reference_images:
+    for reference in listed:
         path = PurePosixPath(reference)
         if path.parent != folder or not IMAGE_NAME.fullmatch(path.name):
             candidate.errors.append(
@@ -239,7 +245,10 @@ async def _check_voice(
     [name] = present
     # `sync` points the persona at this file, whatever module.voice.clip says.
     if not embodied:
-        candidate.details.append("narration: only for embodied personas, for now")
+        candidate.details.append(
+            "narration: embodied personas, with the provider's voice; the others, with "
+            "text to speech once a tts model is set in config/media.toml"
+        )
     path = await _fetch(drive, candidate, files[name], into)
     info = _describe(probe, path)
     kind = name.rsplit(".", 1)[1]

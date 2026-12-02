@@ -41,6 +41,8 @@ class Units:
     images: int = 0
     requests: int = 0
     """For what's priced per request, such as creating a voice."""
+    characters: int = 0
+    """Of text spoken by a text-to-speech model; its price is per 1,000."""
 
     def as_json(self) -> dict[str, int | float]:
         """Only the units that were used."""
@@ -71,6 +73,8 @@ class Price(_Strict):
     audio_seconds: Usd | None = None
     images: Usd | None = None
     requests: Usd | None = None
+    characters: Usd | None = None
+    """USD per 1,000 characters."""
     long_prompt: LongPrompt | None = None
 
     def cost(self, units: Units) -> Decimal:
@@ -92,6 +96,7 @@ class Price(_Strict):
             ),
             ("images", Decimal(units.images), self.images, Decimal(1)),
             ("requests", Decimal(units.requests), self.requests, Decimal(1)),
+            ("characters", Decimal(units.characters), self.characters, Decimal(1000)),
         ):
             if not used:
                 continue

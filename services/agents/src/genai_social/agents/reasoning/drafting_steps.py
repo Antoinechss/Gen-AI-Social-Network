@@ -19,7 +19,7 @@ from genai_social.agents.reasoning.context import (
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.schemas import drafting
-from genai_social.agents.schemas.archetypes import EmbodiedModule
+from genai_social.agents.schemas.archetypes import EmbodiedModule, FacelessModule
 from genai_social.agents.schemas.drafting import (
     IMAGE_COUNT_KEY,
     QUOTE_COUNT_KEY,
@@ -32,6 +32,7 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import GenerationSpec, PostPlan
 from genai_social.agents.schemas.persona import Persona
+from genai_social.media.speech import AMBIENT_AUDIO
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,6 @@ QUOTES_FIRST = (
 )
 """Otherwise the fact check rejects what the plan promises, and the text critique
 rejects the post for leaving it out: no rewrite can pass both."""
-AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
 
 
 def _plan_json(plan: PostPlan) -> str:
@@ -240,6 +240,17 @@ class WriteSpec(DepsStep):
         visual: VisualSpec,
     ) -> GenerationSpec:
         fields = visual.model_dump() | {"media_type": plan.format}
+        module = ctx.persona.module
+        if (
+            isinstance(module, FacelessModule)
+            and plan.format == "image"
+            and module.style_reference_images
+        ):
+            # The persona's own style images, for the look: never copied.
+            fields |= {
+                "reference_images": module.style_reference_images,
+                "reference_role": "style",
+            }
         if plan.format == "image":
             return GenerationSpec.model_validate(fields)
         duration = need(draft.duration_s, "draft.duration_s")
