@@ -341,6 +341,13 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   posted topic doesn't come back. A person's deletion removes their topic ideas from every
   version of the story and marks story versions made from them stale (remade at the next
   reflection; Plan ignores a stale story meanwhile). Story time is real time.
+- **Alpha review mode** (`GENAI_ALPHA_REVIEW_MODE`, on by default in the alpha compose): the
+  media critique runs once and never regenerates or drops a post (no paid regeneration of a
+  good video); its findings reach the admin review card as **notes**, *blocking* when the
+  critique said the media can't be published as it is, *minor* otherwise (the text critique's
+  issues are minor). Every post goes to the review queue anyway. The admin's "regenerate once,
+  with a note" button is not built yet (issue #122, part 2: it needs the post workflow to take
+  a regeneration request).
 - **Not built yet:** what writes canon, story states and side characters (the storyline engine,
   canon extraction), and the admin pages.
 

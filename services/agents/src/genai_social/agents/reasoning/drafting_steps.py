@@ -418,6 +418,13 @@ class MediaCritique(DepsStep):
         )
         critique = inspection.critique
         ctx = ctx.model_copy(update={"media_critique": critique})
+        if self.deps.alpha_review:
+            # Alpha review mode: one critique, no regeneration and no drop. The owner
+            # sees the findings (blocking or minor) as notes and decides. Paying for
+            # regenerations of a good video is what this prevents.
+            if critique.action != "accept":
+                logger.info("media critique said %s: notes only", critique.action)
+            return ctx
         reason = "; ".join(critique.issues)
         match critique.action:
             case "accept":
