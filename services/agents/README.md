@@ -206,8 +206,8 @@ so it needs no database, keys or network, and calls nothing paid. It prints a re
 persona's posts, comments and replies, the checks that fired, and the model calls by type
 (arcs and signals show "none yet" until the storylines work adds them).
 
-- `--persona HANDLE` (repeatable) picks personas: the seed ones by default, or any in
-  `personas/`. `--progress` says what it's doing, `--json FILE` also writes the report.
+- It runs the imported personas (`personas/`, as committed) by default. `--persona HANDLE`
+  (repeatable) picks others, `--seed` runs the 3 seed personas. `--progress` says what it's doing, `--json FILE` also writes the report.
 - Code: [tests/simulation/](tests/simulation/). A `Scenario` has the days, the comments
   (`ScriptedComment`: day, hour, author, text, likes) and the admin's rejections. Each day
   runs a post at 09:00, the engagement loop at 11:00, 15:00 and 19:00, and the reflection at
@@ -215,7 +215,8 @@ persona's posts, comments and replies, the checks that fired, and the model call
 - Automatic time skipping is switched off (`auto_time_skipping_disabled`): otherwise the
   server jumps about 10 years whenever the client waits for a workflow that is only running
   an activity. Only `env.sleep` moves the clock, so every timestamp is the simulated one.
-- The CI test is `tests/test_simulation.py`: 14 days, 3 personas, about 10 seconds.
+- The CI test is `tests/test_simulation.py`: 14 days for the seed and for the imported
+  personas, about 10 to 20 seconds each.
 
 ## Post metrics
 

@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from genai_social.dev.seed import PERSONAS
+from tests.simulation.personas import default_personas, imported, seeded
 from tests.simulation.report import PersonaReport, PostReport, SimReport
 from tests.simulation.runner import Simulation, simulate
 from tests.simulation.scenario import (
@@ -193,3 +194,30 @@ def test_the_report_counts_checks() -> None:
         "posts_failed": 0,
         "replies_dropped": 2,
     }
+
+
+def test_the_imported_personas_are_the_default() -> None:
+    handles = [p.core.handle for p in default_personas()]
+    assert handles == [p.core.handle for p in imported()]
+    assert handles == [
+        "freddy_onset",
+        "livia_explores",
+        "marcus_lim",
+        "mike_bali_surf",
+        "noah_mensah",
+    ]
+    assert [p.core.handle for p in seeded()] == HANDLES
+
+
+def test_14_days_with_the_imported_personas() -> None:
+    personas = default_personas()
+    handles = [p.core.handle for p in personas]
+    scenario = Scenario(days=14, comments=default_comments(handles, 14))
+    report = asyncio.run(simulate(personas, scenario))
+    assert [p.handle for p in report.personas] == handles
+    for mine in report.personas:
+        assert mine.outcomes() == {"approved": 14}
+        assert mine.reflections == 14
+        assert mine.checks["posts_failed"] == 0
+        assert mine.comments_received == 13 * 3
+        assert 0 < mine.replies <= mine.comments_received
