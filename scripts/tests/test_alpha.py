@@ -112,8 +112,10 @@ class Compose(unittest.TestCase):
 
     def test_first_boot_is_free_and_paused(self) -> None:
         env = config()["services"]["worker"]["environment"]
-        for name in ("LLM", "EMBEDDER", "MEDIA"):
+        for name in ("LLM", "MEDIA"):
             self.assertEqual(env[f"GENAI_{name}_BACKEND"], "fake")
+        # The embedder is local: free, bundled in the image (ADR 0023).
+        self.assertEqual(env["GENAI_EMBEDDER_BACKEND"], "local")
         self.assertEqual(env["GENAI_SCHEDULES_ENABLED"], "false")
 
     def test_each_service_only_gets_the_secrets_it_needs(self) -> None:

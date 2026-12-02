@@ -49,7 +49,7 @@ class BudgetExceeded(Exception):
     sent. Not worth retrying: the step that needed it is skipped."""
 
 
-EMBEDDING_DIMENSIONS = 1536
+EMBEDDING_DIMENSIONS = 384
 """Size of every embedding vector (Embedder output and pgvector columns)."""
 
 DEFAULT_TOPIC_SIMILARITY_THRESHOLD = 0.85

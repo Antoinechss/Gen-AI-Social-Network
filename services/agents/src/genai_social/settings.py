@@ -20,7 +20,7 @@ from genai_social.agents.reasoning.ports import DEFAULT_TOPIC_SIMILARITY_THRESHO
 LLMBackend = Literal["fake", "litellm"]
 MediaBackend = Literal["fake", "fal", "replicate"]
 MediaStorageKind = Literal["s3", "local"]
-EmbedderBackend = Literal["fake", "openai"]
+EmbedderBackend = Literal["fake", "local"]
 
 DEFAULT_ENV_FILE = SERVICE_ROOT / ".env"
 ENV_FILE = Path(os.environ.get("GENAI_ENV_FILE", DEFAULT_ENV_FILE))
@@ -110,10 +110,15 @@ class Settings(BaseSettings):
     """GENAI_DRIVE_FOLDER_ID: the Drive id of the folder that has one subfolder per
     persona (the end of its URL)."""
 
-    embedder_backend: EmbedderBackend = "fake"
-    """GENAI_EMBEDDER_BACKEND: "fake" is a deterministic bag-of-words embedding;
-    "openai" is text-embedding-3-small (paid). Vectors from different backends aren't
-    comparable, so don't switch on a database that already has memories."""
+    embedder_backend: EmbedderBackend = "local"
+    """GENAI_EMBEDDER_BACKEND: "local" is BAAI/bge-small-en-v1.5 on the CPU through
+    fastembed (free, bundled in the image); "fake" is a deterministic bag-of-words
+    embedding, for tests. Vectors from different backends aren't comparable, so don't
+    switch on a database that already has memories."""
+
+    embedder_cache_dir: Path | None = None
+    """GENAI_EMBEDDER_CACHE_DIR: where the local embedder keeps its model. The image
+    sets it to the folder it bundles the model in; without it, fastembed's default."""
 
     daily_budget_eur: Decimal = Field(default=Decimal("1.5"), gt=0)
     """GENAI_DAILY_BUDGET_EUR: cap on all paid calls per UTC day, on top of each
@@ -129,9 +134,6 @@ class Settings(BaseSettings):
 
     anthropic_api_key: SecretStr | None = Field(
         default=None, validation_alias="ANTHROPIC_API_KEY"
-    )
-    openai_api_key: SecretStr | None = Field(
-        default=None, validation_alias="OPENAI_API_KEY"
     )
     fal_key: SecretStr | None = Field(default=None, validation_alias="FAL_KEY")
     replicate_api_token: SecretStr | None = Field(
@@ -205,11 +207,7 @@ class Settings(BaseSettings):
 
     @property
     def has_paid_backend(self) -> bool:
-        return (
-            self.llm_backend == "litellm"
-            or self.embedder_backend == "openai"
-            or self.media_backend != "fake"
-        )
+        return self.llm_backend == "litellm" or self.media_backend != "fake"
 
     @property
     def _uses_r2(self) -> bool:
@@ -247,8 +245,6 @@ class Settings(BaseSettings):
         required: dict[str, SecretStr | None] = {}
         if self.llm_backend == "litellm":
             required["ANTHROPIC_API_KEY"] = self.anthropic_api_key
-        if self.embedder_backend == "openai":
-            required["OPENAI_API_KEY"] = self.openai_api_key
         if self.media_backend == "fal":
             required["FAL_KEY"] = self.fal_key
         if self.media_backend == "replicate":

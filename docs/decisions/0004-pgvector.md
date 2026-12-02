@@ -1,6 +1,6 @@
 # 0004: pgvector for agent memory
 
-- **Status:** Accepted
+- **Status:** Accepted. [0023](0023-local-embeddings.md) changes the vector size to 384.
 - **Date:** 2026-11-27
 - **Source:** c1130fe
 

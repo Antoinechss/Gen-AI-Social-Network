@@ -49,10 +49,11 @@ x-storage: &storage
   GENAI_CLOUDFLARE_ZONE_ID: ${GENAI_CLOUDFLARE_ZONE_ID:-}
   GENAI_CLOUDFLARE_API_TOKEN: ${GENAI_CLOUDFLARE_API_TOKEN:-}
 
-# Backends are "fake" and schedules paused unless the settings file says otherwise.
+# The LLM and media are "fake" and schedules paused unless the settings file says
+# otherwise; the embedder is local (free, bundled in the agents image).
 x-behaviour: &behaviour
   GENAI_LLM_BACKEND: ${GENAI_LLM_BACKEND:-fake}
-  GENAI_EMBEDDER_BACKEND: ${GENAI_EMBEDDER_BACKEND:-fake}
+  GENAI_EMBEDDER_BACKEND: ${GENAI_EMBEDDER_BACKEND:-local}
   GENAI_MEDIA_BACKEND: ${GENAI_MEDIA_BACKEND:-fake}
   GENAI_SCHEDULES_ENABLED: ${GENAI_SCHEDULES_ENABLED:-false}
   GENAI_METRICS_SCHEDULE_ENABLED: ${GENAI_METRICS_SCHEDULE_ENABLED:-true}
@@ -65,7 +66,6 @@ x-behaviour: &behaviour
 # Only the worker (and the one-off commands) can spend money.
 x-provider-keys: &provider-keys
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   FAL_KEY: ${FAL_KEY:-}
   REPLICATE_API_TOKEN: ${REPLICATE_API_TOKEN:-}
   LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
