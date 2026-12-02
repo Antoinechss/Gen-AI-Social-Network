@@ -26,6 +26,7 @@ from genai_social.media.config import load_media_config
 from genai_social.media.fal import SPEECH_MODELS, FalMediaClient
 from genai_social.media.http import HttpsClient
 from genai_social.media.jobs import MediaJob
+from genai_social.media.speech import audio_extension
 from genai_social.settings import get_settings
 
 TEXTS = (
@@ -132,6 +133,7 @@ async def run(voice: Path, out: Path, limit: Decimal) -> int:
                 hosts=config.provider.output_hosts,
                 max_bytes=20_000_000,
             )
+            target = target.rename(target.with_suffix(f".{audio_extension(target)}"))
             reported = done.reported_usd
             spent += reported if reported is not None else Decimal(0)
             print(f"{model} #{number}: {target.name} (fal reports ${reported})")

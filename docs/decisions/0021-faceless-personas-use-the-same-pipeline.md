@@ -48,8 +48,7 @@ safeguard in prompts says "fictional person", which is wrong for a fox.
   narrate (faceless and partial ones): the video is made with ambient sound, and code adds
   the voice-over (`PaidMediaClient._compose`, with ffmpeg, which the worker image already
   has). Speech jobs are saved like any other paid job, so a retry never pays twice, and are
-  priced per 1,000 characters. **No model is chosen yet:** the owner picks one after a
-  listening test (docs/runbooks/media.md), and until then nobody is narrated this way.
+  priced per 1,000 characters. The owner chose `fal-ai/f5-tts` (config/media.toml) after a listening test on 2026-12-02. Its commercial-use terms on fal must be verified before any public launch (#91); the fallback candidate is `fal-ai/lux-tts`.
 - **Old files still import.** Every new field is optional with a default that keeps the old
   behaviour.
 - **Small, documented changes to Generate.** The posting pipeline, its steps and their
@@ -78,6 +77,6 @@ safeguard in prompts says "fictional person", which is wrong for a fox.
   creates no voice (the recording is sent with each request). It is paid per call, in the
   media budgets. The owner may want an approval anyway, since the recording is sent to fal on
   every post.
-- fal's pages for the candidates say only "commercial use" (and `fal-ai/lux-tts` can't be
-  read): their licences and voice-cloning terms must be read before choosing.
+- fal's pages for the candidates say only "commercial use": f5-tts's licence and voice-cloning
+  terms must be read before any public launch (#91).
 - Speech counts in the "video" budget category: there is no category of its own.

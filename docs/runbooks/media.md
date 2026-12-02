@@ -98,8 +98,9 @@ For faceless and partial personas, which the video provider can't narrate:
 the video is made with ambient sound, and a text-to-speech model says the narration in the
 persona's own voice, cloned from its recording (`voice.mp3` or `voice.wav`, see
 [persona-import.md](persona-import.md)). The model is `providers.fal.tts` in
-`services/agents/config/media.toml`, and it is **not set**: nobody is narrated this way
-until the owner picks one. Each model also needs a request in `media/fal.py`
+`services/agents/config/media.toml`: `fal-ai/f5-tts`, chosen by the owner after the listening
+test of 2026-12-02. **Verify its commercial-use terms on fal before any public launch**
+(#91); the fallback candidate is `fal-ai/lux-tts`, which has no request in `SPEECH_MODELS` yet. Each model also needs a request in `media/fal.py`
 (`SPEECH_MODELS`) and a price in `config/prices.toml` (per 1,000 characters); the worker
 refuses to start if a configured model has no price.
 
@@ -114,7 +115,7 @@ Candidates, read on fal's pages on 2026-12-02:
 Before choosing, read each one's terms for commercial use and voice cloning (fal's
 Acceptable Use Policy wasn't read).
 
-### Proposed listening test (not run: it needs the owner's approval)
+### The listening test (run 2026-12-02: `fal-ai/f5-tts` was validated)
 
 Three short clips with each of the two usable models, in the same voice, so the owner can
 compare by ear. The recording is the owner's own synthetic voice file (5 to 30 s).
@@ -137,7 +138,7 @@ uv run python -m genai_social.dev.listen_tts PATH/TO/voice.mp3 OUT_DIR --approve
 
 It refuses to start without `--approve-cost`, refuses if the expected cost (prices.toml) is
 over it, stops if the cost fal reports passes it, saves nothing but the files
-`OUT_DIR/<model>-<n>.audio`, and prints what fal says it billed.
+`OUT_DIR/<model>-<n>.<wav, mp3...>` (the extension comes from the file's content), and prints what fal says it billed.
 
 ## A post shows a placeholder
 

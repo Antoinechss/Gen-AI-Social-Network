@@ -66,6 +66,8 @@ def speaking(
 async def say(lab: MediaLab, text: str) -> tuple[float, bool]:
     async with lab.client.speak(text, persona=lab.persona, step="Narrate") as audio:
         assert isinstance(audio, SpokenAudio)
+        # A real extension, from what the file is: never ".audio".
+        assert audio.path.suffix == ".wav"
         return audio.duration_s, audio.path.is_file()
 
 
@@ -152,9 +154,9 @@ def test_embodied_personas_keep_the_providers_own_narration(tmp_path: Path) -> N
 def test_a_tts_model_must_have_a_price_to_start(tmp_path: Path) -> None:
     from tests.media_fakes import media_prices
 
-    priced = media_prices("fal")  # no entry for the tts model
-    with pytest.raises(UnknownPrice, match=F5):
-        MediaLab(tmp_path, hands(), fal_provider(), tts=F5, prices=priced)
+    priced = media_prices("fal")  # only the configured tts model has an entry
+    with pytest.raises(UnknownPrice, match=HEYGEN):
+        MediaLab(tmp_path, hands(), fal_provider(), tts=HEYGEN, prices=priced)
 
 
 def test_a_model_we_have_no_request_for_is_refused_before_anything_is_paid(
@@ -371,3 +373,33 @@ def test_a_spec_cannot_use_images_the_persona_does_not_own() -> None:
     as_character = image(reference_images=(f"assets/personas/{HANDLE}/a.png",))
     with pytest.raises(ValueError, match="aren't allowed"):
         check_spec_for_persona(as_character, persona)
+
+
+@pytest.mark.parametrize(
+    ("start", "expected"),
+    [
+        (b"RIFF\x00\x00\x00\x00WAVEfmt ", "wav"),
+        (b"ID3\x04\x00\x00\x00\x00\x00\x00\x00\x00", "mp3"),
+        (b"\xff\xfb\x90\x00" + b"\x00" * 8, "mp3"),
+        (b"\x00\x00\x00\x20ftypM4A ", "m4a"),
+        (b"OggS" + b"\x00" * 8, "ogg"),
+        (b"fLaC" + b"\x00" * 8, "flac"),
+        (b"<html>not audio", "audio"),
+    ],
+)
+def test_the_audio_extension_comes_from_the_content(
+    tmp_path: Path, start: bytes, expected: str
+) -> None:
+    from genai_social.media.speech import audio_extension
+
+    path = tmp_path / "x.bin"
+    path.write_bytes(start)
+    assert audio_extension(path) == expected
+
+
+def test_f5_tts_is_the_configured_model() -> None:
+    from genai_social.media.config import load_media_config
+    from genai_social.media.fal import SPEECH_MODELS
+
+    model = load_media_config("fal").provider.tts
+    assert model == F5 and model in SPEECH_MODELS

@@ -15,6 +15,23 @@ anything is paid."""
 AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
 
 
+def audio_extension(path: Path) -> str:
+    """From the file's content, not from what a provider says: 'audio' if unknown."""
+    with path.open("rb") as file:
+        start = file.read(12)
+    if start[:4] == b"RIFF" and start[8:12] == b"WAVE":
+        return "wav"
+    if start[:3] == b"ID3" or (start[0:1] == b"\xff" and start[1] & 0xE0 == 0xE0):
+        return "mp3"
+    if start[4:8] == b"ftyp":
+        return "m4a"
+    if start[:4] == b"OggS":
+        return "ogg"
+    if start[:4] == b"fLaC":
+        return "flac"
+    return "audio"
+
+
 @dataclass(frozen=True)
 class SpokenAudio:
     path: Path

@@ -233,7 +233,7 @@ TTS_PRICE = Decimal("0.05")
 
 def media_prices(name: ProviderName, tts: str | None = None) -> list[Price]:
     """Made-up prices, for every model in config/media.toml (and the tts model a test
-    chooses, which the file leaves unset)."""
+    chooses, if it isn't the configured one)."""
     models = load_media_config(name).provider
     start = date(2026, 11, 1)
     video = {"seconds": Decimal("0.08"), "audio_seconds": Decimal("0.11")}
@@ -246,8 +246,9 @@ def media_prices(name: ProviderName, tts: str | None = None) -> list[Price]:
             per_model[model] = {"images": Decimal("0.03")}
     if models.voice:
         per_model[models.voice] = {"requests": Decimal("0.01")}
-    if tts:
-        per_model[tts] = {"characters": TTS_PRICE}
+    for model in (models.tts, tts):
+        if model:
+            per_model[model] = {"characters": TTS_PRICE}
     return [
         Price.model_validate(
             {"provider": name, "model": model, "effective_from": start, **prices}

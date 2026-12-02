@@ -40,7 +40,12 @@ from genai_social.media.config import MediaConfig
 from genai_social.media.frames import Frames
 from genai_social.media.http import DownloadFailed, Http, NoAnswer, NotSent
 from genai_social.media.jobs import JobKind, MediaJob, MediaJobs
-from genai_social.media.speech import AMBIENT_AUDIO, MAX_SPEECH_CHARS, SpokenAudio
+from genai_social.media.speech import (
+    AMBIENT_AUDIO,
+    MAX_SPEECH_CHARS,
+    SpokenAudio,
+    audio_extension,
+)
 from genai_social.media.storage import MediaStorage, extension_of, media_name
 
 logger = logging.getLogger(__name__)
@@ -656,6 +661,8 @@ class PaidMediaClient(ABC):
                 )
             if error:
                 raise error
+            # A real extension, from what the file is.
+            path = path.rename(path.with_suffix(f".{audio_extension(path)}"))
             seconds = await asyncio.to_thread(ffmpeg.duration_s, path)
             yield SpokenAudio(path, seconds)
 
