@@ -24,8 +24,8 @@ REPO = "Qdrant/bge-small-en-v1.5-onnx-Q"
 """Where fastembed keeps the quantised ONNX export of it."""
 REVISION = "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
 """The exact commit of that repo. Pinned, with the hash of every file below: a model that
-changes silently would make the stored vectors incomparable (ADR 0023). Moving to
-another revision is a migration like 0022, not a rebuild."""
+changes silently would make the stored vectors incomparable (ADR 0024). Moving to
+another revision is a migration like 0023, not a rebuild."""
 FILES = {
     "config.json": "13582bcf2effc85b7bf3d3f5532e686bc1c9ce86bb009d10f0ec33cbe92299dd",
     "model_optimized.onnx": "51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431",

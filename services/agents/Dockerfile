@@ -11,7 +11,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
 RUN uv sync --frozen --no-dev
-# The local embedding model (ADR 0023), bundled so nothing is downloaded at run time.
+# The local embedding model (ADR 0024), bundled so nothing is downloaded at run time.
 ENV GENAI_EMBEDDER_CACHE_DIR=/opt/models
 RUN .venv/bin/python -m genai_social.llm.local_embedder \
  && chmod -R a+rX /opt/models

@@ -35,6 +35,8 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_MEDIA_PUBLIC_URL` | `http://127.0.0.1:8333/genai-public` | where the public bucket is read (the API's `API_MEDIA_PUBLIC_URL`) |
 | `GENAI_CLOUDFLARE_ZONE_ID`, `GENAI_CLOUDFLARE_API_TOKEN` | none | purge removed files from the CDN |
 | `GENAI_MEDIA_CACHE_DIR` | `.media-cache` here | downloaded copies of files in use |
+| `GENAI_MODERATION_TOKEN` | none | the bearer token of the moderation server (`python -m genai_social.moderation`, port 8001: `GENAI_MODERATION_HOST`, `GENAI_MODERATION_PORT`), which only services/api calls ([ADR 0024](../../docs/decisions/0023-moderation-of-human-content.md)) |
+| `GENAI_MODERATION_DAILY_CALLS` | `2000` | the most moderation calls a day (UTC): past it, texts publish unjudged and are judged later |
 | `GENAI_MEDIA_DIR` | `.media` here | the `local` storage, and media made before object storage |
 | `GENAI_ASSETS_DIR` | this folder | the folder that contains `assets/personas/<handle>/` |
 | `GENAI_EMBEDDER_BACKEND` | `local` | `local`: BAAI/bge-small-en-v1.5 on the CPU through fastembed (free, 384 dimensions, bundled in the image); `fake`: deterministic bag-of-words vectors, for tests |
@@ -482,7 +484,7 @@ rejection marks it rejected (with the reason) and records the feedback.
 - **Langfuse** gets every call's persona, tier, step, model, tokens and cost (USD),
   grouped into one session per workflow run. Prompts and answers are **not** sent: they
   can contain human comments. Tracing failures are logged and never break a run.
-- **Don't mix embedders** in one database: fake and local vectors can't be compared. Moving from OpenAI (1536 dimensions) to the local model, migration 0022 emptied the old embeddings (a null embedding is skipped by the searches).
+- **Don't mix embedders** in one database: fake and local vectors can't be compared. Moving from OpenAI (1536 dimensions) to the local model, migration 0023 emptied the old embeddings (a null embedding is skipped by the searches).
 
 ### Faceless personas, story mode and character kind
 

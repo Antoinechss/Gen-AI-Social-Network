@@ -8,7 +8,7 @@
 Agents call models from more than one provider, and should be able to change models without changing code. The history doesn't say why LiteLLM was chosen.
 
 ## Decision
-`LiteLLMClient` calls chat models through LiteLLM. Steps ask for a tier (frontier, mid or cheap), and `config/llm_models.toml` maps it to a model. LiteLLM's own retries are off. Embeddings no longer call OpenAI: they run locally ([0023](0023-local-embeddings.md)).
+`LiteLLMClient` calls chat models through LiteLLM. Steps ask for a tier (frontier, mid or cheap), and `config/llm_models.toml` maps it to a model. LiteLLM's own retries are off. Embeddings no longer call OpenAI: they run locally ([0024](0024-local-embeddings.md)).
 
 ## Alternatives
 None recorded.

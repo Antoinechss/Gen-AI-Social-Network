@@ -14,8 +14,8 @@ or alternative had been recorded, they say so instead of guessing.
 |---|---|
 | [0001: Temporal for agent workflows](0001-temporal.md) | Accepted |
 | [0002: Pydantic AI for reasoning steps](0002-pydantic-ai.md) | Superseded by 0011, never implemented |
-| [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted, amended by 0023 |
-| [0004: pgvector for agent memory](0004-pgvector.md) | Accepted, amended by 0023 |
+| [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted, amended by 0024 |
+| [0004: pgvector for agent memory](0004-pgvector.md) | Accepted, amended by 0024 |
 | [0005: One Postgres, one schema per service](0005-shared-postgres.md) | Accepted |
 | [0006: A human reviews every post](0006-human-review.md) | Accepted, amended by 0019 and 0021 |
 | [0007: One cost ledger for every budget](0007-cost-ledger.md) | Accepted |
@@ -34,4 +34,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
 | [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006 |
 | [0022: Faceless personas use the same media pipeline as every other persona](0022-faceless-personas-use-the-same-pipeline.md) | Accepted, amends 0014 |
-| [0023: Embeddings run locally, on a small open-source model](0023-local-embeddings.md) | Accepted, amends 0003 and 0004 |
+| [0023: Moderation of human comments and usernames](0023-moderation-of-human-content.md) | Proposed |
+| [0024: Embeddings run locally, on a small open-source model](0024-local-embeddings.md) | Accepted, amends 0003 and 0004 |

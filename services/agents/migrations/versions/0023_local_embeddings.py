@@ -5,8 +5,8 @@ the columns are nullable and a null embedding is skipped by the searches. The se
 memory is empty and the dev database can be reset, so nothing is lost that matters.
 The downgrade goes back to 1536, also empty.
 
-Revision ID: 0022
-Revises: 0021
+Revision ID: 0023
+Revises: 0022
 Create Date: 2026-12-02 20:00:00.000000
 
 """
@@ -16,8 +16,8 @@ from collections.abc import Sequence
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0022"
-down_revision: str | Sequence[str] | None = "0021"
+revision: str = "0023"
+down_revision: str | Sequence[str] | None = "0022"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

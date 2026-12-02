@@ -56,6 +56,7 @@ if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when en
     from genai_social.llm.metering import PaidCalls
     from genai_social.llm.tracing import Tracer
     from genai_social.media.frames import Frames
+    from genai_social.moderation.judge import Judge
 
 logger = logging.getLogger(__name__)
 
@@ -211,6 +212,39 @@ def build_embedder(settings: Settings) -> Embedder:
     from genai_social.llm.local_embedder import LocalEmbedder
 
     return LocalEmbedder(cache_dir=settings.embedder_cache_dir)
+
+
+@asynccontextmanager
+async def open_judge(settings: Settings | None = None) -> AsyncIterator["Judge"]:
+    """The moderation judge (ADR 0024): Claude Haiku with our policy, every call through
+    PaidCalls (the cost ledger and the global budget). With the fake LLM backend, a fake
+    judge that publishes everything."""
+    from genai_social.fakes.moderation import FakeJudge
+    from genai_social.moderation.judge import HaikuJudge
+
+    settings = settings or get_settings()
+    # Not check_credentials(): that would ask for the media and embedding keys, which
+    # this service never gets. build_llm and build_tracer name the keys it needs.
+    if settings.llm_backend == "fake":
+        yield FakeJudge()
+        return
+    engine = create_engine(settings.database_url)
+    sessions = create_sessions(engine)
+    tracer = build_tracer(settings)
+    try:
+        calls = build_paid_calls(
+            settings, sessions, PostgresPersonaRepository(sessions), tracer
+        )
+        llm = build_llm(settings, calls)
+        from genai_social.llm.client import LiteLLMClient
+
+        assert isinstance(llm, LiteLLMClient)  # the fake backend returned above
+        yield HaikuJudge(
+            llm, PostgresCostLedger(sessions), settings.moderation_daily_calls
+        )
+    finally:
+        await _flush(tracer)
+        await engine.dispose()
 
 
 async def _flush(tracer: "Tracer") -> None:
