@@ -6,9 +6,16 @@
 #   OWNER=<github owner> GH_TOKEN=... scripts/ci/prune-images.sh genial-agents
 #
 # KEEP=<n> changes how many are kept. DRY_RUN=1 only prints what it would delete.
-# VERSIONS_FILE=<file> reads "created_at<TAB>id" lines instead of asking GitHub (tests).
+# VERSIONS_FILE=<file> reads "created_at<TAB>id<TAB>number of tags" lines instead of asking
+# GitHub (tests).
 # Every version is one tagged manifest (images.yml builds without attestations), so
-# deleting an old version never breaks a newer one. Prints ids only.
+# deleting an old version never breaks a newer one. Only tagged versions count towards what
+# is kept; an untagged one (an image whose tag moved when a commit was built again) is
+# deleted. Prints ids only. The endpoints are the user's: an organisation would use
+# /orgs/<owner>/... instead.
+#
+# deploy.sh keeps the images of the current and previous releases on the server, so a
+# rollback needs nothing from here.
 set -euo pipefail
 
 package="${1:?usage: prune-images.sh <package name>}"
@@ -23,17 +30,25 @@ if [ -n "${VERSIONS_FILE:-}" ]; then
 else
   : "${owner:?OWNER is required}"
   gh api --paginate "/users/$owner/packages/container/$package/versions?per_page=100" \
-    --jq '.[] | [.created_at, .id] | @tsv' > "$versions"
+    --jq '.[] | [.created_at, .id, (.metadata.container.tags | length)] | @tsv' > "$versions"
 fi
 
-total="$(wc -l < "$versions" | tr -d ' ')"
-if [ "$total" -le "$keep" ]; then
-  echo "$package: $total version(s), nothing to delete"
+# Newest first (ISO dates sort as text). The third column is the number of tags: a line
+# without one counts as tagged.
+tagged="$(sort -r "$versions" | awk -F'\t' '$3 == "" || $3 > 0')"
+untagged="$(awk -F'\t' '$3 != "" && $3 == 0' "$versions")"
+total="$(printf '%s' "$tagged" | grep -c . || true)"
+old=""
+if [ "$total" -gt "$keep" ]; then
+  old="$(printf '%s\n' "$tagged" | tail -n +"$((keep + 1))" | cut -f2)"
+fi
+old="$old
+$(printf '%s' "$untagged" | cut -f2)"
+if [ -z "$(printf '%s' "$old" | tr -d '[:space:]')" ]; then
+  echo "$package: $total tagged version(s), nothing to delete"
   exit 0
 fi
 
-# Newest first (ISO dates sort as text), then everything after the first $keep.
-old="$(sort -r "$versions" | tail -n +"$((keep + 1))" | cut -f2)"
 for id in $old; do
   case "$id" in '' | *[!0-9]*) echo "unexpected id, stopping" >&2; exit 1 ;; esac
   if [ -n "${DRY_RUN:-}" ]; then

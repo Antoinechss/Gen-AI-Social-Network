@@ -58,13 +58,23 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
-      # The one that runs and the one `deploy.sh rollback` goes back to: GHCR's free
-      # storage is 2 GB. Never fails the build.
-      - name: Keep the last 2 image versions
-        if: inputs.push
-        continue-on-error: true
+  # After every image is built and pushed (not per image: a failed build would leave
+  # two services with different histories). The server keeps the images of its current
+  # and previous releases itself, so only the last 2 versions stay on GHCR (its free
+  # storage is 2 GB). Never fails the run.
+  prune:
+    needs: image
+    if: inputs.push
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Keep the last 2 versions of each image
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
-          PACKAGE: genial-${{ matrix.service }}
-        run: scripts/ci/prune-images.sh "$PACKAGE"
+        run: |
+          for service in agents api; do
+            scripts/ci/prune-images.sh "genial-$service"
+          done

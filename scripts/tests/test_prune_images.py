@@ -55,6 +55,23 @@ class PruneImages(unittest.TestCase):
         self.assertNotIn("would delete", done.stdout)
         self.assertIn("nothing to delete", run("").stdout)
 
+    def test_untagged_versions_are_deleted_and_do_not_count(self) -> None:
+        done = run(
+            "2026-12-04T10:00:00Z\t104\t1\n2026-12-04T11:00:00Z\t105\t0\n"
+            "2026-12-03T10:00:00Z\t103\t1\n2026-12-02T10:00:00Z\t102\t1\n"
+        )
+        self.assertEqual(
+            sorted(done.stdout.splitlines()),
+            [
+                "genial-api: would delete version 102",
+                "genial-api: would delete version 105",
+            ],
+        )
+
+    def test_nothing_is_deleted_if_only_untagged_ones_are_older(self) -> None:
+        done = run("2026-12-04T10:00:00Z\t104\t1\n2026-12-03T10:00:00Z\t103\t1\n")
+        self.assertIn("nothing to delete", done.stdout)
+
     def test_a_bad_keep_or_id_stops_it(self) -> None:
         self.assertEqual(run(LINES, KEEP="0").returncode, 2)
         self.assertEqual(run(LINES, KEEP="x").returncode, 2)

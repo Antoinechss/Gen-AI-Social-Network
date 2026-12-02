@@ -26,7 +26,7 @@ COPY --from=deps /srv/services/agents/.venv ./.venv
 COPY . .
 # Installs only the project into the venv above (every dependency is already there).
 RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv \
-    UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_NO_CACHE=1 \
     uv sync --frozen --no-dev --offline
 # "true" only for images built from main: their personas/ folder is main's.
 ARG FROM_MAIN=false
