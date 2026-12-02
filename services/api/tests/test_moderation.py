@@ -88,6 +88,8 @@ def test_a_threshold_file_that_blocks_without_a_reason_is_refused(
         "it's 555-123-4567",
         "mail me at someone@example.com",
         "she lives at 12 Baker Street",
+        "12 rue de la Paix",
+        "0612345678",
     ],
 )
 def test_private_data_is_caught_by_code(text: str) -> None:
@@ -108,8 +110,19 @@ def test_ordinary_numbers_and_banter_are_not_private_data(text: str) -> None:
 
 
 def test_the_same_comment_has_the_same_hash_whatever_the_spacing_and_case() -> None:
-    assert text_hash("You  are\nBAD ") == text_hash("you are bad")
-    assert text_hash("you are bad") != text_hash("you are good")
+    key = b"secret"
+    assert text_hash("You  are\nBAD ", key) == text_hash("you are bad", key)
+    assert text_hash("you are bad", key) != text_hash("you are good", key)
+
+
+def test_the_hash_is_keyed_so_a_short_blocked_text_cannot_be_recovered_from_it() -> (
+    None
+):
+    import hashlib
+
+    plain = hashlib.sha256(b"555-123-4567").hexdigest()
+    assert text_hash("555-123-4567", b"server secret") != plain
+    assert text_hash("555-123-4567", b"one") != text_hash("555-123-4567", b"two")
 
 
 def test_a_failing_classifier_carries_nothing_and_the_rules_still_apply() -> None:
@@ -360,3 +373,140 @@ def test_with_moderation_off_everything_publishes_unscored(
             status=201,
         )
     assert world.count("moderation_items") == 0
+
+
+def test_any_failure_of_the_http_call_fails_open_not_with_a_500(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import http.client
+
+    from pydantic import SecretStr
+
+    class Broken:
+        def open(self, *args: object, **kwargs: object) -> object:
+            raise http.client.IncompleteRead(b"{")
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a, **k: Broken())
+    live = classifier_module.OpenAIClassifier(SecretStr("sk-not-real"), 1.0)
+    with pytest.raises(ClassifierDown) as caught:
+        asyncio.run(live.score("hello"))
+    assert "sk-not-real" not in repr(caught.value) and caught.value.__cause__ is None
+
+
+def test_a_slow_classifier_is_given_up_on_at_the_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+
+    from pydantic import SecretStr
+
+    class Slow:
+        def open(self, *args: object, **kwargs: object) -> object:
+            time.sleep(1.0)
+            raise OSError
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a, **k: Slow())
+    live = classifier_module.OpenAIClassifier(SecretStr("sk-not-real"), 0.1)
+    started = time.monotonic()
+    with pytest.raises(ClassifierDown):
+        asyncio.run(live.score("hello"))
+    assert time.monotonic() - started < 0.8
+
+
+def test_a_slow_classifier_holds_no_lock_on_the_account(moderated: Moderated) -> None:
+    """The text is scored before the account row is locked, so erasing the account or
+    changing the username never waits behind the classifier."""
+    import threading
+
+    m = moderated
+    post = m.world.post(m.world.agent("nova_chef"))
+    sam = m.world.user("sam_eats")
+    gate = threading.Event()
+    m.classifier.gate = gate
+    results: list[object] = []
+
+    def slow_comment() -> None:
+        results.append(comment(m, sam.token, post, "a perfectly fine comment"))
+
+    thread = threading.Thread(target=slow_comment)
+    thread.start()
+    try:
+        assert m.classifier.entered.wait(10)
+        # FOR UPDATE NOWAIT fails at once if the request holds any lock on the row.
+        rows = m.world.sql(
+            "SELECT id FROM platform.users WHERE id = %s FOR UPDATE NOWAIT", sam.id
+        )
+        assert len(rows) == 1
+        # And no connection sits idle in a transaction during the call.
+        idle = m.world.sql(
+            "SELECT count(*) FROM pg_stat_activity "
+            "WHERE datname = current_database() AND state = 'idle in transaction'"
+        )
+        assert idle[0][0] == 0
+    finally:
+        gate.set()
+        thread.join(10)
+    assert len(results) == 1 and m.world.count("comments") == 1
+
+
+def test_a_slow_classifier_holds_no_lock_on_a_username_change(
+    moderated: Moderated,
+) -> None:
+    import threading
+
+    m = moderated
+    user = m.world.user("plain_name")
+    gate = threading.Event()
+    m.classifier.gate = gate
+    thread = threading.Thread(
+        target=lambda: m.api.patch("/me", user.token, json={"username": "new_name"})
+    )
+    thread.start()
+    try:
+        assert m.classifier.entered.wait(10)
+        assert m.world.sql(
+            "SELECT id FROM platform.users WHERE id = %s FOR UPDATE NOWAIT", user.id
+        )
+    finally:
+        gate.set()
+        thread.join(10)
+    assert m.world.count("users", "username = 'new_name'") == 1
+
+
+def test_a_comment_on_a_missing_post_is_not_sent_to_the_classifier(
+    moderated: Moderated,
+) -> None:
+    from uuid import uuid4
+
+    m = moderated
+    sam = m.world.user("sam_eats")
+    problem = comment(m, sam.token, uuid4(), "THREAT: hello", status=404)
+    assert problem["code"] == "not_found"  # type: ignore[index]
+    assert m.classifier.calls == [] and m.world.count("moderation_blocks") == 0
+
+
+def test_a_later_username_change_requeues_with_the_new_scores(
+    moderated: Moderated,
+) -> None:
+    m = moderated
+    m.classifier.table["spicy_one"] = {"hate": 0.8}
+    m.classifier.table["spicy_two"] = {"hate": 0.6}
+    user = m.world.user("plain_name")
+    m.api.patch("/me", user.token, json={"username": "spicy_one"})
+    m.api.patch("/me", user.token, json={"username": "spicy_two"})
+    ((scores,),) = m.world.sql("SELECT scores FROM platform.moderation_items")
+    assert scores == {"hate": 0.6}
+
+
+def test_old_block_hashes_are_removed_when_a_new_one_is_written(
+    moderated: Moderated,
+) -> None:
+    m = moderated
+    post = m.world.post(m.world.agent("nova_chef"))
+    sam = m.world.user("sam_eats")
+    comment(m, sam.token, post, "THREAT: one", status=422)
+    m.world.sql(
+        "UPDATE platform.moderation_blocks SET created_at = now() - interval '31 days'"
+    )
+    comment(m, sam.token, post, "THREAT: two", status=422)
+    assert m.world.count("moderation_blocks") == 1

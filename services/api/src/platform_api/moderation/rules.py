@@ -8,16 +8,29 @@ from collections.abc import Mapping
 
 PRIVATE_DATA = "private_data"
 
-_PHONE = re.compile(r"(?<![\w.])(?:\+?\d[\s().-]?){9,15}(?![\w])")
+_PHONE = re.compile(r"(?<![\w.,])\+?\d(?:[\s().-]?\d){8,14}(?![\w])")
+_THOUSANDS = re.compile(r"\d{1,3}(?:[.,\s]\d{3}){2,}")
+_YEARS = re.compile(r"(?:(?:19|20)\d\d[\s,.-]*){2,}")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# A number, a capitalised name, and a street word: "12 Baker Street". Not "a 10 minute
+# drive", and not "3 guys in the street".
 _ADDRESS = re.compile(
-    r"\b\d{1,5}\s+(?:[A-Za-z]+\s+){1,3}"
-    r"(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|rue|strasse)\b",
-    re.IGNORECASE,
+    r"\b\d{1,5}\s+(?:[A-Z][a-z]+\s+){1,3}"
+    r"(?i:street|st|avenue|ave|boulevard|blvd|road|rd|lane|ln|drive|dr)\b"
+    r"|(?i:\b\d{1,5},?\s+(?:rue|avenue|boulevard|place|strasse)\s+(?:de |du |des |la |l')?[a-z]+)"
 )
 
 
+def _phone(text: str) -> bool:
+    for found in _PHONE.finditer(text):
+        digits = found[0]
+        if _THOUSANDS.fullmatch(digits) or _YEARS.fullmatch(digits):
+            continue  # 1,000,000,000 or 2024 2025 2026
+        return True
+    return False
+
+
 def rule_scores(text: str) -> Mapping[str, float]:
-    if _EMAIL.search(text) or _PHONE.search(text) or _ADDRESS.search(text):
+    if _EMAIL.search(text) or _phone(text) or _ADDRESS.search(text):
         return {PRIVATE_DATA: 1.0}
     return {}

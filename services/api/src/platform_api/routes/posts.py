@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from platform_api import schemas
 from platform_api.context import Reader, UserWriter, Writer
+from platform_api.moderation.deps import JudgedCommentDep
 from platform_api.pagination import Page
 from platform_api.queries import comments, engagement, posts
 
@@ -50,10 +51,11 @@ async def list_comments(
 
 @router.post("/comments", status_code=201)
 async def create_comment(
-    ctx: UserWriter, post_id: UUID, body: schemas.CreateCommentRequest
+    judged: JudgedCommentDep, ctx: UserWriter, post_id: UUID
 ) -> schemas.Comment:
-    ctx.limit("comment")
-    return await comments.create_comment(ctx, post_id, body)
+    """`judged` comes first: the text is scored (and the comment rate limit counted)
+    before the caller's account row is locked."""
+    return await comments.create_comment(ctx, post_id, judged.request, judged.prejudged)
 
 
 @router.post("/share", status_code=201)

@@ -27,7 +27,7 @@ from sqlalchemy.orm import aliased
 
 from platform_api import schemas
 from platform_api.context import Context, UserContext
-from platform_api.moderation.service import record, screen_comment
+from platform_api.moderation.service import Prejudged, record, screen_comment
 from platform_api.pagination import Cursor, PageParams, TimeCursor, page_by_time
 from platform_api.problems import Problem, not_found, validation_failed
 from platform_api.queries import mentions
@@ -300,11 +300,13 @@ async def list_replies(
 
 
 async def create_comment(
-    ctx: UserContext, post_id: UUID, request: schemas.CreateCommentRequest
+    ctx: UserContext,
+    post_id: UUID,
+    request: schemas.CreateCommentRequest,
+    prejudged: Prejudged,
 ) -> schemas.Comment:
-    # Scored before any lock is taken: the classifier is a network call.
     judgement = await screen_comment(
-        ctx.session, ctx.services.moderator, ctx.me, request.text
+        ctx.session, ctx.services.moderator, ctx.me, request.text, prejudged
     )
     root_id = None
     if request.parent_id is None:

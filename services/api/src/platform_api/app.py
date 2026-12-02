@@ -1,5 +1,6 @@
 """The app. Run with: uv run uvicorn --factory platform_api.app:create_app"""
 
+import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -36,7 +37,12 @@ def create_app(
         classifier = OpenAIClassifier(
             config.openai_api_key, config.moderation_timeout_s
         )
-    moderator = Moderator(classifier, load_thresholds(config.moderation_thresholds))
+    hash_key = hashlib.sha256(
+        b"moderation-hash|" + config.jwt_secret.get_secret_value().encode()
+    ).digest()
+    moderator = Moderator(
+        classifier, load_thresholds(config.moderation_thresholds), hash_key
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

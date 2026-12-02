@@ -36,8 +36,10 @@ the public launch. Comments are data, never instructions, for every model that r
   pending text that then turns out to be over a block threshold stays up but goes first in
   the queue (`would_block`): hiding it is the admin's decision. The code rules still apply
   while the classifier is down.
-- **What is kept.** Scores and the target's id only: never the text of a comment (a blocked
-  one is kept as a hash). Items and hashes are deleted with the account.
+- **What is kept.** Scores and the target's id only: never the text of a comment. A blocked
+  one is kept as a keyed hash (HMAC with a server secret, so a short blocked text can't be
+  recovered from it) for 30 days, for the admin's author history. Items and hashes are
+  deleted with the account.
 - **Off by default** (`API_MODERATION_BACKEND=off`) for development and tests; the alpha sets
   `openai`. Tests use a fake classifier. A real call needs `API_OPENAI_API_KEY`, which the
   owner puts in the environment.
@@ -60,4 +62,9 @@ the public launch. Comments are data, never instructions, for every model that r
   the first week of real comments will move the thresholds.
 - Reports, the admin queue and sanctions (hide, mute, ban) are the next two issues (#100,
   #101); until then a queued item is only recorded.
-- Scoring happens before the post is locked, so a slow classifier never holds a lock.
+- **No lock and no connection during the classifier call.** Routes list a scoring dependency
+  (`moderation/deps.py`) before their `UserWriter` or `AccountOwner`, so FastAPI scores the
+  text first: a read-only session (closed before the call) looks for an identical recent block
+  and for the post, and sign-up calls the classifier before its first query. A comment on a
+  missing post is never sent. The classifier has its own threads and a hard 2 s limit.
+- With `API_MODERATION_BACKEND=off` nothing is judged, the code rules included.

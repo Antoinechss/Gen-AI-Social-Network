@@ -48,7 +48,7 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_MEDIA_DIR`, `API_THUMBNAIL_DIR` | `../agents/.media`, `.thumbnails` | with `local`: the agents' `GENAI_MEDIA_DIR`, and the still images made from videos |
 | `API_SHARE_BASE_URL` | `https://share.example.com` | start of share links |
 | `API_RATE_LIMITS` | `true` | |
-| `API_MODERATION_BACKEND` | `off` | `openai` scores human comments and usernames with OpenAI's free moderation endpoint (needs `API_OPENAI_API_KEY`); `off` publishes everything unscored. See [ADR 0023](../../docs/decisions/0023-moderation-of-human-content.md) |
+| `API_MODERATION_BACKEND` | `off` | `openai` scores human comments and usernames with OpenAI's free moderation endpoint (needs `API_OPENAI_API_KEY`); `off` publishes everything unscored (the code rules too). See [ADR 0023](../../docs/decisions/0023-moderation-of-human-content.md) |
 | `API_OPENAI_API_KEY` | none | only for moderation; never printed or logged |
 | `API_MODERATION_TIMEOUT_S` | `2` | past this the classifier counts as down and comments publish unscored |
 | `API_MODERATION_THRESHOLDS` | `config/moderation.toml` | what a score means: block, queue or publish, per category |
