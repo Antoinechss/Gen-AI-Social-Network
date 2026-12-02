@@ -1,7 +1,8 @@
 """Langfuse tracing of paid calls. Best effort: a tracing failure never breaks a call.
 
-Only metadata is sent (persona, tier, step, model, tokens, cost), never prompts or
-answers: they can contain human comments.
+Only metadata is sent (persona, tier, step, model, tokens, cost) unless the call asks for
+its content to be sent too (ADR 0025, GENAI_LANGFUSE_LOG_CONTENT): then the prompts and the
+answer of an agent's call are. Moderation calls never ask: they are about people.
 """
 
 import logging
@@ -31,6 +32,8 @@ class CallInfo:
     model: str
     trace_id: str | None
     """From Tracer.trace_id. Known before the call, so its event can have it."""
+    input: Any | None = None
+    """The prompts, when the call's content is sent (never for moderation)."""
 
 
 @dataclass(frozen=True)
@@ -41,7 +44,7 @@ class Usage:
 
 
 class CallTrace(Protocol):
-    def succeed(self, usage: Usage) -> None: ...
+    def succeed(self, usage: Usage, output: Any | None = None) -> None: ...
 
     def fail(self, reason: str) -> None: ...
 
@@ -85,11 +88,13 @@ class _LangfuseTrace:
     def __init__(self, observation: Any | None) -> None:
         self._observation = observation
 
-    def succeed(self, usage: Usage) -> None:
+    def succeed(self, usage: Usage, output: Any | None = None) -> None:
         cost = None if usage.cost_usd is None else {"total": float(usage.cost_usd)}
+        extra = {} if output is None else {"output": output}
         self._end(
             usage_details=_usage_details(usage.units),
             cost_details=cost,
+            **extra,
         )
 
     def fail(self, reason: str) -> None:
@@ -129,6 +134,7 @@ class LangfuseTracer:
                 name=info.step,
                 as_type=info.kind,
                 model=info.model,
+                **({} if info.input is None else {"input": info.input}),
                 metadata={
                     "persona": info.persona,
                     "persona_id": None

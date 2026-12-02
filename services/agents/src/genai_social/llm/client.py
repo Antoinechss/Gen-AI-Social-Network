@@ -78,6 +78,7 @@ class LiteLLMClient:
         calls: PaidCalls,
         deadline_s: float = DEADLINE_S,
         http_client: Any | None = None,
+        trace_content: bool = False,
     ) -> None:
         """`http_client` replaces LiteLLM's HTTP client in tests."""
         for spec in models.models.values():
@@ -88,6 +89,7 @@ class LiteLLMClient:
         self._api_key = api_key
         self._calls = calls
         self._deadline_s = deadline_s
+        self._trace_content = trace_content
         self._http_client = http_client
 
     async def generate[T: BaseModel](
@@ -178,6 +180,17 @@ class LiteLLMClient:
                 send=send,
                 usage_of=lambda r: _usage(r, spec.model),
                 secrets=(self._api_key,),
+                # An agent's own calls only: a call with no persona is about people.
+                trace_input=(
+                    _traced_input(system, attempt_prompt, images)
+                    if self._trace_content and persona_id is not None
+                    else None
+                ),
+                trace_output_of=(
+                    (lambda r: r.choices[0].message.content)
+                    if self._trace_content and persona_id is not None
+                    else None
+                ),
             )
             return _answer(response, spec.model)
 
@@ -203,6 +216,14 @@ def _usage(response: Any, model: str) -> Usage:
         Units(response.usage.prompt_tokens, response.usage.completion_tokens),
         cost_usd=Decimal(str(cost)) if cost else None,
     )
+
+
+def _traced_input(
+    system: str, prompt: str, images: Sequence[MediaImage]
+) -> list[dict[str, str]]:
+    """The prompts as Langfuse shows them (images only counted)."""
+    user = prompt + (f"\n[{len(images)} image(s)]" if images else "")
+    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
 def _answer(response: Any, model: str) -> Any:
