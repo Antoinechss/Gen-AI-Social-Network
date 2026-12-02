@@ -25,6 +25,7 @@ from genai_social.agents.schemas.memory import (
     ArcDraft,
     NewSignal,
     OutlineItem,
+    StoryState,
     StoryUpdate,
     Thread,
 )
@@ -144,8 +145,19 @@ def test_the_topic_queue_is_fed_by_comments_once_each_and_consumed_on_publish() 
         ]
         assert fed.topic_queue[1].comment_ids == (a,)  # the ids stay, to be erased
         assert next_idea(fed) == "idea one"
-        done = consume(fed, "More on air fryer tofu!")
+        topic_plan = plan("More on air fryer tofu!").model_copy(
+            update={"story_link": TOPIC_QUEUE}
+        )
+        done = consume(fed, topic_plan)
         assert [t.topic for t in done.topic_queue] == ["idea one"]
+        # A published topic doesn't come back when the signals are read again.
+        again = feed_topic_queue(done, [sa, sb])
+        assert [t.topic for t in again.topic_queue] == ["idea one"]
+        # A plan that served nothing, or a topic too short to match, takes nothing.
+        stray = plan("x").model_copy(update={"story_link": "nope"})
+        assert consume(fed, stray) == fed
+        short = plan("ai").model_copy(update={"story_link": TOPIC_QUEUE})
+        assert [t.topic for t in consume(fed, short).topic_queue] == ["Air fryer tofu"]
 
     asyncio.run(main())
 
@@ -235,6 +247,9 @@ def test_only_a_published_post_moves_the_story() -> None:
     )
     asyncio.run(store.save_story_state(persona.core.id, state, "t", "t"))
     request = request_for(persona)
+    request = request.model_copy(
+        update={"plan": request.plan.model_copy(update={"story_link": "main arc"})}
+    )
 
     asyncio.run(on_post_rejected(request, persona, fakes.deps, "off-brand", at=NOW))
     current = asyncio.run(store.story_state(persona.core.id))
@@ -296,3 +311,66 @@ def test_the_daily_update_calls_once_for_a_character_never_for_a_topic_persona()
     got = asyncio.run(tstore.story_state(topic.core.id))
     assert got is not None and [t.topic for t in got.state.topic_queue] == ["x", "soup"]
     assert tfakes.llm.count(StoryUpdate) == 0  # no model call in topic mode
+
+
+def test_deleting_a_comment_removes_its_topic_from_every_version_of_the_story() -> None:
+    async def main() -> None:
+        store = InMemoryStoryStore()
+        pid = uuid4()
+        gone, kept = uuid4(), uuid4()
+        sig_a = await store.add_signal(
+            pid, NewSignal(day=DAY0, theme="secret soup", text="t", comment_ids=(gone,))
+        )
+        sig_b = await store.add_signal(
+            pid, NewSignal(day=DAY0, theme="public stew", text="t", comment_ids=(kept,))
+        )
+        base = StoryState(mode="topic")
+        first = feed_topic_queue(base, [sig_a, sig_b])
+        await store.save_story_state(pid, first, "reflection", "t", (sig_a.signal_id,))
+        await store.save_story_state(pid, first, "post_published", "t")
+        assert set(await store.commented_ids(pid)) >= {gone, kept}
+
+        await store.erase_comments(pid, [gone], "platform", "deleted")
+
+        for version in await store.story_history(pid):
+            assert [t.topic for t in version.state.topic_queue] == ["public stew"]
+            assert "secret" not in version.state.model_dump_json()
+        latest = await store.story_state(pid)
+        assert latest is not None and latest.state.ingested_signals  # not read again
+
+    asyncio.run(main())
+
+
+def test_a_second_reflection_after_a_post_costs_nothing_and_a_stale_story_is_made_again() -> (
+    None
+):
+    from tests.test_story_wiring import request_for
+
+    persona = with_ideas(EMBODIED, "a", "b")
+    fakes = setup(persona, update(outline=(OutlineItem(idea="fresh"),)))
+    store = InMemoryStoryStore(clock=lambda: NOW)
+    fakes.deps = replace(fakes.deps, story=store)
+    acts = ReflectionActivities(fakes.deps)
+    asyncio.run(acts.update_story(UpdateStoryInput(persona=persona, at=NOW)))
+    asyncio.run(
+        on_post_approved(request_for(persona), persona, fakes.deps, at=NOW)
+    )  # saves a version
+    assert (
+        asyncio.run(acts.update_story(UpdateStoryInput(persona=persona, at=NOW)))
+        is False
+    )
+    assert fakes.llm.count(StoryUpdate) == 1
+
+    latest = asyncio.run(store.story_state(persona.core.id))
+    assert latest is not None
+    secret = latest.state.model_copy(update={"outline": (OutlineItem(idea="secret"),)})
+    version = asyncio.run(
+        store.save_story_state(persona.core.id, secret, "reflection", "t")
+    )
+    store.stories[persona.core.id][-1] = version.model_copy(update={"stale": True})
+    assert (
+        asyncio.run(acts.update_story(UpdateStoryInput(persona=persona, at=NOW)))
+        is True
+    )
+    [*_, last] = fakes.llm.prompts(StoryUpdate)
+    assert "secret" not in last  # what was made from the deleted comment isn't shown

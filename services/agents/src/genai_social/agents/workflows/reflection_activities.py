@@ -214,19 +214,18 @@ class ReflectionActivities:
             signals = await story.signals_since(pid, today - timedelta(days=1))
             sources = tuple(s.signal_id for s in signals)
             if mode_of(persona) == "topic":
-                new = feed_topic_queue(state, signals)
+                new = feed_topic_queue(state, signals, today)
                 if version is not None and new == state:
                     return False
                 await story.save_story_state(
                     pid, new, "reflection", "the topic queue and the audience", sources
                 )
                 return True
-            if (
-                version is not None
-                and version.by == "reflection"
-                and version.created_at.date() == today
-            ):
+            if version is not None and not version.stale and state.last_update == today:
                 return False  # a second reflection today: the story is already made
+            if version is not None and version.stale:
+                # Made from something a person deleted: what it planned is written again.
+                state = state.model_copy(update={"outline": ()})
             update = await self._deps.llm.generate(
                 persona=persona,
                 step="StoryUpdate",

@@ -334,8 +334,11 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   model call. **Plan** takes outline item 1 (or the first topic) as its idea, and the
   **story fit check** asks for a `story_link` (the main arc, a side thread or the topic
   queue); a post that serves none is planned again once, never lost. A post moves the
-  story only when published (its outline item or topic leaves); pending and rejected posts
-  don't. Story time is real time.
+  story only when published and only if it served the story (its outline item or topic
+  leaves); pending and rejected posts don't. A signal is read into the queue once, so a
+  posted topic doesn't come back. A person's deletion removes their topic ideas from every
+  version of the story and marks story versions made from them stale (remade at the next
+  reflection; Plan ignores a stale story meanwhile). Story time is real time.
 - **Not built yet:** what writes canon, story states and side characters (the storyline engine,
   canon extraction), and the admin pages.
 

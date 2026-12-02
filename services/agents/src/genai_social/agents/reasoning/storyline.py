@@ -32,6 +32,9 @@ from genai_social.agents.schemas.persona import Persona
 MAIN_ARC = "main arc"
 TOPIC_QUEUE = "topic queue"
 DEFAULT_ARC_DAYS = 10
+MAX_INGESTED = 200
+MIN_TOPIC_MATCH = 4
+"""A topic shorter than this never matches by substring."""
 
 
 def mode_of(persona: Persona) -> str:
@@ -122,6 +125,7 @@ def apply_update(state: StoryState, update: StoryUpdate, today: date) -> StorySt
         )
     return state.model_copy(
         update={
+            "last_update": today,
             "main_arc": arc,
             "arc_history": history,
             "side_threads": update.side_threads,
@@ -137,19 +141,32 @@ def needs_new_arc(state: StoryState, today: date) -> bool:
 
 
 def feed_topic_queue(
-    state: StoryState, signals: Sequence[AudienceSignal]
+    state: StoryState, signals: Sequence[AudienceSignal], today: date | None = None
 ) -> StoryState:
-    """Topic mode: what the audience asks for becomes ideas in the queue, once each."""
+    """Topic mode: what the audience asks for becomes ideas in the queue, once each: a
+    signal already read is never read again, so a topic that was posted and left the
+    queue doesn't come back."""
     queue = list(state.topic_queue)
     known = {item.topic.casefold() for item in queue}
-    for signal in signals:
+    seen = set(state.ingested_signals)
+    fresh = [s for s in signals if s.signal_id not in seen]
+    for signal in fresh:
         topic = signal.theme.strip()
         if topic and topic.casefold() not in known:
             queue.append(
                 TopicItem(topic=topic, source="comment", comment_ids=signal.comment_ids)
             )
             known.add(topic.casefold())
-    return state.model_copy(update={"topic_queue": tuple(queue)[-TOPIC_QUEUE_LENGTH:]})
+    return state.model_copy(
+        update={
+            "topic_queue": tuple(queue)[-TOPIC_QUEUE_LENGTH:],
+            "ingested_signals": (
+                *state.ingested_signals,
+                *(s.signal_id for s in fresh),
+            )[-MAX_INGESTED:],
+            "last_update": today or state.last_update,
+        }
+    )
 
 
 def next_idea(state: StoryState) -> str | None:
@@ -159,14 +176,22 @@ def next_idea(state: StoryState) -> str | None:
     return state.topic_queue[0].topic if state.topic_queue else None
 
 
-def consume(state: StoryState, plan_topic: str) -> StoryState:
-    """A post was published: its outline item (the first) or its topic leaves."""
+def consume(state: StoryState, plan: PostPlan) -> StoryState:
+    """A post was published: what it was made from leaves the story. Only a post that
+    serves the story does (narrative: outline item 1; topic: its topic, else the first
+    one): a plan that served nothing leaves it as it was."""
+    if not fits(plan, state):
+        return state
     if state.mode == "narrative":
         return state.model_copy(update={"outline": state.outline[1:]})
-    wanted = plan_topic.casefold()
+    wanted = plan.topic.casefold()
     queue = list(state.topic_queue)
     for i, item in enumerate(queue):
-        if item.topic.casefold() in wanted or wanted in item.topic.casefold():
+        topic = item.topic.casefold()
+        if topic == wanted or (
+            min(len(topic), len(wanted)) >= MIN_TOPIC_MATCH
+            and (topic in wanted or wanted in topic)
+        ):
             del queue[i]
             break
     else:

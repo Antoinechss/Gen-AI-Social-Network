@@ -195,7 +195,9 @@ class Plan(DepsStep):
                 "planning without the story: it can't be read", exc_info=True
             )
             return None
-        return version.state if version is not None else None
+        # A stale state (something it was made from was deleted) is made again at the
+        # next reflection: until then the post doesn't follow it.
+        return version.state if version is not None and not version.stale else None
 
     async def _memory(
         self, ctx: PipelineContext, idea: str | None

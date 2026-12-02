@@ -283,6 +283,13 @@ class StoryState(BaseModel):
     topic_queue: tuple[TopicItem, ...] = Field(
         default=(), description="Topic mode: what to post about next."
     )
+    ingested_signals: tuple[UUID, ...] = Field(
+        default=(),
+        description="Audience signals already read into the queue: never read twice.",
+    )
+    last_update: date | None = Field(
+        default=None, description="The day the reflection last updated the story."
+    )
 
     @field_validator("goal_progress")
     @classmethod
