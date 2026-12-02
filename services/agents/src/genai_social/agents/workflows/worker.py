@@ -1,15 +1,13 @@
 """Worker entrypoint: `uv run python -m genai_social.agents.workflows.worker`.
 
-Env: TEMPORAL_ADDRESS (default localhost:7233), TEMPORAL_NAMESPACE (default "default"),
-plus the GENAI_* settings that pick each port's backend (see genai_social.container).
+Env: the TEMPORAL_* settings (see genai_social.temporal_client), plus the GENAI_* settings
+that pick each port's backend (see genai_social.container).
 """
 
 import asyncio
 import logging
-import os
 
 from temporalio.client import Client
-from temporalio.contrib.pydantic import pydantic_data_converter
 from temporalio.worker import Worker
 
 from genai_social.agents.reasoning.ports import PipelineDeps
@@ -27,6 +25,7 @@ from genai_social.agents.workflows.reflection_activities import ReflectionActivi
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from genai_social.container import open_deps
 from genai_social.settings import BackendNotReady, get_settings
+from genai_social.temporal_client import connect
 
 WORKFLOWS = [
     PostWorkflow,
@@ -57,14 +56,6 @@ def build_worker(
     )
 
 
-async def connect() -> Client:
-    return await Client.connect(
-        os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"),
-        namespace=os.environ.get("TEMPORAL_NAMESPACE", "default"),
-        data_converter=pydantic_data_converter,
-    )
-
-
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     settings = get_settings()
@@ -72,8 +63,8 @@ async def main() -> None:
         settings.check_credentials()
     except BackendNotReady as exc:
         raise SystemExit(f"worker not started: {exc}") from None
-    client = await connect()
     try:
+        client = await connect(settings)
         async with open_deps(settings) as deps:
             worker = build_worker(client, deps)
             logger.info(

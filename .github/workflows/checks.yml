@@ -71,8 +71,16 @@ jobs:
     if: contains(fromJSON(needs.changes.outputs.areas), 'mobile')
     uses: ./.github/workflows/mobile.yml
 
+  # Only checks that the images build: nothing is pushed.
+  images:
+    needs: changes
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'images')
+    uses: ./.github/workflows/images.yml
+
   gate:
-    needs: [changes, repo, agents, api, contracts, mobile]
+    needs: [changes, repo, agents, api, contracts, mobile, images]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -85,3 +93,19 @@ jobs:
           # If `changes` fails, the others are skipped: it must succeed.
           echo "$NEEDS" | jq -e '.changes.result == "success"
             and all(.[]; .result == "success" or .result == "skipped")' > /dev/null
+
+  # Every commit on main that passed gets images, tagged with its id: what
+  # scripts/alpha/deploy.sh deploys.
+  publish:
+    needs: gate
+    # `!cancelled()`: gate's own dependencies include skipped jobs, which would
+    # otherwise skip this one too.
+    if: >-
+      !cancelled() && needs.gate.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yml
+    with:
+      push: true

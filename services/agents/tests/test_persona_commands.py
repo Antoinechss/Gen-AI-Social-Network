@@ -81,3 +81,26 @@ def test_the_folder_id_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
     args = commands.parse_args(["import"])
     with pytest.raises(commands.NotReady, match="GENAI_DRIVE_FOLDER_ID"):
         asyncio.run(commands.run_import(args, Settings()))
+
+
+@pytest.mark.parametrize("release", [False, True], ids=["checkout", "release image"])
+def test_sync_compares_with_main_except_in_a_release_image(
+    release: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checked: list[Path] = []
+
+    def stop(root: Path) -> None:
+        checked.append(root)
+        raise commands.RepoError("differs")
+
+    def no_database(url: str) -> None:
+        raise commands.NotReady("reached the database")
+
+    monkeypatch.setattr(commands, "build_drive", lambda _: FakeDrive({}))
+    monkeypatch.setattr(commands, "check_merged", stop)
+    monkeypatch.setattr(commands, "create_engine", no_database)
+    chosen = settings(personas_from_release=release)
+    expected = commands.NotReady if release else commands.RepoError
+    with pytest.raises(expected):
+        asyncio.run(commands.run_sync(chosen))
+    assert len(checked) == (0 if release else 1)
