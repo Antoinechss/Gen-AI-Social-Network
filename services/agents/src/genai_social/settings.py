@@ -154,6 +154,15 @@ class Settings(BaseSettings):
     """Not a secret: it's in the project's URLs. The Costs page needs it to link to
     traces, and only shows their ids without it."""
 
+    moderation_token: SecretStr | None = None
+    """GENAI_MODERATION_TOKEN: the secret services/api sends to the moderation server
+    (`python -m genai_social.moderation`), which refuses to start without it."""
+
+    moderation_daily_calls: int = Field(default=2000, gt=0)
+    """GENAI_MODERATION_DAILY_CALLS: the most moderation calls a day (UTC), whoever
+    types: past it, texts publish unjudged and are judged later. Haiku on a short text
+    costs a fraction of a cent, so this bounds a day's moderation at a few euros."""
+
     admin_token: SecretStr | None = None
     """GENAI_ADMIN_TOKEN: the single token of the admin review tool, which refuses
     to start without it."""

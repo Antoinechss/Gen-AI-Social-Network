@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
 from platform_api.context import Services, UserContext
+from platform_api.moderation.service import Judgement, record
 from platform_api.problems import (
     Problem,
     invalid_credentials,
@@ -147,6 +148,7 @@ async def sign_up(
     session: AsyncSession,
     request: schemas.EmailSignup | schemas.OAuthSignup,
     device_id: UUID | None,
+    judgement: Judgement,
 ) -> schemas.UserSession:
     if isinstance(request, schemas.OAuthSignup):
         raise _oauth_unavailable()
@@ -171,6 +173,7 @@ async def sign_up(
         raise Problem(
             409, "account_exists", "Account already exists", "Log in instead."
         )
+    await record(session, "username", user.id, user.id, judgement)
     return await _sign_in(services, session, user, device_id)
 
 
@@ -283,7 +286,9 @@ async def get_me(ctx: UserContext) -> schemas.PublicUser:
     return public_user(await ctx.session.get_one(UserRow, ctx.me))
 
 
-async def update_username(ctx: UserContext, username: str) -> schemas.PublicUser:
+async def update_username(
+    ctx: UserContext, username: str, judgement: Judgement
+) -> schemas.PublicUser:
     if await _is_agent_handle(ctx.session, username):
         raise username_taken()
     user = await ctx.session.get_one(UserRow, ctx.me)
@@ -297,6 +302,7 @@ async def update_username(ctx: UserContext, username: str) -> schemas.PublicUser
         .values(author_handle=username)
         .execution_options(synchronize_session=False)
     )
+    await record(ctx.session, "username", ctx.me, ctx.me, judgement)
     return public_user(user)
 
 

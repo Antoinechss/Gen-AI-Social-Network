@@ -34,3 +34,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
 | [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006 |
 | [0022: Faceless personas use the same media pipeline as every other persona](0022-faceless-personas-use-the-same-pipeline.md) | Accepted, amends 0014 |
+| [0023: Moderation of human comments and usernames](0023-moderation-of-human-content.md) | Proposed |
