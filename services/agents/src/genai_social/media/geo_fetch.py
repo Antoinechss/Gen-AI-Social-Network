@@ -13,6 +13,7 @@ Only these two hosts are ever contacted, over https, with a size limit.
 import asyncio
 import hashlib
 import json
+import math
 import time
 import urllib.error
 import urllib.parse
@@ -52,6 +53,14 @@ class Fetch(Protocol):
         ...
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A redirect would send our request to a host we never chose, before we could check
+    it: the answer is refused instead."""
+
+    def redirect_request(self, *arguments: object, **options: object) -> None:  # type: ignore[override]
+        return None
+
+
 class HttpFetch:
     def __init__(self, user_agent: str = DEFAULT_USER_AGENT) -> None:
         self._user_agent = user_agent
@@ -72,10 +81,9 @@ class HttpFetch:
 
     def _get(self, url: str, max_bytes: int) -> bytes:
         request = urllib.request.Request(url, headers={"User-Agent": self._user_agent})
+        opener = urllib.request.build_opener(_NoRedirects)
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
-                if not is_allowed(response.geturl(), HOSTS):  # after a redirect
-                    raise StepFailed("map data redirected to an unknown host")
+            with opener.open(request, timeout=TIMEOUT_S) as response:
                 data: bytes = response.read(max_bytes + 1)
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise StepFailed(
@@ -98,13 +106,38 @@ class Detail(Protocol):
         ...
 
 
+MAX_POINTS = 400_000
+"""A town's or the world's outline has fewer; more is an answer that isn't a map."""
+
+
 def _polygons(geometry: dict) -> list[Polygon]:
+    """Raises ValueError, KeyError, TypeError or IndexError for anything but sane
+    coordinates (finite numbers on the globe, and not too many)."""
     kind, coordinates = geometry.get("type"), geometry.get("coordinates") or []
     if kind == "Polygon":
-        return [[[(p[0], p[1]) for p in ring] for ring in coordinates]]
-    if kind == "MultiPolygon":
-        return [[[(p[0], p[1]) for p in ring] for ring in poly] for poly in coordinates]
-    return []
+        polygons = [[[(p[0], p[1]) for p in ring] for ring in coordinates]]
+    elif kind == "MultiPolygon":
+        polygons = [
+            [[(p[0], p[1]) for p in ring] for ring in poly] for poly in coordinates
+        ]
+    else:
+        return []
+    count = 0
+    for polygon in polygons:
+        for ring in polygon:
+            count += len(ring)
+            for lon, lat in ring:
+                on_globe = (
+                    math.isfinite(lon)
+                    and math.isfinite(lat)
+                    and -360 <= lon <= 360
+                    and -90 <= lat <= 90
+                )
+                if not on_globe:
+                    raise ValueError("a coordinate isn't on the globe")
+    if count > MAX_POINTS:
+        raise ValueError("too many points")
+    return polygons
 
 
 def _snap(box: BBox) -> BBox:
@@ -149,7 +182,14 @@ class CachedDetail:
                             "polygons": polygons,
                         }
                     )
-        except (ValueError, KeyError, TypeError):
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            IndexError,
+            AttributeError,
+            RecursionError,
+        ):
             raise StepFailed(
                 "the Natural Earth 10m data isn't in the expected format"
             ) from None
@@ -186,14 +226,24 @@ class CachedDetail:
             results = json.loads(raw)
         except ValueError:
             raise StepFailed("OpenStreetMap's answer isn't readable") from None
-        for result in results if isinstance(results, list) else []:
-            polygons = _polygons(result.get("geojson") or {})
-            if (
-                polygons
-                and result.get("category") == "boundary"
-                and result.get("osm_type") == "relation"
-            ):
-                return {"name": name, "continent": None, "polygons": polygons}
+        try:
+            for result in results if isinstance(results, list) else []:
+                polygons = _polygons(result.get("geojson") or {})
+                if (
+                    polygons
+                    and result.get("category") == "boundary"
+                    and result.get("osm_type") == "relation"
+                ):
+                    return {"name": name, "continent": None, "polygons": polygons}
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            IndexError,
+            AttributeError,
+            RecursionError,
+        ):
+            raise StepFailed("OpenStreetMap's answer isn't a usable border") from None
         return None
 
     def _write(self, file: Path, data: object) -> None:

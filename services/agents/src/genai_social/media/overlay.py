@@ -81,6 +81,8 @@ class _Layout:
         self.margin = round(min(width, height) * margin_pct / 100)
         self.top = self.margin
         self.bottom = height - self.margin
+        self.middle: int | None = None
+        """Where the next text in the middle goes: they stack downwards from the centre."""
         self.texts: list[_Text] = []
         self.files: list[str] = []
         self.placed: list[tuple[float, float, float, float]] = []
@@ -106,7 +108,12 @@ class _Layout:
             y = self.bottom
             self.bottom -= round(size * 0.4)
         else:
-            y = round(self.height / 2 - block / 2)
+            y = (
+                self.middle
+                if self.middle is not None
+                else round(self.height / 2 - block / 2)
+            )
+            self.middle = y + block + round(size * 0.4)
         self.texts.append(
             _Text("\n".join(lines), slot, size, self._x(slot), str(y), enable)
         )

@@ -1,9 +1,11 @@
 """What a code-rendered map shows. Names are checked against the map data
 (media/geo.py) when the spec is written, so a model can only pick what exists."""
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from genai_social.agents.schemas.overlay import MAX_LABEL_CHARS, MAX_LABELS
 
 MAX_REGIONS = 6
 MAX_PLACES = 6
@@ -27,7 +29,10 @@ class TownBoundary(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    name: str = Field(description="As OpenStreetMap names it, e.g. 'Baarle-Hertog'.")
+    name: str = Field(
+        max_length=MAX_LABEL_CHARS,
+        description="As OpenStreetMap names it, e.g. 'Baarle-Hertog'.",
+    )
     country: str | None = Field(
         default=None,
         description="Two-letter country code that narrows the search, e.g. 'be'.",
@@ -64,3 +69,14 @@ class MapSpec(BaseModel):
         max_length=MAX_BOUNDARIES,
         description="Town or city borders to show, zoomed right in.",
     )
+
+    @model_validator(mode="after")
+    def _few_names(self) -> Self:
+        """Every name gets a label on the map, and a map has room for a few."""
+        names = len(self.regions) + len(self.places) + len(self.boundaries)
+        if names > MAX_LABELS:
+            raise ValueError(
+                f"a map names at most {MAX_LABELS} regions, places and towns in all, "
+                f"got {names}"
+            )
+        return self

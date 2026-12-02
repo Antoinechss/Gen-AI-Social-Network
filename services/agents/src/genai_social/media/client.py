@@ -42,7 +42,7 @@ from genai_social.media.frames import Frames
 from genai_social.media.http import DownloadFailed, Http, NoAnswer, NotSent
 from genai_social.media.jobs import JobKind, MediaJob, MediaJobs
 from genai_social.media.overlay import OverlayCompositor
-from genai_social.media.speech import SpokenAudio
+from genai_social.media.speech import AMBIENT_AUDIO, MAX_SPEECH_CHARS, SpokenAudio
 from genai_social.media.storage import MediaStorage, extension_of, media_name
 
 logger = logging.getLogger(__name__)
@@ -254,7 +254,7 @@ class PaidMediaClient(ABC):
             self._config.tts is not None
             and voice is not None
             and voice.clip is not None
-            and not self._supports_narration(persona)
+            and not isinstance(persona.module, EmbodiedModule)  # the provider's job
         )
 
     def _supports_narration(self, persona: Persona) -> bool:
@@ -300,7 +300,13 @@ class PaidMediaClient(ABC):
         if spec.narration_script is None or not self._can_speak(persona):
             return spec
         return spec.model_copy(
-            update={"narration_script": None, "voice": None, "audio": "ambient"}
+            update={
+                "narration_script": None,
+                "voice": None,
+                "audio": "ambient",
+                # So that the provider doesn't speak over the voice-over added later.
+                "prompt": f"{spec.prompt}\n{AMBIENT_AUDIO}",
+            }
         )
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
@@ -652,6 +658,11 @@ class PaidMediaClient(ABC):
             raise StepFailed(
                 f"@{persona.core.handle} can't be narrated with text to speech: it needs "
                 "a voice recording, and a tts model in config/media.toml"
+            )
+        if len(text) > MAX_SPEECH_CHARS:
+            raise StepFailed(
+                f"the narration has {len(text)} characters, but at most "
+                f"{MAX_SPEECH_CHARS} are spoken"
             )
         request = self._build_speech(text, self._asset(voice.clip, persona))
         job = await self._run(f"{key}/speech", request, persona, step)

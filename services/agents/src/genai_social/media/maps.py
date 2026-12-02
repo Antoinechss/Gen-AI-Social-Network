@@ -185,6 +185,9 @@ class Plan:
     duration_s: float = 8.0
     credit: str | None = None
     areas_km2: dict[str, float] = field(default_factory=dict)
+    projections: dict[int, "_Projected"] = field(default_factory=dict)
+    """Each polygon's Mercator points, kept for this render only. The polygons are
+    alive as long as the plan is, so their ids can't be reused meanwhile."""
 
 
 @dataclass(frozen=True)
@@ -466,7 +469,6 @@ class MapRenderer:
     ) -> None:
         self._planner = MapPlanner(geo, detail, style)
         self._style = style or MapStyle()
-        self._cache: dict[int, _Projected] = {}
 
     async def render(
         self, spec: MapSpec, duration_s: float, target: Path, audio: Path | None = None
@@ -511,13 +513,14 @@ class MapRenderer:
 
     # -- one frame --
 
-    def _projected(self, polygons: list[Polygon]) -> list[_Projected]:
+    @staticmethod
+    def _projected(plan: Plan, polygons: list[Polygon]) -> list["_Projected"]:
         found = []
         for polygon in polygons:
             key = id(polygon)
-            if key not in self._cache:
-                self._cache[key] = _Projected(polygon)
-            found.append(self._cache[key])
+            if key not in plan.projections:
+                plan.projections[key] = _Projected(polygon)
+            found.append(plan.projections[key])
         return found
 
     def _layer(self, plan: Plan, view: View, detailed: bool, t: float) -> Image.Image:
@@ -532,7 +535,7 @@ class MapRenderer:
             land = _blend(style.plain, style.land, keep)
             outline = _blend(style.plain, style.border, keep)
         for shape in shapes:
-            for polygon in self._projected(shape.polygons):
+            for polygon in self._projected(plan, shape.polygons):
                 canvas.polygon(polygon, land, outline)
         for fill in plan.fills:
             amount = span(t, fill.start_s, fill.fade_s)
@@ -545,7 +548,7 @@ class MapRenderer:
             color = _blend(land if plan.sea else style.plain, fill.color, 0.85 * amount)
             edge = _blend(outline, (255, 255, 255), 0.5 + 0.5 * amount)
             glow = 1.0 + 0.9 * pulse(t - fill.start_s, 2.4) * amount
-            for polygon in self._projected(polygons):
+            for polygon in self._projected(plan, polygons):
                 canvas.polygon(polygon, color, edge, width=1.6 * glow)
         self._decorate(canvas, plan, t)
         return canvas.finish()

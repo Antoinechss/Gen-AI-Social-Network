@@ -28,11 +28,8 @@ def safeguard(module: EmbodiedModule | PartialModule) -> str | None:
 
 def identity_prompt(module: EmbodiedModule) -> str:
     """Added to every prompt that generates an embodied persona."""
-    adult = (
-        "adult, "
-        if module.art_style == "photoreal" and module.character_kind == "human"
-        else ""
-    )
+    # Every photoreal character, of any kind: ADR 0014 allows only fictional adults.
+    adult = "adult, " if module.art_style == "photoreal" else ""
     return (
         f"Character ({adult}{safeguard(module)}): {module.character_description}. "
         f"Signature elements: {', '.join(module.signature_elements)}."

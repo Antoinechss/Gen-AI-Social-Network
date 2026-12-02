@@ -173,13 +173,11 @@ def test_the_new_safeguard_names_both_people_and_animals() -> None:
         assert word in FICTIONAL_CHARACTER
 
 
-def test_only_a_human_photoreal_character_is_an_adult() -> None:
-    assert identity_prompt(kind_of("human", "photoreal")).startswith(
-        "Character (adult, "
-    )
-    assert identity_prompt(kind_of("animal", "photoreal")).startswith(
-        "Character (fictional"
-    )
+def test_every_photoreal_character_is_asked_to_be_an_adult() -> None:
+    for kind in ("human", "animal", "non_human"):
+        prompt = identity_prompt(kind_of(kind, "photoreal"))
+        assert prompt.startswith("Character (adult, "), kind
+    assert identity_prompt(kind_of("human", "anime")).startswith("Character (fictional")
 
 
 def test_a_character_kind_that_is_left_out_is_human() -> None:

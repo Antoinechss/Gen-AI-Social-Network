@@ -301,6 +301,12 @@ class GeoData(Protocol):
     def countries(self) -> list[Shape]: ...
 
 
+@cache
+def natural_earth() -> "NaturalEarth":
+    """The one instance: its data is parsed once per process."""
+    return NaturalEarth()
+
+
 def _suggest(name: str, known: Sequence[str]) -> str:
     close = difflib.get_close_matches(name, known, n=3, cutoff=0.5)
     return f"; did you mean {', '.join(repr(c) for c in close)}?" if close else ""

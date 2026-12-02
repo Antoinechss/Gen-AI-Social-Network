@@ -16,7 +16,13 @@ from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import MediaClient, MediaImage
 from genai_social.agents.schemas.archetypes import FacelessModule
 from genai_social.agents.schemas.loop import GenerationSpec
-from genai_social.agents.schemas.overlay import OverlayTemplate, OverlayText
+from genai_social.agents.schemas.overlay import (
+    MAX_LABELS,
+    MAX_SOURCE_CHARS,
+    OverlayTemplate,
+    OverlayText,
+    fit_source_line,
+)
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import ASSETS_ROOT
 from genai_social.media import ffmpeg
@@ -28,6 +34,7 @@ from genai_social.media.storage import MediaStorage, extension_of
 END_HOLD_S = 0.8
 """The picture stays this long after the voice-over ends."""
 CODE_MAPS = "code_maps"
+CREDIT_JOIN = " · "
 
 
 def draws_maps(persona: Persona) -> bool:
@@ -147,12 +154,17 @@ class CodeMapsMedia:
         credit its data's licence needs. OpenStreetMap's must always be on screen, even
         if the persona's template has no source line."""
         base = spec.overlay or OverlayText()
-        credits = [c for c in (base.source_line, rendered.credit) if c]
+        # The credit is kept whole; the post's own sources give way if they don't both fit.
+        line = base.source_line
+        if rendered.credit:
+            room = MAX_SOURCE_CHARS - len(rendered.credit) - len(CREDIT_JOIN)
+            line = fit_source_line(line, room)
+        credits = [c for c in (line, rendered.credit) if c]
         text = OverlayText(
             title=base.title,
-            labels=(*rendered.labels, *base.labels),
+            labels=(*rendered.labels, *base.labels)[:MAX_LABELS],
             step=base.step,
-            source_line=" · ".join(credits) or None,
+            source_line=CREDIT_JOIN.join(credits) or None,
         )
         if rendered.credit and template.source_line is None:
             template = template.model_copy(

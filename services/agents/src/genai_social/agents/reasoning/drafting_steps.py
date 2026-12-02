@@ -34,9 +34,15 @@ from genai_social.agents.schemas.drafting import (
     VisualSpec,
 )
 from genai_social.agents.schemas.loop import GenerationSpec, PostPlan
-from genai_social.agents.schemas.overlay import Label, OverlayText
+from genai_social.agents.schemas.overlay import (
+    MAX_SOURCE_CHARS,
+    Label,
+    OverlayText,
+    fit_source_line,
+)
 from genai_social.agents.schemas.persona import Persona
-from genai_social.media.geo import NaturalEarth
+from genai_social.media.geo import natural_earth
+from genai_social.media.speech import AMBIENT_AUDIO
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +52,6 @@ QUOTES_FIRST = (
 )
 """Otherwise the fact check rejects what the plan promises, and the text critique
 rejects the post for leaving it out: no rewrite can pass both."""
-AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
 NO_TEXT_NEGATIVE = "text, letters, numbers, captions, subtitles, logos, watermarks"
 MAX_SOURCE_DOMAINS = 3
 MAP_RULES = (
@@ -75,7 +80,10 @@ def source_line(sources: SourcedNotes | None) -> str | None:
             domains.append(host)
     if not domains:
         return None
-    return "Source: " + ", ".join(domains[:MAX_SOURCE_DOMAINS])
+    # Within what OverlayText allows: whole domains, dropped from the end.
+    return fit_source_line(
+        "Source: " + ", ".join(domains[:MAX_SOURCE_DOMAINS]), MAX_SOURCE_CHARS
+    )
 
 
 def _plan_json(plan: PostPlan) -> str:
@@ -297,7 +305,7 @@ class WriteSpec(DepsStep):
                 if part
             ),
             output_type=MapVisual,
-            validation_context={GEO_KEY: NaturalEarth()},
+            validation_context={GEO_KEY: natural_earth()},
         )
         fields: dict[str, object] = {
             "media_type": plan.format,

@@ -9,6 +9,11 @@ from typing import Protocol
 
 from genai_social.agents.schemas.persona import Persona
 
+MAX_SPEECH_CHARS = 1500
+"""The most characters one narration may have (about two minutes spoken): checked before
+anything is paid."""
+AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
+
 
 @dataclass(frozen=True)
 class SpokenAudio:

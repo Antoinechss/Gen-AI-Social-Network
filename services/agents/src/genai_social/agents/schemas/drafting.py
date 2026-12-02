@@ -234,6 +234,19 @@ class FactCheck(BaseModel):
 # --- Spec ---
 
 
+def _blank_to_none(value: object) -> object:
+    """Models often answer "" for an optional text: that means there is none."""
+    if isinstance(value, str):
+        return value.strip() or None
+    return value
+
+
+def _without_blanks(value: object) -> object:
+    if isinstance(value, list | tuple):
+        return tuple(v.strip() for v in value if not isinstance(v, str) or v.strip())
+    return value
+
+
 class VisualSpec(BaseModel):
     """What the model decides about the media. The rest of the generation spec (words,
     voice, duration, reference images) comes from the draft and the persona."""
@@ -265,6 +278,16 @@ class VisualSpec(BaseModel):
         le=99,
         description="The step number to show, for a step-by-step post.",
     )
+
+    @field_validator("overlay_title", mode="before")
+    @classmethod
+    def _blank_title_is_none(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+    @field_validator("overlay_labels", mode="before")
+    @classmethod
+    def _no_blank_labels(cls, value: object) -> object:
+        return _without_blanks(value)
 
     @model_validator(mode="after")
     def _check_length(self, info: ValidationInfo) -> Self:
@@ -302,6 +325,11 @@ class MapVisual(BaseModel):
     overlay_step: int | None = Field(
         default=None, ge=1, le=99, description="A step number."
     )
+
+    @field_validator("overlay_title", mode="before")
+    @classmethod
+    def _blank_title_is_none(cls, value: object) -> object:
+        return _blank_to_none(value)
 
     @model_validator(mode="after")
     def _check_names(self, info: ValidationInfo) -> Self:

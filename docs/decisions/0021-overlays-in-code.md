@@ -25,7 +25,7 @@ for a fox.
   10m cut to the area and cached when the camera comes close) and OpenStreetMap town borders
   (through Nominatim, cached for good), a camera, highlights, markers and routes, and a
   country sliding over another to show its true size. Every frame is drawn at 3x and
-  averaged down, at 30 fps in 1080x1920, and every move, fade and pulse eases in and out.
+  averaged down, at 30 fps in 1080x1920, and every camera move, crossfade and pulse eases in and out (labels simply appear).
   The model only chooses *what* is shown, from names that exist in the data (a wrong name
   goes back to it with close matches). Only `fetch`es to two fixed hosts are made, over
   https, with a size limit, and OpenStreetMap's credit is always on screen. Labels are
@@ -42,8 +42,8 @@ for a fox.
   `non_human`) decides the words every prompt must contain: "fictional person..." for
   humans (as in 0014), and "fictional character, original design, must not resemble any
   real person or animal" for animals, other characters and mascots. Paid clients refuse
-  prompts without the right one. Nothing else in 0014 changes: photoreal humans are still
-  adults, and the likeness checks and human review still apply.
+  prompts without the right one. Nothing else in 0014 changes: every photoreal character is still
+  asked to be an adult, and the likeness checks and human review still apply.
 - **`core.story_mode`** (`narrative` or `topic`) is optional and follows the archetype when
   left out (`topic` for faceless, else `narrative`). It only records the choice: the storyline
   work (#55) builds on it.

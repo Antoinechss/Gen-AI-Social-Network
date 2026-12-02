@@ -19,6 +19,17 @@ LOCAL_ONLY = ("-hide_banner", "-v", "error", "-protocol_whitelist", "file,pipe")
 """A file can't make ffmpeg open anything else."""
 
 
+def _guarded(arguments: tuple[str, ...]) -> list[str]:
+    """The arguments, with the protocol whitelist before every `-i`: it is an option of
+    the input that follows, so one at the start would only cover the first."""
+    guarded: list[str] = []
+    for argument in arguments:
+        if argument == "-i":
+            guarded += ["-protocol_whitelist", "file,pipe"]
+        guarded.append(argument)
+    return guarded
+
+
 def require() -> None:
     """Raises StepFailed if ffmpeg isn't installed."""
     missing = [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
@@ -30,7 +41,7 @@ def require() -> None:
 
 def run(*arguments: str, data: bytes | None = None) -> bytes:
     """ffmpeg with these arguments; `data` is sent to its standard input."""
-    command = ("ffmpeg", "-y", *LOCAL_ONLY, *arguments)
+    command = ("ffmpeg", "-y", "-hide_banner", "-v", "error", *_guarded(arguments))
     try:
         done = subprocess.run(
             command,
@@ -145,10 +156,8 @@ def encode_frames(
     ]  # fmt: skip
     if audio is not None:
         # Padded with silence: the video decides how long it lasts.
-        command += [
-            "-i", f"file:{audio}", "-af", "apad", "-c:a", "aac", "-b:a", "128k",
-            "-shortest",
-        ]  # fmt: skip
+        command += _guarded(("-i", f"file:{audio}"))
+        command += ["-af", "apad", "-c:a", "aac", "-b:a", "128k", "-shortest"]
     command += [
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
         "-movflags", "+faststart", f"file:{target}",
@@ -171,5 +180,8 @@ def encode_frames(
     except (OSError, subprocess.TimeoutExpired):
         process.kill()
         raise StepFailed("ffmpeg stopped while encoding frames") from None
+    except BaseException:  # the frames failed: don't leave ffmpeg waiting for more
+        process.kill()
+        raise
     if code:
         raise StepFailed("ffmpeg failed: " + " | ".join(error))

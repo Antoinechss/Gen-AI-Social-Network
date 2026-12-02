@@ -205,7 +205,7 @@ def build_maps(
     from genai_social.fakes.speech import SilentSpeech
     from genai_social.media.client import PaidMediaClient
     from genai_social.media.code_media import CodeMapsMedia
-    from genai_social.media.geo import NaturalEarth
+    from genai_social.media.geo import natural_earth
     from genai_social.media.geo_fetch import CachedDetail, HttpFetch
     from genai_social.media.maps import MapRenderer
 
@@ -217,7 +217,7 @@ def build_maps(
     detail = CachedDetail(settings.map_cache_dir, HttpFetch(settings.maps_user_agent))
     return CodeMapsMedia(
         inner,
-        renderer=MapRenderer(NaturalEarth(), detail),
+        renderer=MapRenderer(natural_earth(), detail),
         storage=storage,
         speech=speech,
         assets=settings.assets_dir,

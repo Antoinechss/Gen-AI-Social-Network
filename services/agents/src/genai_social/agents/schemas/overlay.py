@@ -109,7 +109,25 @@ class OverlayTemplate(BaseModel):
 MAX_TITLE_CHARS = 60
 MAX_LABEL_CHARS = 40
 MAX_LABELS = 6
+MAX_SOURCE_CHARS = 80
 Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+def fit_source_line(line: str | None, room: int) -> str | None:
+    """The source line, with domains dropped from its end until it fits in `room`
+    characters (None if not even the first does)."""
+    if line is None:
+        return None
+    head, _, names = line.partition(": ")
+    kept = names.split(", ")
+    while kept:
+        candidate = f"{head}: {', '.join(kept)}" if names else line
+        if len(candidate) <= room:
+            return candidate
+        if len(kept) == 1:
+            break
+        kept.pop()
+    return None
 
 
 class Label(BaseModel):
@@ -148,6 +166,6 @@ class OverlayText(BaseModel):
     )
     source_line: Words | None = Field(
         default=None,
-        max_length=80,
+        max_length=MAX_SOURCE_CHARS,
         description="'Source: ...', set by code from the post's sources.",
     )
