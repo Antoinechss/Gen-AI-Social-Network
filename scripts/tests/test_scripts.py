@@ -31,7 +31,7 @@ class AffectedAreasTest(unittest.TestCase):
             "docker-compose.yml": {"agents", "api"},
             "scripts/s3/seaweedfs-s3.json": {"agents", "repo"},
             "scripts/dev-up.sh": {"repo"},
-            "services/agents/Dockerfile": {"images"},
+            "services/agents/Dockerfile": {"images", "repo"},
             "services/api/uv.lock": {"api", "images"},
             "docker-compose.alpha.yml": {"repo"},
             "deploy/alpha/Caddyfile": {"repo"},

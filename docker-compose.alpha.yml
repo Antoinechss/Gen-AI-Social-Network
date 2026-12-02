@@ -101,7 +101,7 @@ services:
   postgres:
     <<: *service
     profiles: [db]
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
     command: ["postgres", "-c", "max_connections=200"]
     environment:
       # The superuser: only for setting up, and for restores.
@@ -126,7 +126,7 @@ services:
 
   temporal-schema:
     profiles: [temporal]
-    image: temporalio/admin-tools:1.32.2
+    image: temporalio/admin-tools:1.32.2@sha256:4a95866efba29d7e17ab012df5232795e8b0ad0f7d5f9d1ec4df321f7792a754
     logging: *logging
     restart: "no"
     entrypoint: ["/bin/sh", "/genial/temporal-schema.sh"]
@@ -149,7 +149,7 @@ services:
   temporal:
     <<: *service
     profiles: [temporal]
-    image: temporalio/server:1.32.2
+    image: temporalio/server:1.32.2@sha256:7bf69188a6232fea14869b9cef3d94aa82a1601d99517f7e86c71f22da4e0670
     environment:
       DB: postgres12
       POSTGRES_SEEDS: ${TEMPORAL_DB_HOST:-postgres}
@@ -186,7 +186,7 @@ services:
 
   temporal-namespace:
     profiles: [temporal]
-    image: temporalio/admin-tools:1.32.2
+    image: temporalio/admin-tools:1.32.2@sha256:4a95866efba29d7e17ab012df5232795e8b0ad0f7d5f9d1ec4df321f7792a754
     logging: *logging
     restart: "no"
     entrypoint: ["/bin/sh", "/genial/temporal-namespace.sh"]
@@ -203,7 +203,7 @@ services:
   temporal-ui:
     <<: *service
     profiles: [temporal]
-    image: temporalio/ui:2.58.1
+    image: temporalio/ui:2.58.1@sha256:ac3c13eddb4547d830991bb5eee93a5d97140134522b7297fdb2be1fe25ef925
     environment:
       TEMPORAL_ADDRESS: temporal:7233
     # No login: reached only through Tailscale (scripts/alpha/bootstrap.sh).
@@ -218,7 +218,7 @@ services:
   caddy:
     <<: *service
     profiles: [web]
-    image: caddy:2.11-alpine
+    image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     environment:

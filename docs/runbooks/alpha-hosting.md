@@ -193,6 +193,24 @@ If a deploy fails, the files in `/opt/genial/live` go back to the release record
 current, whose images the backups and `compose.sh` use. The containers may be partly
 updated: run `deploy.sh --no-migrate <that commit>` (or fix the cause and deploy again).
 
+## Keep the pinned versions current
+
+GitHub Actions are pinned to full commit ids, and every image to a digest
+(`scripts/tests/test_pins.py` fails on a tag). Dependabot (`.github/dependabot.yml`)
+proposes updates weekly for the workflows and the Dockerfiles. Review each like any other
+change: the image workflow's tests don't run the images.
+
+Dependabot may not read `docker-compose.alpha.yml`. Once a month (or when Temporal, Caddy
+or Postgres publish a security fix), check its images by hand:
+
+```sh
+docker buildx imagetools inspect caddy:2.11-alpine --format '{{.Manifest.Digest}}'
+```
+
+Put the printed digest after the tag (`image: caddy:2.11-alpine@sha256:...`) in a PR. For
+Temporal, update the server, admin-tools and UI together, read the release notes first, and
+deploy to a copy before the real server: its schema is updated by `temporal-schema.sh`.
+
 ## Try it on your computer
 
 `scripts/alpha` runs against local containers, in a separate Compose project with its own

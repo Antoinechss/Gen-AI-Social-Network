@@ -1,8 +1,8 @@
 # The agents' image: worker, admin tool, and the one-off commands (migrations, schedules,
 # personas, media, backups). Build from services/agents.
-FROM ghcr.io/astral-sh/uv:0.12.24 AS uv
+FROM ghcr.io/astral-sh/uv:0.12.24@sha256:3af4716e991d6956a41e573eab705d0ee08500cd829ed30293eb8472f372c65a AS uv
 
-FROM python:3.12-slim-trixie AS build
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 # The repo's layout: the code finds its config and personas relative to its own folder.
 WORKDIR /srv/services/agents
@@ -12,7 +12,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
 RUN uv sync --frozen --no-dev
 
-FROM python:3.12-slim-trixie
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 # ffmpeg looks at media; postgresql-client-17 dumps and restores the databases.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg postgresql-client-17 \

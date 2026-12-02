@@ -16,11 +16,12 @@ while IFS= read -r path; do
     # What decides which checks run: run them all.
     scripts/affected-areas.sh | .github/workflows/checks.yml) add agents api contracts mobile images repo ;;
     # What goes into the images, and what runs them on the server.
-    services/agents/Dockerfile | services/agents/.dockerignore) add images ;;
-    services/api/Dockerfile | services/api/.dockerignore) add images ;;
+    services/agents/Dockerfile | services/agents/.dockerignore) add images repo ;;
+    services/api/Dockerfile | services/api/.dockerignore) add images repo ;;
     services/agents/pyproject.toml | services/agents/uv.lock) add agents images ;;
     services/api/pyproject.toml | services/api/uv.lock) add api images ;;
     docker-compose.alpha.yml | alpha.env.example | deploy/* | scripts/alpha/*) add repo ;;
+    .github/dependabot.yml) add repo ;;
     .github/workflows/images.yml) add images repo ;;
     docker-compose.yml) add agents api ;;
     # The API's tests use a database migrated by services/agents.
