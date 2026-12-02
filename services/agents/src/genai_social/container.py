@@ -32,6 +32,7 @@ from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.public_media import PostgresPublicMediaIndex
+from genai_social.db.story import PostgresStoryStore
 from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
@@ -238,11 +239,13 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             build_paid_calls(settings, sessions, personas, tracer) if tracer else None
         )
         storage = build_storage(settings)
+        embedder = build_embedder(settings, calls)
         yield PipelineDeps(
             llm=build_llm(settings, calls),
             media=build_media(settings, calls, PostgresMediaJobs(sessions), storage),
             public_media=build_public_media(settings, sessions, storage),
-            memory=PostgresMemoryStore(sessions, build_embedder(settings, calls)),
+            memory=PostgresMemoryStore(sessions, embedder),
+            story=PostgresStoryStore(sessions, embedder),
             platform=PostgresPlatformClient(sessions),
             personas=personas,
             costs=PostgresCostLedger(sessions),

@@ -1,7 +1,8 @@
 """Steps every persona runs, whatever its archetype."""
 
+import logging
 from dataclasses import dataclass
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from genai_social.agents.reasoning.added_prompt import added_prompt_problem
 from genai_social.agents.reasoning.context import (
@@ -11,9 +12,14 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     need,
 )
+from genai_social.agents.reasoning.planning_context import (
+    PlanningContext,
+    build_planning_context,
+)
 from genai_social.agents.reasoning.ports import (
     PipelineDeps,
     ReviewContext,
+    StoryStore,
     WorkflowRef,
 )
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
@@ -27,7 +33,10 @@ from genai_social.agents.schemas.loop import (
     Reflection,
     check_spec_for_persona,
 )
+from genai_social.agents.schemas.memory import DecisionRecord
 from genai_social.agents.schemas.persona import Persona
+
+logger = logging.getLogger(__name__)
 
 REVIEW_FEEDBACK_WINDOW = 5
 
@@ -102,6 +111,9 @@ class Reflect(DepsStep):
 
 
 class Plan(DepsStep):
+    traces_itself = True
+    """Its decision record says what memory it used (see PostingActivities)."""
+
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         reflection = need(ctx.reflection, "reflection")
         observation = need(ctx.observation, "observation")
@@ -111,6 +123,7 @@ class Plan(DepsStep):
         )
         review_lines = "\n".join(f"- {item}" for item in reviews) or "- none"
         idea = starter_idea(ctx.persona, observation)
+        memory = await self._memory(ctx, idea)
         starter = (
             f"This post must be about this idea: {idea!r}. Choose its format, angle and "
             "words. Only plan another topic if the problems with previous attempts "
@@ -128,6 +141,7 @@ class Plan(DepsStep):
                 "earned high completion (videos), saves and a high like ratio; "
                 "avoid what drew dislikes or lost viewers early.\n"
                 f"{starter}"
+                f"{memory.text + chr(10) if memory else ''}"
                 f"{quality_signals(observation.recent_posts)}\n"
                 f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
                 f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"
@@ -136,9 +150,63 @@ class Plan(DepsStep):
             ),
             output_type=PostPlan,
         )
+        await self._trace(ctx, plan, memory)
         # What was written for the previous plan mustn't carry over to this one.
         stale = {"sources": None, "draft": None, "text_critique": None}
         return ctx.model_copy(update={"plan": plan} | stale)
+
+    async def _memory(
+        self, ctx: PipelineContext, idea: str | None
+    ) -> PlanningContext | None:
+        """What the persona remembers about the idea, or about its story if it has no
+        idea yet. None without a story store."""
+        story = self.deps.story
+        if story is None:
+            return None
+        persona_id = ctx.persona.core.id
+        query = idea or await self._story_query(story, persona_id)
+        return await build_planning_context(
+            story, persona_id, query, now=self.deps.clock()
+        )
+
+    @staticmethod
+    async def _story_query(story: StoryStore, persona_id: UUID) -> str:
+        version = await story.story_state(persona_id)
+        if version is None:
+            return ""
+        state = version.state
+        if state.outline:
+            return state.outline[0].idea
+        return state.main_arc.premise if state.main_arc else ""
+
+    async def _trace(
+        self, ctx: PipelineContext, plan: PostPlan, memory: PlanningContext | None
+    ) -> None:
+        story = self.deps.story
+        if story is None:
+            return
+        record = DecisionRecord(
+            persona_id=ctx.persona.core.id,
+            step="Plan",
+            at=self.deps.clock(),
+            inputs={
+                "retries": ctx.retries,
+                "feedback": len(ctx.feedback),
+                **(memory.inputs if memory else {}),
+            },
+            output={
+                "topic": plan.topic,
+                "format": plan.format,
+                "angle": plan.angle,
+                "result": "continue",
+            },
+            reasoning=plan.rationale,
+            model="mid",
+        )
+        try:
+            await story.record_decision(record)
+        except Exception:
+            logger.warning("couldn't record the Plan decision", exc_info=True)
 
 
 class BuildSpec(DepsStep):
