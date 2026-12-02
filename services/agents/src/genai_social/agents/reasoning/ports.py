@@ -1,8 +1,8 @@
 """Interfaces to external services. Tests and offline runs use fakes (genai_social.fakes)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, date, datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -17,6 +17,23 @@ from genai_social.agents.schemas.loop import (
     GenerationSpec,
     Observation,
     PublishRequest,
+)
+from genai_social.agents.schemas.memory import (
+    AudienceSignal,
+    CanonFact,
+    ChapterSummary,
+    DaySummary,
+    DecisionRecord,
+    MemoryChange,
+    MemoryEvent,
+    NewCanonFact,
+    NewEvent,
+    NewRelationship,
+    NewSignal,
+    RecallItem,
+    Relationship,
+    StoryState,
+    StoryVersion,
 )
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.tools.fetch import PageFetcher
@@ -309,6 +326,165 @@ class PublicMedia(Protocol):
         ...
 
 
+class StoryStore(Protocol):
+    """The memory layers of ADR 0019 beyond the persona core: canon, events and their
+    summaries, story state, relationships, audience signals and the decision trace.
+
+    Every method is for one persona. A paid store embeds text through the persona's
+    budget, and keeps what it can't embed without a vector (BudgetExceeded isn't
+    raised for writes). Changes keep their earlier versions, and a deletion by the admin
+    removes an item for good (see `delete_memory`)."""
+
+    # --- Canon ---
+
+    async def add_canon(
+        self, persona_id: UUID, fact: NewCanonFact, by: str
+    ) -> CanonFact: ...
+
+    async def edit_canon(
+        self, persona_id: UUID, fact_id: UUID, text: str, by: str, reason: str
+    ) -> CanonFact:
+        """Raises KeyError if there's no such fact."""
+        ...
+
+    async def identity_canon(self, persona_id: UUID) -> tuple[CanonFact, ...]:
+        """The facts tied to who the persona is, oldest first."""
+        ...
+
+    async def canon_about(
+        self, persona_id: UUID, entities: Sequence[str]
+    ) -> tuple[CanonFact, ...]:
+        """The other facts that name one of these people or places (any case)."""
+        ...
+
+    async def similar_canon(
+        self, persona_id: UUID, text: str, limit: int, exclude: Sequence[UUID] = ()
+    ) -> tuple[CanonFact, ...]:
+        """The most similar facts, most similar first."""
+        ...
+
+    # --- Events and summaries ---
+
+    async def add_event(self, persona_id: UUID, event: NewEvent) -> MemoryEvent | None:
+        """None if an event with the same key is already stored."""
+        ...
+
+    async def events_since(
+        self, persona_id: UUID, since: datetime, *, include_archived: bool = False
+    ) -> tuple[MemoryEvent, ...]:
+        """Oldest first."""
+        ...
+
+    async def similar_history(
+        self, persona_id: UUID, text: str, limit: int, before: datetime
+    ) -> tuple[RecallItem, ...]:
+        """Events and chapters from before `before`, archived ones too, most similar
+        first."""
+        ...
+
+    async def archive_events_before(self, persona_id: UUID, cutoff: datetime) -> int:
+        """Mark older events as covered by a summary; returns how many."""
+        ...
+
+    async def save_day_summary(self, persona_id: UUID, summary: DaySummary) -> None:
+        """Replaces the summary of that day."""
+        ...
+
+    async def day_summaries(
+        self, persona_id: UUID, limit: int
+    ) -> tuple[DaySummary, ...]:
+        """The latest `limit` days, oldest first."""
+        ...
+
+    async def save_chapter_summary(
+        self, persona_id: UUID, summary: ChapterSummary
+    ) -> None:
+        """Replaces the summary of that week."""
+        ...
+
+    async def latest_chapter(self, persona_id: UUID) -> ChapterSummary | None: ...
+
+    async def add_signal(
+        self, persona_id: UUID, signal: NewSignal
+    ) -> AudienceSignal: ...
+
+    async def signals_since(
+        self, persona_id: UUID, since: date
+    ) -> tuple[AudienceSignal, ...]: ...
+
+    # --- Story state ---
+
+    async def story_state(self, persona_id: UUID) -> StoryVersion | None:
+        """The latest version."""
+        ...
+
+    async def save_story_state(
+        self,
+        persona_id: UUID,
+        state: StoryState,
+        by: str,
+        reason: str,
+        sources: Sequence[UUID] = (),
+    ) -> StoryVersion:
+        """A new version: earlier ones are kept."""
+        ...
+
+    async def story_history(self, persona_id: UUID) -> tuple[StoryVersion, ...]:
+        """Every version, oldest first."""
+        ...
+
+    # --- Relationships ---
+
+    async def save_relationship(
+        self, persona_id: UUID, relationship: NewRelationship, by: str
+    ) -> Relationship:
+        """Adds it, or updates the one with the same kind and key."""
+        ...
+
+    async def relationships_among(
+        self, persona_id: UUID, names: Sequence[str]
+    ) -> tuple[Relationship, ...]:
+        """Those whose key is one of these names (any case)."""
+        ...
+
+    async def side_characters(self, persona_id: UUID) -> tuple[Relationship, ...]: ...
+
+    # --- Changes, deletions and the trace ---
+
+    async def history(
+        self, persona_id: UUID, entity_type: str, entity_id: UUID
+    ) -> tuple[MemoryChange, ...]:
+        """Every version of one item, oldest first."""
+        ...
+
+    async def delete_memory(
+        self,
+        persona_id: UUID,
+        entity_type: Literal["canon", "event", "relationship", "signal"],
+        entity_id: UUID,
+        by: str,
+        reason: str,
+    ) -> bool:
+        """Delete by the admin. Removes the item and its embedding, the signals made
+        from it, and its content from its history. Summaries and story versions made
+        from it are marked stale, to be made again at the next compression. It's logged
+        as an admin action, without the item's text. False if there's no such item."""
+        ...
+
+    async def record_decision(self, record: DecisionRecord) -> None: ...
+
+    async def decisions(
+        self,
+        persona_id: UUID,
+        *,
+        step: str | None = None,
+        since: datetime | None = None,
+        limit: int = 200,
+    ) -> tuple[DecisionRecord, ...]:
+        """Newest last."""
+        ...
+
+
 @dataclass(frozen=True)
 class PipelineDeps:
     """Everything steps need to talk to the outside world."""
@@ -323,3 +499,7 @@ class PipelineDeps:
     video_limits: VideoLimits
     public_media: PublicMedia
     topic_similarity_threshold: float = DEFAULT_TOPIC_SIMILARITY_THRESHOLD
+    story: StoryStore | None = None
+    """The layered memory (ADR 0019). Without it, steps work as before."""
+    clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    """What time it is for the memory. The simulation sets its own."""

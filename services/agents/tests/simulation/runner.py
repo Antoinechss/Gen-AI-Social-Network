@@ -33,6 +33,7 @@ from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from genai_social.agents.workflows.worker import WORKFLOWS
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
+from genai_social.fakes.story import InMemoryStoryStore
 from genai_social.fakes.web import CannedPages
 from genai_social.media.publishing import NoPublicMedia
 from tests.fakes import FakeCosts, FakePersonas
@@ -61,6 +62,7 @@ class Simulation:
         self.platform = SimPlatform(self.clock)
         self.memories = Memories(self.clock)
         self.llm = CannedLLM()
+        self.story = InMemoryStoryStore(clock=self.clock)
         self.deps = PipelineDeps(
             llm=self.llm,
             media=PlaceholderMedia(),
@@ -71,6 +73,8 @@ class Simulation:
             pages=CannedPages(),
             video_limits=load_video_limits(),
             public_media=NoPublicMedia(),
+            story=self.story,
+            clock=self.clock,
         )
         self.reports = {p.core.handle: PersonaReport(p.core.handle) for p in personas}
         self.inserted: set[tuple[str, ScriptedComment]] = set()
@@ -129,10 +133,23 @@ class Simulation:
                 async with self.worker():
                     for day in range(self.scenario.days):
                         await self.day(day)
+        self.collect_memory()
         calls: dict[str, int] = {}
         for output_type, _ in self.llm.calls:
             calls[output_type.__name__] = calls.get(output_type.__name__, 0) + 1
         return SimReport(self.scenario.days, list(self.reports.values()), calls)
+
+    def collect_memory(self) -> None:
+        """What the layered memory holds at the end, per persona."""
+        for persona in self.personas:
+            report = self.reports[persona.core.handle]
+            for owner, event, _ in self.story.events.values():
+                if owner == persona.core.id:
+                    report.events[event.kind] = report.events.get(event.kind, 0) + 1
+            for record in self.story.trace:
+                if record.persona_id == persona.core.id:
+                    steps = report.decisions
+                    steps[record.step] = steps.get(record.step, 0) + 1
 
     async def day(self, day: int) -> None:
         await self.goto(self.at(day, POST_HOUR))

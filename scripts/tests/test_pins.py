@@ -1,13 +1,13 @@
 """What the alpha deployment pulls is pinned: actions to a full commit, images to a
 digest. A tag can be moved by whoever owns it, and these run with our secrets (the
-publish job) or on the server (the images)."""
+publish job, the night runner) or on the server (the images)."""
 
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = ROOT / ".github" / "workflows" / "images.yml"
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 DOCKERFILES = [ROOT / "services" / name / "Dockerfile" for name in ("agents", "api")]
 COMPOSE = ROOT / "docker-compose.alpha.yml"
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}")
@@ -15,10 +15,15 @@ DIGEST = re.compile(r"@sha256:[0-9a-f]{64}")
 
 class Pins(unittest.TestCase):
     def test_actions_are_pinned_to_a_commit(self) -> None:
-        uses = re.findall(r"uses:\s*(\S+)", WORKFLOW.read_text())
-        self.assertTrue(uses)
-        for action in uses:
-            self.assertRegex(action, r"@[0-9a-f]{40}$", action)
+        uses = [
+            (path.name, action)
+            for path in WORKFLOWS
+            for action in re.findall(r"uses:\s*(\S+)", path.read_text())
+            if not action.startswith("./")  # a workflow of this repository
+        ]
+        self.assertGreater(len(uses), 10)
+        for name, action in uses:
+            self.assertRegex(action, r"@[0-9a-f]{40}$", f"{name}: {action}")
 
     def test_base_images_are_pinned_to_a_digest(self) -> None:
         for path in DOCKERFILES:

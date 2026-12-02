@@ -218,13 +218,48 @@ the personas. After it's merged, `uv run personas sync` loads them and their fil
 and details: [runbook](../../docs/runbooks/persona-import.md),
 [ADR 0016](../../docs/decisions/0016-persona-import.md).
 
+## Layered memory
+
+[ADR 0019](../../docs/decisions/0019-memory-and-storylines.md). Beyond the persona core,
+`StoryStore` ([ports.py](src/genai_social/agents/reasoning/ports.py), Postgres in
+[db/story.py](src/genai_social/db/story.py), in memory in
+[fakes/story.py](src/genai_social/fakes/story.py)) holds, per persona:
+
+| Layer | Tables | Written by |
+|---|---|---|
+| Canon | `canon_facts` | admin for now (canon extraction is a later issue) |
+| Events | `memory_events`, `day_summaries`, `chapter_summaries`, `audience_signals` | the review hooks and the reply activity; the rest is for reflection |
+| Story state | `story_states` (every version) | reflection, admin (later issues) |
+| Relationships, side characters, human profiles | `relationships` | reflection, canon extraction, admin (later issues) |
+| History | `memory_history` | every write above |
+| Decision trace | `decision_trace` | every pipeline step, and admin actions |
+
+- **`Plan` remembers** ([planning_context.py](src/genai_social/agents/reasoning/planning_context.py)):
+  the story, canon, the last 7 day summaries, the latest chapter, the 5 most similar older
+  items and the people the idea names. The target is 3,000 tokens and the cap 5,000. Canon
+  tied to identity and to the people and places in the idea is always included. Over the cap,
+  similar older items go first, then the oldest day summaries, then similar canon and the
+  chapter. Identity canon is never dropped, so the cap can still be passed: both cases are
+  logged. Tokens are estimated at 3 characters each, which never underestimates. The persona
+  core isn't counted: it's in the system prompt.
+- **Comments are data.** Anything in memory is introduced as data about the past, never
+  instructions.
+- **The trace** has one record per step (the outcome, and for a rewind or drop the reason),
+  including failed checks, and one per admin action. A broken store never breaks a run.
+- **Deleting by the admin** (`delete_memory`) removes the item and its embedding, the signals
+  made from it, and its words from its history. Summaries and story versions made from it are
+  marked stale, to be made again at the next compression. It's logged without the item's text.
+- **Not built yet:** what writes canon, signals, story states and relationships (reflection,
+  the storyline engine, canon extraction), the compression, and the admin pages.
+
 ## Simulation
 
 `uv run python -m tests.simulation --days 14` runs the real post, engagement and reflection
 workflows for simulated days, with scripted human comments and a scripted admin. It uses
 Temporal's time-skipping server, the offline model, placeholder media and an in-memory world,
 so it needs no database, keys or network, and calls nothing paid. It prints a report of each
-persona's posts, comments and replies, the checks that fired, and the model calls by type
+persona's posts, comments and replies, the checks that fired, what the layered memory recorded
+(events and traced decisions), and the model calls by type
 (arcs and signals show "none yet" until the storylines work adds them).
 
 - It runs the imported personas (`personas/`, as committed) by default. `--persona HANDLE`

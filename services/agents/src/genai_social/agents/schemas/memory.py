@@ -1,0 +1,360 @@
+"""The memory layers of ADR 0019 beyond the persona core: canon, events and their
+summaries, story state, relationships, audience signals and the decision trace.
+
+All models are frozen. The `New...` models are what a writer gives; the others are what
+the store returns, with the ids, versions and times it assigned.
+"""
+
+from datetime import date
+from decimal import Decimal
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+)
+
+from genai_social.agents.schemas.persona import Ratio
+
+MAX_FACT_CHARS = 400
+MAX_SIDE_THREADS = 3
+OUTLINE_LENGTH = 3
+
+# --- Canon ---
+
+CanonKind = Literal[
+    "name", "place", "job", "event", "possession", "relationship", "other"
+]
+
+
+class NewCanonFact(BaseModel):
+    """A fact that must never be contradicted."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: CanonKind = Field(description="What sort of fact it is.")
+    text: str = Field(
+        min_length=1,
+        max_length=MAX_FACT_CHARS,
+        description=f"The fact, in one sentence, at most {MAX_FACT_CHARS} characters.",
+    )
+    identity: bool = Field(
+        default=False,
+        description="True if it's tied to who the persona is: always given to planning.",
+    )
+    entities: tuple[str, ...] = Field(
+        default=(),
+        description="Names of the people and places it's about.",
+    )
+    source_post_id: UUID | None = Field(
+        default=None, description="The published post it was taken from, if any."
+    )
+
+
+class CanonFact(NewCanonFact):
+    fact_id: UUID = Field(description="Identifier of the fact.")
+    version: int = Field(ge=1, description="1 when added, plus one for each edit.")
+    created_at: AwareDatetime = Field(description="When it was added.")
+
+
+# --- Events and their summaries ---
+
+EventKind = Literal[
+    "post_published",
+    "post_rejected",
+    "post_dropped",
+    "comment_received",
+    "reply_sent",
+    "reaction",
+    "nudge",
+    "other",
+]
+"""A rejected post is stored as "not published" with its reason (ADR 0019)."""
+
+
+class NewEvent(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    kind: EventKind = Field(description="What happened.")
+    text: str = Field(
+        min_length=1, description="What happened, in one or two sentences."
+    )
+    at: AwareDatetime = Field(description="When it happened.")
+    refs: tuple[UUID, ...] = Field(
+        default=(), description="Posts and comments it's about."
+    )
+    key: str | None = Field(
+        default=None,
+        description="Makes writing it idempotent: the same key is stored once.",
+    )
+
+
+class MemoryEvent(NewEvent):
+    event_id: UUID = Field(description="Identifier of the event.")
+    archived: bool = Field(
+        default=False, description="True once a summary covers it. Still searchable."
+    )
+
+
+class DaySummary(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    day: date = Field(description="The day it summarises (UTC).")
+    text: str = Field(min_length=1, description="What happened that day.")
+    sources: tuple[UUID, ...] = Field(
+        default=(), description="The events and signals it was made from."
+    )
+    stale: bool = Field(
+        default=False,
+        description="True if something it was made from was deleted: made again later.",
+    )
+
+
+class ChapterSummary(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    week_start: date = Field(description="The Monday of the week it summarises.")
+    text: str = Field(min_length=1, description="What happened that week.")
+    sources: tuple[UUID, ...] = Field(
+        default=(), description="The events and signals it was made from."
+    )
+    stale: bool = Field(
+        default=False,
+        description="True if something it was made from was deleted: made again later.",
+    )
+
+
+class RecallItem(BaseModel):
+    """An older event or chapter found by similarity."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["event", "chapter"] = Field(description="What was found.")
+    item_id: UUID | None = Field(description="Its id; none for a chapter.")
+    text: str = Field(description="Its text.")
+    at: AwareDatetime = Field(description="When it happened.")
+    similarity: float = Field(description="Cosine similarity to the query.")
+
+
+class NewSignal(BaseModel):
+    """What the audience asks for, found in its comments (written by reflection)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    day: date = Field(description="The day it was found.")
+    theme: str = Field(min_length=1, description="The theme the comments share.")
+    text: str = Field(min_length=1, description="What the audience seems to want.")
+    comment_ids: tuple[UUID, ...] = Field(
+        min_length=1, description="The comments behind it."
+    )
+    sources: tuple[UUID, ...] = Field(
+        default=(), description="Memory items it was made from."
+    )
+
+
+class AudienceSignal(NewSignal):
+    signal_id: UUID = Field(description="Identifier of the signal.")
+    created_at: AwareDatetime = Field(description="When it was stored.")
+
+
+# --- Story state ---
+
+ArcStage = Literal["setup", "build", "turn", "resolution"]
+
+
+class Arc(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    title: str = Field(min_length=1, description="Short title.")
+    premise: str = Field(description="What the arc is about.")
+    stakes: str = Field(description="What's at stake.")
+    target_days: int = Field(ge=1, le=30, description="How long it should last.")
+    stage: ArcStage = Field(description="Where it is in its lifecycle.")
+    started_on: date = Field(description="The day it opened.")
+
+
+class Thread(BaseModel):
+    """A small open loop: a side character, a running joke, a promise."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = Field(min_length=1, description="Short title.")
+    note: str = Field(default="", description="What's open about it.")
+
+
+class OutlineItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    idea: str = Field(min_length=1, description="A loose idea for one post.")
+    format: Literal["image", "video"] | None = Field(
+        default=None, description="The format it suggests, if any."
+    )
+
+
+class ClosedArc(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    title: str = Field(description="Its title.")
+    summary: str = Field(description="What happened.")
+    ending: str = Field(description="How it ended.")
+    closed_on: date = Field(description="The day it closed.")
+
+
+class TopicItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    topic: str = Field(min_length=1, description="The idea.")
+    source: Literal["persona", "comment"] = Field(description="Where it came from.")
+    comment_ids: tuple[UUID, ...] = Field(
+        default=(), description="The comments that suggested it."
+    )
+
+
+class StoryState(BaseModel):
+    """Narrative mode has an arc, threads and an outline; topic mode a queue."""
+
+    model_config = ConfigDict(frozen=True)
+
+    mode: Literal["narrative", "topic"] = Field(description="Which mode it's in.")
+    main_arc: Arc | None = Field(default=None, description="The active arc.")
+    side_threads: tuple[Thread, ...] = Field(
+        default=(),
+        max_length=MAX_SIDE_THREADS,
+        description=f"Open side threads, at most {MAX_SIDE_THREADS}.",
+    )
+    outline: tuple[OutlineItem, ...] = Field(
+        default=(),
+        max_length=OUTLINE_LENGTH,
+        description=f"Ideas for the next posts, at most {OUTLINE_LENGTH}.",
+    )
+    arc_history: tuple[ClosedArc, ...] = Field(
+        default=(), description="Closed arcs, all kept."
+    )
+    goal_progress: dict[str, str] = Field(
+        default_factory=dict, description="How far each goal has come."
+    )
+    topic_queue: tuple[TopicItem, ...] = Field(
+        default=(), description="Topic mode: what to post about next."
+    )
+
+    @field_validator("goal_progress")
+    @classmethod
+    def _short(cls, value: dict[str, str]) -> dict[str, str]:
+        return {k: v for k, v in value.items()}
+
+
+class StoryVersion(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    version: int = Field(ge=1, description="1 for the first state, plus one for each.")
+    state: StoryState = Field(description="The state.")
+    by: str = Field(description="Who wrote it: a step, or an admin.")
+    reason: str = Field(description="Why it changed.")
+    created_at: AwareDatetime = Field(description="When it was written.")
+    stale: bool = Field(
+        default=False,
+        description="True if something it was made from was deleted: made again later.",
+    )
+    sources: tuple[UUID, ...] = Field(
+        default=(), description="The memory items it was made from."
+    )
+
+
+# --- Relationships ---
+
+RelationshipKind = Literal["human", "side_character", "agent"]
+RelationType = Literal[
+    "regular",
+    "acquaintance",
+    "family",
+    "friend",
+    "rival",
+    "crush",
+    "couple",
+    "ex",
+    "other",
+]
+
+
+class NewRelationship(BaseModel):
+    """A regular human, a side character or another agent, as the persona knows them.
+    Side characters keep their name, look and personality, so that they're reused the
+    same way every time (ADR 0019)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: RelationshipKind = Field(description="What sort of person.")
+    key: str = Field(
+        min_length=1, description="Their username, name or handle: unique per kind."
+    )
+    relation: RelationType = Field(
+        default="acquaintance", description="How they relate to the persona."
+    )
+    strength: Ratio = Field(default=0.1, description="How close they are, 0-1.")
+    summary: str = Field(default="", description="A short note about them.")
+    look: str | None = Field(
+        default=None, description="Side characters: how they look."
+    )
+    personality: str | None = Field(
+        default=None, description="Side characters: their personality."
+    )
+    comment_count: int = Field(
+        default=0, ge=0, description="Humans: how many comments they wrote."
+    )
+    moments: tuple[str, ...] = Field(
+        default=(), description="Key moments, oldest first."
+    )
+
+
+class Relationship(NewRelationship):
+    relationship_id: UUID = Field(description="Identifier of the relationship.")
+    updated_at: AwareDatetime = Field(description="When it last changed.")
+
+
+# --- Changes and the decision trace ---
+
+
+class MemoryChange(BaseModel):
+    """One version of a memory item. After a deletion, `data` is gone for good."""
+
+    model_config = ConfigDict(frozen=True)
+
+    entity_type: Literal["canon", "event", "relationship", "signal"] = Field(
+        description="Which layer."
+    )
+    entity_id: UUID = Field(description="The item.")
+    version: int = Field(ge=1, description="Its version.")
+    change: Literal["create", "update", "delete"] = Field(description="What happened.")
+    data: dict[str, Any] | None = Field(
+        description="The item then; none after a deletion."
+    )
+    by: str = Field(description="Who changed it.")
+    reason: str = Field(description="Why.")
+    at: AwareDatetime = Field(description="When.")
+
+
+class DecisionRecord(BaseModel):
+    """One step of an agent, or an admin action (ADR 0019 and D2)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID = Field(description="The agent.")
+    step: str = Field(description="The step, or the admin action.")
+    kind: Literal["step", "admin_action"] = Field(default="step", description="Which.")
+    at: AwareDatetime = Field(description="When.")
+    run_id: str | None = Field(default=None, description="The workflow run, if any.")
+    inputs: dict[str, Any] = Field(
+        default_factory=dict,
+        description="What it used: ids of memory items, signals and comments.",
+    )
+    output: dict[str, Any] = Field(
+        default_factory=dict, description="What it produced or decided."
+    )
+    reasoning: str | None = Field(default=None, description="A short reason.")
+    model: str | None = Field(default=None, description="The model or tier it used.")
+    cost_usd: Decimal | None = Field(default=None, ge=0, description="What it cost.")
+    actor: str | None = Field(default=None, description="Admin actions: who.")
