@@ -167,7 +167,7 @@ def test_embedder_dimension_mismatch_is_an_error(db: str) -> None:
         store = PostgresMemoryStore(sessions, FakeEmbedder(dimensions=8))
         await store.log_life_event(PID, "x")
 
-    with pytest.raises(ValueError, match="returned 8 dimensions, expected 1536"):
+    with pytest.raises(ValueError, match="returned 8 dimensions, expected 384"):
         run_db(db, scenario)
 
 
