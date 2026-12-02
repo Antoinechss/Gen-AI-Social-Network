@@ -49,7 +49,7 @@ class BudgetExceeded(Exception):
     sent. Not worth retrying: the step that needed it is skipped."""
 
 
-EMBEDDING_DIMENSIONS = 1536
+EMBEDDING_DIMENSIONS = 384
 """Size of every embedding vector (Embedder output and pgvector columns)."""
 
 DEFAULT_TOPIC_SIMILARITY_THRESHOLD = 0.85
@@ -105,8 +105,9 @@ class LLMClient(Protocol):
 
 
 class Embedder(Protocol):
-    """Text embeddings of size EMBEDDING_DIMENSIONS, one per input text, paid for by
-    the persona (a paid embedder raises BudgetExceeded instead of passing a budget)."""
+    """Text embeddings of size EMBEDDING_DIMENSIONS, one per input text. The local
+    embedder is free; one that is paid for by the persona raises BudgetExceeded
+    instead of passing a budget."""
 
     async def embed(
         self, texts: Sequence[str], *, persona_id: UUID

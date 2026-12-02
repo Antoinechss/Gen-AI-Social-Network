@@ -9,9 +9,9 @@ the [agents README](../../services/agents/README.md). It has every command and c
 **On your main database:**
 
 1. Start the stack with real text models and fake media, on purpose ([stack.md](stack.md),
-   with `GENAI_DEV_ALLOW_PAID=1`, and name the embedder on the command line too). Check that
-   the worker line says `llm=litellm, media=fake, embedder=openai`. Never run a post with
-   the fake embedder on a database that has real embeddings.
+   with `GENAI_DEV_ALLOW_PAID=1`). Check that the worker line says
+   `llm=litellm, media=fake, embedder=local`. Never run a post with the fake embedder on a
+   database that has real embeddings.
 2. Check that only one worker is connected, that the agents' schedules are paused, and
    what's left of the budgets (`/cost-check`).
 3. Start one post, with an ID that can't be used twice:

@@ -16,7 +16,6 @@ from genai_social.settings import ENV_FILE, MissingCredentials, Settings
 
 KEYS = {
     "ANTHROPIC_API_KEY": "anthropic-secret",
-    "OPENAI_API_KEY": "openai-secret",
     "FAL_KEY": "fal-secret",
     "REPLICATE_API_TOKEN": "replicate-secret",
     "LANGFUSE_PUBLIC_KEY": "pk-lf-secret",
@@ -41,14 +40,14 @@ def test_env_file_is_the_services_own_and_the_environment_wins(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     env_file = tmp_path / ".env"
-    env_file.write_text("OPENAI_API_KEY=from-file\nGENAI_DAILY_BUDGET_EUR=3\n")
+    env_file.write_text("ANTHROPIC_API_KEY=from-file\nGENAI_DAILY_BUDGET_EUR=3\n")
     monkeypatch.setenv("GENAI_DAILY_BUDGET_EUR", "2")
     settings = Settings(_env_file=env_file)  # type: ignore[call-arg]
 
-    key = settings.openai_api_key
+    key = settings.anthropic_api_key
     # Booleans only: on failure pytest would print the values it compares.
     read_from_file = key is not None and key.get_secret_value() == "from-file"
-    exported = "OPENAI_API_KEY" in os.environ
+    exported = "ANTHROPIC_API_KEY" in os.environ
     assert read_from_file
     assert not exported
     assert settings.daily_budget_eur == 2
@@ -58,7 +57,7 @@ def test_env_file_is_the_services_own_and_the_environment_wins(
     "module",
     [
         "genai_social.llm.client",
-        "genai_social.llm.embedder",
+        "genai_social.llm.local_embedder",
         "genai_social.llm.gateway",
         "genai_social.agents.workflows.worker",
     ],
@@ -101,6 +100,9 @@ def test_defaults_are_offline_and_need_no_key(monkeypatch: pytest.MonkeyPatch) -
     settings = load(monkeypatch)
     settings.check_credentials()
     assert not settings.has_paid_backend
+    # The embedder is local and free by default (the tests' own environment says fake).
+    assert Settings.model_fields["embedder_backend"].default == "local"
+    assert not hasattr(settings, "openai_api_key")
     assert settings.daily_budget_eur == Decimal("1.5")
     assert settings.usd_to_eur == 1
 
@@ -114,11 +116,6 @@ def test_defaults_are_offline_and_need_no_key(monkeypatch: pytest.MonkeyPatch) -
             "ANTHROPIC_API_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY",
         ),
         (
-            {"GENAI_EMBEDDER_BACKEND": "openai"},
-            ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"),
-            "OPENAI_API_KEY",
-        ),
-        (
             {"GENAI_LLM_BACKEND": "litellm", "GENAI_MEDIA_BACKEND": "fal"},
             ("ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"),
             "FAL_KEY",
@@ -129,7 +126,7 @@ def test_defaults_are_offline_and_need_no_key(monkeypatch: pytest.MonkeyPatch) -
             "REPLICATE_API_TOKEN",
         ),
     ],
-    ids=["litellm", "openai", "fal", "replicate"],
+    ids=["litellm", "fal", "replicate"],
 )
 def test_missing_or_blank_keys_stop_startup_by_name(
     backends: dict[str, str],
@@ -166,13 +163,13 @@ def test_worker_exits_with_a_clear_error_before_connecting() -> None:
 
 def test_real_backends_are_wired_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     from genai_social.llm.client import LiteLLMClient
-    from genai_social.llm.embedder import OpenAIEmbedder
+    from genai_social.llm.local_embedder import LocalEmbedder
 
     settings = load(
         monkeypatch,
         **KEYS,
         GENAI_LLM_BACKEND="litellm",
-        GENAI_EMBEDDER_BACKEND="openai",
+        GENAI_EMBEDDER_BACKEND="local",
         GENAI_DATABASE_URL=UNREACHABLE_DB,
         LANGFUSE_HOST="http://127.0.0.1:9",
         LANGFUSE_TRACING_ENABLED="false",
@@ -182,7 +179,7 @@ def test_real_backends_are_wired_when_enabled(monkeypatch: pytest.MonkeyPatch) -
         async with open_deps(settings) as deps:
             assert isinstance(deps.llm, LiteLLMClient)
             assert isinstance(deps.memory, PostgresMemoryStore)
-            assert isinstance(deps.memory._embedder, OpenAIEmbedder)
+            assert isinstance(deps.memory._embedder, LocalEmbedder)
 
     asyncio.run(main())
 

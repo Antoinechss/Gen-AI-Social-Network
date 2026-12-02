@@ -34,6 +34,10 @@ class PersonaReport:
     """Filled in once there are storylines (issue 5 of the storylines brief)."""
     signals: list[str] = field(default_factory=list)
     """The themes of the audience signals reflection found."""
+    outline: list[str] = field(default_factory=list)
+    """Narrative mode: the next posts."""
+    queue: list[str] = field(default_factory=list)
+    """Topic mode: what to post about next."""
     day_summaries: int = 0
     chapters: int = 0
     people: int = 0
@@ -89,6 +93,9 @@ class SimReport:
             lines.append(f"  decisions traced: {sum(p.decisions.values())}")
             lines.append(
                 f"  arcs: {p.arcs or 'none yet'}; signals: {p.signals or 'none yet'}"
+            )
+            lines.append(
+                f"  outline: {p.outline or 'none'}; topic queue: {p.queue or 'none'}"
             )
             lines.append(
                 f"  day summaries: {p.day_summaries}; chapters: {p.chapters}; "

@@ -25,6 +25,13 @@ and `git log origin/main` before trusting a state.
   `character_kind` safeguard words, `style_reference_images`), fal text-to-speech interface with
   **`fal-ai/f5-tts` as the default** (config/media.toml, price in prices.toml), speech jobs (migration
   0021), ADR 0022. The first version (code-drawn maps and overlays) was removed on the owner's order.
+- **#107** (issue #99) Moderation 1: Claude Haiku judge in services/agents (written loose policy, structured
+  verdict, authenticated server, through the cost ledger, never an agent's budget, own daily cap
+  `GENAI_MODERATION_DAILY_CALLS`), services/api asks it before any lock (code rules for private data first,
+  fail open, retry dedup, `python -m platform_api.moderation rescore`), username changes rate limited,
+  ADR 0023 (**Proposed**), migration 0022, `moderation` compose service in its own profile. **Not turned on
+  anywhere**: needs the owner's approval of a real call, `MODERATION_TOKEN`, `API_MODERATION_BACKEND=remote`
+  and `moderation` in `COMPOSE_PROFILES`.
 - **#108** contract 0.5.0: report reasons, `username` report target, report outcomes,
   `GET /me/reports` (listed in `NOT_IMPLEMENTED_YET` in services/api/tests/contract.py until it is built),
   the 429 on `PATCH /me`, and moderation documented on comments and sign-up.
@@ -32,30 +39,28 @@ and `git log origin/main` before trusting a state.
 ### In progress (open PRs)
 | PR | What | State |
 |---|---|---|
-| **#107** (issue #99) | Moderation 1: Claude Haiku judge in services/agents with a written loose policy, behind an authenticated server; services/api asks it before taking any lock; code rules for private data; fail open; ADR 0023 (Proposed); migration 0022; `moderation` compose service in its own profile (off by default) | Two Opus reviews done, all blockers fixed. Main merged in after #108. Waiting for gate on the last push, then merge (the owner approved merging #107 and #108 when gate is green). No real Haiku call was ever made |
 | **#110** (issue #109) | CI slimming: images only on main, amd64 only, layered Dockerfiles, keep last 2 images on GHCR (`scripts/ci/prune-images.sh`), concurrency groups, `deploy.sh` uses the images already on the server if GHCR lacks them | Reviewed (2 blockers fixed). **Needs the owner's approval** to merge. Decision for the owner: skip re-running tests on pushes to main (about -39% minutes instead of -26%) |
 | **#114** (issue #113) | Temporal UI: `TEMPORAL_CSRF_COOKIE_INSECURE=true` on `temporal-ui`, documented | **Needs approval.** Not tried on the real server: after merging, deploy or `compose.sh up -d temporal-ui`, then try a terminate/signal |
 | **#118** (issue #116) | An invalid `GENAI_S3_ENDPOINT` is named (never its value) instead of blaming `GENAI_ADMIN_TOKEN` | **Needs approval** |
 | **#119** (issue #117) | Runbook: R2 jurisdiction vs location hint, 75 GB disk, Hostinger, x86 | **Needs approval.** Same table row as #110: merge main into whichever goes second |
 
 ### Next, in this order
-1. Finish and merge #107 (above).
-2. **#100 Moderation 2: reports** (the contract is merged in #108). API: the four reasons, `username`
+1. **#100 Moderation 2: reports** (the contract is merged in #108). API: the four reasons, `username`
    target, auto-hide at 3 different reporters, own content refused (422), repeats don't reopen a decided
    report, `GET /me/reports` with outcomes (remove its entry from `NOT_IMPLEMENTED_YET`), a migration
    widening `reports.reason`/`target_type` checks (next number after 0022), then the app's report button
    for human comments and usernames. Hidden comments show as tombstones to everyone but their author.
-3. **#101 Moderation 3: admin queue and sanctions** (keep, hide, mute 24 h / 7 days, ban, with reasons,
+2. **#101 Moderation 3: admin queue and sanctions** (keep, hide, mute 24 h / 7 days, ban, with reasons,
    appeals, a decision log; one queue for `moderation_items`, reports and appeals, sorted by severity;
    works on phone). Related: #97 (abusive agent comments).
-4. Then the portal issues, all read-only on agent data, same minimal admin style, never touch agent
+3. Then the portal issues, all read-only on agent data, same minimal admin style, never touch agent
    workflow code without asking: **#102 A1** events table + viewing events (contract first),
    **#103 A2** admin home, **#104 A3** platform stats, **#105 A4** agent pages + decision timeline (part of
    #60), **#106 A5** relationship graph + influence log (rest of #60).
-5. Small: **#92** Dependabot ignore rule for Python version bumps (stay on 3.12); **#91** follow-ups for
+4. Small: **#92** Dependabot ignore rule for Python version bumps (stay on 3.12); **#91** follow-ups for
    text to speech (f5-tts commercial-use terms must be verified before any public launch; fallback
    candidate `fal-ai/lux-tts`).
-6. Moderation 4 (AI labelling and legal basics) was in the owner's spec but not yet requested: ask.
+5. Moderation 4 (AI labelling and legal basics) was in the owner's spec but not yet requested: ask.
 
 ## Decisions the owner gave that are not (yet) in an ADR or CLAUDE.md
 - **GitHub plan:** Pro, 3,000 Actions minutes a month and 2 GB of storage (GHCR): the reason for #110.
@@ -117,9 +122,9 @@ and `git log origin/main` before trusting a state.
   `genai-test-postgres-1` and `genai-test-s3-1` may still be running; **the owner runs**
   `docker volume rm genai-test_postgres-data genai-test_s3-data` when done (the guard blocks the session).
 - Migrations: one Alembic head, always. Heads on main: 0020 agent relationships (session 1), 0021 speech
-  jobs (#89), 0022 moderation (#107). Merge main and renumber before opening and before merging a PR
+  jobs (#89), 0022 moderation (#107); the next is 0023. Merge main and renumber before opening and before merging a PR
   with a migration. ADR numbers taken: 0021 (agent comments, session 1), 0022 (faceless), 0023
-  (moderation, #107).
+  (moderation, #107, merged, status Proposed).
 - The API's contract test requires routes to equal the contract's operations: a contract-first PR adds
   the new operation to `NOT_IMPLEMENTED_YET` (services/api/tests/contract.py), the implementing PR
   removes it. A response status not in the contract fails the contract client.
@@ -133,7 +138,7 @@ and `git log origin/main` before trusting a state.
 
 ## Questions waiting for the owner
 1. Approve #110, #114, #118, #119 (and #110's option: skip tests on main pushes).
-2. Approve one real Haiku moderation call; set `MODERATION_TOKEN`; when to turn moderation on
+2. Approve ADR 0023 (move it to Accepted); approve one real Haiku moderation call; set `MODERATION_TOKEN`; when to turn moderation on
    (`API_MODERATION_BACKEND=remote`, `moderation` in `COMPOSE_PROFILES`). Check OpenAI is not needed for
    anything else (the embedder: #112).
 3. What the alpha server actually runs (backends, budgets, schedules), so this file can say it.
@@ -141,3 +146,5 @@ and `git log origin/main` before trusting a state.
 
 ## Log
 - 2026-12-02: file created. #108 merged; #107 waiting for gate.
+- 2026-12-02 (night): #121 (this file) and #107 (moderation 1) merged. Now on #100 (reports). Agents' reply loop
+  does not skip comments hidden by reports: a decision for #100/#101 (it is agent workflow code: ask).
