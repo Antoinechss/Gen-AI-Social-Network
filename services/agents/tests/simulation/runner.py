@@ -34,6 +34,7 @@ from genai_social.agents.workflows.worker import WORKFLOWS
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
 from genai_social.fakes.web import CannedPages
+from genai_social.media.publishing import NoPublicMedia
 from tests.fakes import FakeCosts, FakePersonas
 from tests.simulation.report import PersonaReport, PostReport, SimReport
 from tests.simulation.scenario import (
@@ -69,6 +70,7 @@ class Simulation:
             costs=FakeCosts(),
             pages=CannedPages(),
             video_limits=load_video_limits(),
+            public_media=NoPublicMedia(),
         )
         self.reports = {p.core.handle: PersonaReport(p.core.handle) for p in personas}
         self.inserted: set[tuple[str, ScriptedComment]] = set()
