@@ -27,4 +27,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Tombstones would become live events with no words.
+    op.execute("DELETE FROM agent.memory_events WHERE deleted")
     op.drop_column("memory_events", "deleted", schema="agent")

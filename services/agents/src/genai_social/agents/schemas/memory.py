@@ -5,6 +5,7 @@ All models are frozen. The `New...` models are what a writer gives; the others a
 the store returns, with the ids, versions and times it assigned.
 """
 
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
@@ -91,6 +92,19 @@ class NewEvent(BaseModel):
         default=None,
         description="Makes writing it idempotent: the same key is stored once.",
     )
+
+
+COMMENT_REF_INDEX: dict[str, int] = {"reply_sent": 1}
+"""Where an event kind keeps the comment it copied words from in `refs` (reply_sent:
+post, comment, reply). Only these ids are ever checked for deletion: a post's or an
+unknown id is never taken for a deleted comment. A new kind that copies from a human's
+comment must be added here."""
+
+
+def comment_refs(kind: str, refs: Sequence[UUID]) -> tuple[UUID, ...]:
+    """The comments an event is made from."""
+    index = COMMENT_REF_INDEX.get(kind)
+    return (refs[index],) if index is not None and len(refs) > index else ()
 
 
 class MemoryEvent(NewEvent):

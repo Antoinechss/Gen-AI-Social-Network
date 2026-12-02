@@ -37,3 +37,34 @@ def test_the_sweep_erases_only_what_a_person_deleted() -> None:
         assert await erase_deleted_comments(story, platform, pid) == 0  # idempotent
 
     asyncio.run(main())
+
+
+def test_a_rejected_or_unpublished_post_keeps_its_event() -> None:
+    """Posts that were never published (rejected, expired) are not comments: the sweep
+    never takes their ids for deletions, even if the platform has no such comment."""
+
+    async def main() -> None:
+        story, platform, pid = InMemoryStoryStore(), FakePlatform(OBSERVATION), uuid4()
+        rejected, expired = uuid4(), uuid4()
+        for kind, post, key in (
+            ("post_rejected", rejected, f"rejected:{rejected}"),
+            ("post_rejected", expired, f"rejected:{expired}"),
+        ):
+            await story.add_event(
+                pid,
+                NewEvent(
+                    kind=kind,  # type: ignore[arg-type]
+                    text="Not published: off-brand",
+                    at=NOW,
+                    refs=(post,),
+                    key=key,
+                ),
+            )
+        assert await story.commented_ids(pid) == ()
+        assert await erase_deleted_comments(story, platform, pid) == 0
+        platform.erased.update({rejected, expired})  # even if the platform said so
+        assert await erase_deleted_comments(story, platform, pid) == 0
+        found = await story.events_since(pid, NOW - timedelta(days=1))
+        assert [e.kind for e in found] == ["post_rejected", "post_rejected"]
+
+    asyncio.run(main())

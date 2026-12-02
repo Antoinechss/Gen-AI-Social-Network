@@ -24,6 +24,7 @@ from genai_social.agents.schemas.memory import (
     Relationship,
     StoryState,
     StoryVersion,
+    comment_refs,
 )
 from genai_social.fakes.embedder import FakeEmbedder
 
@@ -437,7 +438,7 @@ class InMemoryStoryStore:
         found: list[UUID] = []
         for owner, event, _ in self.events.values():
             if owner == persona_id and not event.deleted:
-                found.extend(event.refs)
+                found.extend(comment_refs(event.kind, event.refs))
         for owner, signal in self.signals.values():
             if owner == persona_id:
                 found.extend(signal.comment_ids)

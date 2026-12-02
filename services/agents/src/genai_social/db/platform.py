@@ -222,9 +222,9 @@ class PostgresPlatformClient:
             return tuple(_comment(row) for row in await session.scalars(query))
 
     async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
-        """Which of these ids were comments that a person deleted: tombstoned, or
-        gone (neither a comment nor a post: tombstones are pruned once nothing replies
-        to them)."""
+        """Which of these comment ids no longer have a live comment: tombstoned, or
+        removed (a deleted comment without replies is removed outright). Only for ids
+        known to be comments: never pass a post's id."""
         if not ids:
             return frozenset()
         wanted = list(ids)
@@ -236,10 +236,7 @@ class PostgresPlatformClient:
                     )
                 )
             )
-            posts = set(
-                await session.scalars(select(PostRow.id).where(PostRow.id.in_(wanted)))
-            )
-        return frozenset(wanted) - live - posts
+        return frozenset(wanted) - live
 
     async def publish_reply(
         self, persona_id: UUID, comment_id: UUID, text: str, idempotency_key: str

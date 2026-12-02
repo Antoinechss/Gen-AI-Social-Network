@@ -89,16 +89,21 @@ reconciled with the platform, not told about each deletion:
 - Everything the memory copies from a comment must carry the comment's id (events in `refs`,
   signals in `comment_ids`, and whatever later issues add: a profile per regular human must
   keep the ids of the comments it was made from). That is how it can be found and erased.
-- At the start of each engagement tick, the agent asks the platform which of the post and
-  comment ids its memory refers to are tombstoned or gone, and erases every event and signal
-  that refers to one. The erasure is the same as the admin's (the item, its embedding, its
+- At the start of each engagement tick, the agent asks the platform which of the comment ids
+  its memory was made from (only ids it knows are comments: `COMMENT_REF_INDEX` for events,
+  `comment_ids` for signals) have no live comment, and erases every event and signal made
+  from one. The platform keeps a tombstone only while replies hang under a comment and
+  removes a comment without replies outright, so "no live comment" is the only way to see
+  most deletions. Post ids and unknown ids are never checked, so rejected and expired
+  posts keep their "not published" events. The erasure is the same as the admin's (the item, its embedding, its
   words in every version of its history; signals, summaries and story versions made from it
   are deleted or marked stale), and is logged in the trace as an `erasure`, without the text.
 - A deleted event stays as a tombstone (`deleted`, no words, no refs, no embedding, never
   read) that keeps its idempotency key, so a late retry of its write is skipped.
 - It runs again at every tick and is idempotent, so a missed run is made up for later.
-- Known limit: an id that is neither a comment nor a post is treated as a deleted comment, so
-  a post removed by the admin also erases the events that mention it.
+- Removing a post by the admin has its own path, not the sweep.
+- Summaries and story versions made from an erased item are only marked stale: their text
+  stays until the next compression regenerates them, as for the admin's deletion.
 
 ## Open
 Before issue #53:

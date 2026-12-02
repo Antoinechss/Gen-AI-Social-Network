@@ -428,7 +428,7 @@ async def erasure(store: StoryStore, pid: UUID) -> None:
     await store.save_day_summary(
         pid, DaySummary(day=day, text="Day.", sources=(copied.event_id,))
     )
-    assert set(await store.commented_ids(pid)) == {post, gone, kept_comment}
+    assert set(await store.commented_ids(pid)) == {gone, kept_comment}  # never posts
 
     assert await store.erase_comments(pid, (), "platform", "none") == 0
     assert await store.erase_comments(OTHER, (gone,), "platform", "wrong persona") == 0
@@ -448,7 +448,7 @@ async def erasure(store: StoryStore, pid: UUID) -> None:
         s.signal_id for s in await store.signals_since(pid, day)
     }
     assert (await store.day_summaries(pid, 3))[0].stale
-    assert set(await store.commented_ids(pid)) == {post, kept_comment}
+    assert set(await store.commented_ids(pid)) == {kept_comment}
     assert (
         await store.add_event(
             pid,

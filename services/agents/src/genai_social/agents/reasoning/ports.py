@@ -293,8 +293,10 @@ class PlatformClient(Protocol):
         ...
 
     async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
-        """Which of these ids were comments that a person deleted: tombstoned, or gone
-        (neither a comment nor a post any more)."""
+        """Which of these comment ids a person deleted. The caller passes only ids that
+        it knows are comments, so one with no live comment row is a deletion: the
+        platform keeps a tombstone only while replies hang under the comment, and
+        removes a comment without replies outright. Never pass a post's id."""
         ...
 
     async def publish_reply(
@@ -477,7 +479,7 @@ class StoryStore(Protocol):
         ...
 
     async def commented_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
-        """Every id that live events and signals refer to (posts and comments)."""
+        """The comments that live events and signals were made from (never posts)."""
         ...
 
     async def erase_comments(

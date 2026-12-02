@@ -32,6 +32,7 @@ from genai_social.agents.schemas.memory import (
     Relationship,
     StoryState,
     StoryVersion,
+    comment_refs,
 )
 from genai_social.db.agent_tables import (
     AudienceSignalRow,
@@ -600,8 +601,8 @@ class PostgresStoryStore:
 
     async def commented_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
         async with self._sessions() as session:
-            event_refs = await session.scalars(
-                select(MemoryEventRow.refs).where(
+            events = await session.execute(
+                select(MemoryEventRow.kind, MemoryEventRow.refs).where(
                     MemoryEventRow.persona_id == persona_id,
                     MemoryEventRow.deleted.is_(False),
                 )
@@ -612,7 +613,12 @@ class PostgresStoryStore:
                 )
             )
             return tuple(
-                dict.fromkeys(i for ids in (*event_refs, *signal_ids) for i in ids)
+                dict.fromkeys(
+                    [
+                        *(i for k, refs in events for i in comment_refs(k, refs)),
+                        *(i for ids in signal_ids for i in ids),
+                    ]
+                )
             )
 
     async def erase_comments(
