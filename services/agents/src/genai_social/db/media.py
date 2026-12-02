@@ -2,11 +2,16 @@
 
 from collections.abc import Mapping
 from typing import Any, cast
+from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from genai_social.db.agent_tables import MediaJobRow, MediaVoiceRow
+from genai_social.db.agent_tables import (
+    MediaJobRow,
+    MediaVoiceRow,
+    VoiceApprovalRow,
+)
 from genai_social.db.engine import Sessions
 from genai_social.media.jobs import JobKind, JobStatus, MediaJob
 
@@ -68,6 +73,53 @@ class PostgresMediaJobs:
                     set_={"voice_id": voice_id},
                 )
             )
+
+    async def voice_approved(
+        self, persona_id: UUID, provider: str, clip_sha256: str
+    ) -> bool:
+        usable = usable_approval(persona_id, provider, clip_sha256)
+        query = select(VoiceApprovalRow.id).where(usable).limit(1)
+        async with self._sessions() as session:
+            return await session.scalar(query) is not None
+
+    async def claim_voice_approval(
+        self, persona_id: UUID, provider: str, clip_sha256: str, call_id: UUID
+    ) -> bool:
+        # Locked, so that two workers can't both use it.
+        query = (
+            select(VoiceApprovalRow.id)
+            .where(usable_approval(persona_id, provider, clip_sha256))
+            .order_by(VoiceApprovalRow.approved_at)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        async with self._sessions.begin() as session:
+            found = await session.scalar(query)
+            if found is None:
+                return False
+            await session.execute(
+                update(VoiceApprovalRow)
+                .where(VoiceApprovalRow.id == found)
+                .values(call_id=call_id)
+            )
+        return True
+
+
+def usable_approval(
+    persona_id: UUID, provider: str, clip_sha256: str
+) -> ColumnElement[bool]:
+    """Unused, or only used by a job that failed unbilled and can be retried."""
+    failed_free = exists().where(
+        MediaJobRow.call_id == VoiceApprovalRow.call_id,
+        MediaJobRow.status.in_(("failed", "moderated")),
+        MediaJobRow.can_retry,
+    )
+    return and_(
+        VoiceApprovalRow.persona_id == persona_id,
+        VoiceApprovalRow.provider == provider,
+        VoiceApprovalRow.clip_sha256 == clip_sha256,
+        or_(VoiceApprovalRow.call_id.is_(None), failed_free),
+    )
 
 
 def _job(row: MediaJobRow) -> MediaJob:

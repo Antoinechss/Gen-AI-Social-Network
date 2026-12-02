@@ -29,3 +29,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0015: The API serves our media from the agents' folder](0015-api-serves-media.md) | Superseded by 0018 |
 | [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
 | [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted |
+| [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |

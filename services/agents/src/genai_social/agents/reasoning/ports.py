@@ -114,9 +114,10 @@ class MediaClient(Protocol):
         passing a budget, and never pays twice when an activity is retried."""
         ...
 
-    def can_narrate(self, persona: Persona) -> bool:
+    async def can_narrate(self, persona: Persona) -> bool:
         """Whether a video can be narrated in this persona's own voice. If not, it has
-        no narration: never another voice."""
+        no narration: never another voice. With a paid provider, creating the voice
+        also needs the owner's approval."""
         ...
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:

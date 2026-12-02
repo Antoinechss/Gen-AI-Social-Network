@@ -1,6 +1,7 @@
-"""`uv run personas import` (dry run unless --apply) and `uv run personas sync`.
+"""`uv run personas import` (dry run unless --apply), `sync`, `approve-voice` and
+`voices`.
 
-See docs/runbooks/persona-import.md.
+See docs/runbooks/persona-import.md and docs/runbooks/media.md.
 """
 
 import argparse
@@ -32,6 +33,7 @@ from genai_social.personas.importer import plan_import, pr_body, repo_files, rep
 from genai_social.personas.manifest import REPO_FOLDER
 from genai_social.personas.repo import RepoError, check_merged, open_pr, read_main
 from genai_social.personas.sync import SyncError, SyncReport, sync
+from genai_social.personas.voices import CannotApprove, approve_voice, list_approvals
 from genai_social.settings import Settings, get_settings
 
 REPO_ROOT = SERVICE_ROOT.parents[1]
@@ -56,7 +58,17 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="required with --apply: confirms the rights to the images and voices",
     )
     commands.add_parser("sync", help="load the merged personas and copy their files")
+    approving = commands.add_parser(
+        "approve-voice", help="approve the paid creation of a persona's voice"
+    )
+    approving.add_argument("handle")
+    approving.add_argument(
+        "--by", required=True, metavar="YOUR_NAME", help="who approves it"
+    )
+    commands.add_parser("voices", help="list the voice approvals")
     args = parser.parse_args(argv)
+    if args.command == "approve-voice" and not args.by.strip():
+        parser.error("--by needs your name")
     applying = args.command == "import" and args.apply
     if applying and not (args.confirm_rights or "").strip():
         parser.error("--apply needs --confirm-rights YOUR_NAME")
@@ -137,15 +149,43 @@ async def run_sync(settings: Settings) -> int:
     return 1 if result.failed or result.missing_files else 0
 
 
+async def run_voices(args: argparse.Namespace, settings: Settings) -> int:
+    # Typed by a person: never from a script, a pipe or a scheduled job.
+    approving = args.command == "approve-voice"
+    if approving and not sys.stdin.isatty():
+        raise NotReady("run approve-voice yourself, in a terminal")
+    engine = create_engine(settings.database_url)
+    try:
+        sessions = create_sessions(engine)
+        if not approving:
+            await list_approvals(sessions, print)
+            return 0
+        approved = await approve_voice(
+            sessions,
+            args.handle,
+            args.by.strip(),
+            settings.assets_dir,
+            input,
+            print,
+        )
+        return 0 if approved else 1
+    except SQLAlchemyError as exc:
+        raise NotReady(f"the database can't be used: {type(exc).__name__}") from None
+    finally:
+        await engine.dispose()
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     settings = get_settings()
     try:
         if args.command == "import":
             code = asyncio.run(run_import(args, settings))
-        else:
+        elif args.command == "sync":
             code = asyncio.run(run_sync(settings))
-    except (NotReady, DriveError, RepoError, SyncError) as exc:
+        else:
+            code = asyncio.run(run_voices(args, settings))
+    except (NotReady, CannotApprove, DriveError, RepoError, SyncError) as exc:
         sys.exit(f"error: {exc}")
     sys.exit(code)
 

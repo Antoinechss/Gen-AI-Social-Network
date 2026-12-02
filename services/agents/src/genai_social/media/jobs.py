@@ -54,3 +54,19 @@ class MediaJobs(Protocol):
     async def save_voice(
         self, provider: str, clip_sha256: str, voice_id: str
     ) -> None: ...
+
+    async def voice_approved(
+        self, persona_id: UUID, provider: str, clip_sha256: str
+    ) -> bool:
+        """Whether the owner approved creating this persona's voice from this exact
+        clip, and no paid job has used the approval. There is no way to approve here:
+        only an admin command does (db/voice_approvals.py)."""
+        ...
+
+    async def claim_voice_approval(
+        self, persona_id: UUID, provider: str, clip_sha256: str, call_id: UUID
+    ) -> bool:
+        """Use the approval for the job about to be sent; False if there is none.
+        Atomic. It can be used again only if that job fails without being billed and
+        can be retried."""
+        ...

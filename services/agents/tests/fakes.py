@@ -150,7 +150,7 @@ class FakeMedia:
         extension = "mp4" if spec.media_type == "video" else "png"
         return f"fake://media/{len(self.specs)}.{extension}"
 
-    def can_narrate(self, persona: Persona) -> bool:
+    async def can_narrate(self, persona: Persona) -> bool:
         return persona.module.voice is not None
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
