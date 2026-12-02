@@ -45,6 +45,8 @@ Post metrics: MetricsWorkflow (schedule `platform-metrics`, every 15 min) snapsh
 
 Admin tool style (src/genai_social/admin/templates/): one minimal, light-only system for every page. White and light greys, 1px lines, generous whitespace, one sans font (code included), no emoji. Colour only shows a state, always with its text: soft green (ok, approved), soft amber (over 80% of a budget), soft red (cap reached, rejected), through `state` in _macros.html. Links, buttons and charts are never coloured. Gradients only on the budget gauges (costs.html). At most 7 elements above the fold at 1280x800, not counting the menu: less important content goes below or in a closed <details>, but Approve and Reject always stay visible. Text contrast is at least 4.5:1. Every amount is in euros: the billed dollars are only in tooltips, through `cost` and `spent` in _macros.html.
 
+Simulation (tests/simulation/, README "Simulation"): fake LLM and media only, never a paid call. Keep automatic time skipping off, and move time only with `env.sleep`
+
 Tests: no fixed sleeps or tight time limits. Wait on events (e.g. FakePlatform.submitted_event); when only polling works, use tests/timing.py (`wait_until`, 30s default, scaled by GENAI_TEST_TIMEOUT_SCALE). Run pytest with -rf so failures are always named.
 
 Layout (paths relative to services/agents): standalone uv project, package `genai_social` (src layout). Code in src/genai_social/agents/{schemas,tools,workflows,reasoning} and src/genai_social/db/; import as `genai_social.<module>`. Tests in tests/ (DB tests in tests/integration/), migrations in migrations/, LLM model map, prices and media limits in config/, exported JSON Schema in schemas/.
