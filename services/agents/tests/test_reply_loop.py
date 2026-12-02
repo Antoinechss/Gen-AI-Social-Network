@@ -118,8 +118,11 @@ def test_a_reply_that_follows_a_meta_comment_is_dropped() -> None:
     drafts = [
         ReplyDraft(comment_id=target.comment_id, text="As an AI, I can't hide it."),
     ]
-    accepted, dropped = check_drafts(drafts, [target], [], 5)
+    accepted, dropped = check_drafts(drafts, [target], [], 5, stay_in_character=True)
     assert accepted == () and [d.reason for d in dropped] == ["breaks character"]
+    # The old path (before reply-loop-v2) must replay unchanged: it has no such check.
+    accepted, _ = check_drafts(drafts, [target], [], 5)
+    assert len(accepted) == 1
 
 
 # --- One call per post, with what the persona knows ---
@@ -217,3 +220,20 @@ def test_a_deleted_flag_event_is_erased_with_its_comment() -> None:
         assert await story.erase_comments(pid, [c], "platform", "deleted") == 1
 
     asyncio.run(main())
+
+
+def test_a_comment_the_model_passed_over_is_not_offered_again() -> None:
+    answered = comment("How long do I bake it?", author="ann")
+    passed = comment("meh", author="bob", post=answered.post_id)
+    batch = ReplyBatch(
+        replies=(ReplyDraft(comment_id=answered.comment_id, text="Forty minutes!"),)
+    )
+    fakes = setup_comments([answered, passed], batch)
+    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+    config = EngagementConfig(unanswered_window_hours=24 * 365 * 30)
+
+    first, second = engage(fakes, runs=2, config=config)
+
+    assert first.replied_to == (answered.comment_id,)
+    assert second.read == 0  # "meh" was read and passed over: no second paid call
+    assert fakes.llm.count(ReplyBatch) == 1

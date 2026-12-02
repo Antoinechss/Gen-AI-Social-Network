@@ -33,6 +33,7 @@ from genai_social.agents.workflows.models import (
     FetchBatchesInput,
     FetchCandidatesInput,
     FlagCommentInput,
+    MarkPassedInput,
     PostBatch,
     PublishReplyInput,
     Regular,
@@ -51,6 +52,7 @@ class EngagementActivities:
             self.fetch_batches,
             self.draft_post_replies,
             self.flag_comment,
+            self.mark_passed,
             self.fetch_candidates,
             self.draft_replies,
             self.publish_reply,
@@ -91,10 +93,12 @@ class EngagementActivities:
         if story is not None:  # a failing store never stops the replies
             try:
                 since = request.now - timedelta(hours=config.unanswered_window_hours)
+                # Flagged, or read and passed over: never offered to the model again.
                 flagged = {
                     e.refs[1]
-                    for e in await story.events_since(pid, since)
-                    if e.kind == "comment_flagged" and len(e.refs) > 1
+                    for e in await story.events_since(pid, since, include_archived=True)
+                    if e.kind in ("comment_flagged", "comment_passed")
+                    and len(e.refs) > 1
                 }
                 known = await story.relationships_among(
                     pid, sorted({c.author_handle for c in comments})
@@ -178,6 +182,29 @@ class EngagementActivities:
                 ),
                 output_type=ReplyBatch,
             )
+
+    @activity.defn(name="engagement_mark_passed")
+    async def mark_passed(self, request: MarkPassedInput) -> None:
+        """Comments the model was offered and didn't answer: not offered again, or every
+        tick would pay again for the same comments. Needs the memory: without it they
+        come back."""
+        story = self._deps.story
+        if story is None:
+            return
+        for comment in request.comments:
+            try:
+                await story.add_event(
+                    request.persona_id,
+                    NewEvent(
+                        kind="comment_passed",
+                        text="Read a comment and chose not to answer it.",
+                        at=request.at,
+                        refs=(comment.post_id, comment.comment_id),
+                        key=f"passed:{comment.comment_id}",
+                    ),
+                )
+            except Exception:
+                logger.warning("couldn't record a passed comment", exc_info=True)
 
     @activity.defn(name="engagement_flag_comment")
     async def flag_comment(self, request: FlagCommentInput) -> None:

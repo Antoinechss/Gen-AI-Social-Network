@@ -166,6 +166,14 @@ class DraftPostRepliesInput(BaseModel):
     regulars: tuple[Regular, ...] = ()
 
 
+class MarkPassedInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID
+    comments: tuple[Comment, ...]
+    at: AwareDatetime
+
+
 class FlagCommentInput(BaseModel):
     model_config = ConfigDict(frozen=True)
 

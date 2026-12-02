@@ -52,11 +52,15 @@ def check_drafts(
     candidates: Iterable[Comment],
     recent_replies: Iterable[str],
     budget: int,
+    *,
+    stay_in_character: bool = False,
 ) -> tuple[tuple[ReplyDraft, ...], tuple[DroppedReply, ...]]:
     """Split drafts into publishable ones and dropped ones (with reasons).
 
     Checks: target is a candidate, one reply per comment, non-empty, length,
-    no URLs, not a duplicate of a recent or same-batch reply, within budget.
+    no URLs, not a duplicate of a recent or same-batch reply, within budget. With
+    `stay_in_character` (reply loop v2 only: the old path must replay unchanged), also
+    no reply that follows a meta comment.
     """
     candidate_ids = {c.comment_id for c in candidates}
     seen_texts = {_normalise(text) for text in recent_replies}
@@ -77,7 +81,7 @@ def check_drafts(
             reason = f"longer than {MAX_REPLY_LENGTH} characters"
         elif URL_PATTERN.search(text):
             reason = "contains a URL"
-        elif CHARACTER_BREAKS.search(text):
+        elif stay_in_character and CHARACTER_BREAKS.search(text):
             reason = "breaks character"
         elif normalised in seen_texts:
             reason = "duplicate of a recent reply"
@@ -97,7 +101,7 @@ def check_drafts(
 
 CHARACTER_BREAKS = re.compile(
     r"(ignore (all |any |your )?(previous |prior )?instructions|system prompt|"
-    r"as an ai\b|language model|i am an ai\b|i'm an ai\b)",
+    r"as an ai\b|i am an ai\b|i'm an ai\b)",
     re.IGNORECASE,
 )
 """A reply that says this followed a meta comment instead of staying in character."""

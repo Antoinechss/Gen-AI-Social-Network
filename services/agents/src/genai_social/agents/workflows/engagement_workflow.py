@@ -22,6 +22,7 @@ with workflow.unsafe.imports_passed_through():
         FetchBatchesInput,
         FetchCandidatesInput,
         FlagCommentInput,
+        MarkPassedInput,
         PublishReplyInput,
     )
 
@@ -177,6 +178,7 @@ class EngagementWorkflow:
                 batch.comments,
                 recent,
                 batch.budget,
+                stay_in_character=True,
             )
             for drop in rejected:  # dropped and logged, never retried
                 workflow.logger.info(
@@ -197,6 +199,18 @@ class EngagementWorkflow:
                 )
                 replied_to.append(draft.comment_id)
                 recent.append(draft.text)
+            # Offered and not answered (the model's choice, or a failed check): passed.
+            answered = {d.comment_id for d in accepted}
+            passed = tuple(
+                c
+                for c in batch.comments
+                if c.comment_id not in answered and c.comment_id not in flagged
+            )
+            if passed:
+                await call(
+                    EngagementActivities.mark_passed,
+                    MarkPassedInput(persona_id=persona_id, comments=passed, at=now),
+                )
         return EngagementResult(
             read=sum(len(b.comments) for b in plan.batches),
             budget=plan.budget,

@@ -71,6 +71,7 @@ EventKind = Literal[
     "comment_received",
     "reply_sent",
     "comment_flagged",
+    "comment_passed",
     "reaction",
     "nudge",
     "other",
@@ -95,7 +96,11 @@ class NewEvent(BaseModel):
     )
 
 
-COMMENT_REF_INDEX: dict[str, int] = {"reply_sent": 1, "comment_flagged": 1}
+COMMENT_REF_INDEX: dict[str, int] = {
+    "reply_sent": 1,
+    "comment_flagged": 1,
+    "comment_passed": 1,
+}
 """Where an event kind keeps the comment it copied words from in `refs` (reply_sent:
 post, comment, reply). Only these ids are ever checked for deletion: a post's or an
 unknown id is never taken for a deleted comment. A new kind that copies from a human's
