@@ -1,5 +1,6 @@
 """Activities for EngagementWorkflow, bound to the worker-level PipelineDeps."""
 
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import UUID
@@ -14,6 +15,7 @@ from genai_social.agents.schemas.engagement import (
     ReplyBatch,
     ReplyRecord,
 )
+from genai_social.agents.schemas.memory import NewEvent
 from genai_social.agents.workflows.common import step_failed_is_non_retryable
 from genai_social.agents.workflows.models import (
     CursorInput,
@@ -22,6 +24,8 @@ from genai_social.agents.workflows.models import (
     FetchCandidatesInput,
     PublishReplyInput,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class EngagementActivities:
@@ -95,7 +99,26 @@ class EngagementActivities:
                     replied_at=request.at,
                 ),
             )
+            await self._remember_reply(request, reply_id)
         return reply_id
+
+    async def _remember_reply(self, request: PublishReplyInput, reply_id: UUID) -> None:
+        """A reply is an event in the layered memory. Never fails the reply."""
+        story = self._deps.story
+        if story is None:
+            return
+        comment = request.comment
+        event = NewEvent(
+            kind="reply_sent",
+            text=f"Replied to {comment.author_handle}: {request.text}",
+            at=request.at,
+            refs=(comment.post_id, comment.comment_id, reply_id),
+            key=f"reply:{comment.comment_id}",
+        )
+        try:
+            await story.add_event(request.persona_id, event)
+        except Exception:
+            logger.warning("couldn't remember reply %s", reply_id, exc_info=True)
 
     @activity.defn(name="engagement_advance_cursor")
     async def advance_cursor(self, request: CursorInput) -> None:
