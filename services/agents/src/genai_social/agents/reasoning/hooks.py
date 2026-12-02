@@ -7,6 +7,7 @@ post, life event), so a retried hook changes nothing the second time.
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 from uuid import UUID
 
 from genai_social.agents.reasoning.archetype_steps import LogLifeEvent
@@ -14,6 +15,7 @@ from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.loop import PublishRequest
+from genai_social.agents.schemas.memory import NewEvent
 from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
@@ -50,8 +52,21 @@ async def _make_public(media_uri: str, deps: PipelineDeps) -> None:
         logger.error("media not public yet (%s): %s", media_uri, exc)
 
 
+async def _remember(deps: PipelineDeps, persona: Persona, event: NewEvent) -> None:
+    """Add an event to the layered memory. Never fails the hook."""
+    if deps.story is None:
+        return
+    try:
+        await deps.story.add_event(persona.core.id, event)
+    except Exception:
+        logger.warning("couldn't remember %r", event.key, exc_info=True)
+
+
 async def on_post_approved(
-    request: PublishRequest, persona: Persona, deps: PipelineDeps
+    request: PublishRequest,
+    persona: Persona,
+    deps: PipelineDeps,
+    at: datetime | None = None,
 ) -> None:
     """Publish the post on the platform, store it in memory and, for embodied
     personas, log it as a life event."""
@@ -60,6 +75,18 @@ async def on_post_approved(
         await deps.platform.publish_post(post_id)
         await _make_public(request.media_uri, deps)
     await deps.memory.record_post(request.model_copy(update={"status": "approved"}))
+    plan = request.plan
+    await _remember(
+        deps,
+        persona,
+        NewEvent(
+            kind="post_published",
+            text=f"Published a post about {plan.topic}: {plan.angle}",
+            at=at or datetime.now(UTC),
+            refs=(request.request_id,) if request.request_id else (),
+            key=f"published:{request.request_id}" if request.request_id else None,
+        ),
+    )
     if isinstance(persona.module, EmbodiedModule):
         ctx = PipelineContext(
             persona=persona, plan=request.plan, publish_request=request
@@ -68,7 +95,11 @@ async def on_post_approved(
 
 
 async def on_post_rejected(
-    request: PublishRequest, persona: Persona, deps: PipelineDeps, reason: str
+    request: PublishRequest,
+    persona: Persona,
+    deps: PipelineDeps,
+    reason: str,
+    at: datetime | None = None,
 ) -> None:
     """Mark the post rejected on the platform and record why, so future plans can
     avoid it."""
@@ -79,4 +110,18 @@ async def on_post_rejected(
     await deps.memory.record_review_feedback(
         persona.core.id,
         f"Post on {plan.topic!r} ({plan.angle}) was rejected: {reason}",
+    )
+    await _remember(
+        deps,
+        persona,
+        NewEvent(
+            kind="post_rejected",
+            text=(
+                f"Not published: the post about {plan.topic!r} ({plan.angle}) was "
+                f"rejected: {reason}"
+            ),
+            at=at or datetime.now(UTC),
+            refs=(request.request_id,) if request.request_id else (),
+            key=f"rejected:{request.request_id}" if request.request_id else None,
+        ),
     )

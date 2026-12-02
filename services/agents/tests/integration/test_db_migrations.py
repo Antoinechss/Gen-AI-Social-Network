@@ -31,6 +31,15 @@ EXPECTED_TABLES = {
     ("agent", "cost_events"),
     ("agent", "media_jobs"),
     ("agent", "media_voices"),
+    ("agent", "canon_facts"),
+    ("agent", "memory_events"),
+    ("agent", "day_summaries"),
+    ("agent", "chapter_summaries"),
+    ("agent", "audience_signals"),
+    ("agent", "story_states"),
+    ("agent", "relationships"),
+    ("agent", "memory_history"),
+    ("agent", "decision_trace"),
     ("agent", "voice_approvals"),
     ("platform", "posts"),
     ("platform", "public_media"),
@@ -92,7 +101,10 @@ def test_upgrade_and_downgrade_cleanly() -> None:
             "AND indexdef LIKE '%vector_cosine_ops%' ORDER BY indexname",
         )
         assert hnsw == [
+            ("ix_canon_facts_embedding_hnsw",),
+            ("ix_chapter_summaries_embedding_hnsw",),
             ("ix_life_events_embedding_hnsw",),
+            ("ix_memory_events_embedding_hnsw",),
             ("ix_post_memory_topic_embedding_hnsw",),
         ]
 
