@@ -69,7 +69,9 @@ class EngagementActivities:
         if story is None:
             return 0
         try:
-            return await erase_deleted_comments(story, self._deps.platform, persona_id)
+            return await erase_deleted_comments(
+                story, self._deps.platform, persona_id, self._deps.memory
+            )
         except Exception:
             logger.warning("couldn't erase deleted comments", exc_info=True)
             return 0

@@ -280,6 +280,18 @@ class FakeMemory:
     ) -> None:
         self.reflections.append((at, reflection))
 
+    async def reflection_comment_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
+        return tuple(i for _, r in self.reflections for i in r.comment_ids)
+
+    async def erase_reflections(
+        self, persona_id: UUID, comment_ids: Sequence[UUID]
+    ) -> int:
+        gone = set(comment_ids)
+        kept = [(at, r) for at, r in self.reflections if not gone & set(r.comment_ids)]
+        erased = len(self.reflections) - len(kept)
+        self.reflections = kept
+        return erased
+
     async def latest_daily_reflection(self, persona_id: UUID) -> DailyReflection | None:
         return (
             max(self.reflections, key=lambda r: r[0])[1] if self.reflections else None

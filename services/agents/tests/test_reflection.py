@@ -71,10 +71,11 @@ def reflect_or_skip(persona: Persona, fakes: FakeDeps) -> DailyReflection | None
 
 def test_reflection_gathers_last_24h_and_is_stored() -> None:
     fakes = setup(FACELESS, DAILY)
+    wanted = human_comment("more soups please", minutes_ago=60)
     fakes.platform.observation = Observation(
         recent_posts=(post("lentil soup", hours_ago=3), post("old news", hours_ago=72)),
         top_comments=(
-            human_comment("more soups please", minutes_ago=60),
+            wanted,
             human_comment("ancient comment", minutes_ago=60 * 48),
         ),
         trending_topics=(),
@@ -85,9 +86,11 @@ def test_reflection_gathers_last_24h_and_is_stored() -> None:
 
     result = reflect(FACELESS, fakes)
 
-    assert result == DAILY
+    # It keeps the ids of the comments it was made from, to be erased with them.
+    expected = DAILY.model_copy(update={"comment_ids": (wanted.comment_id,)})
+    assert result == expected
     [(_, stored)] = fakes.memory.reflections
-    assert stored == DAILY
+    assert stored == expected
     assert fakes.llm.tiers(DailyReflection) == {"mid"}
     [prompt] = fakes.llm.prompts(DailyReflection)
     for included in (

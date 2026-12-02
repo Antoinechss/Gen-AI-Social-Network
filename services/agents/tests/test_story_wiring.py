@@ -451,3 +451,82 @@ def test_what_came_from_comments_is_not_kept_in_the_stored_reflection() -> None:
     )
     [(_, stored)] = fakes.memory.reflections
     assert stored.day_summary is None and stored.signals == () and stored.people == ()
+
+
+def test_compression_makes_stale_summaries_again_from_what_remains() -> None:
+    from genai_social.agents.schemas.memory import ChapterDraft, DaySummary, NewEvent
+    from genai_social.agents.workflows.models import CompressWeekInput
+    from genai_social.agents.workflows.reflection_activities import (
+        ReflectionActivities,
+    )
+
+    fakes, store = with_story(FACELESS)
+    pid = FACELESS.core.id
+    monday = datetime(2026, 11, 23, 12, tzinfo=UTC)  # last week's Monday
+    at = datetime(2026, 12, 2, 20, tzinfo=UTC)
+    activities = ReflectionActivities(fakes.deps)
+    request = CompressWeekInput(persona=FACELESS, at=at)
+    for offset in range(7):
+        asyncio.run(
+            store.save_day_summary(
+                pid,
+                DaySummary(
+                    day=(monday + timedelta(days=offset)).date(), text=f"Day {offset}."
+                ),
+            )
+        )
+    asyncio.run(store.add_event(pid, NewEvent(kind="other", text="Cooked.", at=monday)))
+    fakes.llm.script(ChapterDraft(text="First chapter."))
+    assert asyncio.run(activities.compress_week(request)) is True
+
+    # Something the Monday summary and the chapter were made from is deleted.
+    [stale_day] = [
+        d for d in asyncio.run(store.day_summaries(pid, 30)) if d.day == monday.date()
+    ]
+    asyncio.run(
+        store.save_day_summary(
+            pid, stale_day.model_copy(update={"stale": True, "text": "Secret."})
+        )
+    )
+    chapter = asyncio.run(store.latest_chapter(pid))
+    assert chapter is not None
+    asyncio.run(
+        store.save_chapter_summary(
+            pid, chapter.model_copy(update={"stale": True, "text": "Secret."})
+        )
+    )
+    fakes.llm.script(
+        ChapterDraft(text="Day again."), ChapterDraft(text="Chapter again.")
+    )
+    assert asyncio.run(activities.compress_week(request)) is True
+
+    [day] = [
+        d for d in asyncio.run(store.day_summaries(pid, 30)) if d.day == monday.date()
+    ]
+    assert (day.text, day.stale) == ("Day again.", False)  # from the event that remains
+    again = asyncio.run(store.latest_chapter(pid))
+    assert again is not None and (again.text, again.stale) == ("Chapter again.", False)
+    assert asyncio.run(activities.compress_week(request)) is False  # nothing stale left
+
+
+def test_remember_day_retries_instead_of_swallowing_errors() -> None:
+    from genai_social.agents.schemas.engagement import DailyReflection
+    from genai_social.agents.workflows.models import RememberDayInput
+    from genai_social.agents.workflows.reflection_activities import (
+        ReflectionActivities,
+    )
+
+    fakes, store = with_story(FACELESS)
+
+    async def fail(*_: object, **__: object) -> None:
+        raise ConnectionError("database unavailable")
+
+    store.signals_since = fail  # type: ignore[method-assign]
+    request = RememberDayInput(
+        persona_id=FACELESS.core.id,
+        reflection=DailyReflection(insights=("x",), day_summary="A day."),
+        comments=(),
+        at=NOW,
+    )
+    with pytest.raises(ConnectionError):  # Temporal's retry policy takes it from here
+        asyncio.run(ReflectionActivities(fakes.deps).remember_day(request))
