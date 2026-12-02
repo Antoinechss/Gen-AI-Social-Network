@@ -41,6 +41,7 @@ from genai_social.db.agent_tables import (
     DecisionTraceRow,
     MemoryEventRow,
     MemoryHistoryRow,
+    PersonaRow,
     RelationshipRow,
     StoryStateRow,
 )
@@ -236,6 +237,16 @@ class PostgresStoryStore:
     # --- Events and summaries ---
 
     async def add_event(self, persona_id: UUID, event: NewEvent) -> MemoryEvent | None:
+        if event.key is not None:
+            # Before embedding, which is paid: a retried activity must not pay again.
+            async with self._sessions() as session:
+                if await session.scalar(
+                    select(MemoryEventRow.id).where(
+                        MemoryEventRow.persona_id == persona_id,
+                        MemoryEventRow.key == event.key,
+                    )
+                ):
+                    return None
         vector = await self._embed_if_affordable(persona_id, event.text)
         values = {
             "id": uuid4(),
@@ -461,7 +472,12 @@ class PostgresStoryStore:
         sources: Sequence[UUID] = (),
     ) -> StoryVersion:
         async with self._sessions.begin() as session:
-            # Serialises writers: two versions can't get the same number.
+            # Locks the persona's row: two writers can't get the same version number.
+            await session.scalar(
+                select(PersonaRow.id)
+                .where(PersonaRow.id == persona_id)
+                .with_for_update()
+            )
             latest = await session.scalar(
                 select(func.max(StoryStateRow.version)).where(
                     StoryStateRow.persona_id == persona_id

@@ -36,6 +36,13 @@ def with_story(persona: Persona):  # type: ignore[no-untyped-def]
     return fakes, store
 
 
+def persona_with_idea(persona: Persona) -> Persona:
+    core = persona.core.model_dump() | {
+        "starter_post_ideas": ["a day at the lighthouse"]
+    }
+    return Persona.model_validate(persona.model_dump() | {"core": core})
+
+
 def request_for(persona: Persona) -> PublishRequest:
     return PublishRequest(
         request_id=uuid4(),
@@ -103,6 +110,41 @@ def test_a_broken_store_never_breaks_the_plan(caplog: pytest.LogCaptureFixture) 
     store.record_decision = fail  # type: ignore[method-assign]
     assert run(FACELESS, fakes).status == "submitted"
     assert "couldn't record the Plan decision" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "failing", ["story_state", "identity_canon", "similar_canon", "similar_history"]
+)
+@pytest.mark.parametrize(
+    "error", [ConnectionError("down"), BudgetExceeded("embeddings")]
+)
+def test_a_memory_that_cannot_be_read_never_loses_the_post(
+    failing: str, error: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    fakes, store = with_story(FACELESS)
+    asyncio.run(
+        store.add_canon(
+            FACELESS.core.id,
+            NewCanonFact(kind="job", text="Nova cooks.", identity=True),
+            "t",
+        )
+    )
+
+    async def fail(*_: object, **__: object) -> None:
+        raise error
+
+    setattr(store, failing, fail)
+    # Needs an idea for the similarity reads: the persona's starter idea.
+    persona = persona_with_idea(FACELESS)
+    fakes = setup(persona)
+    fakes.deps = replace(fakes.deps, story=store)
+    fakes.platform.observation = fakes.platform.observation.model_copy(
+        update={"submitted_posts": 0}
+    )
+    assert run(persona, fakes).status == "submitted"
+    assert "planning without memory" in caplog.text
+    [prompt] = fakes.llm.prompts(PostPlan)
+    assert "Your memory" not in prompt
 
 
 # --- The step trace ---

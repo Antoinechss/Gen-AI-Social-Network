@@ -164,10 +164,15 @@ class Plan(DepsStep):
         if story is None:
             return None
         persona_id = ctx.persona.core.id
-        query = idea or await self._story_query(story, persona_id)
-        return await build_planning_context(
-            story, persona_id, query, now=self.deps.clock()
-        )
+        try:
+            query = idea or await self._story_query(story, persona_id)
+            return await build_planning_context(
+                story, persona_id, query, now=self.deps.clock()
+            )
+        except Exception:
+            # Planning without memory is what it did before: never lose the post.
+            logger.warning("planning without memory: it can't be read", exc_info=True)
+            return None
 
     @staticmethod
     async def _story_query(story: StoryStore, persona_id: UUID) -> str:

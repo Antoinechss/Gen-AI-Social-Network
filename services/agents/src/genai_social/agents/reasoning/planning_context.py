@@ -142,6 +142,8 @@ async def build_planning_context(
     identity = await store.identity_canon(persona_id)
     names = candidate_names(idea)
     about = await store.canon_about(persona_id, names)
+    identity_ids = {f.fact_id for f in identity}
+    about = tuple(f for f in about if f.fact_id not in identity_ids)
     chosen = {f.fact_id for f in (*identity, *about)}
     similar: tuple[CanonFact, ...] = ()
     recall: tuple[RecallItem, ...] = ()
@@ -151,8 +153,13 @@ async def build_planning_context(
         )
         before = now - timedelta(days=RAW_EVENT_DAYS)
         recall = await store.similar_history(persona_id, idea, RECALL_ITEMS, before)
-    days: tuple[DaySummary, ...] = await store.day_summaries(persona_id, RECENT_DAYS)
+    # A summary made from something the admin deleted isn't shown until it's made again.
+    days: tuple[DaySummary, ...] = tuple(
+        d for d in await store.day_summaries(persona_id, RECENT_DAYS) if not d.stale
+    )
     chapter: ChapterSummary | None = await store.latest_chapter(persona_id)
+    if chapter is not None and chapter.stale:
+        chapter = None
     people = await store.relationships_among(persona_id, names)
 
     pieces = [
