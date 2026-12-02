@@ -427,3 +427,27 @@ def test_the_weekly_chapter_covers_the_last_week_and_archives_its_events() -> No
     ] == ["Cooked."]
     # Once a week: asking again changes nothing, and costs nothing.
     assert asyncio.run(activities.compress_week(request)) is False
+
+
+def test_what_came_from_comments_is_not_kept_in_the_stored_reflection() -> None:
+    from genai_social.agents.schemas.engagement import SignalDraft
+    from genai_social.agents.workflows.models import StoreReflectionInput
+    from genai_social.agents.workflows.reflection_activities import (
+        ReflectionActivities,
+    )
+
+    fakes, _ = with_story(FACELESS)
+    reflection = DailyReflection(
+        insights=("x",),
+        day_summary="Ann (555-0100) asked for soup.",
+        signals=(SignalDraft(theme="soup", text="Ann", comment_ids=(uuid4(),)),),
+    )
+    asyncio.run(
+        ReflectionActivities(fakes.deps).store_daily_reflection(
+            StoreReflectionInput(
+                persona_id=FACELESS.core.id, reflection=reflection, at=NOW
+            )
+        )
+    )
+    [(_, stored)] = fakes.memory.reflections
+    assert stored.day_summary is None and stored.signals == () and stored.people == ()

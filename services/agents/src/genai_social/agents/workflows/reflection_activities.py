@@ -28,6 +28,8 @@ from genai_social.agents.workflows.models import (
 
 logger = logging.getLogger(__name__)
 
+MAX_EVENTS = 50
+"""The newest memory events a reflection reads."""
 MAX_NEW_COMMENTS = 100
 """The newest human comments a reflection reads."""
 
@@ -72,7 +74,7 @@ class ReflectionActivities:
             replies=replies,
             life_events=events,
             new_comments=tuple(human[-MAX_NEW_COMMENTS:]),
-            events=remembered,
+            events=remembered[-MAX_EVENTS:],
         )
 
     @activity.defn(name="reflection_draft")
@@ -116,8 +118,13 @@ class ReflectionActivities:
     @activity.defn(name="reflection_store")
     async def store_daily_reflection(self, request: StoreReflectionInput) -> None:
         with step_failed_is_non_retryable():
+            # What came from comments is stored where it can be erased (remember_day,
+            # with comment ids), never in this row, which has no comment ids.
+            kept = request.reflection.model_copy(
+                update={"day_summary": None, "signals": (), "people": ()}
+            )
             await self._deps.memory.store_daily_reflection(
-                request.persona_id, request.reflection, request.at
+                request.persona_id, kept, request.at
             )
 
     @activity.defn(name="reflection_remember_day")
