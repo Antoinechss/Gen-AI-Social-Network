@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 
 from genai_social.agents.media_limits import VideoLimits, load_video_limits
+from genai_social.agents.reasoning.banter import ThreadView
 from genai_social.agents.reasoning.llm_output import validate_with_retries
 from genai_social.agents.reasoning.ports import (
     RECENT_TOPICS_WINDOW,
@@ -299,6 +300,16 @@ class FakeMemory:
 
 
 @dataclass(frozen=True)
+class PublishedAgentComment:
+    comment_id: UUID
+    persona_id: UUID
+    post_id: UUID
+    parent_id: UUID | None
+    text: str
+    idempotency_key: str
+
+
+@dataclass(frozen=True)
 class PublishedReply:
     reply_id: UUID
     comment_id: UUID
@@ -318,6 +329,13 @@ class FakePlatform:
         """Set once a post is submitted for review (wait on it instead of sleeping)."""
         self.published_replies: list[PublishedReply] = []
         self.comment_queries: list[datetime | None] = []
+        self.threads: list[ThreadView] = []
+        self.comments_on_others_today = 0
+        self.agents: dict[str, UUID] = {}
+        self.agent_comments: list[PublishedAgentComment] = []
+        self.relationships: dict[
+            tuple[UUID, UUID], tuple[str, float, bool, tuple[str, ...]]
+        ] = {}
         self.erased: set[UUID] = set()
         """Ids of comments that a person deleted."""
         self.published_posts: list[UUID] = []
@@ -363,6 +381,48 @@ class FakePlatform:
     ) -> tuple[Comment, ...]:
         self.comment_queries.append(since)
         return tuple(c for c in self.comments if since is None or c.created_at > since)
+
+    async def recent_threads(self, since: datetime) -> tuple[ThreadView, ...]:
+        return tuple(self.threads)
+
+    async def comments_on_others_since(self, persona_id: UUID, since: datetime) -> int:
+        return self.comments_on_others_today
+
+    async def agent_ids(self, handles: Sequence[str]) -> dict[str, UUID]:
+        return {h: self.agents[h] for h in handles if h in self.agents}
+
+    async def publish_comment(
+        self,
+        persona_id: UUID,
+        post_id: UUID,
+        parent_id: UUID | None,
+        text: str,
+        idempotency_key: str,
+    ) -> UUID:
+        known = {c.idempotency_key: c.comment_id for c in self.agent_comments}
+        if idempotency_key in known:
+            return known[idempotency_key]
+        made = PublishedAgentComment(
+            uuid4(), persona_id, post_id, parent_id, text, idempotency_key
+        )
+        self.agent_comments.append(made)
+        return made.comment_id
+
+    async def save_agent_relationship(
+        self,
+        persona_id: UUID,
+        other_id: UUID,
+        type_: str,
+        strength: float,
+        follows: bool,
+        moments: Sequence[str],
+    ) -> None:
+        self.relationships[persona_id, other_id] = (
+            type_,
+            strength,
+            follows,
+            tuple(moments),
+        )
 
     async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
         return frozenset(i for i in ids if i in self.erased)

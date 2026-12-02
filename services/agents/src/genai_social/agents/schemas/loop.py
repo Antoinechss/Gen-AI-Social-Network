@@ -94,6 +94,12 @@ class Comment(BaseModel):
     text: str = Field(description="Comment text as written by the author.")
     likes: Count = Field(description="Number of likes on the comment.")
     created_at: AwareDatetime = Field(description="When the comment was posted.")
+    parent_id: UUID | None = Field(
+        default=None, description="The comment it replies to, if it is a reply."
+    )
+    root_id: UUID | None = Field(
+        default=None, description="The top-level comment of its thread, if a reply."
+    )
 
 
 class Observation(BaseModel):
@@ -351,6 +357,21 @@ class EngagementConfig(BaseModel):
     )
     max_reply_calls_per_day: int = Field(
         default=40, ge=0, description="Hard cap on reply model calls per day."
+    )
+    banter_calls_per_day: int = Field(
+        default=20, ge=0, description="Hard cap on agent-to-agent comment calls a day."
+    )
+    max_comments_on_others_per_day: int = Field(
+        default=10, ge=0, description="Comments a day on other agents' posts."
+    )
+    max_agent_replies_per_thread_per_day: int = Field(
+        default=3, ge=0, description="Agent-to-agent replies per thread per day."
+    )
+    agent_comment_floor: int = Field(
+        default=2, ge=0, description="Agent comments a post may always have."
+    )
+    banter_window_hours: int = Field(
+        default=48, ge=1, description="How old a post may be to be commented on."
     )
     unanswered_window_hours: int = Field(
         default=48, ge=1, description="How long an unanswered comment is still read."

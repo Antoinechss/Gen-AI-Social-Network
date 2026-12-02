@@ -15,6 +15,7 @@ with workflow.unsafe.imports_passed_through():
     from genai_social.agents.workflows.engagement_activities import EngagementActivities
     from genai_social.agents.workflows.models import (
         CursorInput,
+        DraftBanterInput,
         DraftPostRepliesInput,
         DraftRepliesInput,
         DroppedReplyInfo,
@@ -23,10 +24,14 @@ with workflow.unsafe.imports_passed_through():
         FetchCandidatesInput,
         FlagCommentInput,
         MarkPassedInput,
+        PlanBanterInput,
+        PublishBanterInput,
         PublishReplyInput,
     )
 
 DAILY_WINDOW = timedelta(hours=24)
+BANTER_PATCH = "agent-banter"
+"""workflow.patched() id: before it, agents never commented on each other (ADR 0021)."""
 REPLY_V2_PATCH = "reply-loop-v2"
 """workflow.patched() id: before it, one call per tick for all posts, and a cursor that
 left unanswered comments behind."""
@@ -219,10 +224,39 @@ class EngagementWorkflow:
                     EngagementActivities.mark_passed,
                     MarkPassedInput(persona_id=persona_id, comments=passed, at=now),
                 )
+        if workflow.patched(BANTER_PATCH):
+            await self._banter(persona, config, now)
         return EngagementResult(
             read=sum(len(b.comments) for b in plan.batches),
             budget=plan.budget,
             replied_to=tuple(replied_to),
             dropped=tuple(dropped),
             skipped=skipped,
+        )
+
+    async def _banter(
+        self, persona: Persona, config: EngagementConfig, now: datetime
+    ) -> None:
+        """At most one comment on another agent (or reply to one) per tick, published
+        without review (ADR 0021). Over a cap or out of budget, it waits."""
+        handle = persona.core.handle
+        plan = await call(
+            EngagementActivities.plan_banter,
+            PlanBanterInput(persona=persona, config=config, now=now),
+        )
+        if plan is None:
+            return
+        try:
+            draft = await call(
+                EngagementActivities.draft_banter,
+                DraftBanterInput(persona=persona, plan=plan),
+            )
+        except ActivityError as exc:
+            if (reason := skipped_for_budget(exc)) is None:
+                raise
+            workflow.logger.warning("@%s banter skipped: %s", handle, reason)
+            return
+        await call(
+            EngagementActivities.publish_banter,
+            PublishBanterInput(persona=persona, plan=plan, draft=draft, at=now),
         )

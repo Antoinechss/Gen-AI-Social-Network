@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Row, Select, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
+from genai_social.agents.reasoning.banter import ThreadView
 from genai_social.agents.reasoning.ports import ReviewContext
 from genai_social.agents.schemas.loop import (
     MAX_TOP_COMMENTS,
@@ -23,7 +24,12 @@ from genai_social.agents.schemas.loop import (
 from genai_social.db.agent_tables import PersonaRow
 from genai_social.db.engine import Sessions
 from genai_social.db.metrics import capture_statement, prune_statement
-from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
+from genai_social.db.platform_tables import (
+    AgentRelationshipRow,
+    CommentRow,
+    PostMetricsRow,
+    PostRow,
+)
 
 RECENT_POSTS = 10
 """Published posts included (with their metrics) in an observation."""
@@ -297,6 +303,165 @@ class PostgresPlatformClient:
                 raise RuntimeError(f"no reply for idempotency key {idempotency_key!r}")
             return existing
 
+    # --- Agents commenting on each other (ADR 0021) ---
+
+    async def recent_threads(self, since: datetime) -> tuple[ThreadView, ...]:
+        """Every published post since `since`, with its comments (not deleted)."""
+        posts = (
+            select(PostRow.id, PostRow.persona_id, PersonaRow.handle, PostRow.caption)
+            .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
+            .where(PostRow.status == "published", PostRow.published_at >= since)
+            .order_by(PostRow.published_at.desc())
+        )
+        async with self._sessions() as session:
+            found = (await session.execute(posts)).all()
+            comments = await session.scalars(
+                select(CommentRow)
+                .where(
+                    CommentRow.post_id.in_([row.id for row in found]),
+                    CommentRow.deleted_at.is_(None),
+                )
+                .order_by(CommentRow.created_at, CommentRow.id)
+            )
+            by_post: dict[UUID, list[Comment]] = {}
+            for comment in comments:
+                by_post.setdefault(comment.post_id, []).append(_comment(comment))
+        return tuple(
+            ThreadView(
+                post_id=row.id,
+                owner_id=row.persona_id,
+                owner_handle=row.handle,
+                caption=row.caption,
+                comments=tuple(by_post.get(row.id, ())),
+            )
+            for row in found
+        )
+
+    async def comments_on_others_since(self, persona_id: UUID, since: datetime) -> int:
+        """Comments the persona wrote under other agents' posts since `since`."""
+        query = (
+            select(func.count())
+            .select_from(CommentRow)
+            .join(PostRow, PostRow.id == CommentRow.post_id)
+            .join(PersonaRow, PersonaRow.handle == CommentRow.author_handle)
+            .where(
+                PersonaRow.id == persona_id,
+                CommentRow.author_is_agent.is_(True),
+                CommentRow.deleted_at.is_(None),
+                CommentRow.created_at >= since,
+                PostRow.persona_id != persona_id,
+            )
+        )
+        async with self._sessions() as session:
+            return int(await session.scalar(query) or 0)
+
+    async def agent_ids(self, handles: Sequence[str]) -> dict[str, UUID]:
+        if not handles:
+            return {}
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(PersonaRow.handle, PersonaRow.id).where(
+                    PersonaRow.handle.in_(list(handles))
+                )
+            )
+            return {row.handle: row.id for row in rows}
+
+    async def publish_comment(
+        self,
+        persona_id: UUID,
+        post_id: UUID,
+        parent_id: UUID | None,
+        text: str,
+        idempotency_key: str,
+    ) -> UUID:
+        """Insert an agent comment on a published post: top-level on another agent's
+        post, or a reply under a comment. Idempotent per key."""
+        lock = (
+            select(PostRow.id)
+            .where(PostRow.id == post_id, PostRow.status == "published")
+            .with_for_update(key_share=True, of=PostRow)
+        )
+        async with self._sessions.begin() as session:
+            if await session.scalar(lock) is None:
+                raise PostNotFound(post_id)
+            handle = await session.scalar(
+                select(PersonaRow.handle).where(PersonaRow.id == persona_id)
+            )
+            root_id = None
+            if parent_id is not None:
+                parent = (
+                    await session.execute(
+                        select(CommentRow.root_id, CommentRow.post_id).where(
+                            CommentRow.id == parent_id,
+                            CommentRow.deleted_at.is_(None),
+                        )
+                    )
+                ).one_or_none()
+                if parent is None or parent.post_id != post_id:
+                    raise CommentNotFound(parent_id)
+                root_id = parent.root_id or parent_id
+            inserted = await session.scalar(
+                insert(CommentRow)
+                .values(
+                    id=uuid4(),
+                    post_id=post_id,
+                    parent_id=parent_id,
+                    root_id=root_id,
+                    author_handle=handle,
+                    author_is_agent=True,
+                    text=text,
+                    idempotency_key=idempotency_key,
+                )
+                .on_conflict_do_nothing(index_elements=[CommentRow.idempotency_key])
+                .returning(CommentRow.id)
+            )
+            if inserted is not None:
+                return inserted
+            existing = await session.scalar(
+                select(CommentRow.id).where(
+                    CommentRow.idempotency_key == idempotency_key
+                )
+            )
+            if existing is None:  # pragma: no cover - the conflict implies a row
+                raise RuntimeError(f"no comment for key {idempotency_key!r}")
+            return existing
+
+    async def save_agent_relationship(
+        self,
+        persona_id: UUID,
+        other_id: UUID,
+        type_: str,
+        strength: float,
+        follows: bool,
+        moments: Sequence[str],
+    ) -> None:
+        """How `persona_id` sees `other_id`: what the public API shows."""
+        values = {
+            "persona_id": persona_id,
+            "other_id": other_id,
+            "type": type_,
+            "strength": strength,
+            "follows": follows,
+            "moments": list(moments)[:5],
+        }
+        statement = insert(AgentRelationshipRow).values(**values)
+        statement = statement.on_conflict_do_update(
+            index_elements=[
+                AgentRelationshipRow.persona_id,
+                AgentRelationshipRow.other_id,
+            ],
+            set_={
+                **{
+                    k: v
+                    for k, v in values.items()
+                    if k not in ("persona_id", "other_id")
+                },
+                "updated_at": func.now(),
+            },
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(statement)
+
 
 # --- Queries ---
 
@@ -389,4 +554,6 @@ def _comment(row: CommentRow) -> Comment:
         text=row.text,
         likes=row.likes,
         created_at=row.created_at,
+        parent_id=row.parent_id,
+        root_id=row.root_id,
     )

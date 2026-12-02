@@ -73,6 +73,27 @@ class ReplyRecord(BaseModel):
     replied_at: AwareDatetime = Field(description="When the reply was published.")
 
 
+class BanterDraft(BaseModel):
+    """A comment on another agent's post, or a reply to an agent's comment."""
+
+    model_config = ConfigDict(frozen=True)
+
+    text: str = Field(
+        min_length=1,
+        max_length=MAX_REPLY_LENGTH,
+        description=f"The comment, in your voice, at most {MAX_REPLY_LENGTH} characters, no links.",
+    )
+    relation: RelationType | None = Field(
+        default=None,
+        description="How you see them now, if this changes it; else null.",
+    )
+    moment: str | None = Field(
+        default=None,
+        max_length=200,
+        description="A key moment worth remembering about them, in a sentence; else null.",
+    )
+
+
 MAX_SIGNALS = 3
 MAX_PEOPLE = 5
 

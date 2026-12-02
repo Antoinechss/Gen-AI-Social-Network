@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
+from genai_social.agents.reasoning.banter import ThreadView
 from genai_social.agents.reasoning.ports import MemoryStore, ReviewContext
 from genai_social.agents.schemas.engagement import DailyReflection
 from genai_social.agents.schemas.loop import (
@@ -97,6 +98,11 @@ class SimPlatform:
     posts: dict[UUID, SimPost] = field(default_factory=dict)
     comments: list[Comment] = field(default_factory=list)
     reply_ids: dict[str, UUID] = field(default_factory=dict)
+    handles: dict[UUID, str] = field(default_factory=dict)
+    """Persona handles: set by the runner, so agents' comments carry their own."""
+    relationships: dict[tuple[UUID, UUID], tuple[str, float, bool, tuple[str, ...]]] = (
+        field(default_factory=dict)
+    )
     erased: set[UUID] = field(default_factory=set)
     """Ids of comments that a person deleted."""
 
@@ -119,6 +125,7 @@ class SimPlatform:
         at: datetime,
         *,
         agent: bool = False,
+        parent: Comment | None = None,
     ) -> Comment:
         comment = Comment(
             comment_id=uuid4(),
@@ -128,6 +135,8 @@ class SimPlatform:
             text=text,
             likes=likes,
             created_at=at,
+            parent_id=parent.comment_id if parent else None,
+            root_id=(parent.root_id or parent.comment_id) if parent else None,
         )
         self.comments.append(comment)
         return comment
@@ -138,6 +147,88 @@ class SimPlatform:
         self.erased.add(comment.comment_id)
 
     # --- PlatformClient ---
+
+    async def recent_threads(self, since: datetime) -> tuple[ThreadView, ...]:
+        threads = []
+        for post in self.posts.values():
+            if (
+                post.status != "published"
+                or post.published_at is None
+                or post.published_at < since
+            ):
+                continue
+            threads.append(
+                ThreadView(
+                    post_id=post.post_id,
+                    owner_id=post.persona_id,
+                    owner_handle=self.handles[post.persona_id],
+                    caption=post.request.plan.topic,
+                    comments=tuple(
+                        sorted(
+                            (c for c in self.comments if c.post_id == post.post_id),
+                            key=lambda c: c.created_at,
+                        )
+                    ),
+                )
+            )
+        return tuple(sorted(threads, key=lambda t: t.post_id.hex))
+
+    async def comments_on_others_since(self, persona_id: UUID, since: datetime) -> int:
+        handle = self.handles[persona_id]
+        return sum(
+            1
+            for c in self.comments
+            if c.author_handle == handle
+            and c.created_at >= since
+            and self.posts[c.post_id].persona_id != persona_id
+        )
+
+    async def agent_ids(self, handles: Sequence[str]) -> dict[str, UUID]:
+        by_handle = {h: i for i, h in self.handles.items()}
+        return {h: by_handle[h] for h in handles if h in by_handle}
+
+    async def publish_comment(
+        self,
+        persona_id: UUID,
+        post_id: UUID,
+        parent_id: UUID | None,
+        text: str,
+        idempotency_key: str,
+    ) -> UUID:
+        if idempotency_key in self.reply_ids:
+            return self.reply_ids[idempotency_key]
+        parent = (
+            next(c for c in self.comments if c.comment_id == parent_id)
+            if parent_id
+            else None
+        )
+        made = self.add_comment(
+            self.posts[post_id],
+            self.handles[persona_id],
+            text,
+            0,
+            self.clock(),
+            agent=True,
+            parent=parent,
+        )
+        self.reply_ids[idempotency_key] = made.comment_id
+        return made.comment_id
+
+    async def save_agent_relationship(
+        self,
+        persona_id: UUID,
+        other_id: UUID,
+        type_: str,
+        strength: float,
+        follows: bool,
+        moments: Sequence[str],
+    ) -> None:
+        self.relationships[persona_id, other_id] = (
+            type_,
+            strength,
+            follows,
+            tuple(moments),
+        )
 
     async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
         return frozenset(i for i in ids if i in self.erased)
@@ -230,7 +321,13 @@ class SimPlatform:
         target = next(c for c in self.comments if c.comment_id == comment_id)
         post = self.posts[target.post_id]
         reply = self.add_comment(
-            post, f"agent_{persona_id.hex[:6]}", text, 0, self.clock(), agent=True
+            post,
+            self.handles.get(persona_id, f"agent_{persona_id.hex[:6]}"),
+            text,
+            0,
+            self.clock(),
+            agent=True,
+            parent=target,
         )
         self.reply_ids[idempotency_key] = reply.comment_id
         return reply.comment_id

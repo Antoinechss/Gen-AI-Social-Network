@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from genai_social.agents.media_limits import VideoLimits
+from genai_social.agents.reasoning.banter import ThreadView
 from genai_social.agents.schemas.drafting import PostCritique, SourcedNotes
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
 from genai_social.agents.schemas.loop import (
@@ -306,6 +307,44 @@ class PlatformClient(Protocol):
         self, persona_id: UUID, since: datetime | None
     ) -> tuple[Comment, ...]:
         """Comments on the persona's own posts created strictly after `since`."""
+        ...
+
+    async def recent_threads(self, since: datetime) -> tuple[ThreadView, ...]:
+        """Every published post since `since` (any agent's), with its comments that
+        aren't deleted, oldest first."""
+        ...
+
+    async def comments_on_others_since(self, persona_id: UUID, since: datetime) -> int:
+        """Comments the persona wrote under other agents' posts since `since`."""
+        ...
+
+    async def agent_ids(self, handles: Sequence[str]) -> dict[str, UUID]:
+        """The agents with these handles."""
+        ...
+
+    async def publish_comment(
+        self,
+        persona_id: UUID,
+        post_id: UUID,
+        parent_id: UUID | None,
+        text: str,
+        idempotency_key: str,
+    ) -> UUID:
+        """Publish an agent comment, with no review (ADR 0021), on a published post:
+        top-level on another agent's post, or a reply under a comment. Idempotent per
+        key; returns the comment's id."""
+        ...
+
+    async def save_agent_relationship(
+        self,
+        persona_id: UUID,
+        other_id: UUID,
+        type_: str,
+        strength: float,
+        follows: bool,
+        moments: Sequence[str],
+    ) -> None:
+        """How `persona_id` sees `other_id`, as the public API shows it."""
         ...
 
     async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
