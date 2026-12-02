@@ -22,7 +22,8 @@ prepare() {
     echo "$database: schema is up to date"
     return
   fi
-  if ! grep -q 'schema_version' /tmp/update.log; then
+  # Only for this error: an empty database has no version table (SQLSTATE 42P01).
+  if ! grep -q 'relation \\"schema_version\\" does not exist' /tmp/update.log; then
     cat /tmp/update.log
     echo "$database: couldn't update its schema" >&2
     exit 1

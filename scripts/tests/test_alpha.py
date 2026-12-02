@@ -203,6 +203,75 @@ class Scripts(unittest.TestCase):
         self.assert_refused(self.run_script("deploy.sh", tag, mode=None), "there is no")
         self.assert_refused(self.run_script("deploy.sh", tag, mode=0o644), "chmod 600")
 
+    def test_deploy_only_takes_commits_of_main(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder)
+
+            def git(*words: str) -> str:
+                done = subprocess.run(
+                    ["git", "-C", folder, *words],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    env=os.environ
+                    | {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t"}
+                    | {"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"},
+                )
+                return done.stdout.strip()
+
+            git("init", "-q", "-b", "main")
+            (repo / "a").write_text("a")
+            git("add", "a")
+            git("commit", "-q", "-m", "a")
+            git("switch", "-q", "-c", "other")
+            (repo / "b").write_text("b")
+            git("add", "b")
+            git("commit", "-q", "-m", "b")
+            other = git("rev-parse", "HEAD")
+            with tempfile.TemporaryDirectory() as home:
+                settings = Path(home) / "settings"
+                settings.write_text("")
+                settings.chmod(0o600)
+                env = os.environ | {
+                    "GENIAL_HOME": home,
+                    "GENIAL_SETTINGS_FILE": str(settings),
+                    "GENIAL_REPO": folder,
+                    "GENIAL_SKIP_FETCH": "1",
+                    "GENIAL_MAIN_REF": "main",
+                }
+                done = subprocess.run(
+                    ["bash", str(ROOT / "scripts" / "alpha" / "deploy.sh"), other],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("isn't a commit of main", done.stderr)
+
+    def test_a_lock_left_by_a_dead_run_is_taken_over(self) -> None:
+        with tempfile.TemporaryDirectory() as home:
+            lock = Path(home) / "state" / "lock"
+            lock.mkdir(parents=True)
+            (lock / "pid").write_text("999999")  # no such process
+            settings = Path(home) / "settings"
+            settings.write_text("")
+            settings.chmod(0o600)
+            env = os.environ | {
+                "GENIAL_HOME": home,
+                "GENIAL_SETTINGS_FILE": str(settings),
+            }
+            (Path(home) / "state" / "current").write_text("a" * 40)
+            done = subprocess.run(
+                ["bash", str(ROOT / "scripts" / "alpha" / "backup.sh")],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertIn("taking over a lock", done.stderr)
+            self.assertFalse(lock.exists())  # and released again
+
     def test_deploy_only_takes_commit_ids(self) -> None:
         for tag in ("latest", "main", "abc", "$(id)", "a" * 41):
             self.assert_refused(self.run_script("deploy.sh", tag), "give a commit")

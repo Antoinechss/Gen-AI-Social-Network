@@ -17,7 +17,7 @@ the agents' worker, the admin tool and Caddy. Media is in object storage
 
 - **Images** are built by CI for amd64 and arm64 and pushed to GHCR for every commit on
   `main` that passed its checks, tagged with the commit id. The server only pulls them.
-- **Releases:** `scripts/alpha/deploy.sh <commit>` takes that commit's compose file and
+- **Releases:** `scripts/alpha/deploy.sh <commit>` refuses commits that aren't on `main`, then takes that commit's compose file and
   server configs from a read-only clone, pulls its images, backs up, migrates and starts
   them. `deploy.sh rollback` starts the previous release **without touching the schema**.
 - **Reachable from the internet:** SSH (keys only, no root) and Caddy on 80 and 443, which
@@ -90,7 +90,7 @@ it first needs a shared store (services/api README).
 - Restoring also rewinds Temporal, the cost ledger and the record of paid media jobs. With
   paid backends, work may be paid for again: pause the schedules first.
 - Backups hold personal data (testers' emails, password hashes) and rely on the storage
-  provider's encryption. A server that is taken over holds keys that can delete them.
+  provider's encryption. A server that is taken over holds keys that can delete them, and a restore runs `pg_restore` as the superuser on files from that bucket: whoever can write there could run SQL as the superuser at the next restore.
 - The private media bucket isn't backed up.
 - The deploy user can become root (Docker, sudo).
 - The API connects to the database as the role that owns both schemas. A role limited to

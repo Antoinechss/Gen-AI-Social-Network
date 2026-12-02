@@ -112,9 +112,9 @@ From now on, use the scripts in `/opt/genial/live/scripts/alpha/`.
 ## Load the personas
 
 Once persona imports are merged into the release ([persona-import.md](persona-import.md)),
-put the Drive service account key in `/opt/genial/secrets/drive-key.json`
+put the Drive service account key in `/opt/genial/secrets/drive/drive-key.json`
 (`chmod 644`: the containers run as another user; the folder can't be listed) and set
-`GENAI_DRIVE_KEY_FILE=/secrets/drive-key.json`. Deploy the current commit again, then
+`GENAI_DRIVE_KEY_FILE=/secrets/drive/drive-key.json`. Deploy the current commit again, then
 (server):
 
 ```sh
@@ -140,7 +140,8 @@ a release that changes workflows, check the rules in services/agents/CLAUDE.md.
 /opt/genial/live/scripts/alpha/deploy.sh rollback
 ```
 
-It starts the previous release **without changing the database**. If a deploy failed part
+It starts the previous release **without changing the database**. Only commits of `main`
+can be deployed: anything else is refused. If a deploy failed part
 way, the current release is still recorded: `deploy.sh --no-migrate <that commit>`.
 Running `rollback` twice returns to the newer release. If the old code can't work with the
 newer database, restore the backup taken before the deploy (below).
@@ -186,8 +187,11 @@ df -h && docker system df                   # disk
 ```
 
 Nobody is told when something fails: look at the backups and the disk every week. A lock
-left by an interrupted script is `/opt/genial/state/lock`: check nothing is running, then
-`rmdir` it.
+left by an interrupted script is taken over by the next run.
+
+If a deploy fails, the files in `/opt/genial/live` go back to the release recorded as
+current, whose images the backups and `compose.sh` use. The containers may be partly
+updated: run `deploy.sh --no-migrate <that commit>` (or fix the cause and deploy again).
 
 ## Try it on your computer
 

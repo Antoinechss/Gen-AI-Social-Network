@@ -15,7 +15,7 @@ GENIAL_HOME="${GENIAL_HOME:-/opt/genial}"
 SSH_PUBLIC_KEY_FILE="${SSH_PUBLIC_KEY_FILE:-/root/.ssh/authorized_keys}"
 # Tests run the script against a copy of the system's folders.
 ROOT="${BOOTSTRAP_ROOT:-}"
-ADMIN_PORT=8400
+ADMIN_PORT=8400 # fixed: the same as docker-compose.alpha.yml's defaults
 TEMPORAL_UI_PORT=8233
 
 step() { printf '\n== %s\n' "$*"; }
@@ -77,10 +77,15 @@ if [ ! -s "$home/.ssh/authorized_keys" ]; then
   install -m 600 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$SSH_PUBLIC_KEY_FILE" "$home/.ssh/authorized_keys"
 fi
 install -d -m 750 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$ROOT$GENIAL_HOME"
-# Keys for the containers (Drive, Temporal certificates). They run as another user, so
+# Keys for the containers (the Drive key, TLS certificates). They run as another user, so
 # its files must be world-readable (chmod 644); the folder lets others in without listing
 # it (711), and only the deploy user can add to it. The settings file isn't in here.
 install -d -m 711 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$ROOT$GENIAL_HOME/secrets"
+# drive/ goes only to the one-off commands, tls/ to what talks to Temporal or a database
+# over TLS (certificates, CA files).
+for folder in drive tls; do
+  install -d -m 711 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$ROOT$GENIAL_HOME/secrets/$folder"
+done
 
 step "SSH: keys only, no root"
 # The first value read wins, so this file must sort before cloud-init's.

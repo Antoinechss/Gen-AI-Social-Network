@@ -141,7 +141,7 @@ services:
       TEMPORAL_VISIBILITY_DB_NAME: ${TEMPORAL_VISIBILITY_DB_NAME:-temporal_visibility}
     volumes:
       - ./deploy/alpha/temporal-schema.sh:/genial/temporal-schema.sh:ro
-      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}:/secrets:ro
+      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/tls:/secrets/tls:ro
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy, required: false }
@@ -173,7 +173,7 @@ services:
       - "${TEMPORAL_BIND:-127.0.0.1}:${TEMPORAL_PORT:-7233}:7233"
     volumes:
       - ./deploy/alpha/temporal-dynamicconfig.yaml:/etc/temporal/dynamicconfig/alpha.yaml:ro
-      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}:/secrets:ro
+      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/tls:/secrets/tls:ro
     networks: [backend]
     depends_on:
       temporal-schema: { condition: service_completed_successfully }
@@ -280,7 +280,7 @@ services:
     volumes:
       - persona-assets:/data/assets
       - media-cache:/data/media-cache
-      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}:/secrets:ro
+      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/tls:/secrets/tls:ro
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy, required: false }
@@ -301,7 +301,7 @@ services:
       - "127.0.0.1:${ADMIN_PORT:-8400}:8400"
     volumes:
       - media-cache:/data/media-cache
-      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}:/secrets:ro
+      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/tls:/secrets/tls:ro
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy, required: false }
@@ -328,7 +328,9 @@ services:
     volumes:
       - persona-assets:/data/assets
       - media-cache:/data/media-cache
-      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}:/secrets:ro
+      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/tls:/secrets/tls:ro
+      # Only here: the Drive key is for `personas sync`.
+      - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/drive:/secrets/drive:ro
 
   backup:
     <<: *tool

@@ -3,6 +3,7 @@
 # (Ubuntu), and work with macOS's bash 3.2 for local tests. Never read or print the
 # settings file: only Docker Compose does.
 
+ALPHA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GENIAL_HOME="${GENIAL_HOME:-/opt/genial}"
 GENIAL_REPO="${GENIAL_REPO:-$GENIAL_HOME/repo}"
 GENIAL_PROJECT="${GENIAL_PROJECT:-genial-alpha}"
@@ -50,12 +51,32 @@ load_services() {
   SERVICES="$(compose config --services)" || fail "the compose file or settings are invalid"
 }
 
-# One deploy, backup or restore at a time.
+# Nothing but Caddy may be published beyond this machine: Docker's ports skip the
+# firewall. CHECK_PORTS is a script of the release that is running this, never of the one
+# being installed (deploy.sh copies it first).
+CHECK_PORTS="${CHECK_PORTS:-$ALPHA_DIR/check_ports.py}"
+check_ports() {
+  compose config --format json | python3 -I "$CHECK_PORTS" ||
+    fail "nothing was started: fix the addresses in $SETTINGS_FILE"
+}
+
+# One deploy, backup or restore at a time. A lock that an interrupted run left (a
+# reboot, kill -9) is taken over once its process is gone: otherwise it would stop the
+# nightly backups, and nobody is told.
 take_lock() {
+  local owner
   mkdir -p "$STATE"
-  mkdir "$STATE/lock" 2>/dev/null ||
-    fail "another deploy, backup or restore is running (or remove $STATE/lock)"
-  trap 'rmdir "$STATE/lock" 2>/dev/null || true' EXIT
+  if ! mkdir "$STATE/lock" 2>/dev/null; then
+    owner="$(cat "$STATE/lock/pid" 2>/dev/null || true)"
+    if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
+      fail "another deploy, backup or restore is running (process $owner)"
+    fi
+    echo "$(basename "$0"): taking over a lock left by a run that stopped" >&2
+    rm -rf "${STATE:?}/lock"
+    mkdir "$STATE/lock" 2>/dev/null || fail "another run took the lock first"
+  fi
+  echo $$ >"$STATE/lock/pid"
+  trap 'rm -rf "${STATE:?}/lock"' EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
 }

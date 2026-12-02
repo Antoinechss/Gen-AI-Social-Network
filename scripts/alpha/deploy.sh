@@ -39,6 +39,12 @@ done
 
 check_settings_file
 
+# This script's own copy of the port check, which the release being installed can't
+# change under it.
+checker="$(mktemp -d)"
+cp "$ALPHA_DIR/check_ports.py" "$checker/check_ports.py"
+CHECK_PORTS="$checker/check_ports.py"
+
 if [ "$target" = status ]; then
   echo "current:  $(current_tag)"
   echo "previous: $(previous_tag)"
@@ -64,6 +70,10 @@ fi
 # Images are tagged with the full commit id.
 tag="$(git -C "$GENIAL_REPO" rev-parse --verify --quiet "$target^{commit}")" ||
   fail "no such commit: $target"
+# Only what CI checked and published: any branch of the clone could hold anything, and
+# this runs its files.
+git -C "$GENIAL_REPO" merge-base --is-ancestor "$tag" "${GENIAL_MAIN_REF:-origin/main}" ||
+  fail "$tag isn't a commit of main"
 IMAGE_TAG="$tag"
 
 # --- The release's files, from the same commit as its images ---
@@ -75,31 +85,31 @@ mkdir -p "$release"
 git -C "$GENIAL_REPO" archive "$tag" -- $RELEASE_PATHS | tar -x -C "$release" ||
   fail "that commit has no alpha deployment files"
 
-# install_files <release folder>: copy into $LIVE, keeping its path.
+# install_files <release folder>: copy into $LIVE, keeping its paths. The scripts are
+# replaced, not written over: this one may be running from there. Other files are
+# written in place, so containers that mount them see the same file.
 install_files() {
   mkdir -p "$LIVE"
-  rm -rf "${LIVE:?}/docker-compose.alpha.yml" "${LIVE:?}/deploy" "${LIVE:?}/scripts"
+  rm -rf "${LIVE:?}/scripts"
   cp -R "$1/." "$LIVE/"
 }
 
 old="$(current_tag)"
-started=""
 restore_files() {
   local status=$?
-  # Nothing was changed yet: put the running release's files back.
-  if [ "$status" -ne 0 ] && [ -z "$started" ] && [ -n "$old" ] &&
-    [ -d "$GENIAL_HOME/releases/$old" ]; then
+  # The files of the release that is recorded as current, which backups and compose.sh
+  # use with its images, even if a failed deploy got further than that.
+  if [ "$status" -ne 0 ] && [ -n "$old" ] && [ -d "$GENIAL_HOME/releases/$old" ]; then
     install_files "$GENIAL_HOME/releases/$old"
   fi
-  rmdir "$STATE/lock" 2>/dev/null || true
+  rm -rf "${STATE:?}/lock" "${checker:?}"
   exit "$status"
 }
 trap restore_files EXIT
 
 install_files "$release"
 load_services
-compose config --format json | python3 -I "$LIVE/scripts/alpha/check_ports.py" ||
-  fail "nothing was changed: fix the addresses in $SETTINGS_FILE"
+check_ports
 [ -n "$SERVICES" ] || fail "this host runs nothing: set COMPOSE_PROFILES in $SETTINGS_FILE"
 
 echo "Pulling the images of $tag..."
@@ -108,7 +118,6 @@ echo "Pulling the images of $tag..."
 compose pull --quiet $SERVICES tools ||
   fail "nothing was changed: can't pull. Did CI publish this commit, and is Docker logged in to ghcr.io?"
 
-started=yes
 on_failure="the services may be partly updated. To go back: deploy.sh --no-migrate ${old:-<commit>}"
 
 # --- Databases first ---
@@ -162,11 +171,14 @@ fi
 if [ -n "$old" ] && [ "$old" != "$tag" ]; then echo "$old" >"$STATE/previous"; fi
 echo "$tag" >"$STATE/current"
 
-# Old releases' files and images. The current and previous ones are always kept.
+# Old releases' files and images: the disk is small. The current and previous ones are
+# always kept.
 # shellcheck disable=SC2012 # names are commit ids
 ls -1t "$GENIAL_HOME/releases" | tail -n +$((KEEP_RELEASES + 1)) | while read -r name; do
   if [ "$name" != "$(current_tag)" ] && [ "$name" != "$(previous_tag)" ]; then
     rm -rf "${GENIAL_HOME:?}/releases/${name:?}"
+    docker image ls --format '{{.Repository}}:{{.Tag}}' |
+      grep -E "(-agents|-api):${name}$" | xargs -r docker image rm >/dev/null 2>&1 || true
   fi
 done
 

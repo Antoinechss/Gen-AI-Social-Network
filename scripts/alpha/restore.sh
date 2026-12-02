@@ -34,6 +34,7 @@ IMAGE_TAG="$(current_tag)"
 [ -n "$IMAGE_TAG" ] || fail "deploy a release first: restore uses its images"
 take_lock
 load_services
+check_ports
 
 # "latest" means the one that is newest now, not the one made just below.
 if [ "$which" = latest ]; then

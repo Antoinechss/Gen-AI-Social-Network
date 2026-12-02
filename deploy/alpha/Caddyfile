@@ -3,6 +3,10 @@
 # only reachable over Tailscale.
 {
 	admin off
+	# The firewall only opens TCP 443: no HTTP/3, which clients would try over UDP first.
+	servers {
+		protocols h1 h2
+	}
 }
 
 {$API_DOMAIN} {
