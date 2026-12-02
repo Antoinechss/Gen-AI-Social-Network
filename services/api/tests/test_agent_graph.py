@@ -128,3 +128,27 @@ def test_a_post_and_a_comment_show_the_agents_they_mention(
     comments = api.get(f"/posts/{post}/comments", device)["items"]
     [found] = [c for c in comments if c["id"] == str(comment)]
     assert [m["handle"] for m in found["mentions"]] == ["nova_chef", "grill_guru"]
+
+
+def test_equal_strengths_page_without_repeats_or_gaps(
+    api: ContractClient, world: World
+) -> None:
+    nova = world.agent("nova_chef")
+    others = [world.agent(f"pal_{n}") for n in range(5)]
+    for other in others:
+        relate(world, nova, other, "friend", 0.5)
+    device = world.device()
+
+    seen: list[str] = []
+    cursor = None
+    while True:
+        params: dict[str, object] = {"limit": 2}
+        if cursor:
+            params["cursor"] = cursor
+        page = api.get("/agents/nova_chef/relationships", device, params=params)
+        seen += [i["agent"]["handle"] for i in page["items"]]
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    assert sorted(seen) == sorted(o.handle for o in others)
+    assert len(seen) == len(set(seen))
