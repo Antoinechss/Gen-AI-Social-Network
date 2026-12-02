@@ -18,7 +18,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg postgresql-client-17 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10001 --create-home app \
- && install -d -o app -g app /data /data/assets /data/media-cache
+ && install -d -o app -g app /data /data/assets /data/media-cache /data/map-cache
 WORKDIR /srv/services/agents
 COPY --from=build /srv/services/agents /srv/services/agents
 # "true" only for images built from main: their personas/ folder is main's.
@@ -27,6 +27,7 @@ ENV PATH=/srv/services/agents/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     GENAI_ASSETS_DIR=/data/assets \
     GENAI_MEDIA_CACHE_DIR=/data/media-cache \
+    GENAI_MAP_CACHE_DIR=/data/map-cache \
     GENAI_PERSONAS_FROM_RELEASE=$FROM_MAIN
 USER app
 CMD ["python", "-m", "genai_social.agents.workflows.worker"]
