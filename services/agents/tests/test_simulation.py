@@ -300,3 +300,14 @@ def test_a_person_deleting_a_comment_erases_its_reply_from_memory(
 
     erased, lost = asyncio.run(scenario())
     assert erased >= 1 and lost == 1
+
+
+def test_reflection_writes_summaries_signals_and_chapters(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    _, report, _ = run
+    for handle in HANDLES:
+        mine = persona(report, handle)
+        assert mine.day_summaries >= 13, handle
+        assert mine.chapters >= 1, handle
+        assert 1 <= len(mine.signals) <= 3 * report.days, handle

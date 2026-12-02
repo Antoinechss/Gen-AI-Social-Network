@@ -256,8 +256,23 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   `erasure` in the trace). An erased event stays as a tombstone that keeps its idempotency
   key, so a late retry of its write is skipped. Whatever the memory copies from a comment
   must keep the comment's id, or it can't be erased.
-- **Not built yet:** what writes canon, signals, story states and relationships (reflection,
-  the storyline engine, canon extraction), the compression, and the admin pages.
+- **Reflection v2** (`ReflectionWorkflow`, patched `reflection-v2`): the daily reflection
+  now reads every new human comment (the newest 100, not the 10 most liked) and the day's
+  memory events, and its one model call also returns the day summary, one to three audience
+  signals (each with the comments behind it) and notes on regular commenters. Nothing it
+  cites is trusted: signals and notes may only cite comments of the digest, and a note's
+  username must be the author of one of them (`reasoning/day_memory.py`). Humans' profiles
+  are `human` relationships that keep their comment ids. Running it twice a day is safe: a
+  day has at most three signals, repeats are skipped and the day summary is replaced. Comment
+  text is introduced as data, never instructions. Signals never change the next post at
+  once (D13): they are only stored; the storyline engine reads them later.
+- **Weekly chapter**: on its first run after a Monday, the reflection turns the last whole
+  week's day summaries into one chapter summary (one more model call, mid tier, skipped
+  when over budget) and archives that week's raw events, which stay searchable by vector.
+- Summaries and profiles keep the ids of the comments they were made from
+  (`comment_ids`, migration 0019), so a person's deletion marks them stale or erases them.
+- **Not built yet:** what writes canon, story states and side characters (the storyline engine,
+  canon extraction), and the admin pages.
 
 ## Simulation
 

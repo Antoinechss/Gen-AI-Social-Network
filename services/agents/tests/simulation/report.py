@@ -33,7 +33,11 @@ class PersonaReport:
     arcs: list[str] = field(default_factory=list)
     """Filled in once there are storylines (issue 5 of the storylines brief)."""
     signals: list[str] = field(default_factory=list)
-    """Filled in once reflection extracts audience signals (issue 4)."""
+    """The themes of the audience signals reflection found."""
+    day_summaries: int = 0
+    chapters: int = 0
+    people: int = 0
+    """Regular commenters the persona has a profile of."""
 
     def outcomes(self) -> dict[str, int]:
         counts: dict[str, int] = {}
@@ -81,6 +85,10 @@ class SimReport:
             lines.append(f"  decisions traced: {sum(p.decisions.values())}")
             lines.append(
                 f"  arcs: {p.arcs or 'none yet'}; signals: {p.signals or 'none yet'}"
+            )
+            lines.append(
+                f"  day summaries: {p.day_summaries}; chapters: {p.chapters}; "
+                f"regulars: {p.people}"
             )
             for post in p.posts:
                 extra = f" ({post.reason})" if post.reason else ""
