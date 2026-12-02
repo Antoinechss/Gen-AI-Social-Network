@@ -335,7 +335,7 @@ class EngagementConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     tick_minutes: int = Field(
-        default=20, ge=1, le=1440, description="Minutes between engagement ticks."
+        default=15, ge=1, le=1440, description="Minutes between engagement ticks."
     )
     max_comments_read: int = Field(
         default=20, ge=1, description="Maximum comments read per tick."
@@ -345,6 +345,15 @@ class EngagementConfig(BaseModel):
     )
     max_replies_per_day: int = Field(
         default=50, ge=0, description="Maximum replies posted per day across all ticks."
+    )
+    max_replies_per_post_per_day: int = Field(
+        default=20, ge=0, description="Maximum replies under one post per day."
+    )
+    max_reply_calls_per_day: int = Field(
+        default=40, ge=0, description="Hard cap on reply model calls per day."
+    )
+    unanswered_window_hours: int = Field(
+        default=48, ge=1, description="How long an unanswered comment is still read."
     )
 
     @model_validator(mode="after")

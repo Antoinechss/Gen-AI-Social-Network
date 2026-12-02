@@ -117,6 +117,22 @@ class PostgresCostLedger:
         async with self._sessions.begin() as session:
             await session.execute(statement)
 
+    async def calls_on_day(self, persona_id: UUID, step: str, at: datetime) -> int:
+        async with self._sessions() as session:
+            return int(
+                await session.scalar(
+                    select(func.count())
+                    .select_from(CostEventRow)
+                    .where(
+                        CostEventRow.persona_id == persona_id,
+                        CostEventRow.step == step,
+                        CostEventRow.demo.is_(False),
+                        on_day_of(at),
+                    )
+                )
+                or 0
+            )
+
     async def tag_outcome(self, run: WorkflowRef, outcome: CostOutcome) -> int:
         """Tag all of a run's events, and return how many there are. If the run's post
         was published or rejected, that's its outcome: a run can still fail after

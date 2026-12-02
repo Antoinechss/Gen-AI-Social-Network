@@ -323,6 +323,37 @@ def test_deleting_a_persona_keeps_its_spend_in_the_global_total(db: str) -> None
     run_db(db, scenario)
 
 
+# --- Calls per day ---
+
+
+def test_calls_on_day_counts_one_persona_one_step_one_utc_day(db: str) -> None:
+    async def scenario(sessions: Sessions) -> None:
+        ledger = await add_personas(sessions)
+        replies = call("0.01")
+        reservations = [
+            replace(replies, call_id=uuid4(), step="DraftReplies"),  # unsettled counts
+            replace(replies, call_id=uuid4(), step="DraftReplies"),
+            replace(replies, call_id=uuid4(), step="Plan"),  # another step
+            replace(replies, call_id=uuid4(), step="DraftReplies", persona_id=OID),
+            replace(
+                replies,
+                call_id=uuid4(),
+                step="DraftReplies",
+                ts=MONDAY + timedelta(days=1),
+            ),
+        ]
+        for reservation in reservations:
+            await ledger.reserve(reservation)
+        assert await ledger.calls_on_day(PID, "DraftReplies", MONDAY) == 2
+        assert await ledger.calls_on_day(OID, "DraftReplies", MONDAY) == 1
+        assert (
+            await ledger.calls_on_day(PID, "DraftReplies", MONDAY + timedelta(days=2))
+            == 0
+        )
+
+    run_db(db, scenario)
+
+
 # --- Outcomes ---
 
 
