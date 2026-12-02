@@ -17,7 +17,7 @@ def run(script: str, text: str) -> subprocess.CompletedProcess[str]:
 
 class AffectedAreasTest(unittest.TestCase):
     def test_areas(self) -> None:
-        everything = {"agents", "api", "contracts", "mobile", "repo"}
+        everything = {"agents", "api", "contracts", "mobile", "images", "repo"}
         for path, expected in {
             "README.md": set(),
             "docs/decisions/0001-x.md": set(),
@@ -31,6 +31,12 @@ class AffectedAreasTest(unittest.TestCase):
             "docker-compose.yml": {"agents", "api"},
             "scripts/s3/seaweedfs-s3.json": {"agents", "repo"},
             "scripts/dev-up.sh": {"repo"},
+            "services/agents/Dockerfile": {"images", "repo"},
+            "services/api/uv.lock": {"api", "images"},
+            "docker-compose.alpha.yml": {"repo"},
+            "deploy/alpha/Caddyfile": {"repo"},
+            "scripts/alpha/deploy.sh": {"repo"},
+            ".github/workflows/images.yml": {"images", "repo"},
             ".claude/settings.json": {"repo"},
             ".github/workflows/ci.yml": {"agents", "repo"},
             ".github/workflows/checks.yml": everything,

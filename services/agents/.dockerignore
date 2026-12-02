@@ -1,0 +1,14 @@
+# Only what the image needs is sent to the build: never settings files, keys, generated
+# media or personas' images and voices.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!alembic.ini
+!config
+!migrations
+!personas
+!src
+**/__pycache__
+**/*.pyc
+**/.env*

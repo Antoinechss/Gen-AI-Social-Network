@@ -29,9 +29,9 @@ from genai_social.agents.workflows.schedules import (
     check_prune,
     plan_sync,
 )
-from genai_social.agents.workflows.worker import connect
 from genai_social.container import open_deps
 from genai_social.settings import get_settings
+from genai_social.temporal_client import connect
 
 EXIT_REFUSED = 2
 

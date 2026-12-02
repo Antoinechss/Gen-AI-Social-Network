@@ -167,6 +167,42 @@ class Settings(BaseSettings):
     """GENAI_METRICS_SCHEDULE_ENABLED: the same for the platform-metrics schedule, which
     never calls a model. Independent of GENAI_SCHEDULES_ENABLED."""
 
+    temporal_address: str = Field(
+        default="localhost:7233", validation_alias="TEMPORAL_ADDRESS"
+    )
+    """The Temporal variables have no GENAI_ prefix: they're the ones Temporal's own
+    tools use."""
+
+    temporal_namespace: str = Field(
+        default="default", validation_alias="TEMPORAL_NAMESPACE"
+    )
+    temporal_tls: bool = Field(default=False, validation_alias="TEMPORAL_TLS")
+    """TEMPORAL_TLS: true for Temporal Cloud. Implied by an API key or a certificate."""
+
+    temporal_api_key: SecretStr | None = Field(
+        default=None, validation_alias="TEMPORAL_API_KEY"
+    )
+    temporal_tls_client_cert_path: Path | None = Field(
+        default=None, validation_alias="TEMPORAL_TLS_CLIENT_CERT_PATH"
+    )
+    """With the key path, for mutual TLS (instead of an API key)."""
+
+    temporal_tls_client_key_path: Path | None = Field(
+        default=None, validation_alias="TEMPORAL_TLS_CLIENT_KEY_PATH"
+    )
+    temporal_tls_server_ca_cert_path: Path | None = Field(
+        default=None, validation_alias="TEMPORAL_TLS_SERVER_CA_CERT_PATH"
+    )
+    """Only for a server whose certificate isn't signed by a public authority."""
+
+    temporal_tls_server_name: str | None = Field(
+        default=None, validation_alias="TEMPORAL_TLS_SERVER_NAME"
+    )
+
+    personas_from_release: bool = False
+    """GENAI_PERSONAS_FROM_RELEASE: set only in images built from main, whose
+    personas/ folder is main's. `personas sync` then needs no Git checkout."""
+
     @property
     def has_paid_backend(self) -> bool:
         return (

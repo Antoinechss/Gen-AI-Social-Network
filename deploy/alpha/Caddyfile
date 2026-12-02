@@ -1,0 +1,29 @@
+# The only thing the internet reaches: the public API, over HTTPS, with certificates
+# Caddy gets and renews itself. The admin tool and the Temporal UI aren't here: they're
+# only reachable over Tailscale.
+{
+	admin off
+	# The firewall only opens TCP 443: no HTTP/3, which clients would try over UDP first.
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$API_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	request_body {
+		max_size 1MB
+	}
+	# The contract's operations, and the placeholder images posts may link to.
+	@api path /v0/* /placeholder-media/*
+	handle @api {
+		reverse_proxy api:8000
+	}
+	handle {
+		respond 404
+	}
+}
