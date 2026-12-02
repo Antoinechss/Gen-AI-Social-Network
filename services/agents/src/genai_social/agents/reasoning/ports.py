@@ -254,6 +254,11 @@ class CostTagger(Protocol):
         Idempotent."""
         ...
 
+    async def calls_on_day(self, persona_id: UUID, step: str, at: datetime) -> int:
+        """How many paid calls of this step the persona has in the ledger on the UTC day
+        of `at` (reservations, failed and retried calls included)."""
+        ...
+
 
 class PlatformClient(Protocol):
     """The social network's internal API."""

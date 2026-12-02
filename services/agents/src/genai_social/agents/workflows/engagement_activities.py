@@ -41,6 +41,8 @@ from genai_social.agents.workflows.models import (
 
 logger = logging.getLogger(__name__)
 
+REPLY_STEP = "DraftReplies"
+
 
 class EngagementActivities:
     def __init__(self, deps: PipelineDeps) -> None:
@@ -87,6 +89,9 @@ class EngagementActivities:
                 pid, tuple(c.comment_id for c in comments)
             )
             recent = await memory.replies_since(pid, request.now - timedelta(hours=24))
+            calls_today = await self._deps.costs.calls_on_day(
+                pid, REPLY_STEP, request.now
+            )
         flagged: set[UUID] = set()
         regulars: list[Regular] = []
         story_comments: set[UUID] = set()
@@ -138,6 +143,7 @@ class EngagementActivities:
             recent_reply_texts=tuple(r.text for r in recent),
             replies_last_24h=len(recent),
             budget=reply_budget(config, len(recent)),
+            calls_left=max(0, config.max_reply_calls_per_day - calls_today),
         )
 
     @activity.defn(name="engagement_draft_post_replies")
@@ -158,7 +164,7 @@ class EngagementActivities:
         with step_failed_is_non_retryable():
             return await self._deps.llm.generate(
                 persona=persona,
-                step="DraftReplies",
+                step=REPLY_STEP,
                 tier="cheap",
                 system=persona_system_prompt(persona),
                 prompt=(

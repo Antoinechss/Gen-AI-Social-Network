@@ -237,3 +237,30 @@ def test_a_comment_the_model_passed_over_is_not_offered_again() -> None:
     assert first.replied_to == (answered.comment_id,)
     assert second.read == 0  # "meh" was read and passed over: no second paid call
     assert fakes.llm.count(ReplyBatch) == 1
+
+
+def test_the_daily_cap_on_reply_calls_is_checked_before_each_call() -> None:
+    def two_posts() -> list[Comment]:
+        return [comment("Q one?", author="ann"), comment("Q two?", author="bob")]
+
+    config = EngagementConfig(max_reply_calls_per_day=3)
+    # 2 of 3 calls are in the ledger already: one call left for two posts.
+    comments = two_posts()
+    fakes = setup_comments(comments, ReplyBatch())
+    fakes.costs.calls_today["DraftReplies"] = 2
+    [result] = engage(fakes, config=config)
+    assert fakes.llm.count(ReplyBatch) == 1
+    assert result.skipped == "reply call cap reached (3/day)"
+
+    # The cap is reached: no call at all, and nothing is lost for the next day.
+    comments = two_posts()
+    fakes = setup_comments(comments, ReplyBatch())
+    fakes.costs.calls_today["DraftReplies"] = 3
+    [result] = engage(fakes, config=config)
+    assert fakes.llm.count(ReplyBatch) == 0
+    assert result.skipped == "reply call cap reached (3/day)"
+    assert fakes.platform.published_replies == []
+
+
+def test_the_reply_cap_defaults_to_forty_calls_a_day() -> None:
+    assert EngagementConfig().max_reply_calls_per_day == 40

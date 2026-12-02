@@ -156,6 +156,8 @@ class EngagementPlan(BaseModel):
     replies_last_24h: int = 0
     budget: int = 0
     """Replies this tick may publish (before the per-post caps)."""
+    calls_left: int = 0
+    """Reply model calls left today, by the ledger. The workflow counts down from it."""
 
 
 class DraftPostRepliesInput(BaseModel):

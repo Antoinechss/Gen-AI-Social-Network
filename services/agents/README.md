@@ -284,6 +284,11 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   harassment comments are listed by the model in `moderation`: no reply, and a
   `comment_flagged` memory event (no moderation queue exists yet) so they aren't read
   again. The code checks stay (URLs, length, duplicates, one reply per comment).
+  Comments the model was offered and didn't answer are recorded (`comment_passed`) and not
+  offered again. A hard cap, `max_reply_calls_per_day` (40 per persona, counted from the
+  cost ledger), is checked before each call; when it is reached the tick logs it and skips
+  until the next UTC day. Every call reserves its worst case in the ledger first, like any
+  paid call.
   Replies are not yet checked against canon by a separate step (the consistency checks,
   issue 6).
 - **Not built yet:** what writes canon, story states and side characters (the storyline engine,

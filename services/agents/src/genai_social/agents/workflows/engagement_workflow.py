@@ -137,7 +137,15 @@ class EngagementWorkflow:
         replied_to: list[UUID] = []
         dropped: list[DroppedReplyInfo] = []
         skipped: str | None = None
+        calls_left = plan.calls_left
         for batch in plan.batches:
+            if calls_left <= 0:  # checked before each call; the ledger counts the rest
+                skipped = (
+                    f"reply call cap reached ({config.max_reply_calls_per_day}/day)"
+                )
+                workflow.logger.warning("@%s replies skipped: %s", handle, skipped)
+                break
+            calls_left -= 1
             try:
                 drafts = await call(
                     EngagementActivities.draft_post_replies,
