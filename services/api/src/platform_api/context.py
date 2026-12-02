@@ -36,7 +36,8 @@ class Services:
     tokens: AccessTokens
     passwords: Passwords
     limiter: RateLimiter
-    files: MediaFiles
+    files: MediaFiles | None
+    """Local media storage, which this service serves. None with object storage."""
 
 
 def _services(request: Request) -> Services:
@@ -105,7 +106,11 @@ async def _check_exists(
 
 def _media_urls(request: Request, services: Services) -> MediaUrls:
     origin = services.settings.public_url or str(request.base_url)
-    return MediaUrls(origin.rstrip("/"))
+    settings = services.settings
+    public = None
+    if settings.media_storage == "s3":
+        public = settings.media_public_url.rstrip("/")
+    return MediaUrls(origin.rstrip("/"), public)
 
 
 def _any_caller(lock: Lock) -> Callable[..., Awaitable[Context]]:

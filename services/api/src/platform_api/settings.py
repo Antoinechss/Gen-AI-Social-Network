@@ -6,6 +6,8 @@ Secrets are SecretStr: unwrap one only inside the expression that needs it.
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -46,12 +48,20 @@ class Settings(BaseSettings):
     """Origin of media URLs, e.g. https://api.example.com. By default, the one each
     request was sent to, so a phone using the LAN address gets URLs it can load."""
 
+    media_storage: Literal["s3", "local"] = "s3"
+    """Where generated media is. "s3": posts link to the public bucket, which
+    services/agents fills with published posts' files. "local": this service serves
+    them from `media_dir` (only for tests)."""
+
+    media_public_url: str = "http://127.0.0.1:8333/genai-public"
+    """With s3, where the public bucket is read, e.g. its CDN domain. The agents'
+    GENAI_MEDIA_PUBLIC_URL: set both to the same. This service has no storage keys."""
+
     media_dir: Path = SERVICE_ROOT.parent / "agents" / ".media"
-    """Our copies of generated media, which services/agents writes (its
-    GENAI_MEDIA_DIR: set both, or neither). This service only reads them."""
+    """With local storage, the agents' GENAI_MEDIA_DIR. Only read."""
 
     thumbnail_dir: Path = SERVICE_ROOT / ".thumbnails"
-    """Where we keep the still images we make from videos. Safe to delete."""
+    """With local storage, where we keep the still images we make from videos."""
 
     share_base_url: str = "https://share.example.com"
     """Start of share links."""
@@ -60,6 +70,16 @@ class Settings(BaseSettings):
 
     def check(self) -> None:
         """Raise InvalidConfiguration if the API can't run with these settings."""
+        url = urlsplit(self.media_public_url)
+        if self.media_storage == "s3" and not (
+            url.scheme in ("http", "https")
+            and url.netloc
+            and not (url.query or url.fragment or url.username or url.password)
+        ):
+            raise InvalidConfiguration(
+                "API_MEDIA_PUBLIC_URL must be an http(s) address, without a query "
+                "or a password"
+            )
         if (
             self.jwt_secret is None
             or len(self.jwt_secret.get_secret_value()) < MIN_SECRET_LENGTH

@@ -18,6 +18,8 @@ from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.cost_activities import CostActivities
 from genai_social.agents.workflows.engagement_activities import EngagementActivities
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.media_sync_activities import MediaSyncActivities
+from genai_social.agents.workflows.media_sync_workflow import MediaSyncWorkflow
 from genai_social.agents.workflows.metrics_activities import MetricsActivities
 from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
@@ -26,7 +28,13 @@ from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from genai_social.container import open_deps
 from genai_social.settings import BackendNotReady, get_settings
 
-WORKFLOWS = [PostWorkflow, EngagementWorkflow, ReflectionWorkflow, MetricsWorkflow]
+WORKFLOWS = [
+    PostWorkflow,
+    EngagementWorkflow,
+    ReflectionWorkflow,
+    MetricsWorkflow,
+    MediaSyncWorkflow,
+]
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +52,7 @@ def build_worker(
             *ReflectionActivities(deps).all(),
             *MetricsActivities(deps).all(),
             *CostActivities(deps).all(),
+            *MediaSyncActivities(deps).all(),
         ],
     )
 

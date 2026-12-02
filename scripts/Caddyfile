@@ -21,6 +21,21 @@ http://api.genial.localhost {
 	reverse_proxy host.docker.internal:8000
 }
 
+# Published media for a phone on the same Wi-Fi: only reads of the public bucket. The
+# storage server itself, and its private bucket, stay on this machine.
+:8334 {
+	@published {
+		method GET HEAD
+		path /genai-public/*
+	}
+	handle @published {
+		reverse_proxy s3:8333
+	}
+	handle {
+		abort
+	}
+}
+
 # Any other hostname, so no website can reach the services under its own name.
 http:// {
 	abort

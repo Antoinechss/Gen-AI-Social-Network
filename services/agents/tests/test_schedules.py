@@ -17,6 +17,7 @@ from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence
 from genai_social.agents.workflows.schedules import (
     DISABLED_NOTE,
+    MEDIA_SYNC_SCHEDULE_ID,
     METRICS_DISABLED_NOTE,
     METRICS_SCHEDULE_ID,
     SCHEDULE_PREFIXES,
@@ -134,8 +135,8 @@ def test_disabled_schedules_are_paused_even_for_active_personas() -> None:
 
 
 def test_metrics_are_captured_every_15_minutes_without_overlap() -> None:
-    [(schedule_id, schedule)] = build_platform_schedules().items()
-    assert schedule_id == METRICS_SCHEDULE_ID
+    schedule_id = METRICS_SCHEDULE_ID
+    schedule = build_platform_schedules()[schedule_id]
     assert not schedule_id.startswith(SCHEDULE_PREFIXES)  # so it's never pruned
     [interval] = schedule.spec.intervals
     assert interval.every == timedelta(minutes=15)
@@ -146,8 +147,21 @@ def test_metrics_are_captured_every_15_minutes_without_overlap() -> None:
     assert schedule.action.task_queue == "agents"
     assert not schedule.state.paused
 
-    [disabled] = build_platform_schedules(enabled=False).values()
+    disabled = build_platform_schedules(enabled=False)[METRICS_SCHEDULE_ID]
     assert (disabled.state.paused, disabled.state.note) == (True, METRICS_DISABLED_NOTE)
+
+
+def test_public_media_is_synced_every_5_minutes_even_with_metrics_off() -> None:
+    schedules = build_platform_schedules(enabled=False)
+    assert set(schedules) == {METRICS_SCHEDULE_ID, MEDIA_SYNC_SCHEDULE_ID}
+    schedule = schedules[MEDIA_SYNC_SCHEDULE_ID]
+    assert not MEDIA_SYNC_SCHEDULE_ID.startswith(SCHEDULE_PREFIXES)  # never pruned
+    [interval] = schedule.spec.intervals
+    assert interval.every == timedelta(minutes=5)
+    assert schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
+    assert isinstance(schedule.action, ScheduleActionStartWorkflow)
+    assert schedule.action.workflow == "MediaSyncWorkflow"
+    assert not schedule.state.paused
 
 
 # --- Dev server ---

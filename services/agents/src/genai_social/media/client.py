@@ -255,7 +255,7 @@ class PaidMediaClient(ABC):
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
         if media_uri.startswith(PLACEHOLDER_SCHEME):  # from before real media
             return ()
-        path = self._storage.path(media_uri)
+        path = await asyncio.to_thread(self._storage.path, media_uri)
         if path.suffix == ".mp4":
             return await self._frames.of_video(path, self._generation.frames)
         return (await self._frames.of_image(path),)

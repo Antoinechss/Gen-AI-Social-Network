@@ -220,6 +220,12 @@ class FakeFrames:
         self.asked.append((path.name, 1))
         return MediaImage("image/jpeg", b"image", max_side)
 
+    async def still(self, video: Path, at_s: float, max_side: int) -> MediaImage:
+        return MediaImage("image/jpeg", b"still", max_side)
+
+    async def image_size(self, path: Path) -> tuple[int, int]:
+        return 896, 1152
+
 
 def media_prices(name: ProviderName) -> list[Price]:
     """Made-up prices, for every model in config/media.toml."""
