@@ -1,8 +1,9 @@
 """Dependency container: builds the worker's PipelineDeps from Settings.
 
 Each port picks its backend from Settings (GENAI_LLM_BACKEND / GENAI_MEDIA_BACKEND /
-GENAI_EMBEDDER_BACKEND): offline fakes by default, or LiteLLM, fal or Replicate, and
-OpenAI, whose calls all go through the same budgets and tracing (genai_social.llm). Personas, memory and
+GENAI_EMBEDDER_BACKEND): offline fakes for the LLM and media by default, or LiteLLM, fal
+or Replicate, whose calls all go through the same budgets and tracing (genai_social.llm);
+the embedder is local (free) by default, fake in tests. Personas, memory and
 the platform are always Postgres (GENAI_DATABASE_URL).
 """
 
@@ -205,19 +206,17 @@ def build_pages(settings: Settings) -> PageFetcher:
     return HttpPageFetcher()
 
 
-def build_embedder(settings: Settings, calls: "PaidCalls | None") -> Embedder:
-    if settings.embedder_backend == "fake" or calls is None:
+def build_embedder(settings: Settings) -> Embedder:
+    if settings.embedder_backend == "fake":
         return FakeEmbedder()
-    from genai_social.llm.embedder import OpenAIEmbedder
+    from genai_social.llm.local_embedder import LocalEmbedder
 
-    return OpenAIEmbedder(
-        api_key=_key(settings.openai_api_key, "OPENAI_API_KEY"), calls=calls
-    )
+    return LocalEmbedder(cache_dir=settings.embedder_cache_dir)
 
 
 @asynccontextmanager
 async def open_judge(settings: Settings | None = None) -> AsyncIterator["Judge"]:
-    """The moderation judge (ADR 0023): Claude Haiku with our policy, every call through
+    """The moderation judge (ADR 0024): Claude Haiku with our policy, every call through
     PaidCalls (the cost ledger and the global budget). With the fake LLM backend, a fake
     judge that publishes everything."""
     from genai_social.fakes.moderation import FakeJudge
@@ -273,7 +272,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             build_paid_calls(settings, sessions, personas, tracer) if tracer else None
         )
         storage = build_storage(settings)
-        embedder = build_embedder(settings, calls)
+        embedder = build_embedder(settings)
         yield PipelineDeps(
             llm=build_llm(settings, calls),
             media=build_media(settings, calls, PostgresMediaJobs(sessions), storage),
