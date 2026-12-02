@@ -15,8 +15,13 @@ managed service should only change settings.
 the agents' worker, the admin tool and Caddy. Media is in object storage
 ([0018](0018-object-storage.md)).
 
-- **Images** are built by CI for amd64 and arm64 and pushed to GHCR for every commit on
-  `main` that passed its checks, tagged with the commit id. The server only pulls them.
+- **Images** are built by CI for amd64 only (the server is x86; arm64 was dropped on
+  2026-12-02 to save CI minutes, and pull requests no longer build images) and pushed to GHCR
+  for every commit on `main` that passed its checks, tagged with the commit id. The server
+  only pulls them. The Dockerfiles put the dependencies in their own layer (unchanged until
+  uv.lock changes, so a new commit adds only a few MB), and `scripts/ci/prune-images.sh`
+  keeps the last 2 versions of each image (the running one and the rollback one), to stay
+  under GHCR's free 2 GB.
 - **Releases:** `scripts/alpha/deploy.sh <commit>` refuses commits that aren't on `main`, then takes that commit's compose file and
   server configs from a read-only clone, pulls its images, backs up, migrates and starts
   them. `deploy.sh rollback` starts the previous release **without touching the schema**.

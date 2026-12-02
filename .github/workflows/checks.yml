@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its running checks. Pushes to main are never
+# cancelled (their group is the commit): they publish the images. The workflows this one
+# calls (ci, api, contracts, mobile, images) have no group of their own: one with the
+# caller's name would cancel itself.
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -71,16 +75,8 @@ jobs:
     if: contains(fromJSON(needs.changes.outputs.areas), 'mobile')
     uses: ./.github/workflows/mobile.yml
 
-  # Only checks that the images build: nothing is pushed.
-  images:
-    needs: changes
-    if: >-
-      github.event_name == 'pull_request' &&
-      contains(fromJSON(needs.changes.outputs.areas), 'images')
-    uses: ./.github/workflows/images.yml
-
   gate:
-    needs: [changes, repo, agents, api, contracts, mobile, images]
+    needs: [changes, repo, agents, api, contracts, mobile]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -94,7 +90,7 @@ jobs:
           echo "$NEEDS" | jq -e '.changes.result == "success"
             and all(.[]; .result == "success" or .result == "skipped")' > /dev/null
 
-  # Every commit on main that passed gets images, tagged with its id: what
+  # Every commit on main that passed gets images (amd64), tagged with its id: what
   # scripts/alpha/deploy.sh deploys.
   publish:
     needs: gate

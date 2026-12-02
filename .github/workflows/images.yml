@@ -1,7 +1,9 @@
 name: Images
 
-# Called by checks.yml: on pull requests to check that the images build, and on main to
-# push them to GHCR. Only the caller on main gives permission to push.
+# Called by checks.yml, only on pushes to main: builds the images (amd64 only: the server
+# is x86) and pushes them to GHCR. Pull requests don't build images: a broken Dockerfile
+# shows up on main, before anything is deployed. Concurrency is the caller's: a reusable
+# workflow with the caller's group would cancel itself.
 on:
   workflow_call:
     inputs:
@@ -13,15 +15,13 @@ on:
 jobs:
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     strategy:
       matrix:
         service: [agents, api]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # arm64 is built by emulation.
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
@@ -43,7 +43,11 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: services/${{ matrix.service }}
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
+          # No attestations: each version of the package is one image, which is what
+          # scripts/ci/prune-images.sh relies on to keep only the last 2.
+          provenance: false
+          sbom: false
           push: ${{ inputs.push }}
           tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
           # True only for images of main (see the agents' Dockerfile).
@@ -53,3 +57,14 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      # The one that runs and the one `deploy.sh rollback` goes back to: GHCR's free
+      # storage is 2 GB. Never fails the build.
+      - name: Keep the last 2 image versions
+        if: inputs.push
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          PACKAGE: genial-${{ matrix.service }}
+        run: scripts/ci/prune-images.sh "$PACKAGE"

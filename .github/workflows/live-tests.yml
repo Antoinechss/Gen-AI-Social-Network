@@ -18,8 +18,10 @@ on:
 permissions:
   contents: read
 
+# Never cancelled: it makes paid calls, and a cancelled run would leave them half done.
 concurrency:
   group: live-tests
+  cancel-in-progress: false
 
 jobs:
   live:
