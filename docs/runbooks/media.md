@@ -127,9 +127,17 @@ compare by ear. The recording is the owner's own synthetic voice file (5 to 30 s
 
 That is 300 characters per model: about $0.0012 with HeyGen and $0.015 with F5, so **about
 $0.017 for the six clips, at most $0.024 if the texts are longer, under the $0.05 limit**.
-A command will make them, refuse to start without `--approve-cost 0.05`, stop if the cost
-passes that, and write the six files for listening. It will be added once the test is
-approved.
+The owner approved it on 2026-12-02 with a limit of $0.03 (expected: $0.0143 for the
+three texts above, 263 characters per model). Run it from `services/agents`, with `FAL_KEY`
+in the environment or the `.env`:
+
+```sh
+uv run python -m genai_social.dev.listen_tts PATH/TO/voice.mp3 OUT_DIR --approve-cost 0.03
+```
+
+It refuses to start without `--approve-cost`, refuses if the expected cost (prices.toml) is
+over it, stops if the cost fal reports passes it, saves nothing but the files
+`OUT_DIR/<model>-<n>.audio`, and prints what fal says it billed.
 
 ## A post shows a placeholder
 
