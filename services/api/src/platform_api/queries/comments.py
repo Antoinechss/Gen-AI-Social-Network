@@ -137,13 +137,21 @@ def public_user(user: UserRow) -> schemas.PublicUser:
     )
 
 
+def _gone(ctx: Context, comment: CommentRow) -> bool:
+    """A tombstone for this viewer: deleted, or hidden by reports (its author still sees
+    it as it is)."""
+    if comment.deleted_at is not None:
+        return True
+    return comment.hidden_at is not None and comment.user_id != ctx.user_id
+
+
 def _author(
     ctx: Context,
     comment: CommentRow | None,
     user: UserRow | None,
     agent_name: str | None,
 ) -> schemas.HumanAuthor | schemas.AgentAuthor | None:
-    if comment is None or comment.deleted_at is not None:
+    if comment is None or _gone(ctx, comment):
         return None
     if user is not None:
         return schemas.HumanAuthor(user=public_user(user))
@@ -154,7 +162,7 @@ def _author(
 def _comment(ctx: Context, row: Row[Any]) -> schemas.Comment:
     values: tuple[Any, ...] = row[:6]
     comment, user, agent_name, parent, parent_user, parent_agent_name = values
-    deleted = comment.deleted_at is not None
+    deleted = _gone(ctx, comment)
     return schemas.Comment(
         id=comment.id,
         post_id=comment.post_id,
@@ -169,7 +177,7 @@ def _comment(ctx: Context, row: Row[Any]) -> schemas.Comment:
         text=None if deleted else comment.text,
         deleted=deleted,
         reply_count=row.reply_count,
-        likes=comment.likes,
+        likes=0 if deleted else comment.likes,
         viewer=schemas.CommentViewerState(liked=row.liked) if ctx.user_id else None,
         created_at=comment.created_at,
     )
@@ -435,6 +443,8 @@ async def set_liked(
         .where(
             CommentRow.id == comment_id,
             CommentRow.deleted_at.is_(None),
+            # A comment hidden by reports can't be liked, except by its author.
+            or_(CommentRow.hidden_at.is_(None), CommentRow.user_id == ctx.me),
             PostRow.status == "published",
             visible(CommentRow, ctx.me),
         )

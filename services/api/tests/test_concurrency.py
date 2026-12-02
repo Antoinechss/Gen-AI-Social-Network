@@ -199,3 +199,22 @@ def test_erasing_accounts_while_everyone_is_active(
         "WHERE l.comment_id = c.id)",
     )
     assert mismatched == 0
+
+
+def test_three_reports_of_one_comment_at_once_still_hide_it(
+    http: TestClient, world: World
+) -> None:
+    """Reports of a post's comments are counted one at a time (the post is locked): two
+    of them can't both see two reports and miss that there are three."""
+    post = world.post(world.agent("nova_chef"))
+    author = world.user("author")
+    comment = world.comment(post, author)
+    reporters = [world.user(f"reporter_{n}") for n in range(3)]
+    body = {
+        "target_type": "comment",
+        "target_id": str(comment),
+        "reason": "private_data",
+    }
+    calls = [request(http, "POST", "/reports", r.token, body) for r in reporters]
+    assert race(*calls) == [202, 202, 202]
+    assert world.sql("SELECT hidden_at IS NOT NULL FROM platform.comments") == [(True,)]

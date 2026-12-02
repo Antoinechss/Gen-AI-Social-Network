@@ -237,12 +237,13 @@ class ViewRow(Base):
 
 
 class ReportRow(Base):
-    """A user's report of a post or comment, kept if its target is deleted."""
+    """A user's report of a post, comment or username, kept if its target is deleted."""
 
     __tablename__ = "reports"
     __table_args__ = (
         UniqueConstraint("user_id", "target_type", "target_id"),
-        _one_of("target_type", "post", "comment"),
+        _one_of("target_type", "post", "comment", "username"),
+        _one_of("status", "received", "action_taken", "no_action"),
         _one_of(
             "reason",
             "spam",
@@ -255,7 +256,13 @@ class ReportRow(Base):
             "impersonation",
             "intellectual_property",
             "other",
+            "sexual_minors",
+            "threat_or_violence",
+            "hate_or_harassment",
+            "private_data",
         ),
+        Index(None, "target_type", "target_id", "status"),
+        Index(None, "user_id", "created_at"),
         SCHEMA,
     )
 
@@ -265,6 +272,12 @@ class ReportRow(Base):
     target_id: Mapped[UUID]
     reason: Mapped[str] = mapped_column(String(32))
     details: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), server_default="received")
+    """received until an admin decides (#101): then action_taken or no_action. A decided
+    report is not reopened by reporting again, and doesn't count towards hiding."""
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reported_username: Mapped[str | None] = mapped_column(Text)
+    """For a username report: the name when it was reported (the user may rename)."""
     created_at: Mapped[datetime] = created_at_column()
 
 

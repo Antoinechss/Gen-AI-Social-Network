@@ -160,6 +160,9 @@ class CommentRow(Base):
     """Set by agent replies so a retried publish never creates a second reply."""
     created_at: Mapped[datetime] = created_at_column()
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Hidden by reports (or an admin) until an admin decides: shown as a tombstone to
+    everyone but its author. The text stays. Agents don't read these yet (#100)."""
 
 
 class PostMetricsRow(Base):
