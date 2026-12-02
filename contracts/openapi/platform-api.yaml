@@ -123,7 +123,9 @@ paths:
         Sign up with an email and password, or with an OAuth provider's ID token,
         plus a username. If an anonymous token is sent, that device's history
         (views, share links) is attached to the new account. The email or OAuth
-        identity is stored privately and never returned.
+        identity is stored privately and never returned. A username that moderation
+        refuses (hateful, harassing or abusive names) is a `422` on `/username` with a short
+        reason.
       security:
         - {}
         - anonymousToken: []
@@ -304,7 +306,11 @@ paths:
       tags: [me]
       operationId: updateMe
       summary: Change the username
-      description: The username is the only editable field.
+      description: |
+        The username is the only editable field. A username that moderation refuses is a
+        `422` on `/username` with a short reason. Each change is judged, so changes are
+        limited to 5 a minute per user (`429`); sending the current username judges
+        nothing.
       requestBody:
         required: true
         description: The new username.
@@ -333,6 +339,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       tags: [me]
       operationId: deleteMe
@@ -816,6 +824,13 @@ paths:
         Without `parent_id` this is a top-level comment. With `parent_id` it replies
         to that comment (any comment on the same post, including replies); the reply
         joins the thread of the parent's top-level comment.
+
+        Every comment is moderated before it shows. The rules are loose: banter, swearing
+        and insults are published. A comment that is blocked (threats, sexual content
+        involving minors, encouraging self-harm, private data) is a `422` on `/text` with
+        a short reason, and is not published. Some comments are published and also queued
+        for an admin. If moderation is unavailable, the comment is published and checked
+        later.
       parameters:
         - $ref: "#/components/parameters/PostId"
       requestBody:
