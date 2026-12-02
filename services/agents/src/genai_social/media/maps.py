@@ -302,7 +302,7 @@ class MapPlanner:
         lon, lat = _centre(bbox_of(over.polygons))
         # The label of what slides goes under it where it lands; the other above.
         plan.pins.append(Pin(over.name, lon, lat + 22, 1.0))
-        plan.pins.append(Pin(moved.name, lon, lat - 15, arrive + 0.2))
+        plan.pins.append(Pin(moved.name, lon, lat - 24, arrive + 0.2))
         plan.areas_km2 = {
             moved.name: area_km2(moved.polygons),
             over.name: area_km2(over.polygons),
