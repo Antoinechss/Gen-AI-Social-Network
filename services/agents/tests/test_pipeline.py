@@ -25,7 +25,7 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import PostPlan, Reflection
 from genai_social.agents.schemas.persona import Persona
-from tests.factories import VOICE, faceless_module, make_persona
+from tests.factories import VOICE, embodied_module, faceless_module, make_persona
 from tests.fakes import FakeDeps, FakeMemory
 from tests.helpers import (
     DRAFT,
@@ -448,19 +448,24 @@ def test_faceless_personas_without_a_voice_only_have_music_or_ambient_sound() ->
 
 
 def test_a_faceless_video_without_narration_is_ambient_even_with_a_voice() -> None:
-    fakes = setup(FACELESS)
-    run(FACELESS, fakes)
+    fakes = setup(FACELESS_WITH_VOICE)
+    assert FACELESS_WITH_VOICE.module.voice is not None
+    run(FACELESS_WITH_VOICE, fakes)
+    assert "It can be null (music only)" in fakes.llm.prompts(PostDraft)[0]
     [spec] = fakes.media.specs
     assert (spec.audio, spec.voice) == ("ambient", None)
 
 
 def test_a_characters_video_must_be_spoken_and_the_prompt_says_so() -> None:
     silent = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
-    SPOKEN = silent.model_copy(update={"narration": "Nine grams in a hundred."})
-    fakes = setup(EMBODIED, silent, SPOKEN)
+    spoken = silent.model_copy(update={"narration": "Nine grams in a hundred."})
+    fakes = setup(EMBODIED, silent, spoken)
     run(EMBODIED, fakes)
     [spec] = fakes.media.specs
-    assert (spec.audio, spec.narration_script) == ("narration", SPOKEN.narration)
+    assert (spec.audio, spec.narration_script) == ("narration", spoken.narration)
+    module = embodied_module()
+    assert spec.reference_images == tuple(module["reference_images"])
+    assert module["character_description"] in spec.prompt
     first, second = fakes.llm.prompts(PostDraft)[:2]
     assert "It is required" in first and "plan's hook" in first
     assert "must be spoken" in second  # the silent draft was sent back, with why

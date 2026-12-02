@@ -88,7 +88,8 @@ def _draft_rules(rules: DraftRules) -> str:
         )
     must = (
         " It is required: it carries the plan's hook as the spoken line(s), in the "
-        "character's own voice."
+        "character's own voice (as far as the quotes support it, when there are "
+        "quotes)."
         if rules.requires_narration
         else " It can be null (music only)."
     )

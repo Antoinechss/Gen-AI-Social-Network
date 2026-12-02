@@ -67,8 +67,9 @@ class QueueItem:
                 (
                     "blocking",
                     (
-                        "voice not approved: this character's video has no narration, "
-                        "only ambient sound (approve the voice: personas approve-voice)"
+                        "voice not approved or unusable: this character's video has no "
+                        "narration, only ambient sound (check its voice clip and approval: "
+                        "personas approve-voice)"
                     ),
                 )
             )

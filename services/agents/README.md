@@ -343,7 +343,7 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   reflection; Plan ignores a stale story meanwhile). Story time is real time.
 - **Spoken lines** (#123): a video of a character (embodied or partial) with an approved
   voice must have a narration that carries the plan's hook; a silent draft is sent back.
-  Without an approved voice the video goes out with ambient sound only, and the review card
+  Without an approved (and usable) voice the video goes out with ambient sound only, and the review card
   shows a blocking note, *voice not approved*, instead of going mute unnoticed. Faceless
   accounts may stay music only.
 - **Alpha review mode** (`GENAI_ALPHA_REVIEW_MODE`, on by default in the alpha compose): the
