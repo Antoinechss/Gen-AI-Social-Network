@@ -96,7 +96,7 @@ def run_live(
     settings = Settings(
         _env_file=DEFAULT_ENV_FILE,  # type: ignore[call-arg]
         llm_backend="litellm",
-        embedder_backend="openai",
+        embedder_backend="local",  # free: it makes no paid call
         media_backend="fal" if media else "fake",
         media_storage="local",  # so that the files are easy to look at
     )
@@ -116,7 +116,7 @@ def run_live(
     async def start() -> None:
         await main(
             build_llm(settings, calls),
-            build_embedder(settings, calls),
+            build_embedder(settings),
             build_media(settings, calls, FakeMediaJobs(), build_storage(settings)),
         )
 
@@ -141,7 +141,7 @@ def run_live(
     return ledger
 
 
-def test_one_call_per_tier_and_one_embedding() -> None:
+def test_one_call_per_tier_and_one_local_embedding() -> None:
     vectors: list[Vector] = []
 
     async def main(llm: LLMClient, embedder: Embedder, _: MediaClient) -> None:
@@ -164,7 +164,7 @@ def test_one_call_per_tier_and_one_embedding() -> None:
     assert [f"{r.provider}/{r.model}" for r in reservations][:3] == [
         models.spec_for(FACELESS.core.llm_profile, tier).model for tier in TIERS
     ]
-    assert len(reservations) >= 4
+    assert len(reservations) >= 3  # the embedding is local: no reservation
     assert 0 < ledger.total < Decimal("0.05")
     print(f"\nlive smoke test cost: USD {ledger.total:.6f}")
 

@@ -171,8 +171,8 @@ could be a nightly backup of the new, empty server.
 
 Paid. Get the owner's approval, and follow [media.md](media.md) for models and prices
 first. Then in `/opt/genial/.env` set the provider keys, the Langfuse keys,
-`GENAI_LLM_BACKEND=litellm`, `GENAI_MEDIA_BACKEND=fal`, the budgets, and, if wanted,
-`GENAI_EMBEDDER_BACKEND=openai` (only on a database without memories). Deploy the current
+`GENAI_LLM_BACKEND=litellm`, `GENAI_MEDIA_BACKEND=fal` and the budgets. The embedder is
+local by default (free, bundled in the image): nothing to set. Deploy the current
 commit again. Agents still do nothing on their own until
 `GENAI_SCHEDULES_ENABLED=true` and another deploy.
 

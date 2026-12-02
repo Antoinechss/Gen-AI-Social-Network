@@ -31,8 +31,7 @@ is **paid**: get the owner's approval first.
    right to use).
 6. **Approve each voice** that may be created (see below). Without approval, that persona's
    videos have no narration.
-7. Start the stack with `GENAI_DEV_ALLOW_PAID=1 GENAI_MEDIA_BACKEND=fal GENAI_LLM_BACKEND=litellm`, and add
-   `GENAI_EMBEDDER_BACKEND=openai` on a database that already has OpenAI embeddings.
+7. Start the stack with `GENAI_DEV_ALLOW_PAID=1 GENAI_MEDIA_BACKEND=fal GENAI_LLM_BACKEND=litellm`.
 
 **Check the budgets.** A video must fit what's left of the persona's daily budget, the
 overall daily cap and the weekly media cap. At fal's listed price, 8

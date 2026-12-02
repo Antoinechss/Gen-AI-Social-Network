@@ -12,7 +12,7 @@ you're done.
 
    | Key | Where |
    |---|---|
-   | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `LANGFUSE_*` | `services/agents/.env` |
+   | `ANTHROPIC_API_KEY`, `LANGFUSE_*` | `services/agents/.env` |
    | the same, for live tests on GitHub | secrets named `LIVE_...` |
    | `FAL_KEY`, `REPLICATE_API_TOKEN` (never on GitHub) | `services/agents/.env` |
    | `ANTHROPIC_API_KEY`, for Claude on GitHub | secret with that name |

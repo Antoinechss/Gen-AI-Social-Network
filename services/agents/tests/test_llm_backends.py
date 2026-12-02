@@ -1,4 +1,4 @@
-"""LiteLLM client and OpenAI embedder: the real LiteLLM code on a fake transport, so
+"""LiteLLM client: the real LiteLLM code on a fake transport, so
 these check the requests actually built. No network, dummy keys."""
 
 import asyncio
@@ -12,7 +12,6 @@ from typing import Any
 import httpx
 import pytest
 from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
-from openai import AsyncOpenAI
 from pydantic import BaseModel, SecretStr
 
 from genai_social.agents.llm_models import load_llm_model_map
@@ -20,7 +19,6 @@ from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.drafting_steps import inspect_media
 from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.reasoning.ports import (
-    EMBEDDING_DIMENSIONS,
     BudgetExceeded,
     LLMTier,
     MediaImage,
@@ -47,7 +45,6 @@ from genai_social.agents.schemas.loop import (
 )
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.client import LiteLLMClient, max_image_tokens, output_schema
-from genai_social.llm.embedder import OpenAIEmbedder
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units, load_price_book
 from genai_social.llm.tracing import Usage
@@ -183,22 +180,6 @@ class Backend:
                 http_client=http,
             )
             return await call(client)
-
-        return asyncio.run(main())
-
-    def embed(self, *texts: str) -> list[list[float]]:
-        async def main() -> list[list[float]]:
-            # The OpenAI SDK is typed for httpx2 but also takes an httpx client.
-            http: Any = httpx.AsyncClient(transport=self.transport)
-            client = AsyncOpenAI(
-                api_key=KEY,
-                max_retries=0,
-                http_client=http,
-            )
-            embedder = OpenAIEmbedder(
-                api_key=SecretStr(KEY), calls=self.calls, http_client=client
-            )
-            return await embedder.embed(texts, persona_id=self.persona.core.id)
 
         return asyncio.run(main())
 
@@ -423,10 +404,10 @@ def test_validation_retries_also_need_budget() -> None:
     assert len(backend.requests) == 1
 
 
-def test_embeddings_are_budgeted_too() -> None:
+def test_a_persona_over_its_own_budget_sends_nothing() -> None:
     backend = Backend(persona=with_limit(1e-9))
     with pytest.raises(BudgetExceeded, match="persona daily budget"):
-        backend.embed("weekly meal prep")
+        backend.generate(Verdict)
     assert backend.requests == []
 
 
@@ -484,7 +465,7 @@ def test_keys_never_reach_errors_logs_or_traces(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     echo = f"Incorrect API key provided: {KEY}"
-    for use in (lambda b: b.generate(Verdict), lambda b: b.embed("hi")):
+    for use in (lambda b: b.generate(Verdict),):
         backend = Backend(respond=lambda _: api_error(status, echo))
         with pytest.raises(StepFailed) as failure:
             use(backend)
@@ -531,10 +512,7 @@ def test_keys_never_reach_the_most_detailed_pytest_report(kind: str, use: str) -
         backend.calls._tracer = Broken()
 
     with pytest.raises(Exception) as failure:
-        if use == "generate":
-            backend.generate(Verdict)
-        else:
-            backend.embed("hi")
+        backend.generate(Verdict)
 
     leaked = KEY in most_detailed_report(failure)
     assert not leaked, "a key is visible in pytest's failure report"
@@ -543,46 +521,3 @@ def test_keys_never_reach_the_most_detailed_pytest_report(kind: str, use: str) -
     if kind in ("rejected", "timeout"):
         is_detached = chained == [None, None]
         assert is_detached, "the provider's exception is still attached"
-
-
-# --- Embedder ---
-
-
-def test_embedder_requests_1536_dimensions_and_keeps_the_input_order() -> None:
-    def vectors(request: httpx.Request) -> httpx.Response:
-        rows = [
-            {"object": "embedding", "index": i, "embedding": [float(i)] * 1536}
-            for i in (1, 0)
-        ]
-        usage = {"prompt_tokens": 1000, "total_tokens": 1000}
-        return httpx.Response(
-            200,
-            json={
-                "object": "list",
-                "model": "text-embedding-3-small",
-                "data": rows,
-                "usage": usage,
-            },
-        )
-
-    backend = Backend(respond=vectors)
-    first, second = backend.embed("weekly meal prep", "air fryer snacks")
-
-    assert (first[0], second[0]) == (0.0, 1.0)
-    assert len(first) == len(second) == EMBEDDING_DIMENSIONS
-    [body] = backend.bodies
-    assert body["model"] == "text-embedding-3-small"
-    assert body["dimensions"] == EMBEDDING_DIMENSIONS
-    assert backend.ledger.total == Decimal("0.00002")  # 1000 tokens at $0.02/M
-    [(info, _)] = backend.tracer.calls
-    [reservation] = backend.ledger.reservations.values()
-    assert reservation.category == "embedding"
-    assert (info.kind, info.tier, info.persona) == (
-        "embedding",
-        "embedding",
-        "nova_chef",
-    )
-
-
-def test_embedding_nothing_is_free() -> None:
-    assert Backend().embed() == []
