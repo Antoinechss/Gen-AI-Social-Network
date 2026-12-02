@@ -14,6 +14,7 @@ from genai_social.agents.reasoning.context import (
 )
 from genai_social.agents.reasoning.ports import CostOutcome
 from genai_social.agents.schemas.engagement import (
+    BanterDraft,
     DailyReflection,
     ReplyRecord,
 )
@@ -158,6 +159,48 @@ class EngagementPlan(BaseModel):
     """Replies this tick may publish (before the per-post caps)."""
     calls_left: int = 0
     """Reply model calls left today, by the ledger. The workflow counts down from it."""
+
+
+class PlanBanterInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    config: EngagementConfig
+    now: AwareDatetime
+
+
+class BanterPlan(BaseModel):
+    """What an agent will comment on, with what it needs to write it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    post_id: UUID
+    owner_id: UUID
+    owner_handle: str
+    caption: str
+    reply_to: Comment | None = None
+    thread: tuple[Comment, ...] = ()
+    """The latest comments under the post, oldest first."""
+    other_handle: str
+    relation: str | None = None
+    """How the persona sees the other agent now, if it knows them."""
+    summary: str = ""
+
+
+class DraftBanterInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    plan: BanterPlan
+
+
+class PublishBanterInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    plan: BanterPlan
+    draft: BanterDraft
+    at: AwareDatetime
 
 
 class DraftPostRepliesInput(BaseModel):

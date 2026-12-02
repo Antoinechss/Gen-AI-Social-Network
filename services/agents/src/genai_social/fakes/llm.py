@@ -28,6 +28,7 @@ from genai_social.agents.schemas.drafting import (
     VisualSpec,
 )
 from genai_social.agents.schemas.engagement import (
+    BanterDraft,
     DailyReflection,
     ReplyBatch,
     ReplyDraft,
@@ -202,6 +203,9 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     ReplyBatch: _replies,
     DailyReflection: lambda prompt: _daily_reflection(prompt),
     StoryUpdate: lambda prompt: _story_update(prompt),
+    BanterDraft: lambda prompt: BanterDraft(
+        text="Love this one! Teach me your trick?", relation=None
+    ),
     ChapterDraft: lambda prompt: ChapterDraft(
         text="Offline week: " + " ".join(prompt.split("\n")[1:3])[:300]
     ),

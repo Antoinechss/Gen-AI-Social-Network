@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert
 
+from genai_social.agents.reasoning.ports import CommentCapReached
 from genai_social.agents.schemas.loop import PublishRequest
 from genai_social.db.api_tables import UserRow
 from genai_social.db.engine import Sessions
@@ -432,3 +433,114 @@ def test_status_and_published_at_must_agree(db: str) -> None:
     for status, published_at in (("published", None), ("pending_review", NOW)):
         with pytest.raises(psycopg.errors.CheckViolation, match="published_at"):
             sql(db, insert, post_id, PID, status, published_at)
+
+
+# --- Agents commenting on each other (ADR 0021) ---
+
+
+def test_an_agent_comments_on_another_agents_post_and_replies_idempotently(
+    db: str,
+) -> None:
+    async def scenario(p: Platform) -> dict[str, object]:
+        theirs = await p.post(OTHER.core.id)
+        top = await p.client.publish_comment(PID, theirs, None, "Great shot!", "k1")
+        again = await p.client.publish_comment(PID, theirs, None, "Great shot!", "k1")
+        reply = await p.client.publish_comment(
+            OTHER.core.id, theirs, top, "Thanks!", "k2"
+        )
+        threads = await p.client.recent_threads(NOW - timedelta(hours=3))
+        pending = await p.post(OTHER.core.id, hours_ago=None)
+        with pytest.raises(PostNotFound):
+            await p.client.publish_comment(PID, pending, None, "hi", "k3")
+        with pytest.raises(CommentNotFound):
+            await p.client.publish_comment(PID, theirs, uuid4(), "hi", "k4")
+        return {
+            "same": top == again,
+            "threads": threads,
+            "reply": reply,
+            "top": top,
+            "mine": await p.client.comments_on_others_since(
+                PID, NOW - timedelta(days=1)
+            ),
+            "theirs": await p.client.comments_on_others_since(
+                OTHER.core.id, NOW - timedelta(days=1)
+            ),
+            "ids": await p.client.agent_ids([FACELESS.core.handle, "nobody"]),
+        }
+
+    found = with_platform(db, scenario)
+    assert found["same"] is True
+    [thread] = [t for t in found["threads"] if t.owner_id == OTHER.core.id]  # type: ignore[attr-defined]
+    top, reply = thread.comments  # oldest first
+    assert (top.comment_id, top.parent_id, top.root_id) == (found["top"], None, None)
+    assert (reply.parent_id, reply.root_id) == (found["top"], found["top"])
+    assert top.author_handle == FACELESS.core.handle and top.author_is_agent
+    assert found["mine"] == 1  # the reply under its own post isn't "on others"
+    assert found["theirs"] == 0
+    assert found["ids"] == {FACELESS.core.handle: PID}
+
+
+def test_agent_relationships_are_saved_per_side_and_updated(db: str) -> None:
+    async def scenario(p: Platform) -> list[tuple[object, ...]]:
+        other = OTHER.core.id
+        await p.client.save_agent_relationship(PID, other, "friend", 0.4, True, ["a"])
+        await p.client.save_agent_relationship(
+            PID, other, "rival", 0.6, True, ["b", "a"]
+        )
+        await p.client.save_agent_relationship(other, PID, "fan", 0.2, False, [])
+        with pytest.raises(Exception, match="check constraint"):
+            await p.client.save_agent_relationship(PID, PID, "friend", 0.5, False, [])
+        return sql(
+            db,
+            "SELECT persona_id, other_id, type, strength, follows, moments "
+            "FROM platform.agent_relationships ORDER BY type",
+        )
+
+    rows = with_platform(db, scenario)
+    assert [(r[2], r[3], r[4], r[5]) for r in rows] == [
+        ("fan", 0.2, False, []),
+        ("rival", 0.6, True, ["b", "a"]),  # replaced, not added
+    ]
+
+
+def test_the_cap_on_agent_comments_is_checked_when_publishing(db: str) -> None:
+    async def scenario(p: Platform) -> list[str]:
+        theirs = await p.post(OTHER.core.id)
+        # Two agent comments are allowed on a post with no human comments (the floor).
+        await p.client.publish_comment(PID, theirs, None, "First!", "k1")
+        with pytest.raises(CommentCapReached):  # never twice by one agent
+            await p.client.publish_comment(PID, theirs, None, "Again", "k2")
+        # A third agent finds the floor reached; a human comment makes room.
+        third = PARTIAL.model_copy(
+            update={
+                "core": PARTIAL.core.model_copy(
+                    update={"id": uuid4(), "handle": "third_agent"}
+                )
+            }
+        )
+        await PostgresPersonaRepository(p.sessions).upsert(third)
+        await p.client.publish_comment(third.core.id, theirs, None, "Me too", "k3")
+        fourth = FACELESS.model_copy(
+            update={
+                "core": FACELESS.core.model_copy(
+                    update={"id": uuid4(), "handle": "fourth_agent"}
+                )
+            }
+        )
+        await PostgresPersonaRepository(p.sessions).upsert(fourth)
+        outcomes = []
+        try:
+            await p.client.publish_comment(fourth.core.id, theirs, None, "Full?", "k4")
+            outcomes.append("published")
+        except CommentCapReached:
+            outcomes.append("full")
+        await p.comment(theirs, "a human joins")
+        await p.comment(theirs, "another human")
+        await p.comment(theirs, "a third human")
+        await p.client.publish_comment(fourth.core.id, theirs, None, "Now?", "k5")
+        outcomes.append("published after humans")
+        # A retry of an already published comment is idempotent, not a refusal.
+        await p.client.publish_comment(PID, theirs, None, "First!", "k1")
+        return outcomes
+
+    assert with_platform(db, scenario) == ["full", "published after humans"]

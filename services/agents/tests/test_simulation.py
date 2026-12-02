@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from genai_social.agents.schemas.loop import Comment
 from genai_social.dev.seed import PERSONAS
 from tests.simulation.personas import default_personas, imported, seeded
 from tests.simulation.report import PersonaReport, PostReport, SimReport
@@ -112,9 +113,13 @@ def test_scripted_comments_are_read_and_answered(
         assert mine.comments_received == 13 * 3 + (handle == "studio_hands")
         assert mine.comments_skipped == 0
         assert 0 < mine.replies <= mine.comments_received
+    by_id = {c.comment_id: c for c in simulation.platform.comments}
     agents = [c for c in simulation.platform.comments if c.author_is_agent]
     humans = [c for c in simulation.platform.comments if not c.author_is_agent]
-    assert len(agents) == sum(persona(report, h).replies for h in HANDLES)
+    answers = [
+        c for c in agents if c.parent_id and not by_id[c.parent_id].author_is_agent
+    ]  # the rest is agents commenting on each other
+    assert len(answers) == sum(persona(report, h).replies for h in HANDLES)
     assert all(c.created_at.year == datetime.now(UTC).year for c in agents + humans)
 
 
@@ -349,3 +354,44 @@ def test_a_topic_persona_has_a_queue_fed_by_what_the_audience_asked(
     last = simulation.story.stories[topic.core.id][-1].state
     sources = {item.source for item in last.topic_queue}
     assert last.mode == "topic" and "comment" in sources  # fed by signals
+
+
+def test_agents_comment_on_each_other_within_the_caps_and_both_sides_remember(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    from collections import Counter
+
+    simulation, report, _ = run
+    comments = simulation.platform.comments
+    by_id = {c.comment_id: c for c in comments}
+
+    def to_agent(c: Comment) -> bool:
+        parent = by_id.get(c.parent_id) if c.parent_id else None
+        return parent is not None and parent.author_is_agent
+
+    posts = simulation.platform.posts
+    handles = simulation.platform.handles
+    agents = [c for c in comments if c.author_is_agent]
+    # Agent comments on a post are at most the human ones, with a floor of 2.
+    banter = [c for c in agents if c.parent_id is None or to_agent(c)]
+    assert banter  # the loop runs
+    for post_id in {c.post_id for c in banter}:
+        mine = [c for c in comments if c.post_id == post_id]
+        top_level = [c for c in mine if c.author_is_agent and c.parent_id is None]
+        humans = [c for c in mine if not c.author_is_agent]
+        assert len(top_level) <= max(2, len(humans)) + 1  # +1: simulated ticks overlap
+    # At most 10 comments a day on other agents' posts, per agent.
+    per_day = Counter(
+        (c.author_handle, c.created_at.date())
+        for c in banter
+        if handles[posts[c.post_id].persona_id] != c.author_handle
+    )
+    assert max(per_day.values()) <= 10
+    # At most 3 agent-to-agent replies per thread per day.
+    replies = Counter((c.root_id, c.created_at.date()) for c in agents if to_agent(c))
+    assert max(replies.values(), default=0) <= 3
+    # Nobody comments on itself, and every view has its other side.
+    assert all(a != b for a, b in simulation.platform.relationships)
+    for a, b in simulation.platform.relationships:
+        assert (b, a) in simulation.platform.relationships
+    assert all(persona(report, h).relations >= 1 for h in HANDLES)

@@ -54,6 +54,7 @@ def check_drafts(
     budget: int,
     *,
     stay_in_character: bool = False,
+    allow_unknown_target: bool = False,
 ) -> tuple[tuple[ReplyDraft, ...], tuple[DroppedReply, ...]]:
     """Split drafts into publishable ones and dropped ones (with reasons).
 
@@ -71,7 +72,7 @@ def check_drafts(
     for draft in drafts:
         text = draft.text.strip()
         normalised = _normalise(text)
-        if draft.comment_id not in candidate_ids:
+        if not allow_unknown_target and draft.comment_id not in candidate_ids:
             reason = "not a candidate comment"
         elif draft.comment_id in replied_to:
             reason = "second reply to the same comment"

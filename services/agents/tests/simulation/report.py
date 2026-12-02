@@ -42,6 +42,10 @@ class PersonaReport:
     chapters: int = 0
     people: int = 0
     """Regular commenters the persona has a profile of."""
+    banter: int = 0
+    """Comments on other agents' posts and replies to agents."""
+    relations: int = 0
+    """Agents the persona has a view of."""
 
     def outcomes(self) -> dict[str, int]:
         counts: dict[str, int] = {}
@@ -97,6 +101,7 @@ class SimReport:
                 f"  day summaries: {p.day_summaries}; chapters: {p.chapters}; "
                 f"regulars: {p.people}"
             )
+            lines.append(f"  banter: {p.banter}; sees {p.relations} agents")
             for post in p.posts:
                 extra = f" ({post.reason})" if post.reason else ""
                 lines.append(

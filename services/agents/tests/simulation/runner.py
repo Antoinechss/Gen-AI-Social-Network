@@ -60,6 +60,7 @@ class Simulation:
         self.scenario = scenario
         self.clock = SimClock()
         self.platform = SimPlatform(self.clock)
+        self.platform.handles = {p.core.id: p.core.handle for p in personas}
         self.memories = Memories(self.clock)
         self.llm = CannedLLM()
         self.story = InMemoryStoryStore(clock=self.clock)
@@ -166,6 +167,29 @@ class Simulation:
             )
             report.chapters = sum(
                 1 for key in self.story.chapters if key[0] == persona.core.id
+            )
+            handle = persona.core.handle
+            report.banter = sum(
+                1
+                for c in self.platform.comments
+                if c.author_is_agent
+                and c.author_handle == handle
+                and c.parent_id is None
+                or (
+                    c.author_handle == handle
+                    and c.parent_id is not None
+                    and next(
+                        (
+                            p
+                            for p in self.platform.comments
+                            if p.comment_id == c.parent_id
+                        ),
+                        c,
+                    ).author_is_agent
+                )
+            )
+            report.relations = sum(
+                1 for key in self.platform.relationships if key[0] == persona.core.id
             )
             report.people = sum(
                 1
