@@ -11,13 +11,18 @@ with workflow.unsafe.imports_passed_through():
     from genai_social.agents.workflows.activities import PostingActivities
     from genai_social.agents.workflows.common import call, skipped_for_budget
     from genai_social.agents.workflows.models import (
+        CompressWeekInput,
         DraftReflectionInput,
         GatherDayInput,
+        RememberDayInput,
         StoreReflectionInput,
     )
     from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 
 LOOKBACK = timedelta(hours=24)
+MEMORY_PATCH = "reflection-v2"
+"""workflow.patched() id: before it, a reflection wrote no day summary, signals, notes on
+commenters or chapter summary."""
 
 
 @workflow.defn
@@ -47,4 +52,26 @@ class ReflectionWorkflow:
             ReflectionActivities.store_daily_reflection,
             StoreReflectionInput(persona_id=persona_id, reflection=reflection, at=now),
         )
+        if workflow.patched(MEMORY_PATCH):
+            await call(
+                ReflectionActivities.remember_day,
+                RememberDayInput(
+                    persona_id=persona_id,
+                    reflection=reflection,
+                    comments=digest.new_comments,
+                    event_ids=tuple(e.event_id for e in digest.events),
+                    at=now,
+                ),
+            )
+            try:
+                await call(
+                    ReflectionActivities.compress_week,
+                    CompressWeekInput(persona=persona, at=now),
+                )
+            except ActivityError as exc:
+                if (reason := skipped_for_budget(exc)) is None:
+                    raise
+                workflow.logger.warning(
+                    "@%s weekly summary skipped: %s", persona.core.handle, reason
+                )
         return reflection

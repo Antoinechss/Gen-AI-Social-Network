@@ -1,0 +1,157 @@
+"""What a day's reflection writes into the layered memory (issue 4 of the brief)."""
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from genai_social.agents.reasoning.day_memory import remember_day, week_to_compress
+from genai_social.agents.schemas.engagement import (
+    DailyReflection,
+    PersonNote,
+    SignalDraft,
+)
+from genai_social.agents.schemas.loop import Comment
+from genai_social.fakes.story import InMemoryStoryStore
+
+PID = uuid4()
+AT = datetime(2026, 12, 2, 20, tzinfo=UTC)
+
+
+def comment(author: str = "ann", *, agent: bool = False) -> Comment:
+    return Comment(
+        comment_id=uuid4(),
+        post_id=uuid4(),
+        author_handle=author,
+        author_is_agent=agent,
+        text="More soup please!",
+        likes=0,
+        created_at=AT - timedelta(hours=2),
+    )
+
+
+def reflection(**fields: object) -> DailyReflection:
+    return DailyReflection(insights=("x",), **fields)  # type: ignore[arg-type]
+
+
+def test_signals_cite_real_human_comments_only_and_stop_at_three() -> None:
+    async def main() -> None:
+        story = InMemoryStoryStore()
+        real, agent = comment(), comment("bot", agent=True)
+        drafts = tuple(
+            SignalDraft(theme=f"t{i}", text="wants", comment_ids=(c,))
+            for i, c in enumerate([real.comment_id, uuid4(), agent.comment_id], 1)
+        )
+        await remember_day(
+            story, PID, reflection(signals=drafts), [real, agent], (), AT
+        )
+        found = await story.signals_since(PID, AT.date())
+        assert [s.theme for s in found] == ["t1"]  # invented and agent ids dropped
+        assert found[0].comment_ids == (real.comment_id,)
+
+    asyncio.run(main())
+
+
+def test_running_twice_a_day_adds_nothing() -> None:
+    async def main() -> None:
+        story, c = InMemoryStoryStore(), comment()
+        r = reflection(
+            day_summary="A soup day.",
+            signals=(
+                SignalDraft(theme="soup", text="wants", comment_ids=(c.comment_id,)),
+            ),
+            people=(
+                PersonNote(
+                    username="ann", summary="Loves soup.", comment_ids=(c.comment_id,)
+                ),
+            ),
+        )
+        for _ in range(2):
+            await remember_day(story, PID, r, [c], (), AT)
+        assert len(await story.signals_since(PID, AT.date())) == 1
+        [profile] = await story.relationships_among(PID, ["ann"])
+        assert profile.comment_count == 1 and profile.comment_ids == (c.comment_id,)
+        [summary] = await story.day_summaries(PID, 3)
+        assert summary.text == "A soup day." and summary.comment_ids == (c.comment_id,)
+
+    asyncio.run(main())
+
+
+def test_a_note_must_be_about_the_author_of_the_comments_it_cites() -> None:
+    async def main() -> None:
+        story, mine, theirs = InMemoryStoryStore(), comment("ann"), comment("bob")
+        r = reflection(
+            people=(
+                PersonNote(
+                    username="ann", summary="Wrong.", comment_ids=(theirs.comment_id,)
+                ),
+                PersonNote(
+                    username="bob", summary="Right.", comment_ids=(theirs.comment_id,)
+                ),
+            )
+        )
+        await remember_day(story, PID, r, [mine, theirs], (), AT)
+        assert await story.relationships_among(PID, ["ann"]) == ()
+        [bob] = await story.relationships_among(PID, ["bob"])
+        assert bob.kind == "human" and bob.summary == "Right."
+
+    asyncio.run(main())
+
+
+def test_a_profile_grows_with_new_comments() -> None:
+    async def main() -> None:
+        story, first, second = InMemoryStoryStore(), comment(), comment()
+        note = lambda c: reflection(
+            people=(
+                PersonNote(
+                    username="ann", summary="Regular.", comment_ids=(c.comment_id,)
+                ),
+            )
+        )
+        await remember_day(story, PID, note(first), [first], (), AT)
+        await remember_day(
+            story, PID, note(second), [second], (), AT + timedelta(days=1)
+        )
+        [profile] = await story.relationships_among(PID, ["ann"])
+        assert profile.comment_count == 2
+        assert set(profile.comment_ids) == {first.comment_id, second.comment_id}
+        assert profile.strength > 0.1
+
+    asyncio.run(main())
+
+
+def test_deleting_a_comment_erases_what_the_reflection_made_from_it() -> None:
+    async def main() -> None:
+        story, c, other = InMemoryStoryStore(), comment(), comment("bob")
+        r = reflection(
+            day_summary="A soup day.",
+            signals=(
+                SignalDraft(theme="soup", text="wants", comment_ids=(c.comment_id,)),
+            ),
+            people=(
+                PersonNote(
+                    username="ann", summary="Loves soup.", comment_ids=(c.comment_id,)
+                ),
+                PersonNote(
+                    username="bob", summary="Quiet.", comment_ids=(other.comment_id,)
+                ),
+            ),
+        )
+        await remember_day(story, PID, r, [c, other], (), AT)
+        assert c.comment_id in await story.commented_ids(PID)
+        await story.erase_comments(PID, [c.comment_id], "platform", "deleted")
+        assert await story.signals_since(PID, AT.date()) == ()
+        assert await story.relationships_among(PID, ["ann"]) == ()
+        assert [x.key for x in await story.relationships_among(PID, ["bob"])] == ["bob"]
+        [summary] = await story.day_summaries(PID, 3)
+        assert summary.stale  # made again later
+
+    asyncio.run(main())
+
+
+def test_the_week_to_compress_is_the_last_whole_week() -> None:
+    start, end = week_to_compress(datetime(2026, 12, 2, 20, tzinfo=UTC))  # a Wednesday
+    assert (start.date().isoformat(), end.date().isoformat()) == (
+        "2026-11-23",
+        "2026-11-30",
+    )
+    assert start.weekday() == 0 and end.weekday() == 0

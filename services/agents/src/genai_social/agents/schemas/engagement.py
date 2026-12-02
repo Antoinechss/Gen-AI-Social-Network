@@ -12,6 +12,8 @@ from pydantic import (
     model_validator,
 )
 
+from genai_social.agents.schemas.memory import RelationType
+
 MAX_REPLY_LENGTH = 300
 
 EMBODIED_CONTEXT_KEY = "embodied"
@@ -54,6 +56,42 @@ class ReplyRecord(BaseModel):
     replied_at: AwareDatetime = Field(description="When the reply was published.")
 
 
+MAX_SIGNALS = 3
+MAX_PEOPLE = 5
+
+
+class SignalDraft(BaseModel):
+    """What several comments share, as the persona sees it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    theme: str = Field(min_length=1, description="The theme the comments share.")
+    text: str = Field(min_length=1, description="What the audience seems to want.")
+    comment_ids: tuple[UUID, ...] = Field(
+        min_length=1,
+        description="The comment_id of each new comment behind it, copied exactly.",
+    )
+
+
+class PersonNote(BaseModel):
+    """What the persona learned about a regular commenter today."""
+
+    model_config = ConfigDict(frozen=True)
+
+    username: str = Field(
+        min_length=1, description="The author_handle of their comments, copied exactly."
+    )
+    relation: RelationType = Field(
+        default="acquaintance", description="How they relate to the persona now."
+    )
+    summary: str = Field(
+        min_length=1, description="A short note about them, in a sentence or two."
+    )
+    comment_ids: tuple[UUID, ...] = Field(
+        min_length=1, description="The comment_id of their new comments it comes from."
+    )
+
+
 class DailyReflection(BaseModel):
     """Lessons from the last 24 hours, read by the next posts' Reflect step."""
 
@@ -76,6 +114,20 @@ class DailyReflection(BaseModel):
     life_timeline_summary: str | None = Field(
         default=None,
         description="Embodied personas only: what happened in the character's life today.",
+    )
+    day_summary: str | None = Field(
+        default=None,
+        description="What happened today, in three or four sentences, for the memory.",
+    )
+    signals: tuple[SignalDraft, ...] = Field(
+        default=(),
+        max_length=MAX_SIGNALS,
+        description=f"One to {MAX_SIGNALS} audience requests, grouped by theme; none without comments.",
+    )
+    people: tuple[PersonNote, ...] = Field(
+        default=(),
+        max_length=MAX_PEOPLE,
+        description="Regular commenters you learned about today; may be empty.",
     )
 
     @model_validator(mode="after")
