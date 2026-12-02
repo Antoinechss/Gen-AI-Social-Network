@@ -53,16 +53,21 @@ class ReflectionWorkflow:
             StoreReflectionInput(persona_id=persona_id, reflection=reflection, at=now),
         )
         if workflow.patched(MEMORY_PATCH):
-            await call(
-                ReflectionActivities.remember_day,
-                RememberDayInput(
-                    persona_id=persona_id,
-                    reflection=reflection,
-                    comments=digest.new_comments,
-                    event_ids=tuple(e.event_id for e in digest.events),
-                    at=now,
-                ),
-            )
+            try:  # retried by the policy; if it still fails, the day goes on without it
+                await call(
+                    ReflectionActivities.remember_day,
+                    RememberDayInput(
+                        persona_id=persona_id,
+                        reflection=reflection,
+                        comments=digest.new_comments,
+                        event_ids=tuple(e.event_id for e in digest.events),
+                        at=now,
+                    ),
+                )
+            except ActivityError:
+                workflow.logger.warning(
+                    "@%s couldn't remember the day", persona.core.handle, exc_info=True
+                )
             try:
                 await call(
                     ReflectionActivities.compress_week,

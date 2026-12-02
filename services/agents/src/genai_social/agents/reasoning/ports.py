@@ -221,6 +221,17 @@ class MemoryStore(Protocol):
         self, persona_id: UUID
     ) -> DailyReflection | None: ...
 
+    async def reflection_comment_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
+        """The human comments the stored reflections were made from."""
+        ...
+
+    async def erase_reflections(
+        self, persona_id: UUID, comment_ids: Sequence[UUID]
+    ) -> int:
+        """A person deleted these comments: delete the stored reflections made from
+        them (their lessons are made again from new days). Returns how many."""
+        ...
+
 
 @dataclass(frozen=True)
 class WorkflowRef:
@@ -415,6 +426,12 @@ class StoryStore(Protocol):
         ...
 
     async def latest_chapter(self, persona_id: UUID) -> ChapterSummary | None: ...
+
+    async def chapter_summaries(
+        self, persona_id: UUID, limit: int
+    ) -> tuple[ChapterSummary, ...]:
+        """The latest `limit` weeks, oldest first."""
+        ...
 
     async def add_signal(
         self, persona_id: UUID, signal: NewSignal

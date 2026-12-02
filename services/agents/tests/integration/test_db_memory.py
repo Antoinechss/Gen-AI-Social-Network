@@ -3,7 +3,7 @@
 import dataclasses
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4, uuid5
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 
@@ -331,3 +331,24 @@ def test_latest_daily_reflection(db: str) -> None:
         return [before, await store.latest_daily_reflection(PID)]
 
     assert with_store(db, scenario) == [None, newer]
+
+
+def test_a_deleted_comment_erases_the_reflections_made_from_it(db: str) -> None:
+    gone, kept = uuid4(), uuid4()
+    at = datetime.now(UTC)
+
+    async def scenario(
+        store: PostgresMemoryStore,
+    ) -> tuple[tuple[UUID, ...], int, int, DailyReflection | None]:
+        mine = DailyReflection(insights=("a",), comment_ids=(gone, kept))
+        other = DailyReflection(insights=("b",), comment_ids=(kept,))
+        await store.store_daily_reflection(PID, mine, at - timedelta(hours=1))
+        await store.store_daily_reflection(PID, other, at)
+        ids = await store.reflection_comment_ids(PID)
+        erased = await store.erase_reflections(PID, [gone])
+        again = await store.erase_reflections(PID, [gone])
+        return ids, erased, again, await store.latest_daily_reflection(PID)
+
+    ids, erased, again, latest = with_store(db, scenario)
+    assert set(ids) == {gone, kept} and (erased, again) == (1, 0)
+    assert latest is not None and latest.insights == ("b",)

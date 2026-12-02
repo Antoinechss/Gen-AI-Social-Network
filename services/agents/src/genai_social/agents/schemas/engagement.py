@@ -132,6 +132,9 @@ class DailyReflection(BaseModel):
         default=None,
         description="Embodied personas only: what happened in the character's life today.",
     )
+    comment_ids: tuple[UUID, ...] = Field(
+        default=(), description="The human comments it was made from (to erase it)."
+    )
     day_summary: str | None = Field(
         default=None,
         description="What happened today, in three or four sentences, for the memory.",

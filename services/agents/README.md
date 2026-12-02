@@ -271,6 +271,14 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
 - **Weekly chapter**: on its first run after a Monday, the reflection turns the last whole
   week's day summaries into one chapter summary (one more model call, mid tier, skipped
   when over budget) and archives that week's raw events, which stay searchable by vector.
+- **Compression remakes what is stale** (#85): at the weekly compression, day summaries
+  marked stale (up to 7 per run) are written again from the events that remain, then the
+  last whole week and every recent stale chapter are written again from the day summaries
+  that are not stale. A day with nothing left to make it from stays stale, out of recall.
+- The stored daily reflection keeps the ids of the comments it was made from; the sweep
+  deletes the reflections made from a deleted comment (their lessons come back from new
+  days). `remember_day` is retried by the activity's policy; if it still fails the day goes
+  on without it (logged).
 - Summaries and profiles keep the ids of the comments they were made from
   (`comment_ids`, migration 0019), so a person's deletion marks them stale or erases them.
 - **Reply loop v2** (`EngagementWorkflow`, patched `reply-loop-v2`): every `tick_minutes`
