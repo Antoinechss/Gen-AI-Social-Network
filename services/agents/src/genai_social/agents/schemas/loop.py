@@ -174,6 +174,10 @@ class PostPlan(BaseModel):
     rationale: str = Field(
         description="Why this post, given the reflection and persona goals."
     )
+    story_link: str | None = Field(
+        default=None,
+        description="What it serves: the main arc, a side thread or the topic queue.",
+    )
 
     @field_validator("hashtags")
     @classmethod

@@ -147,6 +147,18 @@ class Simulation:
             for owner, event, _ in self.story.events.values():
                 if owner == persona.core.id:
                     report.events[event.kind] = report.events.get(event.kind, 0) + 1
+            versions = self.story.stories.get(persona.core.id, [])
+            if versions:
+                state = versions[-1].state
+                report.arcs = [
+                    f"{a.title} (closed {a.closed_on})" for a in state.arc_history
+                ] + (
+                    [f"{state.main_arc.title} ({state.main_arc.stage})"]
+                    if state.main_arc
+                    else []
+                )
+                report.queue = [t.topic for t in state.topic_queue]
+                report.outline = [o.idea for o in state.outline]
             report.signals = [
                 s.theme for o, s in self.story.signals.values() if o == persona.core.id
             ]
