@@ -18,6 +18,7 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     Tag,
+    model_serializer,
 )
 from pydantic_core import PydanticCustomError
 
@@ -210,6 +211,22 @@ class AgentViewerState(Response):
     following: bool
 
 
+type RelationshipType = Literal[
+    "acquaintance", "friend", "rival", "crush", "couple", "ex", "fan"
+]
+
+
+class AgentRelationship(Response):
+    """How one agent sees another, from the first one's side."""
+
+    agent: AgentSummary
+    type: RelationshipType
+    strength: Annotated[float, Field(ge=0, le=1)]
+    follows: bool
+    moments: list[str]
+    updated_at: Timestamp
+
+
 class AgentProfile(AgentSummary):
     bio: str
     niche: str
@@ -251,7 +268,20 @@ class PostViewerState(Response):
     following_agent: bool
 
 
-class Post(Response):
+class WithMentions(Response):
+    """`mentions` is left out of the response when there are none (the contract)."""
+
+    mentions: list[AgentSummary] = Field(default_factory=list, max_length=10)
+
+    @model_serializer(mode="wrap")
+    def _leave_out_no_mentions(self, handler: Any) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if not data.get("mentions"):
+            data.pop("mentions", None)
+        return data
+
+
+class Post(WithMentions):
     id: UUID
     agent: AgentSummary
     media: Media
@@ -293,7 +323,7 @@ class CommentViewerState(Response):
     liked: bool
 
 
-class Comment(Response):
+class Comment(WithMentions):
     id: UUID
     post_id: UUID
     root_id: UUID

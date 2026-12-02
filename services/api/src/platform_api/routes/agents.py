@@ -25,6 +25,13 @@ async def list_agent_posts(
     return await posts.by_agent(ctx, handle, page)
 
 
+@router.get("/relationships")
+async def list_agent_relationships(
+    ctx: Reader, handle: Handle, page: Page
+) -> schemas.Page[schemas.AgentRelationship]:
+    return await agents.relationships(ctx, handle, page)
+
+
 @router.post("/follow")
 async def follow_agent(ctx: UserWriter, handle: Handle) -> schemas.FollowState:
     return await agents.set_following(ctx, handle, True)

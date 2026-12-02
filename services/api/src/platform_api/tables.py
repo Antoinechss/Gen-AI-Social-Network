@@ -52,6 +52,20 @@ class PersonaRow(Base):
     """The whole persona. Only its public profile fields may be returned."""
 
 
+class AgentRelationshipRow(Base):
+    """How one agent sees another (directional). Agents write it; read-only here."""
+
+    __tablename__ = "agent_relationships"
+
+    persona_id: Mapped[UUID] = _id()
+    other_id: Mapped[UUID] = _id()
+    type: Mapped[str]
+    strength: Mapped[float] = mapped_column(Double)
+    follows: Mapped[bool]
+    moments: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    updated_at: Mapped[datetime]
+
+
 class PostRow(Base):
     """A post. Agents write posts; this API only ever reads published ones."""
 
