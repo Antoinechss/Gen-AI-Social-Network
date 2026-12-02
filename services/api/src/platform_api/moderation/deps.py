@@ -11,6 +11,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
@@ -21,9 +22,10 @@ from platform_api.moderation.service import (
     judge_username,
     prejudge_comment,
 )
-from platform_api.moderation.thresholds import Decision
+from platform_api.moderation.verdict import Verdict
 from platform_api.problems import Problem
 from platform_api.queries.posts import require_post
+from platform_api.tables import PostRow
 
 
 def _user_id(services: Services, credentials: Credentials) -> UUID | None:
@@ -36,12 +38,17 @@ def _user_id(services: Services, credentials: Credentials) -> UUID | None:
     return identity.id if identity.kind == "user" else None
 
 
-async def _post_exists(session: AsyncSession, post_id: UUID) -> bool:
+async def _post_persona(
+    session: AsyncSession, post_id: UUID
+) -> tuple[bool, UUID | None]:
+    """Whether the post is there, and the agent it belongs to (for the cost report)."""
     try:
         await require_post(session, post_id)
     except Problem:
-        return False
-    return True
+        return False, None
+    return True, await session.scalar(
+        select(PostRow.persona_id).where(PostRow.id == post_id)
+    )
 
 
 @dataclass(frozen=True)
@@ -68,7 +75,7 @@ async def judge_comment(
             user,
             post_id,
             body.text,
-            _post_exists,
+            _post_persona,
         ),
     )
 
@@ -83,7 +90,7 @@ async def judge_new_username(
     services: ServicesDep, credentials: Credentials, body: schemas.UpdateMeRequest
 ) -> JudgedUsername:
     if _user_id(services, credentials) is None:
-        return JudgedUsername(body, Judgement(Decision("publish"), {}, scored=True))
+        return JudgedUsername(body, Judgement(Verdict("publish"), scored=True))
     return JudgedUsername(body, await judge_username(services.moderator, body.username))
 
 

@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class CallInfo:
     kind: Literal["generation", "embedding"]
-    persona_id: UUID
+    persona_id: UUID | None
     persona: str
     """The persona's handle."""
     tier: str
@@ -131,7 +131,9 @@ class LangfuseTracer:
                 model=info.model,
                 metadata={
                     "persona": info.persona,
-                    "persona_id": str(info.persona_id),
+                    "persona_id": None
+                    if info.persona_id is None
+                    else str(info.persona_id),
                     "tier": info.tier,
                     "step": info.step,
                 },

@@ -22,7 +22,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
@@ -283,8 +283,8 @@ class BlockRow(Base):
 
 class ModerationItemRow(Base):
     """A human's comment or username that an admin should look at (ADR 0023): queued by
-    the classifier, or published while the classifier was down and not scored yet
-    ('pending'). Holds scores only: never the text. Deleted with the account."""
+    the judge, or published while the judge was down and not judged yet
+    ('pending'). Holds categories only: never the text. Deleted with the account."""
 
     __tablename__ = "moderation_items"
     __table_args__ = (
@@ -300,12 +300,14 @@ class ModerationItemRow(Base):
     target_id: Mapped[UUID]
     user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
     tier: Mapped[str] = mapped_column(String(8))
-    scores: Mapped[dict[str, float]] = mapped_column(
-        JSONB, server_default="{}", nullable=False
+    categories: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default="{}", nullable=False
     )
+    """What the judge found (sexual_minors, threat, self_harm, private_data, hate,
+    harassment)."""
     would_block: Mapped[bool] = mapped_column(server_default="false")
-    """Scored late, and over a block threshold: it was published while the classifier
-    was down, and is first in the queue."""
+    """Judged late, and a block: it was published while the judge was down, and is first
+    in the queue."""
     created_at: Mapped[datetime] = created_at_column()
     scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

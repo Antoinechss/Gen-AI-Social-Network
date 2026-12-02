@@ -7,12 +7,12 @@ Prints how many it scored. Free and safe to run any time, or on a schedule.
 
 import asyncio
 import sys
+from datetime import timedelta
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from platform_api.moderation.classifier import OpenAIClassifier
+from platform_api.moderation.classifier import RemoteClassifier
 from platform_api.moderation.service import Moderator, rescore_pending
-from platform_api.moderation.thresholds import load_thresholds
 from platform_api.settings import get_settings
 
 
@@ -20,12 +20,19 @@ async def rescore() -> int:
     settings = get_settings()
     settings.check()
     classifier = None
-    if settings.moderation_backend == "openai":
-        assert settings.openai_api_key is not None  # checked just above
-        classifier = OpenAIClassifier(
-            settings.openai_api_key, settings.moderation_timeout_s
+    if (
+        settings.moderation_backend == "remote"
+        and settings.moderation_url
+        and settings.moderation_token
+    ):
+        classifier = RemoteClassifier(
+            settings.moderation_url,
+            settings.moderation_token,
+            settings.moderation_timeout_s,
         )
-    moderator = Moderator(classifier, load_thresholds(settings.moderation_thresholds))
+    moderator = Moderator(
+        classifier, timedelta(minutes=settings.moderation_retry_minutes)
+    )
     engine = create_async_engine(settings.database_url)
     try:
         sessions = async_sessionmaker(engine, expire_on_commit=False)

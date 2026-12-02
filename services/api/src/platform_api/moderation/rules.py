@@ -4,7 +4,8 @@ It will sometimes match what isn't private (a long number): that blocks only the
 with a reason, and a person can reword it."""
 
 import re
-from collections.abc import Mapping
+
+from platform_api.moderation.verdict import Verdict
 
 PRIVATE_DATA = "private_data"
 
@@ -30,7 +31,12 @@ def _phone(text: str) -> bool:
     return False
 
 
-def rule_scores(text: str) -> Mapping[str, float]:
+def private_data(text: str) -> Verdict | None:
+    """A block, if the text has private data in it."""
     if _EMAIL.search(text) or _phone(text) or _ADDRESS.search(text):
-        return {PRIVATE_DATA: 1.0}
-    return {}
+        return Verdict(
+            "block",
+            (PRIVATE_DATA,),
+            "Don't share someone's private data, such as a phone number or an address.",
+        )
+    return None

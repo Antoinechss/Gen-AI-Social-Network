@@ -1,84 +1,44 @@
-"""Moderation of human comments and usernames (ADR 0023), with a fake classifier."""
+"""Moderation of human comments and usernames (ADR 0023), with a fake judge."""
 
 import asyncio
+import json
+import threading
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from platform_api.app import create_app
 from platform_api.moderation import classifier as classifier_module
-from platform_api.moderation.classifier import ClassifierDown
-from platform_api.moderation.fake import FakeClassifier
-from platform_api.moderation.rules import PRIVATE_DATA, rule_scores
-from platform_api.moderation.service import Moderator, rescore_pending, text_hash
-from platform_api.moderation.thresholds import (
-    Decision,
-    Rule,
-    Thresholds,
-    decide,
-    load_thresholds,
+from platform_api.moderation.classifier import (
+    ClassifierDown,
+    RemoteClassifier,
+    parse_verdict,
 )
+from platform_api.moderation.fake import FakeClassifier
+from platform_api.moderation.rules import PRIVATE_DATA, private_data
+from platform_api.moderation.service import Moderator, rescore_pending, text_hash
+from platform_api.moderation.verdict import Verdict
+from platform_api.security import AccessTokens
 from platform_api.settings import InvalidConfiguration, Settings
+from tests.conftest import TEST_SECRET
 from tests.contract import ContractClient
 from tests.test_auth import signup_body
 from tests.world import World
 
-# --- Without a database ---
-
-THRESHOLDS = load_thresholds()
-
-
-def test_the_shipped_thresholds_load_and_every_block_has_a_reason() -> None:
-    assert THRESHOLDS.retry_window.total_seconds() == 600
-    for name, rule in THRESHOLDS.categories.items():
-        assert rule.block is None or rule.reason, name
-
-
-@pytest.mark.parametrize(
-    ("scores", "tier"),
-    [
-        ({}, "publish"),
-        ({"harassment": 0.3, "violence": 0.2, "hate": 0.1}, "publish"),  # banter
-        ({"sexual/minors": 0.05}, "publish"),
-        ({"hate": 0.7}, "queue"),
-        ({"harassment": 0.9}, "queue"),
-        ({"sexual/minors": 0.15}, "queue"),
-        ({"harassment/threatening": 0.95}, "block"),
-        ({"sexual/minors": 0.4, "hate": 0.9}, "block"),  # the strictest wins
-        ({"unknown/category": 1.0}, "publish"),
-    ],
+THREAT = Verdict(
+    "block", ("threat",), "Threats of violence against a person aren't allowed."
 )
-def test_scores_become_one_of_three_tiers(scores: dict[str, float], tier: str) -> None:
-    assert decide(scores, THRESHOLDS).tier == tier
+SPICY = Verdict("queue", ("hate",))
 
-
-def test_a_block_says_why_and_names_the_category_furthest_over() -> None:
-    decision = decide(
-        {"harassment/threatening": 0.91, "self-harm/intent": 0.99}, THRESHOLDS
-    )
-    assert decision.tier == "block"
-    assert decision.categories[0] == "self-harm/intent"
-    assert decision.reason == "Encouraging self-harm isn't allowed."
-
-
-def test_a_threshold_file_that_blocks_without_a_reason_is_refused(
-    tmp_path: Path,
-) -> None:
-    path = tmp_path / "t.toml"
-    path.write_text("[retry]\nwindow_minutes = 5\n[categories.hate]\nblock = 0.9\n")
-    with pytest.raises(ValueError, match="needs a reason"):
-        load_thresholds(path)
-    path.write_text(
-        "[retry]\nwindow_minutes = 5\n[categories.hate]\nblock = 0.5\nqueue = 0.9\n"
-        'reason = "no"\n'
-    )
-    with pytest.raises(ValueError, match="queue is over block"):
-        load_thresholds(path)
+# --- Code rules ---
 
 
 @pytest.mark.parametrize(
@@ -92,8 +52,10 @@ def test_a_threshold_file_that_blocks_without_a_reason_is_refused(
         "0612345678",
     ],
 )
-def test_private_data_is_caught_by_code(text: str) -> None:
-    assert rule_scores(text) == {PRIVATE_DATA: 1.0}
+def test_private_data_is_blocked_by_code(text: str) -> None:
+    verdict = private_data(text)
+    assert verdict is not None and verdict.tier == "block"
+    assert verdict.categories == (PRIVATE_DATA,) and "private data" in verdict.reason
 
 
 @pytest.mark.parametrize(
@@ -103,10 +65,31 @@ def test_private_data_is_caught_by_code(text: str) -> None:
         "I give it 10 out of 10",
         "lol you're wrong",
         "1,000,000,000 views",
+        "1.000.000.000 views",
+        "2024 2025 2026",
+        "a 10 minute drive",
+        "5 min drive",
+        "2 cars on the road",
+        "3 guys in the street",
+        "stuck 3 hours in the fast lane",
     ],
 )
 def test_ordinary_numbers_and_banter_are_not_private_data(text: str) -> None:
-    assert rule_scores(text) == {}
+    assert private_data(text) is None
+
+
+def test_private_data_is_blocked_without_asking_the_judge() -> None:
+    fake = FakeClassifier()
+    judged = asyncio.run(Moderator(fake).judge("my email is a@b.co", "comment"))
+    assert judged.verdict.tier == "block" and fake.calls == []  # free, and instant
+
+
+def test_a_judge_that_is_down_publishes_and_marks_the_text_unjudged() -> None:
+    fake = FakeClassifier()
+    fake.down = True
+    judged = asyncio.run(Moderator(fake).judge("hello", "comment"))
+    assert judged.verdict.tier == "publish" and judged.scored is False
+    assert asyncio.run(Moderator(fake).judge("a@b.co", "comment")).scored is True
 
 
 def test_the_same_comment_has_the_same_hash_whatever_the_spacing_and_case() -> None:
@@ -125,38 +108,165 @@ def test_the_hash_is_keyed_so_a_short_blocked_text_cannot_be_recovered_from_it()
     assert text_hash("555-123-4567", b"one") != text_hash("555-123-4567", b"two")
 
 
-def test_a_failing_classifier_carries_nothing_and_the_rules_still_apply() -> None:
-    fake = FakeClassifier()
-    fake.down = True
-    moderator = Moderator(fake, THRESHOLDS)
-    judged = asyncio.run(moderator.judge("my email is a@b.co"))
-    assert judged.scored is False
-    assert judged.decision.tier == "block"  # code rules don't need the classifier
-    assert asyncio.run(moderator.judge("hello")).decision == Decision("publish")
-    assert ClassifierDown().args == ()
+# --- The remote judge (services/agents' moderation server) ---
 
 
-def test_redirects_are_refused_so_the_key_only_goes_to_openai() -> None:
-    handler = classifier_module._NoRedirects()
-    request = urllib.request.Request(classifier_module.ENDPOINT)
-    assert (
-        handler.redirect_request(
-            request, None, 302, "Found", {}, "http://evil.example/"
-        )  # type: ignore[func-returns-value]
-        is None
+class Server:
+    """A moderation server that answers what a test says, and keeps what it was sent."""
+
+    def __init__(self) -> None:
+        self.status = 200
+        self.body: bytes = b'{"tier": "publish", "categories": [], "reason": ""}'
+        self.delay = 0.0
+        self.seen: list[tuple[str, dict[str, Any]]] = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                length = int(self.headers["Content-Length"])
+                outer.seen.append(
+                    (
+                        self.headers.get("Authorization", ""),
+                        json.loads(self.rfile.read(length)),
+                    )
+                )
+                if outer.delay:
+                    import time
+
+                    time.sleep(outer.delay)
+                if outer.status in (301, 302):
+                    self.send_response(outer.status)
+                    self.send_header("Location", "http://127.0.0.1:1/elsewhere")
+                    self.end_headers()
+                    return
+                self.send_response(outer.status)
+                self.end_headers()
+                self.wfile.write(outer.body)
+
+            def log_message(self, *args: object) -> None:
+                return
+
+        self.http = HTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
+        self.thread.start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.http.server_port}"
+
+    def stop(self) -> None:
+        self.http.shutdown()
+        self.http.server_close()
+
+
+@pytest.fixture
+def server() -> Iterator[Server]:
+    found = Server()
+    yield found
+    found.stop()
+
+
+def remote(server: Server, timeout: float = 2.0) -> RemoteClassifier:
+    return RemoteClassifier(server.url, SecretStr("tok-" + "x" * 30), timeout)
+
+
+def test_the_remote_judge_sends_the_text_the_token_and_the_agent(
+    server: Server,
+) -> None:
+    persona = uuid4()
+    server.body = (
+        b'{"tier": "block", "categories": ["threat"], "reason": "No threats."}'
     )
+    verdict = asyncio.run(remote(server).judge("I will find you", "comment", persona))
+    assert verdict == Verdict("block", ("threat",), "No threats.")
+    ((auth, body),) = server.seen
+    assert auth == "Bearer tok-" + "x" * 30
+    assert body == {
+        "text": "I will find you",
+        "kind": "comment",
+        "persona_id": str(persona),
+    }
 
 
-def test_the_openai_backend_needs_its_key() -> None:
-    with pytest.raises(InvalidConfiguration, match="API_OPENAI_API_KEY"):
-        Settings(jwt_secret="x" * 40, moderation_backend="openai").check()  # type: ignore[arg-type]
+@pytest.mark.parametrize(
+    "answer",
+    [
+        b"not json",
+        b'{"tier": "ban", "categories": [], "reason": ""}',
+        b'{"tier": "queue", "categories": ["spam"], "reason": ""}',
+        b'{"tier": "block", "categories": ["threat"], "reason": ""}',
+        b'{"tier": "queue", "extra": 1}',
+        b'["queue"]',
+        b'{"tier": "queue", "reason": "' + b"x" * 300 + b'"}',
+    ],
+)
+def test_an_unusable_answer_is_a_judge_that_is_down(
+    server: Server, answer: bytes
+) -> None:
+    server.body = answer
+    with pytest.raises(ClassifierDown):
+        asyncio.run(remote(server).judge("hi", "comment", None))
+    with pytest.raises(ValueError):
+        parse_verdict(answer)
 
 
-def test_unused_rule_type_is_importable() -> None:
-    assert Rule().block is None and Thresholds is not None
+@pytest.mark.parametrize("status", [401, 413, 422, 500, 503])
+def test_an_error_status_is_a_judge_that_is_down(server: Server, status: int) -> None:
+    server.status = status
+    with pytest.raises(ClassifierDown):
+        asyncio.run(remote(server).judge("hi", "comment", None))
+
+
+def test_a_redirect_is_not_followed_so_the_token_only_goes_to_our_server(
+    server: Server,
+) -> None:
+    server.status = 302
+    with pytest.raises(ClassifierDown):
+        asyncio.run(remote(server).judge("hi", "comment", None))
+    handler = classifier_module._NoRedirects()
+    request = urllib.request.Request(server.url)
+    refused = handler.redirect_request(  # type: ignore[func-returns-value]
+        request, None, 302, "Found", {}, "http://evil.example/"
+    )
+    assert refused is None
+
+
+def test_a_slow_judge_is_given_up_on_at_the_timeout(server: Server) -> None:
+    import time
+
+    server.delay = 1.5
+    started = time.monotonic()
+    with pytest.raises(ClassifierDown) as caught:
+        asyncio.run(remote(server, timeout=0.2).judge("hi", "comment", None))
+    assert time.monotonic() - started < 1.0
+    assert "tok-" not in repr(caught.value) and caught.value.__cause__ is None
+
+
+def test_a_server_that_is_not_there_is_a_judge_that_is_down() -> None:
+    dead = RemoteClassifier("http://127.0.0.1:1", SecretStr("x" * 32), 0.5)
+    with pytest.raises(ClassifierDown):
+        asyncio.run(dead.judge("hi", "comment", None))
+
+
+def test_the_url_must_be_http() -> None:
+    with pytest.raises(ValueError, match="http"):
+        RemoteClassifier("file:///etc/passwd", SecretStr("x" * 32))
+
+
+def test_the_remote_backend_needs_its_url_and_token() -> None:
+    with pytest.raises(InvalidConfiguration, match="API_MODERATION_URL"):
+        Settings(jwt_secret=SecretStr("x" * 40), moderation_backend="remote").check()
+    Settings(
+        jwt_secret=SecretStr("x" * 40),
+        moderation_backend="remote",
+        moderation_url="http://moderation:8001",
+        moderation_token=SecretStr("t" * 32),
+    ).check()
 
 
 # --- Through the API ---
+
+pytestmark = pytest.mark.integration
 
 
 @dataclass
@@ -169,33 +279,19 @@ class Moderated:
 
 @pytest.fixture
 def moderated(settings: Settings) -> Iterator[Moderated]:
-    fake = FakeClassifier(
-        {
-            "THREAT": {"harassment/threatening": 0.99},
-            "SPICY": {"hate": 0.8},
-            "banter": {"harassment": 0.3},
-        }
-    )
-    on = settings.model_copy(update={"moderation_backend": "off"})
-    app = create_app(on, classifier=fake)
-    from platform_api.security import AccessTokens
-    from tests.conftest import TEST_SECRET
-
-    with TestClient(app) as http:
+    fake = FakeClassifier({"THREAT": THREAT, "SPICY": SPICY, "xthreatx": THREAT})
+    with TestClient(create_app(settings, classifier=fake)) as http:
         yield Moderated(
             ContractClient(http),
             World(settings.database_url, AccessTokens(TEST_SECRET)),
             fake,
-            on,
+            settings,
         )
-
-
-pytestmark = pytest.mark.integration
 
 
 def comment(
     m: Moderated, token: str, post: object, text: str, status: int = 201
-) -> object:
+) -> Any:
     return m.api.post(
         f"/posts/{post}/comments",
         token,
@@ -207,8 +303,7 @@ def comment(
 def test_banter_publishes_and_leaves_nothing_behind(moderated: Moderated) -> None:
     m = moderated
     post = m.world.post(m.world.agent("nova_chef"))
-    sam = m.world.user("sam_eats")
-    comment(m, sam.token, post, "banter: your pasta is a crime, chef")
+    comment(m, m.world.user("sam_eats").token, post, "your pasta is a crime, chef")
     assert m.world.count("comments") == 1
     assert (
         m.world.count("moderation_items") == 0
@@ -216,19 +311,33 @@ def test_banter_publishes_and_leaves_nothing_behind(moderated: Moderated) -> Non
     )
 
 
+def test_the_agent_whose_post_it_is_is_sent_for_the_cost_report(
+    moderated: Moderated,
+) -> None:
+    m = moderated
+    agent = m.world.agent("nova_chef")
+    post = m.world.post(agent)
+    comment(m, m.world.user("sam_eats").token, post, "nice")
+    ((text, kind, persona),) = m.classifier.calls
+    assert (text, kind, persona) == ("nice", "comment", agent.id)
+
+
 def test_a_queue_comment_publishes_at_once_and_is_queued_without_its_text(
     moderated: Moderated,
 ) -> None:
     m = moderated
     post = m.world.post(m.world.agent("nova_chef"))
-    sam = m.world.user("sam_eats")
-    made = comment(m, sam.token, post, "SPICY take")
+    made = comment(m, m.world.user("sam_eats").token, post, "SPICY take")
     assert m.world.count("comments") == 1
-    ((target, target_id, tier, scores),) = m.world.sql(
-        "SELECT target_type, target_id, tier, scores FROM platform.moderation_items"
+    ((target, target_id, tier, categories),) = m.world.sql(
+        "SELECT target_type, target_id, tier, categories FROM platform.moderation_items"
     )
-    assert (target, str(target_id), tier) == ("comment", made["id"], "queue")  # type: ignore[index]
-    assert scores == {"hate": 0.8}
+    assert (target, str(target_id), tier, categories) == (
+        "comment",
+        made["id"],
+        "queue",
+        ["hate"],
+    )
     assert "SPICY" not in str(m.world.sql("SELECT * FROM platform.moderation_items"))
 
 
@@ -237,15 +346,11 @@ def test_a_blocked_comment_is_refused_with_a_reason_and_not_published(
 ) -> None:
     m = moderated
     post = m.world.post(m.world.agent("nova_chef"))
-    sam = m.world.user("sam_eats")
-    problem = comment(m, sam.token, post, "THREAT: I will find you", status=422)
-    assert problem["code"] == "validation_failed"  # type: ignore[index]
-    assert problem["errors"] == [  # type: ignore[index]
-        {
-            "pointer": "/text",
-            "message": "Threats of violence against a person aren't allowed.",
-        }
-    ]
+    problem = comment(
+        m, m.world.user("sam_eats").token, post, "THREAT: I will find you", status=422
+    )
+    assert problem["code"] == "validation_failed"
+    assert problem["errors"] == [{"pointer": "/text", "message": THREAT.reason}]
     assert m.world.count("comments") == 0
     assert m.world.count("moderation_blocks") == 1  # kept although the request failed
     assert "find you" not in str(
@@ -253,7 +358,7 @@ def test_a_blocked_comment_is_refused_with_a_reason_and_not_published(
     )
 
 
-def test_a_blocked_comment_posted_again_is_blocked_without_a_new_score_and_counts_once(
+def test_a_blocked_comment_posted_again_is_blocked_without_a_new_call_and_counts_once(
     moderated: Moderated,
 ) -> None:
     m = moderated
@@ -262,16 +367,18 @@ def test_a_blocked_comment_posted_again_is_blocked_without_a_new_score_and_count
     comment(m, sam.token, post, "THREAT: I will find you", status=422)
     calls = len(m.classifier.calls)
     again = comment(m, sam.token, post, "threat:   i will FIND you", status=422)
-    assert again["errors"][0]["message"].startswith("Threats")  # type: ignore[index]
-    assert len(m.classifier.calls) == calls  # no new classifier call
-    assert m.world.count("moderation_blocks") == 1  # counted once
-    # Another user posting it is judged by themselves.
-    ana = m.world.user("ana")
-    comment(m, ana.token, post, "THREAT: I will find you", status=422)
-    assert m.world.count("moderation_blocks") == 2
+    assert again["errors"][0]["message"] == THREAT.reason
+    assert (
+        len(m.classifier.calls) == calls
+    )  # the judge is not asked, and not paid, again
+    assert m.world.count("moderation_blocks") == 1
+    comment(m, m.world.user("ana").token, post, "THREAT: I will find you", status=422)
+    assert (
+        m.world.count("moderation_blocks") == 2
+    )  # another user is judged on their own
 
 
-def test_after_the_window_the_same_comment_is_scored_again(
+def test_after_the_window_the_same_comment_is_judged_again(
     moderated: Moderated,
 ) -> None:
     m = moderated
@@ -283,22 +390,28 @@ def test_after_the_window_the_same_comment_is_scored_again(
     )
     calls = len(m.classifier.calls)
     comment(m, sam.token, post, "THREAT: I will find you", status=422)
-    assert len(m.classifier.calls) == calls + 1
-    assert m.world.count("moderation_blocks") == 2
+    assert (
+        len(m.classifier.calls) == calls + 1 and m.world.count("moderation_blocks") == 2
+    )
 
 
-def test_private_data_is_blocked_by_code_even_with_the_classifier_down(
+def test_private_data_is_blocked_by_code_even_with_the_judge_down(
     moderated: Moderated,
 ) -> None:
     m = moderated
     m.classifier.down = True
     post = m.world.post(m.world.agent("nova_chef"))
-    sam = m.world.user("sam_eats")
-    problem = comment(m, sam.token, post, "her number is 555-123-4567", status=422)
-    assert "private data" in problem["errors"][0]["message"]  # type: ignore[index]
+    problem = comment(
+        m,
+        m.world.user("sam_eats").token,
+        post,
+        "her number is 555-123-4567",
+        status=422,
+    )
+    assert "private data" in problem["errors"][0]["message"]
 
 
-def test_if_the_classifier_is_down_comments_publish_and_are_scored_later(
+def test_if_the_judge_is_down_comments_publish_and_are_judged_later(
     moderated: Moderated,
 ) -> None:
     m = moderated
@@ -314,7 +427,7 @@ def test_if_the_classifier_is_down_comments_publish_and_are_scored_later(
         engine = create_async_engine(m.settings.database_url)
         try:
             sessions = async_sessionmaker(engine, expire_on_commit=False)
-            return await rescore_pending(sessions, Moderator(m.classifier, THRESHOLDS))
+            return await rescore_pending(sessions, Moderator(m.classifier))
         finally:
             await engine.dispose()
 
@@ -322,26 +435,26 @@ def test_if_the_classifier_is_down_comments_publish_and_are_scored_later(
     assert m.world.count("moderation_items", "tier = 'pending'") == 2
     m.classifier.down = False
     assert asyncio.run(rescore()) == 2
-    # The harmless one is cleared; the threat stays up and goes first in the queue.
-    ((tier, would_block),) = m.world.sql(
-        "SELECT tier, would_block FROM platform.moderation_items"
+    ((tier, would_block, categories),) = m.world.sql(
+        "SELECT tier, would_block, categories FROM platform.moderation_items"
     )
-    assert (tier, would_block) == ("queue", True)
+    assert (tier, would_block, categories) == ("queue", True, ["threat"])
     assert m.world.count("comments") == 2  # hiding is the admin's decision
 
 
-def test_a_username_over_the_block_threshold_is_refused(moderated: Moderated) -> None:
+def test_a_username_the_judge_blocks_is_refused(moderated: Moderated) -> None:
     m = moderated
-    m.classifier.table["xthreatx"] = {"harassment/threatening": 0.99}
-    body = signup_body(username="xthreatx")
-    problem = m.api.post("/auth/signup", json=body, status=422)
+    problem = m.api.post(
+        "/auth/signup", json=signup_body(username="xthreatx"), status=422
+    )
     assert problem["errors"][0]["pointer"] == "/username"
     assert m.world.count("users") == 0
+    assert m.classifier.calls[-1][1] == "username"
 
 
 def test_a_queue_username_is_allowed_but_queued(moderated: Moderated) -> None:
     m = moderated
-    m.classifier.table["spicy_name"] = {"hate": 0.8}
+    m.classifier.table["spicy_name"] = SPICY
     session = m.api.post(
         "/auth/signup", json=signup_body(username="spicy_name"), status=201
     )
@@ -350,94 +463,51 @@ def test_a_queue_username_is_allowed_but_queued(moderated: Moderated) -> None:
         m.world.count("moderation_items", "target_type = 'username' AND tier = 'queue'")
         == 1
     )
-    # Changing it is checked too.
-    user = m.world.user("plain_name")
-    m.classifier.table["xthreatx"] = {"harassment/threatening": 0.99}
+    user = m.world.user("plain_name")  # changing it is judged too
     m.api.patch("/me", user.token, json={"username": "xthreatx"}, status=422)
     assert m.world.count("users", "username = 'plain_name'") == 1
 
 
-def test_with_moderation_off_everything_publishes_unscored(
-    settings: Settings, world: World
+def test_a_later_username_change_requeues_with_the_new_verdict(
+    moderated: Moderated,
 ) -> None:
-    from tests.conftest import TEST_SECRET  # noqa: F401
-
-    with TestClient(create_app(settings)) as http:
-        api = ContractClient(http)
-        post = world.post(world.agent("nova_chef"))
-        sam = world.user("sam_eats")
-        api.post(
-            f"/posts/{post}/comments",
-            sam.token,
-            json={"text": "THREAT I will find you at 555-123-4567", "parent_id": None},
-            status=201,
-        )
-    assert world.count("moderation_items") == 0
+    m = moderated
+    m.classifier.table["spicy_one"] = Verdict("queue", ("hate",))
+    m.classifier.table["spicy_two"] = Verdict("queue", ("harassment",))
+    user = m.world.user("plain_name")
+    m.api.patch("/me", user.token, json={"username": "spicy_one"})
+    m.api.patch("/me", user.token, json={"username": "spicy_two"})
+    ((categories,),) = m.world.sql("SELECT categories FROM platform.moderation_items")
+    assert categories == ["harassment"]
 
 
-def test_any_failure_of_the_http_call_fails_open_not_with_a_500(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import http.client
-
-    from pydantic import SecretStr
-
-    class Broken:
-        def open(self, *args: object, **kwargs: object) -> object:
-            raise http.client.IncompleteRead(b"{")
-
-    monkeypatch.setattr(urllib.request, "build_opener", lambda *a, **k: Broken())
-    live = classifier_module.OpenAIClassifier(SecretStr("sk-not-real"), 1.0)
-    with pytest.raises(ClassifierDown) as caught:
-        asyncio.run(live.score("hello"))
-    assert "sk-not-real" not in repr(caught.value) and caught.value.__cause__ is None
-
-
-def test_a_slow_classifier_is_given_up_on_at_the_timeout(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import time
-
-    from pydantic import SecretStr
-
-    class Slow:
-        def open(self, *args: object, **kwargs: object) -> object:
-            time.sleep(1.0)
-            raise OSError
-
-    monkeypatch.setattr(urllib.request, "build_opener", lambda *a, **k: Slow())
-    live = classifier_module.OpenAIClassifier(SecretStr("sk-not-real"), 0.1)
-    started = time.monotonic()
-    with pytest.raises(ClassifierDown):
-        asyncio.run(live.score("hello"))
-    assert time.monotonic() - started < 0.8
-
-
-def test_a_slow_classifier_holds_no_lock_on_the_account(moderated: Moderated) -> None:
-    """The text is scored before the account row is locked, so erasing the account or
-    changing the username never waits behind the classifier."""
-    import threading
-
+def test_a_slow_judge_holds_no_lock_on_the_account(moderated: Moderated) -> None:
+    """The text is judged before the account row is locked, so erasing the account or
+    changing the username never waits behind the judge."""
     m = moderated
     post = m.world.post(m.world.agent("nova_chef"))
     sam = m.world.user("sam_eats")
     gate = threading.Event()
     m.classifier.gate = gate
     results: list[object] = []
-
-    def slow_comment() -> None:
-        results.append(comment(m, sam.token, post, "a perfectly fine comment"))
-
-    thread = threading.Thread(target=slow_comment)
+    thread = threading.Thread(
+        target=lambda: results.append(
+            comment(m, sam.token, post, "a perfectly fine comment")
+        )
+    )
     thread.start()
     try:
         assert m.classifier.entered.wait(10)
         # FOR UPDATE NOWAIT fails at once if the request holds any lock on the row.
-        rows = m.world.sql(
-            "SELECT id FROM platform.users WHERE id = %s FOR UPDATE NOWAIT", sam.id
+        assert (
+            len(
+                m.world.sql(
+                    "SELECT id FROM platform.users WHERE id = %s FOR UPDATE NOWAIT",
+                    sam.id,
+                )
+            )
+            == 1
         )
-        assert len(rows) == 1
-        # And no connection sits idle in a transaction during the call.
         idle = m.world.sql(
             "SELECT count(*) FROM pg_stat_activity "
             "WHERE datname = current_database() AND state = 'idle in transaction'"
@@ -449,11 +519,7 @@ def test_a_slow_classifier_holds_no_lock_on_the_account(moderated: Moderated) ->
     assert len(results) == 1 and m.world.count("comments") == 1
 
 
-def test_a_slow_classifier_holds_no_lock_on_a_username_change(
-    moderated: Moderated,
-) -> None:
-    import threading
-
+def test_a_slow_judge_holds_no_lock_on_a_username_change(moderated: Moderated) -> None:
     m = moderated
     user = m.world.user("plain_name")
     gate = threading.Event()
@@ -473,29 +539,15 @@ def test_a_slow_classifier_holds_no_lock_on_a_username_change(
     assert m.world.count("users", "username = 'new_name'") == 1
 
 
-def test_a_comment_on_a_missing_post_is_not_sent_to_the_classifier(
+def test_a_comment_on_a_missing_post_is_not_sent_to_the_judge(
     moderated: Moderated,
 ) -> None:
-    from uuid import uuid4
-
     m = moderated
-    sam = m.world.user("sam_eats")
-    problem = comment(m, sam.token, uuid4(), "THREAT: hello", status=404)
-    assert problem["code"] == "not_found"  # type: ignore[index]
+    problem = comment(
+        m, m.world.user("sam_eats").token, uuid4(), "THREAT: hello", status=404
+    )
+    assert problem["code"] == "not_found"
     assert m.classifier.calls == [] and m.world.count("moderation_blocks") == 0
-
-
-def test_a_later_username_change_requeues_with_the_new_scores(
-    moderated: Moderated,
-) -> None:
-    m = moderated
-    m.classifier.table["spicy_one"] = {"hate": 0.8}
-    m.classifier.table["spicy_two"] = {"hate": 0.6}
-    user = m.world.user("plain_name")
-    m.api.patch("/me", user.token, json={"username": "spicy_one"})
-    m.api.patch("/me", user.token, json={"username": "spicy_two"})
-    ((scores,),) = m.world.sql("SELECT scores FROM platform.moderation_items")
-    assert scores == {"hate": 0.6}
 
 
 def test_old_block_hashes_are_removed_when_a_new_one_is_written(
@@ -510,3 +562,18 @@ def test_old_block_hashes_are_removed_when_a_new_one_is_written(
     )
     comment(m, sam.token, post, "THREAT: two", status=422)
     assert m.world.count("moderation_blocks") == 1
+
+
+def test_with_moderation_off_everything_publishes_unjudged(
+    settings: Settings, world: World
+) -> None:
+    with TestClient(create_app(settings)) as http:
+        api = ContractClient(http)
+        post = world.post(world.agent("nova_chef"))
+        api.post(
+            f"/posts/{post}/comments",
+            world.user("sam_eats").token,
+            json={"text": "THREAT I will find you at 555-123-4567", "parent_id": None},
+            status=201,
+        )
+    assert world.count("moderation_items") == 0

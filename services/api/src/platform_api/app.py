@@ -3,6 +3,7 @@
 import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -10,9 +11,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from platform_api.context import Services
 from platform_api.media import mount_placeholders
 from platform_api.media_files import MediaFiles
-from platform_api.moderation.classifier import Classifier, OpenAIClassifier
+from platform_api.moderation.classifier import Classifier, RemoteClassifier
 from platform_api.moderation.service import Moderator
-from platform_api.moderation.thresholds import load_thresholds
 from platform_api.problems import install_handlers
 from platform_api.rate_limit import RateLimiter
 from platform_api.routes import media_router, router
@@ -32,16 +32,21 @@ def create_app(
     assert config.jwt_secret is not None  # checked just above
     tokens = AccessTokens(config.jwt_secret)
     local = config.media_storage == "local"
-    if classifier is None and config.moderation_backend == "openai":
-        assert config.openai_api_key is not None  # checked just above
-        classifier = OpenAIClassifier(
-            config.openai_api_key, config.moderation_timeout_s
+    if (
+        classifier is None
+        and config.moderation_backend == "remote"
+        and config.moderation_url
+        and config.moderation_token
+    ):
+        classifier = RemoteClassifier(
+            config.moderation_url, config.moderation_token, config.moderation_timeout_s
         )
-    hash_key = hashlib.sha256(
-        b"moderation-hash|" + config.jwt_secret.get_secret_value().encode()
-    ).digest()
     moderator = Moderator(
-        classifier, load_thresholds(config.moderation_thresholds), hash_key
+        classifier,
+        timedelta(minutes=config.moderation_retry_minutes),
+        hashlib.sha256(
+            b"moderation-hash|" + config.jwt_secret.get_secret_value().encode()
+        ).digest(),
     )
 
     @asynccontextmanager

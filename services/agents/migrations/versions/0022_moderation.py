@@ -29,8 +29,8 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Uuid(), nullable=False),
         sa.Column("tier", sa.String(length=8), nullable=False),
         sa.Column(
-            "scores",
-            postgresql.JSONB(astext_type=sa.Text()),
+            "categories",
+            postgresql.ARRAY(sa.Text()),
             server_default="{}",
             nullable=False,
         ),

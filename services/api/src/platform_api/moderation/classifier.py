@@ -1,21 +1,28 @@
-"""The classifier: a text in, a score from 0 to 1 per category out.
+"""The judge, as the API sees it: services/agents' moderation server (Claude Haiku with
+our written policy, through the cost ledger), reached over the internal network.
 
-OpenAI's moderation endpoint is free and has no LLM call. Tests use a fake. A failing
-classifier raises ClassifierDown, and the caller fails open (ADR 0023).
+Tests use a fake. A failing judge raises ClassifierDown, and the caller fails open
+(ADR 0023).
 """
 
 import asyncio
 import json
 import urllib.request
-from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
-from typing import Protocol
+from typing import Literal, Protocol
+from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import SecretStr
 
-ENDPOINT = "https://api.openai.com/v1/moderations"
-MODEL = "omni-moderation-latest"
-MAX_ANSWER_BYTES = 200_000
+from platform_api.moderation.verdict import (
+    CATEGORIES,
+    MAX_REASON_CHARS,
+    TIERS,
+    Verdict,
+)
+
+MAX_ANSWER_BYTES = 10_000
 
 
 class ClassifierDown(Exception):
@@ -24,55 +31,79 @@ class ClassifierDown(Exception):
 
 
 class Classifier(Protocol):
-    async def score(self, text: str) -> Mapping[str, float]:
+    async def judge(
+        self, text: str, kind: Literal["comment", "username"], persona_id: UUID | None
+    ) -> Verdict:
         """Raises ClassifierDown."""
         ...
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args: object, **kwargs: object) -> None:
-        return None  # the key must only ever go to the endpoint
+        return None  # the token must only ever go to the configured server
 
 
-class OpenAIClassifier:
-    def __init__(self, api_key: SecretStr, timeout_s: float = 2.0) -> None:
-        self._key = api_key
+def parse_verdict(raw: bytes) -> Verdict:
+    """Raises ValueError for anything that isn't exactly a verdict."""
+    data = json.loads(raw)
+    if not isinstance(data, dict) or set(data) - {"tier", "categories", "reason"}:
+        raise ValueError
+    tier = data["tier"]
+    categories = data.get("categories", [])
+    reason = data.get("reason", "")
+    if tier not in TIERS or not isinstance(reason, str):
+        raise ValueError
+    if not isinstance(categories, list) or not set(categories) <= CATEGORIES:
+        raise ValueError
+    if len(reason) > MAX_REASON_CHARS or (tier == "block" and not reason.strip()):
+        raise ValueError
+    return Verdict(tier, tuple(categories), reason)
+
+
+class RemoteClassifier:
+    def __init__(self, url: str, token: SecretStr, timeout_s: float = 2.0) -> None:
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            raise ValueError("the moderation URL must be an http(s) address")
+        self._url = url.rstrip("/") + "/v1/judge"
+        self._token = token
         self._timeout = timeout_s
-        # Its own threads: a stuck call must never slow password hashing, which uses
-        # the default executor.
+        # Its own threads: a stuck call must never slow password hashing, which uses the
+        # default executor.
         self._threads = ThreadPoolExecutor(4, thread_name_prefix="moderation")
 
-    async def score(self, text: str) -> Mapping[str, float]:
+    async def judge(
+        self, text: str, kind: Literal["comment", "username"], persona_id: UUID | None
+    ) -> Verdict:
+        body: dict[str, object] = {
+            "text": text,
+            "kind": kind,
+            "persona_id": None if persona_id is None else str(persona_id),
+        }
         try:
             return await asyncio.wait_for(
                 asyncio.get_running_loop().run_in_executor(
-                    self._threads, self._call, text
+                    self._threads, self._call, body
                 ),
                 self._timeout,
             )
         except Exception:  # noqa: BLE001 - whatever went wrong, we fail open
             raise ClassifierDown from None
 
-    def _call(self, text: str) -> Mapping[str, float]:
+    def _call(self, body: dict[str, object]) -> Verdict:
         request = urllib.request.Request(
-            ENDPOINT,
-            data=json.dumps({"model": MODEL, "input": text}).encode(),
+            self._url,
+            data=json.dumps(body).encode(),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._key.get_secret_value()}",
+                "Authorization": f"Bearer {self._token.get_secret_value()}",
             },
             method="POST",
         )
-        opener = urllib.request.build_opener(_NoRedirects)
         # The timeout is per socket operation: the caller also stops waiting at
         # `timeout_s`, whatever the thread does after that.
+        opener = urllib.request.build_opener(_NoRedirects)
         with opener.open(request, timeout=self._timeout) as answer:
-            data = json.loads(answer.read(MAX_ANSWER_BYTES))
-        scores = data["results"][0]["category_scores"]
-        if not isinstance(scores, dict):
-            raise TypeError
-        return {
-            str(name): float(value)
-            for name, value in scores.items()
-            if isinstance(value, int | float)
-        }
+            if answer.status != 200:
+                raise ValueError
+            return parse_verdict(answer.read(MAX_ANSWER_BYTES))

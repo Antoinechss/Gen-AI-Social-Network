@@ -68,24 +68,33 @@ class Settings(BaseSettings):
 
     rate_limits: bool = True
 
-    moderation_backend: Literal["off", "openai"] = "off"
-    """API_MODERATION_BACKEND: who scores human comments and usernames (ADR 0023).
-    "off" publishes everything unscored (development and tests); "openai" uses OpenAI's
-    free moderation endpoint and needs API_OPENAI_API_KEY."""
+    moderation_backend: Literal["off", "remote"] = "off"
+    """API_MODERATION_BACKEND: who judges human comments and usernames (ADR 0023).
+    "off" publishes everything unjudged (development and tests); "remote" asks
+    services/agents' moderation server (Claude Haiku with our written policy, through
+    the cost ledger) and needs API_MODERATION_URL and API_MODERATION_TOKEN."""
 
-    openai_api_key: SecretStr | None = None
-    """Only used for moderation. Never printed or logged."""
+    moderation_url: str | None = None
+    """Where that server is, on the internal network, e.g. http://moderation:8001."""
+
+    moderation_token: SecretStr | None = None
+    """The server's bearer token (its GENAI_MODERATION_TOKEN). Never printed or logged."""
 
     moderation_timeout_s: float = Field(default=2.0, gt=0, le=10)
-    """Past this, the classifier counts as down and comments publish unscored."""
+    """Past this, the judge counts as down and comments publish unjudged."""
 
-    moderation_thresholds: Path = SERVICE_ROOT / "config" / "moderation.toml"
+    moderation_retry_minutes: int = Field(default=10, gt=0, le=24 * 60)
+    """A blocked comment posted again within this long is blocked again without a new
+    call, and counts once."""
 
     def check(self) -> None:
         """Raise InvalidConfiguration if the API can't run with these settings."""
-        if self.moderation_backend == "openai" and self.openai_api_key is None:
+        if self.moderation_backend == "remote" and not (
+            self.moderation_url and self.moderation_token
+        ):
             raise InvalidConfiguration(
-                "API_MODERATION_BACKEND=openai needs API_OPENAI_API_KEY"
+                "API_MODERATION_BACKEND=remote needs API_MODERATION_URL and "
+                "API_MODERATION_TOKEN"
             )
         url = urlsplit(self.media_public_url)
         if self.media_storage == "s3" and not (

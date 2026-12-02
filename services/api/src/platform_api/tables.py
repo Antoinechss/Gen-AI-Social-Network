@@ -244,7 +244,7 @@ class ModerationItemRow(Base):
     target_id: Mapped[UUID]
     user_id: Mapped[UUID]
     tier: Mapped[str] = mapped_column(String(8))
-    scores: Mapped[dict[str, float]] = mapped_column(JSONB)
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text))
     would_block: Mapped[bool]
     created_at: Mapped[datetime] = _created_at()
     scored_at: Mapped[datetime | None]

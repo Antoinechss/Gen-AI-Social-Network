@@ -126,6 +126,7 @@ class Compose(unittest.TestCase):
                 "POSTGRES_PASSWORD",
                 "GENAI_ADMIN_TOKEN",
                 "API_JWT_SECRET",
+                "MODERATION_TOKEN",
             )
         }
         services = config(**marked)["services"]
@@ -137,7 +138,9 @@ class Compose(unittest.TestCase):
                 if marked[name] in definition.get("environment", {}).values()
             }
 
-        self.assertEqual(holders("ANTHROPIC_API_KEY"), {"worker", "tools"})
+        self.assertEqual(
+            holders("ANTHROPIC_API_KEY"), {"worker", "tools", "moderation"}
+        )
         self.assertEqual(
             holders("GENAI_S3_SECRET_ACCESS_KEY"), {"worker", "admin", "tools"}
         )
@@ -147,6 +150,7 @@ class Compose(unittest.TestCase):
         self.assertEqual(holders("POSTGRES_PASSWORD"), {"postgres", "restore"})
         self.assertEqual(holders("GENAI_ADMIN_TOKEN"), {"admin"})
         self.assertEqual(holders("API_JWT_SECRET"), {"api"})
+        self.assertEqual(holders("MODERATION_TOKEN"), {"api", "moderation"})
 
     def test_caddy_can_only_reach_the_api(self) -> None:
         services = config()["services"]

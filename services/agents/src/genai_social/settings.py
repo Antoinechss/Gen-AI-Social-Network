@@ -154,6 +154,10 @@ class Settings(BaseSettings):
     """Not a secret: it's in the project's URLs. The Costs page needs it to link to
     traces, and only shows their ids without it."""
 
+    moderation_token: SecretStr | None = None
+    """GENAI_MODERATION_TOKEN: the secret services/api sends to the moderation server
+    (`python -m genai_social.moderation`), which refuses to start without it."""
+
     admin_token: SecretStr | None = None
     """GENAI_ADMIN_TOKEN: the single token of the admin review tool, which refuses
     to start without it."""
