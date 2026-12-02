@@ -18,6 +18,7 @@ from genai_social.agents.schemas.engagement import (
     ReplyRecord,
 )
 from genai_social.agents.schemas.loop import Comment, PostMetrics, PublishRequest
+from genai_social.agents.schemas.memory import MemoryEvent
 from genai_social.agents.schemas.persona import Persona
 
 
@@ -207,6 +208,10 @@ class DayDigest(BaseModel):
     replies: tuple[ReplyRecord, ...]
     life_events: tuple[str, ...] = ()
     """Embodied personas only."""
+    new_comments: tuple[Comment, ...] = ()
+    """Every new human comment on the persona's posts (capped), not only the top ones."""
+    events: tuple[MemoryEvent, ...] = ()
+    """What the memory recorded in the period."""
 
 
 class DraftReflectionInput(BaseModel):
@@ -214,6 +219,23 @@ class DraftReflectionInput(BaseModel):
 
     persona: Persona
     digest: DayDigest
+
+
+class RememberDayInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID
+    reflection: DailyReflection
+    comments: tuple[Comment, ...]
+    event_ids: tuple[UUID, ...] = ()
+    at: AwareDatetime
+
+
+class CompressWeekInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    at: AwareDatetime
 
 
 class StoreReflectionInput(BaseModel):

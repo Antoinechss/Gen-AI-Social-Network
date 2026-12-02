@@ -360,6 +360,9 @@ class DaySummaryRow(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     text: Mapped[str] = mapped_column(Text)
     sources: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=EMPTY_ARRAY)
+    comment_ids: Mapped[list[UUID]] = mapped_column(
+        ARRAY(Uuid), server_default=EMPTY_ARRAY
+    )
     stale: Mapped[bool] = mapped_column(Boolean, server_default=false())
     created_at: Mapped[datetime] = created_at_column()
 
@@ -375,6 +378,9 @@ class ChapterSummaryRow(Base):
     week_start: Mapped[date] = mapped_column(Date, primary_key=True)
     text: Mapped[str] = mapped_column(Text)
     sources: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=EMPTY_ARRAY)
+    comment_ids: Mapped[list[UUID]] = mapped_column(
+        ARRAY(Uuid), server_default=EMPTY_ARRAY
+    )
     stale: Mapped[bool] = mapped_column(Boolean, server_default=false())
     embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
     created_at: Mapped[datetime] = created_at_column()

@@ -126,6 +126,10 @@ class DaySummary(BaseModel):
     sources: tuple[UUID, ...] = Field(
         default=(), description="The events and signals it was made from."
     )
+    comment_ids: tuple[UUID, ...] = Field(
+        default=(),
+        description="The human comments it was made from, so a deletion can erase it.",
+    )
     stale: bool = Field(
         default=False,
         description="True if something it was made from was deleted: made again later.",
@@ -140,9 +144,24 @@ class ChapterSummary(BaseModel):
     sources: tuple[UUID, ...] = Field(
         default=(), description="The events and signals it was made from."
     )
+    comment_ids: tuple[UUID, ...] = Field(
+        default=(),
+        description="The human comments it was made from, so a deletion can erase it.",
+    )
     stale: bool = Field(
         default=False,
         description="True if something it was made from was deleted: made again later.",
+    )
+
+
+class ChapterDraft(BaseModel):
+    """What the model writes when a week's day summaries become one chapter."""
+
+    model_config = ConfigDict(frozen=True)
+
+    text: str = Field(
+        min_length=1,
+        description="What happened that week, in one paragraph of at most 120 words.",
     )
 
 
@@ -325,6 +344,10 @@ class NewRelationship(BaseModel):
     )
     moments: tuple[str, ...] = Field(
         default=(), description="Key moments, oldest first."
+    )
+    comment_ids: tuple[UUID, ...] = Field(
+        default=(),
+        description="Humans: the comments the notes were made from (to erase them).",
     )
 
 

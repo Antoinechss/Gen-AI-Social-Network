@@ -33,6 +33,17 @@ fail() {
   exit 1
 }
 
+# The dev stack uses fake backends. A real one is for one run, on purpose: name it on the
+# command line AND add GENAI_DEV_ALLOW_PAID=1. A value in services/agents/.env can't turn
+# one on (an environment variable beats the file).
+for var in GENAI_LLM_BACKEND GENAI_EMBEDDER_BACKEND GENAI_MEDIA_BACKEND; do
+  value="$(printenv "$var" || true)"
+  if [ -n "$value" ] && [ "$value" != fake ] && [ "${GENAI_DEV_ALLOW_PAID:-}" != 1 ]; then
+    fail "$var=$value is a paid backend: add GENAI_DEV_ALLOW_PAID=1 to use it on purpose"
+  fi
+  export "$var=${value:-fake}"
+done
+
 # --- Checks, before anything is started ---
 
 for tool in docker uv curl; do

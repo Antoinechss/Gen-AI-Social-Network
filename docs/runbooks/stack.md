@@ -2,13 +2,18 @@
 
 The first time, follow "Running everything locally" in the [README](../../README.md).
 
-**Start:** `scripts/dev-up.sh`. It uses the settings in `services/agents/.env`. To use real
-text models with fake media, and leave the agents' schedules off, for this run only:
+**Start:** `scripts/dev-up.sh`. The LLM, the embedder and the media are fake, whatever
+`services/agents/.env` says: the script sets them. To use a real one, for this run only
+(it costs money), name it on the command line and add `GENAI_DEV_ALLOW_PAID=1`, for example
+real text models with fake media and the agents' schedules off:
 
 ```sh
-GENAI_LLM_BACKEND=litellm GENAI_EMBEDDER_BACKEND=openai GENAI_MEDIA_BACKEND=fake \
+GENAI_DEV_ALLOW_PAID=1 GENAI_LLM_BACKEND=litellm GENAI_EMBEDDER_BACKEND=openai \
   GENAI_SCHEDULES_ENABLED=false scripts/dev-up.sh
 ```
+
+Don't mix embedders on one database: vectors from the fake and the OpenAI embedder aren't
+comparable.
 
 `GENAI_SCHEDULES_ENABLED` doesn't pause schedules that are already running: only
 `sync_schedules --apply` changes them (see [cost-alert.md](cost-alert.md)).

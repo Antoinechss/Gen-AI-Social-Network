@@ -30,6 +30,7 @@ from genai_social.agents.schemas.engagement import (
     DailyReflection,
     ReplyBatch,
     ReplyDraft,
+    SignalDraft,
 )
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
@@ -41,6 +42,7 @@ from genai_social.agents.schemas.loop import (
     ResearchNotes,
     Verdict,
 )
+from genai_social.agents.schemas.memory import ChapterDraft
 from genai_social.agents.schemas.persona import Persona
 from genai_social.fakes.web import CANNED_QUOTE
 
@@ -48,6 +50,24 @@ COMMENT_ID = re.compile(r"comment_id\W+([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{
 DOMAIN = re.compile(r"Allowed domains [^:]*: ([^,\s]+)")
 PAGE_URL = re.compile(r"<page url='([^']+)'>")
 REPLY_LIMIT = re.compile(r"at most (\d+)")
+
+
+def _daily_reflection(prompt: str) -> DailyReflection:
+    ids = tuple(dict.fromkeys(UUID(i) for i in COMMENT_ID.findall(prompt)))[:2]
+    return DailyReflection(
+        insights=("offline mode: a quiet day",),
+        life_timeline_summary="Nothing happened; the offline LLM is in charge.",
+        day_summary="Offline day: the persona posted and answered what came in.",
+        signals=(
+            (
+                SignalDraft(
+                    theme="offline", text="Wants more of the same.", comment_ids=ids
+                ),
+            )
+            if ids
+            else ()
+        ),
+    )
 
 
 def _plan(prompt: str) -> PostPlan:
@@ -132,9 +152,9 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
         action="accept",
     ),
     ReplyBatch: _replies,
-    DailyReflection: lambda _: DailyReflection(
-        insights=("offline mode: a quiet day",),
-        life_timeline_summary="Nothing happened; the offline LLM is in charge.",
+    DailyReflection: lambda prompt: _daily_reflection(prompt),
+    ChapterDraft: lambda prompt: ChapterDraft(
+        text="Offline week: " + " ".join(prompt.split("\n")[1:3])[:300]
     ),
 }
 

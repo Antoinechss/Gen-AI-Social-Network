@@ -146,6 +146,20 @@ class Simulation:
             for owner, event, _ in self.story.events.values():
                 if owner == persona.core.id:
                     report.events[event.kind] = report.events.get(event.kind, 0) + 1
+            report.signals = [
+                s.theme for o, s in self.story.signals.values() if o == persona.core.id
+            ]
+            report.day_summaries = sum(
+                1 for key in self.story.day_rows if key[0] == persona.core.id
+            )
+            report.chapters = sum(
+                1 for key in self.story.chapters if key[0] == persona.core.id
+            )
+            report.people = sum(
+                1
+                for o, r in self.story.relations.values()
+                if o == persona.core.id and r.kind == "human"
+            )
             for record in self.story.trace:
                 if record.persona_id == persona.core.id:
                     steps = report.decisions

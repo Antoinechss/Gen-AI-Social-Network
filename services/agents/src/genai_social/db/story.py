@@ -357,6 +357,7 @@ class PostgresStoryStore:
             "day": summary.day,
             "text": summary.text,
             "sources": list(summary.sources),
+            "comment_ids": list(summary.comment_ids),
             "stale": summary.stale,
         }
         statement = insert(DaySummaryRow).values(**values)
@@ -380,7 +381,11 @@ class PostgresStoryStore:
             rows = (await session.scalars(query)).all()
         return tuple(
             DaySummary(
-                day=row.day, text=row.text, sources=tuple(row.sources), stale=row.stale
+                day=row.day,
+                text=row.text,
+                sources=tuple(row.sources),
+                comment_ids=tuple(row.comment_ids),
+                stale=row.stale,
             )
             for row in reversed(rows)
         )
@@ -393,6 +398,7 @@ class PostgresStoryStore:
             "week_start": summary.week_start,
             "text": summary.text,
             "sources": list(summary.sources),
+            "comment_ids": list(summary.comment_ids),
             "stale": summary.stale,
             "embedding": await self._embed_if_affordable(persona_id, summary.text),
         }
@@ -421,6 +427,7 @@ class PostgresStoryStore:
             week_start=row.week_start,
             text=row.text,
             sources=tuple(row.sources),
+            comment_ids=tuple(row.comment_ids),
             stale=row.stale,
         )
 
@@ -612,11 +619,31 @@ class PostgresStoryStore:
                     AudienceSignalRow.persona_id == persona_id
                 )
             )
+            summary_ids = [
+                ids
+                for table in (DaySummaryRow, ChapterSummaryRow)
+                for ids in await session.scalars(
+                    select(table.comment_ids).where(table.persona_id == persona_id)
+                )
+            ]
+            profiles = [
+                [UUID(i) for i in row.data.get("comment_ids", ())]
+                for row in await session.scalars(
+                    select(RelationshipRow).where(
+                        RelationshipRow.persona_id == persona_id,
+                        RelationshipRow.kind == "human",
+                    )
+                )
+            ]
             return tuple(
                 dict.fromkeys(
                     [
                         *(i for k, refs in events for i in comment_refs(k, refs)),
-                        *(i for ids in signal_ids for i in ids),
+                        *(
+                            i
+                            for ids in (*signal_ids, *summary_ids, *profiles)
+                            for i in ids
+                        ),
                     ]
                 )
             )
@@ -641,10 +668,31 @@ class PostgresStoryStore:
                     AudienceSignalRow.comment_ids.overlap(ids),
                 )
             )
+            relationships = [
+                row.id
+                for row in await session.scalars(
+                    select(RelationshipRow).where(
+                        RelationshipRow.persona_id == persona_id,
+                        RelationshipRow.kind == "human",
+                    )
+                )
+                if {str(i) for i in ids} & set(row.data.get("comment_ids", ()))
+            ]
+            # Summaries made from them are made again later.
+            for stale_table in (DaySummaryRow, ChapterSummaryRow):
+                await session.execute(
+                    update(stale_table)
+                    .where(
+                        stale_table.persona_id == persona_id,
+                        stale_table.comment_ids.overlap(ids),
+                    )
+                    .values(stale=True)
+                )
             erased = 0
             for entity_type, entity_ids in (
                 ("event", events.all()),
                 ("signal", signals.all()),
+                ("relationship", relationships),
             ):
                 for entity_id in entity_ids:
                     erased += await self._delete(
