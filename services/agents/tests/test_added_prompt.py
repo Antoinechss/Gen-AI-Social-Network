@@ -9,7 +9,6 @@ from genai_social.agents.media_limits import NARRATION_CHARS, load_video_limits
 from genai_social.agents.reasoning.added_prompt import (
     added_prompt,
     added_prompt_problem,
-    faceless_prompt,
 )
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.drafting_steps import AMBIENT_AUDIO
@@ -56,9 +55,7 @@ def test_the_text_is_what_the_pipeline_adds() -> None:
         fakes = setup(persona)
         assert run(persona, fakes).status == "submitted"
         assert added_prompt(persona) in fakes.media.specs[0].prompt
-    # A faceless persona's text is drawn by code: its prompts say there is none.
-    assert added_prompt(FACELESS) == faceless_prompt()
-    assert "no text" in added_prompt(FACELESS).lower()
+    assert added_prompt(FACELESS) == ""
 
 
 def test_a_persona_at_the_limit_can_post_and_the_model_is_told_its_limit() -> None:

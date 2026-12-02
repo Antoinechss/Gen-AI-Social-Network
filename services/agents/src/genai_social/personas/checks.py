@@ -176,14 +176,12 @@ async def _check_images(
     probe: Probe,
 ) -> set[str]:
     """The names it used: an embodied persona's reference images, or a faceless one's
-    style images and signature image."""
+    style images."""
     module = persona.module
     if isinstance(module, EmbodiedModule):
         listed = list(module.reference_images)
     elif isinstance(module, FacelessModule):
         listed = list(module.style_reference_images)
-        if module.overlay_template and module.overlay_template.signature_image:
-            listed.append(module.overlay_template.signature_image)
     else:
         return set()
     folder = ASSETS_ROOT / persona.core.handle

@@ -94,7 +94,7 @@ deletes them yet.
 
 ## Narration through text to speech
 
-For maps, and for faceless and partial personas, which the video provider can't narrate:
+For faceless and partial personas, which the video provider can't narrate:
 the video is made with ambient sound, and a text-to-speech model says the narration in the
 persona's own voice, cloned from its recording (`voice.mp3` or `voice.wav`, see
 [persona-import.md](persona-import.md)). The model is `providers.fal.tts` in
@@ -123,7 +123,7 @@ compare by ear. The recording is the owner's own synthetic voice file (5 to 30 s
 |---|---|---|
 | 1. short | "France's longest land border is not in Europe. It is with Brazil." | about 65 |
 | 2. numbers and names | "Greenland covers about 2.2 million square kilometres. Africa covers about 30 million." | about 85 |
-| 3. longer | the sample border narration in `dev/` (about 25 words) | about 150 |
+| 3. longer | "On this map, Greenland looks as big as Africa. Slide it to the equator, and Africa is about fourteen times bigger." | about 113 |
 
 That is 300 characters per model: about $0.0012 with HeyGen and $0.015 with F5, so **about
 $0.017 for the six clips, at most $0.024 if the texts are longer, under the $0.05 limit**.

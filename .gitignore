@@ -23,7 +23,6 @@ htmlcov/
 # and downloaded copies
 services/agents/.media/
 services/agents/.media-cache/
-services/agents/.map-cache/
 # Personas' reference images and voice clips (`personas sync`): never in Git
 services/agents/assets/
 # Still images the API makes from them

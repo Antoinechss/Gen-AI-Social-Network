@@ -1,5 +1,5 @@
-"""Real files for the tests that draw: tiny videos, pictures and recordings made with
-ffmpeg, and ways to look at what was drawn."""
+"""Real files for the tests that add narration: tiny videos and recordings made with
+ffmpeg, and ways to look at the result."""
 
 import json
 import shutil
@@ -9,22 +9,8 @@ from pathlib import Path
 
 import pytest
 
-
-def _filters() -> str:
-    if shutil.which("ffmpeg") is None:
-        return ""
-    done = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-filters"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return done.stdout
-
-
 needs_ffmpeg = pytest.mark.skipif(
-    shutil.which("ffmpeg") is None or " drawtext " not in _filters(),
-    reason="ffmpeg with drawtext isn't installed",
+    shutil.which("ffmpeg") is None, reason="ffmpeg isn't installed"
 )
 
 
@@ -49,19 +35,6 @@ def make_video(
     if audio:
         arguments += ["-c:a", "aac", "-shortest"]
     ffmpeg(*arguments, str(path))
-    return path
-
-
-def make_png(path: Path, size: str = "72x128") -> Path:
-    ffmpeg(
-        "-f",
-        "lavfi",
-        "-i",
-        f"color=c=0x203040:size={size}",
-        "-frames:v",
-        "1",
-        str(path),
-    )
     return path
 
 
@@ -110,39 +83,3 @@ def duration(path: Path) -> float:
         check=True,
     )
     return float(json.loads(done.stdout)["format"]["duration"])
-
-
-def frame(path: Path, seconds: float = 0.0) -> bytes:
-    """One frame as raw RGB bytes."""
-    done = subprocess.run(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-ss",
-            str(seconds),
-            "-i",
-            str(path),
-            "-frames:v",
-            "1",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "pipe:1",
-        ],
-        capture_output=True,
-        check=True,
-    )
-    return done.stdout
-
-
-def pixel(data: bytes, width: int, x: int, y: int) -> tuple[int, int, int]:
-    start = (y * width + x) * 3
-    return data[start], data[start + 1], data[start + 2]
-
-
-def differs(a: bytes, b: bytes, share: float = 0.002) -> bool:
-    """Whether at least `share` of the pixels are different."""
-    changed = sum(1 for i in range(0, len(a), 3) if a[i : i + 3] != b[i : i + 3])
-    return changed / (len(a) / 3) >= share

@@ -41,7 +41,6 @@ from genai_social.media.cdn import CdnPurger, CloudflarePurger, NoCdn
 from genai_social.media.jobs import MediaJobs
 from genai_social.media.publishing import BucketPublicMedia, NoPublicMedia
 from genai_social.media.s3 import PublicBucket, S3MediaStorage, s3_client
-from genai_social.media.speech import TextToSpeech
 from genai_social.media.storage import LocalMediaStorage, MediaStorage
 from genai_social.settings import (
     BackendNotReady,
@@ -196,34 +195,6 @@ def build_media(
         ) from None
 
 
-def build_maps(
-    settings: Settings, inner: MediaClient, storage: MediaStorage
-) -> MediaClient:
-    """Maps for faceless personas that draw them (render_mode code_maps): drawn here,
-    with no video model. Every other persona goes to `inner`. The fake backends draw
-    real maps too, with silent narration: it costs nothing."""
-    from genai_social.fakes.speech import SilentSpeech
-    from genai_social.media.client import PaidMediaClient
-    from genai_social.media.code_media import CodeMapsMedia
-    from genai_social.media.geo import natural_earth
-    from genai_social.media.geo_fetch import CachedDetail, HttpFetch
-    from genai_social.media.maps import MapRenderer
-
-    speech: TextToSpeech | None = None
-    if isinstance(inner, PaidMediaClient):
-        speech = inner if inner.speaks else None
-    elif settings.media_backend == "fake":
-        speech = SilentSpeech()
-    detail = CachedDetail(settings.map_cache_dir, HttpFetch(settings.maps_user_agent))
-    return CodeMapsMedia(
-        inner,
-        renderer=MapRenderer(natural_earth(), detail),
-        storage=storage,
-        speech=speech,
-        assets=settings.assets_dir,
-    )
-
-
 def build_pages(settings: Settings) -> PageFetcher:
     """Real pages whenever the model is real: it must never be grounded on fake ones."""
     if settings.llm_backend == "fake":
@@ -271,11 +242,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
         embedder = build_embedder(settings, calls)
         yield PipelineDeps(
             llm=build_llm(settings, calls),
-            media=build_maps(
-                settings,
-                build_media(settings, calls, PostgresMediaJobs(sessions), storage),
-                storage,
-            ),
+            media=build_media(settings, calls, PostgresMediaJobs(sessions), storage),
             public_media=build_public_media(settings, sessions, storage),
             memory=PostgresMemoryStore(sessions, embedder),
             story=PostgresStoryStore(sessions, embedder),

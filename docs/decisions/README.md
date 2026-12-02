@@ -32,4 +32,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted |
 | [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted |
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
-| [0021: Text and maps are drawn by code, not by video models](0021-overlays-in-code.md) | Accepted |
+| [0021: Faceless personas use the same media pipeline as every other persona](0021-faceless-personas-use-the-same-pipeline.md) | Accepted |

@@ -5,7 +5,6 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from genai_social.agents.schemas.overlay import OverlayTemplate
 from genai_social.agents.schemas.shared import (
     ASSETS_ROOT,
     VoiceProfile,
@@ -40,7 +39,7 @@ FICTIONAL_CHARACTER = (
 )
 """In every prompt that generates an animal or non-human character (embodied personas
 with another character_kind, and mascots), where FICTIONAL_PERSON doesn't fit
-(docs/decisions/0021-overlays-in-code.md, which amends ADR 0014)."""
+(ADR 0021, which amends ADR 0014)."""
 
 CharacterKind = Literal["human", "animal", "non_human"]
 
@@ -119,17 +118,6 @@ class FacelessModule(BaseModel):
         default=None,
         description="Optional voice-over; null for text or music-only content.",
     )
-    render_mode: Literal["generate", "code_maps"] = Field(
-        default="generate",
-        description="'generate' uses a video model; 'code_maps' draws maps in code.",
-    )
-    """code_maps: maps and animations are drawn from Natural Earth data, with a spoken
-    voice-over and no video model call (ADR 0021)."""
-    overlay_template: OverlayTemplate | None = Field(
-        default=None,
-        description="Where and how on-screen text is drawn, in code. Null: none.",
-    )
-    """Titles, labels, step numbers, the source line and signature elements."""
     style_reference_images: tuple[ReferenceImage, ...] = Field(
         default=(),
         max_length=3,

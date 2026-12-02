@@ -38,8 +38,8 @@ video_with_references = "fal-ai/kling-video/o3/standard/reference-to-video"
 image = "fal-ai/kling-image/o3/text-to-image"
 image_with_references = "fal-ai/kling-image/o3/image-to-image"
 voice = "fal-ai/kling-video/create-voice"
-# Text to speech, for narration that code adds to a video it draws or that the provider
-# can't narrate (faceless and partial personas, and maps): it clones the persona's own
+# Text to speech, for narration that code adds to a video the provider can't narrate
+# (faceless and partial personas): it clones the persona's own
 # voice from its recording, priced per 1,000 characters (prices.toml). NOT SET until the
 # owner picks one after the listening test (docs/runbooks/media.md). Candidates, read on
 # 2026-12-02 on fal's pages (they say only "commercial use": read the terms before

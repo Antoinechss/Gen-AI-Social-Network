@@ -27,7 +27,6 @@ from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import MediaImage, TransientError
 from genai_social.agents.schemas.archetypes import (
     EmbodiedModule,
-    FacelessModule,
     PartialModule,
 )
 from genai_social.agents.schemas.loop import GenerationSpec
@@ -41,7 +40,6 @@ from genai_social.media.config import MediaConfig
 from genai_social.media.frames import Frames
 from genai_social.media.http import DownloadFailed, Http, NoAnswer, NotSent
 from genai_social.media.jobs import JobKind, MediaJob, MediaJobs
-from genai_social.media.overlay import OverlayCompositor
 from genai_social.media.speech import AMBIENT_AUDIO, MAX_SPEECH_CHARS, SpokenAudio
 from genai_social.media.storage import MediaStorage, extension_of, media_name
 
@@ -153,11 +151,9 @@ class PaidMediaClient(ABC):
         http: Http,
         assets: Path,
         clock: Callable[[], datetime] = _utcnow,
-        compositor: OverlayCompositor | None = None,
     ) -> None:
-        """`assets` is the folder that personas' file paths start from. `compositor`
-        draws overlays. Raises UnknownPrice if prices.toml can't price one of the
-        models."""
+        """`assets` is the folder that personas' file paths start from. Raises
+        UnknownPrice if prices.toml can't price one of the models."""
         self._config = config.provider
         self._generation = config.generation
         self._calls = calls
@@ -167,7 +163,6 @@ class PaidMediaClient(ABC):
         self._http = http
         self._assets = assets
         self._clock = clock
-        self._compositor = compositor or OverlayCompositor()
         self._check_prices()
 
     def _check_prices(self) -> None:
@@ -595,47 +590,24 @@ class PaidMediaClient(ABC):
     async def _compose(
         self, path: Path, spec: GenerationSpec, persona: Persona, key: str, step: str
     ) -> None:
-        """What code adds to the provider's file, in place: the persona's overlay (text
-        drawn from its template, never by the model) and, for a persona the provider
-        can't narrate, its voice-over. Nothing changes the file until both are done."""
+        """For a persona the provider can't narrate: its voice-over, added to the file in
+        place. Nothing changes the file until the narration is ready."""
         module = persona.module
-        speak = spec.narration_script is not None and self._can_speak(persona)
-        template = (
-            module.overlay_template if isinstance(module, FacelessModule) else None
-        )
-        if spec.overlay is None and not speak:
+        if spec.narration_script is None or not self._can_speak(persona):
             return
-        kind = ".mp4" if spec.media_type == "video" else ".png"
-        with tempfile.TemporaryDirectory(prefix="finish-") as folder:
-            current = path
-            if spec.overlay is not None and template is not None:
-                drawn = Path(folder) / f"overlay{kind}"
-                await self._compositor.apply(
-                    current,
-                    drawn,
-                    text=spec.overlay,
-                    template=template,
-                    logo=self._logo(template.signature_image, persona),
+        if module.voice is None:
+            return
+        async with self._speech(key, spec.narration_script, persona, step) as audio:
+            with tempfile.TemporaryDirectory(prefix="narrated-") as folder:
+                narrated = Path(folder) / "narrated.mp4"
+                await asyncio.to_thread(
+                    ffmpeg.mux_narration,
+                    path,
+                    audio.path,
+                    module.voice.speaking_pace,
+                    narrated,
                 )
-                current = drawn
-            if speak and spec.narration_script is not None and module.voice is not None:
-                async with self._speech(
-                    key, spec.narration_script, persona, step
-                ) as audio:
-                    narrated = Path(folder) / "narrated.mp4"
-                    await asyncio.to_thread(
-                        ffmpeg.mux_narration,
-                        current,
-                        audio.path,
-                        module.voice.speaking_pace,
-                        narrated,
-                    )
-                current = narrated
-            if current != path:
-                await asyncio.to_thread(shutil.copyfile, current, path)
-
-    def _logo(self, name: str | None, persona: Persona) -> Path | None:
-        return self._asset(name, persona).path if name else None
+                await asyncio.to_thread(shutil.copyfile, narrated, path)
 
     # --- Text to speech ---
 

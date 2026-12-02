@@ -5,10 +5,8 @@ from genai_social.agents.schemas.archetypes import (
     FICTIONAL_CHARACTER,
     FICTIONAL_PERSON,
     EmbodiedModule,
-    FacelessModule,
     PartialModule,
 )
-from genai_social.agents.schemas.overlay import NO_TEXT
 from genai_social.agents.schemas.persona import Persona
 
 
@@ -42,19 +40,15 @@ def signature_prompt(module: PartialModule) -> str:
     return f"Visual signature: {module.visual_signature}."
 
 
-def faceless_prompt() -> str:
-    """The text is drawn by code afterwards, from the persona's overlay template."""
-    return f"{NO_TEXT[0].upper()}{NO_TEXT[1:]}."
-
-
 def added_prompt(persona: Persona) -> str:
+    """Empty for faceless personas."""
     match persona.module:
         case EmbodiedModule() as module:
             return identity_prompt(module)
         case PartialModule() as module:
             return signature_prompt(module)
-        case FacelessModule():
-            return faceless_prompt()
+        case _:
+            return ""
 
 
 def added_prompt_problem(persona: Persona, limits: VideoLimits) -> str | None:

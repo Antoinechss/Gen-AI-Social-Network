@@ -22,8 +22,6 @@ from genai_social.agents.schemas.archetypes import (
     FacelessModule,
     ReferenceImage,
 )
-from genai_social.agents.schemas.maps import MapSpec
-from genai_social.agents.schemas.overlay import OverlayText
 from genai_social.agents.schemas.persona import Persona, Ratio
 from genai_social.agents.schemas.shared import VoiceProfile
 
@@ -225,14 +223,6 @@ class GenerationSpec(BaseModel):
     reference_role: Literal["character", "style"] = Field(
         default="character",
         description="What references are for: the character, or the style.",
-    )
-    overlay: OverlayText | None = Field(
-        default=None,
-        description="On-screen text, drawn by code, never by the model.",
-    )
-    map: MapSpec | None = Field(
-        default=None,
-        description="What a persona that draws maps in code shows.",
     )
 
     @model_validator(mode="after")

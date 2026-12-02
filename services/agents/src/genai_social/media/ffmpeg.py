@@ -1,20 +1,18 @@
-"""Running ffmpeg and ffprobe for what code makes: overlays, maps, narration.
+"""Running ffmpeg and ffprobe for what code adds to a file: narration.
 
 Never given a text that comes from a model on its command line: those go in files.
 """
 
-import asyncio
 import json
 import math
 import shutil
 import subprocess
-from collections.abc import Iterable
 from pathlib import Path
 
 from genai_social.agents.reasoning.context import StepFailed
 
 TIMEOUT_S = 600
-"""A map video renders in less than this, even on a small server."""
+"""Muxing a narration takes far less, even on a small server."""
 LOCAL_ONLY = ("-hide_banner", "-v", "error", "-protocol_whitelist", "file,pipe")
 """A file can't make ffmpeg open anything else."""
 
@@ -34,9 +32,7 @@ def require() -> None:
     """Raises StepFailed if ffmpeg isn't installed."""
     missing = [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
     if missing:
-        raise StepFailed(
-            f"code-made media needs {' and '.join(missing)}: install ffmpeg"
-        )
+        raise StepFailed(f"narration needs {' and '.join(missing)}: install ffmpeg")
 
 
 def run(*arguments: str, data: bytes | None = None) -> bytes:
@@ -83,34 +79,6 @@ def duration_s(path: Path) -> float:
     return value
 
 
-def size(path: Path) -> tuple[int, int]:
-    """Width and height of an image or a video."""
-    try:
-        done = subprocess.run(
-            (
-                "ffprobe",
-                *LOCAL_ONLY,
-                "-of",
-                "json",
-                "-select_streams",
-                "v:0",
-                "-show_entries",
-                "stream=width,height",
-                f"file:{path}",
-            ),
-            capture_output=True,
-            timeout=60,
-            check=True,
-        )
-        stream = json.loads(done.stdout)["streams"][0]
-        width, height = int(stream["width"]), int(stream["height"])
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError):
-        raise StepFailed("a file isn't a readable image or video") from None
-    if width <= 0 or height <= 0:
-        raise StepFailed("a file has no size")
-    return width, height
-
-
 TEMPO = {"slow": 0.92, "medium": 1.0, "fast": 1.1}
 """A voice's speaking_pace, as the speed its recording is played at."""
 SLACK_S = 0.05
@@ -133,55 +101,3 @@ def mux_narration(video: Path, audio: Path, pace: str, target: Path) -> None:
     arguments += ["-filter_complex", graph, *video_options, "-map", "[a]"]
     arguments += ["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]
     run(*arguments, f"file:{target}")
-
-
-async def run_async(*arguments: str, data: bytes | None = None) -> bytes:
-    return await asyncio.to_thread(run, *arguments, data=data)
-
-
-def encode_frames(
-    frames: Iterable[bytes],
-    size: tuple[int, int],
-    fps: int,
-    audio: Path | None,
-    target: Path,
-) -> None:
-    """Encode raw RGB frames (one bytes object each) into an mp4, with `audio` if any.
-    Frames are streamed: a whole video never sits in memory."""
-    width, height = size
-    command = [
-        "ffmpeg", "-y", *LOCAL_ONLY,
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}",
-        "-r", str(fps), "-i", "pipe:0",
-    ]  # fmt: skip
-    if audio is not None:
-        # Padded with silence: the video decides how long it lasts.
-        command += _guarded(("-i", f"file:{audio}"))
-        command += ["-af", "apad", "-c:a", "aac", "-b:a", "128k", "-shortest"]
-    command += [
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart", f"file:{target}",
-    ]  # fmt: skip
-    try:
-        process = subprocess.Popen(
-            command, stdin=subprocess.PIPE, stderr=subprocess.PIPE
-        )
-    except OSError as exc:
-        raise StepFailed(f"ffmpeg can't start: {type(exc).__name__}") from None
-    assert process.stdin is not None and process.stderr is not None
-    try:
-        for frame in frames:
-            process.stdin.write(frame)
-        process.stdin.close()
-        error = (
-            process.stderr.read().decode("utf-8", "replace").strip().splitlines()[-3:]
-        )
-        code = process.wait(timeout=TIMEOUT_S)
-    except (OSError, subprocess.TimeoutExpired):
-        process.kill()
-        raise StepFailed("ffmpeg stopped while encoding frames") from None
-    except BaseException:  # the frames failed: don't leave ffmpeg waiting for more
-        process.kill()
-        raise
-    if code:
-        raise StepFailed("ffmpeg failed: " + " | ".join(error))

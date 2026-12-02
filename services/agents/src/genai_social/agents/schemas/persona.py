@@ -254,17 +254,14 @@ class Persona(BaseModel):
             )
 
         if isinstance(module, FacelessModule):
-            paths = [*module.style_reference_images]
-            if module.overlay_template and module.overlay_template.signature_image:
-                paths.append(module.overlay_template.signature_image)
             foreign = [
                 path
-                for path in paths
+                for path in module.style_reference_images
                 if asset_handle(path) != core.handle  # also paths outside assets/
             ]
             if foreign:
                 raise ValueError(
-                    f"style_reference_images and the signature image must live under "
+                    f"style_reference_images must live under "
                     f"assets/personas/{core.handle}/, got {foreign}"
                 )
 

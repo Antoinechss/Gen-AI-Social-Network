@@ -1,4 +1,4 @@
-"""Persona schema v2: story_mode, the faceless module's rendering fields and the
+"""Persona schema v2: story_mode, the faceless module's style images and the
 character kind. Files written before them must still import."""
 
 from typing import Any
@@ -75,15 +75,7 @@ def test_files_from_before_v2_still_import() -> None:
     old = persona(faceless_module())
     module = old.module
     assert isinstance(module, FacelessModule)
-    assert (
-        module.render_mode,
-        module.overlay_template,
-        module.style_reference_images,
-    ) == (
-        "generate",
-        None,
-        (),
-    )
+    assert module.style_reference_images == ()
     raw = old.model_dump_json()
     assert Persona.model_validate_json(raw) == old
     assert isinstance(persona(embodied_module()).module, EmbodiedModule)
@@ -93,19 +85,11 @@ def test_a_faceless_persona_can_have_everything_v2_adds() -> None:
     folder = f"assets/personas/{HANDLE}"
     made = persona(
         faceless_module(
-            render_mode="code_maps",
-            overlay_template={
-                "signature_text": "@nova",
-                "signature_image": f"{folder}/logo.png",
-            },
             style_reference_images=[f"{folder}/style1.png", f"{folder}/style2.png"],
         )
     )
     module = made.module
     assert isinstance(module, FacelessModule)
-    assert module.render_mode == "code_maps"
-    assert module.overlay_template is not None
-    assert module.overlay_template.title is not None  # slots have defaults
     assert len(module.style_reference_images) == 2
 
 
@@ -118,30 +102,12 @@ def test_a_faceless_persona_can_have_everything_v2_adds() -> None:
         faceless_module(
             style_reference_images=[f"assets/personas/{HANDLE}/{n}.png" for n in "abcd"]
         ),
-        faceless_module(
-            overlay_template={"signature_image": "assets/personas/other/x.png"}
-        ),
-        faceless_module(overlay_template={"signature_image": "logo.png"}),
     ],
-    ids=["other persona", "dots", "absolute", "four", "other logo", "no folder"],
+    ids=["other persona", "dots", "absolute", "four"],
 )
 def test_a_faceless_persona_only_uses_its_own_images(module: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         persona(module)
-
-
-@pytest.mark.parametrize(
-    "template",
-    [
-        {"title": {"position": "top", "color": "red"}},
-        {"title": {"position": "top", "size_pct": 40}},
-        {"title": {"position": "nowhere"}},
-        {"signature_text": "x" * 41},
-    ],
-)
-def test_an_overlay_template_is_checked(template: dict[str, Any]) -> None:
-    with pytest.raises(ValidationError):
-        persona(faceless_module(overlay_template=template))
 
 
 # --- The safeguard in character prompts ---
@@ -203,3 +169,64 @@ def test_what_the_safeguard_adds_counts_in_the_character_limit() -> None:
     animal = make_persona(embodied_module(character_kind="animal"))
     human = make_persona(embodied_module())
     assert len(added_prompt(animal)) > len(added_prompt(human))  # the longer words
+
+
+# --- Faceless personas go through the same pipeline as the others ---
+
+
+def with_style_images() -> Persona:
+    folder = f"assets/personas/{HANDLE}"
+    return persona(
+        faceless_module(style_reference_images=[f"{folder}/s1.png", f"{folder}/s2.png"])
+    )
+
+
+def test_a_faceless_image_post_gets_its_style_images_as_style() -> None:
+    from tests import helpers
+
+    made = with_style_images()
+    fakes = helpers.setup(made, helpers.plan().model_copy(update={"format": "image"}))
+    assert helpers.run(made, fakes).status == "submitted"
+    sent = fakes.media.specs[0]
+    assert sent.media_type == "image"
+    assert sent.reference_role == "style"
+    assert set(sent.reference_images) == set(made.module.style_reference_images)  # type: ignore[union-attr]
+
+
+def test_a_faceless_persona_without_style_images_sends_none() -> None:
+    from tests import helpers
+
+    fakes = helpers.setup(
+        helpers.FACELESS, helpers.plan().model_copy(update={"format": "image"})
+    )
+    assert helpers.run(helpers.FACELESS, fakes).status == "submitted"
+    assert fakes.media.specs[0].reference_images == ()
+    assert fakes.media.specs[0].reference_role == "character"
+
+
+def test_a_faceless_style_goes_in_the_system_prompt_like_any_other() -> None:
+    from genai_social.agents.reasoning.steps import persona_system_prompt
+
+    made = persona(faceless_module(visual_style="grainy 16mm film, warm tones"))
+    assert "grainy 16mm film, warm tones" in persona_system_prompt(made)
+
+
+# --- home_setting ---
+
+
+def test_home_setting_is_not_in_the_media_prompts_so_it_needs_no_room_in_the_limit() -> (
+    None
+):
+    """The 1,500-character check counts what code adds to a prompt. A long home_setting
+    reaches only the continuity check and the persona JSON, never the media prompt."""
+    from genai_social.agents.media_limits import load_video_limits
+    from genai_social.agents.reasoning.added_prompt import (
+        added_prompt_problem,
+    )
+
+    plain = persona(embodied_module())
+    long = persona(embodied_module(home_setting="a very long place " * 40))
+    assert "very long place" not in added_prompt(long)
+    assert added_prompt(long) == added_prompt(plain)
+    limits = load_video_limits()
+    assert added_prompt_problem(long, limits) == added_prompt_problem(plain, limits)

@@ -61,8 +61,7 @@ jobs:
           key: temporal-binaries-${{ runner.os }}-${{ hashFiles('services/agents/uv.lock') }}
           restore-keys: temporal-binaries-${{ runner.os }}-
 
-      # The tests that draw (overlays, maps, narration) use the real ffmpeg, with drawtext
-      # and libx264.
+      # The tests that add narration to a video use the real ffmpeg, with libx264.
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 

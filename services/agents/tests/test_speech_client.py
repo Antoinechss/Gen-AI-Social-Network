@@ -1,5 +1,5 @@
 """Text to speech through the paid client, and what code adds to a provider's file: the
-persona's overlay and, for personas the provider can't narrate, its voice-over."""
+voice-over for personas the provider can't narrate."""
 
 import asyncio
 from decimal import Decimal
@@ -12,7 +12,6 @@ from temporalio.testing import ActivityEnvironment
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.schemas.archetypes import FICTIONAL_CHARACTER, FICTIONAL_PERSON
 from genai_social.agents.schemas.loop import GenerationSpec
-from genai_social.agents.schemas.overlay import OverlayText
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.prices import UnknownPrice
 from genai_social.media import ffmpeg
@@ -26,16 +25,7 @@ from tests.factories import (
     partial_module,
 )
 from tests.media_fakes import MP4, TTS_PRICE, MediaLab, answer, fal_provider
-from tests.render_helpers import (
-    differs,
-    duration,
-    frame,
-    make_png,
-    make_video,
-    make_wav,
-    needs_ffmpeg,
-    streams,
-)
+from tests.render_helpers import duration, make_video, make_wav, needs_ffmpeg, streams
 from tests.test_media_client import attempt, image, video
 
 F5 = "fal-ai/f5-tts"
@@ -245,46 +235,11 @@ def test_a_video_without_narration_gets_no_speech_job(tmp_path: Path) -> None:
 
 
 @needs_ffmpeg
-def test_the_overlay_is_drawn_on_the_providers_file_before_it_is_kept(
-    tmp_path: Path,
-) -> None:
-    persona = faceless(overlay_template={"signature_text": "@nova"})
-    lab = MediaLab(tmp_path, persona, fal_provider())
-    source = mp4(tmp_path)
-    lab.provider.files = [source]
-    spec = video(
-        overlay=OverlayText(title="Why it spins", source_line="Source: nasa.gov")
-    )
-    uri = attempt(lab, spec)
-    stored = lab.storage.path(uri)
-    assert differs(frame(tmp_path / "provider.mp4", 0.5), frame(stored, 0.5))
-    assert streams(stored)["video"]["codec_name"] == "h264"
-
-
-@needs_ffmpeg
 def test_a_plain_file_is_kept_exactly_as_the_provider_made_it(tmp_path: Path) -> None:
     lab = MediaLab(tmp_path, faceless(), fal_provider())
     lab.provider.files = [MP4]
     uri = attempt(lab, video())
-    assert (
-        lab.storage.path(uri).read_bytes() == MP4
-    )  # no overlay, no narration: untouched
-
-
-@needs_ffmpeg
-def test_an_overlay_on_a_picture_keeps_it_a_picture(tmp_path: Path) -> None:
-    persona = faceless(overlay_template={})
-    lab = MediaLab(
-        tmp_path,
-        persona,
-        fal_provider(
-            result=[answer(200, {"images": [{"url": "https://v3.fal.media/i.png"}]})]
-        ),
-    )
-    lab.provider.files = [make_png(tmp_path / "p.png", "72x128").read_bytes()]
-    uri = attempt(lab, image(overlay=OverlayText(title="Hello")))
-    assert uri.endswith(".png")
-    assert ffmpeg.size(lab.storage.path(uri)) == (72, 128)
+    assert lab.storage.path(uri).read_bytes() == MP4  # no narration: untouched
 
 
 # --- Narration length ---

@@ -59,7 +59,6 @@ x-behaviour: &behaviour
   GENAI_DAILY_BUDGET_EUR: ${GENAI_DAILY_BUDGET_EUR:-}
   GENAI_WEEKLY_MEDIA_BUDGET_EUR: ${GENAI_WEEKLY_MEDIA_BUDGET_EUR:-}
   GENAI_USD_TO_EUR: ${GENAI_USD_TO_EUR:-}
-  GENAI_MAPS_USER_AGENT: ${GENAI_MAPS_USER_AGENT:-}
   LANGFUSE_HOST: ${LANGFUSE_HOST:-}
   LANGFUSE_PROJECT_ID: ${LANGFUSE_PROJECT_ID:-}
 
@@ -281,7 +280,6 @@ services:
     volumes:
       - persona-assets:/data/assets
       - media-cache:/data/media-cache
-      - map-cache:/data/map-cache
       - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/tls:/secrets/tls:ro
     networks: [backend]
     depends_on:
@@ -330,7 +328,6 @@ services:
     volumes:
       - persona-assets:/data/assets
       - media-cache:/data/media-cache
-      - map-cache:/data/map-cache
       - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/tls:/secrets/tls:ro
       # Only here: the Drive key is for `personas sync`.
       - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/drive:/secrets/drive:ro
@@ -362,4 +359,3 @@ volumes:
   caddy-config:
   persona-assets:
   media-cache:
-  map-cache:

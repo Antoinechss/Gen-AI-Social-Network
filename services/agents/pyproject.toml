@@ -16,7 +16,6 @@ dependencies = [
     "langfuse>=5.2.0",
     "litellm>=1.111.0",
     "pgvector>=0.5.1",
-    "pillow>=13.0.0",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",

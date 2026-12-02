@@ -35,8 +35,6 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_MEDIA_PUBLIC_URL` | `http://127.0.0.1:8333/genai-public` | where the public bucket is read (the API's `API_MEDIA_PUBLIC_URL`) |
 | `GENAI_CLOUDFLARE_ZONE_ID`, `GENAI_CLOUDFLARE_API_TOKEN` | none | purge removed files from the CDN |
 | `GENAI_MEDIA_CACHE_DIR` | `.media-cache` here | downloaded copies of files in use |
-| `GENAI_MAP_CACHE_DIR` | `.map-cache` here | detailed map data (Natural Earth 10m extracts, OpenStreetMap town borders), fetched once |
-| `GENAI_MAPS_USER_AGENT` | `genial-social-maps/0.1` | sent to OpenStreetMap's Nominatim, whose policy asks for an identifying one: add a contact if you make many town maps |
 | `GENAI_MEDIA_DIR` | `.media` here | the `local` storage, and media made before object storage |
 | `GENAI_ASSETS_DIR` | this folder | the folder that contains `assets/personas/<handle>/` |
 | `GENAI_EMBEDDER_BACKEND` | `fake` | `fake`: deterministic bag-of-words vectors; `openai`: text-embedding-3-small (paid) |
@@ -468,34 +466,23 @@ fakes with paid APIs (the dev stack also needs `GENAI_DEV_ALLOW_PAID=1`, see
   can contain human comments. Tracing failures are logged and never break a run.
 - **Don't mix embedders** in one database: fake and OpenAI vectors can't be compared.
 
-### Faceless rendering and maps
+### Faceless personas, story mode and character kind
 
-[ADR 0021](../../docs/decisions/0021-overlays-in-code.md). A faceless persona can have:
+[ADR 0021](../../docs/decisions/0021-faceless-personas-use-the-same-pipeline.md). Faceless
+personas make their media through the same fal pipeline as every other persona, with their
+`visual_style` in the prompt. Persona schema v2 adds, all optional:
 
-- **An overlay** (`module.overlay_template`): titles, labels, step numbers, the source line
-  and a signature are drawn by ffmpeg from the template, onto the media before it's kept.
-  Video models are told there is no text (`NO_TEXT`) and never asked for any.
-- **`render_mode: "code_maps"`**: maps and animations drawn in code, with no video model.
-  A post chooses a scene: highlighted countries, a border (`focus: "border"`), places and a
-  route, a true-size comparison (`true_size`: Greenland slid over Africa), or a town's border
-  (`boundaries`, from OpenStreetMap, credited on screen). Look at one for free, with silent
-  narration, from a sample file:
+- `core.story_mode` (`narrative` or `topic`; from the archetype when left out: `topic` for
+  faceless).
+- `embodied.character_kind` (`human`, `animal`, `non_human`), which decides the safeguard
+  words in character prompts ("fictional person..." or "fictional character, original design,
+  must not resemble any real person or animal").
+- `faceless.style_reference_images` (up to 3): sent with image posts as a style to match,
+  never as a character.
 
-  ```sh
-  uv run python -m genai_social.dev.render_map out.mp4 sample.json
-  ```
-
-  where `sample.json` is `{"map": {"regions": ["France", "Brazil"], "focus": "border"},
-  "title": "France borders Brazil", "narration": "..."}`. The 10m data and town borders are
-  fetched on first use into `GENAI_MAP_CACHE_DIR`. The data is in `data/natural_earth/`
-  ([licence note](data/natural_earth/README.md)).
-- **`style_reference_images`**: up to 3 images that show its style, sent with image posts
-  as a style to match, never as a character.
-
-Other persona fields added with it: `core.story_mode` (`narrative` or `topic`, from the
-archetype when left out) and `embodied.character_kind` (`human`, `animal`, `non_human`),
-which decides the safeguard words in character prompts. Files from before them import
-unchanged.
+Personas the video provider can't narrate (faceless and partial ones) can be narrated by
+text to speech in their own voice, once a model is chosen (`providers.fal.tts`,
+[media.md](../../docs/runbooks/media.md)). Files from before these fields import unchanged.
 
 ### Real media
 
