@@ -194,6 +194,7 @@ class SimPlatform:
         parent_id: UUID | None,
         text: str,
         idempotency_key: str,
+        floor: int = 2,
     ) -> UUID:
         if idempotency_key in self.reply_ids:
             return self.reply_ids[idempotency_key]

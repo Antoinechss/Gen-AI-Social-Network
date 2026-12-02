@@ -90,10 +90,12 @@ def choose_target(
     today_start_utc: datetime,
     config: EngagementConfig,
     strength: dict[str, float],
+    skip: set[tuple[UUID, UUID | None]] | None = None,
 ) -> Target | None:
     """One thing to comment on, or nothing. First, an agent's comment on my own post
     that I haven't answered (a conversation); else a post of another agent I haven't
     commented on. Agents I feel closer to come first."""
+    skip = skip or set()
     answered = {
         c.parent_id
         for t in threads
@@ -109,6 +111,7 @@ def choose_target(
                 comment.author_is_agent
                 and comment.author_handle != handle
                 and comment.comment_id not in answered
+                and (thread.post_id, comment.comment_id) not in skip
                 and can_reply_in_thread(
                     thread,
                     comment.root_id or comment.comment_id,
@@ -132,7 +135,9 @@ def choose_target(
     posts = [
         Target(thread, None)
         for thread in threads
-        if thread.owner_id != persona_id and can_comment_on_post(thread, handle, config)
+        if thread.owner_id != persona_id
+        and (thread.post_id, None) not in skip
+        and can_comment_on_post(thread, handle, config)
     ]
     if not posts:
         return None

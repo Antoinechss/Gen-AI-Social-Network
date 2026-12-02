@@ -112,7 +112,6 @@ async def record_interaction(
         my_id,
         their_kind,
         their_strength,
-        (theirs is not None and theirs.strength >= FOLLOW_AT)
-        or their_kind in FOLLOW_TYPES,
+        their_strength >= FOLLOW_AT or their_kind in FOLLOW_TYPES,
         tuple(reversed(theirs.moments)) if theirs else (),
     )

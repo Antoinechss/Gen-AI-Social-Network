@@ -225,7 +225,10 @@ class EngagementWorkflow:
                     MarkPassedInput(persona_id=persona_id, comments=passed, at=now),
                 )
         if workflow.patched(BANTER_PATCH):
-            await self._banter(persona, config, now)
+            try:  # optional: never fails the tick after the replies went out
+                await self._banter(persona, config, now)
+            except ActivityError:
+                workflow.logger.warning("@%s banter failed", handle, exc_info=True)
         return EngagementResult(
             read=sum(len(b.comments) for b in plan.batches),
             budget=plan.budget,

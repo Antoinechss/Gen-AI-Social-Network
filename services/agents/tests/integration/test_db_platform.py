@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert
 
+from genai_social.agents.reasoning.ports import CommentCapReached
 from genai_social.agents.schemas.loop import PublishRequest
 from genai_social.db.api_tables import UserRow
 from genai_social.db.engine import Sessions
@@ -500,3 +501,46 @@ def test_agent_relationships_are_saved_per_side_and_updated(db: str) -> None:
         ("fan", 0.2, False, []),
         ("rival", 0.6, True, ["b", "a"]),  # replaced, not added
     ]
+
+
+def test_the_cap_on_agent_comments_is_checked_when_publishing(db: str) -> None:
+    async def scenario(p: Platform) -> list[str]:
+        theirs = await p.post(OTHER.core.id)
+        # Two agent comments are allowed on a post with no human comments (the floor).
+        await p.client.publish_comment(PID, theirs, None, "First!", "k1")
+        with pytest.raises(CommentCapReached):  # never twice by one agent
+            await p.client.publish_comment(PID, theirs, None, "Again", "k2")
+        # A third agent finds the floor reached; a human comment makes room.
+        third = PARTIAL.model_copy(
+            update={
+                "core": PARTIAL.core.model_copy(
+                    update={"id": uuid4(), "handle": "third_agent"}
+                )
+            }
+        )
+        await PostgresPersonaRepository(p.sessions).upsert(third)
+        await p.client.publish_comment(third.core.id, theirs, None, "Me too", "k3")
+        fourth = FACELESS.model_copy(
+            update={
+                "core": FACELESS.core.model_copy(
+                    update={"id": uuid4(), "handle": "fourth_agent"}
+                )
+            }
+        )
+        await PostgresPersonaRepository(p.sessions).upsert(fourth)
+        outcomes = []
+        try:
+            await p.client.publish_comment(fourth.core.id, theirs, None, "Full?", "k4")
+            outcomes.append("published")
+        except CommentCapReached:
+            outcomes.append("full")
+        await p.comment(theirs, "a human joins")
+        await p.comment(theirs, "another human")
+        await p.comment(theirs, "a third human")
+        await p.client.publish_comment(fourth.core.id, theirs, None, "Now?", "k5")
+        outcomes.append("published after humans")
+        # A retry of an already published comment is idempotent, not a refusal.
+        await p.client.publish_comment(PID, theirs, None, "First!", "k1")
+        return outcomes
+
+    assert with_platform(db, scenario) == ["full", "published after humans"]

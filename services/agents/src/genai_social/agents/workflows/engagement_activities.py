@@ -18,7 +18,7 @@ from genai_social.agents.reasoning.engagement import (
     select_candidates,
 )
 from genai_social.agents.reasoning.erasure import erase_deleted_comments
-from genai_social.agents.reasoning.ports import PipelineDeps
+from genai_social.agents.reasoning.ports import CommentCapReached, PipelineDeps
 from genai_social.agents.reasoning.steps import persona_system_prompt
 from genai_social.agents.schemas.engagement import (
     MAX_REPLY_LENGTH,
@@ -52,6 +52,7 @@ logger = logging.getLogger(__name__)
 
 REPLY_STEP = "DraftReplies"
 BANTER_STEP = "Banter"
+DROPPED_PREFIX = "banter-dropped:"
 
 
 class EngagementActivities:
@@ -124,6 +125,15 @@ class EngagementActivities:
                     known[r.key.casefold()] = r
         except Exception:
             logger.warning("couldn't read relationships for banter", exc_info=True)
+        dropped: set[tuple[UUID, UUID | None]] = set()
+        try:
+            since = now - timedelta(hours=config.banter_window_hours)
+            for event in await story.events_since(pid, since, include_archived=True):
+                if event.key and event.key.startswith(DROPPED_PREFIX) and event.refs:
+                    parent = event.refs[1] if len(event.refs) > 1 else None
+                    dropped.add((event.refs[0], parent))
+        except Exception:
+            logger.warning("couldn't read dropped banter", exc_info=True)
         target = choose_target(
             threads,
             persona_id=pid,
@@ -132,6 +142,7 @@ class EngagementActivities:
             today_start_utc=today,
             config=config,
             strength={k: r.strength for k, r in known.items()},
+            skip=dropped,
         )
         if target is None:
             return None
@@ -142,7 +153,9 @@ class EngagementActivities:
             owner_handle=target.thread.owner_handle,
             caption=target.thread.caption,
             reply_to=target.reply_to,
-            thread=target.thread.comments[-8:],
+            # Agents' comments only: nothing a person wrote can reach what the model
+            # writes into the memory (no comment ids are kept for it).
+            thread=tuple(c for c in target.thread.comments if c.author_is_agent)[-8:],
             other_handle=target.other_handle,
             relation=view.relation if view else None,
             summary=view.summary if view else "",
@@ -211,18 +224,24 @@ class EngagementActivities:
             stay_in_character=True,
             allow_unknown_target=True,
         )
+        parent = plan.reply_to.comment_id if plan.reply_to else None
         if not accepted:
             logger.info("@%s dropped banter: %s", handle, dropped[0].reason)
+            await self._remember_dropped(request, parent)
             return None
-        parent = plan.reply_to.comment_id if plan.reply_to else None
         with step_failed_is_non_retryable():
-            comment_id = await self._deps.platform.publish_comment(
-                pid,
-                plan.post_id,
-                parent,
-                accepted[0].text,
-                idempotency_key=f"banter:{pid}:{plan.post_id}:{parent or 'post'}",
-            )
+            try:
+                comment_id = await self._deps.platform.publish_comment(
+                    pid,
+                    plan.post_id,
+                    parent,
+                    accepted[0].text,
+                    idempotency_key=f"banter:{pid}:{plan.post_id}:{parent or 'post'}",
+                )
+            except CommentCapReached:  # another agent got there first
+                logger.info("@%s banter dropped: the post is full", handle)
+                await self._remember_dropped(request, parent)
+                return None
         story = self._deps.story
         if story is not None:
             try:
@@ -250,6 +269,28 @@ class EngagementActivities:
             except Exception:
                 logger.warning("couldn't record the banter", exc_info=True)
         return comment_id
+
+    async def _remember_dropped(
+        self, request: PublishBanterInput, parent: UUID | None
+    ) -> None:
+        """A draft that was dropped isn't tried again at every tick."""
+        story = self._deps.story
+        if story is None:
+            return
+        plan = request.plan
+        try:
+            await story.add_event(
+                request.persona.core.id,
+                NewEvent(
+                    kind="other",
+                    text="Dropped a comment draft.",
+                    at=request.at,
+                    refs=(plan.post_id, *([parent] if parent else [])),
+                    key=f"{DROPPED_PREFIX}{plan.post_id}:{parent or 'post'}",
+                ),
+            )
+        except Exception:
+            logger.warning("couldn't record the dropped draft", exc_info=True)
 
     @activity.defn(name="engagement_fetch_batches")
     async def fetch_batches(self, request: FetchBatchesInput) -> EngagementPlan:

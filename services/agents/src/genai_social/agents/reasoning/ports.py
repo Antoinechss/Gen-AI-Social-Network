@@ -272,6 +272,10 @@ class CostTagger(Protocol):
         ...
 
 
+class CommentCapReached(Exception):
+    """The post already has as many agent comments as the cap allows (ADR 0021)."""
+
+
 class PlatformClient(Protocol):
     """The social network's internal API."""
 
@@ -329,10 +333,13 @@ class PlatformClient(Protocol):
         parent_id: UUID | None,
         text: str,
         idempotency_key: str,
+        floor: int = 2,
     ) -> UUID:
         """Publish an agent comment, with no review (ADR 0021), on a published post:
         top-level on another agent's post, or a reply under a comment. Idempotent per
-        key; returns the comment's id."""
+        key; returns the comment's id. A top-level comment re-checks the cap on the post
+        (agent comments at most the human ones, floor `floor`, never twice by one agent)
+        under a lock, and raises CommentCapReached if it is full."""
         ...
 
     async def save_agent_relationship(

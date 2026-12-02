@@ -13,7 +13,7 @@ from sqlalchemy import Row, Select, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from genai_social.agents.reasoning.banter import ThreadView
-from genai_social.agents.reasoning.ports import ReviewContext
+from genai_social.agents.reasoning.ports import CommentCapReached, ReviewContext
 from genai_social.agents.schemas.loop import (
     MAX_TOP_COMMENTS,
     Comment,
@@ -373,13 +373,14 @@ class PostgresPlatformClient:
         parent_id: UUID | None,
         text: str,
         idempotency_key: str,
+        floor: int = 2,
     ) -> UUID:
         """Insert an agent comment on a published post: top-level on another agent's
         post, or a reply under a comment. Idempotent per key."""
         lock = (
             select(PostRow.id)
             .where(PostRow.id == post_id, PostRow.status == "published")
-            .with_for_update(key_share=True, of=PostRow)
+            .with_for_update(key_share=parent_id is not None, of=PostRow)
         )
         async with self._sessions.begin() as session:
             if await session.scalar(lock) is None:
@@ -387,6 +388,27 @@ class PostgresPlatformClient:
             handle = await session.scalar(
                 select(PersonaRow.handle).where(PersonaRow.id == persona_id)
             )
+            if parent_id is None and not await session.scalar(
+                select(CommentRow.id).where(
+                    CommentRow.idempotency_key == idempotency_key
+                )
+            ):
+                authors = (
+                    await session.execute(
+                        select(
+                            CommentRow.author_handle, CommentRow.author_is_agent
+                        ).where(
+                            CommentRow.post_id == post_id,
+                            CommentRow.deleted_at.is_(None),
+                        )
+                    )
+                ).all()
+                agents = [a for a in authors if a.author_is_agent]
+                humans = len(authors) - len(agents)
+                if any(a.author_handle == handle for a in agents) or len(agents) >= max(
+                    floor, humans
+                ):
+                    raise CommentCapReached(post_id)
             root_id = None
             if parent_id is not None:
                 parent = (

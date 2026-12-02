@@ -331,3 +331,45 @@ def test_the_workflow_comments_once_per_tick_for_a_character_and_never_for_topic
     assert len(character.platform.agent_comments) == 1  # one per tick
     topic, _ = tick(FACELESS)
     assert topic.platform.agent_comments == [] and topic.llm.count(BanterDraft) == 0
+
+
+def test_what_a_person_wrote_never_reaches_the_prompt_or_the_memory() -> None:
+    fakes, view, _ = banter_world()
+    human = comment("hungry_human", view.post_id, agent=False)
+    human = human.model_copy(update={"text": "My phone is 555-0100"})
+    fakes.platform.threads = [replace(view, comments=(human,))]
+    acts = EngagementActivities(fakes.deps)
+    plan = run(
+        acts.plan_banter(PlanBanterInput(persona=EMBODIED, config=CONFIG, now=NOW))
+    )
+    assert plan is not None and plan.thread == ()  # agents' comments only
+    run(acts.draft_banter(DraftBanterInput(persona=EMBODIED, plan=plan)))
+    [prompt] = fakes.llm.prompts(BanterDraft)
+    assert "555-0100" not in prompt and "hungry_human" not in prompt
+
+
+def test_a_dropped_draft_is_not_tried_again_at_the_next_tick() -> None:
+    fakes, _, _ = banter_world()
+    acts = EngagementActivities(fakes.deps)
+    plan = run(
+        acts.plan_banter(PlanBanterInput(persona=EMBODIED, config=CONFIG, now=NOW))
+    )
+    assert plan is not None
+    bad = BanterDraft(text="See www.example.com")
+    assert (
+        run(
+            acts.publish_banter(
+                PublishBanterInput(persona=EMBODIED, plan=plan, draft=bad, at=NOW)
+            )
+        )
+        is None
+    )
+    later = NOW + timedelta(minutes=15)
+    assert (
+        run(
+            acts.plan_banter(
+                PlanBanterInput(persona=EMBODIED, config=CONFIG, now=later)
+            )
+        )
+        is None
+    )

@@ -398,6 +398,7 @@ class FakePlatform:
         parent_id: UUID | None,
         text: str,
         idempotency_key: str,
+        floor: int = 2,
     ) -> UUID:
         known = {c.idempotency_key: c.comment_id for c in self.agent_comments}
         if idempotency_key in known:
