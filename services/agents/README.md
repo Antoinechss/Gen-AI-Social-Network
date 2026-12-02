@@ -466,6 +466,24 @@ fakes with paid APIs (the dev stack also needs `GENAI_DEV_ALLOW_PAID=1`, see
   can contain human comments. Tracing failures are logged and never break a run.
 - **Don't mix embedders** in one database: fake and OpenAI vectors can't be compared.
 
+### Faceless personas, story mode and character kind
+
+[ADR 0022](../../docs/decisions/0022-faceless-personas-use-the-same-pipeline.md). Faceless
+personas make their media through the same fal pipeline as every other persona, with their
+`visual_style` in the prompt. Persona schema v2 adds, all optional:
+
+- `core.story_mode` (`narrative` or `topic`; from the archetype when left out: `topic` for
+  faceless).
+- `embodied.character_kind` (`human`, `animal`, `non_human`), which decides the safeguard
+  words in character prompts ("fictional person..." or "fictional character, original design,
+  must not resemble any real person or animal").
+- `faceless.style_reference_images` (up to 3): sent with image posts as a style to match,
+  never as a character.
+
+Personas the video provider can't narrate (faceless and partial ones) can be narrated by
+text to speech in their own voice, once a model is chosen (`providers.fal.tts`,
+[media.md](../../docs/runbooks/media.md)). Files from before these fields import unchanged.
+
 ### Real media
 
 `GENAI_MEDIA_BACKEND=fal` (or `replicate`) makes real images and videos

@@ -2,6 +2,7 @@
 
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.schemas.archetypes import (
+    FICTIONAL_CHARACTER,
     FICTIONAL_PERSON,
     EmbodiedModule,
     PartialModule,
@@ -9,16 +10,33 @@ from genai_social.agents.schemas.archetypes import (
 from genai_social.agents.schemas.persona import Persona
 
 
+def safeguard(module: EmbodiedModule | PartialModule) -> str | None:
+    """The words every prompt that generates this character must contain, and that
+    paid media clients insist on: a fictional person, or a fictional character that
+    resembles no real person or animal. None where there is no character (hands, a
+    point of view, a voice)."""
+    if isinstance(module, EmbodiedModule):
+        return (
+            FICTIONAL_PERSON
+            if module.character_kind == "human"
+            else FICTIONAL_CHARACTER
+        )
+    return FICTIONAL_CHARACTER if module.presence_type == "mascot" else None
+
+
 def identity_prompt(module: EmbodiedModule) -> str:
     """Added to every prompt that generates an embodied persona."""
+    # Every photoreal character, of any kind: ADR 0014 allows only fictional adults.
     adult = "adult, " if module.art_style == "photoreal" else ""
     return (
-        f"Character ({adult}{FICTIONAL_PERSON}): {module.character_description}. "
+        f"Character ({adult}{safeguard(module)}): {module.character_description}. "
         f"Signature elements: {', '.join(module.signature_elements)}."
     )
 
 
 def signature_prompt(module: PartialModule) -> str:
+    if (words := safeguard(module)) is not None:
+        return f"Mascot ({words}): {module.visual_signature}."
     return f"Visual signature: {module.visual_signature}."
 
 

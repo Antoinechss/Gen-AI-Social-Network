@@ -239,7 +239,7 @@ def test_reference_images_allowed_for_embodied_persona() -> None:
 
 def test_reference_images_rejected_for_non_embodied_persona() -> None:
     generation = GenerationSpec.model_validate(spec(reference_images=[REF]))
-    with pytest.raises(ValueError, match="only allowed for embodied personas"):
+    with pytest.raises(ValueError, match="aren.t allowed for a .faceless. persona"):
         check_spec_for_persona(generation, make_persona(faceless_module()))
 
 

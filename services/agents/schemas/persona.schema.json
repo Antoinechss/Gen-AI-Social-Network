@@ -46,6 +46,17 @@
           "title": "Kind",
           "type": "string"
         },
+        "character_kind": {
+          "default": "human",
+          "description": "A person, an animal or another character; sets the prompt safeguard.",
+          "enum": [
+            "human",
+            "animal",
+            "non_human"
+          ],
+          "title": "Character Kind",
+          "type": "string"
+        },
         "art_style": {
           "description": "Rendering style of the character; 'photoreal' is for fictional adults only.",
           "enum": [
@@ -142,6 +153,16 @@
           ],
           "default": null,
           "description": "Optional voice-over; null for text or music-only content."
+        },
+        "style_reference_images": {
+          "default": [],
+          "description": "Up to 3 images under assets/personas/<handle>/ that show its style.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Style Reference Images",
+          "type": "array"
         }
       },
       "required": [
@@ -304,6 +325,16 @@
             "creative"
           ],
           "title": "Content Mode",
+          "type": "string"
+        },
+        "story_mode": {
+          "default": "narrative",
+          "description": "Story arcs ('narrative') or a topic queue ('topic'); see below.",
+          "enum": [
+            "narrative",
+            "topic"
+          ],
+          "title": "Story Mode",
           "type": "string"
         },
         "niche": {

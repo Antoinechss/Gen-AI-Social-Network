@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Literal, Protocol
 from uuid import UUID
 
-JobKind = Literal["image", "video", "voice"]
+JobKind = Literal["image", "video", "voice", "speech"]
 JobStatus = Literal["sending", "sent", "generated", "stored", "failed", "moderated"]
 
 

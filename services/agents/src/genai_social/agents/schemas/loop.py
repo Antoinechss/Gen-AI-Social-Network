@@ -17,7 +17,11 @@ from pydantic import (
     model_validator,
 )
 
-from genai_social.agents.schemas.archetypes import EmbodiedModule, ReferenceImage
+from genai_social.agents.schemas.archetypes import (
+    EmbodiedModule,
+    FacelessModule,
+    ReferenceImage,
+)
 from genai_social.agents.schemas.persona import Persona, Ratio
 from genai_social.agents.schemas.shared import VoiceProfile
 
@@ -216,6 +220,10 @@ class GenerationSpec(BaseModel):
         default=None,
         description="Video sound: narration, or only music and ambient sounds.",
     )
+    reference_role: Literal["character", "style"] = Field(
+        default="character",
+        description="What references are for: the character, or the style.",
+    )
 
     @model_validator(mode="after")
     def _check_media_fields(self) -> Self:
@@ -236,16 +244,25 @@ def check_spec_for_persona(spec: GenerationSpec, persona: Persona) -> None:
     if not spec.reference_images:
         return
     module = persona.module
-    if isinstance(module, EmbodiedModule):
+    if isinstance(module, EmbodiedModule) and spec.reference_role == "character":
         unknown = sorted(set(spec.reference_images) - set(module.reference_images))
         if unknown:
             raise ValueError(
                 f"reference_images not among the persona's references: {unknown}"
             )
         return
+    if isinstance(module, FacelessModule) and spec.reference_role == "style":
+        unknown = sorted(
+            set(spec.reference_images) - set(module.style_reference_images)
+        )
+        if unknown:
+            raise ValueError(
+                f"reference_images not among the persona's style images: {unknown}"
+            )
+        return
     raise ValueError(
-        f"reference_images are only allowed for embodied personas, "
-        f"got archetype {persona.core.archetype!r}"
+        f"{spec.reference_role} reference images aren't allowed for a "
+        f"{persona.core.archetype!r} persona"
     )
 
 

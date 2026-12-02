@@ -11,6 +11,7 @@
 #   audio_seconds           per second of video with sound
 #   images                  per image
 #   requests                per request (e.g. creating a voice)
+#   characters              per 1,000 characters of speech
 #   long_prompt             replaces the token prices of the whole request (output too)
 #                           when its input is over `over` tokens
 #
@@ -74,3 +75,18 @@ provider = "fal"
 model = "fal-ai/kling-video/create-voice"
 effective_from = 2026-12-01
 requests = 0.007
+
+# Text to speech. Read on the models' fal pages 2026-12-02; the owner approved the listening
+# test at these prices and chose f5-tts (providers.fal.tts in config/media.toml). The heygen
+# entry is only a record of the candidate that wasn't chosen.
+[[prices]]
+provider = "fal"
+model = "fal-ai/f5-tts"
+effective_from = 2026-12-02
+characters = 0.05
+
+[[prices]]
+provider = "fal"
+model = "heygen/heygen-voice/turbo"
+effective_from = 2026-12-02
+characters = 0.004
