@@ -221,3 +221,54 @@ def test_14_days_with_the_imported_personas() -> None:
         assert mine.checks["posts_failed"] == 0
         assert mine.comments_received == 13 * 3
         assert 0 < mine.replies <= mine.comments_received
+
+
+PIPELINE_STEPS = {
+    "Observe", "Reflect", "Plan", "DraftText", "WriteSpec", "TextCritique",
+    "Generate", "MediaCritique", "SubmitForReview",
+}  # fmt: skip
+
+
+def test_the_memory_records_posts_replies_and_decisions(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    _, report, _ = run
+    for handle in HANDLES:
+        mine = persona(report, handle)
+        approved = mine.outcomes().get("approved", 0)
+        assert mine.events.get("post_published", 0) == approved
+        assert mine.events.get("post_rejected", 0) == mine.outcomes().get("rejected", 0)
+        assert mine.events.get("reply_sent", 0) == mine.replies
+        assert mine.decisions["Plan"] == 14 and mine.decisions["SubmitForReview"] == 14
+        assert PIPELINE_STEPS <= set(mine.decisions) or handle == "studio_hands"
+        assert {"Observe", "Reflect", "Plan", "SubmitForReview"} <= set(mine.decisions)
+
+
+def test_the_decision_trace_is_in_simulated_time(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    simulation, _, _ = run
+    first_day = simulation.at(0, 0).date()
+    last_day = simulation.at(13, 23).date()
+    assert simulation.story.trace
+    for record in simulation.story.trace:
+        assert first_day <= record.at.date() <= last_day
+        assert record.run_id is None or record.step != "Plan"
+    plans = [r for r in simulation.story.trace if r.step == "Plan"]
+    assert {r.at.hour for r in plans} == {POST_HOUR}
+    assert all(r.reasoning and r.output["topic"] for r in plans)
+
+
+def test_a_rejected_post_is_remembered_as_not_published(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    simulation, _, _ = run
+    handle, _ = REJECTED
+    who = next(p for p in PERSONAS if p.core.handle == handle)
+    notes = [
+        e
+        for owner, e, _ in simulation.story.events.values()
+        if owner == who.core.id and e.kind == "post_rejected"
+    ]
+    [note] = notes
+    assert note.text.startswith("Not published:") and "off-brand" in note.text

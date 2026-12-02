@@ -26,6 +26,10 @@ class PersonaReport:
     replies_dropped: dict[str, int] = field(default_factory=dict)
     """By reason."""
     reflections: int = 0
+    events: dict[str, int] = field(default_factory=dict)
+    """What the layered memory recorded, by kind."""
+    decisions: dict[str, int] = field(default_factory=dict)
+    """The decision trace, by step."""
     arcs: list[str] = field(default_factory=list)
     """Filled in once there are storylines (issue 5 of the storylines brief)."""
     signals: list[str] = field(default_factory=list)
@@ -73,6 +77,8 @@ class SimReport:
                 f"skipped; replies: {p.replies}; reflections: {p.reflections}"
             )
             lines.append(f"  checks: {p.checks}")
+            lines.append(f"  memory events: {p.events or 'none'}")
+            lines.append(f"  decisions traced: {sum(p.decisions.values())}")
             lines.append(
                 f"  arcs: {p.arcs or 'none yet'}; signals: {p.signals or 'none yet'}"
             )
