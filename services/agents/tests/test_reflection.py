@@ -179,3 +179,26 @@ def test_budget_exceeded_skips_the_daily_reflection() -> None:
     assert reflect_or_skip(FACELESS, fakes) is None
     assert fakes.llm.count(DailyReflection) == 1  # not retried
     assert fakes.memory.reflections == []
+
+
+def test_a_day_that_cannot_be_remembered_is_retried_then_the_run_goes_on() -> None:
+    from dataclasses import replace
+
+    from genai_social.fakes.story import InMemoryStoryStore
+
+    fakes = setup(FACELESS, DAILY)
+    store = InMemoryStoryStore()
+    attempts: list[int] = []
+
+    async def fail(*_: object, **__: object) -> None:
+        attempts.append(1)
+        raise ConnectionError("database unavailable")
+
+    store.signals_since = fail  # type: ignore[method-assign, assignment]
+    fakes.deps = replace(fakes.deps, story=store)
+
+    result = reflect(FACELESS, fakes)
+
+    assert result is not None  # the reflection is stored and returned anyway
+    assert len(fakes.memory.reflections) == 1
+    assert len(attempts) == 3  # retried by the policy, not swallowed
