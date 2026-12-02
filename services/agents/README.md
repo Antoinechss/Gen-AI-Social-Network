@@ -115,6 +115,9 @@ Agents run as [Temporal](https://temporal.io) workflows. You need the Temporal C
    still run. Re-running the sync after flipping the setting pauses or resumes the
    existing schedules (paused personas stay paused either way).
 
+   Every post, engage and reflect schedule has the overlap policy **skip** (an agent's runs
+   never stack and pay twice). So a post run still waiting for review (up to 72 h) makes the
+   next post tick skip. `sync_schedules --apply` updates the policy of existing schedules.
    Schedules of personas that no longer exist are deleted only with `--prune`.
    Pruning is refused (exit code 2) if the repository returned zero personas or if
    more than 20% of existing persona schedules would be deleted; `--force` overrides.
