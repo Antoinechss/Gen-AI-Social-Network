@@ -13,8 +13,7 @@ COPY . .
 RUN uv sync --frozen --no-dev
 # The local embedding model (ADR 0023), bundled so nothing is downloaded at run time.
 ENV GENAI_EMBEDDER_CACHE_DIR=/opt/models
-RUN .venv/bin/python -c "import os; from fastembed import TextEmbedding; \
-TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir=os.environ['GENAI_EMBEDDER_CACHE_DIR'])" \
+RUN .venv/bin/python -m genai_social.llm.local_embedder \
  && chmod -R a+rX /opt/models
 
 FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016

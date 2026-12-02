@@ -33,9 +33,10 @@ Every other model call goes to Anthropic.
   server, for a gain we can't measure yet.
 
 ## Consequences
-- The model is fetched when the image is built, from fastembed's own copy, with no pinned
-  revision: a rebuild could in theory pick up different weights. Pin it if we ever need
-  reproducible vectors across builds.
+- The model is pinned: one commit of fastembed's repo (`Qdrant/bge-small-en-v1.5-onnx-Q`, the
+  quantised ONNX export) and the SHA-256 of each file, checked every time it is loaded
+  (`ModelChanged` if one differs). A rebuild can't change the weights silently. Moving to
+  another revision is a migration like 0022.
 - The agents image grows from 1.57 GB to 1.91 GB (+340 MB: the 65 MB model, the ONNX
   runtime and its libraries). Built and run here on arm64 with the network off; CI builds amd64.
 - The first embedding after a start loads the model (a few seconds), and each batch uses CPU.
