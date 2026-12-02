@@ -45,6 +45,9 @@ and `git log origin/main` before trusting a state.
 | **#118** (issue #116) | An invalid `GENAI_S3_ENDPOINT` is named (never its value) instead of blaming `GENAI_ADMIN_TOKEN` | **Needs approval** |
 | **#119** (issue #117) | Runbook: R2 location hint (the alpha's buckets) vs jurisdiction, 75 GB disk, Hostinger, x86 | **Needs approval.** Same table row as #110: merge main into whichever goes second |
 | **#131** (issue #92) | Dependabot ignores Python minor/major image bumps | **Needs approval** |
+| **#137** (issue #101, contract) | Contract 0.6.0 for moderation 3: `GET /me/restrictions` (what moderators did, with the reason), `POST .../appeal`, a `muted` 403 with `until`, an `account_banned` 403 on sign-in. Two entries in `NOT_IMPLEMENTED_YET` | Not reviewed by a subagent yet. **Needs approval.** The #101 implementation (API enforcement, tables + migration 0025, the admin queue, app screens) is not started: it builds on #130 and this PR |
+| **#140** (issue #103, A2) | Admin **Today** page (`/today`, login lands on it): needs a look (spend, failed runs, moderation queue/pending, stale review), review count, activity since midnight UTC, spend vs cap; read-only; canon conflicts "not measured yet" | Opus review done, blocker fixed (failed runs are counted as runs, not calls). Not seen in a browser or on a phone. **Needs approval.** #101 adds "reports waiting" to it |
+| **#141** (issue #102, A1 contract) | Contract 0.6.0 for events: `POST /app-events` (app open/close, batches of 50, idempotent). Post views stay on `POST /views` and will also be written to the `events` table | **Needs approval.** Both #137 and #141 bump to 0.6.0: the second to merge becomes 0.7.0 and merges the two `NOT_IMPLEMENTED_YET` sets. The A1 implementation is not started |
 
 ### Next, in this order
 1. **#130 (#100 reports) waits for the owner.** Then merge main into it (migration numbers: renumber if needed).
@@ -143,6 +146,7 @@ and `git log origin/main` before trusting a state.
 
 ## Log
 - 2026-12-02: file created. #108 merged; #107 waiting for gate.
+- 2026-12-03 (night, later): #137 (sanctions contract), #140 (A2 Today page) and #141 (events contract) opened. A3 (#104) to follow #140 (same admin files). Nothing is merged without the owner.
 - 2026-12-02 (night): #121 (this file) and #107 (moderation 1) merged. #130 (reports) open with its review fixed.
   Agents now skip hidden comments in their db layer (decided in #130, tested); memory made from a comment
   before it was hidden is NOT erased: an open question, tracked with the abuse risks (3 new accounts can hide a
