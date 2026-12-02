@@ -7,12 +7,13 @@ breaks them), while recorded payloads always decode without one.
 
 import unicodedata
 from dataclasses import dataclass
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StringConstraints,
     ValidationInfo,
     field_validator,
     model_validator,
@@ -23,6 +24,11 @@ from genai_social.agents.schemas.loop import (
     MAX_CAPTION_LENGTH,
     AspectRatio,
     MediaType,
+)
+from genai_social.agents.schemas.maps import MapSpec
+from genai_social.agents.schemas.overlay import (
+    MAX_LABEL_CHARS,
+    MAX_TITLE_CHARS,
 )
 from genai_social.agents.schemas.persona import Ratio
 
@@ -241,6 +247,24 @@ class VisualSpec(BaseModel):
     aspect_ratio: AspectRatio = Field(
         default="9:16", description="Output aspect ratio; vertical 9:16 by default."
     )
+    overlay_title: str | None = Field(
+        default=None,
+        max_length=MAX_TITLE_CHARS,
+        description="A title drawn on screen by code; no new facts.",
+    )
+    overlay_labels: tuple[
+        Annotated[str, StringConstraints(max_length=MAX_LABEL_CHARS)], ...
+    ] = Field(
+        default=(),
+        max_length=3,
+        description="Short on-screen labels, drawn by code; no new facts.",
+    )
+    overlay_step: int | None = Field(
+        default=None,
+        ge=1,
+        le=99,
+        description="The step number to show, for a step-by-step post.",
+    )
 
     @model_validator(mode="after")
     def _check_length(self, info: ValidationInfo) -> Self:
@@ -251,6 +275,58 @@ class VisualSpec(BaseModel):
                 f"prompt and negative_prompt have {length} characters together, but "
                 f"at most {most} are allowed"
             )
+        return self
+
+
+GEO_KEY = "geo"
+"""Validation context: the map data (media/geo.py GeoData) that names are checked in."""
+
+
+class MapVisual(BaseModel):
+    """What the model decides about a map that code draws: what it shows, and a title.
+    The camera, timing, colours and labels are code's."""
+
+    model_config = ConfigDict(frozen=True)
+
+    map: MapSpec = Field(description="What to draw.")
+    description: str = Field(
+        min_length=1,
+        max_length=300,
+        description="One sentence on what the map shows, for the reviewers.",
+    )
+    overlay_title: str | None = Field(
+        default=None,
+        max_length=MAX_TITLE_CHARS,
+        description="A title drawn on screen by code; no new facts.",
+    )
+    overlay_step: int | None = Field(
+        default=None, ge=1, le=99, description="A step number."
+    )
+
+    @model_validator(mode="after")
+    def _check_names(self, info: ValidationInfo) -> Self:
+        """A model can only pick what the map data has: the error names close matches
+        and goes back to it."""
+        geo = (info.context or {}).get(GEO_KEY)
+        if geo is None:
+            return self
+        problems = []
+        names = [
+            *(("region", n, geo.region) for n in self.map.regions),
+            *(("place", n, geo.place) for n in self.map.places),
+        ]
+        if self.map.true_size:
+            names += [
+                ("region", self.map.true_size.region, geo.region),
+                ("region", self.map.true_size.over, geo.region),
+            ]
+        for kind, name, find in names:
+            try:
+                find(name)
+            except LookupError as exc:
+                problems.append(f"{kind}: {exc}")
+        if problems:
+            raise ValueError("; ".join(problems))
         return self
 
 

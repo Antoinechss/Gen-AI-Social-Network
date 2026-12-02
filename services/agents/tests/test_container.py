@@ -38,6 +38,7 @@ from genai_social.fakes.web import CannedPages
 from genai_social.llm import prices
 from genai_social.llm.prices import PriceBook, load_price_book
 from genai_social.media.client import PaidMediaClient
+from genai_social.media.code_media import CodeMapsMedia
 from genai_social.media.config import ProviderName
 from genai_social.media.fal import FalMediaClient
 from genai_social.media.publishing import BucketPublicMedia, NoPublicMedia
@@ -90,7 +91,8 @@ def test_container_wires_postgres_stores_fake_backends_and_threshold() -> None:
 
     deps = asyncio.run(main())
     assert isinstance(deps.llm, CannedLLM)
-    assert isinstance(deps.media, PlaceholderMedia)
+    assert isinstance(deps.media, CodeMapsMedia)
+    assert isinstance(deps.media.inner, PlaceholderMedia)
     assert isinstance(deps.memory, PostgresMemoryStore)
     assert isinstance(deps.platform, PostgresPlatformClient)
     assert isinstance(deps.personas, PostgresPersonaRepository)

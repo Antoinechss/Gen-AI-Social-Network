@@ -16,6 +16,7 @@ from genai_social.agents.reasoning.pipeline import MAX_RETRIES, build_pipeline
 from genai_social.agents.reasoning.ports import ReviewContext
 from genai_social.agents.schemas.drafting import (
     FactCheck,
+    MapVisual,
     MediaInspection,
     PostCritique,
     PostDraft,
@@ -431,7 +432,22 @@ def test_the_voice_always_comes_from_the_persona(persona: Persona) -> None:
 
 
 def test_no_model_output_can_set_a_voice_duration_or_reference_image() -> None:
-    assert set(VisualSpec.model_fields) == {"prompt", "negative_prompt", "aspect_ratio"}
+    # What a model can set is the picture and the words on it (drawn by code, from the
+    # persona's template): never a voice, a length or a reference image.
+    assert set(VisualSpec.model_fields) == {
+        "prompt",
+        "negative_prompt",
+        "aspect_ratio",
+        "overlay_title",
+        "overlay_labels",
+        "overlay_step",
+    }
+    assert set(MapVisual.model_fields) == {
+        "map",
+        "description",
+        "overlay_title",
+        "overlay_step",
+    }
     assert "voice" not in str(PostDraft.model_json_schema()["properties"].keys())
 
 

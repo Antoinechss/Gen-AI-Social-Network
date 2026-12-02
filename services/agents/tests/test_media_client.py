@@ -579,7 +579,7 @@ def test_only_the_personas_own_files_are_sent(tmp_path: Path) -> None:
 def test_an_embodied_prompt_must_say_the_person_is_fictional(tmp_path: Path) -> None:
     lab = MediaLab(tmp_path, EMBODIED, fal_provider())
     for spec in (video(), image(), video(prompt="a fictional person")):
-        with pytest.raises(StepFailed, match="doesn't say that the person is fict"):
+        with pytest.raises(StepFailed, match="doesn't say that the character is fict"):
             attempt(lab, spec)
     assert lab.provider.sent == [] and lab.ledger.reservations == {}
 

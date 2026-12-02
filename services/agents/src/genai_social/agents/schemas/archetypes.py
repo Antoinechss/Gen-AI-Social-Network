@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
+from genai_social.agents.schemas.overlay import OverlayTemplate
 from genai_social.agents.schemas.shared import (
     ASSETS_ROOT,
     VoiceProfile,
@@ -34,6 +35,16 @@ FICTIONAL_PERSON = "fictional person, must not resemble any real, identifiable p
 refuse prompts without it."""
 
 
+FICTIONAL_CHARACTER = (
+    "fictional character, original design, must not resemble any real person or animal"
+)
+"""In every prompt that generates an animal or non-human character (embodied personas
+with another character_kind, and mascots), where FICTIONAL_PERSON doesn't fit
+(docs/decisions/0021-overlays-in-code.md, which amends ADR 0014)."""
+
+CharacterKind = Literal["human", "animal", "non_human"]
+
+
 class EmbodiedModule(BaseModel):
     """A persona with a recurring, visible character."""
 
@@ -42,6 +53,12 @@ class EmbodiedModule(BaseModel):
     kind: Literal["embodied"] = Field(
         description="Archetype discriminator; must equal core.archetype."
     )
+    character_kind: CharacterKind = Field(
+        default="human",
+        description="A person, an animal or another character; sets the prompt safeguard.",
+    )
+    """Humans get FICTIONAL_PERSON in their prompts; animals and other characters get
+    FICTIONAL_CHARACTER (ADR 0021)."""
     art_style: Literal["stylised_3d", "anime", "illustrated", "photoreal"] = Field(
         description="Rendering style of the character; 'photoreal' is for fictional adults only."
     )
@@ -102,6 +119,23 @@ class FacelessModule(BaseModel):
         default=None,
         description="Optional voice-over; null for text or music-only content.",
     )
+    render_mode: Literal["generate", "code_maps"] = Field(
+        default="generate",
+        description="'generate' uses a video model; 'code_maps' draws maps in code.",
+    )
+    """code_maps: maps and animations are drawn from Natural Earth data, with a spoken
+    voice-over and no video model call (ADR 0021)."""
+    overlay_template: OverlayTemplate | None = Field(
+        default=None,
+        description="Where and how on-screen text is drawn, in code. Null: none.",
+    )
+    """Titles, labels, step numbers, the source line and signature elements."""
+    style_reference_images: tuple[ReferenceImage, ...] = Field(
+        default=(),
+        max_length=3,
+        description="Up to 3 images under assets/personas/<handle>/ that show its style.",
+    )
+    """Palette, composition and texture to match, never to copy. Used for images."""
 
 
 ArchetypeModule = Annotated[

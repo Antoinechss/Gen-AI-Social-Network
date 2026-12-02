@@ -254,7 +254,7 @@ def test_build_spec_fails_on_reference_images_for_non_embodied() -> None:
     images = (f"assets/personas/{HANDLE}/front.png",)
     fakes = setup(FACELESS, spec(reference_images=images))
 
-    with pytest.raises(StepFailed, match="only allowed for embodied personas"):
+    with pytest.raises(StepFailed, match="aren.t allowed for a .faceless. persona"):
         run(FACELESS, fakes)
     assert fakes.media.specs == []
 

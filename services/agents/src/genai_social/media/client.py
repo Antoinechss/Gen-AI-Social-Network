@@ -8,8 +8,11 @@ import asyncio
 import hashlib
 import logging
 import math
+import shutil
+import tempfile
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -19,19 +22,27 @@ from uuid import uuid4
 
 from temporalio import activity
 
+from genai_social.agents.reasoning.added_prompt import safeguard
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import MediaImage, TransientError
-from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, EmbodiedModule
+from genai_social.agents.schemas.archetypes import (
+    EmbodiedModule,
+    FacelessModule,
+    PartialModule,
+)
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.gateway import FailedCall
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units, UnknownPrice
 from genai_social.llm.tracing import Usage
+from genai_social.media import ffmpeg
 from genai_social.media.config import MediaConfig
 from genai_social.media.frames import Frames
 from genai_social.media.http import DownloadFailed, Http, NoAnswer, NotSent
 from genai_social.media.jobs import JobKind, MediaJob, MediaJobs
+from genai_social.media.overlay import OverlayCompositor
+from genai_social.media.speech import SpokenAudio
 from genai_social.media.storage import MediaStorage, extension_of, media_name
 
 logger = logging.getLogger(__name__)
@@ -39,6 +50,7 @@ logger = logging.getLogger(__name__)
 PLACEHOLDER_SCHEME = "fake://"
 REFERENCE_SIDE = 768
 """In pixels, for the critique: enough for a face, and cheaper than full size."""
+SPEECH_MAX_BYTES = 30_000_000
 MAX_POLL_PROBLEMS = 5
 """In a row, before leaving it to Temporal's retry, which continues the job."""
 ONE_SECOND = Decimal(1)
@@ -141,9 +153,11 @@ class PaidMediaClient(ABC):
         http: Http,
         assets: Path,
         clock: Callable[[], datetime] = _utcnow,
+        compositor: OverlayCompositor | None = None,
     ) -> None:
-        """`assets` is the folder that personas' file paths start from. Raises
-        UnknownPrice if prices.toml can't price one of the models."""
+        """`assets` is the folder that personas' file paths start from. `compositor`
+        draws overlays. Raises UnknownPrice if prices.toml can't price one of the
+        models."""
         self._config = config.provider
         self._generation = config.generation
         self._calls = calls
@@ -153,6 +167,7 @@ class PaidMediaClient(ABC):
         self._http = http
         self._assets = assets
         self._clock = clock
+        self._compositor = compositor or OverlayCompositor()
         self._check_prices()
 
     def _check_prices(self) -> None:
@@ -169,6 +184,7 @@ class PaidMediaClient(ABC):
                 (models.image, Units(images=1)),
                 (models.image_with_references, Units(images=1)),
                 (models.voice, Units(requests=1)),
+                (models.tts, Units(characters=1000)),
             )
             if model
         ]
@@ -192,6 +208,9 @@ class PaidMediaClient(ABC):
     def _build_voice(self, clip: Asset) -> Request:
         raise StepFailed(f"{self.provider} can't make voices")
 
+    def _build_speech(self, text: str, clip: Asset) -> Request:
+        raise StepFailed(f"{self.provider} has no text-to-speech model configured")
+
     @abstractmethod
     async def _submit(self, request: Request) -> dict[str, str]:
         """Send it, and return how to find it. Raises NotSent or NoAnswer, or
@@ -210,6 +229,8 @@ class PaidMediaClient(ABC):
     async def can_narrate(self, persona: Persona) -> bool:
         """Only with a voice that exists already, or that the owner approved creating."""
         voice = persona.module.voice
+        if self._can_speak(persona):
+            return True
         if not self._supports_narration(persona) or voice is None or not voice.clip:
             return False
         clip = self._asset(voice.clip, persona)
@@ -217,6 +238,23 @@ class PaidMediaClient(ABC):
             return True
         return await self._jobs.voice_approved(
             persona.core.id, self.provider, clip.sha256
+        )
+
+    @property
+    def speaks(self) -> bool:
+        """Whether a tts model is configured, so text to speech can be used at all."""
+        return self._config.tts is not None
+
+    def _can_speak(self, persona: Persona) -> bool:
+        """Text to speech from the persona's own recording: for every persona the
+        provider can't narrate (it only narrates embodied ones, with their images).
+        No approval: it makes no voice, and each call is paid like any other."""
+        voice = persona.module.voice
+        return (
+            self._config.tts is not None
+            and voice is not None
+            and voice.clip is not None
+            and not self._supports_narration(persona)
         )
 
     def _supports_narration(self, persona: Persona) -> bool:
@@ -233,24 +271,37 @@ class PaidMediaClient(ABC):
     async def generate(
         self, spec: GenerationSpec, *, persona: Persona, step: str
     ) -> str:
-        if (
-            isinstance(persona.module, EmbodiedModule)
-            and FICTIONAL_PERSON not in spec.prompt
-        ):
-            raise StepFailed("the prompt doesn't say that the person is fictional")
+        module = persona.module
+        words = (
+            safeguard(module)
+            if isinstance(module, EmbodiedModule | PartialModule)
+            else None
+        )
+        if words is not None and words not in spec.prompt:
+            raise StepFailed("the prompt doesn't say that the character is fictional")
         key = _work_key()
-        references = [self._asset(path, persona) for path in spec.reference_images]
-        clip = self._voice_clip(spec, persona)
+        # What the provider is sent. A persona it can't narrate is narrated by code
+        # afterwards (_finish): its videos are made with ambient sound only.
+        sent = self._provider_spec(spec, persona)
+        references = [self._asset(path, persona) for path in sent.reference_images]
+        clip = self._voice_clip(sent, persona)
         # With any voice id, to refuse what can't be done before paying for a voice.
-        self._check(self._build(spec, references, "0" if clip else None))
+        self._check(self._build(sent, references, "0" if clip else None))
         voice_id = await self._voice_id(key, clip, persona, step) if clip else None
-        request = self._build(spec, references, voice_id)
+        request = self._build(sent, references, voice_id)
         self._check(request)
         job = await self._run(f"{key}/media", request, persona, step)
         if job.media_uri is None:
-            job = await self._store(job, spec)
+            job = await self._store(job, spec, persona, key, step)
         assert job.media_uri is not None  # just stored
         return job.media_uri
+
+    def _provider_spec(self, spec: GenerationSpec, persona: Persona) -> GenerationSpec:
+        if spec.narration_script is None or not self._can_speak(persona):
+            return spec
+        return spec.model_copy(
+            update={"narration_script": None, "voice": None, "audio": "ambient"}
+        )
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
         if media_uri.startswith(PLACEHOLDER_SCHEME):  # from before real media
@@ -497,7 +548,9 @@ class PaidMediaClient(ABC):
 
     # --- Our copy ---
 
-    async def _store(self, job: MediaJob, spec: GenerationSpec) -> MediaJob:
+    async def _store(
+        self, job: MediaJob, spec: GenerationSpec, persona: Persona, key: str, step: str
+    ) -> MediaJob:
         assert job.output is not None  # it's generated
         error: StepFailed | TransientError | None = None
         with self._storage.incoming() as path:
@@ -522,6 +575,9 @@ class PaidMediaClient(ABC):
                 raise StepFailed(f"{job.provider} didn't return a {spec.media_type}")
             if spec.media_type == "video":
                 await self._check_video(job, path)
+            await self._compose(path, spec, persona, key, step)
+            if await asyncio.to_thread(extension_of, path) != extension:
+                raise StepFailed("the finished file isn't the kind of file expected")
             uri = await asyncio.to_thread(
                 self._storage.save, path, f"{job.call_id}.{extension}"
             )
@@ -529,6 +585,96 @@ class PaidMediaClient(ABC):
         job = replace(job, status="stored", media_uri=uri)
         await self._jobs.save(job)
         return job
+
+    async def _compose(
+        self, path: Path, spec: GenerationSpec, persona: Persona, key: str, step: str
+    ) -> None:
+        """What code adds to the provider's file, in place: the persona's overlay (text
+        drawn from its template, never by the model) and, for a persona the provider
+        can't narrate, its voice-over. Nothing changes the file until both are done."""
+        module = persona.module
+        speak = spec.narration_script is not None and self._can_speak(persona)
+        template = (
+            module.overlay_template if isinstance(module, FacelessModule) else None
+        )
+        if spec.overlay is None and not speak:
+            return
+        kind = ".mp4" if spec.media_type == "video" else ".png"
+        with tempfile.TemporaryDirectory(prefix="finish-") as folder:
+            current = path
+            if spec.overlay is not None and template is not None:
+                drawn = Path(folder) / f"overlay{kind}"
+                await self._compositor.apply(
+                    current,
+                    drawn,
+                    text=spec.overlay,
+                    template=template,
+                    logo=self._logo(template.signature_image, persona),
+                )
+                current = drawn
+            if speak and spec.narration_script is not None and module.voice is not None:
+                async with self._speech(
+                    key, spec.narration_script, persona, step
+                ) as audio:
+                    narrated = Path(folder) / "narrated.mp4"
+                    await asyncio.to_thread(
+                        ffmpeg.mux_narration,
+                        current,
+                        audio.path,
+                        module.voice.speaking_pace,
+                        narrated,
+                    )
+                current = narrated
+            if current != path:
+                await asyncio.to_thread(shutil.copyfile, current, path)
+
+    def _logo(self, name: str | None, persona: Persona) -> Path | None:
+        return self._asset(name, persona).path if name else None
+
+    # --- Text to speech ---
+
+    @asynccontextmanager
+    async def speak(
+        self, text: str, *, persona: Persona, step: str
+    ) -> AsyncIterator[SpokenAudio]:
+        """TextToSpeech: the text in the persona's own voice, cloned from its recording.
+        The file lives until the `with` ends. A retry of the activity continues the same
+        paid job: never a second one."""
+        async with self._speech(_work_key(), text, persona, step) as audio:
+            yield audio
+
+    @asynccontextmanager
+    async def _speech(
+        self, key: str, text: str, persona: Persona, step: str
+    ) -> AsyncIterator[SpokenAudio]:
+        voice = persona.module.voice
+        if not self._can_speak(persona) or voice is None or voice.clip is None:
+            raise StepFailed(
+                f"@{persona.core.handle} can't be narrated with text to speech: it needs "
+                "a voice recording, and a tts model in config/media.toml"
+            )
+        request = self._build_speech(text, self._asset(voice.clip, persona))
+        job = await self._run(f"{key}/speech", request, persona, step)
+        assert job.output is not None  # it's generated
+        error: StepFailed | TransientError | None = None
+        with tempfile.TemporaryDirectory(prefix="speech-") as folder:
+            path = Path(folder) / "speech.audio"
+            try:
+                await self._http.download(
+                    job.output,
+                    path,
+                    hosts=self._config.output_hosts,
+                    max_bytes=SPEECH_MAX_BYTES,
+                )
+            except DownloadFailed as exc:
+                message = f"couldn't download {job.provider}'s speech: {exc}"
+                error = (
+                    TransientError(message) if exc.transient else StepFailed(message)
+                )
+            if error:
+                raise error
+            seconds = await asyncio.to_thread(ffmpeg.duration_s, path)
+            yield SpokenAudio(path, seconds)
 
     async def _check_video(self, job: MediaJob, path: Path) -> None:
         info = await self._frames.video_info(path)

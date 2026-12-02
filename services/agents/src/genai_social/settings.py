@@ -98,6 +98,14 @@ class Settings(BaseSettings):
     """GENAI_MEDIA_DIR: the folder of the "local" storage, and of the media made
     before object storage, which `python -m genai_social.media migrate` uploads."""
 
+    map_cache_dir: Path = SERVICE_ROOT / ".map-cache"
+    """GENAI_MAP_CACHE_DIR: detailed map data (Natural Earth 10m extracts, OpenStreetMap
+    town borders), fetched once and kept."""
+
+    maps_user_agent: str = "genial-social-maps/0.1"
+    """GENAI_MAPS_USER_AGENT: sent to OpenStreetMap's Nominatim, whose policy asks for an
+    identifying one. Add your own contact if you make many maps."""
+
     assets_dir: Path = SERVICE_ROOT
     """GENAI_ASSETS_DIR: the folder that contains assets/personas/<handle>/, with our
     copies of each persona's reference images and voice clip."""
