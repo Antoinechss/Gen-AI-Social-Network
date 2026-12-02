@@ -18,7 +18,26 @@ const REASONS: Record<ReportReason, string> = {
   impersonation: 'Impersonation',
   intellectual_property: 'Intellectual property',
   other: 'Other',
+  sexual_minors: 'Sexual content involving minors',
+  threat_or_violence: 'Threat or violence',
+  hate_or_harassment: 'Hate or harassment',
+  private_data: 'Private data',
 };
+
+/** What this screen offers for now. The four moderation reasons are for human comments
+ * and usernames: their report button comes with the moderation reports (#100). */
+const OFFERED: ReportReason[] = [
+  'spam',
+  'harassment',
+  'hate',
+  'violence',
+  'sexual_content',
+  'self_harm',
+  'misinformation',
+  'impersonation',
+  'intellectual_property',
+  'other',
+];
 
 /** Report a post or a comment. Opened behind the `report` gate. */
 export default function ReportScreen() {
@@ -47,7 +66,7 @@ export default function ReportScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <Text variant="heading">Why are you reporting this {targetType}?</Text>
       <View style={styles.options} accessibilityRole="radiogroup">
-        {(Object.keys(REASONS) as ReportReason[]).map((key) => {
+        {OFFERED.map((key) => {
           const selected = reason === key;
           return (
             <Pressable
