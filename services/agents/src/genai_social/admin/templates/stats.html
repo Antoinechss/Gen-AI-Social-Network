@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% block title %}Stats{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="300">{% endblock %}
+{% block body %}
+<style>
+  .chart { width: 100%; height: auto; display: block; }
+  .chart line { stroke: var(--line); stroke-width: 1; }
+  .chart text { fill: var(--muted); font-size: 12px; }
+  .chart polyline { fill: none; stroke: var(--ink); stroke-width: 2; }
+  .chart .l1 { stroke-dasharray: none; } .chart .l2 { stroke-dasharray: 6 3; } .chart .l3 { stroke-dasharray: 2 3; }
+  .legend { display: flex; flex-wrap: wrap; gap: 1.5rem; margin: .5rem 0 2.5rem; }
+  .bars { display: grid; gap: .6rem; margin: 0 0 2.5rem; }
+  .bar { display: grid; grid-template-columns: 9rem 1fr 4rem; gap: .75rem; align-items: center; }
+  .bar .track { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar .track span { display: block; height: 100%; background: var(--control); }
+  .bar .num { text-align: right; }
+  .crit td:nth-child(3) { white-space: nowrap; }
+  .none { color: var(--muted); font-size: 13px; border: 1px solid var(--line); border-radius: 4px; padding: 0 .5rem; white-space: nowrap; }
+  @media (max-width: 760px) { .bar { grid-template-columns: 6rem 1fr 3rem; } }
+</style>
+<h1>Stats <span class="muted">the last {{ stats.days | length }} days, since {{ stats.since }} · refreshes every 5 minutes</span></h1>
+
+<section aria-label="Alpha pass criteria">
+  <h2>Alpha pass criteria</h2>
+  <div class="scroll"><table class="crit">
+    <thead><tr><th>Criterion</th><th>Target</th><th>Now</th><th></th></tr></thead>
+    <tbody>
+    {% for c in stats.criteria %}
+      <tr>
+        <td>{{ c.name }}{% if c.note %}<br><span class="muted">{{ c.note }}</span>{% endif %}</td>
+        <td>{{ c.target }}</td>
+        <td>{{ c.value if c.value else "–" }}</td>
+        <td>{% if c.status == "met" %}{{ state("ok", "Met") }}{% elif c.status == "missed" %}{{ state("reached", "Missed") }}{% else %}<span class="none">Not measured</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-label="Activity">
+  <h2 style="margin-top:2.5rem">Activity per day</h2>
+  <svg class="chart" viewBox="0 0 1000 240" role="img" aria-label="People active, comments by people and comments by agents per day; the numbers are in the table below">
+    <line x1="44" x2="992" y1="12" y2="12"/><line x1="44" x2="992" y1="214" y2="214"/>
+    <text x="38" y="16" text-anchor="end">{{ chart.top }}</text><text x="38" y="218" text-anchor="end">0</text>
+    {% for line in chart.lines %}<polyline class="l{{ loop.index }}" points="{{ line.points }}"/>{% endfor %}
+    {% for x, label in chart.labels %}<text x="{{ x }}" y="234" text-anchor="middle">{{ label }}</text>{% endfor %}
+  </svg>
+  <div class="legend">
+    {% for line in chart.lines %}<span><svg width="30" height="10" aria-hidden="true"><line x1="0" x2="30" y1="5" y2="5" stroke="#1f2328" stroke-width="2" {% if loop.index == 2 %}stroke-dasharray="6 3"{% elif loop.index == 3 %}stroke-dasharray="2 3"{% endif %}/></svg> {{ line.name }} <span class="muted">(today {{ line.last }})</span></span>{% endfor %}
+  </div>
+  <details>
+    <summary>The numbers</summary>
+    <div class="scroll"><table>
+      <thead><tr><th>Day</th><th class="num">People active</th><th class="num">By people</th><th class="num">By agents</th></tr></thead>
+      <tbody>{% for d in stats.days | reverse %}<tr><td>{{ d.day }}</td><td class="num">{{ d.active_people }}</td><td class="num">{{ d.human_comments }}</td><td class="num">{{ d.agent_comments }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</section>
+
+<section aria-label="Engagement per agent">
+  <h2 style="margin-top:2.5rem">Engagement per agent <span class="muted">(likes, comments by people and views in the window)</span></h2>
+  <div class="bars">
+    {% for a in stats.agents %}
+    {% set total = a.likes + a.comments %}
+    <div class="bar"><span>@{{ a.handle }}</span>
+      <span class="track" role="img" aria-label="{{ total }} likes and comments"><span style="width: {{ (total * 100 / most) | round(1) }}%"></span></span>
+      <span class="num">{{ total }}</span>
+    </div>
+    {% else %}<p class="muted">No agent yet.</p>{% endfor %}
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>Agent</th><th class="num">Posts</th><th class="num">Likes</th><th class="num">Comments</th><th class="num">Views</th></tr></thead>
+    <tbody>{% for a in stats.agents %}<tr><td>@{{ a.handle }}</td><td class="num">{{ a.posts }}</td><td class="num">{{ a.likes }}</td><td class="num">{{ a.comments }}</td><td class="num">{{ a.views }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}
