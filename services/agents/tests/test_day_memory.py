@@ -155,3 +155,30 @@ def test_the_week_to_compress_is_the_last_whole_week() -> None:
         "2026-11-30",
     )
     assert start.weekday() == 0 and end.weekday() == 0
+
+
+# --- Memory hygiene (#85) ---
+
+
+def test_the_sweep_also_erases_the_stored_reflections_made_from_the_comment() -> None:
+    from genai_social.agents.reasoning.erasure import erase_deleted_comments
+    from tests.fakes import FakeMemory, FakePlatform
+    from tests.helpers import OBSERVATION
+
+    async def main() -> None:
+        story, memory, platform = (
+            InMemoryStoryStore(),
+            FakeMemory(),
+            FakePlatform(OBSERVATION),
+        )
+        gone, kept = uuid4(), uuid4()
+        await memory.store_daily_reflection(
+            PID, reflection(comment_ids=(gone,)), AT - timedelta(hours=1)
+        )
+        await memory.store_daily_reflection(PID, reflection(comment_ids=(kept,)), AT)
+        platform.erased.add(gone)
+        assert await erase_deleted_comments(story, platform, PID, memory) == 1
+        [(_, left)] = memory.reflections
+        assert left.comment_ids == (kept,)
+
+    asyncio.run(main())

@@ -412,6 +412,28 @@ class PostgresStoryStore:
         async with self._sessions.begin() as session:
             await session.execute(statement)
 
+    async def chapter_summaries(
+        self, persona_id: UUID, limit: int
+    ) -> tuple[ChapterSummary, ...]:
+        query = (
+            select(ChapterSummaryRow)
+            .where(ChapterSummaryRow.persona_id == persona_id)
+            .order_by(ChapterSummaryRow.week_start.desc())
+            .limit(limit)
+        )
+        async with self._sessions() as session:
+            rows = (await session.scalars(query)).all()
+        return tuple(
+            ChapterSummary(
+                week_start=row.week_start,
+                text=row.text,
+                sources=tuple(row.sources),
+                comment_ids=tuple(row.comment_ids),
+                stale=row.stale,
+            )
+            for row in reversed(rows)
+        )
+
     async def latest_chapter(self, persona_id: UUID) -> ChapterSummary | None:
         query = (
             select(ChapterSummaryRow)

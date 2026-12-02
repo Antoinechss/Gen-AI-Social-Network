@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID, uuid5
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from genai_social.agents.reasoning.ports import (
@@ -256,6 +256,42 @@ class PostgresMemoryStore:
         )
         async with self._sessions.begin() as session:
             session.add(row)
+
+    async def reflection_comment_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(DailyReflectionRow.data).where(
+                    DailyReflectionRow.persona_id == persona_id
+                )
+            )
+            return tuple(
+                dict.fromkeys(
+                    UUID(i) for data in rows for i in data.get("comment_ids", ())
+                )
+            )
+
+    async def erase_reflections(
+        self, persona_id: UUID, comment_ids: Sequence[UUID]
+    ) -> int:
+        gone = {str(i) for i in comment_ids}
+        async with self._sessions.begin() as session:
+            rows = (
+                await session.execute(
+                    select(DailyReflectionRow.id, DailyReflectionRow.data).where(
+                        DailyReflectionRow.persona_id == persona_id
+                    )
+                )
+            ).all()
+            ids = [
+                row_id
+                for row_id, data in rows
+                if gone & set(data.get("comment_ids", ()))
+            ]
+            if ids:
+                await session.execute(
+                    delete(DailyReflectionRow).where(DailyReflectionRow.id.in_(ids))
+                )
+            return len(ids)
 
     async def latest_daily_reflection(self, persona_id: UUID) -> DailyReflection | None:
         query = (

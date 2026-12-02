@@ -248,6 +248,15 @@ class InMemoryStoryStore:
             await self._vector(persona_id, summary.text),
         )
 
+    async def chapter_summaries(
+        self, persona_id: UUID, limit: int
+    ) -> tuple[ChapterSummary, ...]:
+        mine = sorted(
+            (c for (owner, _), (c, _) in self.chapters.items() if owner == persona_id),
+            key=lambda c: c.week_start,
+        )
+        return tuple(mine[-limit:])
+
     async def latest_chapter(self, persona_id: UUID) -> ChapterSummary | None:
         mine = [
             c for (owner, _), (c, _) in self.chapters.items() if owner == persona_id
