@@ -624,11 +624,5 @@ def test_changing_the_username_is_rate_limited_because_each_try_is_a_paid_call(
         user = world.user("plain_name")
         for number in range(5):
             api.patch("/me", user.token, json={"username": f"name_{number}"})
-        # Raw: the contract documents this 429 from #108 on (contract first).
-        sixth = http.patch(
-            "/v0/me",
-            headers={"Authorization": f"Bearer {user.token}"},
-            json={"username": "name_6"},
-        )
-        assert sixth.status_code == 429
+        api.patch("/me", user.token, json={"username": "name_6"}, status=429)
     assert len(fake.calls) == 5  # the sixth was never judged
