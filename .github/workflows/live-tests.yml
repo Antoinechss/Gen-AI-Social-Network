@@ -41,8 +41,8 @@ jobs:
           if not re.fullmatch(r"\d(\.\d{1,2})?", budget) or not 0.01 <= float(budget) <= 2:
               sys.exit("budget_eur must be between 0.01 and 2, such as 0.20")
           PY
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           working-directory: services/agents
           python-version: "3.12"

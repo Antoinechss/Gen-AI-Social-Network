@@ -99,7 +99,7 @@ One server runs the whole stack from images that CI pushes for every commit on `
 **Shared infra** (from the repo root):
 
 ```sh
-docker compose up -d --wait     # Postgres (localhost:5433) and S3 storage (:8333)
+docker compose up -d --wait     # Postgres (localhost:5433) and S3 storage (:8333), both on this machine only
 (cd services/agents && uv run python -m genai_social.media buckets)  # the first time
 ```
 
