@@ -442,21 +442,49 @@ class InMemoryStoryStore:
         for owner, signal in self.signals.values():
             if owner == persona_id:
                 found.extend(signal.comment_ids)
+        for key, day in self.day_rows.items():
+            if key[0] == persona_id:
+                found.extend(day.comment_ids)
+        for key, (chapter, _) in self.chapters.items():
+            if key[0] == persona_id:
+                found.extend(chapter.comment_ids)
+        for owner, relation in self.relations.values():
+            if owner == persona_id and relation.kind == "human":
+                found.extend(relation.comment_ids)
         return tuple(dict.fromkeys(found))
 
     async def erase_comments(
         self, persona_id: UUID, comment_ids: Sequence[UUID], by: str, reason: str
     ) -> int:
         gone = set(comment_ids)
-        targets: list[tuple[EntityType, UUID]] = [
-            ("event", event_id)
-            for event_id, (owner, event, _) in self.events.items()
-            if owner == persona_id and not event.deleted and gone & set(event.refs)
-        ] + [
-            ("signal", signal_id)
-            for signal_id, (owner, signal) in self.signals.items()
-            if owner == persona_id and gone & set(signal.comment_ids)
-        ]
+        targets: list[tuple[EntityType, UUID]] = (
+            [
+                ("event", event_id)
+                for event_id, (owner, event, _) in self.events.items()
+                if owner == persona_id and not event.deleted and gone & set(event.refs)
+            ]
+            + [
+                ("signal", signal_id)
+                for signal_id, (owner, signal) in self.signals.items()
+                if owner == persona_id and gone & set(signal.comment_ids)
+            ]
+            + [
+                ("relationship", rid)
+                for rid, (owner, relation) in self.relations.items()
+                if owner == persona_id
+                and relation.kind == "human"
+                and gone & set(relation.comment_ids)
+            ]
+        )
+        for key, day in list(self.day_rows.items()):
+            if key[0] == persona_id and gone & set(day.comment_ids):
+                self.day_rows[key] = day.model_copy(update={"stale": True})
+        for key, (chapter, vector) in list(self.chapters.items()):
+            if key[0] == persona_id and gone & set(chapter.comment_ids):
+                self.chapters[key] = (
+                    chapter.model_copy(update={"stale": True}),
+                    vector,
+                )
         erased = 0
         for entity_type, entity_id in targets:
             erased += await self.delete_memory(

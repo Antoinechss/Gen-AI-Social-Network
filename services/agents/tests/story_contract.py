@@ -428,11 +428,28 @@ async def erasure(store: StoryStore, pid: UUID) -> None:
     await store.save_day_summary(
         pid, DaySummary(day=day, text="Day.", sources=(copied.event_id,))
     )
+    # A day summary, a chapter and a profile made from comments keep their ids too.
+    await store.save_day_summary(
+        pid, DaySummary(day=day, text="Day.", comment_ids=(gone,))
+    )
+    await store.save_chapter_summary(
+        pid, ChapterSummary(week_start=day, text="Week.", comment_ids=(gone,))
+    )
+    profile = await store.save_relationship(
+        pid,
+        NewRelationship(kind="human", key="ann", comment_ids=(gone,), summary="Ann."),
+        "reflection",
+    )
+    kept_profile = await store.save_relationship(
+        pid,
+        NewRelationship(kind="human", key="bob", comment_ids=(kept_comment,)),
+        "reflection",
+    )
     assert set(await store.commented_ids(pid)) == {gone, kept_comment}  # never posts
 
     assert await store.erase_comments(pid, (), "platform", "none") == 0
     assert await store.erase_comments(OTHER, (gone,), "platform", "wrong persona") == 0
-    assert await store.erase_comments(pid, (gone,), "platform", "deleted") == 2
+    assert await store.erase_comments(pid, (gone,), "platform", "deleted") == 3
 
     # The words, the signals made from the comment or from them, and the key's late retry.
     assert [
@@ -448,7 +465,16 @@ async def erasure(store: StoryStore, pid: UUID) -> None:
         s.signal_id for s in await store.signals_since(pid, day)
     }
     assert (await store.day_summaries(pid, 3))[0].stale
-    assert set(await store.commented_ids(pid)) == {kept_comment}
+    assert (await store.latest_chapter(pid)).stale  # type: ignore[union-attr]
+    assert await store.relationships_among(pid, ["ann"]) == ()
+    assert [
+        r.relationship_id for r in await store.relationships_among(pid, ["bob"])
+    ] == [kept_profile.relationship_id]
+    assert profile.relationship_id not in {
+        r.relationship_id for r in await store.relationships_among(pid, ["ann", "bob"])
+    }
+    # Stale summaries keep the id until they are made again: the sweep is idempotent.
+    assert set(await store.commented_ids(pid)) == {gone, kept_comment}
     assert (
         await store.add_event(
             pid,
