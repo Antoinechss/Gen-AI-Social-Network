@@ -218,6 +218,27 @@ the personas. After it's merged, `uv run personas sync` loads them and their fil
 and details: [runbook](../../docs/runbooks/persona-import.md),
 [ADR 0016](../../docs/decisions/0016-persona-import.md).
 
+## Simulation
+
+`uv run python -m tests.simulation --days 14` runs the real post, engagement and reflection
+workflows for simulated days, with scripted human comments and a scripted admin. It uses
+Temporal's time-skipping server, the offline model, placeholder media and an in-memory world,
+so it needs no database, keys or network, and calls nothing paid. It prints a report of each
+persona's posts, comments and replies, the checks that fired, and the model calls by type
+(arcs and signals show "none yet" until the storylines work adds them).
+
+- It runs the imported personas (`personas/`, as committed) by default. `--persona HANDLE`
+  (repeatable) picks others, `--seed` runs the 3 seed personas. `--progress` says what it's doing, `--json FILE` also writes the report.
+- Code: [tests/simulation/](tests/simulation/). A `Scenario` has the days, the comments
+  (`ScriptedComment`: day, hour, author, text, likes) and the admin's rejections. Each day
+  runs a post at 09:00, the engagement loop at 11:00, 15:00 and 19:00, and the reflection at
+  21:00. Personas run one after another, so a run is the same every time.
+- Automatic time skipping is switched off (`auto_time_skipping_disabled`): otherwise the
+  server jumps about 10 years whenever the client waits for a workflow that is only running
+  an activity. Only `env.sleep` moves the clock, so every timestamp is the simulated one.
+- The CI test is `tests/test_simulation.py`: 14 days for the seed and for the imported
+  personas, about 10 to 20 seconds each.
+
 ## Post metrics
 
 Every 15 minutes, the `platform-metrics` schedule runs `MetricsWorkflow` (overlap: skip;
