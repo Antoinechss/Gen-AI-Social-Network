@@ -1,7 +1,7 @@
 """The simulated world: a clock, a platform with posts and comments, and memory per
 persona. Everything is in memory, and time is whatever the clock says."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -97,6 +97,8 @@ class SimPlatform:
     posts: dict[UUID, SimPost] = field(default_factory=dict)
     comments: list[Comment] = field(default_factory=list)
     reply_ids: dict[str, UUID] = field(default_factory=dict)
+    erased: set[UUID] = field(default_factory=set)
+    """Ids of comments that a person deleted."""
 
     # --- What the runner uses ---
 
@@ -130,7 +132,15 @@ class SimPlatform:
         self.comments.append(comment)
         return comment
 
+    def person_deletes(self, comment: Comment) -> None:
+        """What the platform does when a person deletes their comment."""
+        self.comments.remove(comment)
+        self.erased.add(comment.comment_id)
+
     # --- PlatformClient ---
+
+    async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
+        return frozenset(i for i in ids if i in self.erased)
 
     async def observe(self, persona_id: UUID) -> Observation:
         posts = list(reversed(self.published(persona_id)))[:RECENT_POSTS]

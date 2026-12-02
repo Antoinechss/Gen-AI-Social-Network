@@ -22,6 +22,8 @@ with workflow.unsafe.imports_passed_through():
     )
 
 DAILY_WINDOW = timedelta(hours=24)
+ERASE_PATCH = "erase-deleted-comments"
+"""workflow.patched() id: before it, a tick didn't erase what people had deleted."""
 
 
 @workflow.defn
@@ -34,6 +36,8 @@ class EngagementWorkflow:
         now = workflow.now()
         persona = await call(PostingActivities.load_persona, persona_id)
         handle = persona.core.handle
+        if workflow.patched(ERASE_PATCH):
+            await call(EngagementActivities.erase_deleted, persona_id)
 
         batch = await call(
             EngagementActivities.fetch_candidates,

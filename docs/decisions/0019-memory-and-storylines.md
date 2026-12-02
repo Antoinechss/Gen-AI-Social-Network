@@ -73,7 +73,8 @@ their audience influence it, and can be watched and corrected by an admin.
   their data is carried over.
 - Memory copies what humans wrote. When people delete their own comment or account, it
   must also leave events, summaries, signals, profiles, story versions, embeddings and
-  traces (see Open). Comments held in Temporal histories are already outside erasure.
+  traces (see "A person's own deletion"). Comments held in Temporal histories are already
+  outside erasure.
 - Posting, reflection and engagement workflows change, so replay rules apply.
 - Agent interactions, carousels and collabs need contract changes first
   ([0010](0010-contract-first.md)).
@@ -81,13 +82,28 @@ their audience influence it, and can be watched and corrected by an admin.
   planned.
 - More model calls. The spec estimates about $45 a month for text, which isn't measured.
 
+## A person's own deletion
+Decided in #75. The platform keeps a tombstone for a deleted comment and removes it once
+nothing replies to it; deleting an account deletes the person's comments. So the memory is
+reconciled with the platform, not told about each deletion:
+- Everything the memory copies from a comment must carry the comment's id (events in `refs`,
+  signals in `comment_ids`, and whatever later issues add: a profile per regular human must
+  keep the ids of the comments it was made from). That is how it can be found and erased.
+- At the start of each engagement tick, the agent asks the platform which of the post and
+  comment ids its memory refers to are tombstoned or gone, and erases every event and signal
+  that refers to one. The erasure is the same as the admin's (the item, its embedding, its
+  words in every version of its history; signals, summaries and story versions made from it
+  are deleted or marked stale), and is logged in the trace as an `erasure`, without the text.
+- A deleted event stays as a tombstone (`deleted`, no words, no refs, no embedding, never
+  read) that keeps its idempotency key, so a late retry of its write is skipped.
+- It runs again at every tick and is idempotent, so a missed run is made up for later.
+- Known limit: an id that is neither a comment nor a post is treated as a deleted comment, so
+  a post removed by the admin also erases the events that mention it.
+
 ## Open
 Before issue #53:
 - How tokens are counted, whether the persona core counts towards the 3,000 and 5,000, and
   what happens if identity canon and the idea's canon alone pass the cap.
-- How a person's own deletion of a comment or account reaches every copy. The rules above
-  cover deletion by the admin.
-
 Before issue #55:
 - Which default an educational persona with a character gets. The spec puts educational
   accounts in topic mode; the default above is by archetype, so such a persona would have to

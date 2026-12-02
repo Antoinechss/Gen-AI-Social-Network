@@ -285,3 +285,32 @@ def test_a_reply_is_an_event() -> None:
     assert event.kind == "reply_sent" and event.at == NOW
     assert comment.author_handle in event.text and "Yes!" in event.text
     assert comment.comment_id in event.refs
+
+
+def test_a_deleted_comment_is_erased_and_a_late_retry_is_skipped(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fakes, store = with_story(FACELESS)
+    pid, comment = FACELESS.core.id, human_comment("My phone is 555-0100")
+    reply = PublishReplyInput(persona_id=pid, comment=comment, text="Noted!", at=NOW)
+    activities = EngagementActivities(fakes.deps)
+    asyncio.run(activities.publish_reply(reply))
+    since = datetime(2026, 1, 1, tzinfo=UTC)
+
+    assert asyncio.run(activities.erase_deleted(pid)) == 0  # nothing deleted yet
+    assert len(asyncio.run(store.events_since(pid, since))) == 1
+
+    fakes.platform.erased.add(comment.comment_id)
+    assert asyncio.run(activities.erase_deleted(pid)) == 1
+    assert asyncio.run(store.events_since(pid, since)) == ()
+    # The reply's retry arrives late: the tombstone recognises it.
+    asyncio.run(activities.publish_reply(reply))
+    assert asyncio.run(store.events_since(pid, since)) == ()
+
+    # A failure never fails the tick.
+    async def fail(*_: object) -> None:
+        raise ConnectionError("database unavailable")
+
+    store.commented_ids = fail  # type: ignore[method-assign]
+    assert asyncio.run(activities.erase_deleted(pid)) == 0
+    assert "couldn't erase" in caplog.text

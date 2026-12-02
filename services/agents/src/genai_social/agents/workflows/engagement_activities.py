@@ -8,6 +8,7 @@ from uuid import UUID
 from temporalio import activity
 
 from genai_social.agents.reasoning.engagement import select_candidates
+from genai_social.agents.reasoning.erasure import erase_deleted_comments
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.reasoning.steps import persona_system_prompt
 from genai_social.agents.schemas.engagement import (
@@ -34,11 +35,25 @@ class EngagementActivities:
 
     def all(self) -> list[Callable[..., Awaitable[Any]]]:
         return [
+            self.erase_deleted,
             self.fetch_candidates,
             self.draft_replies,
             self.publish_reply,
             self.advance_cursor,
         ]
+
+    @activity.defn(name="engagement_erase_deleted")
+    async def erase_deleted(self, persona_id: UUID) -> int:
+        """Erase from the memory what people have deleted. Never fails the tick: it
+        runs again at the next one."""
+        story = self._deps.story
+        if story is None:
+            return 0
+        try:
+            return await erase_deleted_comments(story, self._deps.platform, persona_id)
+        except Exception:
+            logger.warning("couldn't erase deleted comments", exc_info=True)
+            return 0
 
     @activity.defn(name="engagement_fetch_candidates")
     async def fetch_candidates(self, request: FetchCandidatesInput) -> EngagementBatch:

@@ -98,6 +98,10 @@ class MemoryEvent(NewEvent):
     archived: bool = Field(
         default=False, description="True once a summary covers it. Still searchable."
     )
+    deleted: bool = Field(
+        default=False,
+        description="A tombstone: its words are erased, its key stays. Never recalled.",
+    )
 
 
 class DaySummary(BaseModel):
@@ -344,7 +348,9 @@ class DecisionRecord(BaseModel):
 
     persona_id: UUID = Field(description="The agent.")
     step: str = Field(description="The step, or the admin action.")
-    kind: Literal["step", "admin_action"] = Field(default="step", description="Which.")
+    kind: Literal["step", "admin_action", "erasure"] = Field(
+        default="step", description="Which. An erasure is a person's own deletion."
+    )
     at: AwareDatetime = Field(description="When.")
     run_id: str | None = Field(default=None, description="The workflow run, if any.")
     inputs: dict[str, Any] = Field(

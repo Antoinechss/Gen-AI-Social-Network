@@ -292,6 +292,11 @@ class PlatformClient(Protocol):
         """Comments on the persona's own posts created strictly after `since`."""
         ...
 
+    async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
+        """Which of these ids were comments that a person deleted: tombstoned, or gone
+        (neither a comment nor a post any more)."""
+        ...
+
     async def publish_reply(
         self, persona_id: UUID, comment_id: UUID, text: str, idempotency_key: str
     ) -> UUID:
@@ -469,6 +474,20 @@ class StoryStore(Protocol):
         from it, and its content from its history. Summaries and story versions made
         from it are marked stale, to be made again at the next compression. It's logged
         as an admin action, without the item's text. False if there's no such item."""
+        ...
+
+    async def commented_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
+        """Every id that live events and signals refer to (posts and comments)."""
+        ...
+
+    async def erase_comments(
+        self, persona_id: UUID, comment_ids: Sequence[UUID], by: str, reason: str
+    ) -> int:
+        """A person deleted these comments (or their account): erase what the memory
+        copied from them, like delete_memory does for every event and signal that refers
+        to one. Logged as an erasure, without the text. A deleted event stays as a
+        tombstone that keeps its idempotency key, so a late retry of its write is
+        skipped. Returns how many items were erased."""
         ...
 
     async def record_decision(self, record: DecisionRecord) -> None: ...
