@@ -299,6 +299,23 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   paid call.
   Replies are not yet checked against canon by a separate step (the consistency checks,
   issue 6).
+- **Storyline engine** (`reasoning/storyline.py`, patched `storyline-engine`; ADR 0019).
+  The mode is `core.story_mode` (narrative for embodied and partial, topic for faceless).
+  *Narrative:* one main arc (7 to 14 days, 10 at first), two to three side threads, a rolling
+  outline of the next 3 posts and a history of every closed arc. The first state is seeded
+  from `goals` and `starter_post_ideas` (goal progress lives in the story, not the core).
+  The lifecycle is code: the stage (setup, build, turn, resolution) follows the arc's age,
+  the arc closes at its target, a new one opens the day after, never the same day. Each
+  reflection makes one model call (`StoryUpdate`) that writes the summary of a closing arc,
+  the next arc, the side threads, the next outline (rewritten daily, after reading what the
+  audience asked) and goal progress; agents run their own arcs without approval, and
+  identity never changes. *Topic:* no arcs: a queue (max 20) of the persona's own ideas and
+  of what the audience asked (signals; their comment ids stay with each item), fed with no
+  model call. **Plan** takes outline item 1 (or the first topic) as its idea, and the
+  **story fit check** asks for a `story_link` (the main arc, a side thread or the topic
+  queue); a post that serves none is planned again once, never lost. A post moves the
+  story only when published (its outline item or topic leaves); pending and rejected posts
+  don't. Story time is real time.
 - **Not built yet:** what writes canon, story states and side characters (the storyline engine,
   canon extraction), and the admin pages.
 

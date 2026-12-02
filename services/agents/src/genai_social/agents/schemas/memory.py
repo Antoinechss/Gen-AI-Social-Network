@@ -290,6 +290,54 @@ class StoryState(BaseModel):
         return {k: v for k, v in value.items()}
 
 
+ARC_MIN_DAYS = 7
+ARC_MAX_DAYS = 14
+"""An arc lasts one to two weeks (the spec)."""
+TOPIC_QUEUE_LENGTH = 20
+
+
+class ArcDraft(BaseModel):
+    """A new main arc, as the model proposes it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = Field(min_length=1, max_length=80, description="Short title.")
+    premise: str = Field(min_length=1, description="What the arc is about.")
+    stakes: str = Field(min_length=1, description="What is at stake.")
+    target_days: int = Field(
+        ge=ARC_MIN_DAYS, le=ARC_MAX_DAYS, description="How many days it should last."
+    )
+
+
+class StoryUpdate(BaseModel):
+    """What the model writes each day for a narrative persona's story."""
+
+    model_config = ConfigDict(frozen=True)
+
+    arc_summary: str | None = Field(
+        default=None, description="If the main arc closes today: what happened in it."
+    )
+    arc_ending: str | None = Field(
+        default=None, description="If the main arc closes today: how it ended."
+    )
+    new_arc: ArcDraft | None = Field(
+        default=None, description="A new main arc, only if there is none."
+    )
+    side_threads: tuple[Thread, ...] = Field(
+        default=(),
+        max_length=MAX_SIDE_THREADS,
+        description=f"Two or three open side threads, at most {MAX_SIDE_THREADS}.",
+    )
+    outline: tuple[OutlineItem, ...] = Field(
+        min_length=1,
+        max_length=OUTLINE_LENGTH,
+        description=f"The next posts, at most {OUTLINE_LENGTH}: item 1 is posted next.",
+    )
+    goal_progress: dict[str, str] = Field(
+        default_factory=dict, description="How far each goal has come, in a phrase."
+    )
+
+
 class StoryVersion(BaseModel):
     model_config = ConfigDict(frozen=True)
 

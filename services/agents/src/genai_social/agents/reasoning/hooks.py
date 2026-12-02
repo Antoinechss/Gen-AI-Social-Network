@@ -13,6 +13,7 @@ from uuid import UUID
 from genai_social.agents.reasoning.archetype_steps import LogLifeEvent
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.ports import PipelineDeps
+from genai_social.agents.reasoning.storyline import consume
 from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.loop import PublishRequest
 from genai_social.agents.schemas.memory import NewEvent
@@ -62,6 +63,23 @@ async def _remember(deps: PipelineDeps, persona: Persona, event: NewEvent) -> No
         logger.warning("couldn't remember %r", event.key, exc_info=True)
 
 
+async def _advance_story(
+    deps: PipelineDeps, persona: Persona, topic: str, reason: str
+) -> None:
+    """A post is canon once published: its outline item (or topic) leaves the story.
+    Pending and rejected posts never move it. Never fails the hook."""
+    if deps.story is None:
+        return
+    try:
+        version = await deps.story.story_state(persona.core.id)
+        if version is not None:
+            await deps.story.save_story_state(
+                persona.core.id, consume(version.state, topic), "post_published", reason
+            )
+    except Exception:
+        logger.warning("couldn't move the story", exc_info=True)
+
+
 async def on_post_approved(
     request: PublishRequest,
     persona: Persona,
@@ -86,6 +104,9 @@ async def on_post_approved(
             refs=(request.request_id,) if request.request_id else (),
             key=f"published:{request.request_id}" if request.request_id else None,
         ),
+    )
+    await _advance_story(
+        deps, persona, plan.topic, f"published a post about {plan.topic}"
     )
     if isinstance(persona.module, EmbodiedModule):
         ctx = PipelineContext(
