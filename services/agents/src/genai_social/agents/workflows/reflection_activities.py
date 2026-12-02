@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 MAX_REMADE_DAYS = 7
 """Stale day summaries made again per compression (a model call each)."""
+MAX_REMADE_CHAPTERS = 4
+"""Chapters written per compression (a model call each)."""
 MAX_EVENTS = 50
 """The newest memory events a reflection reads."""
 MAX_NEW_COMMENTS = 100
@@ -164,22 +166,32 @@ class ReflectionActivities:
         start, end = week_to_compress(request.at)
         written = False
         with step_failed_is_non_retryable():
-            for day in [d for d in await story.day_summaries(pid, 120) if d.stale][
-                :MAX_REMADE_DAYS
-            ]:
-                written |= await self._remake_day(persona, day.day)
+            remade = 0
+            # The newest first; a day with nothing left to make it from costs no call
+            # and doesn't use up the quota.
+            for day in reversed(
+                [d for d in await story.day_summaries(pid, 120) if d.stale]
+            ):
+                if remade >= MAX_REMADE_DAYS:
+                    break
+                if await self._remake_day(persona, day):
+                    remade += 1
+                    written = True
             have = {c.week_start: c for c in await story.chapter_summaries(pid, 12)}
             weeks = {w for w, c in have.items() if c.stale}
             last = have.get(start.date())
             if last is None or last.stale:
                 weeks.add(start.date())
-            for week in sorted(weeks):
-                written |= await self._write_chapter(persona, week)
-            if start.date() in weeks:
-                await story.archive_events_before(pid, end)
+            for week in sorted(weeks)[-MAX_REMADE_CHAPTERS:]:
+                wrote = await self._write_chapter(persona, week)
+                written |= wrote
+                if wrote and week == start.date():
+                    # Only once a chapter covers the week.
+                    await story.archive_events_before(pid, end)
         return written
 
-    async def _remake_day(self, persona: Persona, day: date) -> bool:
+    async def _remake_day(self, persona: Persona, previous: DaySummary) -> bool:
+        day = previous.day
         story = self._deps.story
         assert story is not None
         pid = persona.core.id
@@ -207,7 +219,10 @@ class ReflectionActivities:
         await story.save_day_summary(
             pid,
             DaySummary(
-                day=day, text=draft.text, sources=tuple(e.event_id for e in events)
+                day=day,
+                text=draft.text,
+                sources=tuple(e.event_id for e in events),
+                comment_ids=previous.comment_ids,  # kept: the new text may still use them
             ),
         )
         return True

@@ -530,3 +530,46 @@ def test_remember_day_retries_instead_of_swallowing_errors() -> None:
     )
     with pytest.raises(ConnectionError):  # Temporal's retry policy takes it from here
         asyncio.run(ReflectionActivities(fakes.deps).remember_day(request))
+
+
+def test_events_are_not_archived_without_a_chapter_and_empty_days_use_no_quota() -> (
+    None
+):
+    from genai_social.agents.schemas.memory import ChapterDraft, DaySummary, NewEvent
+    from genai_social.agents.workflows.models import CompressWeekInput
+    from genai_social.agents.workflows.reflection_activities import (
+        MAX_REMADE_DAYS,
+        ReflectionActivities,
+    )
+
+    fakes, store = with_story(FACELESS)
+    pid = FACELESS.core.id
+    monday = datetime(2026, 11, 23, 12, tzinfo=UTC)
+    request = CompressWeekInput(
+        persona=FACELESS, at=datetime(2026, 12, 2, 20, tzinfo=UTC)
+    )
+    activities = ReflectionActivities(fakes.deps)
+    asyncio.run(store.add_event(pid, NewEvent(kind="other", text="Cooked.", at=monday)))
+
+    # Last week has no day summary: no chapter, so the events stay where they are.
+    assert asyncio.run(activities.compress_week(request)) is False
+    assert len(asyncio.run(store.events_since(pid, monday - timedelta(days=1)))) == 1
+
+    # More stale days without events than the quota must not block a newer one.
+    old = datetime(2026, 10, 1, tzinfo=UTC)
+    for offset in range(MAX_REMADE_DAYS + 2):
+        day = (old + timedelta(days=offset)).date()
+        asyncio.run(
+            store.save_day_summary(pid, DaySummary(day=day, text="x", stale=True))
+        )
+    asyncio.run(
+        store.save_day_summary(
+            pid, DaySummary(day=monday.date(), text="Secret.", stale=True)
+        )
+    )
+    fakes.llm.script(ChapterDraft(text="Remade."), ChapterDraft(text="Chapter."))
+    assert asyncio.run(activities.compress_week(request)) is True
+    [remade] = [
+        d for d in asyncio.run(store.day_summaries(pid, 120)) if d.day == monday.date()
+    ]
+    assert (remade.text, remade.stale) == ("Remade.", False)
