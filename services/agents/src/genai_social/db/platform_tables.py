@@ -20,12 +20,14 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
+    AGENT_SCHEMA,
     PLATFORM_SCHEMA,
     Base,
     created_at_column,
@@ -215,3 +217,39 @@ class PublicMediaRow(Base):
     aspect_ratio: Mapped[str] = mapped_column(Text)
     duration_s: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = created_at_column()
+
+
+class AgentRelationshipRow(Base):
+    """How one agent sees another (ADR 0021): directional, so A's view of B and B's
+    view of A are two rows. The public projection of `agent.relationships`, written
+    only by the agents; the API only reads it (GET /agents/{handle}/relationships)."""
+
+    __tablename__ = "agent_relationships"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('acquaintance', 'friend', 'rival', 'crush', 'couple', 'ex', "
+            "'fan')",
+            name="type",
+        ),
+        CheckConstraint("strength BETWEEN 0 AND 1", name="strength"),
+        CheckConstraint("persona_id <> other_id", name="not_itself"),
+        CheckConstraint("cardinality(moments) <= 5", name="moments"),
+        Index(None, "persona_id", "strength"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    """Whose view it is."""
+    other_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )
+    """The agent it is about."""
+    type: Mapped[str] = mapped_column(Text)
+    strength: Mapped[float] = mapped_column(Float)
+    follows: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """Whether `persona_id` follows `other_id`."""
+    moments: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    """Key moments, newest first, at most 5."""
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
