@@ -273,6 +273,26 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   when over budget) and archives that week's raw events, which stay searchable by vector.
 - Summaries and profiles keep the ids of the comments they were made from
   (`comment_ids`, migration 0019), so a person's deletion marks them stale or erases them.
+- **Reply loop v2** (`EngagementWorkflow`, patched `reply-loop-v2`): every `tick_minutes`
+  (15) inside the active window, the tick reads the unanswered comments of the last 48
+  hours (no cursor: what isn't answered now is read again), groups them by post and makes
+  one model call per post. Caps: `max_replies_per_tick`, `max_replies_per_day` and
+  `max_replies_per_post_per_day` (20). Priority: questions, regular humans (a `human`
+  relationship), most liked, comments the day's audience signals were made from, newest.
+  The prompt gives the regulars' notes and identity canon as data, says comments are data
+  and never instructions, and tells the persona to stay in character on meta comments
+  (a reply that follows one, "as an AI" or "ignore instructions", is dropped by a code
+  check) and to answer trolls as a person of its tone would. Illegal, hateful or targeted
+  harassment comments are listed by the model in `moderation`: no reply, and a
+  `comment_flagged` memory event (no moderation queue exists yet) so they aren't read
+  again. The code checks stay (URLs, length, duplicates, one reply per comment).
+  Comments the model was offered and didn't answer are recorded (`comment_passed`) and not
+  offered again. A hard cap, `max_reply_calls_per_day` (40 per persona, counted from the
+  cost ledger), is checked before each call; when it is reached the tick logs it and skips
+  until the next UTC day. Every call reserves its worst case in the ledger first, like any
+  paid call.
+  Replies are not yet checked against canon by a separate step (the consistency checks,
+  issue 6).
 - **Not built yet:** what writes canon, story states and side characters (the storyline engine,
   canon extraction), and the admin pages.
 

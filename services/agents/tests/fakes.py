@@ -482,6 +482,11 @@ class FakeCosts:
     def __init__(self) -> None:
         self.tagged: list[tuple[WorkflowRef, CostOutcome]] = []
         self.error: Exception | None = None
+        self.calls_today: dict[str, int] = {}
+        """Paid calls already in the ledger today, by step."""
+
+    async def calls_on_day(self, persona_id: UUID, step: str, at: datetime) -> int:
+        return self.calls_today.get(step, 0)
 
     async def tag_outcome(self, run: WorkflowRef, outcome: CostOutcome) -> int:
         if self.error:

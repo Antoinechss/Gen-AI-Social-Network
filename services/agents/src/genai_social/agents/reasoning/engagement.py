@@ -4,7 +4,8 @@ No I/O, so it runs both in activities and inside EngagementWorkflow.
 """
 
 import re
-from collections.abc import Iterable
+from collections import defaultdict
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -51,11 +52,15 @@ def check_drafts(
     candidates: Iterable[Comment],
     recent_replies: Iterable[str],
     budget: int,
+    *,
+    stay_in_character: bool = False,
 ) -> tuple[tuple[ReplyDraft, ...], tuple[DroppedReply, ...]]:
     """Split drafts into publishable ones and dropped ones (with reasons).
 
     Checks: target is a candidate, one reply per comment, non-empty, length,
-    no URLs, not a duplicate of a recent or same-batch reply, within budget.
+    no URLs, not a duplicate of a recent or same-batch reply, within budget. With
+    `stay_in_character` (reply loop v2 only: the old path must replay unchanged), also
+    no reply that follows a meta comment.
     """
     candidate_ids = {c.comment_id for c in candidates}
     seen_texts = {_normalise(text) for text in recent_replies}
@@ -76,6 +81,8 @@ def check_drafts(
             reason = f"longer than {MAX_REPLY_LENGTH} characters"
         elif URL_PATTERN.search(text):
             reason = "contains a URL"
+        elif stay_in_character and CHARACTER_BREAKS.search(text):
+            reason = "breaks character"
         elif normalised in seen_texts:
             reason = "duplicate of a recent reply"
         elif len(accepted) >= budget:
@@ -88,3 +95,88 @@ def check_drafts(
         dropped.append(DroppedReply(draft.comment_id, reason))
 
     return tuple(accepted), tuple(dropped)
+
+
+# --- Reply loop v2: one batch per post, with a cap and a priority ---
+
+CHARACTER_BREAKS = re.compile(
+    r"(ignore (all |any |your )?(previous |prior )?instructions|system prompt|"
+    r"as an ai\b|i am an ai\b|i'm an ai\b)",
+    re.IGNORECASE,
+)
+"""A reply that says this followed a meta comment instead of staying in character."""
+
+
+@dataclass(frozen=True)
+class PostBatchPlan:
+    post_id: UUID
+    comments: tuple[Comment, ...]
+    budget: int
+
+
+def is_question(comment: Comment) -> bool:
+    return "?" in comment.text
+
+
+def priority(
+    comment: Comment, regulars: Collection[str], story_comments: Collection[UUID]
+) -> tuple[bool, bool, int, bool, object]:
+    """Questions, then regular humans, then the most liked, then comments the audience
+    signals were made from (they could change the story), then the newest."""
+    return (
+        is_question(comment),
+        comment.author_handle.casefold() in regulars,
+        comment.likes,
+        comment.comment_id in story_comments,
+        comment.created_at,
+    )
+
+
+def plan_batches(
+    comments: Iterable[Comment],
+    *,
+    replied: Collection[UUID],
+    flagged: Collection[UUID],
+    regulars: Collection[str],
+    story_comments: Collection[UUID],
+    replies_by_post: Mapping[UUID, int],
+    budget: int,
+    per_post_cap: int,
+    read_per_post: int,
+) -> tuple[PostBatchPlan, ...]:
+    """The comments still unanswered, grouped by post. A post gets at most what is left
+    of its daily cap, and the whole tick at most `budget`. Posts with the best comments
+    come first, so they get the budget first. Nothing is lost by waiting: what isn't
+    answered now is read again at the next tick."""
+    lowered = {name.casefold() for name in regulars}
+    by_post: dict[UUID, list[Comment]] = defaultdict(list)
+    for comment in comments:
+        if (
+            comment.author_is_agent
+            or comment.comment_id in replied
+            or comment.comment_id in flagged
+        ):
+            continue
+        by_post[comment.post_id].append(comment)
+    ranked = {
+        post: sorted(
+            found, key=lambda c: priority(c, lowered, story_comments), reverse=True
+        )[:read_per_post]
+        for post, found in by_post.items()
+    }
+    order = sorted(
+        ranked,
+        key=lambda post: priority(ranked[post][0], lowered, story_comments),
+        reverse=True,
+    )
+    plans: list[PostBatchPlan] = []
+    left = budget
+    for post in order:
+        allowed = min(
+            left, max(0, per_post_cap - replies_by_post.get(post, 0)), len(ranked[post])
+        )
+        if allowed <= 0:
+            continue
+        plans.append(PostBatchPlan(post, tuple(ranked[post]), allowed))
+        left -= allowed
+    return tuple(plans)

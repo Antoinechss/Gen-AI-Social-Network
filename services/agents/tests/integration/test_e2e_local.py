@@ -350,4 +350,4 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
         db,
         "SELECT count(*) FROM agent.engagement_cursors WHERE persona_id = %s",
         PERSONA[KNOWLEDGE].core.id,
-    ) == [(1,)]
+    ) == [(0,)]  # reply loop v2 reads the unanswered comments, it keeps no cursor

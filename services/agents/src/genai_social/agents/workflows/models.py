@@ -17,7 +17,12 @@ from genai_social.agents.schemas.engagement import (
     DailyReflection,
     ReplyRecord,
 )
-from genai_social.agents.schemas.loop import Comment, PostMetrics, PublishRequest
+from genai_social.agents.schemas.loop import (
+    Comment,
+    EngagementConfig,
+    PostMetrics,
+    PublishRequest,
+)
 from genai_social.agents.schemas.memory import MemoryEvent
 from genai_social.agents.schemas.persona import Persona
 
@@ -110,6 +115,74 @@ class EngagementBatch(BaseModel):
     """Newest created_at among all fetched comments; the next cursor."""
     replies_last_24h: int
     recent_reply_texts: tuple[str, ...]
+
+
+class FetchBatchesInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID
+    config: EngagementConfig
+    now: AwareDatetime
+
+
+class Regular(BaseModel):
+    """A human the persona knows, as the prompt shows them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    username: str
+    relation: str
+    summary: str
+
+
+class PostBatch(BaseModel):
+    """The unanswered comments under one post, and how many replies it may get now."""
+
+    model_config = ConfigDict(frozen=True)
+
+    post_id: UUID
+    comments: tuple[Comment, ...]
+    budget: int
+
+
+class EngagementPlan(BaseModel):
+    """What one v2 engagement tick works with."""
+
+    model_config = ConfigDict(frozen=True)
+
+    batches: tuple[PostBatch, ...]
+    regulars: tuple[Regular, ...] = ()
+    recent_reply_texts: tuple[str, ...] = ()
+    replies_last_24h: int = 0
+    budget: int = 0
+    """Replies this tick may publish (before the per-post caps)."""
+    calls_left: int = 0
+    """Reply model calls left today, by the ledger. The workflow counts down from it."""
+
+
+class DraftPostRepliesInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    batch: PostBatch
+    regulars: tuple[Regular, ...] = ()
+
+
+class MarkPassedInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID
+    comments: tuple[Comment, ...]
+    at: AwareDatetime
+
+
+class FlagCommentInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: UUID
+    comment: Comment
+    reason: str
+    at: AwareDatetime
 
 
 class DraftRepliesInput(BaseModel):
