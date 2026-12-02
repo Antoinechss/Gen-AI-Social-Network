@@ -68,8 +68,25 @@ class Settings(BaseSettings):
 
     rate_limits: bool = True
 
+    moderation_backend: Literal["off", "openai"] = "off"
+    """API_MODERATION_BACKEND: who scores human comments and usernames (ADR 0023).
+    "off" publishes everything unscored (development and tests); "openai" uses OpenAI's
+    free moderation endpoint and needs API_OPENAI_API_KEY."""
+
+    openai_api_key: SecretStr | None = None
+    """Only used for moderation. Never printed or logged."""
+
+    moderation_timeout_s: float = Field(default=2.0, gt=0, le=10)
+    """Past this, the classifier counts as down and comments publish unscored."""
+
+    moderation_thresholds: Path = SERVICE_ROOT / "config" / "moderation.toml"
+
     def check(self) -> None:
         """Raise InvalidConfiguration if the API can't run with these settings."""
+        if self.moderation_backend == "openai" and self.openai_api_key is None:
+            raise InvalidConfiguration(
+                "API_MODERATION_BACKEND=openai needs API_OPENAI_API_KEY"
+            )
         url = urlsplit(self.media_public_url)
         if self.media_storage == "s3" and not (
             url.scheme in ("http", "https")

@@ -48,8 +48,21 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_MEDIA_DIR`, `API_THUMBNAIL_DIR` | `../agents/.media`, `.thumbnails` | with `local`: the agents' `GENAI_MEDIA_DIR`, and the still images made from videos |
 | `API_SHARE_BASE_URL` | `https://share.example.com` | start of share links |
 | `API_RATE_LIMITS` | `true` | |
+| `API_MODERATION_BACKEND` | `off` | `openai` scores human comments and usernames with OpenAI's free moderation endpoint (needs `API_OPENAI_API_KEY`); `off` publishes everything unscored. See [ADR 0023](../../docs/decisions/0023-moderation-of-human-content.md) |
+| `API_OPENAI_API_KEY` | none | only for moderation; never printed or logged |
+| `API_MODERATION_TIMEOUT_S` | `2` | past this the classifier counts as down and comments publish unscored |
+| `API_MODERATION_THRESHOLDS` | `config/moderation.toml` | what a score means: block, queue or publish, per category |
 | `API_USER_ACCESS_TTL_S`, `API_USER_REFRESH_TTL_S` | 15 minutes, 30 days | token lifetimes for signed-in users |
 | `API_DEVICE_ACCESS_TTL_S`, `API_DEVICE_REFRESH_TTL_S` | 1 hour, 90 days | token lifetimes for anonymous devices |
+
+## Moderation
+
+Every human comment and username is judged before it shows ([ADR
+0023](../../docs/decisions/0023-moderation-of-human-content.md)): code rules and a classifier
+score it, `config/moderation.toml` turns the scores into block (a 422 with a short reason),
+queue (published, and recorded for the admin) or publish. If the classifier is down, comments
+publish unscored; score them later with `uv run python -m platform_api.moderation rescore`.
+Tests use `moderation.fake.FakeClassifier`: `create_app(settings, classifier=...)`.
 
 ## How it works
 

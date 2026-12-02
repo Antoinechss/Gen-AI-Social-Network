@@ -9,6 +9,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from platform_api.context import Services
 from platform_api.media import mount_placeholders
 from platform_api.media_files import MediaFiles
+from platform_api.moderation.classifier import Classifier, OpenAIClassifier
+from platform_api.moderation.service import Moderator
+from platform_api.moderation.thresholds import load_thresholds
 from platform_api.problems import install_handlers
 from platform_api.rate_limit import RateLimiter
 from platform_api.routes import media_router, router
@@ -18,13 +21,22 @@ from platform_api.settings import Settings, get_settings
 API_PREFIX = "/v0"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Raises InvalidConfiguration if the settings can't work."""
+def create_app(
+    settings: Settings | None = None, classifier: Classifier | None = None
+) -> FastAPI:
+    """Raises InvalidConfiguration if the settings can't work. `classifier` replaces the
+    configured one (tests)."""
     config = settings or get_settings()
     config.check()
     assert config.jwt_secret is not None  # checked just above
     tokens = AccessTokens(config.jwt_secret)
     local = config.media_storage == "local"
+    if classifier is None and config.moderation_backend == "openai":
+        assert config.openai_api_key is not None  # checked just above
+        classifier = OpenAIClassifier(
+            config.openai_api_key, config.moderation_timeout_s
+        )
+    moderator = Moderator(classifier, load_thresholds(config.moderation_thresholds))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -35,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tokens=tokens,
             passwords=Passwords(),
             limiter=RateLimiter(enabled=config.rate_limits),
+            moderator=moderator,
             files=(
                 MediaFiles(config.media_dir, config.thumbnail_dir) if local else None
             ),

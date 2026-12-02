@@ -1,0 +1,44 @@
+"""Score what was published while the classifier was down (ADR 0023).
+
+    uv run python -m platform_api.moderation rescore
+
+Prints how many it scored. Free and safe to run any time, or on a schedule.
+"""
+
+import asyncio
+import sys
+
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from platform_api.moderation.classifier import OpenAIClassifier
+from platform_api.moderation.service import Moderator, rescore_pending
+from platform_api.moderation.thresholds import load_thresholds
+from platform_api.settings import get_settings
+
+
+async def rescore() -> int:
+    settings = get_settings()
+    settings.check()
+    classifier = None
+    if settings.moderation_backend == "openai":
+        assert settings.openai_api_key is not None  # checked just above
+        classifier = OpenAIClassifier(
+            settings.openai_api_key, settings.moderation_timeout_s
+        )
+    moderator = Moderator(classifier, load_thresholds(settings.moderation_thresholds))
+    engine = create_async_engine(settings.database_url)
+    try:
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        return await rescore_pending(sessions, moderator)
+    finally:
+        await engine.dispose()
+
+
+def main() -> None:
+    if sys.argv[1:] != ["rescore"]:
+        raise SystemExit(__doc__)
+    print(f"scored {asyncio.run(rescore())}")
+
+
+if __name__ == "__main__":
+    main()

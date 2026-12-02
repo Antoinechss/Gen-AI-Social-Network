@@ -234,3 +234,28 @@ class BlockRow(Base):
     blocker_id: Mapped[UUID] = _id()
     blocked_id: Mapped[UUID] = _id()
     created_at: Mapped[datetime] = _created_at()
+
+
+class ModerationItemRow(Base):
+    __tablename__ = "moderation_items"
+
+    id: Mapped[UUID] = _id()
+    target_type: Mapped[str] = mapped_column(String(8))
+    target_id: Mapped[UUID]
+    user_id: Mapped[UUID]
+    tier: Mapped[str] = mapped_column(String(8))
+    scores: Mapped[dict[str, float]] = mapped_column(JSONB)
+    would_block: Mapped[bool]
+    created_at: Mapped[datetime] = _created_at()
+    scored_at: Mapped[datetime | None]
+
+
+class ModerationBlockRow(Base):
+    __tablename__ = "moderation_blocks"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    text_hash: Mapped[str] = mapped_column(String(64))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    reason: Mapped[str]
+    created_at: Mapped[datetime] = _created_at()

@@ -245,6 +245,8 @@ services:
       API_PUBLIC_URL: https://${API_DOMAIN:-}
       API_MEDIA_PUBLIC_URL: ${GENAI_MEDIA_PUBLIC_URL:?}
       API_SHARE_BASE_URL: ${API_SHARE_BASE_URL:-}
+      API_MODERATION_BACKEND: ${API_MODERATION_BACKEND:-off}
+      API_OPENAI_API_KEY: ${API_OPENAI_API_KEY:-}
     networks: [edge, backend]
     depends_on:
       postgres: { condition: service_healthy, required: false }
