@@ -21,7 +21,14 @@ from genai_social.agents.workflows.models import (
     DraftRepliesInput,
 )
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
-from genai_social.container import build_media, build_pages, open_deps
+from genai_social.container import (
+    build_media,
+    build_pages,
+    build_public_media,
+    build_storage,
+    open_deps,
+)
+from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
@@ -33,8 +40,11 @@ from genai_social.llm.prices import PriceBook, load_price_book
 from genai_social.media.client import PaidMediaClient
 from genai_social.media.config import ProviderName
 from genai_social.media.fal import FalMediaClient
+from genai_social.media.publishing import BucketPublicMedia, NoPublicMedia
 from genai_social.media.replicate import ReplicateMediaClient
-from genai_social.settings import BackendNotReady, Settings
+from genai_social.media.s3 import S3MediaStorage
+from genai_social.media.storage import LocalMediaStorage
+from genai_social.settings import BackendNotReady, MissingCredentials, Settings
 from genai_social.web.fetcher import HttpPageFetcher
 from tests.fakes import FakeCosts, FakeMemory, FakePersonas, FakePlatform
 from tests.helpers import (
@@ -65,6 +75,7 @@ def offline_deps(persona: Persona) -> PipelineDeps:
         costs=FakeCosts(),
         pages=CannedPages(),
         video_limits=load_video_limits(),
+        public_media=NoPublicMedia(),
     )
 
 
@@ -122,9 +133,53 @@ def test_the_media_backend_is_chosen_by_the_setting(
         replicate_api_token=SecretStr("not-a-real-key"),
     )
     calls = MediaLab(tmp_path, FACELESS, FakeProvider(), backend).client._calls
-    built = build_media(chosen, calls, FakeMediaJobs())
+    storage = LocalMediaStorage(tmp_path)
+    built = build_media(chosen, calls, FakeMediaJobs(), storage)
     assert type(built) is client
-    assert isinstance(build_media(settings(), calls, FakeMediaJobs()), PlaceholderMedia)
+    fake = build_media(settings(), calls, FakeMediaJobs(), storage)
+    assert isinstance(fake, PlaceholderMedia)
+
+
+def test_the_media_storage_is_chosen_by_the_setting(tmp_path: Path) -> None:
+    local = settings(media_dir=tmp_path)  # tests/conftest.py asks for "local"
+    assert isinstance(build_storage(local), LocalMediaStorage)
+    s3 = settings(media_storage="s3", media_cache_dir=tmp_path / "cache")
+    storage = build_storage(s3)  # nothing connects yet
+    assert isinstance(storage, S3MediaStorage)
+    sessions = create_sessions(create_engine(UNREACHABLE_DB))
+    public = build_public_media(s3, sessions, storage)
+    assert isinstance(public, BucketPublicMedia)
+    assert isinstance(build_public_media(local, sessions, storage), NoPublicMedia)
+
+
+def test_r2_without_a_cdn_purge_stops_startup() -> None:
+    r2 = "https://account.r2.cloudflarestorage.com"
+    with pytest.raises(MissingCredentials, match="must be purged"):
+        settings(media_storage="s3", s3_endpoint=r2).check_credentials()
+    purging = {"cloudflare_zone_id": "zone", "cloudflare_api_token": "not-a-token"}
+    settings(media_storage="s3", s3_endpoint=r2, **purging).check_credentials()
+    settings(media_storage="s3").check_credentials()  # local: nothing caches it
+
+
+def test_the_buckets_must_differ(tmp_path: Path) -> None:
+    chosen = settings(media_storage="s3", s3_public_bucket="genai-private")
+
+    async def start() -> None:
+        async with open_deps(chosen):
+            raise AssertionError("started")
+
+    with pytest.raises(BackendNotReady, match="must be different"):
+        asyncio.run(start())
+
+
+@pytest.mark.parametrize(
+    "half",
+    [{"cloudflare_zone_id": "zone"}, {"cloudflare_api_token": "not-a-real-token"}],
+)
+def test_half_a_cdn_setup_stops_startup(half: dict[str, str]) -> None:
+    with pytest.raises(MissingCredentials, match="or neither") as error:
+        settings(**half).check_credentials()
+    assert "not-a-real-token" not in str(error.value)
 
 
 @pytest.mark.parametrize("backend", ["fal", "replicate"])

@@ -1,5 +1,5 @@
 """Temporal Schedules: post-{handle}, engage-{handle} and reflect-{handle} for each
-persona, plus one that captures post metrics for the whole platform.
+persona, plus two for the whole platform: post metrics and the public media sync.
 
 All times are UTC. The active window is [start, end) of `active_hours_utc`; when
 start > end it runs overnight, and start == end means the whole day.
@@ -32,6 +32,7 @@ from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence, Persona
 from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.media_sync_workflow import MediaSyncWorkflow
 from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
@@ -41,6 +42,9 @@ SCHEDULE_PREFIXES = ("post-", "engage-", "reflect-")
 METRICS_SCHEDULE_ID = "platform-metrics"
 """Not a persona's (no such prefix), so it's never an orphan and never pruned."""
 METRICS_EVERY = timedelta(minutes=15)
+MEDIA_SYNC_SCHEDULE_ID = "platform-media"
+MEDIA_SYNC_EVERY = timedelta(minutes=5)
+"""The longest a post removed outside `genai_social.media remove` stays loadable."""
 
 HourMinute = tuple[int, int]
 
@@ -163,7 +167,8 @@ def build_schedules(
 
 
 def build_platform_schedules(*, enabled: bool = True) -> dict[str, Schedule]:
-    """The schedules that don't belong to a persona; paused if not `enabled`."""
+    """The schedules that don't belong to a persona. `enabled` is the metrics one's:
+    the media sync always runs, as removing media from public view depends on it."""
     return {
         METRICS_SCHEDULE_ID: Schedule(
             action=ScheduleActionStartWorkflow(
@@ -180,7 +185,18 @@ def build_platform_schedules(*, enabled: bool = True) -> dict[str, Schedule]:
                 paused=not enabled,
                 note="platform metrics" if enabled else METRICS_DISABLED_NOTE,
             ),
-        )
+        ),
+        MEDIA_SYNC_SCHEDULE_ID: Schedule(
+            action=ScheduleActionStartWorkflow(
+                MediaSyncWorkflow.run, id=MEDIA_SYNC_SCHEDULE_ID, task_queue=TASK_QUEUE
+            ),
+            spec=ScheduleSpec(intervals=[ScheduleIntervalSpec(every=MEDIA_SYNC_EVERY)]),
+            policy=SchedulePolicy(
+                overlap=ScheduleOverlapPolicy.SKIP,
+                catchup_window=MEDIA_SYNC_EVERY,
+            ),
+            state=ScheduleState(note="public media sync"),
+        ),
     }
 
 

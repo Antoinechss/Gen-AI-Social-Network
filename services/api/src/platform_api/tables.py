@@ -67,6 +67,18 @@ class PostRow(Base):
     published_at: Mapped[datetime | None]
 
 
+class PublicMediaRow(Base):
+    """A media file that services/agents copied to the public bucket: read-only here.
+    Posts only link to files listed here."""
+
+    __tablename__ = "public_media"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    aspect_ratio: Mapped[str]
+    duration_s: Mapped[float | None] = mapped_column(Double)
+    created_at: Mapped[datetime] = _created_at()
+
+
 class CommentRow(Base):
     """A comment, reply (`parent_id` and `root_id` set) or tombstone (`deleted_at` set).
 

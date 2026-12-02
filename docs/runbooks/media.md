@@ -22,7 +22,7 @@ is **paid**: get the owner's approval first.
    GENAI_LIVE=1 uv run pytest -rf -s -m live -k real_media
    ```
 
-   Look at both files. They're kept in `services/agents/.media/`. These costs aren't in our
+   Look at both files. This test keeps them in `services/agents/.media/`. These costs aren't in our
    ledger. If it fails, **check the provider's dashboard before running it again**: it
    doesn't save its jobs, so running it again makes and pays for new ones.
 5. Get each persona's files under `services/agents/assets/personas/<handle>/` with
@@ -85,9 +85,71 @@ again. Replacing the clip does the same. To find its row, run `shasum -a 256` on
 
 ## Files
 
-Generated files are in `services/agents/.media/` (or `GENAI_MEDIA_DIR`), which isn't in Git.
-The API reads them from there (`API_MEDIA_DIR`) to show published posts. If a post shows a
-placeholder instead, the API's log says why (`.dev-logs/api.log`).
-**Back it up:** posts only store our URI, and providers delete their copies. A post's media
-is lost if its file is. Files of failed and rejected posts are kept too: nothing deletes
-them yet.
+Generated files are in the private bucket (`genai-private` locally, on the `s3-data`
+Docker volume). Published posts' files are also in the public one. **The private bucket is
+the only lasting copy:** posts only store our URI, and providers delete theirs. Never
+delete the local Docker volumes. Files of failed and rejected posts are kept too: nothing
+deletes them yet.
+
+## A post shows a placeholder
+
+Its file isn't listed in `platform.public_media`. From `services/agents`:
+
+```sh
+uv run python -m genai_social.media sync
+```
+
+It prints how many files it published, removed and failed on; failures are logged with
+their reason. The worker runs the same sync every 5 minutes, once the schedules are
+created (`sync_schedules --apply`), and needs ffmpeg.
+
+## Take a published post down
+
+```sh
+uv run python -m genai_social.media remove <post id> --reason "<why>"
+```
+
+The post becomes rejected, and its files are deleted from the public bucket and purged from
+the CDN. The private copy is kept. If it fails after "no longer published", the API already
+hides the post: run it again, or let the sync finish the job. Browsers and phones that
+loaded a file can keep it for up to an hour.
+
+## Move older local media to object storage
+
+For files made before object storage (in `services/agents/.media/`, or `GENAI_MEDIA_DIR`).
+Apply the migrations first ([migrations.md](migrations.md)). From `services/agents`:
+
+```sh
+uv run python -m genai_social.media buckets          # local storage only
+uv run python -m genai_social.media migrate          # dry run: lists what it would upload
+uv run python -m genai_social.media migrate --apply  # uploads, then publishes
+```
+
+It uploads to the private bucket, skips what is already there, and publishes the files of
+published posts. A file stored under the same name with other content is reported and left
+alone. It never deletes local files: delete the folder yourself once the app shows them.
+`--from <folder>` reads another folder, for example one copied to a server.
+
+## Cloudflare R2
+
+By hand, in the Cloudflare dashboard:
+
+1. Create two buckets, one private and one public (the alpha's: `genial-media-private` and
+   `genial-media-public`, in the EU jurisdiction, whose endpoint is
+   `https://<account id>.eu.r2.cloudflarestorage.com`). Don't enable the `r2.dev` address on
+   either.
+2. Connect a custom domain (for the alpha, `media.genialsocial.app`) to the public bucket **only**: that
+   is what makes it readable. The private bucket gets no domain.
+3. Create an R2 API token with "Object Read & Write", limited to these two buckets.
+4. Create a second token with only "Cache Purge" on the domain's zone. The services
+   refuse to start on R2 without it.
+5. Set `GENAI_S3_ENDPOINT`, `GENAI_S3_REGION=auto`, the keys, both bucket names,
+   `GENAI_MEDIA_PUBLIC_URL`, `GENAI_CLOUDFLARE_ZONE_ID` and `GENAI_CLOUDFLARE_API_TOKEN`
+   for the agents, and `API_MEDIA_PUBLIC_URL` for the API.
+6. In the zone, add a WAF custom rule that blocks
+   `http.host eq "media.genialsocial.app" and http.request.uri.query ne ""`. We never link to a
+   file with a query string, and a purge wouldn't remove a copy cached under one.
+
+Check it: `https://media.genialsocial.app/` and the private bucket must show nothing, and a
+published post's video must answer `curl -r 0-1 -D - -o /dev/null <url>` with `206`, and
+the same URL with `?x=1` with `403`.

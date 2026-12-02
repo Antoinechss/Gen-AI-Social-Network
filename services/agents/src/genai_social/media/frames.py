@@ -50,6 +50,14 @@ class Frames(Protocol):
 
     async def of_image(self, path: Path, max_side: int = MAX_SIDE) -> MediaImage: ...
 
+    async def still(self, video: Path, at_s: float, max_side: int) -> MediaImage:
+        """One frame of a video."""
+        ...
+
+    async def image_size(self, path: Path) -> tuple[int, int]:
+        """Width and height."""
+        ...
+
 
 def _run(*command: str) -> bytes:
     try:
@@ -134,6 +142,19 @@ def _of_video(path: Path, count: int) -> tuple[MediaImage, ...]:
     return tuple(_jpeg(path, at_s) for at_s in times)
 
 
+def _image_size(path: Path) -> tuple[int, int]:
+    output = _run(
+        "ffprobe", *LOCAL_ONLY, "-of", "json", "-select_streams", "v:0",
+        "-show_entries", "stream=width,height", f"file:{path}",
+    )  # fmt: skip
+    try:
+        stream = json.loads(output)["streams"][0]
+        return int(stream["width"]), int(stream["height"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        pass
+    raise StepFailed("the file isn't a readable image")
+
+
 class FfmpegFrames:
     def __init__(self) -> None:
         missing = [tool for tool in TOOLS if shutil.which(tool) is None]
@@ -150,3 +171,9 @@ class FfmpegFrames:
 
     async def of_image(self, path: Path, max_side: int = MAX_SIDE) -> MediaImage:
         return await asyncio.to_thread(_jpeg, path, None, max_side)
+
+    async def still(self, video: Path, at_s: float, max_side: int) -> MediaImage:
+        return await asyncio.to_thread(_jpeg, video, at_s, max_side)
+
+    async def image_size(self, path: Path) -> tuple[int, int]:
+        return await asyncio.to_thread(_image_size, path)

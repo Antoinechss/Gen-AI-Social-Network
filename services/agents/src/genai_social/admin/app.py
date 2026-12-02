@@ -8,6 +8,7 @@ Forms work without JavaScript; HTMX (pinned with an integrity hash) swaps the
 post's card in place instead of reloading the page.
 """
 
+import asyncio
 import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -27,6 +28,7 @@ from genai_social.admin.signals import ReviewSignaller, SignalFailed
 from genai_social.admin.store import ReviewStore
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.llm.budget import CATEGORIES
+from genai_social.media.s3 import StorageUnavailable
 from genai_social.media.storage import (
     MEDIA_TYPES,
     SCHEME,
@@ -220,9 +222,11 @@ def create_app(
         try:
             if media is None:
                 raise NotOurMedia(name)
-            path = media.path(f"{SCHEME}{name}")
+            path = await asyncio.to_thread(media.path, f"{SCHEME}{name}")
         except NotOurMedia:
             return Response("not found", status_code=404)
+        except StorageUnavailable:
+            return Response("media storage is unavailable", status_code=503)
         # Range requests work, which browsers need for videos.
         return FileResponse(path, media_type=MEDIA_TYPES[path.suffix[1:]])
 

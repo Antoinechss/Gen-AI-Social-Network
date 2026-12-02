@@ -33,6 +33,7 @@ EXPECTED_TABLES = {
     ("agent", "media_voices"),
     ("agent", "voice_approvals"),
     ("platform", "posts"),
+    ("platform", "public_media"),
     ("platform", "comments"),
     ("platform", "post_metrics"),
     ("platform", "users"),

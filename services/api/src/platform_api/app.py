@@ -24,6 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     config.check()
     assert config.jwt_secret is not None  # checked just above
     tokens = AccessTokens(config.jwt_secret)
+    local = config.media_storage == "local"
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -34,7 +35,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tokens=tokens,
             passwords=Passwords(),
             limiter=RateLimiter(enabled=config.rate_limits),
-            files=MediaFiles(config.media_dir, config.thumbnail_dir),
+            files=(
+                MediaFiles(config.media_dir, config.thumbnail_dir) if local else None
+            ),
         )
         try:
             yield
@@ -50,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     install_handlers(app)
     app.include_router(router, prefix=API_PREFIX)
-    app.include_router(media_router)  # files, not part of the contract
+    if local:  # otherwise the public bucket serves them
+        app.include_router(media_router)  # files, not part of the contract
     mount_placeholders(app)
     return app

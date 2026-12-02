@@ -60,6 +60,7 @@ def settings(db: str, media_dir: Path, tmp_path: Path) -> Settings:
         database_url=db,
         jwt_secret=TEST_SECRET,
         rate_limits=False,
+        media_storage="local",  # test_public_media.py covers s3
         media_dir=media_dir,
         thumbnail_dir=tmp_path / "thumbnails",
     )

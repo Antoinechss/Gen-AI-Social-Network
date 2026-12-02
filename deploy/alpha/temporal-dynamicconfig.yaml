@@ -1,0 +1,3 @@
+# Temporal reads this file at start, and again every minute. Nothing is changed from its
+# defaults; this is where a setting would go (https://docs.temporal.io/references/dynamic-configuration).
+{}
