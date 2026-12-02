@@ -34,13 +34,30 @@ class ReplyDraft(BaseModel):
     )
 
 
+class ModerationFlag(BaseModel):
+    """A comment that must not get a reply: it goes to moderation instead."""
+
+    model_config = ConfigDict(frozen=True)
+
+    comment_id: UUID = Field(description="The comment; must be one of the candidates.")
+    reason: str = Field(
+        min_length=1,
+        max_length=200,
+        description="Why, in a few words, without quoting the comment.",
+    )
+
+
 class ReplyBatch(BaseModel):
-    """Replies drafted in one engagement tick."""
+    """Replies drafted for one post in one engagement tick."""
 
     model_config = ConfigDict(frozen=True)
 
     replies: tuple[ReplyDraft, ...] = Field(
         default=(), description="Selected comments with drafted replies; may be empty."
+    )
+    moderation: tuple[ModerationFlag, ...] = Field(
+        default=(),
+        description="Illegal, hateful or targeted harassment: no reply, moderation.",
     )
 
 

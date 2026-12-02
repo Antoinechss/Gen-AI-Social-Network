@@ -332,7 +332,7 @@ def test_engagement_config_defaults() -> None:
         config.max_comments_read,
         config.max_replies_per_tick,
         config.max_replies_per_day,
-    ) == (20, 20, 5, 50)
+    ) == (15, 20, 5, 50)
 
 
 @pytest.mark.parametrize(
