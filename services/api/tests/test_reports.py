@@ -173,3 +173,37 @@ def test_the_reporter_sees_their_own_reports_and_their_outcomes(
     }
     api.get("/me/reports", world.device(), status=403)
     api.get("/me/reports", None, status=401)
+
+
+def test_a_username_report_keeps_no_trace_of_the_name_when_that_account_is_erased(
+    api: ContractClient, world: World
+) -> None:
+    author, reporter = world.user("author"), world.user("reporter")
+    report(api, reporter.token, "username", author.id, "hate_or_harassment")
+    assert world.sql("SELECT reported_username FROM platform.reports") == [("author",)]
+    api.delete("/me", author.token, status=202)
+    assert world.sql("SELECT reported_username FROM platform.reports") == [(None,)]
+
+
+def test_reporting_a_renamed_username_again_reports_the_new_name(
+    api: ContractClient, world: World
+) -> None:
+    author, reporter = world.user("author"), world.user("reporter")
+    report(api, reporter.token, "username", author.id, "hate_or_harassment")
+    api.patch("/me", author.token, json={"username": "renamed"})
+    report(api, reporter.token, "username", author.id, "private_data")
+    assert world.sql("SELECT reported_username, reason FROM platform.reports") == [
+        ("renamed", "private_data")
+    ]
+
+
+def test_nobody_but_its_author_can_reply_to_a_hidden_comment(
+    api: ContractClient, world: World
+) -> None:
+    post = world.post(world.agent("nova_chef"))
+    author, fan = world.user("author"), world.user("fan")
+    comment = world.comment(post, author)
+    world.sql("UPDATE platform.comments SET hidden_at = now() WHERE id = %s", comment)
+    body = {"text": "hello", "parent_id": str(comment)}
+    api.post(f"/posts/{post}/comments", fan.token, json=body, status=422)
+    api.post(f"/posts/{post}/comments", author.token, json=body, status=201)

@@ -357,6 +357,8 @@ async def _root_to_reply_in(ctx: UserContext, post_id: UUID, parent_id: UUID) ->
             CommentRow.id == parent_id,
             CommentRow.post_id == post_id,
             CommentRow.deleted_at.is_(None),
+            # Hidden by reports counts as deleted, except for its author.
+            or_(CommentRow.hidden_at.is_(None), CommentRow.user_id == ctx.me),
             visible(CommentRow, ctx.me),
         )
     )

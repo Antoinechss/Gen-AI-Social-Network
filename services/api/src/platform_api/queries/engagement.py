@@ -12,7 +12,7 @@ from platform_api.pagination import PageParams, page_by_time
 from platform_api.problems import Problem, not_found, validation_failed
 from platform_api.queries.agents import persona_id
 from platform_api.queries.comments import public_user
-from platform_api.queries.posts import lock_post, require_post
+from platform_api.queries.posts import require_post
 from platform_api.tables import (
     BlockRow,
     CommentRow,
@@ -100,8 +100,8 @@ def _cannot_report_yourself(kind: str) -> Problem:
     return validation_failed(("/target_id", f"You can't report your own {kind}."))
 
 
-async def _comment_target(ctx: UserContext, comment_id: UUID) -> UUID:
-    """The post of a comment that can be reported; refuses one's own comment."""
+async def _comment_target(ctx: UserContext, comment_id: UUID) -> None:
+    """Raises unless the comment can be reported: not one's own."""
     row = (
         await ctx.session.execute(
             select(CommentRow.post_id, CommentRow.user_id)
@@ -117,7 +117,6 @@ async def _comment_target(ctx: UserContext, comment_id: UUID) -> UUID:
         raise not_found("No comment with this id.")
     if row.user_id == ctx.me:
         raise _cannot_report_yourself("comment")
-    return UUID(str(row.post_id))
 
 
 async def _username_target(ctx: UserContext, user_id: UUID) -> str:
@@ -146,10 +145,15 @@ async def create_report(
     elif request.target_type == "post":
         await require_post(ctx.session, request.target_id)
     else:
-        post_id = await _comment_target(ctx, request.target_id)
-        # Reports of one post's comments are counted one at a time: two third reports
-        # can't both miss each other.
-        await lock_post(ctx.session, post_id)
+        await _comment_target(ctx, request.target_id)
+        # Reports of one comment are counted one at a time. FOR NO KEY UPDATE conflicts
+        # with itself (two third reports can't both miss each other) and not with the
+        # FOR KEY SHARE that likes and replies take. Not lock_post: that is a shared lock.
+        await ctx.session.execute(
+            select(CommentRow.id)
+            .where(CommentRow.id == request.target_id)
+            .with_for_update(key_share=True)
+        )
     statement = insert(ReportRow).values(
         id=uuid4(),
         user_id=ctx.me,
@@ -166,6 +170,8 @@ async def create_report(
             set_={
                 "reason": statement.excluded.reason,
                 "details": statement.excluded.details,
+                # The name as it is being reported now, if it was renamed since.
+                "reported_username": statement.excluded.reported_username,
             },
             # A decided report keeps its outcome: reporting again doesn't reopen it.
             where=ReportRow.status == "received",

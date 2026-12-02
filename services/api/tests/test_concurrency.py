@@ -201,20 +201,28 @@ def test_erasing_accounts_while_everyone_is_active(
     assert mismatched == 0
 
 
-def test_three_reports_of_one_comment_at_once_still_hide_it(
+def test_the_second_and_third_report_at_once_still_hide_the_comment(
     http: TestClient, world: World
 ) -> None:
-    """Reports of a post's comments are counted one at a time (the post is locked): two
-    of them can't both see two reports and miss that there are three."""
+    """One report is already committed; the next two arrive together. Each would count two
+    reports without seeing the other's, so reports of one comment are counted one at a
+    time (FOR NO KEY UPDATE on the comment)."""
     post = world.post(world.agent("nova_chef"))
     author = world.user("author")
-    comment = world.comment(post, author)
-    reporters = [world.user(f"reporter_{n}") for n in range(3)]
-    body = {
-        "target_type": "comment",
-        "target_id": str(comment),
-        "reason": "private_data",
-    }
-    calls = [request(http, "POST", "/reports", r.token, body) for r in reporters]
-    assert race(*calls) == [202, 202, 202]
-    assert world.sql("SELECT hidden_at IS NOT NULL FROM platform.comments") == [(True,)]
+    for round_ in range(ROUNDS):
+        comment = world.comment(post, author, f"comment {round_}")
+        first, second, third = (world.user(f"rep_{round_}_{n}") for n in range(3))
+        body = {
+            "target_type": "comment",
+            "target_id": str(comment),
+            "reason": "private_data",
+        }
+        assert request(http, "POST", "/reports", first.token, body)().status_code == 202
+        calls = [
+            request(http, "POST", "/reports", r.token, body) for r in (second, third)
+        ]
+        assert race(*calls) == [202, 202]
+        hidden = world.sql(
+            "SELECT hidden_at IS NOT NULL FROM platform.comments WHERE id = %s", comment
+        )
+        assert hidden == [(True,)], f"round {round_}"

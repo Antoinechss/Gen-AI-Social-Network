@@ -33,8 +33,12 @@ def _in(values: str) -> str:
 
 
 def upgrade() -> None:
-    op.drop_constraint("ck_reports_reason", "reports", schema="platform")
-    op.drop_constraint("ck_reports_target_type", "reports", schema="platform")
+    op.drop_constraint(
+        op.f("ck_reports_reason"), "reports", schema="platform", type_="check"
+    )
+    op.drop_constraint(
+        op.f("ck_reports_target_type"), "reports", schema="platform", type_="check"
+    )
     op.create_check_constraint(
         op.f("ck_reports_reason"),
         "reports",
@@ -95,12 +99,23 @@ def downgrade() -> None:
     op.drop_index(
         op.f("ix_reports_target_type_target_id_status"), "reports", schema="platform"
     )
-    op.drop_constraint("ck_reports_status", "reports", schema="platform")
+    # The old checks can't hold these reports: they are removed.
+    op.execute(
+        "DELETE FROM platform.reports WHERE target_type = 'username' OR reason IN "
+        "('sexual_minors', 'threat_or_violence', 'hate_or_harassment', 'private_data')"
+    )
+    op.drop_constraint(
+        op.f("ck_reports_status"), "reports", schema="platform", type_="check"
+    )
     op.drop_column("reports", "reported_username", schema="platform")
     op.drop_column("reports", "decided_at", schema="platform")
     op.drop_column("reports", "status", schema="platform")
-    op.drop_constraint("ck_reports_target_type", "reports", schema="platform")
-    op.drop_constraint("ck_reports_reason", "reports", schema="platform")
+    op.drop_constraint(
+        op.f("ck_reports_target_type"), "reports", schema="platform", type_="check"
+    )
+    op.drop_constraint(
+        op.f("ck_reports_reason"), "reports", schema="platform", type_="check"
+    )
     op.create_check_constraint(
         op.f("ck_reports_target_type"),
         "reports",
