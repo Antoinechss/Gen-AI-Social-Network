@@ -201,4 +201,6 @@ def test_a_day_that_cannot_be_remembered_is_retried_then_the_run_goes_on() -> No
 
     assert result is not None  # the reflection is stored and returned anyway
     assert len(fakes.memory.reflections) == 1
-    assert len(attempts) == 3  # retried by the policy, not swallowed
+    # Retried by the policy, not swallowed: 3 attempts for the day, 3 more for the
+    # story update, which reads signals too (and also goes on without it).
+    assert len(attempts) == 6
