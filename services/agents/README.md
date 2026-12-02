@@ -405,7 +405,8 @@ rejection marks it rejected (with the reason) and records the feedback.
 ## Real models
 
 `GENAI_LLM_BACKEND=litellm` and `GENAI_EMBEDDER_BACKEND=openai` replace the offline
-fakes with paid APIs ([genai_social/llm](src/genai_social/llm/)):
+fakes with paid APIs (the dev stack also needs `GENAI_DEV_ALLOW_PAID=1`, see
+[stack.md](../../docs/runbooks/stack.md)) ([genai_social/llm](src/genai_social/llm/)):
 
 | Use | Model |
 |---|---|
@@ -588,9 +589,12 @@ the post back). Once approved, she makes 2 embeddings. Her `daily_budget_eur` (E
    ```
 
    ```sh
-   GENAI_LLM_BACKEND=litellm GENAI_EMBEDDER_BACKEND=openai GENAI_MEDIA_BACKEND=fake \
-     uv run python -m genai_social.agents.workflows.worker
+   GENAI_DEV_ALLOW_PAID=1 GENAI_LLM_BACKEND=litellm GENAI_EMBEDDER_BACKEND=openai \
+     GENAI_SCHEDULES_ENABLED=false scripts/dev-up.sh   # from the repo root
    ```
+
+   (This starts real text models: it costs money. Without `GENAI_DEV_ALLOW_PAID=1`
+   `dev-up.sh` refuses. Don't start the worker by hand with a real backend.)
 
 4. Start one post (terminal 3) and repeat the query until its outcome changes from
    `running`, usually within a few minutes:
