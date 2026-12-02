@@ -167,6 +167,13 @@ doesn't show.
 settings, then `./restore.sh --no-backup <name>`. Pick the name from the list: "latest"
 could be a nightly backup of the new, empty server.
 
+## Maps
+
+Faceless personas that draw maps ([ADR 0021](../decisions/0021-overlays-in-code.md)) fetch
+detailed map data from GitHub and OpenStreetMap's Nominatim the first time an area is drawn,
+and keep it in the `map-cache` volume. The worker needs outbound access to both. Set
+`GENAI_MAPS_USER_AGENT` in the settings file with a contact if many town maps are made.
+
 ## Turn on real media
 
 Paid. Get the owner's approval, and follow [media.md](media.md) for models and prices

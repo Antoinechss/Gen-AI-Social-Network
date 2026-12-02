@@ -91,6 +91,45 @@ the only lasting copy:** posts only store our URI, and providers delete theirs. 
 delete the local Docker volumes. Files of failed and rejected posts are kept too: nothing
 deletes them yet.
 
+## Narration through text to speech
+
+For maps, and for faceless and partial personas, which the video provider can't narrate:
+the video is made with ambient sound, and a text-to-speech model says the narration in the
+persona's own voice, cloned from its recording (`voice.mp3` or `voice.wav`, see
+[persona-import.md](persona-import.md)). The model is `providers.fal.tts` in
+`services/agents/config/media.toml`, and it is **not set**: nobody is narrated this way
+until the owner picks one. Each model also needs a request in `media/fal.py`
+(`SPEECH_MODELS`) and a price in `config/prices.toml` (per 1,000 characters); the worker
+refuses to start if a configured model has no price.
+
+Candidates, read on fal's pages on 2026-12-02:
+
+| Model | Price | Notes |
+|---|---|---|
+| `heygen/heygen-voice/turbo` | $0.004 per 1,000 characters (a $0.002 promo ended 2026-10-31) | reference audio, 44.1 kHz wav; its page says "commercial use" only |
+| `fal-ai/f5-tts` | $0.05 per 1,000 characters | reference audio and an optional transcript; "commercial use permitted" in its table |
+| `fal-ai/lux-tts` | unknown | both of fal's pages for it return 404: it can't be used yet |
+
+Before choosing, read each one's terms for commercial use and voice cloning (fal's
+Acceptable Use Policy wasn't read).
+
+### Proposed listening test (not run: it needs the owner's approval)
+
+Three short clips with each of the two usable models, in the same voice, so the owner can
+compare by ear. The recording is the owner's own synthetic voice file (5 to 30 s).
+
+| Clip | Text | Characters |
+|---|---|---|
+| 1. short | "France's longest land border is not in Europe. It is with Brazil." | about 65 |
+| 2. numbers and names | "Greenland covers about 2.2 million square kilometres. Africa covers about 30 million." | about 85 |
+| 3. longer | the sample border narration in `dev/` (about 25 words) | about 150 |
+
+That is 300 characters per model: about $0.0012 with HeyGen and $0.015 with F5, so **about
+$0.017 for the six clips, at most $0.024 if the texts are longer, under the $0.05 limit**.
+A command will make them, refuse to start without `--approve-cost 0.05`, stop if the cost
+passes that, and write the six files for listening. It will be added once the test is
+approved.
+
 ## A post shows a placeholder
 
 Its file isn't listed in `platform.public_media`. From `services/agents`:

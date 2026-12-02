@@ -1,6 +1,7 @@
 # 0014: Photoreal characters, with safeguards
 
-- **Status:** Accepted
+- **Status:** Accepted. [0021](0021-overlays-in-code.md) amends it: animals, other
+  characters and mascots get their own safeguard words in prompts.
 - **Date:** 2026-12-01
 - **Source:** the owner's decision, issue #37
 
