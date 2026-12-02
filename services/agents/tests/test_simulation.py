@@ -272,3 +272,31 @@ def test_a_rejected_post_is_remembered_as_not_published(
     ]
     [note] = notes
     assert note.text.startswith("Not published:") and "off-brand" in note.text
+
+
+def test_a_person_deleting_a_comment_erases_its_reply_from_memory(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    from genai_social.agents.reasoning.erasure import erase_deleted_comments
+
+    simulation, _, _ = run
+    story, platform = simulation.deps.story, simulation.platform
+    assert story is not None
+    pid = next(p.core.id for p in PERSONAS if p.core.handle == "studio_hands")
+    since = datetime(2000, 1, 1, tzinfo=UTC)
+
+    async def scenario() -> tuple[int, int]:
+        replies = [
+            e for e in await story.events_since(pid, since) if e.kind == "reply_sent"
+        ]
+        victim = next(c for c in platform.comments if c.comment_id in replies[0].refs)
+        platform.person_deletes(victim)
+        erased = await erase_deleted_comments(story, platform, pid)
+        remaining = [
+            e for e in await story.events_since(pid, since) if e.kind == "reply_sent"
+        ]
+        assert victim.comment_id not in {r for e in remaining for r in e.refs}
+        return erased, len(replies) - len(remaining)
+
+    erased, lost = asyncio.run(scenario())
+    assert erased >= 1 and lost == 1

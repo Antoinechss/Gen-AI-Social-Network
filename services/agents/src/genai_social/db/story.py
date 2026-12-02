@@ -32,6 +32,7 @@ from genai_social.agents.schemas.memory import (
     Relationship,
     StoryState,
     StoryVersion,
+    comment_refs,
 )
 from genai_social.db.agent_tables import (
     AudienceSignalRow,
@@ -281,7 +282,9 @@ class PostgresStoryStore:
         )
         if not include_archived:
             query = query.where(MemoryEventRow.archived.is_(False))
-        query = query.order_by(MemoryEventRow.at, MemoryEventRow.id)
+        query = query.where(MemoryEventRow.deleted.is_(False)).order_by(
+            MemoryEventRow.at, MemoryEventRow.id
+        )
         async with self._sessions() as session:
             return tuple(_event(row) for row in await session.scalars(query))
 
@@ -294,6 +297,7 @@ class PostgresStoryStore:
             .where(
                 MemoryEventRow.persona_id == persona_id,
                 MemoryEventRow.at < before,
+                MemoryEventRow.deleted.is_(False),
                 MemoryEventRow.embedding.is_not(None),
             )
             .order_by(MemoryEventRow.embedding.cosine_distance(vector))
@@ -590,67 +594,153 @@ class PostgresStoryStore:
         by: str,
         reason: str,
     ) -> bool:
+        async with self._sessions.begin() as session:
+            return await self._delete(
+                session, persona_id, entity_type, entity_id, by, reason
+            )
+
+    async def commented_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
+        async with self._sessions() as session:
+            events = await session.execute(
+                select(MemoryEventRow.kind, MemoryEventRow.refs).where(
+                    MemoryEventRow.persona_id == persona_id,
+                    MemoryEventRow.deleted.is_(False),
+                )
+            )
+            signal_ids = await session.scalars(
+                select(AudienceSignalRow.comment_ids).where(
+                    AudienceSignalRow.persona_id == persona_id
+                )
+            )
+            return tuple(
+                dict.fromkeys(
+                    [
+                        *(i for k, refs in events for i in comment_refs(k, refs)),
+                        *(i for ids in signal_ids for i in ids),
+                    ]
+                )
+            )
+
+    async def erase_comments(
+        self, persona_id: UUID, comment_ids: Sequence[UUID], by: str, reason: str
+    ) -> int:
+        if not comment_ids:
+            return 0
+        ids = list(comment_ids)
+        async with self._sessions.begin() as session:
+            events = await session.scalars(
+                select(MemoryEventRow.id).where(
+                    MemoryEventRow.persona_id == persona_id,
+                    MemoryEventRow.deleted.is_(False),
+                    MemoryEventRow.refs.overlap(ids),
+                )
+            )
+            signals = await session.scalars(
+                select(AudienceSignalRow.id).where(
+                    AudienceSignalRow.persona_id == persona_id,
+                    AudienceSignalRow.comment_ids.overlap(ids),
+                )
+            )
+            erased = 0
+            for entity_type, entity_ids in (
+                ("event", events.all()),
+                ("signal", signals.all()),
+            ):
+                for entity_id in entity_ids:
+                    erased += await self._delete(
+                        session,
+                        persona_id,
+                        entity_type,  # type: ignore[arg-type]
+                        entity_id,
+                        by,
+                        reason,
+                        "erasure",
+                    )
+            return erased
+
+    async def _delete(
+        self,
+        session: AsyncSession,
+        persona_id: UUID,
+        entity_type: EntityType,
+        entity_id: UUID,
+        by: str,
+        reason: str,
+        kind: Literal["admin_action", "erasure"] = "admin_action",
+    ) -> bool:
         table: Any = {
             "canon": CanonFactRow,
             "event": MemoryEventRow,
             "relationship": RelationshipRow,
             "signal": AudienceSignalRow,
         }[entity_type]
-        async with self._sessions.begin() as session:
+        if entity_type == "event":
+            # A tombstone: the key stays, so a late retry of the write is skipped.
+            found = await session.scalar(
+                update(MemoryEventRow)
+                .where(
+                    MemoryEventRow.id == entity_id,
+                    MemoryEventRow.persona_id == persona_id,
+                    MemoryEventRow.deleted.is_(False),
+                )
+                .values(deleted=True, text="", refs=[], embedding=None)
+                .returning(MemoryEventRow.id)
+            )
+        else:
             found = await session.scalar(
                 delete(table)
                 .where(table.id == entity_id, table.persona_id == persona_id)
                 .returning(table.id)
             )
-            if found is None:
-                return False
-            # What it was made from, and made of, goes with it.
-            await session.execute(
-                delete(AudienceSignalRow).where(
-                    AudienceSignalRow.persona_id == persona_id,
-                    AudienceSignalRow.sources.contains([entity_id]),
-                )
+        if found is None:
+            return False
+        # What it was made from, and made of, goes with it.
+        await session.execute(
+            delete(AudienceSignalRow).where(
+                AudienceSignalRow.persona_id == persona_id,
+                AudienceSignalRow.sources.contains([entity_id]),
             )
-            for stale_table in (DaySummaryRow, ChapterSummaryRow, StoryStateRow):
-                await session.execute(
-                    update(stale_table)
-                    .where(
-                        stale_table.persona_id == persona_id,
-                        stale_table.sources.contains([entity_id]),
-                    )
-                    .values(stale=True)
-                )
-            last = await session.scalar(
-                select(func.max(MemoryHistoryRow.version)).where(
-                    MemoryHistoryRow.persona_id == persona_id,
-                    MemoryHistoryRow.entity_id == entity_id,
-                )
-            )
-            # Its words are erased from every version.
+        )
+        for stale_table in (DaySummaryRow, ChapterSummaryRow, StoryStateRow):
             await session.execute(
-                update(MemoryHistoryRow)
+                update(stale_table)
                 .where(
-                    MemoryHistoryRow.persona_id == persona_id,
-                    MemoryHistoryRow.entity_id == entity_id,
+                    stale_table.persona_id == persona_id,
+                    stale_table.sources.contains([entity_id]),
                 )
-                .values(data=None)
+                .values(stale=True)
             )
-            self._log(
-                session, persona_id, entity_type, entity_id, (last or 0) + 1, "delete",
-                None, by, reason,
-            )  # fmt: skip
-            session.add(
-                DecisionTraceRow(
-                    persona_id=persona_id,
-                    step=f"delete_{entity_type}",
-                    kind="admin_action",
-                    at=datetime.now(UTC),
-                    inputs={"entity": entity_type, "id": str(entity_id)},
-                    output={},
-                    reasoning=reason,
-                    actor=by,
-                )
+        last = await session.scalar(
+            select(func.max(MemoryHistoryRow.version)).where(
+                MemoryHistoryRow.persona_id == persona_id,
+                MemoryHistoryRow.entity_id == entity_id,
             )
+        )
+        # Its words are erased from every version.
+        await session.execute(
+            update(MemoryHistoryRow)
+            .where(
+                MemoryHistoryRow.persona_id == persona_id,
+                MemoryHistoryRow.entity_id == entity_id,
+            )
+            .values(data=None)
+        )
+        self._log(
+            session, persona_id, entity_type, entity_id, (last or 0) + 1, "delete",
+            None, by, reason,
+        )  # fmt: skip
+        session.add(
+            DecisionTraceRow(
+                persona_id=persona_id,
+                step=f"delete_{entity_type}",
+                kind=kind,
+                at=datetime.now(UTC),
+                inputs={"entity": entity_type, "id": str(entity_id)},
+                output={},
+                reasoning=reason,
+                actor=by,
+            )
+        )
         return True
 
     # --- Decision trace ---
@@ -738,6 +828,7 @@ def _event(row: MemoryEventRow) -> MemoryEvent:
         refs=tuple(row.refs),
         key=row.key,
         archived=row.archived,
+        deleted=row.deleted,
     )
 
 

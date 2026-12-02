@@ -306,6 +306,8 @@ class FakePlatform:
         """Set once a post is submitted for review (wait on it instead of sleeping)."""
         self.published_replies: list[PublishedReply] = []
         self.comment_queries: list[datetime | None] = []
+        self.erased: set[UUID] = set()
+        """Ids of comments that a person deleted."""
         self.published_posts: list[UUID] = []
         self.rejected_posts: list[tuple[UUID, str]] = []
         self.captures: list[datetime] = []
@@ -349,6 +351,9 @@ class FakePlatform:
     ) -> tuple[Comment, ...]:
         self.comment_queries.append(since)
         return tuple(c for c in self.comments if since is None or c.created_at > since)
+
+    async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
+        return frozenset(i for i in ids if i in self.erased)
 
     async def publish_reply(
         self, persona_id: UUID, comment_id: UUID, text: str, idempotency_key: str

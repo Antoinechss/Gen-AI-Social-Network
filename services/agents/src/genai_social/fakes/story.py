@@ -24,6 +24,7 @@ from genai_social.agents.schemas.memory import (
     Relationship,
     StoryState,
     StoryVersion,
+    comment_refs,
 )
 from genai_social.fakes.embedder import FakeEmbedder
 
@@ -182,6 +183,7 @@ class InMemoryStoryStore:
             for owner, e, _ in self.events.values()
             if owner == persona_id
             and e.at >= since
+            and not e.deleted
             and (include_archived or not e.archived)
         ]
         return tuple(sorted(found, key=lambda e: e.at))
@@ -199,7 +201,7 @@ class InMemoryStoryStore:
                 similarity=_cosine(v, query),
             )
             for owner, e, v in self.events.values()
-            if owner == persona_id and e.at < before
+            if owner == persona_id and e.at < before and not e.deleted
         ]
         for (owner, week), (chapter, vector) in self.chapters.items():
             if owner == persona_id and week < before.date() and not chapter.stale:
@@ -361,6 +363,7 @@ class InMemoryStoryStore:
         entity_id: UUID,
         by: str,
         reason: str,
+        kind: Literal["admin_action", "erasure"] = "admin_action",
     ) -> bool:
         tables: dict[str, dict[UUID, Any]] = {
             "canon": self.facts,
@@ -372,7 +375,18 @@ class InMemoryStoryStore:
         entry = table.get(entity_id)
         if entry is None or entry[0] != persona_id:
             return False
-        del table[entity_id]
+        if entity_type == "event":
+            _, event, _ = entry
+            if event.deleted:
+                return False
+            # A tombstone: the key stays, so a late retry of the write is skipped.
+            self.events[entity_id] = (
+                persona_id,
+                event.model_copy(update={"deleted": True, "text": "", "refs": ()}),
+                [],
+            )
+        else:
+            del table[entity_id]
         for sid, (owner, signal) in list(self.signals.items()):
             if owner == persona_id and entity_id in signal.sources:
                 del self.signals[sid]
@@ -411,7 +425,7 @@ class InMemoryStoryStore:
             DecisionRecord(
                 persona_id=persona_id,
                 step=f"delete_{entity_type}",
-                kind="admin_action",
+                kind=kind,
                 at=self._clock(),
                 inputs={"entity": entity_type, "id": str(entity_id)},
                 reasoning=reason,
@@ -419,6 +433,36 @@ class InMemoryStoryStore:
             )
         )
         return True
+
+    async def commented_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
+        found: list[UUID] = []
+        for owner, event, _ in self.events.values():
+            if owner == persona_id and not event.deleted:
+                found.extend(comment_refs(event.kind, event.refs))
+        for owner, signal in self.signals.values():
+            if owner == persona_id:
+                found.extend(signal.comment_ids)
+        return tuple(dict.fromkeys(found))
+
+    async def erase_comments(
+        self, persona_id: UUID, comment_ids: Sequence[UUID], by: str, reason: str
+    ) -> int:
+        gone = set(comment_ids)
+        targets: list[tuple[EntityType, UUID]] = [
+            ("event", event_id)
+            for event_id, (owner, event, _) in self.events.items()
+            if owner == persona_id and not event.deleted and gone & set(event.refs)
+        ] + [
+            ("signal", signal_id)
+            for signal_id, (owner, signal) in self.signals.items()
+            if owner == persona_id and gone & set(signal.comment_ids)
+        ]
+        erased = 0
+        for entity_type, entity_id in targets:
+            erased += await self.delete_memory(
+                persona_id, entity_type, entity_id, by, reason, "erasure"
+            )
+        return erased
 
     # --- Decision trace ---
 

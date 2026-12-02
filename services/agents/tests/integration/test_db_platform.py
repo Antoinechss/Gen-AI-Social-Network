@@ -233,6 +233,21 @@ def test_comments_since_cursor_on_own_posts_only(db: str) -> None:
     assert since == ["agent", "new"]  # strictly after the cursor
 
 
+def test_erased_ids_are_the_known_comments_that_are_not_live(db: str) -> None:
+    async def scenario(p: Platform) -> tuple[frozenset[UUID], dict[str, UUID]]:
+        post = await p.post()
+        live = await p.comment(post, "live")
+        tombstoned = await p.comment(post, "tombstoned")
+        await p.tombstone(tombstoned)
+        never = uuid4()  # a comment removed outright: it had no replies
+        found = await p.client.erased_ids([live, tombstoned, never])
+        assert await p.client.erased_ids([]) == frozenset()
+        return found, {"tombstoned": tombstoned, "never": never}
+
+    found, ids = with_platform(db, scenario)
+    assert found == {ids["tombstoned"], ids["never"]}
+
+
 def test_deleted_comments_are_never_read_or_replied_to(db: str) -> None:
     async def scenario(p: Platform) -> None:
         deleted = await p.comment(await p.post(topic="quiet"))

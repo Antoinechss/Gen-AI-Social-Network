@@ -376,6 +376,99 @@ async def deletion(store: StoryStore, pid: UUID) -> None:
     )
 
 
+async def tombstones(store: StoryStore, pid: UUID) -> None:
+    """A deleted event keeps its key: a late retry of its write is recognised."""
+    kept = await store.add_event(pid, event("Swam at dawn.", key="reply:1"))
+    assert kept is not None
+    assert await store.delete_memory(pid, "event", kept.event_id, "admin", "x")
+    assert await store.events_since(pid, NOON - timedelta(days=1)) == ()
+    assert await store.add_event(pid, event("Swam at dawn.", key="reply:1")) is None
+    assert await store.events_since(pid, NOON - timedelta(days=1)) == ()
+    assert (
+        await store.delete_memory(pid, "event", kept.event_id, "admin", "again")
+        is False
+    )
+
+
+async def erasure(store: StoryStore, pid: UUID) -> None:
+    """A person's deletion of a comment erases everything copied from it."""
+    gone, kept_comment = uuid4(), uuid4()
+    post = uuid4()
+    day = date(2026, 12, 1)
+    copied = await store.add_event(
+        pid,
+        NewEvent(
+            kind="reply_sent", text="Replied to @ann: secret words", at=NOON,
+            refs=(post, gone), key="reply:gone",
+        ),
+    )  # fmt: skip
+    other = await store.add_event(
+        pid,
+        NewEvent(kind="reply_sent", text="Replied to @bob", at=NOON,
+                 refs=(post, kept_comment), key="reply:kept"),
+    )  # fmt: skip
+    assert copied is not None and other is not None
+    from_comment = await store.add_signal(
+        pid,
+        NewSignal(
+            day=day, theme="food", text="Wants soup.", comment_ids=(gone, kept_comment)
+        ),
+    )
+    unrelated = await store.add_signal(
+        pid,
+        NewSignal(
+            day=day, theme="sea", text="Wants waves.", comment_ids=(kept_comment,)
+        ),
+    )
+    made_from_event = await store.add_signal(
+        pid,
+        NewSignal(day=day, theme="x", text="From the event.", comment_ids=(kept_comment,),
+                  sources=(copied.event_id,)),
+    )  # fmt: skip
+    await store.save_day_summary(
+        pid, DaySummary(day=day, text="Day.", sources=(copied.event_id,))
+    )
+    assert set(await store.commented_ids(pid)) == {gone, kept_comment}  # never posts
+
+    assert await store.erase_comments(pid, (), "platform", "none") == 0
+    assert await store.erase_comments(OTHER, (gone,), "platform", "wrong persona") == 0
+    assert await store.erase_comments(pid, (gone,), "platform", "deleted") == 2
+
+    # The words, the signals made from the comment or from them, and the key's late retry.
+    assert [
+        e.event_id for e in await store.events_since(pid, NOON - timedelta(days=1))
+    ] == [other.event_id]
+    assert {s.signal_id for s in await store.signals_since(pid, day)} == {
+        unrelated.signal_id
+    }
+    assert from_comment.signal_id not in {
+        s.signal_id for s in await store.signals_since(pid, day)
+    }
+    assert made_from_event.signal_id not in {
+        s.signal_id for s in await store.signals_since(pid, day)
+    }
+    assert (await store.day_summaries(pid, 3))[0].stale
+    assert set(await store.commented_ids(pid)) == {kept_comment}
+    assert (
+        await store.add_event(
+            pid,
+            NewEvent(
+                kind="reply_sent", text="Replied again", at=NOON, key="reply:gone"
+            ),
+        )
+        is None
+    )
+    history = await store.history(pid, "event", copied.event_id)
+    assert all(c.data is None for c in history)
+    assert [c.change for c in history][-1] == "delete"
+
+    logged = [r for r in await store.decisions(pid, step="delete_event")]
+    assert [(r.kind, r.actor) for r in logged] == [("erasure", "platform")]
+    assert "secret" not in str(logged[0].model_dump(mode="json"))
+    # Idempotent.
+    assert await store.erase_comments(pid, (gone,), "platform", "again") == 0
+
+
 async def trace(store: StoryStore, pid: UUID) -> None:
     def record(step: str, at: datetime, **fields: object) -> DecisionRecord:
         return DecisionRecord(persona_id=pid, step=step, at=at, **fields)  # type: ignore[arg-type]
@@ -418,5 +511,7 @@ CHECKS: dict[str, Check] = {
     "story": story,
     "relationships": relationships,
     "deletion": deletion,
+    "tombstones": tombstones,
+    "erasure": erasure,
     "trace": trace,
 }

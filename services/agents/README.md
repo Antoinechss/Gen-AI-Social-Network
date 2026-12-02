@@ -249,6 +249,13 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
 - **Deleting by the admin** (`delete_memory`) removes the item and its embedding, the signals
   made from it, and its words from its history. Summaries and story versions made from it are
   marked stale, to be made again at the next compression. It's logged without the item's text.
+- **A person's own deletion** (ADR 0019, "A person's own deletion"): every tick of the
+  engagement workflow first calls `erase_deleted_comments`, which asks the platform which of
+  the comment ids the memory was made from have no live comment (`erased_ids`; never post
+  ids) and erases the events and signals made from them (`erase_comments`, logged as an
+  `erasure` in the trace). An erased event stays as a tombstone that keeps its idempotency
+  key, so a late retry of its write is skipped. Whatever the memory copies from a comment
+  must keep the comment's id, or it can't be erased.
 - **Not built yet:** what writes canon, signals, story states and relationships (reflection,
   the storyline engine, canon extraction), the compression, and the admin pages.
 

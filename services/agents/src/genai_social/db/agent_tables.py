@@ -347,6 +347,9 @@ class MemoryEventRow(Base):
     """Makes a write idempotent. Nulls never conflict."""
     embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
     archived: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    deleted: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """A tombstone: the words, refs and embedding are gone, the `key` stays so that a
+    late retry of the write is recognised and skipped. Never read as memory."""
 
 
 class DaySummaryRow(Base):

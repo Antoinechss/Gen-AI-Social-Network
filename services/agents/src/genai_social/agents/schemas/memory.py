@@ -5,6 +5,7 @@ All models are frozen. The `New...` models are what a writer gives; the others a
 the store returns, with the ids, versions and times it assigned.
 """
 
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
@@ -93,10 +94,27 @@ class NewEvent(BaseModel):
     )
 
 
+COMMENT_REF_INDEX: dict[str, int] = {"reply_sent": 1}
+"""Where an event kind keeps the comment it copied words from in `refs` (reply_sent:
+post, comment, reply). Only these ids are ever checked for deletion: a post's or an
+unknown id is never taken for a deleted comment. A new kind that copies from a human's
+comment must be added here."""
+
+
+def comment_refs(kind: str, refs: Sequence[UUID]) -> tuple[UUID, ...]:
+    """The comments an event is made from."""
+    index = COMMENT_REF_INDEX.get(kind)
+    return (refs[index],) if index is not None and len(refs) > index else ()
+
+
 class MemoryEvent(NewEvent):
     event_id: UUID = Field(description="Identifier of the event.")
     archived: bool = Field(
         default=False, description="True once a summary covers it. Still searchable."
+    )
+    deleted: bool = Field(
+        default=False,
+        description="A tombstone: its words are erased, its key stays. Never recalled.",
     )
 
 
@@ -344,7 +362,9 @@ class DecisionRecord(BaseModel):
 
     persona_id: UUID = Field(description="The agent.")
     step: str = Field(description="The step, or the admin action.")
-    kind: Literal["step", "admin_action"] = Field(default="step", description="Which.")
+    kind: Literal["step", "admin_action", "erasure"] = Field(
+        default="step", description="Which. An erasure is a person's own deletion."
+    )
     at: AwareDatetime = Field(description="When.")
     run_id: str | None = Field(default=None, description="The workflow run, if any.")
     inputs: dict[str, Any] = Field(
