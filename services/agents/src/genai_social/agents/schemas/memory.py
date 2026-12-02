@@ -319,8 +319,19 @@ RelationType = Literal[
     "crush",
     "couple",
     "ex",
+    "fan",
     "other",
 ]
+AGENT_RELATIONS: tuple[RelationType, ...] = (
+    "acquaintance",
+    "friend",
+    "rival",
+    "crush",
+    "couple",
+    "ex",
+    "fan",
+)
+"""What one agent can be to another (ADR 0021): the public API's types."""
 
 
 class NewRelationship(BaseModel):
