@@ -11,8 +11,8 @@ As the owner stated on 2026-12-03 (check on the server before relying on it):
 |---|---|
 | Server | Hostinger VPS in Paris, x86 (amd64), 2 vCPU, 8 GB. User `genial`, Tailscale name `srv2229504` (admin tool `http://srv2229504:8400`, Temporal UI `http://srv2229504:8233`) |
 | Models | `GENAI_LLM_BACKEND=litellm` and `GENAI_MEDIA_BACKEND=fal`: **both paid**. OpenAI isn't used |
-| Embedder | fake until a commit with the local embedder ([ADR 0024](../decisions/0024-local-embeddings.md)) is deployed, then local: if `/opt/genial/.env` says `GENAI_EMBEDDER_BACKEND=fake`, change it to `local` (or empty it) with that deploy |
-| Budgets | EUR 3 a day overall, EUR 10 a week of media |
+| Embedder | `GENAI_EMBEDDER_BACKEND` is left empty, which means the local embedder ([ADR 0024](../decisions/0024-local-embeddings.md)), once a commit that has it is deployed |
+| Budgets | EUR 3 a day overall, EUR 10 a week of media. To be raised to the alpha values when schedules go on |
 | Agents | `GENAI_SCHEDULES_ENABLED` off. 5 human personas loaded, their schedules created paused |
 | Storage | R2 buckets made with a location hint: the normal endpoint, not the `.eu.` one |
 
