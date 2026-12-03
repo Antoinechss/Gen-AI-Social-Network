@@ -167,3 +167,16 @@ def test_the_media_sync_workflow_runs_the_sync() -> None:
     result = asyncio.run(MediaSyncActivities(fakes.deps).sync())
 
     assert (result, fakes.public_media.syncs) == (MediaSyncResult(published=1), 1)
+
+
+def test_a_failed_purge_never_holds_the_media_sync_back() -> None:
+    fakes = setup(EMBODIED)
+
+    async def broken(at: object) -> int:
+        raise RuntimeError("the database is busy")
+
+    fakes.platform.purge_removed_comments = broken  # type: ignore[method-assign]
+
+    asyncio.run(MediaSyncActivities(fakes.deps).sync())
+
+    assert fakes.public_media.syncs == 1

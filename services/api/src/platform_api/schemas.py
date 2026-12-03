@@ -377,6 +377,7 @@ class Restriction(Response):
     created_at: Timestamp
     ends_at: Timestamp | None
     appeal: Appeal | None
+    appeal_until: Timestamp | None
 
 
 class AppealRequest(Request):
