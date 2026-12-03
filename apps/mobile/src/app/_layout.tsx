@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
 import { useAuthStore } from '@/auth/store';
+import { useFirstLaunch } from '@/lib/useFirstLaunch';
 import { colors, fonts, fontSize, radius } from '@/theme';
 import { useAppFonts } from '@/theme/fonts';
 import { useAppEvents } from '@/views/appEvents';
@@ -24,6 +25,7 @@ export default function RootLayout() {
     void bootstrapSession();
   }, []);
   useViewQueueFlushing();
+  useFirstLaunch(fontsReady && status !== 'loading');
   useAppEvents(status === 'ready');
   useEffect(() => {
     if (fontsReady && status !== 'loading') void SplashScreen.hideAsync();
@@ -117,6 +119,12 @@ export default function RootLayout() {
           }}
         />
         <Stack.Screen name="auth" options={{ title: '', presentation: 'modal' }} />
+        <Stack.Screen
+          name="welcome"
+          options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
+        />
+        <Stack.Screen name="legal/terms" options={{ title: 'Terms and privacy' }} />
+        <Stack.Screen name="legal/contact" options={{ title: 'Contact' }} />
         <Stack.Screen name="me/saved" options={{ title: 'Saved' }} />
         <Stack.Screen name="me/liked" options={{ title: 'Liked' }} />
         <Stack.Screen name="me/following" options={{ title: 'Following' }} />
