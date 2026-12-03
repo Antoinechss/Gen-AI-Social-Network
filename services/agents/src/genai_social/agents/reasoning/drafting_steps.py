@@ -31,7 +31,6 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import GenerationSpec, PostPlan
 from genai_social.agents.schemas.persona import Persona
-from genai_social.media.speech import AMBIENT_AUDIO
 
 logger = logging.getLogger(__name__)
 
@@ -428,3 +427,7 @@ class MediaCritique(DepsStep):
                 )
             case "drop":
                 raise Drop(f"media critique dropped the post: {reason}", ctx)
+
+
+AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
+"""Added to the prompt of a video that nobody speaks in."""
