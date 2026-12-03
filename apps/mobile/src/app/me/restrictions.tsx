@@ -56,6 +56,10 @@ function RestrictionRow({ restriction }: { restriction: Restriction }) {
   const appeal = useAppeal();
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
+  // When the screen opened: the server refuses a late appeal anyway.
+  const [now] = useState(Date.now);
+  const until = restriction.appeal_until;
+  const tooLate = until != null && Date.parse(until) < now;
   return (
     <View style={styles.row}>
       <Text variant="bodyStrong">{WHAT[restriction.kind]}</Text>
@@ -67,6 +71,10 @@ function RestrictionRow({ restriction }: { restriction: Restriction }) {
       {restriction.appeal ? (
         <Text variant="smallStrong" tone="secondary">
           {APPEAL[restriction.appeal.status]}
+        </Text>
+      ) : tooLate ? (
+        <Text variant="small" tone="secondary">
+          The time to appeal ended on {dateTime(until)}, and the comment was erased.
         </Text>
       ) : writing ? (
         <View style={styles.appeal}>
@@ -88,7 +96,14 @@ function RestrictionRow({ restriction }: { restriction: Restriction }) {
           </View>
         </View>
       ) : (
-        <Button title="Appeal" variant="secondary" onPress={() => setWriting(true)} />
+        <>
+          {until ? (
+            <Text variant="small" tone="secondary">
+              You can appeal until {dateTime(until)}.
+            </Text>
+          ) : null}
+          <Button title="Appeal" variant="secondary" onPress={() => setWriting(true)} />
+        </>
       )}
     </View>
   );

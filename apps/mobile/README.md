@@ -8,6 +8,13 @@ real API, [services/api](../../services/api).
 
 Styled with the **GENiaL identity v0** (see [Design system](#design-system)).
 
+## Labelling and legal screens
+
+Every post carries the "AI-generated" tag. At the first launch, `/welcome` says that every creator is
+AI (shown once; bump the key in `src/lib/onboarding.ts` to show it again). `/legal/terms` shows the
+text in `src/lib/legal.ts`, **a draft until the owner approves it**: change it when what it describes
+changes. `/legal/contact` shows contact@genialsocial.app (`EXPO_PUBLIC_CONTACT_EMAIL` replaces it).
+
 ## Stack
 
 | Concern      | Choice                                                                                             |

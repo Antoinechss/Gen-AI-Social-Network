@@ -13,9 +13,11 @@ from temporalio.client import (
     ScheduleOverlapPolicy,
 )
 
+from genai_social.admin.signals import TemporalScheduleSwitch
 from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence
 from genai_social.agents.workflows.schedules import (
+    ADMIN_PAUSE_NOTE,
     DISABLED_NOTE,
     MEDIA_SYNC_SCHEDULE_ID,
     METRICS_DISABLED_NOTE,
@@ -241,5 +243,43 @@ def test_syncing_everyone_also_syncs_the_metrics_schedule() -> None:
                 paused = (await handle.describe()).schedule.state.paused
                 assert paused is not metrics_enabled
                 assert await paused_states(client, "nova_chef") == [not enabled] * 3
+
+    on_dev_server(scenario)
+
+
+def test_a_pause_by_the_admin_survives_a_sync_until_it_is_lifted() -> None:
+    async def scenario(client: Client) -> None:
+        persona = persona_with()
+        await sync_persona_schedules(client, persona)
+        paused = {persona.core.id}
+        for _ in range(2):  # a sync never undoes it
+            await sync_persona_schedules(client, persona, admin_paused=paused)
+            assert await paused_states(client, "nova_chef") == [True] * 3
+        post_id = schedule_ids("nova_chef")[0]
+        found = await client.get_schedule_handle(post_id).describe()
+        assert found.schedule.state.note == ADMIN_PAUSE_NOTE
+        await sync_persona_schedules(client, persona)
+        assert await paused_states(client, "nova_chef") == [False] * 3
+
+    on_dev_server(scenario)
+
+
+def test_the_admin_switch_pauses_and_resumes_only_what_may_run() -> None:
+    async def scenario(client: Client) -> None:
+        async def connected() -> Client:
+            return client
+
+        switch = TemporalScheduleSwitch(connected, schedules_enabled=True)
+        await switch.pause("nova_chef")  # not created yet: nothing to do
+        await sync_persona_schedules(client, persona_with())
+        await switch.pause("nova_chef")
+        assert await paused_states(client, "nova_chef") == [True] * 3
+        await switch.resume("nova_chef", "paused")  # its persona says paused
+        await TemporalScheduleSwitch(connected, schedules_enabled=False).resume(
+            "nova_chef", "active"
+        )
+        assert await paused_states(client, "nova_chef") == [True] * 3
+        await switch.resume("nova_chef", "active")
+        assert await paused_states(client, "nova_chef") == [False] * 3
 
     on_dev_server(scenario)
