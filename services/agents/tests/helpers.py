@@ -112,6 +112,7 @@ PAGE_CHOICE = PageChoice(urls=(PAGE_URL,))  # repeated, so one round of fetching
 QUOTE = "Cooked lentils provide about 9 grams of protein per 100 grams."
 NOTES = SourcedNotes(quotes=(SourceQuote(quote=QUOTE, url=PAGE_URL),))
 DRAFT = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
+SPOKEN_LINE = "Lentils: about 9 grams of protein per 100 grams."
 IMAGE = MediaImage("image/png", b"not really a png")
 VISUAL = VisualSpec(prompt="top-down shot of lunch boxes being filled")
 
@@ -207,6 +208,13 @@ def setup(
         ]
     )
     llm.script(*responses)
+    if (
+        persona.module.kind != "faceless"
+        and persona.module.voice is not None
+        and not any(isinstance(r, PostDraft) for r in responses)
+    ):
+        # A character's video is spoken: the plan's spoken line is never dropped.
+        llm.script(DRAFT.model_copy(update={"narration": SPOKEN_LINE}))
     return FakeDeps(llm, OBSERVATION, memory or FakeMemory(), persona, media)
 
 

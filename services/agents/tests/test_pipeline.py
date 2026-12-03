@@ -367,7 +367,7 @@ def test_the_reviewer_gets_the_spec_that_was_generated_and_the_sources(
 def test_a_voice_the_media_client_cannot_use_is_never_replaced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fakes = setup(PARTIAL)
+    fakes = setup(PARTIAL, DRAFT)  # silent: the voice can't be used
     assert PARTIAL.module.voice is not None
 
     async def cannot_narrate(persona: Persona) -> bool:
@@ -447,14 +447,28 @@ def test_faceless_personas_without_a_voice_only_have_music_or_ambient_sound() ->
     assert AMBIENT_AUDIO in spec.prompt
 
 
-def test_a_video_without_narration_is_ambient_even_with_a_voice() -> None:
-    fakes = setup(EMBODIED)
-    run(EMBODIED, fakes)
+def test_a_faceless_video_without_narration_is_ambient_even_with_a_voice() -> None:
+    fakes = setup(FACELESS_WITH_VOICE)
+    assert FACELESS_WITH_VOICE.module.voice is not None
+    run(FACELESS_WITH_VOICE, fakes)
+    assert "It can be null (music only)" in fakes.llm.prompts(PostDraft)[0]
     [spec] = fakes.media.specs
     assert (spec.audio, spec.voice) == ("ambient", None)
+
+
+def test_a_characters_video_must_be_spoken_and_the_prompt_says_so() -> None:
+    silent = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
+    spoken = silent.model_copy(update={"narration": "Nine grams in a hundred."})
+    fakes = setup(EMBODIED, silent, spoken)
+    run(EMBODIED, fakes)
+    [spec] = fakes.media.specs
+    assert (spec.audio, spec.narration_script) == ("narration", spoken.narration)
     module = embodied_module()
     assert spec.reference_images == tuple(module["reference_images"])
     assert module["character_description"] in spec.prompt
+    first, second = fakes.llm.prompts(PostDraft)[:2]
+    assert "It is required" in first and "plan's hook" in first
+    assert "must be spoken" in second  # the silent draft was sent back, with why
 
 
 def test_images_have_no_sound_or_duration() -> None:

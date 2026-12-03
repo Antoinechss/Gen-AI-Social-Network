@@ -345,6 +345,11 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   posted topic doesn't come back. A person's deletion removes their topic ideas from every
   version of the story and marks story versions made from them stale (remade at the next
   reflection; Plan ignores a stale story meanwhile). Story time is real time.
+- **Spoken lines** (#123): a video of a character (embodied or partial) with an approved
+  voice must have a narration that carries the plan's hook; a silent draft is sent back.
+  Without an approved (and usable) voice the video goes out with ambient sound only, and the review card
+  shows a blocking note, *voice not approved*, instead of going mute unnoticed. Faceless
+  accounts may stay music only.
 - **Alpha review mode** (`GENAI_ALPHA_REVIEW_MODE`, on by default in the alpha compose): the
   media critique runs once and never regenerates or drops a post (no paid regeneration of a
   good video); its findings reach the admin review card as **notes**, *blocking* when the
