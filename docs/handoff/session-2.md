@@ -1,4 +1,4 @@
-# Handoff: session 2 (hosting, faceless rendering, moderation, CI)
+# Handoff: session 2 (API, app, admin, hosting, CI)
 
 Written 2026-12-02 by the Claude Code session that worked in the `genial-hosting` checkout
 (services/agents, services/api, scripts, CI). Updated after each merged PR: see "Log" at
@@ -14,70 +14,64 @@ and `git log origin/main` before trusting a state.
 - The pre-commit hook runs the full suites (minutes): commit with `run_in_background`.
 - Keep PR branches up to date with main (branch protection requires it): merge `origin/main`
   into the branch, one push. Avoid empty commits and needless re-pushes (CI minutes).
+- **CI minutes were nearly used up on 2026-12-03** (80% of the month in 3 days). Until the owner
+  says otherwise: push only a PR that is ready for review, batch fixes into one push, and never
+  update a PR branch unless the owner asks. A merge order approved by the owner allows one update
+  per branch, each only after the previous one merged. Tell session 1 before and after it.
 
 ## Queue
 
 ### Done and merged
-- **#50** S3 media storage (ADR 0018). **#63** alpha hosting (ADR 0017), images workflow, pins, Dependabot.
-  **#64, #66, #68, #77, #79, #72/#73**: dev Postgres bind, single-Alembic-head test, actions pinned to
-  SHAs, branch protection "up to date", uv image bumps.
-- **#89** (issue #81) faceless personas on the same fal pipeline, persona schema v2 (`story_mode`,
-  `character_kind` safeguard words, `style_reference_images`), fal text-to-speech interface with
-  **`fal-ai/f5-tts` as the default** (config/media.toml, price in prices.toml), speech jobs (migration
-  0021), ADR 0022. The first version (code-drawn maps and overlays) was removed on the owner's order.
-- **#107** (issue #99) Moderation 1: Claude Haiku judge in services/agents (written loose policy, structured
-  verdict, authenticated server, through the cost ledger, never an agent's budget, own daily cap
-  `GENAI_MODERATION_DAILY_CALLS`), services/api asks it before any lock (code rules for private data first,
-  fail open, retry dedup, `python -m platform_api.moderation rescore`), username changes rate limited,
-  ADR 0023 (**Proposed**), migration 0022, `moderation` compose service in its own profile. **Not turned on
-  anywhere**: needs the owner's approval of a real call, `MODERATION_TOKEN`, `API_MODERATION_BACKEND=remote`
-  and `moderation` in `COMPOSE_PROFILES`.
-- **#108** contract 0.5.0: report reasons, `username` report target, report outcomes,
-  `GET /me/reports` (listed in `NOT_IMPLEMENTED_YET` in services/api/tests/contract.py until it is built),
-  the 429 on `PATCH /me`, and moderation documented on comments and sign-up.
+Up to 2026-12-03 (morning): #50, #63, #89 (since removed by ADR 0028), #107, #108, #110, #130,
+#137, #140, #141, #144, #152 to #155 (see the log).
 
-### Merged on 2026-12-03 (the owner approved this order)
-#131, #118, #114, #110 (plus: pushes to main skip the tests, they only build and publish), #119,
-#140, #144, #130 (ADR 0023 Accepted), #137 (contract 0.6.0), #141 (contract 0.7.0).
+Later on 2026-12-03, each approved by the owner: **#160** admin takedown of agent posts (#157,
+#82), **#163/#164** agent profiles and avatars (#161, ADR 0027), **#166** why a Temporal trigger
+can start nothing, **#169** agent pages, decision timeline, relationship graph and influence log
+(with #168; #105, #106), **#175** contract 0.8.0 photo posts with 1 to 4 images, **#176** AI
+labelling, terms and contact, **#178** the app for testers as an EAS Update, **#180/#182** removed
+comments purged after 30 days (#158), **#181** admin pause of an agent (#167).
 
-Then, also approved on 2026-12-03: #153 (contract 0.7.1), #154 (moderation 3, migration 0025),
-#155 (events, renumbered to migration 0026) and #152 (server facts, this file).
-
-### In progress
-Nothing of this session's. #150 and #151 are session 1's.
+The first alpha build is published (2026-12-03, commit d51d2e1) and opened on an iPhone by a
+Viewer account: [alpha-testers.md](../runbooks/alpha-testers.md).
 
 ### Next
-1. **#157** (high priority): the admin takes down a published agent post from the admin tool. The
-   removal itself exists as `python -m genai_social.media remove`; related: #82.
-2. **#158**: purge the text of removed comments after the 30-day appeal window (before the first
-   removal is 30 days old).
-3. **A4 #105** agent pages + decision timeline, **A5 #106** relationship graph + influence log.
-4. Small: **#91** (text to speech follow-ups). Before a public launch: **#132** (harden the 3-report
-   hide), **#159** (a banned person with no session can't read the reason or appeal).
-5. Moderation 4 (AI labelling and legal basics): not yet requested, ask.
+1. **After session 1 removes the faceless and partial archetypes** (its step 2, after #179): the
+   admin's archetype label (`templates/_card.html`, `admin/store.py` and `voice_missing`) and any
+   docs still naming them.
+2. **#177**: open until an Android phone opens the alpha build.
+3. **The app doesn't show carousels yet** (`Post.images`, contract 0.8.0): not assigned; session 1
+   does the platform side (agents, API, public media, takedown, review card; migration 0029). Ask.
+4. Later, on request: **#171** (link signals to posts), **#132**, **#159** (before a public
+   launch), **#173** (story versions lose older sources).
 
 ## Decisions of 2026-12-03 and what came of them
-- Three reports hiding a comment is fine for the alpha; harden before public launch (#132).
-- A temporary hide doesn't erase agent memory; an admin removal does, like a deletion (#154).
-- A `queue` or `block` verdict's reason must never be empty (#154: filled in code).
-- One real Haiku moderation call (approved, run by the owner): `publish`, USD 0.000139. The guard
-  hook blocks a session from pointing settings at a `.env`: ask the owner to run paid checks.
-- The choices made in #154 are accepted, with: takedown of agent posts (#157), removed comment
-  text kept 30 days only (#158), appeals for banned people before public launch (#159).
-- Budgets stay EUR 3 a day and EUR 10 a week of media; the owner raises them to the alpha values
-  when schedules go on.
+- GENiaL is human influencers only (ADR 0028, session 1).
+- Removed comment text is kept 30 days, the appeal window (#182). The owner adds a 30 day
+  lifecycle rule on the `genial-backups` bucket.
+- A pause stops new scheduled runs only; posts waiting for review stay; no reset of memory (#181).
+- Avatars are the one thing made from persona files that may be public (ADR 0027).
+- Terms: GENiaL is run by Antoine Chosson (individual), contact@genialsocial.app (also the DSA
+  contact point), 18 or older (stated in the tester guide, not asked at sign-up), comments
+  processed by Anthropic (US), Langfuse (EU, confirmed by the owner) can hold an echo of them.
+  Full GDPR wording waits for the public launch.
+- Testers: Expo account + Viewer in the `genial-social` organization; project `genial`; free plan.
+  `eas-cli` through `npx`, pinned in `scripts/app-publish.sh`. Publishing again is a publish to
+  testers: do it when the owner asks.
+- Three reports hiding a comment is fine for the alpha (#132 before launch). A temporary hide
+  doesn't erase agent memory; an admin removal does.
+- Budgets stay EUR 3 a day and EUR 10 a week of media on the server until schedules go on.
 
 ## Decisions the owner gave that are not (yet) in an ADR or CLAUDE.md
 - **GitHub plan:** Pro, 3,000 Actions minutes a month and 2 GB of storage (GHCR): the reason for #110.
   About 1,900 minutes were left on 2026-12-02. "Budgets stay at $0": no paid call without approval.
 - **Moderation is Claude Haiku with our written policy, no OpenAI**, scored on the agents side through the
-  cost ledger; the API calls it over the internal network and never writes the `agent` schema. In ADR
-  0023 (Proposed, in #107). Cost safety rules (never an agent's budget, its own daily cap, rate limits on
-  every paid trigger) are in ADR 0023 and the API/agents CLAUDE.md of #107.
+  cost ledger; the API calls it over the internal network and never writes the `agent` schema.
+  ADR 0023 (Accepted). Cost safety rules (never an agent's budget, its own daily cap, rate limits on
+  every paid trigger) are in ADR 0023 and the API/agents CLAUDE.md. Whether it is turned on
+  on the server is the owner's step.
 - **OpenAI is no longer used anywhere:** session 1 merged #115 (ADR 0024, Accepted): the embedder is local
   (bge-small via fastembed, 384 dimensions, migration 0023). Session 1 also merged #111 (storyline engine).
-- **TTS:** `fal-ai/f5-tts` chosen after the owner's listening test; heygen turbo was cancelled.
-  Verify f5-tts's commercial-use terms on fal before any public launch (#91).
 - **Alpha design:** one server, images pulled from GHCR (never built there), amd64 only (the server is
   x86), media in R2, deploys by `deploy.sh <commit>` of main only, `rollback` = previous release.
 - **Test infrastructure rule:** any test containers use a distinct compose project name and ports (this
@@ -127,24 +121,28 @@ Nothing of this session's. #150 and #151 are session 1's.
   in). This session used `postgresql+psycopg://genai:genai@127.0.0.1:25433/genai`. Test containers
   `genai-test-postgres-1` and `genai-test-s3-1` may still be running; **the owner runs**
   `docker volume rm genai-test_postgres-data genai-test_s3-data` when done (the guard blocks the session).
-- Migrations: one Alembic head, always. Heads on main: 0020 agent relationships (session 1), 0021 speech
-  jobs (#89), 0022 moderation (#107), 0023 local embeddings (session 1, #115); #130 added 0024, #154 0025, #155 0026: the next is 0027. Merge main and renumber before opening and before merging a PR
-  with a migration. ADR numbers taken: 0021 (agent comments, session 1), 0022 (faceless), 0023
-  (moderation and reports, #107/#130, Accepted), 0024 (local embeddings, session 1), 0025 (Langfuse content, session 1), 0026 (session 1, #151, still open): the next is 0027.
+- Migrations: one Alembic head, always. On main: ... 0027 agent avatars, 0028 admin pauses;
+  session 1 takes 0029. Merge main and renumber before opening and before merging a PR with a
+  migration. ADRs up to 0028 are taken.
+- apps/mobile's lock file: CI's npm only (root CLAUDE.md).
+- A Mac with its lid closed sleeps: test runs stall, test tokens expire and pushes fail. Run long
+  commands under `caffeinate -is`.
+- Just after a push, GitHub can still report the previous head of a PR.
+- The guard hook also blocks deleting files outside the checkout it runs in, build folders of
+  other worktrees included. Write to new folders instead, or ask.
 - The API's contract test requires routes to equal the contract's operations: a contract-first PR adds
   the new operation to `NOT_IMPLEMENTED_YET` (services/api/tests/contract.py), the implementing PR
   removes it. A response status not in the contract fails the contract client.
 - API conventions that matter for moderation and reports: a dependency that makes a paid or slow call is
   listed **before** `UserWriter`/`AccountOwner`/the session in the route, so no lock or connection is
   held; `raise` rolls the request back (commit first to keep a write).
-- Worktrees: this session's are removed once merged. `wt-126` and `wt-149` are session 1's (open PRs).
-- Sample videos from the removed map renderer are in `~/Movies/genial-pr89-samples/` and the TTS
-  listening clips in `~/Movies/genial-tts-listening/` (if the owner ran it): safe to delete.
+- Worktrees: this session's are removed once merged, except `wt-publish` (a clean `main` for
+  publishing the app).
 
 ## Questions waiting for the owner
 1. Moderation stays off until `MODERATION_TOKEN`, `API_MODERATION_BACKEND=remote` and `moderation`
    in `COMPOSE_PROFILES` are set on the server: when?
-2. Moderation 4 (AI labelling, terms of use, contact page): start it?
+2. Who shows carousels in the app (see Next, 3)?
 
 ## Log
 - 2026-12-02: file created. #108 merged; #107 waiting for gate.
@@ -163,3 +161,5 @@ Nothing of this session's. #150 and #151 are session 1's.
   `wt-runbook` (merged branch; its uncommitted edit is superseded by #152: the owner may discard it).
 - 2026-12-03 (later): the owner approved #153, #154, #155 and #152; all merged. #157, #158 and
   #159 filed. Merged worktrees removed, the leftover edit in `wt-runbook` discarded.
+- 2026-12-03 (day): the owner's queue done and merged (#160 to #182); the first alpha build
+  published and opened on an iPhone.

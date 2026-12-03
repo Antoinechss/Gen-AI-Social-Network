@@ -327,16 +327,6 @@
           "title": "Content Mode",
           "type": "string"
         },
-        "story_mode": {
-          "default": "narrative",
-          "description": "Story arcs ('narrative') or a topic queue ('topic'); see below.",
-          "enum": [
-            "narrative",
-            "topic"
-          ],
-          "title": "Story Mode",
-          "type": "string"
-        },
         "niche": {
           "description": "Main subject area the persona is known for, e.g. 'vegan cooking'.",
           "title": "Niche",

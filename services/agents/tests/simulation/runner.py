@@ -157,7 +157,6 @@ class Simulation:
                     if state.main_arc
                     else []
                 )
-                report.queue = [t.topic for t in state.topic_queue]
                 report.outline = [o.idea for o in state.outline]
             report.signals = [
                 s.theme for o, s in self.story.signals.values() if o == persona.core.id

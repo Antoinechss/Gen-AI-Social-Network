@@ -124,8 +124,8 @@ class Plan(DepsStep):
         )
         review_lines = "\n".join(f"- {item}" for item in reviews) or "- none"
         state = await self._story_state(ctx)
-        # With a story, the next post is outline item 1 (or the first topic in the queue);
-        # without one, the nth starter idea.
+        # With a story, the next post is outline item 1; without one, the nth starter
+        # idea.
         idea = (next_idea(state) if state else None) or starter_idea(
             ctx.persona, observation
         )
