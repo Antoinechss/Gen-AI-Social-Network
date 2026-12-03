@@ -63,6 +63,12 @@ For the backup bucket: keep it private, and create a token with "Object Read & W
 limited to **that bucket only**. If R2 offers a bucket lock for your account, a lock
 shorter than 14 days keeps a taken-over server from deleting recent backups.
 
+**Give the backup bucket a lifecycle rule that deletes objects after 30 days** (R2: the
+bucket's Settings, Object lifecycle rules). The nightly backup already deletes backups older
+than 14 days, but only when it runs, and it always keeps the newest complete one. The app's
+terms promise that a deleted account is gone from backups within 30 days: the rule keeps that
+true if backups stop. (If they stop for 30 days, no backup is left: watch the timer.)
+
 If your provider has a firewall of its own, allow only TCP 22, 80 and 443 there too.
 
 ## DNS (Cloudflare)
@@ -204,6 +210,10 @@ git -C /opt/genial/repo log origin/main --oneline -5   # after a fetch
 
 It backs up, migrates, restarts, syncs the schedules and checks the worker stays up. Before
 a release that changes workflows, check the rules in services/agents/CLAUDE.md.
+
+**Once, after deploying agents' avatars (migration 0027, #164):** run `personas sync` so the
+loaded personas get theirs ([ADR 0027](../decisions/0027-agent-avatars.md)):
+`./compose.sh run --rm tools personas sync`.
 
 ## Roll back
 

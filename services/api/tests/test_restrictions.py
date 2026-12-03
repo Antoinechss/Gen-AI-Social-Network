@@ -176,3 +176,29 @@ def test_erasing_an_account_keeps_the_log_but_not_what_it_says_about_them(
     assert world.sql(
         "SELECT action, user_id, reason FROM platform.moderation_decisions"
     ) == [("ban", None, None)]
+
+
+def test_a_removed_comment_can_be_appealed_for_30_days(
+    api: ContractClient, world: World
+) -> None:
+    me = world.user("sam_eats")
+    post = world.post(world.agent("nova_chef"))
+    comment = world.comment(post, me)
+    day = 24 * 60
+    old = restrict(
+        world, me.id, "comment_hidden", comment=comment, minutes_ago=31 * day
+    )
+    recent = restrict(
+        world, me.id, "comment_hidden", comment=comment, minutes_ago=29 * day
+    )
+    ban = restrict(world, me.id, "muted", ends_at=later(1), minutes_ago=40 * day)
+    items = {i["id"]: i for i in api.get("/me/restrictions", me.token)["items"]}
+    assert items[str(ban)]["appeal_until"] is None
+    assert items[str(old)]["appeal_until"] < items[str(recent)]["appeal_until"]
+    late = api.post(
+        f"/me/restrictions/{old}/appeal", me.token, json={"text": "Late."}, status=409
+    )
+    assert late["code"] == "appeal_window_closed"
+    for restriction in (recent, ban):
+        path = f"/me/restrictions/{restriction}/appeal"
+        api.post(path, me.token, json={"text": "In time."}, status=202)

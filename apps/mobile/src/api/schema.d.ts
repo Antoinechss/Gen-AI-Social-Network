@@ -756,6 +756,10 @@ export interface paths {
      * @description Asks a moderator to look again. One appeal per restriction: a second one is a
      *     `409`. An admin reads it and answers; the outcome is in the restriction's
      *     `appeal`.
+     *
+     *     A removed comment can be appealed for 30 days after the removal (the
+     *     restriction's `appeal_until`). After that its text is erased, and an appeal is a
+     *     `409` with code `appeal_window_closed`.
      */
     post: operations['appealRestriction'];
     delete?: never;
@@ -1542,6 +1546,11 @@ export interface components {
       created_at: components['schemas']['Timestamp'];
       /** @description When a mute ends; `null` for a hidden comment or a ban. */
       ends_at: components['schemas']['Timestamp'] | null;
+      /**
+       * @description The last moment a first appeal can be filed: 30 days after a comment was
+       *     removed. `null` for a mute or a ban. After it, offer no appeal.
+       */
+      appeal_until?: components['schemas']['Timestamp'] | null;
       /** @description The user's appeal, if there is one. */
       appeal: components['schemas']['Appeal'] | null;
     };
@@ -3120,7 +3129,18 @@ export interface operations {
            *           "comment_id": null,
            *           "created_at": "2026-11-27T10:07:00Z",
            *           "ends_at": "2026-11-28T10:07:00Z",
-           *           "appeal": null
+           *           "appeal": null,
+           *           "appeal_until": null
+           *         },
+           *         {
+           *           "id": "5a0b9c71-8d2e-4f36-a1c4-7e9b0d3f2c58",
+           *           "kind": "comment_hidden",
+           *           "reason": "Insulting another person.",
+           *           "comment_id": "9f1c2b7a-4d3e-4a58-b6c1-0e8d5a2f7b94",
+           *           "created_at": "2026-11-26T09:30:00Z",
+           *           "ends_at": null,
+           *           "appeal": null,
+           *           "appeal_until": "2026-12-26T09:30:00Z"
            *         }
            *       ],
            *       "next_cursor": null
