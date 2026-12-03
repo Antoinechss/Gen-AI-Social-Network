@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 PLACEHOLDER_SCHEME = "fake://"
 REFERENCE_SIDE = 768
 """In pixels, for the critique: enough for a face, and cheaper than full size."""
+AFTER_VIDEO_EUR = Decimal("0.30")
+"""Kept free in the daily caps for what follows a video: its critique."""
 MAX_POLL_PROBLEMS = 5
 """In a row, before leaving it to Temporal's retry, which continues the job."""
 ONE_SECOND = Decimal(1)
@@ -206,6 +208,13 @@ class PaidMediaClient(ABC):
         """Raises NotSent or NoAnswer."""
 
     # --- MediaClient ---
+
+    async def video_affordable(self, persona: Persona, seconds: float) -> bool:
+        model = f"{self.provider}/{self._config.video_with_references}"
+        units = Units(audio_seconds=Decimal(math.ceil(seconds)))
+        return await self._calls.affords(
+            persona.core.id, model, units, margin_eur=AFTER_VIDEO_EUR
+        )
 
     async def can_narrate(self, persona: Persona) -> bool:
         """Only with a voice that exists already, or that the owner approved creating."""

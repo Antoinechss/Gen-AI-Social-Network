@@ -83,6 +83,29 @@ class PaidCalls:
         price these units of a model today."""
         self._prices.cost(model, units, self._clock())
 
+    async def affords(
+        self, persona_id: UUID, model: str, units: Units, *, margin_eur: Decimal
+    ) -> bool:
+        """Whether a media call of these units, and `margin_eur` of other calls after
+        it, would fit every limit now. A forecast: the call itself still reserves."""
+        ts = self._clock()
+        core = (await self._personas.get(persona_id)).core
+        cost = self._worst_case(model, units, ts) * self._usd_to_eur
+        spent = await self._ledger.spent(persona_id, ts)
+        persona = self._persona_daily or Decimal(str(core.daily_budget_eur))
+        daily = (
+            (spent.global_today, self._daily_budget_eur),
+            (spent.persona_today, persona),
+        )
+        return (
+            all(
+                used * self._usd_to_eur + cost + margin_eur <= cap
+                for used, cap in daily
+            )
+            and spent.media_this_week * self._usd_to_eur + cost
+            <= self._weekly_media_budget_eur
+        )
+
     async def run[R](
         self,
         *,

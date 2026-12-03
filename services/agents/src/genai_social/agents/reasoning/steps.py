@@ -24,7 +24,12 @@ from genai_social.agents.reasoning.ports import (
     WorkflowRef,
 )
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
-from genai_social.agents.reasoning.storyline import fits, link_options, next_idea
+from genai_social.agents.reasoning.storyline import (
+    fits,
+    link_options,
+    next_idea,
+    wants_video,
+)
 from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
@@ -59,6 +64,13 @@ def starter_idea(persona: Persona, observation: Observation) -> str | None:
     review, so an idea whose run was dropped before that is tried again."""
     ideas, done = persona.core.starter_post_ideas, observation.submitted_posts
     return ideas[done] if done is not None and done < len(ideas) else None
+
+
+VIDEO_DAY = (
+    "Today's post is a video: format 'video', a single take of one moment of your story, "
+    "spoken to camera."
+)
+PHOTO_DAY = "Today's post is a photo post: format 'image'."
 
 
 async def record_failure(
@@ -186,6 +198,9 @@ class Plan(DepsStep):
             f"Reviewer feedback on past posts:\n{review_lines}\n"
             f"Problems with previous attempts, avoid them:\n{feedback}"
         )
+        video = await self._video_day(ctx, state)
+        if video is not None:
+            prompt = f"{VIDEO_DAY if video else PHOTO_DAY}\n{prompt}"
         plan = await self._generate(ctx, prompt)
         if state is not None and not fits(plan, state):
             # The story fit check: plan again once, never lose the post over it.
@@ -205,6 +220,8 @@ class Plan(DepsStep):
                 + f"\nYour last plan served {plan.story_link!r}: it must serve one of "
                 f"{link_options(state)!r}, as story_link.",
             )
+        if video is not None:  # the calendar decides, not the model
+            plan = plan.model_copy(update={"format": "video" if video else "image"})
         await self._trace(ctx, plan, memory)
         # What was written for the previous plan mustn't carry over to this one.
         stale = {
@@ -214,6 +231,28 @@ class Plan(DepsStep):
             "canon_redrafted": False,
         }
         return ctx.model_copy(update={"plan": plan} | stale)
+
+    async def _video_day(
+        self, ctx: PipelineContext, state: StoryState | None
+    ) -> bool | None:
+        """Whether today's post is a video: the storyline engine asks, the shared
+        calendar has room and the budgets can pay for it; else a photo post. None
+        without a calendar."""
+        calendar, pid = self.deps.video_days, ctx.persona.core.id
+        if calendar is None:
+            return None
+        today = self.deps.clock().date()
+        week = await calendar.this_week(pid, today)
+        if today not in week and not wants_video(state, today, week):
+            return False
+        seconds = self.deps.video_limits.default_duration_s
+        if not await self.deps.media.video_affordable(ctx.persona, seconds):
+            logger.warning(
+                "@%s posts photos today: a video doesn't fit the budgets",
+                ctx.persona.core.handle,
+            )
+            return False
+        return await calendar.claim(pid, today)
 
     async def _generate(self, ctx: PipelineContext, prompt: str) -> PostPlan:
         return await self.deps.llm.generate(

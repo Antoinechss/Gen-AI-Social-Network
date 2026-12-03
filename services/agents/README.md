@@ -362,6 +362,13 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   pending and rejected posts don't. A person's deletion marks story versions made from
   their comments stale (remade at the next
   reflection; Plan ignores a stale story meanwhile). Story time is real time.
+- **Video days** (ADR 0028, [storyline.py](src/genai_social/agents/reasoning/storyline.py)):
+  each persona posts once a day. On at most 2 days a week it's a video, asked for on key
+  beats of the arc (it opens, turns or resolves; never on two days running), and from
+  Wednesday (the first) and Friday (the second) in any case. The shared calendar
+  (`agent.video_days`) allows 2 videos a day across all personas. If a video wouldn't fit
+  the weekly media cap or the daily caps, the day is a photo post. **Plan** is told which
+  it is, and code sets the format.
 - **Spoken lines** (#123): a video of a persona with an approved
   voice must have a narration that carries the plan's hook; a silent draft is sent back.
   Without an approved (and usable) voice the video goes out with ambient sound only, and the review card

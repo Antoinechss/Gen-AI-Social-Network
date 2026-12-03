@@ -7,7 +7,8 @@ opens the day after. Story time is real time. Pending posts don't move the story
 is canon once published); a rejected post only leaves its "not published" event.
 """
 
-from datetime import date
+from collections.abc import Sequence
+from datetime import date, timedelta
 
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import (
@@ -143,3 +144,38 @@ def fits(plan: PostPlan, state: StoryState) -> bool:
     if not options:
         return True
     return (plan.story_link or "").strip().casefold() in {o.casefold() for o in options}
+
+
+# --- Video days (ADR 0028) ---
+
+VIDEOS_PER_WEEK = 2
+VIDEOS_PER_DAY = 2
+"""Across every persona."""
+FIRST_VIDEO_DUE = 2
+SECOND_VIDEO_DUE = 4
+"""Weekdays (Monday is 0) from which a persona asks for a video whatever its story: so
+that the week's videos still fit, two a day across five personas."""
+
+
+def key_beat(state: StoryState | None, today: date) -> bool:
+    """A moment worth a video: the arc opens, turns or resolves."""
+    arc = state.main_arc if state else None
+    if arc is None:
+        return False
+    return arc.started_on == today or stage_for(arc, today) in ("turn", "resolution")
+
+
+def wants_video(
+    state: StoryState | None, today: date, videos_this_week: Sequence[date]
+) -> bool:
+    """Whether the storyline engine asks for a video today. At most two days a week:
+    key beats first (never on two days running), and from Wednesday and Friday on, the
+    first and second one in any case."""
+    done = len(videos_this_week)
+    if done >= VIDEOS_PER_WEEK:
+        return False
+    day = today.weekday()
+    if day >= SECOND_VIDEO_DUE or (done == 0 and day >= FIRST_VIDEO_DUE):
+        return True
+    yesterday = today - timedelta(days=1)
+    return yesterday not in videos_this_week and key_beat(state, today)

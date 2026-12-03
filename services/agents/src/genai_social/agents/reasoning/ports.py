@@ -133,6 +133,10 @@ class MediaClient(Protocol):
         passing a budget, and never pays twice when an activity is retried."""
         ...
 
+    async def video_affordable(self, persona: Persona, seconds: float) -> bool:
+        """Whether a video of this length, with sound, would fit every budget now."""
+        ...
+
     async def can_narrate(self, persona: Persona) -> bool:
         """Whether a video can be narrated in this persona's own voice. If not, it has
         no narration: never another voice. With a paid provider, creating the voice
@@ -270,6 +274,20 @@ class CostTagger(Protocol):
     async def calls_on_day(self, persona_id: UUID, step: str, at: datetime) -> int:
         """How many paid calls of this step the persona has in the ledger on the UTC day
         of `at` (reservations, failed and retried calls included)."""
+        ...
+
+
+class VideoDays(Protocol):
+    """Which days a persona's post is a video (ADR 0028). Shared by every persona: at
+    most two videos a day in all, and two days a week each."""
+
+    async def this_week(self, persona_id: UUID, today: date) -> tuple[date, ...]:
+        """The persona's video days since Monday, today included."""
+        ...
+
+    async def claim(self, persona_id: UUID, today: date) -> bool:
+        """Take today for a video, atomically. True if the persona has it, now or
+        already; False if the day or the persona's week is full."""
         ...
 
 
@@ -603,5 +621,7 @@ class PipelineDeps:
     topic_similarity_threshold: float = DEFAULT_TOPIC_SIMILARITY_THRESHOLD
     story: StoryStore | None = None
     """The layered memory (ADR 0019). Without it, steps work as before."""
+    video_days: VideoDays | None = None
+    """The shared video calendar. Without it, the plan chooses the format."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     """What time it is for the memory. The simulation sets its own."""

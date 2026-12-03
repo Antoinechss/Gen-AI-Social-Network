@@ -34,6 +34,7 @@ from genai_social.agents.workflows.worker import WORKFLOWS
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
 from genai_social.fakes.story import InMemoryStoryStore
+from genai_social.fakes.video_days import InMemoryVideoDays
 from genai_social.fakes.web import CannedPages
 from genai_social.media.publishing import NoPublicMedia
 from tests.fakes import FakeCosts, FakePersonas
@@ -64,6 +65,7 @@ class Simulation:
         self.memories = Memories(self.clock)
         self.llm = CannedLLM()
         self.story = InMemoryStoryStore(clock=self.clock)
+        self.video_days = InMemoryVideoDays()
         self.deps = PipelineDeps(
             llm=self.llm,
             media=PlaceholderMedia(),
@@ -75,6 +77,7 @@ class Simulation:
             video_limits=load_video_limits(),
             public_media=NoPublicMedia(),
             story=self.story,
+            video_days=self.video_days,
             clock=self.clock,
         )
         self.reports = {p.core.handle: PersonaReport(p.core.handle) for p in personas}

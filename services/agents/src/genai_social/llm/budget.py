@@ -83,6 +83,10 @@ class CostLedger(Protocol):
         call id: a call that already has its event is already counted."""
         ...
 
+    async def spent(self, persona_id: UUID | None, at: datetime) -> "Spent":
+        """What counts against the limits at that time. Nothing is reserved."""
+        ...
+
     async def settle(self, call_id: UUID, settlement: Settlement) -> None:
         """Replace the worst case with the real cost. Only the first settlement of a
         call counts."""
