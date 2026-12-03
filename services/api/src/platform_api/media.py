@@ -72,6 +72,12 @@ class MediaUrls:
             aspect_ratio="9:16",
         )
 
+    def file_url(self, name: str) -> str:
+        """Where one of our files is loaded from."""
+        if self.public_media is None:
+            return f"{self.origin}{MEDIA_PATH}/{name}"
+        return f"{self.public_media}/{name}"
+
     def _own(self, file: MediaFile) -> Media:
         if self.public_media is None:
             url = f"{self.origin}{MEDIA_PATH}/{file.name}"

@@ -419,7 +419,8 @@ def test_the_voice_always_comes_from_the_persona() -> None:
 
 
 def test_no_model_output_can_set_a_voice_duration_or_reference_image() -> None:
-    assert set(VisualSpec.model_fields) == {"prompt", "negative_prompt", "aspect_ratio"}
+    visuals = {"prompt", "negative_prompt", "aspect_ratio", "alt_text", "more_slides"}
+    assert set(VisualSpec.model_fields) == visuals
     assert "voice" not in str(PostDraft.model_json_schema()["properties"].keys())
 
 

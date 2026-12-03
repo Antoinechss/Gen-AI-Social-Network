@@ -227,6 +227,13 @@ class WriteSpec(DepsStep):
                         f"prompt and negative_prompt: at most {most} characters "
                         "together."
                     ),
+                    (
+                        "This is a photo post of 1 to 4 images: prompt is the cover, "
+                        "more_slides up to 3 more that tell the same moment. Give the "
+                        "cover and each slide an alt_text of one sentence."
+                        if plan.format == "image"
+                        else ""
+                    ),
                     f"Format: {plan.format}"
                     + (f", {draft.duration_s:g} seconds" if draft.duration_s else ""),
                     f"Plan (JSON):\n{_plan_json(plan)}",
@@ -250,6 +257,8 @@ class WriteSpec(DepsStep):
         visual: VisualSpec,
     ) -> GenerationSpec:
         fields = visual.model_dump() | {"media_type": plan.format}
+        if plan.format == "video":
+            fields["more_slides"] = ()
         if plan.format == "image":
             return GenerationSpec.model_validate(fields)
         fields["aspect_ratio"] = "9:16"  # every video is vertical
@@ -404,6 +413,8 @@ class MediaCritique(DepsStep):
         spec = need(ctx.spec, "spec")
         media_uri = need(ctx.media_uri, "media_uri")
         images = await self.deps.media.preview(media_uri)
+        for uri in ctx.more_media_uris:
+            images += await self.deps.media.preview(uri)
         if not images:
             logger.info("media not critiqued: %s can't be viewed", media_uri)
             return ctx.model_copy(update={"media_critique": None})

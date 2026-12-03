@@ -20,9 +20,12 @@ from pydantic import (
 
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.schemas.loop import (
+    MAX_ALT_TEXT,
     MAX_CAPTION_LENGTH,
+    MAX_SLIDES,
     AspectRatio,
     MediaType,
+    Slide,
 )
 from genai_social.agents.schemas.persona import Ratio
 
@@ -246,11 +249,24 @@ class VisualSpec(BaseModel):
     aspect_ratio: AspectRatio = Field(
         default="9:16", description="Output aspect ratio; vertical 9:16 by default."
     )
+    alt_text: str = Field(
+        default="",
+        max_length=MAX_ALT_TEXT,
+        description="Images: what the cover shows, for screen readers.",
+    )
+    more_slides: tuple[Slide, ...] = Field(
+        default=(),
+        max_length=MAX_SLIDES,
+        description="Photo posts: up to 3 more images after the cover.",
+    )
 
     @model_validator(mode="after")
     def _check_length(self, info: ValidationInfo) -> Self:
         most = (info.context or {}).get(VISUAL_CHARS_KEY)
-        length = len(self.prompt) + len(self.negative_prompt)
+        longest = max(
+            len(p) for p in (self.prompt, *(s.prompt for s in self.more_slides))
+        )
+        length = longest + len(self.negative_prompt)
         if most is not None and length > most:
             raise ValueError(
                 f"prompt and negative_prompt have {length} characters together, but "

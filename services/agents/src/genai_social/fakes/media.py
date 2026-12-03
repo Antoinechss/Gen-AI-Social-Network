@@ -11,7 +11,7 @@ PLACEHOLDER_SCHEME = "fake://media/"
 
 class PlaceholderMedia:
     async def generate(
-        self, spec: GenerationSpec, *, persona: Persona, step: str
+        self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
     ) -> str:
         extension = "mp4" if spec.media_type == "video" else "png"
         return f"{PLACEHOLDER_SCHEME}{uuid4()}.{extension}"

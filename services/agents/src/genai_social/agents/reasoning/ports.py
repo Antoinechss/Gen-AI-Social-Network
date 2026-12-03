@@ -125,9 +125,10 @@ class MediaClient(Protocol):
     """Image and video generation backend."""
 
     async def generate(
-        self, spec: GenerationSpec, *, persona: Persona, step: str
+        self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
     ) -> str:
-        """Generate media for the spec, save it in our own storage and return its URI
+        """`part` tells apart the images of one photo post made by one activity.
+        Generate media for the spec, save it in our own storage and return its URI
         there, never the provider's. `persona` pays for it, and its own voice and
         reference files are used. A paid client raises BudgetExceeded instead of
         passing a budget, and never pays twice when an activity is retried."""

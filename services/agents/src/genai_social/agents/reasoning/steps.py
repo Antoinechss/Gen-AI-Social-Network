@@ -73,6 +73,14 @@ VIDEO_DAY = (
 PHOTO_DAY = "Today's post is a photo post: format 'image'."
 
 
+def _image_alts(ctx: PipelineContext) -> tuple[str, ...]:
+    """What each image of a photo post shows, cover first."""
+    spec = ctx.spec
+    if spec is None or spec.media_type != "image":
+        return ()
+    return (spec.alt_text, *(slide.alt_text for slide in spec.more_slides))
+
+
 async def record_failure(
     deps: PipelineDeps,
     persona_id: UUID,
@@ -374,10 +382,27 @@ class BuildSpec(DepsStep):
 
 class Generate(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
-        media_uri = await self.deps.media.generate(
-            need(ctx.spec, "spec"), persona=ctx.persona, step=self.name
+        spec = need(ctx.spec, "spec")
+        check_spec_for_persona(spec, ctx.persona)
+        uris = [
+            await self.deps.media.generate(spec, persona=ctx.persona, step=self.name)
+        ]
+        for part, slide in enumerate(spec.more_slides, start=1):
+            one = spec.model_copy(
+                update={
+                    "prompt": slide.prompt,
+                    "alt_text": slide.alt_text,
+                    "more_slides": (),
+                }
+            )
+            uris.append(
+                await self.deps.media.generate(
+                    one, persona=ctx.persona, step=self.name, part=part
+                )
+            )
+        return ctx.model_copy(
+            update={"media_uri": uris[0], "more_media_uris": tuple(uris[1:])}
         )
-        return ctx.model_copy(update={"media_uri": media_uri})
 
 
 class Critique(DepsStep):
@@ -432,6 +457,8 @@ class SubmitForReview(DepsStep):
             media_uri=need(ctx.media_uri, "media_uri"),
             caption=ctx.draft.caption if ctx.draft else plan.caption_draft,
             status="pending_review",
+            more_media_uris=ctx.more_media_uris,
+            image_alts=_image_alts(ctx),
         )
         critique = (
             PostCritique(text=ctx.text_critique, media=ctx.media_critique)

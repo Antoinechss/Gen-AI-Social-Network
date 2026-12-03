@@ -441,3 +441,40 @@ def test_a_replaced_file_is_read_again(tmp_path: Path) -> None:
     second = files._describe(name)
     assert first and second
     assert (first.duration_s, second.duration_s) == (2.0, 3.0)
+
+
+@pytest.mark.integration
+def test_a_photo_post_lists_its_images_cover_first(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    names = [make_image(media_dir, size="80x100") for _ in range(3)]
+    post = post_with(world, names[0], "image")
+    world.sql(
+        "UPDATE platform.posts SET more_media_uris = %s, image_alts = %s WHERE id = %s",
+        [f"media://{name}" for name in names[1:]],
+        ["Coffee.", "A stall."],
+        post,
+    )
+
+    body = api.request("GET", f"/posts/{post}", world.device(), status=200)
+
+    urls = [f"http://testserver/media/{name}" for name in names]
+    assert [image["url"] for image in body["images"]] == urls
+    assert body["media"]["url"] == urls[0]
+    assert (body["images"][0]["width"], body["images"][0]["height"]) == (80, 100)
+    # The third has no description of its own: the caption stands in.
+    assert [i["alt_text"] for i in body["images"]] == [
+        "Coffee.",
+        "A stall.",
+        "A caption",
+    ]
+    assert api.http.get(f"/media/{names[2]}").status_code == 200
+
+
+@pytest.mark.integration
+def test_a_video_post_has_no_images(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    post = post_with(world, make_video(media_dir))
+    body = api.request("GET", f"/posts/{post}", world.device(), status=200)
+    assert "images" not in body

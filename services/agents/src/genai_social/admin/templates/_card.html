@@ -6,6 +6,7 @@
         <video src="{{ item.preview_url }}" controls muted preload="metadata"></video>
       {% elif item.preview_url %}
         <img src="{{ item.preview_url }}" alt="Post media" loading="lazy">
+        {% for url in item.more_preview_urls %}<img src="{{ url }}" alt="Photo {{ loop.index + 1 }}" loading="lazy">{% endfor %}
       {% else %}
         <div class="placeholder">No preview ({{ item.format }})<br>{{ item.media_uri }}</div>
       {% endif %}

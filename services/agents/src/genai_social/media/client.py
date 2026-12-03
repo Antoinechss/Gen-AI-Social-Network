@@ -235,7 +235,7 @@ class PaidMediaClient(ABC):
         return self._config.voice is not None and voice.clip is not None
 
     async def generate(
-        self, spec: GenerationSpec, *, persona: Persona, step: str
+        self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
     ) -> str:
         if FICTIONAL_PERSON not in spec.prompt:
             raise StepFailed("the prompt doesn't say that the character is fictional")
@@ -247,7 +247,8 @@ class PaidMediaClient(ABC):
         voice_id = await self._voice_id(key, clip, persona, step) if clip else None
         request = self._build(spec, references, voice_id)
         self._check(request)
-        job = await self._run(f"{key}/media", request, persona, step)
+        name = f"{key}/media/{part}" if part else f"{key}/media"
+        job = await self._run(name, request, persona, step)
         if job.media_uri is None:
             job = await self._store(job, spec)
         assert job.media_uri is not None  # just stored

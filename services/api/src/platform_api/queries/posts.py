@@ -5,7 +5,7 @@ Nothing here writes posts, because humans never create them.
 """
 
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from sqlalchemy import Row, Select, delete, exists, func, or_, select
@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
 from platform_api.context import Context, UserContext
-from platform_api.media_files import SCHEME, MediaFile, media_name
+from platform_api.media_files import SCHEME, AspectRatio, MediaFile, media_name
 from platform_api.pagination import PageParams, TimeColumn, page_by_time
 from platform_api.problems import not_found
 from platform_api.queries import mentions
@@ -89,6 +89,7 @@ def _select_posts(user_id: UUID | None) -> Select[Any]:
             PublicMediaRow.aspect_ratio.label("public_aspect_ratio"),
             PublicMediaRow.duration_s.label("public_duration_s"),
         )
+        .add_columns(PostRow.more_media_uris, PostRow.image_alts)
         .select_from(PostRow)
         .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
         .outerjoin(
@@ -120,6 +121,48 @@ def _viewer(row: Row[Any]) -> schemas.PostViewerState:
     )
 
 
+def _listed(row: PublicMediaRow | None) -> MediaFile | None:
+    """An image as the public bucket's list has it."""
+    if row is None:
+        return None
+    return MediaFile(
+        name=row.name,
+        type="image",
+        duration_s=None,
+        aspect_ratio=cast(AspectRatio, row.aspect_ratio),
+        width=row.width,
+        height=row.height,
+    )
+
+
+async def _images(ctx: Context, row: Row[Any]) -> list[schemas.PostImage] | None:
+    """A photo post's images, cover first. None for a video, and unless every one of
+    them can be shown with its size: `media` then shows the cover."""
+    if row.format != "image":
+        return None
+    images = []
+    for index, uri in enumerate((row.media_uri, *row.more_media_uris)):
+        name = media_name(uri)
+        if name is None:
+            return None
+        if ctx.services.files is not None:  # local storage
+            file = await ctx.services.files.describe(name)
+        else:
+            file = _listed(await ctx.session.get(PublicMediaRow, name))
+        if file is None or not file.width or not file.height:
+            return None
+        alt = row.image_alts[index] if index < len(row.image_alts) else ""
+        images.append(
+            schemas.PostImage(
+                url=ctx.media.file_url(name),
+                width=file.width,
+                height=file.height,
+                alt_text=(alt or row.caption or "A photo.")[:500],
+            )
+        )
+    return images
+
+
 async def _media_file(ctx: Context, row: Row[Any]) -> MediaFile | None:
     """The post's own file, if it can be shown."""
     name = media_name(row.media_uri)
@@ -145,6 +188,7 @@ async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
             ctx.media, row.handle, row.display_name, row.avatar, row.avatar_listed
         ),
         media=ctx.media.post(row.id, row.format, file),
+        images=await _images(ctx, row),
         caption=row.caption,
         hashtags=row.hashtags,
         mentions=(await mentions.of_texts(ctx, [row.caption]))[0],
@@ -170,8 +214,10 @@ async def require_post(session: AsyncSession, post_id: UUID) -> None:
 
 async def is_published_media(session: AsyncSession, name: str) -> bool:
     """Whether this file is public: a published post shows it, or it's an avatar."""
+    uri = f"{SCHEME}{name}"
     shown = exists().where(
-        PostRow.media_uri == f"{SCHEME}{name}", PostRow.status == "published"
+        or_(PostRow.media_uri == uri, PostRow.more_media_uris.contains([uri])),
+        PostRow.status == "published",
     )
     avatar = exists().where(AgentAvatarRow.name == name)
     return bool(await session.scalar(select(or_(shown, avatar))))

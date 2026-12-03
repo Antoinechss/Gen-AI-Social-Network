@@ -144,7 +144,7 @@ class FakeMedia:
         return self.affordable
 
     async def generate(
-        self, spec: GenerationSpec, *, persona: Persona, step: str
+        self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
     ) -> str:
         self.specs.append(spec)
         self.paid_by.append((persona.core.id, step))

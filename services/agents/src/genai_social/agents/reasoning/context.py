@@ -34,6 +34,8 @@ class PipelineContext(BaseModel):
     research: ResearchNotes | None = None
     spec: GenerationSpec | None = None
     media_uri: str | None = None
+    more_media_uris: tuple[str, ...] = ()
+    """A photo post's images after the cover."""
     critique: CritiqueResult | None = None
     sources: SourcedNotes | None = None
     draft: PostDraft | None = None
