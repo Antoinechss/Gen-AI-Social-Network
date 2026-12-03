@@ -54,7 +54,7 @@ def estimate_tokens(text: str) -> int:
 def candidate_names(text: str) -> tuple[str, ...]:
     """Every run of one to three words in the text: the names of the people and places
     it mentions are among them. The store matches them against what it knows."""
-    words = re.findall(r"[\w'’-]+", text)
+    words = [re.sub(r"['’]s$", "", w) for w in re.findall(r"[\w'’-]+", text)]
     found: dict[str, None] = {}
     for size in range(1, MAX_NAME_WORDS + 1):
         for start in range(len(words) - size + 1):

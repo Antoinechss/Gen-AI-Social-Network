@@ -12,16 +12,17 @@ interpreted.
 
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from datetime import UTC, date, datetime, time
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from genai_social.agents.reasoning.canon import CHECK_STEPS
 from genai_social.agents.schemas.memory import (
     MAX_FACT_CHARS,
     DecisionRecord,
@@ -66,6 +67,9 @@ class NoSuchAgent(LookupError):
     pass
 
 
+FAILURE_WINDOW = timedelta(days=30)
+
+
 @dataclass(frozen=True)
 class AgentLine:
     handle: str
@@ -93,6 +97,8 @@ class Memory:
     changes: Sequence[MemoryHistoryRow]
     pause: PersonaPauseRow | None = None
     """Set while the admin keeps the agent paused."""
+    failed_checks: dict[str, int] = field(default_factory=dict)
+    """Failed consistency checks in the last 30 days, by name."""
 
     @property
     def side_characters(self) -> list[RelationshipRow]:
@@ -256,7 +262,19 @@ class PostgresAgentStore:
                 StoryStateRow, StoryStateRow.version.desc(), limit=VERSIONS
             )
             pause = await session.get(PersonaPauseRow, mine)
+            since = self._clock() - FAILURE_WINDOW
+            failed = await session.execute(
+                select(DecisionTraceRow.step, func.count())
+                .where(
+                    DecisionTraceRow.persona_id == mine,
+                    DecisionTraceRow.step.in_(CHECK_STEPS),
+                    DecisionTraceRow.at >= since,
+                )
+                .group_by(DecisionTraceRow.step)
+                .order_by(DecisionTraceRow.step)
+            )
             return Memory(
+                failed_checks={step: count for step, count in failed},
                 pause=pause,
                 agent=_line(persona, pause is not None),
                 core=persona.data.get("core", {}),

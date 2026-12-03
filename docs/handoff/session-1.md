@@ -16,15 +16,15 @@ The older sections below are history: where they disagree with this one, this on
 |---|---|---|
 | 1. Story and topic modes removed | merged (#179, `c916480`) | |
 | 2. Faceless and partial personas removed | merged (#186, `46d2393`) | |
-| 3. Text to speech removed | PR open, waiting for the owner's approval | `refactor/remove-tts` |
-| 4. #56: canon extraction, consistency checks, repetition check for characters | built, **local only** | `feat/canon-checks` |
+| 3. Text to speech removed | merged (#189, `2d442f7`) | |
+| 4. #56: canon extraction, consistency checks, repetition check for characters | PR open, waiting for the owner's approval | `feat/canon-checks` |
 | 5. Budgets, safety-only critique, Kling 4.0 video days, photo posts | built, **local only** | `feat/alpha-media-policy` |
 
-Steps 4 and 5 exist only in the checkout `Gen-AI-Social-Network` on the owner's machine: don't
-delete these branches. Each is stacked on the one above, as it was before step 3 was rebased on
-main: rebase step 4 with `git rebase --onto origin/main 83e0268 feat/canon-checks` (`83e0268` is
-step 3's old tip, also `backup/remove-tts-pre-rebase`). Each was reviewed by the reviewer subagent and its findings fixed; the merges of main
-done after a review weren't reviewed again.
+Step 5 exists only in the checkout `Gen-AI-Social-Network` on the owner's machine: don't
+delete its branch. It is still stacked on step 4's old tip, `2a437db` (also
+`backup/canon-checks-pre-rebase`): rebase what came after it on main. Each step was reviewed by
+the reviewer subagent and its findings fixed; the merges of main done after a review weren't
+reviewed again.
 
 ### Remaining steps, in order
 
@@ -81,8 +81,7 @@ approved.
 - #172: the story version saved on publish isn't marked stale on deletion.
 - #156: the 0.82 topic threshold was never measured on characters, and step 4 now applies it
   to them.
-- Session 2, after step 2 merges: removes the admin's archetype label (`admin/store.py`
-  `voice_missing`, `_card.html`) and leftover docs. Tell it when each step is merged.
+- Session 2 removed the admin's archetype label (#191, merged). Tell it when each step is merged.
 - Steps 1 to 3 and 5 have no issue of their own.
 - Local leftovers: throwaway `genai_test_*` databases in the dev Postgres (interrupted test
   runs); the dev database is still at migration 0023; an admin tool started from this checkout

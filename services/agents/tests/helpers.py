@@ -19,6 +19,13 @@ from genai_social.agents.reasoning.pipeline import (
     run_pipeline,
 )
 from genai_social.agents.reasoning.ports import MediaImage
+from genai_social.agents.schemas.canon import (
+    CanonExtraction,
+    CanonVerdict,
+    ExtractionConflicts,
+    ReplyCanonVerdict,
+    SideCharacterVerdict,
+)
 from genai_social.agents.schemas.drafting import (
     CharacterInspection,
     ClaimCheck,
@@ -177,6 +184,11 @@ def media_critique(action: str = "accept") -> MediaCritique:
 
 
 NEW_STEP_ANSWERS = (
+    CanonVerdict(),
+    SideCharacterVerdict(),
+    ReplyCanonVerdict(),
+    CanonExtraction(),
+    ExtractionConflicts(),
     PAGE_CHOICE,
     NOTES,
     DRAFT,
