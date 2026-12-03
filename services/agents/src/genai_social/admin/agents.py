@@ -13,7 +13,7 @@ interpreted.
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
@@ -40,6 +40,7 @@ from genai_social.db.agent_tables import (
     StoryStateRow,
 )
 from genai_social.db.engine import Sessions
+from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.story import PostgresStoryStore
 
 EVENTS = 100
@@ -156,7 +157,26 @@ def checked(value: str, what: str, limit: int) -> str:
     return value
 
 
-def parse_story(text: str) -> StoryState:
+def _unknown_keys(given: Any, known: Any, at: str = "") -> list[str]:
+    """Keys the schema would silently drop, such as a misspelt one."""
+    if isinstance(given, dict) and isinstance(known, dict):
+        found = [f"{at}{key}" for key in given if key not in known]
+        for key, value in given.items():
+            if key in known:
+                found += _unknown_keys(value, known[key], f"{at}{key}.")
+        return found
+    if isinstance(given, list) and isinstance(known, list):
+        return [
+            key
+            for n, (one, other) in enumerate(zip(given, known, strict=False))
+            for key in _unknown_keys(one, other, f"{at}{n}.")
+        ]
+    return []
+
+
+def parse_story(text: str, before: StoryState | None = None) -> StoryState:
+    """`before` is the story being rewritten: topics made from comments can be removed,
+    but keep exactly the comment ids they had."""
     try:
         state = StoryState.model_validate_json(text)
     except ValidationError as exc:
@@ -165,8 +185,27 @@ def parse_story(text: str) -> StoryState:
             for e in exc.errors(include_input=False, include_url=False)[:5]
         )
         raise AgentError(f"The story doesn't fit its schema: {problems}") from None
-    if any(i.source == "comment" and not i.comment_ids for i in state.topic_queue):
-        # Without them, a person's deletion couldn't erase what came from the comment.
+    if unknown := _unknown_keys(json.loads(text), state.model_dump(mode="json")):
+        raise AgentError(f"The story has no such field: {', '.join(unknown[:5])}")
+    # Without them, a person's deletion couldn't erase what came from the comment.
+    had = [
+        frozenset(i.comment_ids)
+        for i in (before.topic_queue if before else ())
+        if i.comment_ids
+    ]
+    kept = [frozenset(i.comment_ids) for i in state.topic_queue if i.comment_ids]
+    from_comments = [i for i in state.topic_queue if i.source == "comment"]
+    if any(not i.comment_ids for i in from_comments) or any(k not in had for k in kept):
+        raise AgentError("A topic that came from comments must keep their comment_ids.")
+    # A topic reworded in place can't pass for the persona's own idea.
+    known = {
+        i.topic: frozenset(i.comment_ids)
+        for i in (before.topic_queue if before else ())
+    }
+    if any(
+        known.get(i.topic) and frozenset(i.comment_ids) != known[i.topic]
+        for i in state.topic_queue
+    ):
         raise AgentError("A topic that came from comments must keep their comment_ids.")
     return state
 
@@ -189,6 +228,7 @@ class PostgresAgentStore:
     ) -> None:
         self._sessions = sessions
         self._story = story
+        self._platform = PostgresPlatformClient(sessions)
         self._clock = clock
 
     # --- Reads ---
@@ -270,10 +310,9 @@ class PostgresAgentStore:
         if step:
             query = query.where(DecisionTraceRow.step == step)
         if day:
-            start = datetime.combine(day, time(), UTC)
             query = query.where(
-                DecisionTraceRow.at >= start,
-                DecisionTraceRow.at < start + timedelta(days=1),
+                DecisionTraceRow.at >= datetime.combine(day, time.min, UTC),
+                DecisionTraceRow.at <= datetime.combine(day, time.max, UTC),
             )
         query = query.order_by(
             DecisionTraceRow.at.desc(), DecisionTraceRow.id.desc()
@@ -329,6 +368,18 @@ class PostgresAgentStore:
     ) -> None:
         reason = checked(reason, "A reason", MAX_REASON_CHARS)
         persona_id = await self._id(handle)
+        if layer == "relationship":
+            async with self._sessions() as session:
+                row = await session.scalar(
+                    select(RelationshipRow).where(
+                        RelationshipRow.id == item_id,
+                        RelationshipRow.persona_id == persona_id,
+                    )
+                )
+            if row is not None and row.kind == "agent":
+                # The public copy first: if what follows fails, the item is still
+                # listed and deleting it again finishes.
+                await self._platform.delete_agent_relationship(persona_id, row.key)
         # The store logs the deletion itself.
         if not await self._story.delete_memory(persona_id, layer, item_id, by, reason):
             raise AgentError("This item is gone already.")
@@ -337,14 +388,18 @@ class PostgresAgentStore:
         self, handle: str, state: str, base: int, reason: str, by: str
     ) -> None:
         reason = checked(reason, "A reason", MAX_REASON_CHARS)
-        story = parse_story(state)
         persona_id = await self._id(handle)
         latest = await self._story.story_state(persona_id)
+        story = parse_story(state, latest.state if latest else None)
         if (latest.version if latest else 0) != base:
             raise AgentError(
                 "The story changed while you were editing it: reload the page."
             )
-        saved = await self._story.save_story_state(persona_id, story, by, reason)
+        # An edit is still made from what the version it started from was made from.
+        sources = latest.sources if latest else ()
+        saved = await self._story.save_story_state(
+            persona_id, story, by, reason, sources
+        )
         await self._log(
             persona_id, "rewrite_story", reason, by, {"version": saved.version}
         )
@@ -354,17 +409,15 @@ class PostgresAgentStore:
     ) -> None:
         reason = checked(reason, "A reason", MAX_REASON_CHARS)
         persona_id = await self._id(handle)
-        found = next(
-            (
-                v
-                for v in await self._story.story_history(persona_id)
-                if v.version == version
-            ),
-            None,
-        )
+        history = await self._story.story_history(persona_id)
+        found = next((v for v in history if v.version == version), None)
         if found is None:
             raise AgentError("There's no such version.")
-        if found.stale:
+        # A version without sources may be a copy of a stale one (copies made before
+        # they carried their sources).
+        if found.stale or (
+            not found.sources and any(v.stale for v in history if v.version < version)
+        ):
             raise AgentError(
                 "This version was made from something since deleted: it can't come back."
             )

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, Select, func, select, update
+from sqlalchemy import Row, Select, delete, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from genai_social.agents.reasoning.banter import ThreadView
@@ -463,6 +463,19 @@ class PostgresPlatformClient:
             if existing is None:  # pragma: no cover - the conflict implies a row
                 raise RuntimeError(f"no comment for key {idempotency_key!r}")
             return existing
+
+    async def delete_agent_relationship(
+        self, persona_id: UUID, other_handle: str
+    ) -> None:
+        """The public side of a relationship the admin deletes. Safe to repeat."""
+        other = select(PersonaRow.id).where(PersonaRow.handle == other_handle.lower())
+        async with self._sessions.begin() as session:
+            await session.execute(
+                delete(AgentRelationshipRow).where(
+                    AgentRelationshipRow.persona_id == persona_id,
+                    AgentRelationshipRow.other_id.in_(other),
+                )
+            )
 
     async def save_agent_relationship(
         self,

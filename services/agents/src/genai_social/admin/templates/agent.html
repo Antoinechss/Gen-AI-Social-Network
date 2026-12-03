@@ -35,13 +35,14 @@
     {% if s.get("side_threads") %}<p class="muted">Side threads: {% for t in s.side_threads %}{{ t.title }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   {% else %}<p class="muted">No story yet.</p>{% endif %}
   <details {% if failed == "story" %}open{% endif %}><summary>Rewrite the story</summary>
+    {% if m.story and m.story.stale %}<p class="muted">This story was made from something since deleted: remove what came from it, or wait for the next reflection to remake it. Saving makes it current.</p>{% endif %}
     <form class="change" method="post" action="/agents/{{ m.agent.handle }}/story">
       <input type="hidden" name="base" value="{{ m.story.version if m.story else 0 }}">
       <textarea class="json" name="state" required aria-label="Story as JSON">{{ kept if failed == "story" else m.story_json }}</textarea>
       {{ reason() }}<button>Save a new version</button>
     </form>
   </details>
-  <details><summary>Earlier versions ({{ m.versions | length }})</summary>
+  <details><summary>Earlier versions ({{ m.versions[1:] | length }})</summary>
     {% for v in m.versions[1:] %}
     <div class="item">
       <p>Version {{ v.version }} <span class="muted">{{ v.created_at | utc }} UTC, {{ v.by }}: {{ v.reason }}</span> {% if v.stale %}{{ state("close", "Stale") }}{% endif %}</p>

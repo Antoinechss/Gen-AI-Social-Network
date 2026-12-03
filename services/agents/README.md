@@ -234,9 +234,9 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
 
 | Layer | Tables | Written by |
 |---|---|---|
-| Canon | `canon_facts` | admin for now (canon extraction is a later issue) |
+| Canon | `canon_facts` | admin edits and deletes (canon extraction is a later issue) |
 | Events | `memory_events`, `day_summaries`, `chapter_summaries`, `audience_signals` | the review hooks and the reply activity; the rest is for reflection |
-| Story state | `story_states` (every version) | reflection, admin (later issues) |
+| Story state | `story_states` (every version) | reflection, a published post, admin |
 | Relationships, side characters, human profiles | `relationships` | reflection, canon extraction, admin (later issues) |
 | History | `memory_history` | every write above |
 | Decision trace | `decision_trace` | every pipeline step, and admin actions |

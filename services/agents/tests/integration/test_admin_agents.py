@@ -10,6 +10,7 @@ from genai_social.admin.agents import (
     AgentError,
     NoSuchAgent,
     PostgresAgentStore,
+    parse_story,
 )
 from genai_social.admin.app import create_app
 from genai_social.agents.schemas.memory import (
@@ -19,9 +20,11 @@ from genai_social.agents.schemas.memory import (
     NewRelationship,
     NewSignal,
     StoryState,
+    TopicItem,
 )
 from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.story import PostgresStoryStore
 from genai_social.fakes.embedder import FakeEmbedder
 from tests.helpers import FACELESS
@@ -169,6 +172,14 @@ def test_the_pages_render_real_memory_and_escape_it(db: str) -> None:
             303,
             f"/agents/{HANDLE}",
         )
+        for path, data in (
+            (f"/agents/{HANDLE}/story", {"base": "1", "state": '{"mode": "topic"}'}),
+            (f"/agents/{HANDLE}/story/restore", {"version": "1"}),
+        ):
+            assert http.post(path, data=data | {"reason": "r"}).status_code == 303
+        bad = http.post(f"/agents/{HANDLE}/story", data={"base": "3", "state": "no"})
+        assert bad.status_code == 422
+        assert http.get("/timeline?day=9999-12-31").status_code == 200
         timeline = http.get(f"/timeline?agent={HANDLE}&step=nudge&day=bad").text
         assert "nudge" in timeline and "antoine" in timeline
         anonymous = http.post(
@@ -177,3 +188,84 @@ def test_the_pages_render_real_memory_and_escape_it(db: str) -> None:
             headers={"Authorization": "Bearer wrong"},
         )
         assert anonymous.status_code == 401
+
+
+def test_deleting_an_agent_relationship_takes_the_public_copy_too(db: str) -> None:
+    run_db(db, remember)
+
+    async def scenario(sessions: Sessions) -> None:
+        story, agents = stores(sessions)
+        other = uuid4()
+        sql(
+            db,
+            "INSERT INTO agent.personas (id, handle, status, archetype, data, "
+            "schema_version) VALUES (%s, 'fact_orbit', 'active', 'faceless', '{}', 1)",
+            other,
+        )
+        await story.save_relationship(
+            PID,
+            NewRelationship(
+                kind="agent", key="fact_orbit", relation="friend", strength=0.5
+            ),
+            "test",
+        )
+        await PostgresPlatformClient(sessions).save_agent_relationship(
+            PID, other, "friend", 0.5, True, ("Met",)
+        )
+        [mine] = (await agents.memory(HANDLE)).others
+        await agents.delete(HANDLE, "relationship", mine.id, "Wrong", "antoine")
+        assert (await agents.memory(HANDLE)).others == []
+
+    run_db(db, scenario)
+    assert sql(db, "SELECT count(*) FROM platform.agent_relationships") == [(0,)]
+
+
+def test_a_rewritten_story_still_depends_on_what_it_was_made_from(db: str) -> None:
+    run_db(db, remember)
+
+    async def scenario(sessions: Sessions) -> None:
+        story, agents = stores(sessions)
+        [signal] = (await agents.memory(HANDLE)).signals
+        await story.save_story_state(
+            PID, StoryState(mode="topic"), "reflection", "from a signal", (signal.id,)
+        )
+        text = '{"mode": "topic", "goal_progress": {"a": "b"}}'
+        with pytest.raises(AgentError, match="no such field"):
+            await agents.rewrite_story(
+                HANDLE, '{"mode": "topic", "topic_qeue": []}', 2, "r", "antoine"
+            )
+        await agents.rewrite_story(HANDLE, text, 2, "A word", "antoine")
+        await agents.delete(HANDLE, "signal", signal.id, "Wrong", "antoine")
+        latest = await story.story_state(PID)
+        assert latest is not None and latest.version == 3 and latest.stale
+        for version in (2, 3):
+            with pytest.raises(AgentError, match="can't come back"):
+                await agents.restore_story(HANDLE, version, "Undo", "antoine")
+        # A copy without sources, made after a stale version, is refused too.
+        await story.save_story_state(PID, StoryState(mode="topic"), "old", "copy")
+        with pytest.raises(AgentError, match="can't come back"):
+            await agents.restore_story(HANDLE, 4, "Undo", "antoine")
+        await agents.restore_story(HANDLE, 1, "Before it", "antoine")
+
+    run_db(db, scenario)
+
+
+def test_comment_topics_keep_their_comment_ids() -> None:
+    comment = uuid4()
+    before = parse_story(
+        '{"mode": "topic"}',
+    ).model_copy(
+        update={
+            "topic_queue": (
+                TopicItem(topic="x", source="comment", comment_ids=(comment,)),
+            )
+        }
+    )
+    parse_story(before.model_dump_json(), before)
+    parse_story('{"mode": "topic"}', before)  # removed altogether
+    for queue in (
+        '[{"topic": "x", "source": "persona"}]',
+        f'[{{"topic": "y", "source": "comment", "comment_ids": ["{uuid4()}"]}}]',
+    ):
+        with pytest.raises(AgentError, match="comment_ids"):
+            parse_story(f'{{"mode": "topic", "topic_queue": {queue}}}', before)
