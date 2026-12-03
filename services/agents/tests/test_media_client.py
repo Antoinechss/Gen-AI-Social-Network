@@ -24,8 +24,8 @@ from genai_social.media.config import ProviderName, load_media_config
 from genai_social.media.frames import VideoInfo
 from genai_social.media.http import DownloadFailed, NoAnswer, NotSent
 from genai_social.media.storage import NotOurMedia
-from tests.factories import VOICE, embodied_module, faceless_module, make_persona
-from tests.helpers import EMBODIED, FACELESS, PARTIAL
+from tests.factories import VOICE, embodied_module, make_persona
+from tests.helpers import EMBODIED, OTHER_CHARACTER, THIRD_CHARACTER
 from tests.media_fakes import (
     KEY,
     MP4,
@@ -46,10 +46,13 @@ both = pytest.mark.parametrize(
 )
 
 
+CHARACTER = f"a comet watcher ({FICTIONAL_PERSON})"
+
+
 def video(**changes: Any) -> GenerationSpec:
     data = {
         "media_type": "video",
-        "prompt": "a comet",
+        "prompt": CHARACTER,
         "duration_s": 5,
         "audio": "ambient",
     }
@@ -58,11 +61,8 @@ def video(**changes: Any) -> GenerationSpec:
 
 def image(**changes: Any) -> GenerationSpec:
     return GenerationSpec.model_validate(
-        {"media_type": "image", "prompt": "a comet"} | changes
+        {"media_type": "image", "prompt": CHARACTER} | changes
     )
-
-
-CHARACTER = f"a comet watcher ({FICTIONAL_PERSON})"
 
 
 def attempt(lab: MediaLab, spec: GenerationSpec) -> str:
@@ -84,7 +84,7 @@ def narrator(**voice: Any) -> Persona:
 def test_a_video_is_paid_once_and_saved_as_our_own(
     name: ProviderName, provider: Callable[..., FakeProvider], tmp_path: Path
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, provider(), name)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider(), name)
     seen: list[tuple[int, list[str]]] = []
     lab.provider.on_submit = lambda: seen.append(
         (len(lab.ledger.reservations), list(lab.jobs.history))
@@ -116,7 +116,7 @@ def test_a_video_is_paid_once_and_saved_as_our_own(
 def test_a_retry_continues_the_job_that_was_sent(
     name: ProviderName, provider: Callable[..., FakeProvider], tmp_path: Path
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, provider(), name)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider(), name)
     working = lab.provider.status
     lab.provider.status = [NoAnswer("timeout")]
     with pytest.raises(TransientError, match="can't be reached"):
@@ -137,7 +137,7 @@ def test_a_job_that_may_have_been_sent_is_never_sent_again(
     reply: Any,
     tmp_path: Path,
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, provider(submit=[reply]), name)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider(submit=[reply]), name)
     for _ in range(2):
         with pytest.raises(StepFailed, match="check"):
             attempt(lab, video())
@@ -149,7 +149,7 @@ def test_a_job_that_may_have_been_sent_is_never_sent_again(
 def test_a_job_whose_answer_could_not_be_saved_is_never_sent_again(
     tmp_path: Path,
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     lab.jobs.fail_on = "sent"  # like a crash right after sending it
     with pytest.raises(TransientError):
         attempt(lab, video())
@@ -159,7 +159,7 @@ def test_a_job_whose_answer_could_not_be_saved_is_never_sent_again(
 
 
 def test_nothing_is_sent_if_the_job_cannot_be_saved_first(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     lab.jobs.fail_on = "sending"
     with pytest.raises(TransientError):
         attempt(lab, video())
@@ -167,7 +167,7 @@ def test_nothing_is_sent_if_the_job_cannot_be_saved_first(tmp_path: Path) -> Non
 
 
 def test_a_database_problem_does_not_lose_a_paid_video(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     lab.jobs.fail_on = "generated"
     with pytest.raises(TransientError):
         attempt(lab, video())
@@ -176,7 +176,7 @@ def test_a_database_problem_does_not_lose_a_paid_video(tmp_path: Path) -> None:
 
 
 def test_a_cancelled_attempt_still_saves_the_answer(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
 
     async def scenario() -> None:
         submitting, finish = asyncio.Event(), asyncio.Event()
@@ -206,7 +206,7 @@ def test_a_cancelled_attempt_still_saves_the_answer(tmp_path: Path) -> None:
 def test_a_request_that_was_not_sent_is_free_and_can_be_retried(
     name: ProviderName, provider: Callable[..., FakeProvider], tmp_path: Path
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, provider(), name)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider(), name)
     lab.provider.submit = [NotSent("refused"), answer(429), *lab.provider.submit]
     for _ in range(2):
         with pytest.raises(TransientError):
@@ -218,10 +218,10 @@ def test_a_request_that_was_not_sent_is_free_and_can_be_retried(
 
 def test_another_provider_never_takes_over_a_job(tmp_path: Path) -> None:
     provider = fal_provider(status=[NoAnswer("timeout")])
-    lab = MediaLab(tmp_path, FACELESS, provider)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider)
     with pytest.raises(TransientError):
         attempt(lab, video())
-    lab.prices = MediaLab(tmp_path, FACELESS, provider, "replicate").prices
+    lab.prices = MediaLab(tmp_path, OTHER_CHARACTER, provider, "replicate").prices
     lab.client = lab.build("replicate")
     with pytest.raises(StepFailed, match="already has a job at fal"):
         attempt(lab, video())
@@ -229,7 +229,7 @@ def test_another_provider_never_takes_over_a_job(tmp_path: Path) -> None:
 
 
 def test_different_work_is_a_different_job(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     asyncio.run(lab.generate(video()))  # outside of an activity: always new
     asyncio.run(lab.generate(video()))
     assert len(lab.provider.submits) == len(lab.ledger.reservations) == 2
@@ -241,7 +241,7 @@ def test_different_work_is_a_different_job(tmp_path: Path) -> None:
 def test_the_weekly_media_budget_stops_a_video_before_it_is_sent(
     tmp_path: Path,
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider(), weekly="1")
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider(), weekly="1")
     asyncio.run(lab.generate(video()))
     with pytest.raises(BudgetExceeded):
         asyncio.run(lab.generate(video()))
@@ -269,7 +269,7 @@ def test_fals_own_cost_is_checked_and_the_highest_counts(
         result=[answer(200, done, x_fal_billable_units=units)],
         prices=answer(200, {"prices": [price]}),
     )
-    lab = MediaLab(tmp_path, FACELESS, provider)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider)
     attempt(lab, video())
     [settlement] = lab.ledger.settlements.values()
     assert (settlement.cost_usd, settlement.mismatch) == (Decimal(cost), mismatch)
@@ -281,14 +281,14 @@ def test_a_backend_without_confirmed_prices_does_not_start(
 ) -> None:
     provider = FakeProvider()
     with pytest.raises(UnknownPrice) as missing:
-        MediaLab(tmp_path, FACELESS, provider, name, prices=[])
+        MediaLab(tmp_path, OTHER_CHARACTER, provider, name, prices=[])
     models = load_media_config(name).provider
     for model in (models.video, models.video_with_references, models.image):
         assert model is None or model in str(missing.value)
 
 
 def test_sound_has_its_own_price(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     attempt(lab, video(audio=None, duration_s=4.2))  # rounded up to 5 s
     [settlement] = lab.ledger.settlements.values()
     assert settlement.units.as_json() == {"seconds": 5.0}
@@ -310,7 +310,9 @@ def failed_job(status: int, kind: str, **headers: str) -> FakeProvider:
 
 
 def test_a_moderated_video_is_recorded_and_not_retried(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, failed_job(422, "content_policy_violation"))
+    lab = MediaLab(
+        tmp_path, OTHER_CHARACTER, failed_job(422, "content_policy_violation")
+    )
     for _ in range(2):
         with pytest.raises(StepFailed, match="content_policy_violation") as failed:
             attempt(lab, video())
@@ -329,7 +331,7 @@ def test_a_failed_job_costs_what_fal_says_it_billed(
     model = load_media_config("fal").provider.video
     price = {"endpoint_id": model, "unit_price": 0.11, "currency": "USD"}
     provider.prices = answer(200, {"prices": [price]})
-    lab = MediaLab(tmp_path, FACELESS, provider)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider)
     with pytest.raises(StepFailed):
         attempt(lab, video())
     [settlement] = lab.ledger.settlements.values()
@@ -339,7 +341,7 @@ def test_a_failed_job_costs_what_fal_says_it_billed(
 
 
 def test_a_server_error_is_free_and_retried_as_a_new_job(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, failed_job(500, "internal_server_error"))
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, failed_job(500, "internal_server_error"))
     with pytest.raises(TransientError):
         attempt(lab, video())
     assert lab.ledger.total == 0
@@ -356,7 +358,7 @@ def test_a_server_error_is_free_and_retried_as_a_new_job(tmp_path: Path) -> None
 def test_a_problem_reading_the_result_is_not_a_failed_job(
     status: int, tmp_path: Path
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     lab.provider.status = [answer(200, {"status": "COMPLETED"})]
     lab.provider.result = [answer(status), answer(400), *lab.provider.result]
     assert attempt(lab, video())
@@ -367,7 +369,7 @@ def test_a_problem_reading_the_result_is_not_a_failed_job(
 def test_a_job_that_takes_too_long_is_cancelled_and_its_worst_case_counts(
     name: ProviderName, provider: Callable[..., FakeProvider], tmp_path: Path
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, provider(), name)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider(), name)
     lab.provider.status = [lab.provider.status[0]]  # never done
     lab.provider.on_submit = lambda: lab.wait(minutes=41)
     for _ in range(2):
@@ -391,7 +393,7 @@ def test_replicates_final_states(
     data: dict[str, Any], error: type[Exception], cost: str, tmp_path: Path
 ) -> None:
     provider = replicate_provider(status=[answer(200, data)])
-    lab = MediaLab(tmp_path, FACELESS, provider, "replicate")
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider, "replicate")
     with pytest.raises(error) as failed:
         attempt(lab, video())
     assert "bad prompt" not in str(failed.value)
@@ -403,7 +405,7 @@ def test_replicates_final_states(
 
 def test_a_failed_download_is_retried_without_paying_again(tmp_path: Path) -> None:
     provider = fal_provider(files=[DownloadFailed("HTTP 503", transient=True), MP4])
-    lab = MediaLab(tmp_path, FACELESS, provider)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider)
     with pytest.raises(TransientError, match="couldn't download"):
         attempt(lab, video())
     assert list((tmp_path / "media").iterdir()) == []  # nothing half-saved
@@ -413,7 +415,7 @@ def test_a_failed_download_is_retried_without_paying_again(tmp_path: Path) -> No
 
 @pytest.mark.parametrize("content", [PNG, b"<html>not media</html>"])
 def test_only_the_right_kind_of_media_is_saved(content: bytes, tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider(files=[content]))
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider(files=[content]))
     with pytest.raises(StepFailed, match="didn't return a video"):
         attempt(lab, video())
     assert list((tmp_path / "media").iterdir()) == []
@@ -422,7 +424,7 @@ def test_only_the_right_kind_of_media_is_saved(content: bytes, tmp_path: Path) -
 def test_a_video_that_is_not_720p_is_reported(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     with caplog.at_level(logging.WARNING):
         attempt(lab, video())
         assert "short side" not in caplog.text
@@ -432,7 +434,7 @@ def test_a_video_that_is_not_720p_is_reported(
 
 
 def test_the_critique_gets_frames_of_a_video_or_the_image(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     uri = attempt(lab, video())
     assert len(asyncio.run(lab.client.preview(uri))) == 5
     with pytest.raises(NotOurMedia):  # never skipped: it would go unchecked
@@ -532,9 +534,9 @@ def test_a_provider_voice_is_only_a_cache_of_our_clip(tmp_path: Path) -> None:
 
 
 def test_only_characters_with_their_own_clip_can_be_narrated(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, FakeProvider())
-    replicate = MediaLab(tmp_path, FACELESS, FakeProvider(), "replicate").client
-    with_voice = make_persona(faceless_module(voice=VOICE))
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, FakeProvider())
+    replicate = MediaLab(tmp_path, OTHER_CHARACTER, FakeProvider(), "replicate").client
+    with_voice = make_persona(embodied_module(voice=VOICE))
     persona = narrator()
     assert persona.module.voice and persona.module.voice.clip
     lab.add_asset(persona.module.voice.clip, b"my voice")
@@ -546,11 +548,19 @@ def test_only_characters_with_their_own_clip_can_be_narrated(tmp_path: Path) -> 
     lab.jobs.approve(persona, b"my voice")
     assert can(lab.client, persona)
     assert not can(replicate, persona)
-    for other in (EMBODIED, PARTIAL, FACELESS, with_voice, narrator(clip=None)):
+    for other in (
+        EMBODIED,
+        THIRD_CHARACTER,
+        OTHER_CHARACTER,
+        with_voice,
+        narrator(clip=None),
+    ):
         assert not can(lab.client, other)
 
 
-@pytest.mark.parametrize("persona", [EMBODIED, PARTIAL], ids=["no clip", "no images"])
+@pytest.mark.parametrize(
+    "persona", [EMBODIED, THIRD_CHARACTER], ids=["no clip", "no images"]
+)
 def test_another_voice_is_never_used(persona: Persona, tmp_path: Path) -> None:
     lab = MediaLab(tmp_path, persona, fal_provider())
     spec = video(
@@ -578,7 +588,7 @@ def test_only_the_personas_own_files_are_sent(tmp_path: Path) -> None:
 
 def test_an_embodied_prompt_must_say_the_person_is_fictional(tmp_path: Path) -> None:
     lab = MediaLab(tmp_path, EMBODIED, fal_provider())
-    for spec in (video(), image(), video(prompt="a fictional person")):
+    for spec in (video(prompt="a comet"), image(prompt="a fictional person")):
         with pytest.raises(StepFailed, match="doesn't say that the character is fict"):
             attempt(lab, spec)
     assert lab.provider.sent == [] and lab.ledger.reservations == {}
@@ -594,7 +604,6 @@ def test_the_critique_gets_the_personas_own_references(tmp_path: Path) -> None:
         lab.add_asset(path)
     images = asyncio.run(lab.client.references(EMBODIED))
     assert [image.max_side for image in images] == [REFERENCE_SIDE] * len(paths)
-    assert asyncio.run(lab.client.references(FACELESS)) == ()
 
 
 def test_a_voice_clip_must_be_the_personas_own() -> None:
@@ -634,12 +643,12 @@ def test_images_follow_the_spec_and_show_the_character(tmp_path: Path) -> None:
 
 
 def test_videos_without_a_character_need_no_references(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     attempt(lab, video())
     [sent] = lab.provider.submits
     assert sent.url.endswith(load_media_config("fal").provider.video)
     assert sent.body == {
-        "prompt": "a comet",
+        "prompt": CHARACTER,
         "duration": "5",
         "aspect_ratio": "9:16",
         "generate_audio": True,
@@ -673,7 +682,7 @@ def test_replicate_makes_720p_videos_with_references(tmp_path: Path) -> None:
 def test_what_a_provider_cannot_do_is_refused_before_paying(
     name: ProviderName, spec: GenerationSpec, tmp_path: Path
 ) -> None:
-    lab = MediaLab(tmp_path, FACELESS, FakeProvider(), name)
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, FakeProvider(), name)
     with pytest.raises(StepFailed):
         attempt(lab, spec)
     assert lab.provider.sent == [] and lab.ledger.reservations == {}
@@ -697,7 +706,9 @@ def test_the_key_only_goes_to_the_providers_api(
         "response_url": "https://queue.fal.run/x",
         "cancel_url": "https://queue.fal.run/x/cancel",
     }
-    lab = MediaLab(tmp_path, FACELESS, fal_provider(submit=[answer(200, elsewhere)]))
+    lab = MediaLab(
+        tmp_path, OTHER_CHARACTER, fal_provider(submit=[answer(200, elsewhere)])
+    )
     with (
         caplog.at_level(logging.DEBUG),
         pytest.raises(StepFailed, match="aren't on fal's queue") as failed,
@@ -731,7 +742,7 @@ def test_only_providers_the_owner_confirmed_have_real_prices() -> None:
 
 
 def test_a_stored_copy_can_replace_another(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, FACELESS, fal_provider())
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     attempt(lab, video())
     [job] = lab.jobs.jobs.values()
     # A crash after saving the file, but before saving that it was.

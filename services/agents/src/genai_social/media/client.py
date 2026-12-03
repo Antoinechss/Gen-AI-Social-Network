@@ -22,13 +22,9 @@ from uuid import uuid4
 
 from temporalio import activity
 
-from genai_social.agents.reasoning.added_prompt import safeguard
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import MediaImage, TransientError
-from genai_social.agents.schemas.archetypes import (
-    EmbodiedModule,
-    PartialModule,
-)
+from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, EmbodiedModule
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.gateway import FailedCall
@@ -261,23 +257,12 @@ class PaidMediaClient(ABC):
         """Providers bind a voice to a character with reference images: it takes our
         recording of the voice, and those images."""
         voice = persona.module.voice
-        return (
-            self._config.voice is not None
-            and voice is not None
-            and voice.clip is not None
-            and isinstance(persona.module, EmbodiedModule)
-        )
+        return self._config.voice is not None and voice.clip is not None
 
     async def generate(
         self, spec: GenerationSpec, *, persona: Persona, step: str
     ) -> str:
-        module = persona.module
-        words = (
-            safeguard(module)
-            if isinstance(module, EmbodiedModule | PartialModule)
-            else None
-        )
-        if words is not None and words not in spec.prompt:
+        if FICTIONAL_PERSON not in spec.prompt:
             raise StepFailed("the prompt doesn't say that the character is fictional")
         key = _work_key()
         # What the provider is sent. A persona it can't narrate is narrated by code
@@ -318,8 +303,6 @@ class PaidMediaClient(ABC):
         return (await self._frames.of_image(path),)
 
     async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
-        if not isinstance(persona.module, EmbodiedModule):
-            return ()
         paths = [self._asset(p, persona).path for p in persona.module.reference_images]
         return tuple([await self._frames.of_image(p, REFERENCE_SIDE) for p in paths])
 

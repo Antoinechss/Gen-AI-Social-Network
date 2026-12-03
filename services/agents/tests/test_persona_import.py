@@ -19,7 +19,7 @@ from genai_social.personas.importer import (
     report,
 )
 from genai_social.personas.manifest import RIGHTS_STATEMENT, Manifest, sha256
-from tests.factories import HANDLE, VOICE, embodied_module, faceless_module
+from tests.factories import HANDLE, VOICE, embodied_module
 from tests.persona_fakes import (
     CLIP,
     IMAGES,
@@ -207,16 +207,8 @@ def test_other_files_are_not_imported(tmp_path: Path) -> None:
     assert not any("notes" in file for file in drive.downloads)
 
 
-def test_a_faceless_persona_needs_no_images_or_voice(tmp_path: Path) -> None:
-    files = {"persona.json": persona_json(module=faceless_module())}
-    drive = FakeDrive({"Flat_01": files})
-    [candidate] = asyncio.run(check(drive, tmp_path / "work"))
-    assert candidate.ok and set(candidate.files) == {"persona.json"}
-
-
 def test_one_unreadable_folder_does_not_stop_the_others(tmp_path: Path) -> None:
-    other = folder_files(persona_json=persona_json(module=faceless_module()))
-    drive = FakeDrive({"A": {"persona.json": other["persona.json"]}, "B": {}})
+    drive = FakeDrive({"A": folder_files(), "B": {}})
     drive.broken = {"id-B"}
     first, second = asyncio.run(check(drive, tmp_path / "work"))
     assert first.ok and second.errors == ["Drive answered HTTP 403"]
@@ -235,13 +227,13 @@ def test_ids_and_handles_never_change(tmp_path: Path) -> None:
         tmp_path / "c", repo=repo, persona_json=persona_json(id=str(uuid4()))
     )
     assert "another id" in new_id.candidates[0].errors[0]
-    renamed = persona_json(module=faceless_module(), handle="renamed")
+    renamed = persona_json(module=embodied_module(), handle="renamed")
     moved = plan_for(tmp_path / "d", repo=repo, persona_json=renamed)
     assert "handles never change" in moved.candidates[0].errors[0]
 
 
 def test_a_handle_that_would_overwrite_the_manifest_is_refused(tmp_path: Path) -> None:
-    written = persona_json(module=faceless_module(), handle="manifest")
+    written = persona_json(module=embodied_module(), handle="manifest")
     assert "reserved" in one(tmp_path, persona_json=written).errors[0]
 
 

@@ -17,11 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from genai_social.agents.schemas.archetypes import (
-    EmbodiedModule,
-    FacelessModule,
-    ReferenceImage,
-)
+from genai_social.agents.schemas.archetypes import ReferenceImage
 from genai_social.agents.schemas.persona import Persona, Ratio
 from genai_social.agents.schemas.shared import VoiceProfile
 
@@ -217,7 +213,7 @@ class GenerationSpec(BaseModel):
     reference_images: tuple[ReferenceImage, ...] = Field(
         default=(),
         max_length=5,
-        description="Persona reference images for consistency; embodied personas only.",
+        description="Persona reference images for consistency.",
     )
     voice: VoiceProfile | None = Field(
         default=None,
@@ -229,10 +225,6 @@ class GenerationSpec(BaseModel):
     audio: Literal["narration", "ambient"] | None = Field(
         default=None,
         description="Video sound: narration, or only music and ambient sounds.",
-    )
-    reference_role: Literal["character", "style"] = Field(
-        default="character",
-        description="What references are for: the character, or the style.",
     )
 
     @model_validator(mode="after")
@@ -253,27 +245,11 @@ def check_spec_for_persona(spec: GenerationSpec, persona: Persona) -> None:
     """Raise ValueError if the spec uses reference images the persona doesn't own."""
     if not spec.reference_images:
         return
-    module = persona.module
-    if isinstance(module, EmbodiedModule) and spec.reference_role == "character":
-        unknown = sorted(set(spec.reference_images) - set(module.reference_images))
-        if unknown:
-            raise ValueError(
-                f"reference_images not among the persona's references: {unknown}"
-            )
-        return
-    if isinstance(module, FacelessModule) and spec.reference_role == "style":
-        unknown = sorted(
-            set(spec.reference_images) - set(module.style_reference_images)
+    unknown = sorted(set(spec.reference_images) - set(persona.module.reference_images))
+    if unknown:
+        raise ValueError(
+            f"reference_images not among the persona's references: {unknown}"
         )
-        if unknown:
-            raise ValueError(
-                f"reference_images not among the persona's style images: {unknown}"
-            )
-        return
-    raise ValueError(
-        f"{spec.reference_role} reference images aren't allowed for a "
-        f"{persona.core.archetype!r} persona"
-    )
 
 
 # --- Critique ---

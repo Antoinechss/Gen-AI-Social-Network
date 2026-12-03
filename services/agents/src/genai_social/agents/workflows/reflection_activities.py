@@ -17,7 +17,6 @@ from genai_social.agents.reasoning.storyline import (
     needs_new_arc,
     seed_state,
 )
-from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.engagement import (
     EMBODIED_CONTEXT_KEY,
     DailyReflection,
@@ -105,8 +104,7 @@ class ReflectionActivities:
             observation = await self._deps.platform.observe(persona_id)
             feedback = await memory.review_feedback_since(persona_id, since)
             replies = await memory.replies_since(persona_id, since)
-            embodied = isinstance(request.persona.module, EmbodiedModule)
-            events = await memory.life_events(persona_id) if embodied else ()
+            events = await memory.life_events(persona_id)
             comments = await self._deps.platform.comments_since(persona_id, since)
             human = [c for c in comments if not c.author_is_agent]
             remembered = (
@@ -132,11 +130,9 @@ class ReflectionActivities:
         self, request: DraftReflectionInput
     ) -> DailyReflection:
         persona = request.persona
-        embodied = isinstance(persona.module, EmbodiedModule)
         timeline = (
-            "Summarise what happened in your character's life today in life_timeline_summary."
-            if embodied
-            else "Leave life_timeline_summary null."
+            "Summarise what happened in your character's life today in "
+            "life_timeline_summary."
         )
         with step_failed_is_non_retryable():
             reflection = await self._deps.llm.generate(
@@ -159,10 +155,8 @@ class ReflectionActivities:
                     f"Digest (JSON):\n{request.digest.model_dump_json()}"
                 ),
                 output_type=DailyReflection,
-                validation_context={EMBODIED_CONTEXT_KEY: embodied},
+                validation_context={EMBODIED_CONTEXT_KEY: True},
             )
-        if not embodied and reflection.life_timeline_summary is not None:
-            reflection = reflection.model_copy(update={"life_timeline_summary": None})
         # Written by a model that read these comments: keeps their ids, to be erased.
         seen = (*request.digest.new_comments, *request.digest.top_comments)
         ids = tuple(dict.fromkeys(c.comment_id for c in seen if not c.author_is_agent))

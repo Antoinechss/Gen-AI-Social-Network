@@ -17,8 +17,13 @@ from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.media.client import Asset
 from genai_social.media.config import ProviderName, load_media_config
-from tests.factories import VOICE, embodied_module, make_persona, partial_module
-from tests.helpers import EMBODIED, FACELESS, PARTIAL, SPOKEN_LINE, run, setup
+from tests.factories import VOICE, embodied_module, make_persona
+from tests.helpers import (
+    EMBODIED,
+    SPOKEN_LINE,
+    run,
+    setup,
+)
 from tests.media_fakes import FakeProvider, MediaLab
 
 LIMITS = load_video_limits()
@@ -51,11 +56,9 @@ def test_long_text_lowers_the_limit_on_the_visuals() -> None:
 
 
 def test_the_text_is_what_the_pipeline_adds() -> None:
-    for persona in (EMBODIED, PARTIAL, FACELESS):
-        fakes = setup(persona)
-        assert run(persona, fakes).status == "submitted"
-        assert added_prompt(persona) in fakes.media.specs[0].prompt
-    assert added_prompt(FACELESS) == ""
+    fakes = setup(EMBODIED)
+    assert run(EMBODIED, fakes).status == "submitted"
+    assert added_prompt(EMBODIED) in fakes.media.specs[0].prompt
 
 
 def test_a_persona_at_the_limit_can_post_and_the_model_is_told_its_limit() -> None:
@@ -80,15 +83,8 @@ def test_visuals_over_their_limit_are_sent_back() -> None:
     assert fakes.llm.count(VisualSpec) == 2
 
 
-@pytest.mark.parametrize(
-    "persona",
-    [
-        embodied(LIMITS.max_added_chars + 1),
-        make_persona(partial_module(visual_signature="x" * 1500)),
-    ],
-    ids=["embodied", "partial"],
-)
-def test_a_persona_over_the_limit_fails_before_any_paid_call(persona: Persona) -> None:
+def test_a_persona_over_the_limit_fails_before_any_paid_call() -> None:
+    persona = embodied(LIMITS.max_added_chars + 1)
     fakes = setup(persona)
     with pytest.raises(StepFailed, match="at most 1500 fit: shorten it by"):
         run(persona, fakes)

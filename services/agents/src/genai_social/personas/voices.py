@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.persona import Persona
 from genai_social.db.engine import Sessions
 from genai_social.db.media import PostgresMediaJobs
@@ -51,11 +50,8 @@ async def find_voice(sessions: Sessions, handle: str, assets_dir: Path) -> Voice
             f"there is no persona {handle!r} in the database: run `personas sync`"
         )
     voice = persona.module.voice
-    if not isinstance(persona.module, EmbodiedModule) or not voice or not voice.clip:
-        raise CannotApprove(
-            f"{handle!r} can't be narrated: only an embodied persona with a voice "
-            "clip can"
-        )
+    if not voice.clip:
+        raise CannotApprove(f"{handle!r} can't speak: it has no voice clip")
     path = assets_dir / voice.clip
     if not path.is_file():
         raise CannotApprove(f"there is no file at {path}: run `personas sync`")

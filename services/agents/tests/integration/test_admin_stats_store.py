@@ -9,7 +9,8 @@ import pytest
 from genai_social.admin.stats import DAYS, PostgresStatsStore, Stats
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
-from tests.helpers import FACELESS, PARTIAL
+from tests.factories import renamed
+from tests.helpers import OTHER_CHARACTER, THIRD_CHARACTER
 from tests.integration.db import run_db, sql
 from tests.integration.test_admin_cost_store import event
 
@@ -17,10 +18,8 @@ pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
 TODAY = NOW.replace(hour=0)
-OTHER = PARTIAL.model_copy(
-    update={"core": PARTIAL.core.model_copy(update={"id": uuid4(), "handle": "other"})}
-)
-PID, OID = FACELESS.core.id, OTHER.core.id
+OTHER = renamed(THIRD_CHARACTER, "other", id=uuid4())
+PID, OID = OTHER_CHARACTER.core.id, OTHER.core.id
 
 
 def stats(db: str) -> Stats:
@@ -48,7 +47,7 @@ def test_an_empty_database_has_a_full_window_of_zeros_and_nothing_measured(
 
 def test_it_counts_activity_engagement_and_the_measured_criteria(db: str) -> None:
     async def personas(sessions: Sessions) -> None:
-        for persona in (FACELESS, OTHER):
+        for persona in (OTHER_CHARACTER, OTHER):
             await PostgresPersonaRepository(sessions).upsert(persona)
 
     run_db(db, personas)
@@ -161,7 +160,7 @@ def test_it_counts_activity_engagement_and_the_measured_criteria(db: str) -> Non
         found.days[-4].human_comments == 1 and found.days[-4].active_people == 1
     )  # ana, three days ago
     agents = {a.handle: a for a in found.agents}
-    nova = agents[FACELESS.core.handle]
+    nova = agents[OTHER_CHARACTER.core.handle]
     assert (nova.posts, nova.likes, nova.comments, nova.views) == (1, 1, 2, 1)
     assert agents["other"].posts == 1 and agents["other"].likes == 0
     by = {c.name: c for c in found.criteria}

@@ -18,9 +18,9 @@ from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Price, PriceBook, Units
 from genai_social.llm.tracing import Usage
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
-from tests.helpers import FACELESS
+from tests.helpers import OTHER_CHARACTER
 
-PID = FACELESS.core.id
+PID = OTHER_CHARACTER.core.id
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
 PRICES = [
     Price(
@@ -49,7 +49,7 @@ class Media:
         self.calls = PaidCalls(
             ledger=self.ledger,
             prices=PriceBook(PRICES),
-            personas=FakePersonas(FACELESS),
+            personas=FakePersonas(OTHER_CHARACTER),
             tracer=self.tracer,
             daily_budget_eur=Decimal(100),
             weekly_media_budget_eur=Decimal(media_budget),

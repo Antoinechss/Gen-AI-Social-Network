@@ -13,10 +13,10 @@ from genai_social.agents.workflows.activities import PostingActivities
 from genai_social.agents.workflows.models import StepOutcome
 from tests.factories import HANDLE
 from tests.fakes import FakeMedia
-from tests.helpers import FACELESS, critique, plan, setup, spec
+from tests.helpers import OTHER_CHARACTER, critique, plan, setup, spec
 from tests.timing import scaled
 
-READY_TO_GENERATE = PipelineContext(persona=FACELESS, plan=plan(), spec=spec())
+READY_TO_GENERATE = PipelineContext(persona=OTHER_CHARACTER, plan=plan(), spec=spec())
 
 
 def run_activity(fn: Any, *args: Any, env: ActivityEnvironment | None = None) -> Any:
@@ -27,7 +27,7 @@ def test_generate_heartbeats_while_waiting_on_media() -> None:
     # The media provider only "finishes" once three heartbeats were sent, so the
     # test depends on heartbeats happening, not on how fast the machine is.
     provider_done = asyncio.Event()
-    fakes = setup(FACELESS, media=FakeMedia(gate=provider_done))
+    fakes = setup(OTHER_CHARACTER, media=FakeMedia(gate=provider_done))
     activities = PostingActivities(fakes.deps, heartbeat_interval_s=0.01)
     env = ActivityEnvironment()
     beats: list[Any] = []
@@ -56,7 +56,7 @@ def test_generate_heartbeats_while_waiting_on_media() -> None:
     "error", [TransientError("429 rate limited"), TimeoutError(), ConnectionError()]
 )
 def test_generate_leaves_transient_errors_retryable(error: Exception) -> None:
-    fakes = setup(FACELESS, media=FakeMedia(errors=[error]))
+    fakes = setup(OTHER_CHARACTER, media=FakeMedia(errors=[error]))
     activities = PostingActivities(fakes.deps)
 
     with pytest.raises(type(error)):
@@ -64,7 +64,9 @@ def test_generate_leaves_transient_errors_retryable(error: Exception) -> None:
 
 
 def test_generate_marks_other_errors_non_retryable() -> None:
-    fakes = setup(FACELESS, media=FakeMedia(errors=[ValueError("content policy")]))
+    fakes = setup(
+        OTHER_CHARACTER, media=FakeMedia(errors=[ValueError("content policy")])
+    )
     activities = PostingActivities(fakes.deps)
 
     with pytest.raises(ApplicationError) as raised:
@@ -74,10 +76,10 @@ def test_generate_marks_other_errors_non_retryable() -> None:
 
 
 def test_step_failed_becomes_non_retryable_application_error() -> None:
-    images = (f"assets/personas/{HANDLE}/front.png",)
-    fakes = setup(FACELESS, spec(reference_images=images))
+    images = (f"assets/personas/{HANDLE}/not_registered.png",)
+    fakes = setup(OTHER_CHARACTER, spec(reference_images=images))
     activities = PostingActivities(fakes.deps)
-    ctx = PipelineContext(persona=FACELESS, plan=plan())
+    ctx = PipelineContext(persona=OTHER_CHARACTER, plan=plan())
 
     with pytest.raises(ApplicationError) as raised:
         run_activity(activities.build_spec, ctx)
@@ -86,7 +88,7 @@ def test_step_failed_becomes_non_retryable_application_error() -> None:
 
 
 def test_rewind_is_returned_as_data() -> None:
-    fakes = setup(FACELESS, critique("replan"))
+    fakes = setup(OTHER_CHARACTER, critique("replan"))
     activities = PostingActivities(fakes.deps)
     ctx = READY_TO_GENERATE.model_copy(update={"media_uri": "fake://media/1.mp4"})
 

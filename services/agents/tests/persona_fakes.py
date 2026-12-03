@@ -26,6 +26,11 @@ def persona_json(
     module = module or embodied_module(voice=VOICE | {"clip": clip})
     data = make_persona(module).model_dump(mode="json")
     data["core"] |= {"id": PERSONA_ID} | core
+    if handle := core.get("handle"):  # its files move with it
+        text = json.dumps(data["module"])
+        data["module"] = json.loads(
+            text.replace(f"assets/personas/{HANDLE}/", f"assets/personas/{handle}/")
+        )
     return json.dumps(data, indent=2).encode() + b"\n"
 
 

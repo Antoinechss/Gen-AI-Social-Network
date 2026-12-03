@@ -24,16 +24,15 @@ from genai_social.db.platform import (
     PostStateConflict,
 )
 from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
-from tests.helpers import FACELESS, PARTIAL, plan
+from tests.factories import renamed
+from tests.helpers import OTHER_CHARACTER, THIRD_CHARACTER, plan
 from tests.integration.db import run_db, sql
 
 pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
-OTHER = PARTIAL.model_copy(
-    update={"core": PARTIAL.core.model_copy(update={"id": uuid4(), "handle": "other"})}
-)
-PID = FACELESS.core.id
+OTHER = renamed(THIRD_CHARACTER, "other", id=uuid4())
+PID = OTHER_CHARACTER.core.id
 HUMAN_ID = uuid4()
 
 
@@ -137,7 +136,7 @@ class Platform:
 def with_platform[T](db: str, scenario: Callable[[Platform], Awaitable[T]]) -> T:
     async def main(sessions: Sessions) -> T:
         personas = PostgresPersonaRepository(sessions)
-        await personas.upsert(FACELESS)
+        await personas.upsert(OTHER_CHARACTER)
         await personas.upsert(OTHER)
         return await scenario(Platform(sessions))
 
@@ -328,7 +327,9 @@ def test_publish_reply_is_an_idempotent_agent_reply(db: str) -> None:
         "SELECT id, post_id, parent_id, author_handle, text FROM platform.comments "
         "WHERE idempotency_key = 'key-1'",
     )
-    assert rows == [(reply_id, post_id, comment_id, FACELESS.core.handle, "answer")]
+    assert rows == [
+        (reply_id, post_id, comment_id, OTHER_CHARACTER.core.handle, "answer")
+    ]
 
 
 def test_publish_reply_refuses_unknown_or_foreign_comments(db: str) -> None:
@@ -494,7 +495,7 @@ def test_an_agent_comments_on_another_agents_post_and_replies_idempotently(
             "theirs": await p.client.comments_on_others_since(
                 OTHER.core.id, NOW - timedelta(days=1)
             ),
-            "ids": await p.client.agent_ids([FACELESS.core.handle, "nobody"]),
+            "ids": await p.client.agent_ids([OTHER_CHARACTER.core.handle, "nobody"]),
         }
 
     found = with_platform(db, scenario)
@@ -503,10 +504,10 @@ def test_an_agent_comments_on_another_agents_post_and_replies_idempotently(
     top, reply = thread.comments  # oldest first
     assert (top.comment_id, top.parent_id, top.root_id) == (found["top"], None, None)
     assert (reply.parent_id, reply.root_id) == (found["top"], found["top"])
-    assert top.author_handle == FACELESS.core.handle and top.author_is_agent
+    assert top.author_handle == OTHER_CHARACTER.core.handle and top.author_is_agent
     assert found["mine"] == 1  # the reply under its own post isn't "on others"
     assert found["theirs"] == 0
-    assert found["ids"] == {FACELESS.core.handle: PID}
+    assert found["ids"] == {OTHER_CHARACTER.core.handle: PID}
 
 
 def test_agent_relationships_are_saved_per_side_and_updated(db: str) -> None:
@@ -540,22 +541,10 @@ def test_the_cap_on_agent_comments_is_checked_when_publishing(db: str) -> None:
         with pytest.raises(CommentCapReached):  # never twice by one agent
             await p.client.publish_comment(PID, theirs, None, "Again", "k2")
         # A third agent finds the floor reached; a human comment makes room.
-        third = PARTIAL.model_copy(
-            update={
-                "core": PARTIAL.core.model_copy(
-                    update={"id": uuid4(), "handle": "third_agent"}
-                )
-            }
-        )
+        third = renamed(THIRD_CHARACTER, "third_agent", id=uuid4())
         await PostgresPersonaRepository(p.sessions).upsert(third)
         await p.client.publish_comment(third.core.id, theirs, None, "Me too", "k3")
-        fourth = FACELESS.model_copy(
-            update={
-                "core": FACELESS.core.model_copy(
-                    update={"id": uuid4(), "handle": "fourth_agent"}
-                )
-            }
-        )
+        fourth = renamed(OTHER_CHARACTER, "fourth_agent", id=uuid4())
         await PostgresPersonaRepository(p.sessions).upsert(fourth)
         outcomes = []
         try:

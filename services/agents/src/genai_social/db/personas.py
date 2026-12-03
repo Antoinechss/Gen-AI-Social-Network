@@ -42,7 +42,12 @@ class PostgresPersonaRepository:
             return _load(row)
 
     async def all(self) -> tuple[Persona, ...]:
-        query = select(PersonaRow).order_by(PersonaRow.handle)
+        """Every persona. Rows of the removed archetypes (ADR 0028) are left out."""
+        query = (
+            select(PersonaRow)
+            .where(PersonaRow.archetype == "embodied")
+            .order_by(PersonaRow.handle)
+        )
         async with self._sessions.begin() as session:
             rows = (await session.scalars(query)).all()
             return tuple(_load(row) for row in rows)

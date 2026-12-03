@@ -11,7 +11,7 @@ from genai_social.agents.schemas.loop import (
     PostPlan,
     Reflection,
 )
-from tests.helpers import FACELESS, run, setup
+from tests.helpers import OTHER_CHARACTER, run, setup
 
 NOW = datetime(2026, 11, 27, tzinfo=UTC)
 
@@ -137,7 +137,7 @@ def test_no_posts_yet() -> None:
 
 
 def test_reflect_and_plan_prompts_surface_quality_signals() -> None:
-    fakes = setup(FACELESS)
+    fakes = setup(OTHER_CHARACTER)
     post = metrics(
         "lentil soup",
         likes=30,
@@ -154,7 +154,7 @@ def test_reflect_and_plan_prompts_surface_quality_signals() -> None:
         observed_at=NOW,
     )
 
-    run(FACELESS, fakes)
+    run(OTHER_CHARACTER, fakes)
 
     line = (
         "'lentil soup' (video): completion 62%, 12 saves, like ratio 75% "

@@ -17,14 +17,14 @@ from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.story import PostgresStoryStore
 from genai_social.fakes.embedder import FakeEmbedder
-from tests.helpers import FACELESS
+from tests.helpers import EMBODIED
 from tests.integration.db import run_db, sql
 from tests.test_admin_app import TOKEN, FakeSignaller, FakeStore
 from tests.test_admin_costs import EMPTY, FakeCostStore
 from tests.test_admin_today import CAPS
 
-PID = FACELESS.core.id
-HANDLE = FACELESS.core.handle
+PID = EMBODIED.core.id
+HANDLE = EMBODIED.core.handle
 
 
 def test_the_layout_keeps_both_directions_apart_and_skips_gone_agents() -> None:
@@ -50,7 +50,7 @@ def test_the_graph_and_the_influence_log_show_real_memory(db: str) -> None:
     post, comment, deleted = uuid4(), uuid4(), uuid4()
 
     async def before(sessions: Sessions) -> None:
-        await PostgresPersonaRepository(sessions).upsert(FACELESS)
+        await PostgresPersonaRepository(sessions).upsert(EMBODIED)
 
     run_db(db, before)
     sql(

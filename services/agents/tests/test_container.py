@@ -55,10 +55,10 @@ from tests.fakes import FakeCosts, FakeMemory, FakePersonas, FakePlatform
 from tests.helpers import (
     EMBODIED,
     EMBODIED_KNOWLEDGE,
-    FACELESS,
-    FACELESS_KNOWLEDGE,
     OBSERVATION,
-    PARTIAL,
+    OTHER_CHARACTER,
+    OTHER_KNOWLEDGE,
+    THIRD_CHARACTER,
     human_comment,
 )
 from tests.media_fakes import FakeMediaJobs, FakeProvider, MediaLab
@@ -137,7 +137,7 @@ def test_the_media_backend_is_chosen_by_the_setting(
         fal_key=SecretStr("not-a-real-key"),
         replicate_api_token=SecretStr("not-a-real-key"),
     )
-    calls = MediaLab(tmp_path, FACELESS, FakeProvider(), backend).client._calls
+    calls = MediaLab(tmp_path, OTHER_CHARACTER, FakeProvider(), backend).client._calls
     storage = LocalMediaStorage(tmp_path)
     built = build_media(chosen, calls, FakeMediaJobs(), storage)
     assert type(built) is client
@@ -226,7 +226,7 @@ def test_media_without_confirmed_prices_or_ffmpeg_stops_startup(
 
 @pytest.mark.parametrize(
     "persona",
-    [EMBODIED, PARTIAL, FACELESS, FACELESS_KNOWLEDGE, EMBODIED_KNOWLEDGE],
+    [EMBODIED, THIRD_CHARACTER, OTHER_CHARACTER, OTHER_KNOWLEDGE, EMBODIED_KNOWLEDGE],
     ids=lambda p: f"{p.core.archetype}-{p.core.content_mode}",
 )
 def test_canned_llm_gets_every_pipeline_to_submission(persona: Persona) -> None:
@@ -240,15 +240,15 @@ def test_canned_llm_gets_every_pipeline_to_submission(persona: Persona) -> None:
 
 
 def test_canned_topics_differ_so_topic_dedup_never_rewinds() -> None:
-    deps = offline_deps(FACELESS)
+    deps = offline_deps(OTHER_CHARACTER)
     memory = deps.memory
     assert isinstance(memory, FakeMemory)
 
     async def two_posts() -> list[str]:
         topics = []
         for _ in range(2):
-            steps = build_pipeline(FACELESS, deps)
-            result = await run_pipeline(steps, PipelineContext(persona=FACELESS))
+            steps = build_pipeline(OTHER_CHARACTER, deps)
+            result = await run_pipeline(steps, PipelineContext(persona=OTHER_CHARACTER))
             assert result.status == "submitted" and result.context.retries == 0
             request = result.context.publish_request
             assert request is not None
@@ -262,10 +262,10 @@ def test_canned_topics_differ_so_topic_dedup_never_rewinds() -> None:
 
 def test_canned_replies_answer_candidates_within_budget() -> None:
     candidates = tuple(human_comment(f"question {i}?") for i in range(3))
-    activities = EngagementActivities(offline_deps(FACELESS))
+    activities = EngagementActivities(offline_deps(OTHER_CHARACTER))
     batch = asyncio.run(
         activities.draft_replies(
-            DraftRepliesInput(persona=FACELESS, candidates=candidates, budget=2)
+            DraftRepliesInput(persona=OTHER_CHARACTER, candidates=candidates, budget=2)
         )
     )
     accepted, dropped = check_drafts(batch.replies, candidates, (), budget=2)
@@ -273,10 +273,10 @@ def test_canned_replies_answer_candidates_within_budget() -> None:
     assert dropped == ()
 
 
-@pytest.mark.parametrize("persona", [EMBODIED, FACELESS], ids=["embodied", "faceless"])
-def test_canned_daily_reflection_is_valid_for_every_archetype(
-    persona: Persona,
-) -> None:
+@pytest.mark.parametrize(
+    "persona", [EMBODIED, EMBODIED_KNOWLEDGE], ids=["persona", "knowledge"]
+)
+def test_canned_daily_reflection_is_valid(persona: Persona) -> None:
     digest = DayDigest(
         since=datetime.now(UTC) - timedelta(days=1),
         posts=(),
@@ -290,8 +290,7 @@ def test_canned_daily_reflection_is_valid_for_every_archetype(
             DraftReflectionInput(persona=persona, digest=digest)
         )
     )
-    embodied = persona is EMBODIED
-    assert (reflection.life_timeline_summary is not None) == embodied
+    assert reflection.life_timeline_summary
 
 
 @pytest.mark.parametrize("on", [False, True])

@@ -13,7 +13,6 @@ from pydantic import ValidationError
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.reasoning.added_prompt import added_prompt
 from genai_social.agents.reasoning.context import StepFailed
-from genai_social.agents.schemas.archetypes import EmbodiedModule, FacelessModule
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import ASSETS_ROOT
 from genai_social.media.fal import MAX_BODY_BYTES
@@ -178,15 +177,8 @@ async def _check_images(
     into: Path,
     probe: Probe,
 ) -> set[str]:
-    """The names it used: an embodied persona's reference images, or a faceless one's
-    style images."""
-    module = persona.module
-    if isinstance(module, EmbodiedModule):
-        listed = list(module.reference_images)
-    elif isinstance(module, FacelessModule):
-        listed = list(module.style_reference_images)
-    else:
-        return set()
+    """The names it used: the persona's reference images."""
+    listed = list(persona.module.reference_images)
     folder = ASSETS_ROOT / persona.core.handle
     names: list[str] = []
     for reference in listed:
@@ -233,25 +225,17 @@ async def _check_voice(
     into: Path,
     probe: Probe,
 ) -> set[str]:
-    voice = persona.module.voice
     present = [name for name in VOICE_FILES if name in files]
-    if voice is None:
-        return set()  # a faceless persona without a voice
-    embodied = isinstance(persona.module, EmbodiedModule)
     if len(present) > 1 or any(counts[name] > 1 for name in present):
         candidate.errors.append("keep only one voice file")
         return set(present)
     if not present:
-        silent = ": its videos will have no narration" if embodied else ""
-        candidate.warnings.append(f"no {' or '.join(VOICE_FILES)}{silent}")
+        candidate.warnings.append(
+            f"no {' or '.join(VOICE_FILES)}: its videos will have no narration"
+        )
         return set()
     [name] = present
     # `sync` points the persona at this file, whatever module.voice.clip says.
-    if not embodied:
-        candidate.details.append(
-            "narration: embodied personas, with the provider's voice; the others, with "
-            "text to speech once a tts model is set in config/media.toml"
-        )
     path = await _fetch(drive, candidate, files[name], into)
     info = _describe(probe, path)
     kind = name.rsplit(".", 1)[1]

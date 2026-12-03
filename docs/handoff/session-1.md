@@ -6,6 +6,89 @@ Updated after each merged PR: see "Log" at the end. Start a fresh session from t
 Everything here is a snapshot: check `gh pr list` and `git log origin/main` before trusting a state.
 The other session's file is [session-2.md](session-2.md).
 
+## Current state (2026-12-03, end of the human-only refactor session): start here
+
+The older sections below are history: where they disagree with this one, this one is right.
+
+### Where the refactor is
+
+| Step | State | Branch |
+|---|---|---|
+| 1. Story and topic modes removed | merged (#179, `c916480`) | |
+| 2. Faceless and partial personas removed | PR open, waiting for the owner's approval | `refactor/human-personas-only` |
+| 3. Text to speech removed | built, **local only** | `refactor/remove-tts` |
+| 4. #56: canon extraction, consistency checks, repetition check for characters | built, **local only** | `feat/canon-checks` |
+| 5. Budgets, safety-only critique, Kling 4.0 video days, photo posts | built, **local only** | `feat/alpha-media-policy` |
+
+Steps 3 to 5 exist only in the checkout `Gen-AI-Social-Network` on the owner's machine: don't
+delete these branches. Each is stacked on the one above (as it was before step 2 took the new
+main). Each was reviewed by the reviewer subagent and its findings fixed; the merges of main
+done after a review weren't reviewed again.
+
+### Remaining steps, in order
+
+For steps 3, 4 and 5, one at a time:
+1. Wait for the owner's approval of the open PR, merge it (merge commit), delete its branch.
+2. Merge `origin/main` into the next branch. Expect small conflicts in
+   `admin/agents.py`, its tests, `services/agents/CLAUDE.md` and this file (step 5 has an
+   older log entry here: keep this section).
+3. Run both suites locally, push **once**, open the PR with every template section filled.
+4. Never merge without approval.
+
+What each PR must say:
+- **Step 3:** no migration; past speech jobs and prices stay readable.
+- **Step 4** (`Closes #56`): "no contradictions in a 14-day simulation" is only shown with the
+  fake model, which never finds one; a real-model run needs approval. It adds paid text calls:
+  canon checks (frontier) on most posts, side character checks, extraction after each approval
+  and a conflict check (frontier), a cheap check per reply batch, and redrafts when a check fails.
+  Workflow patch `canon-checks`.
+- **Step 5:** migration **0029** (after 0028; check `alembic heads`), ADR **0029** (check the
+  number is still free), the two comet media critique cases are deleted because they tested
+  removed quality checks. It touches `services/api` (photo posts, contract 0.8.0). The app side
+  of carousels is session 2's (#185).
+
+Accepted by the owner for the alpha (step 5): a Sunday video doesn't stop a Monday one; if two
+personas pass the budget forecast at once, one post can be dropped instead of becoming a photo
+post (no cap can be exceeded).
+
+### The paid Kling 4.0 test: done and validated
+
+USD 4.71, one call, 2026-12-03; the owner validated voice, face, tone and pacing. It is the
+golden reference for video days: [video-day-golden.md](../reference/video-day-golden.md). The
+mp4 is only on the owner's machine (paths there). It sits in a separate local database,
+`genai_kling`, as a pending post: never approve it as a real post. No further paid call is
+approved.
+
+### CI minutes (owner, 2026-12-03; nearly exhausted)
+
+- Push only when a PR is ready for review; batch fixes into one push.
+- Never update a PR's branch unless the owner asks.
+- **No CI run past 30 minutes:** watch it, `gh run cancel` it at 25 minutes total, read where it
+  hung, and report before running it again. #179's agents job took 18.4 minutes.
+
+### After deploying (when steps 2 to 5 are all merged)
+
+- On the server: `GENAI_USD_TO_EUR=0.86`; budgets EUR 6 per persona, 15 a day, 45 a week of
+  media (remove older values); remove `GENAI_ALPHA_REVIEW_MODE`; run the migrations.
+- Deploy only when no post run of a removed persona is in flight, and none is waiting to
+  generate (one with an already sent Kling O3 job would abandon it).
+- Set `daily_budget_eur` to 6 in the five Drive `persona.json` files, or the next import brings 3
+  back (the server setting overrides it either way).
+
+### Open items
+
+- #172: the story version saved on publish isn't marked stale on deletion.
+- #156: the 0.82 topic threshold was never measured on characters, and step 4 now applies it
+  to them.
+- Session 2, after step 2 merges: removes the admin's archetype label (`admin/store.py`
+  `voice_missing`, `_card.html`) and leftover docs. Tell it when each step is merged.
+- Steps 1 to 3 and 5 have no issue of their own.
+- Local leftovers: throwaway `genai_test_*` databases in the dev Postgres (interrupted test
+  runs); the dev database is still at migration 0023; an admin tool started from this checkout
+  long before the session was still running on port 8400.
+- The pre-commit mobile typecheck can fail on a stale, ignored
+  `apps/mobile/.expo/types/router.d.ts` after main adds routes: move the file aside.
+
 ## Rules that decide how to work
 
 All in CLAUDE.md, but they bit:

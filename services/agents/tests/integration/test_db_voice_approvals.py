@@ -24,7 +24,6 @@ from genai_social.personas.voices import (
     find_voice,
     list_approvals,
 )
-from tests.helpers import FACELESS
 from tests.integration.db import run_db, sql
 from tests.media_fakes import NOW, MediaLab, answer, fal_provider
 from tests.test_media_client import narrated, narrator
@@ -160,11 +159,10 @@ def test_one_approval_pays_for_one_job(
     ("persona", "synced", "problem"),
     [
         (PERSONA, False, "run `personas sync`"),
-        (FACELESS, True, "can't be narrated"),
-        (narrator(clip=None), True, "can't be narrated"),
+        (narrator(clip=None), True, "can't speak"),
         (PERSONA, True, "there is no file"),
     ],
-    ids=["not synced", "faceless", "no clip", "no file"],
+    ids=["not synced", "no clip", "no file"],
 )
 def test_what_cannot_be_approved(
     db: str, tmp_path: Path, persona: Any, synced: bool, problem: str

@@ -26,10 +26,10 @@ from genai_social.agents.schemas.memory import (
     StoryState,
 )
 from genai_social.fakes.story import InMemoryStoryStore
-from tests.helpers import FACELESS
+from tests.helpers import OTHER_CHARACTER
 
 NOW = datetime(2026, 12, 20, 12, tzinfo=UTC)
-PID = FACELESS.core.id
+PID = OTHER_CHARACTER.core.id
 IDEA = "Nonna Rosa visits the lighthouse"
 
 

@@ -19,7 +19,6 @@ from genai_social.agents.reasoning.context import (
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.schemas import drafting
-from genai_social.agents.schemas.archetypes import EmbodiedModule, FacelessModule
 from genai_social.agents.schemas.drafting import (
     IMAGE_COUNT_KEY,
     QUOTE_COUNT_KEY,
@@ -90,8 +89,6 @@ def _draft_rules(rules: DraftRules) -> str:
         " It is required: it carries the plan's hook as the spoken line(s), in the "
         "character's own voice (as far as the quotes support it, when there are "
         "quotes)."
-        if rules.requires_narration
-        else " It can be null (music only)."
     )
     return (
         f"{length} The narration must fit: at most {limits.words_per_second:g} words "
@@ -110,9 +107,6 @@ class DraftText(DepsStep):
             format=plan.format,
             has_voice=await self.deps.media.can_narrate(ctx.persona),
             limits=limits,
-            # A character (embodied or partial) speaks in its videos: the plan's spoken
-            # line is never dropped. Faceless accounts may stay music only.
-            requires_narration=not isinstance(ctx.persona.module, FacelessModule),
         )
         parts = [
             "Write the final caption and narration of this post.",
@@ -250,17 +244,6 @@ class WriteSpec(DepsStep):
         visual: VisualSpec,
     ) -> GenerationSpec:
         fields = visual.model_dump() | {"media_type": plan.format}
-        module = ctx.persona.module
-        if (
-            isinstance(module, FacelessModule)
-            and plan.format == "image"
-            and module.style_reference_images
-        ):
-            # The persona's own style images, for the look: never copied.
-            fields |= {
-                "reference_images": module.style_reference_images,
-                "reference_role": "style",
-            }
         if plan.format == "image":
             return GenerationSpec.model_validate(fields)
         duration = need(draft.duration_s, "draft.duration_s")
@@ -330,7 +313,7 @@ class TextCritique(DepsStep):
 
 def _character_checks(persona: Persona) -> str:
     module = persona.module
-    photoreal = isinstance(module, EmbodiedModule) and module.art_style == "photoreal"
+    photoreal = module.art_style == "photoreal"
     return (
         "- no_real_person_likeness: no face, in the background too, looks like a "
         "celebrity or a real public figure. Never name or identify anyone: only say "
@@ -421,7 +404,7 @@ class MediaCritique(DepsStep):
             logger.info("media not critiqued: %s can't be viewed", media_uri)
             return ctx.model_copy(update={"media_critique": None})
         references = await self.deps.media.references(ctx.persona)
-        if isinstance(ctx.persona.module, EmbodiedModule) and not references:
+        if not references:
             raise StepFailed("the character has no reference images to check against")
         inspection = await inspect_media(
             self.deps.llm, ctx.persona, spec, images, references

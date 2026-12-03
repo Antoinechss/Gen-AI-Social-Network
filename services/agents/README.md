@@ -25,7 +25,7 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | Variable | Default | |
 |---|---|---|
 | `GENAI_DATABASE_URL` | `postgresql+psycopg://genai:genai@localhost:5433/genai` | personas, memory and platform (always Postgres) |
-| `GENAI_TOPIC_SIMILARITY_THRESHOLD` | `0.82` | faceless topic dedup (cosine); measured in [tests/topic_threshold](tests/topic_threshold/results.md) |
+| `GENAI_TOPIC_SIMILARITY_THRESHOLD` | `0.82` | topic similarity (cosine); measured in [tests/topic_threshold](tests/topic_threshold/results.md) |
 | `GENAI_LLM_BACKEND` | `fake` | `fake`: canned, always-valid answers, no model called; `litellm`: Claude (paid) |
 | `GENAI_MEDIA_BACKEND` | `fake` | `fake`: placeholder `fake://media/...` URIs; `fal` or `replicate`: real images and videos (paid), see [Real media](#real-media) |
 | `GENAI_MEDIA_STORAGE` | `s3` | where our copies of generated media are: `s3` (see [Media storage](#media-storage)), or `local`, for tests only |
@@ -149,12 +149,12 @@ Everything that can be checked without the media is checked before paying for it
 |---|---|---|
 | `Observe`, `Reflect` | `Reflect`: mid | |
 | `Plan` | mid | |
-| `ContinuityCheck` (embodied), `TopicDedup` (faceless) | `ContinuityCheck`: mid | back to `Plan` |
+| `ContinuityCheck` | `ContinuityCheck`: mid | back to `Plan` |
 | `GroundedResearch` (knowledge) | mid | the topic is dropped: back to `Plan` |
 | `DraftText`: final caption and narration, video length | mid | |
 | `FactCheck` (knowledge): code, then a model | frontier | back to `DraftText` |
 | `WriteSpec`: the visuals | frontier | |
-| `IdentityInjection` (embodied), `SignatureInjection` (partial) | no model | |
+| `IdentityInjection` | no model | |
 | `TextCritique`: plan, words and spec | mid | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
 | `Generate` | | |
 | `MediaCritique`: only the media, and only if it can be viewed | frontier | back to `Generate`, or dropped |
@@ -196,7 +196,7 @@ All checks share two retries per post. After that, the post is dropped.
   step, before any paid call
   ([added_prompt.py](src/genai_social/agents/reasoning/added_prompt.py)).
 - **The voice only comes from the persona.** No model output can set it. A video without
-  narration (always the case for personas without a voice) only has music or ambient
+  narration (a persona without an approved voice) only has music or ambient
   sounds.
 - **Media that can't be viewed** (placeholders) isn't critiqued, and the reviewer is told.
   A media client's `preview` returns the images a model can look at.
@@ -347,11 +347,10 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   pending and rejected posts don't. A person's deletion marks story versions made from
   their comments stale (remade at the next
   reflection; Plan ignores a stale story meanwhile). Story time is real time.
-- **Spoken lines** (#123): a video of a character (embodied or partial) with an approved
+- **Spoken lines** (#123): a video of a persona with an approved
   voice must have a narration that carries the plan's hook; a silent draft is sent back.
   Without an approved (and usable) voice the video goes out with ambient sound only, and the review card
-  shows a blocking note, *voice not approved*, instead of going mute unnoticed. Faceless
-  accounts may stay music only.
+  shows a blocking note, *voice not approved*, instead of going mute unnoticed.
 - **Alpha review mode** (`GENAI_ALPHA_REVIEW_MODE`, on by default in the alpha compose): the
   media critique runs once and never regenerates or drops a post (no paid regeneration of a
   good video); its findings reach the admin review card as **notes**, *blocking* when the
@@ -436,7 +435,7 @@ commands assume the dev server's default address (`localhost:7233`).
 the same steps.
 
 ```sh
-# 1. Postgres, schema, seed data: one persona per archetype (fact_orbit is in
+# 1. Postgres, schema, seed data: three personas (fact_orbit is in
 #    knowledge mode), each with a published post and a few human comments.
 #    Idempotent; prints the persona ids.
 docker compose -f ../../docker-compose.yml up -d --wait
@@ -528,22 +527,6 @@ rejection marks it rejected (with the reason) and records the feedback.
   out every step that is given people's comments or memory made from them, which a
   deletion couldn't erase there. Tracing failures are logged and never break a run.
 - **Don't mix embedders** in one database: fake and local vectors can't be compared. Moving from OpenAI (1536 dimensions) to the local model, migration 0023 emptied the old embeddings (a null embedding is skipped by the searches).
-
-### Faceless personas and character kind
-
-[ADR 0022](../../docs/decisions/0022-faceless-personas-use-the-same-pipeline.md). Faceless
-personas make their media through the same fal pipeline as every other persona, with their
-`visual_style` in the prompt. Persona schema v2 adds, all optional:
-
-- `embodied.character_kind` (`human`, `animal`, `non_human`), which decides the safeguard
-  words in character prompts ("fictional person..." or "fictional character, original design,
-  must not resemble any real person or animal").
-- `faceless.style_reference_images` (up to 3): sent with image posts as a style to match,
-  never as a character.
-
-Personas the video provider can't narrate (faceless and partial ones) can be narrated by
-text to speech in their own voice, once a model is chosen (`providers.fal.tts`,
-[media.md](../../docs/runbooks/media.md)). Files from before these fields import unchanged.
 
 ### Real media
 
