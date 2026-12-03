@@ -10,7 +10,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="$ROOT/apps/mobile"
 API=https://api.genialsocial.app/v0
-PROJECT=b8fcf37b-7896-414e-b0fe-fc3e7348ad2b
 CHANNEL=alpha
 # Pinned: a new eas-cli is taken on purpose.
 EAS=eas-cli@27.11.0
@@ -29,6 +28,10 @@ command -v node >/dev/null || fail "Node.js isn't installed"
 
 status="$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$API/me" || true)"
 [ "$status" = 401 ] || fail "the alpha API doesn't answer as expected at $API (got $status)"
+
+# The project that `eas init` wrote into app.json.
+PROJECT="$(node -p "require('$APP/app.json').expo.extra?.eas?.projectId ?? ''")"
+[ -n "$PROJECT" ] || fail "app.json has no EAS project yet: see docs/runbooks/alpha-testers.md"
 
 # These win over .env.local. The empty one can't point media to a mock.
 export EXPO_PUBLIC_API_TARGET=api EXPO_PUBLIC_API_URL="$API" EXPO_PUBLIC_MOCK_HOST=""

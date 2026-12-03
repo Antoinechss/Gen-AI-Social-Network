@@ -14,19 +14,22 @@ The app is published as an **EAS Update** on Expo's free plan, and testers open 
 - The app is on SDK 58: the update's runtime version is `exposdk:58.0.0` (the `sdkVersion`
   policy in `apps/mobile/app.json`), which is what Expo Go for SDK 58 runs.
 
-## Set up once, on expo.dev
-1. Sign in with the account that has the project (ID
-   `b8fcf37b-7896-414e-b0fe-fc3e7348ad2b`).
-2. Account menu (your username) > **Create Organization**. Pick a name and a short slug.
-3. Open the project > **Project settings** > **Advanced** > **Transfer project** > **Start
-   transfer**, to the organization. Then check that the project's ID hasn't changed. (A
-   project can be transferred four times.)
-4. Note the **organization's slug** and the **project's slug**: they must be `owner` and
-   `slug` in `apps/mobile/app.json`.
-5. In the project > **Environment variables**, in the `preview` environment, add (plain text,
-   they are public): `EXPO_PUBLIC_API_TARGET` = `api` and
-   `EXPO_PUBLIC_API_URL` = `https://api.genialsocial.app/v0`.
-6. On your Mac: `cd apps/mobile && npx expo login`.
+## Set up once
+The project belongs to the organization `genial-social` (display name "genial"), with the
+project slug `genial`: both are in `apps/mobile/app.json`.
+
+1. On your Mac, with `npm install` done in `apps/mobile`:
+   ```sh
+   cd apps/mobile
+   npx --yes eas-cli@27.11.0 login
+   npx --yes eas-cli@27.11.0 init
+   ```
+   `init` creates the project under the organization and writes its ID into `app.json`.
+2. Add the update address to `app.json`, under `expo`, with that ID:
+   `"updates": { "url": "https://u.expo.dev/<project id>" }`. Commit both through a pull request.
+
+You don't set any environment variable on expo.dev: the publish script bundles on your
+Mac with the alpha's settings and uploads that bundle.
 
 ## Publish
 
