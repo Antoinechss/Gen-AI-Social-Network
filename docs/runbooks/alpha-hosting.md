@@ -9,12 +9,41 @@ Budget: $10 to $20 a month. Check each price before you buy.
 
 | What | Notes |
 |---|---|
-| A server in the EU | 4 vCPU, 8 GB, x86 or ARM, 80 GB disk or more, Ubuntu 24.04, with your SSH key |
+| A server in the EU | A **Hostinger** VPS: 4 vCPU, 8 GB, x86 (amd64: the images are built for nothing else), **75 GB disk or more**, Ubuntu 24.04, with your SSH key. Hostinger first gives you the `root` user: step 1 logs in as `root`, then makes `genial` and turns root off |
 | The domain `genialsocial.app`, on Cloudflare | for `api.genialsocial.app` and `media.genialsocial.app` |
-| Cloudflare R2, EU jurisdiction | three buckets, made: `genial-media-private`, `genial-media-public` and `genial-backups` ([media.md](media.md#cloudflare-r2)). The S3 endpoint is `https://<account id>.eu.r2.cloudflarestorage.com` |
+| Cloudflare R2, EU jurisdiction | three buckets, made: `genial-media-private`, `genial-media-public` and `genial-backups` ([media.md](media.md#cloudflare-r2)). The S3 endpoint is `https://<account id>.eu.r2.cloudflarestorage.com` (see [R2: jurisdiction or location hint](#r2-jurisdiction-or-location-hint)) |
 | A Tailscale account | the free plan is enough for the alpha |
 | A GitHub deploy key | read-only, for the server's clone (step 3) |
 | A GitHub token | classic, with only `read:packages`, to pull the images |
+
+### R2: jurisdiction or location hint
+
+R2 has two different ways to keep a bucket in Europe, and they use **different endpoints**:
+
+| | EU jurisdiction | Location hint |
+|---|---|---|
+| What it is | A guarantee: the data stays in the EU | A best-effort wish ("Western Europe"): no guarantee |
+| Endpoint | `https://<account id>.eu.r2.cloudflarestorage.com` | `https://<account id>.r2.cloudflarestorage.com` |
+| Chosen | When the bucket is created, and never changed | When the bucket is created |
+
+This runbook uses the **EU jurisdiction** (the `.eu.` endpoint). A bucket made with a
+jurisdiction can't be reached through the normal endpoint, and the other way round: asking
+the wrong one fails as if the bucket didn't exist (`NoSuchBucket`, "The specified bucket
+does not exist"), although it is there.
+
+To tell which one a bucket uses:
+
+- **Dashboard:** R2, the bucket, Settings. An EU bucket says its **jurisdiction** ("European
+  Union"). One made with a hint shows a **location** ("Western Europe"), with no
+  jurisdiction.
+- **Endpoint:** list the buckets with the S3 API (or `wrangler r2 bucket list --jurisdiction
+  eu` for the EU ones, and without `--jurisdiction` for the others): each endpoint only
+  lists its own kind. A bucket that shows up on one and not on the other tells you.
+
+The app sends both media buckets to **one** endpoint (`GENAI_S3_ENDPOINT`), and the
+backups use the same one (`BACKUP_S3_ENDPOINT`), so make all three buckets of the same
+kind. If the endpoint and a bucket don't match, the app fails with the bucket missing: fix
+the endpoint, not the bucket.
 
 For the backup bucket: keep it private, and create a token with "Object Read & Write"
 limited to **that bucket only**. If R2 offers a bucket lock for your account, a lock
@@ -106,6 +135,15 @@ workflow pushes them for each commit on `main`.
      the server's public address.
    - `/opt/genial/live/scripts/alpha/backup.sh`, then `backup.sh list`: one backup.
    - `systemctl list-timers genial-backup.timer` shows tonight's run.
+
+**Temporal UI: "400 missing csrf token".** The UI is opened over plain http through
+Tailscale, and its CSRF cookie is `Secure` by default, so the browser never sends it back:
+viewing works, but every action (terminate, signal, start a workflow) fails with that
+error. The compose file sets `TEMPORAL_CSRF_COOKIE_INSECURE=true` on `temporal-ui` for
+this. It is safe only because the port is reachable inside the tailnet and nowhere else
+(`scripts/alpha/check_ports.py` enforces it); if the UI is ever put behind https or
+published, remove that line. To apply it on a running server, deploy a commit with it
+(`deploy.sh <commit>`) or run `compose.sh up -d temporal-ui`, then reload the page.
 
 From now on, use the scripts in `/opt/genial/live/scripts/alpha/`.
 

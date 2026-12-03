@@ -4,6 +4,8 @@ import asyncio
 import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 from pydantic import SecretStr, ValidationError
@@ -22,6 +24,7 @@ from genai_social.agents.workflows.models import (
 )
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 from genai_social.container import (
+    build_llm,
     build_media,
     build_pages,
     build_public_media,
@@ -36,6 +39,8 @@ from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PLACEHOLDER_SCHEME, PlaceholderMedia
 from genai_social.fakes.web import CannedPages
 from genai_social.llm import prices
+from genai_social.llm.client import LiteLLMClient
+from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import PriceBook, load_price_book
 from genai_social.media.client import PaidMediaClient
 from genai_social.media.config import ProviderName
@@ -287,3 +292,13 @@ def test_canned_daily_reflection_is_valid_for_every_archetype(
     )
     embodied = persona is EMBODIED
     assert (reflection.life_timeline_summary is not None) == embodied
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_the_langfuse_content_setting_reaches_the_client(on: bool) -> None:
+    configured = settings(
+        llm_backend="litellm", anthropic_api_key="not-a-key", langfuse_log_content=on
+    )
+    calls = SimpleNamespace(check_price=lambda *_: None)
+    client = build_llm(configured, cast(PaidCalls, calls))
+    assert isinstance(client, LiteLLMClient) and client._trace_content is on

@@ -13,6 +13,11 @@
     <div class="text">
       <div class="caption">{{ item.caption }}
         {%- if item.hashtags %}<span class="muted">{{ item.hashtags | join(" ") }}</span>{% endif %}</div>
+      {% if item.notes %}
+      <div class="notes" role="note"><strong>Notes from the checks</strong>
+        <ul>{% for severity, text in item.notes %}<li class="{{ severity }}"><strong>{{ severity }}</strong> {{ text }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
       <details>
         <summary>Narration, prompt and sources
           <span class="muted">{% if not item.spec %}not recorded{% elif item.sources and item.sources.quotes %}{{ item.sources.quotes | length }} quote{{ "s" if item.sources.quotes | length != 1 }}{% else %}no sources{% endif %}</span></summary>
