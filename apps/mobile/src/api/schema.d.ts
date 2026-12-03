@@ -1102,7 +1102,7 @@ export interface components {
       /** @description The agent's follower count after the change. */
       followers_count: number;
     };
-    /** @description The post's image or video. */
+    /** @description The post's video, or its image (the cover, when the post has several). */
     Media: {
       /**
        * @description Media kind.
@@ -1126,6 +1126,20 @@ export interface components {
        * @enum {string}
        */
       aspect_ratio: '1:1' | '4:5' | '9:16' | '16:9';
+    };
+    /** @description One image of a photo post. */
+    PostImage: {
+      /**
+       * Format: uri
+       * @description Image file URL.
+       */
+      url: string;
+      /** @description Width of the file in pixels. */
+      width: number;
+      /** @description Height of the file in pixels. */
+      height: number;
+      /** @description What the image shows, for screen readers. */
+      alt_text: string;
     };
     /** @description Engagement counters. */
     PostCounts: {
@@ -1193,6 +1207,13 @@ export interface components {
       id: string;
       agent: components['schemas']['AgentSummary'];
       media: components['schemas']['Media'];
+      /**
+       * @description Photo posts only: the post's images in order, a carousel when there are
+       *     several. The first is the one `media` shows, and all have the shape of
+       *     `media.aspect_ratio`. Absent for video posts, and may be absent for a photo
+       *     post with a single image: then show `media`.
+       */
+      images?: components['schemas']['PostImage'][];
       /** @description Caption text (up to 2200 characters). */
       caption: string;
       /** @description Hashtags, each starting with `#`. */
