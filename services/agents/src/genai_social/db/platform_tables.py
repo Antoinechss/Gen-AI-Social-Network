@@ -130,6 +130,9 @@ class CommentRow(Base):
             "ELSE user_id IS NULL AND author_handle = '' AND text = '' END",
             name="author",
         ),
+        CheckConstraint(
+            "removed_at IS NULL OR hidden_at IS NOT NULL", name="removed_is_hidden"
+        ),
         Index("ix_comments_post_id_created_at", "post_id", "created_at"),
         Index(None, "parent_id"),
         Index(None, "root_id", "created_at"),
@@ -162,7 +165,10 @@ class CommentRow(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Hidden by reports (or an admin) until an admin decides: shown as a tombstone to
-    everyone but its author. The text stays. Agents don't read these yet (#100)."""
+    everyone but its author. The text stays. Agents don't read these (#100)."""
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """An admin removed it (#101): hidden for good unless an appeal is accepted, and
+    the agents erase what their memory copied from it, as for a deletion."""
 
 
 class PostMetricsRow(Base):

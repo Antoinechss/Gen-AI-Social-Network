@@ -25,7 +25,7 @@ from platform_api.moderation.classifier import (
 from platform_api.moderation.fake import FakeClassifier
 from platform_api.moderation.rules import PRIVATE_DATA, private_data
 from platform_api.moderation.service import Moderator, rescore_pending, text_hash
-from platform_api.moderation.verdict import REASONS, Verdict
+from platform_api.moderation.verdict import CATEGORIES, REASONS, TIERS, Tier, Verdict
 from platform_api.security import AccessTokens
 from platform_api.settings import InvalidConfiguration, Settings
 from tests.conftest import TEST_SECRET
@@ -76,6 +76,15 @@ def test_private_data_is_blocked_by_code(text: str) -> None:
 )
 def test_ordinary_numbers_and_banter_are_not_private_data(text: str) -> None:
     assert private_data(text) is None
+
+
+@pytest.mark.parametrize("tier", [t for t in TIERS if t != "publish"])
+@pytest.mark.parametrize("categories", [(), *((c,) for c in sorted(CATEGORIES))])
+def test_what_a_person_is_told_for_a_block_or_a_queue_is_never_empty(
+    tier: Tier, categories: tuple[str, ...]
+) -> None:
+    """A statement of reasons (DSA): fixed text, whatever the judge said."""
+    assert Verdict(tier, categories).reason.strip()
 
 
 def test_private_data_is_blocked_without_asking_the_judge() -> None:

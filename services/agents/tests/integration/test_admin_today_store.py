@@ -175,3 +175,33 @@ def test_it_counts_what_is_waiting_and_what_happened_since_midnight(db: str) -> 
     assert found.relationships_changed == 1
     assert found.failed_runs == 2  # runs, not calls; not yesterday's, not demo
     assert (found.moderation_queued, found.moderation_pending) == (2, 1)
+
+
+def test_it_counts_each_reported_item_once_and_the_open_appeals(db: str) -> None:
+    target, users = uuid4(), [uuid4(), uuid4()]
+    for n, user in enumerate(users):
+        sql(
+            db,
+            "INSERT INTO platform.users (id, username) VALUES (%s, %s)",
+            user,
+            f"reporter_{n}",
+        )
+        sql(
+            db,
+            "INSERT INTO platform.reports (id, user_id, target_type, target_id, reason) "
+            "VALUES (%s, %s, 'comment', %s, 'harassment')",
+            uuid4(),
+            user,
+            target,
+        )
+    for status in ("open", "rejected"):
+        sql(
+            db,
+            "INSERT INTO platform.restrictions (id, user_id, kind, reason, appeal_text, "
+            "appeal_status, appealed_at) VALUES (%s, %s, 'banned', 'r', 't', %s, now())",
+            uuid4(),
+            users[0],
+            status,
+        )
+    found = today(db)
+    assert (found.reports_waiting, found.appeals_waiting) == (1, 1)

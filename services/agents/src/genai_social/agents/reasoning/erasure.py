@@ -1,4 +1,5 @@
-"""A person's own deletion reaches the layered memory (ADR 0019).
+"""A person's own deletion, or a moderator's removal (#101), reaches the layered memory
+(ADR 0019, 0023).
 
 The platform keeps a tombstone for a deleted comment, and removes it once nothing replies
 to it; deleting an account deletes the person's comments. The memory copies words from
@@ -11,7 +12,7 @@ from uuid import UUID
 from genai_social.agents.reasoning.ports import MemoryStore, PlatformClient, StoryStore
 
 ERASURE_ACTOR = "platform"
-ERASURE_REASON = "a person deleted the comment or their account"
+ERASURE_REASON = "the comment was deleted, or removed by a moderator"
 
 
 async def erase_deleted_comments(

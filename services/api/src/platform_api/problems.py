@@ -1,6 +1,7 @@
 """RFC 9457 errors: every error response is application/problem+json."""
 
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -26,8 +27,10 @@ class Problem(Exception):
         *,
         errors: Sequence[tuple[str, str]] = (),
         headers: Mapping[str, str] | None = None,
+        extra: Mapping[str, str] | None = None,
     ) -> None:
-        """`errors` are (JSON Pointer, message) pairs."""
+        """`errors` are (JSON Pointer, message) pairs; `extra` members are added to
+        the body, and must be in the contract's Problem."""
         super().__init__(code)
         self.status = status
         self.code = code
@@ -35,6 +38,7 @@ class Problem(Exception):
         self.detail = detail
         self.errors = errors
         self.headers = headers
+        self.extra = extra
 
     def response(self, request: Request) -> JSONResponse:
         body: dict[str, Any] = {
@@ -47,6 +51,7 @@ class Problem(Exception):
         }
         if self.detail is not None:
             body["detail"] = self.detail
+        body.update(self.extra or {})
         if self.errors:
             body["errors"] = [
                 {"pointer": pointer, "message": message}
@@ -84,6 +89,22 @@ def sign_in_required() -> Problem:
         "sign_in_required",
         "Sign in required",
         "Create an account or log in to do this.",
+    )
+
+
+def account_banned(
+    detail: str = "This account is banned. See your restrictions to appeal.",
+) -> Problem:
+    return Problem(403, "account_banned", "Account banned", detail)
+
+
+def muted(until: datetime) -> Problem:
+    return Problem(
+        403,
+        "muted",
+        "Muted",
+        "You can't comment until your mute ends.",
+        extra={"until": until.astimezone(UTC).isoformat().replace("+00:00", "Z")},
     )
 
 

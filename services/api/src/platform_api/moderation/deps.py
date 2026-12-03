@@ -25,6 +25,7 @@ from platform_api.moderation.service import (
 from platform_api.moderation.verdict import Verdict
 from platform_api.problems import Problem
 from platform_api.queries.posts import require_post
+from platform_api.restrictions import refuse_banned, refuse_muted
 from platform_api.tables import UserRow
 
 
@@ -62,6 +63,10 @@ async def judge_comment(
     if user is None:
         return JudgedComment(body, Prejudged())
     services.limiter.hit("comment", str(user))
+    # Before the paid call: nothing is judged for someone who can't comment anyway.
+    async with services.sessions() as session:
+        await refuse_banned(session, user)
+        await refuse_muted(session, user)
     return JudgedComment(
         body,
         await prejudge_comment(
@@ -93,6 +98,7 @@ async def judge_new_username(
     # Each judgement is a paid call: counted, and not made for the name they already have.
     services.limiter.hit("username", str(user))
     async with services.sessions() as session:
+        await refuse_banned(session, user)
         current = await session.scalar(
             select(UserRow.username).where(UserRow.id == user)
         )

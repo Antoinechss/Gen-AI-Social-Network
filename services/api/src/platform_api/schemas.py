@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -358,6 +359,30 @@ class CommentLikeState(Response):
     likes: int
 
 
+RestrictionKind = Literal["comment_hidden", "muted", "banned"]
+AppealStatus = Literal["open", "accepted", "rejected"]
+
+
+class Appeal(Response):
+    status: AppealStatus
+    created_at: Timestamp
+    decided_at: Timestamp | None
+
+
+class Restriction(Response):
+    id: UUID
+    kind: RestrictionKind
+    reason: str
+    comment_id: UUID | None
+    created_at: Timestamp
+    ends_at: Timestamp | None
+    appeal: Appeal | None
+
+
+class AppealRequest(Request):
+    text: Annotated[Text, Field(min_length=1, max_length=1000)]
+
+
 class CreateCommentRequest(Request):
     text: Annotated[Text, Field(min_length=1, max_length=1000)]
     parent_id: UUID | None = None
@@ -424,6 +449,17 @@ class ViewEvent(Request):
 
 class ViewBatch(Request):
     events: Annotated[list[ViewEvent], Field(min_length=1, max_length=50)]
+
+
+class AppEvent(Request):
+    event_id: UUID
+    kind: Literal["app_open", "app_close"]
+    session_id: UUID
+    occurred_at: AwareDatetime
+
+
+class AppEventBatch(Request):
+    events: Annotated[list[AppEvent], Field(min_length=1, max_length=50)]
 
 
 class CreateReportRequest(Request):

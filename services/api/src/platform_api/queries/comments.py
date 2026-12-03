@@ -33,6 +33,7 @@ from platform_api.problems import Problem, not_found, validation_failed
 from platform_api.queries import mentions
 from platform_api.queries.agents import core_field, summary
 from platform_api.queries.posts import lock_post, require_post
+from platform_api.restrictions import refuse_muted
 from platform_api.tables import (
     BlockRow,
     CommentLikeRow,
@@ -313,6 +314,8 @@ async def create_comment(
     request: schemas.CreateCommentRequest,
     prejudged: Prejudged,
 ) -> schemas.Comment:
+    # Again, now the account is locked: a mute may have started while it was judged.
+    await refuse_muted(ctx.session, ctx.me)
     judgement = await screen_comment(
         ctx.session, ctx.services.moderator, ctx.me, request.text, prejudged
     )

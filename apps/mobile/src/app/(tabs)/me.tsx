@@ -31,6 +31,7 @@ const LINKS: { label: string; href: Href; icon: IconName }[] = [
   { label: 'Following', href: '/me/following', icon: 'user' },
   { label: 'Blocked users', href: '/me/blocks', icon: 'close' },
   { label: 'My reports', href: '/me/reports', icon: 'flag' },
+  { label: 'Moderation', href: '/me/restrictions', icon: 'flag' },
 ];
 
 function SignedInMe() {

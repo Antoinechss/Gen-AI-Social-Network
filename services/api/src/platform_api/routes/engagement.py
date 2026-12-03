@@ -18,6 +18,13 @@ async def record_views(ctx: Writer, body: schemas.ViewBatch) -> Response:
     return Response(status_code=202)
 
 
+@router.post("/app-events", status_code=202, response_class=Response)
+async def record_app_events(ctx: Writer, body: schemas.AppEventBatch) -> Response:
+    ctx.limit("app_events")
+    await engagement.record_app_events(ctx, body)
+    return Response(status_code=202)
+
+
 @router.post("/reports", status_code=202)
 async def create_report(
     ctx: UserWriter, body: schemas.CreateReportRequest

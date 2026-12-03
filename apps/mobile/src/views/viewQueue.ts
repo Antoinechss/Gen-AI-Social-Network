@@ -1,9 +1,9 @@
 import { ApiError } from '@/api/errors';
 import type { ViewEvent } from '@/api/types';
 
-export interface ViewQueueOptions {
-  /** Sends one batch (`POST /views`); rejects on failure. */
-  send: (events: ViewEvent[]) => Promise<void>;
+export interface ViewQueueOptions<T = ViewEvent> {
+  /** Sends one batch (`POST /views`, `POST /app-events`); rejects on failure. */
+  send: (events: T[]) => Promise<void>;
   /** Flush as soon as this many events are waiting. */
   flushAt?: number;
   /** Largest batch the API accepts. */
@@ -14,27 +14,29 @@ export interface ViewQueueOptions {
   isBackground?: () => boolean;
 }
 
-export interface ViewQueue {
-  enqueue: (event: ViewEvent) => void;
+export interface ViewQueue<T = ViewEvent> {
+  enqueue: (event: T) => void;
   /** Sends everything buffered, in batches; failed batches stay buffered for the next flush. */
   flush: () => Promise<void>;
   size: () => number;
+  /** Forgets what is waiting, without sending it. */
+  clear: () => void;
 }
 
 /**
- * Buffers view events and sends them in batches (`POST /views`), to save battery
- * and network on a scroll-heavy feed. Retries are safe: the server ignores a
- * `view_id` it has already seen. A batch rejected as invalid (422) is dropped,
+ * Buffers events and sends them in batches (view events, app events), to save battery
+ * and network on a scroll-heavy feed. Retries are safe: the server ignores an
+ * event id it has already seen. A batch rejected as invalid (422) is dropped,
  * since resending it can't succeed.
  */
-export function createViewQueue({
+export function createViewQueue<T = ViewEvent>({
   send,
   flushAt = 20,
   maxBatch = 50,
   maxBuffered = 500,
   isBackground = () => false,
-}: ViewQueueOptions): ViewQueue {
-  let buffer: ViewEvent[] = [];
+}: ViewQueueOptions<T>): ViewQueue<T> {
+  let buffer: T[] = [];
   let inflight: Promise<void> | null = null;
 
   const trim = () => {
@@ -48,7 +50,7 @@ export function createViewQueue({
         await send(batch);
       } catch (error) {
         if (error instanceof ApiError && error.status === 422) {
-          console.warn('View batch rejected as invalid; dropped', error);
+          console.warn('Event batch rejected as invalid; dropped', error);
           continue;
         }
         buffer = [...batch, ...buffer];
@@ -73,5 +75,8 @@ export function createViewQueue({
     },
     flush,
     size: () => buffer.length,
+    clear: () => {
+      buffer = [];
+    },
   };
 }

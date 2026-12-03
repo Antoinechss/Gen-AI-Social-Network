@@ -15,6 +15,7 @@ from fastapi import FastAPI
 
 from genai_social.admin.app import create_app
 from genai_social.admin.costs import Caps, PostgresCostStore
+from genai_social.admin.moderation import PostgresModerationStore
 from genai_social.admin.signals import TemporalReviewSignaller
 from genai_social.admin.stats import PostgresStatsStore
 from genai_social.admin.store import PostgresReviewStore
@@ -50,6 +51,8 @@ def build_app(settings: Settings) -> FastAPI:
         caps=caps,
         today=PostgresTodayStore(sessions),
         stats=PostgresStatsStore(sessions, settings.usd_to_eur),
+        moderation=PostgresModerationStore(sessions),
+        admin_name=settings.admin_name.strip() or "admin",
         langfuse_project_url=langfuse_project_url(settings),
         media=build_storage(settings),
     )
