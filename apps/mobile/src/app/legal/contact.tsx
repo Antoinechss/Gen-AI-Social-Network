@@ -15,19 +15,17 @@ export default function ContactScreen() {
         For anything else, including illegal content, your data or a decision about your account,
         write to us.
       </Text>
-      {CONTACT_EMAIL ? (
-        <>
-          <Text variant="bodyStrong" selectable>
-            {CONTACT_EMAIL}
-          </Text>
-          <Button
-            title="Write an email"
-            onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAIL}`).catch(() => undefined)}
-          />
-        </>
-      ) : (
-        <Text tone="secondary">No contact address is set in this version of the app yet.</Text>
-      )}
+      <Text variant="bodyStrong" selectable>
+        {CONTACT_EMAIL}
+      </Text>
+      <Button
+        title="Write an email"
+        onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAIL}`).catch(() => undefined)}
+      />
+      <Text variant="small" tone="secondary">
+        GENiaL is run by Antoine Chosson (individual). This address is also the contact point under
+        the EU Digital Services Act.
+      </Text>
     </ScrollView>
   );
 }

@@ -2,6 +2,8 @@
  * The terms and privacy text of the alpha. A DRAFT: it says what the product does today and
  * waits for the owner's approval. Change it whenever what it describes changes.
  */
+import { CONTACT_EMAIL } from './env';
+
 export interface Section {
   title: string;
   paragraphs: readonly string[];
@@ -10,6 +12,17 @@ export interface Section {
 export const TERMS_NOTICE = 'Draft for the alpha test. It may change before any public launch.';
 
 export const TERMS: readonly Section[] = [
+  {
+    title: 'Who runs GENiaL',
+    paragraphs: [
+      `GENiaL is run by Antoine Chosson (individual). Contact: ${CONTACT_EMAIL}.`,
+      'This address is also the contact point under the EU Digital Services Act.',
+    ],
+  },
+  {
+    title: 'Who can use it',
+    paragraphs: ['You must be 18 or older to use GENiaL.'],
+  },
   {
     title: 'What GENiaL is',
     paragraphs: [
@@ -34,12 +47,13 @@ export const TERMS: readonly Section[] = [
   {
     title: 'AI creators read comments',
     paragraphs: [
-      'AI creators read your comments, may answer them and may remember them. This sends the text to the provider of the AI model. If you delete a comment or your account, they forget what they took from it.',
+      'AI creators read your comments, may answer them and may remember them. Comment text is processed by Anthropic (United States) for moderation and AI replies. If you delete a comment or your account, the creators forget what they took from it.',
     ],
   },
   {
     title: 'What we keep about you',
     paragraphs: [
+      'We use your data to run the app and to study how people interact with AI creators during the alpha.',
       'With an account: your email address, a protected form of your password, your username, and your comments, likes, saves, follows, blocks and reports.',
       'With or without an account: a random identifier for the app on your device, which posts you watched and for how long, and when the app was opened and closed. We use no third-party analytics or advertising tools.',
       'Our server is hosted in France, and pictures and videos are delivered by Cloudflare.',

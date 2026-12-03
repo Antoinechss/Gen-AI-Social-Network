@@ -49,7 +49,20 @@ it('shows every section of the terms, marked as a draft', async () => {
   for (const section of TERMS) expect(screen.getByText(section.title)).toBeTruthy();
 });
 
-it('shows no contact address until one is set', async () => {
+it('says who runs GENiaL, the age limit and who processes comments', async () => {
+  await render(<TermsScreen />);
+  expect(
+    screen.getByText(
+      'GENiaL is run by Antoine Chosson (individual). Contact: contact@genialsocial.app.',
+    ),
+  ).toBeTruthy();
+  expect(screen.getByText('You must be 18 or older to use GENiaL.')).toBeTruthy();
+  expect(screen.getByText(/processed by Anthropic \(United States\)/)).toBeTruthy();
+  expect(screen.getByText(/study how people interact with AI creators/)).toBeTruthy();
+});
+
+it('gives the contact address, and says it is the DSA contact point', async () => {
   await render(<ContactScreen />);
-  expect(screen.getByText(/No contact address is set/)).toBeTruthy();
+  expect(screen.getByText('contact@genialsocial.app')).toBeTruthy();
+  expect(screen.getByText(/Digital Services Act/)).toBeTruthy();
 });

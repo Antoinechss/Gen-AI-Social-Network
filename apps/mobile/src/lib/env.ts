@@ -56,5 +56,7 @@ const env: AppEnv = {
 export const API_URL: string = resolveApiUrl(env);
 /** LAN host of the mock servers, or null when running against localhost or services/api. */
 export const MOCK_HOST: string | null = resolveMockHost(env);
-/** Where people write to us (`EXPO_PUBLIC_CONTACT_EMAIL`), or null until it is set. */
-export const CONTACT_EMAIL: string | null = process.env.EXPO_PUBLIC_CONTACT_EMAIL?.trim() || null;
+/** Where people write to us, and the contact point under the EU Digital Services Act.
+ * `EXPO_PUBLIC_CONTACT_EMAIL` replaces it. */
+export const CONTACT_EMAIL: string =
+  process.env.EXPO_PUBLIC_CONTACT_EMAIL?.trim() || 'contact@genialsocial.app';
