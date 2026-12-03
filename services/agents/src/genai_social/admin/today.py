@@ -13,7 +13,12 @@ from sqlalchemy import and_, func, select
 
 from genai_social.admin.costs import Spending
 from genai_social.db.agent_tables import CostEventRow
-from genai_social.db.api_tables import ModerationItemRow, UserRow
+from genai_social.db.api_tables import (
+    ModerationItemRow,
+    ReportRow,
+    RestrictionRow,
+    UserRow,
+)
 from genai_social.db.engine import Sessions
 from genai_social.db.platform_tables import (
     AgentRelationshipRow,
@@ -47,6 +52,9 @@ class Today:
     """Human texts published and waiting for an admin (queued by the judge)."""
     moderation_pending: int
     """Published while the judge was down, not judged yet."""
+    reports_waiting: int
+    """Reported comments, usernames and posts that wait for a decision, each once."""
+    appeals_waiting: int
 
 
 @dataclass(frozen=True)
@@ -113,6 +121,12 @@ class PostgresTodayStore:
                 moderation_pending=await count(
                     ModerationItemRow.id, ModerationItemRow.tier == "pending"
                 ),
+                reports_waiting=await count(
+                    func.distinct(ReportRow.target_id), ReportRow.status == "received"
+                ),
+                appeals_waiting=await count(
+                    RestrictionRow.id, RestrictionRow.appeal_status == "open"
+                ),
             )
 
 
@@ -138,6 +152,7 @@ def alerts(today: Today, spending: Spending | None, now: datetime) -> list[Alert
                 "close",
                 f"{today.moderation_pending} comment(s) or username(s) were published "
                 "while moderation was down and aren't judged yet.",
+                "/moderation",
             )
         )
     if today.moderation_queued:
@@ -145,6 +160,23 @@ def alerts(today: Today, spending: Spending | None, now: datetime) -> list[Alert
             Alert(
                 "close",
                 f"{today.moderation_queued} item(s) wait in the moderation queue.",
+                "/moderation",
+            )
+        )
+    if today.reports_waiting:
+        found.append(
+            Alert(
+                "close",
+                f"{today.reports_waiting} reported item(s) wait for a decision.",
+                "/moderation",
+            )
+        )
+    if today.appeals_waiting:
+        found.append(
+            Alert(
+                "close",
+                f"{today.appeals_waiting} appeal(s) wait for an answer.",
+                "/moderation",
             )
         )
     since = today.oldest_waiting_since

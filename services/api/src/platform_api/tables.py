@@ -114,6 +114,8 @@ class CommentRow(Base):
     deleted_at: Mapped[datetime | None]
     hidden_at: Mapped[datetime | None]
     """Hidden by reports until an admin decides: a tombstone to everyone but its author."""
+    removed_at: Mapped[datetime | None]
+    """Removed by an admin (#101); hidden_at is then set too."""
 
 
 class UserRow(Base):
@@ -281,3 +283,39 @@ class ModerationBlockRow(Base):
     categories: Mapped[list[str]] = mapped_column(ARRAY(Text))
     reason: Mapped[str]
     created_at: Mapped[datetime] = _created_at()
+
+
+class RestrictionRow(Base):
+    """What a moderator did to a user, with the reason shown to them, and their appeal.
+    The admin tool creates and decides them; the user reads them and appeals."""
+
+    __tablename__ = "restrictions"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str]
+    comment_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = _created_at()
+    ends_at: Mapped[datetime | None]
+    lifted_at: Mapped[datetime | None]
+    appeal_text: Mapped[str | None]
+    appeal_status: Mapped[str | None] = mapped_column(String(8))
+    appealed_at: Mapped[datetime | None]
+    appeal_decided_at: Mapped[datetime | None]
+
+
+class ModerationDecisionRow(Base):
+    """The log of moderation decisions, written by the admin tool. Here only to erase
+    what it says about an account that is erased."""
+
+    __tablename__ = "moderation_decisions"
+
+    id: Mapped[UUID] = _id()
+    created_at: Mapped[datetime] = _created_at()
+    decided_by: Mapped[str]
+    action: Mapped[str] = mapped_column(String(16))
+    target_type: Mapped[str] = mapped_column(String(8))
+    target_id: Mapped[UUID]
+    user_id: Mapped[UUID | None]
+    reason: Mapped[str | None]

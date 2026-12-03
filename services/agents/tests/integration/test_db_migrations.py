@@ -46,6 +46,8 @@ EXPECTED_TABLES = {
     ("platform", "agent_relationships"),
     ("platform", "moderation_blocks"),
     ("platform", "moderation_items"),
+    ("platform", "moderation_decisions"),
+    ("platform", "restrictions"),
     ("platform", "comments"),
     ("platform", "post_metrics"),
     ("platform", "users"),

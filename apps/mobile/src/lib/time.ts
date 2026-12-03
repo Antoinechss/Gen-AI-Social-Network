@@ -11,3 +11,8 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   if (days < 365) return `${Math.floor(days / 7)}w`;
   return new Date(iso).toISOString().slice(0, 10);
 }
+
+/** A date and time in the device's own format and time zone. */
+export function dateTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}

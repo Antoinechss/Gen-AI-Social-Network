@@ -14,18 +14,21 @@ from platform_api.context import Services, UserContext
 from platform_api.moderation.service import Judgement, record
 from platform_api.problems import (
     Problem,
+    account_banned,
     invalid_credentials,
     unauthorized,
     username_taken,
     validation_failed,
 )
 from platform_api.queries.comments import erase_comments, public_user
+from platform_api.restrictions import is_banned
 from platform_api.security import Identity, new_refresh_token, refresh_token_hash
 from platform_api.tables import (
     CommentLikeRow,
     CommentRow,
     DeviceRow,
     EventRow,
+    ModerationDecisionRow,
     PersonaRow,
     PostRow,
     RefreshTokenRow,
@@ -223,6 +226,12 @@ async def log_in(
     )
     if user is None:
         raise invalid_credentials()
+    # Only once the credentials are right, so it tells a stranger nothing.
+    if await is_banned(session, user.id):
+        raise account_banned(
+            "This account is banned. It can appeal from a device where it is still "
+            "signed in."
+        )
     return await _sign_in(services, session, user, device_id)
 
 
@@ -374,6 +383,12 @@ async def erase_account(ctx: UserContext) -> schemas.AccountDeletion:
             EventRow.kind == "post_view",
             EventRow.event_id.in_(select(ViewRow.view_id).where(ViewRow.user_id == me)),
         )
+        .execution_options(synchronize_session=False)
+    )
+    await session.execute(  # the log stays: what it says about them goes
+        update(ModerationDecisionRow)
+        .where(ModerationDecisionRow.user_id == me)
+        .values(reason=None, user_id=None)
         .execution_options(synchronize_session=False)
     )
     await session.execute(  # kept, so links still count, but no longer anyone's
