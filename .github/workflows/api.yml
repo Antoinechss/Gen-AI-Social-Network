@@ -57,8 +57,23 @@ jobs:
         run: uv sync --frozen
 
       # The API reads our media with them.
+      - name: Look up the ffmpeg version
+        id: ffmpeg
+        run: |
+          sudo apt-get update
+          echo "version=$(apt-cache policy ffmpeg | awk '/Candidate:/ {print $2}')" >> "$GITHUB_OUTPUT"
+
+      # Saved by the first run that misses. nightly.yml runs on main, which is where
+      # every pull request can restore from.
+      - name: Cache the ffmpeg packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/ffmpeg-debs/*.deb
+          key: ffmpeg-debs-${{ runner.os }}-${{ steps.ffmpeg.outputs.version }}
+          restore-keys: ffmpeg-debs-${{ runner.os }}-
+
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: ../../scripts/ci-install-ffmpeg.sh "$HOME/ffmpeg-debs"
 
       - name: Ruff lint
         run: uv run --frozen ruff check src tests
