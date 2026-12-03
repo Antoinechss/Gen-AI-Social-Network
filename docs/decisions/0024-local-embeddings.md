@@ -1,7 +1,8 @@
 # 0024: Embeddings run locally, on a small open-source model
 
 - **Status:** Accepted. Amends [0004](0004-pgvector.md) (the vector size) and
-  [0003](0003-litellm.md) (embeddings no longer go through OpenAI).
+  [0003](0003-litellm.md) (embeddings no longer go through OpenAI). The topic threshold
+  is amended by [0026](0026-topic-dedup-threshold.md).
 - **Date:** 2026-12-02
 - **Source:** the owner's decision of 2026-12-02; issue #112
 
@@ -22,10 +23,9 @@ Every other model call goes to Anthropic.
   HNSW index and empties the old embeddings (vectors of different models can't be
   compared; a null embedding is skipped by the searches). The server's memory is empty and
   the dev database can be reset.
-- Thresholds were chosen for OpenAI's vectors. The topic-similarity threshold was
-  measured for this model (issue #149,
-  [results](../../services/agents/tests/topic_threshold/results.md)): 0.82 by default
-  instead of 0.85. To be measured again on the faceless personas' real topics.
+- Thresholds were chosen for OpenAI's vectors. The topic-similarity threshold (0.85 by
+  default) is unchanged, and has to be checked against real topics before the alpha runs
+  for days.
 
 ## Alternatives
 - Keep OpenAI: paid, a second provider and key, for no gain at this size.

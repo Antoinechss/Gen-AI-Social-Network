@@ -1,7 +1,7 @@
 # Topic-dedup threshold with bge-small (issue #149, 2026-12-03)
 
 Made by `uv run python -m tests.topic_threshold.measure` on the pairs in `pairs.toml`,
-with the pinned local model. This table was made with the old default, 0.85.
+with the pinned local model.
 
 ## Choice: 0.82
 The rule (owner): wrongly block as few distinct ideas as possible, while catching
@@ -21,9 +21,8 @@ rewordings. 0.82 is the lowest threshold in steps of 0.01 that blocks no distinc
 - The margin above the highest distinct pair is small (0.004).
 - `TopicDedup` only runs for faceless personas. The imported personas are all embodied:
   their ideas are real, but the check doesn't run for them. The only faceless pairs are
-  the seed persona `fact_orbit`'s; they and `mira_moss`'s (embodied) are short written
-  labels. On those 10 distinct and 10 rewording pairs, 0.80 would block no distinct one
-  and miss 2 rewordings.
+  the seed persona `fact_orbit`'s, 5 distinct and 5 rewordings: 0.82 blocks none of the
+  former and misses 2 of the latter (0.802 and 0.676).
 - Rewordings and most extra topics were written for the check, not recorded from runs.
   Measure again with the new faceless personas' real topics.
 

@@ -1,6 +1,7 @@
 # 0004: pgvector for agent memory
 
 - **Status:** Accepted. [0024](0024-local-embeddings.md) changes the vector size to 384.
+  The default topic threshold is amended by [0026](0026-topic-dedup-threshold.md).
 - **Date:** 2026-11-27
 - **Source:** c1130fe
 
@@ -8,7 +9,7 @@
 Agents need to find similar past posts, for example to avoid repeating a topic. Postgres already stores the rest of their memory. The history doesn't say why pgvector was chosen.
 
 ## Decision
-Embeddings are stored in Postgres with pgvector, as 1536-dimension vectors (384 since [0024](0024-local-embeddings.md)) with HNSW indexes for cosine similarity. Topic deduplication uses a threshold that can be configured (0.82 by default for the local model; 0.85 before issue #149).
+Embeddings are stored in Postgres with pgvector, as 1536-dimension vectors (384 since [0024](0024-local-embeddings.md)) with HNSW indexes for cosine similarity. Topic deduplication uses a threshold that can be configured (0.85 by default).
 
 ## Alternatives
 None recorded.
