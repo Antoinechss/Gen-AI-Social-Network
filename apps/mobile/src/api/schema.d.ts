@@ -672,6 +672,34 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/app-events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Report app opens and closes, in batches
+     * @description The app records when it is opened and closed, so the team can see how often
+     *     and for how long people use it. Clients buffer events and send up to 50 at a
+     *     time: every 30 seconds, when 20 are waiting, and when the app goes to the
+     *     background. One `session_id` (made by the client) ties an `app_open` to its
+     *     `app_close`. `event_id` makes retries idempotent, so a batch can be resent as a
+     *     whole. An invalid event rejects the batch with `422`. Works for anonymous
+     *     devices. Nothing else is recorded with it: no address, no device details. The
+     *     events of an account are erased with the account. Viewing sessions of posts are
+     *     reported with `POST /views`.
+     */
+    post: operations['recordAppEvents'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/me/reports': {
     parameters: {
       query?: never;
@@ -1402,6 +1430,31 @@ export interface components {
        */
       source?:
         'for_you' | 'following' | 'agent_profile' | 'share_link' | 'saved' | 'liked' | 'other';
+    };
+    /** @description The app was opened or closed. */
+    AppEvent: {
+      /**
+       * Format: uuid
+       * @description Client-generated id of this event; retries with the same id are ignored.
+       */
+      event_id: string;
+      /**
+       * @description Whether the app was opened or closed (sent to the background).
+       * @enum {string}
+       */
+      kind: 'app_open' | 'app_close';
+      /**
+       * Format: uuid
+       * @description Client-generated id of one use of the app, shared by its open and its close.
+       */
+      session_id: string;
+      /** @description When it happened on the device (the server keeps it within a day of its own clock). */
+      occurred_at: components['schemas']['Timestamp'];
+    };
+    /** @description Up to 50 app events. */
+    AppEventBatch: {
+      /** @description The events, in any order. */
+      events: components['schemas']['AppEvent'][];
     };
     /**
      * @description Why the content is reported. `sexual_minors` (sexual content involving minors),
@@ -2882,6 +2935,50 @@ export interface operations {
          *     }
          */
         'application/json': components['schemas']['ViewBatch'];
+      };
+    };
+    responses: {
+      /** @description Batch accepted. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  recordAppEvents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The app events since the last batch. */
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "events": [
+         *         {
+         *           "event_id": "3f2e1d0c-9b8a-4766-8554-433221100ffe",
+         *           "kind": "app_open",
+         *           "session_id": "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d",
+         *           "occurred_at": "2026-11-27T10:00:00Z"
+         *         },
+         *         {
+         *           "event_id": "4a3f2e1d-0c9b-4877-9665-544332211000",
+         *           "kind": "app_close",
+         *           "session_id": "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d",
+         *           "occurred_at": "2026-11-27T10:12:30Z"
+         *         }
+         *       ]
+         *     }
+         */
+        'application/json': components['schemas']['AppEventBatch'];
       };
     };
     responses: {
