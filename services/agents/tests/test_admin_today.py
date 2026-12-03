@@ -30,6 +30,8 @@ def today(**values: Any) -> Today:
         "failed_runs": 0,
         "moderation_queued": 0,
         "moderation_pending": 0,
+        "reports_waiting": 0,
+        "appeals_waiting": 0,
     }
     return Today(**(base | values))
 
@@ -148,6 +150,12 @@ def test_alerts_are_ordered_by_how_serious_they_are() -> None:
     assert "2 post runs failed today" in texts and "85% of the daily cap" in texts
     assert "judged yet" in texts and "moderation queue" in texts
     assert "waited for review for 13 h" in texts
+
+
+def test_reports_and_appeals_waiting_are_alerts_that_lead_to_the_queue() -> None:
+    found = alerts(today(reports_waiting=2, appeals_waiting=1), None, NOW)
+    assert [(a.level, a.href) for a in found] == [("close", "/moderation")] * 2
+    assert "2 reported item(s)" in found[0].text and "1 appeal(s)" in found[1].text
 
 
 def test_a_failing_run_is_singular_and_a_budget_over_the_cap_is_an_alert() -> None:

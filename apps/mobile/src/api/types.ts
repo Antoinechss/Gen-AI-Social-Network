@@ -24,6 +24,7 @@ export type ViewEvent = Schemas['ViewEvent'];
 export type ViewSource = NonNullable<ViewEvent['source']>;
 export type ReportReason = Schemas['ReportReason'];
 export type ReportReceipt = Schemas['ReportReceipt'];
+export type Restriction = Schemas['Restriction'];
 export type ShareChannel = NonNullable<Schemas['ShareRequest']['channel']>;
 export type Problem = Schemas['Problem'];
 export type TokenPair = Schemas['TokenPair'];

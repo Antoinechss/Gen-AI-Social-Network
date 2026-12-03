@@ -243,9 +243,10 @@ class PostgresPlatformClient:
                 await session.scalars(
                     select(CommentRow.id).where(
                         CommentRow.id.in_(wanted),
-                        # Deleted, not hidden: a hidden comment may be kept by an admin,
-                        # and what was made from it is erased only if it is deleted.
+                        # Deleted, or removed by an admin (#101). Not merely hidden by
+                        # reports: an admin may still keep it.
                         CommentRow.deleted_at.is_(None),
+                        CommentRow.removed_at.is_(None),
                     )
                 )
             )

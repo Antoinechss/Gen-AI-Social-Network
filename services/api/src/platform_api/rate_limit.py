@@ -26,6 +26,7 @@ LIMITS = {
     "search": 60,
     "views": 60,
     "report": 20,
+    "appeal": 5,
 }
 
 
