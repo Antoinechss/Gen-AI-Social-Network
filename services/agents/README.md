@@ -161,7 +161,7 @@ Everything that can be checked without the media is checked before paying for it
 | `SideCharacterCheck`: only if a side character is named | frontier | back to `DraftText` or `WriteSpec` |
 | `TextCritique`: plan, words and spec | mid | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
 | `Generate` | | |
-| `MediaCritique`: only the media, and only if it can be viewed | frontier | back to `Generate`, or dropped |
+| `MediaCritique`: the media's safety, only if it can be viewed | frontier | never: it leaves notes for the admin |
 | `SubmitForReview` | | |
 
 All checks share two retries per post. After that, the post is dropped.
@@ -366,13 +366,10 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   voice must have a narration that carries the plan's hook; a silent draft is sent back.
   Without an approved (and usable) voice the video goes out with ambient sound only, and the review card
   shows a blocking note, *voice not approved*, instead of going mute unnoticed.
-- **Alpha review mode** (`GENAI_ALPHA_REVIEW_MODE`, on by default in the alpha compose): the
-  media critique runs once and never regenerates or drops a post (no paid regeneration of a
-  good video); its findings reach the admin review card as **notes**, *blocking* when the
-  critique said the media can't be published as it is, *minor* otherwise (the text critique's
-  issues are minor). Every post goes to the review queue anyway. The admin's "regenerate once,
-  with a note" button is not built yet (issue #122, part 2: it needs the post workflow to take
-  a regeneration request).
+- **The media critique only leaves notes** (ADR 0028, 0029): it checks for nudity, real
+  brand logos, gore, anyone looking under 18 and harmful text (a blocking note if one
+  fails), and notes a likeness to a real public figure or a drift from the reference images
+  (never blocking). It never regenerates or drops a post: a person reviews every one.
 - **Not built yet:** what writes side characters (the storyline engine only reads them).
 
 ## Simulation

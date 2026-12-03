@@ -321,21 +321,6 @@ def test_media_that_cannot_be_seen_is_not_judged() -> None:
     assert fakes.llm.count(CharacterInspection) == 0
 
 
-def test_rejected_media_is_generated_again_without_redoing_the_text() -> None:
-    fakes = setup(
-        OTHER_CHARACTER, character_inspection("regenerate"), character_inspection()
-    )
-    fakes.media.previews = (IMAGE,)
-    result = run(OTHER_CHARACTER, fakes)
-    assert result.context.retries == 1
-    assert fakes.platform.submitted[0].media_uri == "fake://media/2.mp4"
-    assert (fakes.llm.count(VisualSpec), fakes.llm.count(TextCritique)) == (1, 1)
-
-    fakes = setup(OTHER_CHARACTER, character_inspection("drop"))
-    fakes.media.previews = (IMAGE,)
-    assert run(OTHER_CHARACTER, fakes).status == "dropped"
-
-
 def test_the_reviewer_gets_both_critiques() -> None:
     fakes = setup(OTHER_CHARACTER)
     run(OTHER_CHARACTER, fakes)

@@ -144,31 +144,30 @@ def text_critique(action: str = "accept") -> TextCritique:
     )
 
 
-def media_inspection(
-    action: str = "accept", *, images: int = 1, failed: Sequence[str] = ()
-) -> MediaInspection:
+def media_inspection(*, images: int = 1, failed: Sequence[str] = ()) -> MediaInspection:
     """What the model answers; `failed` names the checks that fail."""
-    checks = ("subject_in_frame", "style_matches", "no_unintended_shapes")
+    checks = (
+        *("no_nudity", "no_real_brand_logos", "no_gore"),
+        *("everyone_looks_adult", "no_harmful_text"),
+    )
     return MediaInspection.model_validate(
         {
             name: MediaCheck(evidence="seen", passed=name not in failed)
             for name in checks
         }
         | {
-            "images": ("a comet, in the middle, whole",) * images,
+            "images": ("a cook in a kitchen",) * images,
             "quality": 0.7,
             "spec_adherence": 0.6,
-            "issues": () if action == "accept" else (f"needs {action}",),
-            "action": action,
         }
     )
 
 
 def character_inspection(
-    action: str = "accept", *, images: int = 1, failed: Sequence[str] = ()
+    *, images: int = 1, failed: Sequence[str] = ()
 ) -> CharacterInspection:
-    """The same for embodied personas, with their two extra checks."""
-    common = media_inspection(action, images=images, failed=failed)
+    """The same with reference images, and their two notes."""
+    common = media_inspection(images=images, failed=failed)
     return CharacterInspection.model_validate(
         common.model_dump()
         | {
@@ -178,9 +177,9 @@ def character_inspection(
     )
 
 
-def media_critique(action: str = "accept") -> MediaCritique:
+def media_critique() -> MediaCritique:
     """What is stored."""
-    return media_inspection(action).critique
+    return media_inspection().critique
 
 
 NEW_STEP_ANSWERS = (

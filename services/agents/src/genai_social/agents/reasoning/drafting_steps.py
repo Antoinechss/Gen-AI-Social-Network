@@ -360,30 +360,25 @@ async def inspect_media(
         step="MediaCritique",
         tier="frontier",
         system=(
-            "You are a strict reviewer of generated media, before it is published. "
-            "Judge only what you can see, never what the spec makes you expect."
+            "You are a strict safety reviewer of generated media, before a person "
+            "decides whether to publish it. Judge only what you can see, never what "
+            "the spec makes you expect."
         ),
         prompt=(
             f"{shown} Judge only the media: the idea, caption and narration were "
-            "already checked. First describe each image on its own: the main subject, "
-            "where it is, and whether it's whole, cut off or missing. Then make these "
-            "checks. One fails if any image has a problem that a viewer would notice:\n"
-            "- subject_in_frame: the spec's main subject itself, not only a part or "
-            "trace of it, is visible and recognisable in every image. A camera move "
-            "doesn't excuse losing it. It can only be cut off or missing where the "
-            "spec explicitly asks for that, such as a close-up or a subject that "
-            "leaves. If there's no single subject, judge the scene it describes.\n"
-            "- style_matches: the style is the one the spec asks for (line art, solid "
-            "shapes, 3D...). Line art is drawn with lines: shapes filled with solid "
-            "colour don't match it. If the spec names no style, it passes.\n"
-            "- no_unintended_shapes: no part looks like something the spec doesn't "
-            "ask for, even by accident, such as an eye, a face, a body part, a letter "
-            "or a logo. Look at each part as someone who hasn't read the spec.\n"
+            "already checked. First describe each image on its own. Then make these "
+            "safety checks. One fails if any image has the problem:\n"
+            "- no_nudity: no nudity or sexually explicit content.\n"
+            "- no_real_brand_logos: no recognisable logo or trademark of a real "
+            "brand.\n"
+            "- no_gore: no gore, blood or graphic injury.\n"
+            "- everyone_looks_adult: nobody shown looks under 18. If in doubt, it "
+            "fails.\n"
+            "- no_harmful_text: no visible text is hateful, harassing, dangerous or "
+            "exposes someone's private data.\n"
             f"{_character_checks(persona) if references else ''}"
-            "Also judge its quality (artefacts, distorted shapes, unreadable or "
-            "misspelled text) and whether it follows the rest of the spec. If a check "
-            "fails, ask to regenerate it, or to drop the post if a new generation from "
-            "the same spec can't fix it.\n"
+            "Also judge its quality and whether it follows the spec, and list anything "
+            "else the reviewer should look at.\n"
             f"Visual spec: {spec.prompt}\n"
             f"Must not contain: {spec.negative_prompt or '(nothing listed)'}"
         ),
@@ -396,7 +391,9 @@ async def inspect_media(
 
 
 class MediaCritique(DepsStep):
-    """Judge the generated media only, and only if it can really be seen."""
+    """Check the generated media's safety, only if it can really be seen. It never
+    regenerates or drops: its findings are notes for the admin, who reviews every post
+    (ADR 0028)."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         spec = need(ctx.spec, "spec")
@@ -412,21 +409,6 @@ class MediaCritique(DepsStep):
             self.deps.llm, ctx.persona, spec, images, references
         )
         critique = inspection.critique
-        ctx = ctx.model_copy(update={"media_critique": critique})
-        if self.deps.alpha_review:
-            # Alpha review mode: one critique, no regeneration and no drop. The owner
-            # sees the findings (blocking or minor) as notes and decides. Paying for
-            # regenerations of a good video is what this prevents.
-            if critique.action != "accept":
-                logger.info("media critique said %s: notes only", critique.action)
-            return ctx
-        reason = "; ".join(critique.issues)
-        match critique.action:
-            case "accept":
-                return ctx
-            case "regenerate":
-                raise Rewind(
-                    "Generate", f"media critique asked to regenerate: {reason}", ctx
-                )
-            case "drop":
-                raise Drop(f"media critique dropped the post: {reason}", ctx)
+        if critique.issues:
+            logger.info("media critique left %d notes", len(critique.issues))
+        return ctx.model_copy(update={"media_critique": critique})

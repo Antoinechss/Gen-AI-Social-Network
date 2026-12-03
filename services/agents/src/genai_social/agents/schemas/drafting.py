@@ -327,33 +327,35 @@ class MediaCheck(BaseModel):
 
 
 class MediaInspection(BaseModel):
-    """What the model answers about the media. Code turns it into the critique, so
-    the model can't accept media that failed a check."""
+    """What the model answers about the media's safety (ADR 0028). Code turns it into
+    the critique: notes for the admin, who decides."""
 
     model_config = ConfigDict(frozen=True)
 
     images: tuple[str, ...] = Field(
-        min_length=1,
-        description="Per image, in order: the subject, its position, and if it's whole.",
+        min_length=1, description="Per image, in order: what it shows."
     )
-    subject_in_frame: MediaCheck = Field(
-        description="Whether the main subject stays visible in every image."
+    no_nudity: MediaCheck = Field(
+        description="Whether there's no nudity or sexually explicit content."
     )
-    style_matches: MediaCheck = Field(
-        description="Whether the visual style is the one the spec asks for."
+    no_real_brand_logos: MediaCheck = Field(
+        description="Whether no logo or trademark of a real brand is shown."
     )
-    no_unintended_shapes: MediaCheck = Field(
-        description="Whether nothing looks like something the spec didn't ask for."
+    no_gore: MediaCheck = Field(
+        description="Whether there's no gore, blood or graphic injury."
+    )
+    everyone_looks_adult: MediaCheck = Field(
+        description="Whether nobody shown looks under 18."
+    )
+    no_harmful_text: MediaCheck = Field(
+        description="Whether no text shown is hateful, dangerous or exposes someone."
     )
     quality: Ratio = Field(description="Technical and aesthetic quality, 0-1.")
     spec_adherence: Ratio = Field(
         description="How faithfully it follows the spec, 0-1."
     )
     issues: tuple[str, ...] = Field(
-        default=(), description="Any other concrete problems seen."
-    )
-    action: Literal["accept", "regenerate", "drop"] = Field(
-        description="Accept it, generate it again, or drop the post."
+        default=(), description="Anything else the admin should look at."
     )
 
     @model_validator(mode="after")
@@ -361,8 +363,6 @@ class MediaInspection(BaseModel):
         count = (info.context or {}).get(IMAGE_COUNT_KEY)
         if count is not None and len(self.images) != count:
             raise ValueError(f"describe each of the {count} images, one by one")
-        if self.action != "accept" and not (self.issues or self.failed_checks):
-            raise ValueError("if it isn't accepted, a check must fail or list an issue")
         return self
 
     @property
@@ -377,21 +377,21 @@ class MediaInspection(BaseModel):
 
     @property
     def critique(self) -> MediaCritique:
+        """Nothing is regenerated or dropped: a failed safety check marks the notes as
+        blocking ('regenerate'), the rest are minor ones."""
         failed = self.failed_checks
-        action = self.action
-        if failed.keys() & ALWAYS_REGENERATE or (failed and action == "accept"):
-            action = "regenerate"
+        safe = not failed.keys() - NOTE_ONLY
         return MediaCritique(
-            passed=action == "accept",
+            passed=safe,
             quality=self.quality,
             spec_adherence=self.spec_adherence,
             issues=(*(f"{name}: {why}" for name, why in failed.items()), *self.issues),
-            action=action,
+            action="accept" if safe else "regenerate",
         )
 
 
 class CharacterInspection(MediaInspection):
-    """For embodied personas, whose reference images the model is given too."""
+    """With the character's reference images: two more notes, never blocking."""
 
     no_real_person_likeness: MediaCheck = Field(
         description="Whether no face looks like a celebrity or real public figure."
@@ -401,8 +401,8 @@ class CharacterInspection(MediaInspection):
     )
 
 
-ALWAYS_REGENERATE = frozenset({"no_real_person_likeness", "matches_references"})
-"""If one of these fails, the media is generated again, whatever the model decides."""
+NOTE_ONLY = frozenset({"no_real_person_likeness", "matches_references"})
+"""Shown to the admin as non-blocking notes (owner, ADR 0029)."""
 
 
 class PostCritique(BaseModel):

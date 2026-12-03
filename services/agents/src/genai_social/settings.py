@@ -125,10 +125,6 @@ class Settings(BaseSettings):
     """GENAI_EMBEDDER_CACHE_DIR: where the local embedder keeps its model. The image
     sets it to the folder it bundles the model in; without it, fastembed's default."""
 
-    alpha_review_mode: bool = False
-    """GENAI_ALPHA_REVIEW_MODE: the media critique runs once and never regenerates or
-    drops a post: its findings go to the admin review queue as notes."""
-
     langfuse_log_content: bool = False
     """GENAI_LANGFUSE_LOG_CONTENT: also send to Langfuse the prompts and answers of the
     steps in llm.tracing.CONTENT_STEPS, none of which is given a person's comment

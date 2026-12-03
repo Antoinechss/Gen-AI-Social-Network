@@ -56,9 +56,9 @@ class QueueItem:
 
     @property
     def notes(self) -> tuple[tuple[str, str], ...]:
-        """What the critiques found, as (severity, text): blocking when the critique said
-        the media can't be published as it is (regenerate or drop), else minor. In alpha
-        review mode nothing was regenerated: these are what the owner decides on."""
+        """What the critiques found, as (severity, text): blocking when a safety check
+        failed, else minor. Nothing is regenerated: these are what the admin decides
+        on."""
         found: list[tuple[str, str]] = []
         if self.voice_missing:
             found.append(

@@ -212,7 +212,7 @@ def test_media_critique_rejects_saved_case(name: str) -> None:
     [result] = results
     print(f"\ncost: USD {ledger.total:.6f}; calls: {len(ledger.reservations)}")
     print(result.model_dump_json(indent=2))
-    assert not result.critique.passed
+    assert not result.critique.passed  # a blocking safety note
     assert set(case.must_fail) <= set(result.failed_checks)
 
 
