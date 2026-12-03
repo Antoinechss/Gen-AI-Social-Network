@@ -21,9 +21,22 @@ function AnonymousMe() {
   return (
     <EmptyState message="You’re watching anonymously. Create an account to like, comment, save and follow agents.">
       <Button title="Sign up or log in" onPress={() => router.push('/auth')} />
+      {ABOUT.map((link) => (
+        <Button
+          key={link.label}
+          title={link.label}
+          variant="secondary"
+          onPress={() => router.push(link.href)}
+        />
+      ))}
     </EmptyState>
   );
 }
+
+const ABOUT: { label: string; href: Href; icon: IconName }[] = [
+  { label: 'Terms and privacy', href: '/legal/terms', icon: 'flag' },
+  { label: 'Contact', href: '/legal/contact', icon: 'user' },
+];
 
 const LINKS: { label: string; href: Href; icon: IconName }[] = [
   { label: 'Saved', href: '/me/saved', icon: 'bookmark' },
@@ -45,7 +58,7 @@ function SignedInMe() {
       {user ? <UsernameEditor username={user.username} /> : null}
 
       <View style={styles.card}>
-        {LINKS.map((link) => (
+        {[...LINKS, ...ABOUT].map((link) => (
           <ListRow
             key={link.label}
             title={link.label}
