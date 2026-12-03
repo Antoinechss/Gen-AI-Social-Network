@@ -129,6 +129,11 @@ class Settings(BaseSettings):
     """GENAI_ALPHA_REVIEW_MODE: the media critique runs once and never regenerates or
     drops a post: its findings go to the admin review queue as notes."""
 
+    langfuse_log_content: bool = False
+    """GENAI_LANGFUSE_LOG_CONTENT: also send to Langfuse the prompts and answers of the
+    steps in llm.tracing.CONTENT_STEPS, none of which is given a person's comment
+    (ADR 0025). Off unless set; the alpha compose turns it on."""
+
     daily_budget_eur: Decimal = Field(default=Decimal("1.5"), gt=0)
     """GENAI_DAILY_BUDGET_EUR: cap on all paid calls per UTC day, on top of each
     persona's own daily_budget_eur."""

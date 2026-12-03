@@ -1,6 +1,7 @@
 # 0003: LiteLLM as the LLM gateway
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by [0025](0025-langfuse-content.md): some steps may send
+  their content to Langfuse.
 - **Date:** 2026-11-29
 - **Source:** PR #10 (ee8f113)
 

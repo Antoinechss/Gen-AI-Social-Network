@@ -519,8 +519,12 @@ rejection marks it rejected (with the reason) and records the feedback.
   daily reflection is skipped. A post an admin approved is always published and
   remembered, if need be without an embedding (topic dedup then ignores it).
 - **Langfuse** gets every call's persona, tier, step, model, tokens and cost (USD),
-  grouped into one session per workflow run. Prompts and answers are **not** sent: they
-  can contain human comments. Tracing failures are logged and never break a run.
+  grouped into one session per workflow run. Prompts and answers are **not** sent unless
+  `GENAI_LANGFUSE_LOG_CONTENT=true` ([ADR 0025](../../docs/decisions/0025-langfuse-content.md)):
+  then those of `DraftText`, `FactCheck`, `WriteSpec`, `TextCritique` and `MediaCritique`
+  are (images only counted). No other step's are, and never moderation's. The list leaves
+  out every step that is given people's comments or memory made from them, which a
+  deletion couldn't erase there. Tracing failures are logged and never break a run.
 - **Don't mix embedders** in one database: fake and local vectors can't be compared. Moving from OpenAI (1536 dimensions) to the local model, migration 0023 emptied the old embeddings (a null embedding is skipped by the searches).
 
 ### Faceless personas, story mode and character kind

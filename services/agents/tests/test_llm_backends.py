@@ -118,7 +118,9 @@ class Backend:
         usd_to_eur: str = "1",
         deadline_s: float = 30,
         respond: Responder | None = None,
+        trace_content: bool = False,
     ) -> None:
+        self.trace_content = trace_content
         self.requests: list[httpx.Request] = []
         self.ledger = FakeLedger()
         self.tracer = FakeTracer()
@@ -155,11 +157,12 @@ class Backend:
         output_type: type[T],
         tier: LLMTier = "frontier",
         images: tuple[MediaImage, ...] = (),
+        step: str = "Plan",
     ) -> T:
         return self.run(
             lambda client: client.generate(
                 persona=self.persona,
-                step="Plan",
+                step=step,
                 tier=tier,
                 system="You are Nova.",
                 prompt="Plan a post.",
@@ -178,6 +181,7 @@ class Backend:
                 calls=self.calls,
                 deadline_s=self.deadline_s,
                 http_client=http,
+                trace_content=self.trace_content,
             )
             return await call(client)
 
@@ -521,3 +525,67 @@ def test_keys_never_reach_the_most_detailed_pytest_report(kind: str, use: str) -
     if kind in ("rejected", "timeout"):
         is_detached = chained == [None, None]
         assert is_detached, "the provider's exception is still attached"
+
+
+# --- Langfuse content (ADR 0025) ---
+
+
+def test_prompts_and_answers_are_sent_to_the_tracer_only_when_asked() -> None:
+    off = Backend(message({"passed": True}))
+    off.generate(Verdict, step="DraftText")
+    [(info, _)] = off.tracer.calls
+    assert info.input is None and off.tracer.outputs == [None]  # metadata only
+
+    on = Backend(message({"passed": True}), trace_content=True)
+    on.generate(Verdict, step="DraftText")
+    [(info, _)] = on.tracer.calls
+    assert info.input == [
+        {"role": "system", "content": "You are Nova."},
+        {"role": "user", "content": "Plan a post."},
+    ]
+    [output] = on.tracer.outputs
+    assert output is not None and "passed" in str(output)
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        *("Plan", "Reflect", "ContinuityCheck", "GroundedResearch", "FindPages1"),
+        *("DraftReplies", "DraftReply", "DraftBanter", "DailyReflection"),
+        *("StoryUpdate", "DaySummary", "ChapterSummary", "ANewStep"),
+    ],
+)
+def test_other_steps_send_metadata_only_even_with_content_on(step: str) -> None:
+    backend = Backend(message({"passed": True}), trace_content=True)
+    backend.generate(Verdict, step=step)
+    [(info, _)] = backend.tracer.calls
+    assert info.input is None and backend.tracer.outputs == [None]
+
+
+def test_a_call_about_people_never_sends_its_content() -> None:
+    """Moderation has no persona: even with content on, nothing leaves."""
+    backend = Backend(message({"passed": True}), trace_content=True)
+
+    async def main() -> None:
+        http = AsyncHTTPHandler()
+        http.client = httpx.AsyncClient(transport=backend.transport)
+        client = LiteLLMClient(
+            models=load_llm_model_map(),
+            api_key=SecretStr(KEY),
+            calls=backend.calls,
+            http_client=http,
+            trace_content=True,
+        )
+        await client.generate_for(
+            persona_id=None,
+            profile="default",
+            step="DraftText",  # even under a step that agents' calls may send
+            tier="cheap",
+            system="judge",
+            prompt="a person's comment",
+            output_type=Verdict,
+        )
+
+    asyncio.run(main())
+    [(info, _)] = backend.tracer.calls
+    assert info.input is None and backend.tracer.outputs == [None]
