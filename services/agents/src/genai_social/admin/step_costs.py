@@ -129,11 +129,14 @@ def to_markdown(
     if not rows:
         return "\n".join([*lines, "No paid calls that day."])
     runs = groupby(rows, key=lambda r: (r.persona, r.workflow_id, r.run_id))
-    for (persona, workflow_id, _), group in runs:
+    for (persona, workflow_id, run_id), group in runs:
         steps = list(group)
         outcome = next((s.outcome for s in steps if s.outcome), None)
-        who = f"@{persona}" if persona else "no persona"
+        # In backticks: pasted into GitHub, a bare @handle would notify someone.
+        who = f"`@{persona}`" if persona else "no persona"
         what = f"`{workflow_id}`" if workflow_id else "outside a workflow"
+        if run_id:
+            what += f" (run `{run_id[:8]}`)"
         title = f"### {who}, {what}" + (f", {outcome}" if outcome else "")
         lines += [title, "", *_table(steps, usd_to_eur), ""]
     total = sum((row.cost_usd for row in rows), ZERO)

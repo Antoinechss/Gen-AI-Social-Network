@@ -630,7 +630,8 @@ see the dollars billed. The CSV export is a copy of the ledger, so it stays in d
 
 **Cost per step** of a day's runs, from a terminal (read-only, free; a UTC day, default
 today): each run's steps with their calls, model, dollars billed and euros, then the day's
-total.
+total. A run that goes past midnight UTC only shows that
+day's calls, its total included.
 
 ```sh
 uv run python -m genai_social.admin.step_costs --day 2026-12-02

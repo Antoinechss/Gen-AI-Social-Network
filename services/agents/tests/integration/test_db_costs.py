@@ -488,3 +488,27 @@ def test_a_days_costs_are_split_by_run_and_step(db: str) -> None:
         assert await step_costs(sessions, MONDAY.date(), demo=True) == []
 
     run_db(db, scenario)
+
+
+def test_a_runs_steps_are_split_by_model_in_the_order_first_called(db: str) -> None:
+    second = replace(
+        call("0.2", run=RUN, ts=MONDAY + timedelta(seconds=5)), step="DraftText"
+    )
+    other_model = replace(
+        call("0.1", run=RUN, ts=MONDAY + timedelta(seconds=2)), model="n"
+    )
+    first = call("0.3", run=RUN)
+
+    async def scenario(sessions: Sessions) -> None:
+        ledger = await add_personas(sessions)
+        for reservation in (second, other_model, first):
+            await ledger.reserve(reservation)
+        await ledger.tag_outcome(RUN, "published")
+        rows = await step_costs(sessions, MONDAY.date(), demo=False)
+        assert [(r.step, r.model, r.outcome) for r in rows] == [
+            ("Plan", "m", "published"),
+            ("Plan", "n", "published"),
+            ("DraftText", "m", "published"),
+        ]
+
+    run_db(db, scenario)

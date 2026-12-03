@@ -46,7 +46,7 @@ def test_each_run_has_its_steps_and_total_and_the_day_has_one() -> None:
     text = to_markdown(rows, DAY, Decimal("0.5"), demo=False)
     for expected in (
         "## Cost per step, 2026-12-02 (UTC)",
-        "### @nova_chef, `post-nova_chef-1`, published",
+        "### `@nova_chef`, `post-nova_chef-1` (run `run-1`), published",
         "| Plan | llm | m | 2 | $0.1000 | €0.0500 |",
         "| Generate | video | m | 1 (1 unsettled) | $2.00 | €1.00 |",
         "| **Total** | | | 3 | $2.10 | €1.05 |",
