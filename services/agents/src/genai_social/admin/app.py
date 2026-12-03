@@ -26,6 +26,7 @@ from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
 from genai_social.admin.signals import ReviewSignaller, SignalFailed
 from genai_social.admin.store import ReviewStore
+from genai_social.admin.today import TodayStore, alerts
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.llm.budget import CATEGORIES
 from genai_social.media.s3 import StorageUnavailable
@@ -126,6 +127,7 @@ def create_app(
     signaller: ReviewSignaller,
     costs: CostStore,
     caps: Caps,
+    today: TodayStore | None = None,
     langfuse_project_url: str | None = None,
     media: MediaStorage | None = None,
     clock: Clock = _utcnow,
@@ -171,7 +173,11 @@ def create_app(
     def render(
         request: Request, name: str, status_code: int = 200, **context: Any
     ) -> Response:
-        context |= {"htmx_url": HTMX_URL, "htmx_integrity": HTMX_INTEGRITY}
+        context |= {
+            "htmx_url": HTMX_URL,
+            "htmx_integrity": HTMX_INTEGRITY,
+            "has_today": today is not None,
+        }
         return TEMPLATES.TemplateResponse(
             request, name, context, status_code=status_code
         )
@@ -192,7 +198,9 @@ def create_app(
     async def login(request: Request, token: Annotated[str, Form()] = "") -> Response:
         if not secrets.compare_digest(token.encode(), expected):
             return render(request, "login.html", 401, error="Wrong token.")
-        response = RedirectResponse("/", status_code=303)
+        response = RedirectResponse(
+            "/today" if today is not None else "/", status_code=303
+        )
         response.set_cookie(COOKIE, token, httponly=True, samesite="strict")
         return response
 
@@ -211,6 +219,24 @@ def create_app(
     async def queue(request: Request) -> Response:
         items = await store.queue()
         return render(request, "queue.html", items=items, now=clock())
+
+    @app.get("/today", dependencies=[Depends(page_auth)])
+    async def today_page(request: Request) -> Response:
+        """What needs a look, and what happened since midnight UTC (issue #103)."""
+        if today is None:
+            return Response("not available", status_code=404)
+        now = clock()
+        counts = await today.today(now)
+        report = await costs.report(now, demo=False)
+        daily = spending(report, caps, now)[0]
+        return render(
+            request,
+            "today.html",
+            today=counts,
+            alert_list=alerts(counts, daily, now),
+            spending=daily,
+            rate=caps.usd_to_eur,
+        )
 
     @app.get("/history", dependencies=[Depends(page_auth)])
     async def history(request: Request) -> Response:
