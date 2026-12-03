@@ -347,6 +347,13 @@ class RememberDayInput(BaseModel):
     at: AwareDatetime
 
 
+class UpdateStoryInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    at: AwareDatetime
+
+
 class CompressWeekInput(BaseModel):
     model_config = ConfigDict(frozen=True)
 

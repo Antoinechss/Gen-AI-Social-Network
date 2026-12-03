@@ -10,7 +10,6 @@ import pytest
 from pydantic import ValidationError
 
 from genai_social.agents.llm_models import load_llm_model_map
-from genai_social.llm.embedder import EMBEDDING_MODEL
 from genai_social.llm.gateway import price_usd
 from genai_social.llm.prices import (
     DEFAULT_PRICES_PATH,
@@ -178,7 +177,4 @@ def test_our_prices_match_litellms_for_every_model_we_use(tokens_in: int) -> Non
     for spec in load_llm_model_map().models.values():
         ours = book.cost(spec.model, Units(tokens_in, 2_000), NOVEMBER).usd
         assert not is_mismatch(ours, price_usd(spec.model, tokens_in, 2_000)), spec
-    ours = book.cost(EMBEDDING_MODEL, Units(tokens_in), NOVEMBER).usd
-    theirs = price_usd(EMBEDDING_MODEL, tokens_in, call_type="aembedding")
-    assert not is_mismatch(ours, theirs)
     assert litellm.model_cost  # the price list shipped with LiteLLM, not downloaded

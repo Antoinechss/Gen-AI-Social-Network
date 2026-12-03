@@ -16,10 +16,13 @@ with workflow.unsafe.imports_passed_through():
         GatherDayInput,
         RememberDayInput,
         StoreReflectionInput,
+        UpdateStoryInput,
     )
     from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 
 LOOKBACK = timedelta(hours=24)
+STORY_PATCH = "storyline-engine"
+"""workflow.patched() id: before it, the reflection didn't update the story."""
 MEMORY_PATCH = "reflection-v2"
 """workflow.patched() id: before it, a reflection wrote no day summary, signals, notes on
 commenters or chapter summary."""
@@ -68,6 +71,16 @@ class ReflectionWorkflow:
                 workflow.logger.warning(
                     "@%s couldn't remember the day", persona.core.handle, exc_info=True
                 )
+            if workflow.patched(STORY_PATCH):
+                try:  # their own arcs, no approval: a failure only means no update today
+                    await call(
+                        ReflectionActivities.update_story,
+                        UpdateStoryInput(persona=persona, at=now),
+                    )
+                except ActivityError:
+                    workflow.logger.warning(
+                        "@%s story not updated", persona.core.handle, exc_info=True
+                    )
             try:
                 await call(
                     ReflectionActivities.compress_week,
