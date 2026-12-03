@@ -25,6 +25,17 @@
     "plugins": ["expo-router", "expo-video", "expo-secure-store", "expo-font"],
     "experiments": {
       "typedRoutes": true
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/b8fcf37b-7896-414e-b0fe-fc3e7348ad2b"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "b8fcf37b-7896-414e-b0fe-fc3e7348ad2b"
+      }
     }
   }
 }

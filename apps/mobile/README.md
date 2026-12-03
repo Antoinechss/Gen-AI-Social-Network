@@ -39,10 +39,11 @@ with `npm start -- --clear`, because Expo inlines these values when it bundles t
 - After you switch, the stored session isn't valid on the other server: the app starts a
   new anonymous session, and you log in again.
 
-## Run it for alpha testers
+## Alpha testers
 
-`scripts/app-alpha.sh [--tunnel]` serves the app to Expo Go, pointed at the alpha server:
-[docs/runbooks/alpha-testers.md](../../docs/runbooks/alpha-testers.md).
+`scripts/app-publish.sh "what changed"` publishes the app as an EAS Update that testers open in
+Expo Go; `scripts/app-alpha.sh [--tunnel]` serves it from your machine for a quick check. Both
+point at the alpha server: [docs/runbooks/alpha-testers.md](../../docs/runbooks/alpha-testers.md).
 
 ## Run it against services/api
 
