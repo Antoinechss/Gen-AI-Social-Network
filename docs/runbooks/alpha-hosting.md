@@ -9,7 +9,7 @@ Budget: $10 to $20 a month. Check each price before you buy.
 
 | What | Notes |
 |---|---|
-| A server in the EU | 4 vCPU, 8 GB, x86 or ARM, 80 GB disk or more, Ubuntu 24.04, with your SSH key |
+| A server in the EU | 4 vCPU, 8 GB, x86 (amd64: the images are built for nothing else), 80 GB disk or more, Ubuntu 24.04, with your SSH key |
 | The domain `genialsocial.app`, on Cloudflare | for `api.genialsocial.app` and `media.genialsocial.app` |
 | Cloudflare R2, EU jurisdiction | three buckets, made: `genial-media-private`, `genial-media-public` and `genial-backups` ([media.md](media.md#cloudflare-r2)). The S3 endpoint is `https://<account id>.eu.r2.cloudflarestorage.com` |
 | A Tailscale account | the free plan is enough for the alpha |
