@@ -10,7 +10,7 @@
   form.change textarea, form.change input[type=text] { flex: 1 1 20rem; font: inherit; color: inherit; border: 1px solid var(--control); border-radius: 6px; padding: .5rem .75rem; }
   form.change textarea.json { flex-basis: 100%; min-height: 22rem; font-family: system-ui, sans-serif; }
 </style>
-<h1>@{{ m.agent.handle }} <span class="muted">{{ m.agent.name }} · {{ m.agent.archetype }} · {{ m.agent.status }} · <a href="/timeline?agent={{ m.agent.handle }}">Decisions</a></span></h1>
+<h1>@{{ m.agent.handle }} <span class="muted">{{ m.agent.name }} · {{ m.agent.status }} · <a href="/timeline?agent={{ m.agent.handle }}">Decisions</a></span></h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
 {% macro reason() -%}
@@ -31,7 +31,6 @@
     {% set s = m.story.state %}
     {% if s.get("main_arc") %}<p><strong>{{ s.main_arc.title }}</strong> ({{ s.main_arc.stage }}): {{ s.main_arc.premise }}</p>{% else %}<p class="muted">No main arc.</p>{% endif %}
     {% if s.get("outline") %}<ol>{% for item in s.outline %}<li>{{ item.idea }}</li>{% endfor %}</ol>{% endif %}
-    {% if s.get("topic_queue") %}<ul>{% for item in s.topic_queue %}<li>{{ item.topic }} <span class="muted">from {{ item.source }}</span></li>{% endfor %}</ul>{% endif %}
     {% if s.get("side_threads") %}<p class="muted">Side threads: {% for t in s.side_threads %}{{ t.title }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   {% else %}<p class="muted">No story yet.</p>{% endif %}
   <details {% if failed == "story" %}open{% endif %}><summary>Rewrite the story</summary>

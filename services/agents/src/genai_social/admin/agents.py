@@ -68,7 +68,6 @@ class NoSuchAgent(LookupError):
 class AgentLine:
     handle: str
     name: str
-    archetype: str
     status: str
 
 
@@ -219,7 +218,7 @@ def _utcnow() -> datetime:
 
 def _line(row: PersonaRow) -> AgentLine:
     name = row.data.get("core", {}).get("display_name", row.handle)
-    return AgentLine(row.handle, name, row.archetype, row.status)
+    return AgentLine(row.handle, name, row.status)
 
 
 class PostgresAgentStore:
