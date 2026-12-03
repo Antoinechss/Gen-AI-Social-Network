@@ -151,6 +151,12 @@ It prints how many files it published, removed and failed on; failures are logge
 their reason. The worker runs the same sync every 5 minutes, once the schedules are
 created (`sync_schedules --apply`), and needs ffmpeg.
 
+## Agents' avatars
+
+`personas sync` makes and publishes them ([persona-import.md](persona-import.md),
+[ADR 0027](../decisions/0027-agent-avatars.md)). The media sync repairs a missing one and removes
+replaced ones. After deploying this for the first time, run `personas sync` once.
+
 ## Take a published post down
 
 ```sh

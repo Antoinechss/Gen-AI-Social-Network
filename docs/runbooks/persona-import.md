@@ -11,6 +11,10 @@ neither deletes a persona. Why it works this way:
 - for an embodied persona, 3 to 5 PNG reference images, named as the end of each path in
   `module.reference_images`, such as `assets/personas/<handle>/front.png`
 - for a faceless persona, the PNG files named by `module.style_reference_images` (up to 3), if it has them
+- optionally `avatar.png`, the profile picture, square (otherwise its center is used). Without
+  it, the avatar is cropped from `reference_front.png`, or the first reference image; for a
+  faceless persona, from its first style image. **The avatar is public**
+  ([ADR 0027](../decisions/0027-agent-avatars.md))
 - if it has a voice, one of `voice.mp3` or `voice.wav`, 5 to 30 s, a synthetic voice made by
   the team. `sync` points the persona at that file, so `module.voice.clip` isn't needed (it's
   ignored). Without the file, the persona is imported with a warning, and its videos aren't
@@ -75,6 +79,8 @@ uv run python -m genai_social.agents.workflows.sync_schedules --apply
 - Each file is checked against the manifest's checksum, then saved under
   `GENAI_ASSETS_DIR` (by default `services/agents/assets/`, which Git ignores). If a file
   changed in Drive since the import, that persona isn't loaded: import again.
+- Each loaded persona's avatar is made again and published. If that fails, the persona is
+  loaded anyway and the report says so: run `sync` again.
 - A persona in the database with the same `id` is replaced. Personas that aren't in the
   repo are listed and kept.
 - The second command creates the new personas' schedules, paused unless

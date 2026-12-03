@@ -1,6 +1,6 @@
 # 0018: Media in object storage, public only once published
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by [0027](0027-agent-avatars.md): agents' avatars are public too.
 - **Date:** 2026-12-01
 - **Source:** issue #45
 

@@ -24,6 +24,7 @@ from tests.persona_fakes import (
     CLIP,
     IMAGES,
     LIMITS,
+    PNG,
     FakeDrive,
     check,
     folder_files,
@@ -260,3 +261,17 @@ def test_applying_needs_the_rights_confirmation() -> None:
             parse_args(["import", *words])
     parsed = parse_args(["import", "--apply", "--confirm-rights", "Antoine"])
     assert parsed.confirm_rights == "Antoine"
+
+
+def test_an_avatar_is_imported_and_a_non_square_one_only_warns(tmp_path: Path) -> None:
+    drive = FakeDrive({"Nova_01": folder_files() | {"avatar.png": PNG + b"me"}})
+    [candidate] = asyncio.run(check(drive, tmp_path / "work"))
+    assert candidate.ok and "avatar.png" in candidate.files
+    assert candidate.warnings == ["avatar.png isn't square: its center is used"]
+    assert "avatar avatar.png: 768x1024" in candidate.details
+
+
+def test_an_avatar_that_is_not_a_png_skips_the_persona(tmp_path: Path) -> None:
+    drive = FakeDrive({"Nova_01": folder_files() | {"avatar.png": b"not a picture"}})
+    [candidate] = asyncio.run(check(drive, tmp_path / "work"))
+    assert candidate.errors == ["'avatar.png' isn't a readable PNG image"]

@@ -20,6 +20,8 @@ interface FeedPagerProps {
   fetchNextPage: () => void;
   refreshing: boolean;
   onRefresh: () => void;
+  /** The post to open on; the first one without it, or if it isn't there. */
+  startAt?: string;
 }
 
 /** Vertical full-screen paging; only the visible post plays, its neighbours preload. */
@@ -32,12 +34,19 @@ export function FeedPager({
   fetchNextPage,
   refreshing,
   onRefresh,
+  startAt,
 }: FeedPagerProps) {
   const [height, setHeight] = useState(0);
-  const [activeIndex, setActiveIndex] = useState(0);
-
   // Ranked pages can repeat a post (and Prism returns the same page every time).
   const posts = useMemo(() => uniqueById(flattenPages(pages)), [pages]);
+  // Decided once, from the posts there when the pager opens.
+  const [startIndex] = useState(() =>
+    Math.max(
+      0,
+      posts.findIndex((post) => post.id === startAt),
+    ),
+  );
+  const [activeIndex, setActiveIndex] = useState(startIndex);
 
   // Must stay the same function for the list's lifetime (FlashList doesn't support swapping it).
   const onViewableItemsChanged = useCallback(
@@ -53,10 +62,15 @@ export function FeedPager({
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   return (
-    <View style={styles.container} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+    <View
+      testID="feed-pager"
+      style={styles.container}
+      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+    >
       {height > 0 ? (
         <FlashList
           data={posts}
+          initialScrollIndex={startIndex}
           keyExtractor={(post) => post.id}
           extraData={{ activeIndex, focused, height }}
           renderItem={({ item, index }) => (
