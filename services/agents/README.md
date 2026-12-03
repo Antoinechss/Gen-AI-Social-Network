@@ -362,6 +362,9 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   pending and rejected posts don't. A person's deletion marks story versions made from
   their comments stale (remade at the next
   reflection; Plan ignores a stale story meanwhile). Story time is real time.
+- **Photo posts** hold 1 to 4 images: `WriteSpec` writes the cover and up to 3 slides,
+  each with an alt text; every image gets the character's identity and is critiqued,
+  reviewed, published and taken down with the post (`platform.posts.more_media_uris`).
 - **Video days** (ADR 0028, [storyline.py](src/genai_social/agents/reasoning/storyline.py)):
   each persona posts once a day. On at most 2 days a week it's a video, asked for on key
   beats of the arc (it opens, turns or resolves; never on two days running), and from
