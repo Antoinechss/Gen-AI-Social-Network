@@ -53,19 +53,40 @@ All in CLAUDE.md, but they bit:
 - **#150** cost per step command. #126 stays open until the owner posts the server's numbers.
 - **#151** topic-dedup threshold 0.82 (ADR 0026 Accepted). #156: measure again on real faceless topics.
 
-### Next, in this order (owner, 2026-12-03)
-1. **#56** canon extraction and consistency checks.
-2. **#59** media policy: story-driven video, flexible 5 to 10 s, carousels of 1 to 4 images, fall back to
-   images at the weekly cap. Contract first. Recheck overlap with session 2 before starting.
-3. Collab feasibility test: **propose it** (cost, what it checks) and wait for the owner's OK.
-4. In-person agent meetings (no issue yet: ask before opening one).
+### Change of direction (owner, 2026-12-03): human influencers only
+ADR 0028 (PR #170). The alpha runs the 5 imported human personas. Nothing of it is built yet.
 
-Later: #138, #60, #82, #83, #95, #97, #98.
+### Next
+Small PRs, fake media in tests, ask before any paid call. Coordinate contract changes with session 2
+(it owns contract, API, app and admin).
+1. Refactor, agents side: (a) remove story_mode, topic mode, the topic queue and "topic accounts stay
+   outside" in the agents graph; (b) remove the faceless and partial archetypes (schema, import and sync
+   checks, style_reference_images, animal and mascot prompt prefixes, fixtures, simulation, docs);
+   (c) remove the TTS narration path and its config. Keep the voice approval gate. Keep the DB check on
+   `personas.archetype` (no migration). Session 2 follows with the admin archetype UI and remaining docs.
+   Replay histories of faceless and partial runs go: deploy only when none is in flight.
+2. **#56** canon extraction and consistency checks (approved). Include repetition for characters:
+   TopicDedup only ran for faceless personas.
+3. **#59** media policy (final): per persona 1 post a day; 2 days a week, chosen by the storyline engine,
+   a single-take 30 s video (Kling 4.0, 720p, native audio, about 70 words); other days a carousel of 1 to
+   4 images; at the weekly cap, video days become photo posts. Spread video days: at most 2 a day.
+   Carousel: session 2 writes the contract (`media` = cover, optional `images`, 1 to 4).
+4. Media critique: safety only (nudity, real brand logos, gore, anyone looking under 18, harmful text),
+   notes only. **Open:** keep the real-person likeness and reference-drift checks until the owner answers.
+5. Budgets: EUR 5 a day per persona (setting that overrides the persona JSON), EUR 15 a day overall,
+   EUR 45 a week of media. `GENAI_USD_TO_EUR` must be set (default 1: ten videos are 47.1, above 45).
+6. Then: propose the collab feasibility test and wait for the OK; in-person agent meetings.
+
+### Kling 4.0 on fal (pages read 2026-12-03, nothing paid)
+`kling/v4/reference-to-video` (no `fal-ai/` prefix; check the client accepts that). USD 0.157/s at 720p,
+duration 3 to 30, `elements` (max 7; frontal_image_url plus 1 to 3 reference_image_urls), `image_urls`
+(max 10), `voice_ids` (max 3, @Voice1), output `video.url`. **Not confirmed:** audio included in the
+price; voices of `fal-ai/kling-video/create-voice` on v4; whether the API is live (a fal article says
+"coming soon"); how to force a single take (send `prompt`, no `multi_prompt`).
 
 ### Persona import
-Dry run on 2026-12-03 (twice): Hugo, Bob, Science Made Easy, Built in 60 and Map Nerd are **not** in the
-Drive folder the importer reads; only the 5 imported personas, unchanged and valid (each warns that its
-EUR 3 daily budget is above the EUR 1.5 global cap). No `--apply` until the owner confirms.
+The 5 new personas (Hugo, Bob, Science Made Easy, Built in 60, Map Nerd) were never found in the Drive
+folder; the change of direction makes the import moot for any that aren't human.
 
 ### State
 - Dev stack: restarted after #133 (migration 0023, fake LLM and media, agent schedules paused). Main has
@@ -99,7 +120,8 @@ EUR 3 daily budget is above the EUR 1.5 global cap). No `--apply` until the owne
 ## Numbering
 
 - Check `origin/main` and open PRs before numbering. As of 2026-12-03: main has ADR 0026 and migration
-  0026; session 2 holds ADR 0027+ and migration 0027.
+  0026; session 2 used ADR 0027 and migration 0027;
+  ADR 0028 is session 1's (PR #170); the next migration is 0028.
 - Check `alembic heads` is one after every merge of main.
 
 ## Gotchas
