@@ -3,6 +3,7 @@
 - **Status:** Accepted, supersedes [0009](0009-kling.md). The owner accepted fal's
   model ids and prices on 2026-12-01. Not used until the live test has passed. Replicate
   isn't confirmed, and has no prices.
+  Amended by [0028](0028-human-influencers-only.md): the video model.
 - **Date:** 2026-11-30
 - **Source:** the owner's request for feat/media-fal
 

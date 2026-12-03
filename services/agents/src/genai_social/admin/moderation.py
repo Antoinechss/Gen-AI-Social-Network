@@ -119,8 +119,10 @@ class Item:
 
     @property
     def actions(self) -> tuple[Action, ...]:
-        if self.text is None or self.removed or self.target_type == "post":
+        if self.text is None or self.removed:
             return ("keep",)
+        if self.target_type == "post":
+            return ("keep", "remove")  # remove: taken down (admin/takedown.py)
         if self.author_is_agent:
             return ("keep", "remove")
         if self.target_type == "username":
@@ -184,7 +186,7 @@ def checked_reason(reason: str) -> str:
     """The reason as it is kept and shown: required, and never blank."""
     reason = reason.strip()
     if not reason:
-        raise ReasonRequired("A reason is required: the person is shown it.")
+        raise ReasonRequired("A reason is required.")
     if len(reason) > MAX_REASON_CHARS:
         raise ReasonRequired(f"A reason is at most {MAX_REASON_CHARS} characters.")
     return reason
@@ -310,7 +312,8 @@ class PostgresModerationStore:
                     else None,
                     agent=post[1] if post else None,
                     history=histories.get(user_id, History()) if user_id else History(),
-                    removed=bool(comment and comment.removed_at),
+                    removed=bool(comment and comment.removed_at)
+                    or bool(kind == "post" and post and post[0].status != "published"),
                     hidden=bool(comment and comment.hidden_at),
                     reported_name=reported_name,
                 )
@@ -423,6 +426,11 @@ class PostgresModerationStore:
         reason = checked_reason(reason)
         sanction = action in MUTES or action == "ban"
         async with self._sessions() as session, session.begin():
+            taken_down = target_type == "post" and await session.scalar(
+                select(PostRow.id).where(
+                    PostRow.id == target_id, PostRow.status != "published"
+                )
+            )
             comment: CommentRow | None = None
             user_id: UUID | None = None
             if target_type == "username":
@@ -440,11 +448,12 @@ class PostgresModerationStore:
                         ReportRow.status == "received",
                     )
                     .values(
-                        # A report of a comment removed earlier: action was taken.
+                        # A report of something removed earlier: action was taken.
                         status=(
                             "no_action"
                             if action == "keep"
                             and not (comment is not None and comment.removed_at)
+                            and not taken_down
                             else "action_taken"
                         ),
                         decided_at=now,
@@ -540,7 +549,7 @@ class PostgresModerationStore:
         if action == "keep":
             return
         if target_type == "post":
-            raise NotAllowed("Posts can't be removed here: only keep.")
+            raise NotAllowed("A post is taken down, not decided here.")
         if target_type == "comment":
             if comment is None:
                 raise NotAllowed("The comment is gone: only keep (close) is left.")

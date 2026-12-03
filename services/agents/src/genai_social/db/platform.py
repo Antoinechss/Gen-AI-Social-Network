@@ -172,25 +172,6 @@ class PostgresPlatformClient:
             request_id, "rejected", rejection_reason=reason, reviewed_at=self._clock()
         )
 
-    async def remove_post(self, post_id: UUID, reason: str) -> str:
-        """Take a published post down: it becomes rejected, with the reason, and
-        its media_uri is returned. Repeating it changes nothing."""
-        now = self._clock()
-        async with self._sessions.begin() as session:
-            post = await session.get(PostRow, post_id, with_for_update=True)
-            if post is None:
-                raise PostNotFound(post_id)
-            if post.status == "pending_review":
-                raise PostStateConflict(
-                    f"post {post_id} isn't published: reject it in the admin tool"
-                )
-            if post.status == "published":
-                post.status = "rejected"
-                post.published_at = None
-                post.rejection_reason = reason
-                post.reviewed_at = now
-            return post.media_uri
-
     async def _review(self, request_id: UUID, status: str, **values: object) -> None:
         async with self._sessions.begin() as session:
             reviewed = await session.scalar(

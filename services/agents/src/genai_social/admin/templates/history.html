@@ -1,19 +1,40 @@
 {% extends "base.html" %}
-{% from "_macros.html" import decided %}
+{% from "_macros.html" import decided, state %}
 {% block title %}History{% endblock %}
 {% block body %}
+<style>
+  .takedown textarea { display: block; width: 100%; min-width: 14rem; min-height: 3rem; margin: .5rem 0; font: inherit; color: inherit; border: 1px solid var(--control); border-radius: 6px; padding: .5rem .75rem; }
+</style>
 <h1>Last {{ decisions | length }} decisions</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if decisions %}
 <div class="scroll"><table>
-  <thead><tr><th>Decision</th><th>Influencer</th><th>Caption</th><th>Reason</th><th>When (UTC)</th></tr></thead>
+  <thead><tr><th>Decision</th><th>Influencer</th><th>Caption</th><th>Reason</th><th>When (UTC)</th>{% if can_take_down %}<th>Published post</th>{% endif %}</tr></thead>
   <tbody>
   {% for d in decisions %}
     <tr>
-      <td>{{ decided(d.decision) }}</td>
+      <td>{% if d.post_id in taken %}{{ state("reached", "Taken down") }}{% else %}{{ decided(d.decision) }}{% endif %}</td>
       <td>@{{ d.handle }}</td>
       <td>{{ d.caption | truncate(80) }}</td>
       <td>{{ d.reason or "" }}</td>
       <td class="muted when">{{ d.reviewed_at | utc }}</td>
+      {% if can_take_down %}<td class="takedown">
+        {% if d.post_id in taken and not taken[d.post_id].done %}
+          {{ state("close", "Clean-up not finished: " ~ taken[d.post_id].left) }}
+          <form method="post" action="/posts/{{ d.post_id }}/takedown">
+            <input type="hidden" name="reason" value="{{ d.reason or 'retry' }}">
+            <button>Retry</button>
+          </form>
+        {% elif d.decision == "approved" %}
+          <details {% if failed == d.post_id %}open{% endif %}><summary>Take down</summary>
+            <form method="post" action="/posts/{{ d.post_id }}/takedown">
+              <label class="hidden" for="reason-{{ d.post_id }}">Reason</label>
+              <textarea id="reason-{{ d.post_id }}" name="reason" required maxlength="{{ max_reason }}" placeholder="Reason (required; kept in the log, and the agent is told)"></textarea>
+              <button>Take down</button>
+            </form>
+          </details>
+        {% endif %}
+      </td>{% endif %}
     </tr>
   {% endfor %}
   </tbody>
