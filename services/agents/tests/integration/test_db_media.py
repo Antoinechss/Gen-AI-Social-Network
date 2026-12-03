@@ -18,7 +18,7 @@ from genai_social.db.media import PostgresMediaJobs
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.media.http import NoAnswer
 from genai_social.media.jobs import MediaJob
-from tests.helpers import FACELESS
+from tests.helpers import OTHER_CHARACTER
 from tests.integration.db import run_db, sql
 from tests.media_fakes import NOW, FakeProvider, MediaLab, fal_provider
 from tests.test_media_client import video
@@ -28,7 +28,7 @@ pytestmark = pytest.mark.integration
 JOB = MediaJob(
     call_id=uuid4(),
     key="run/1/media",
-    persona_id=FACELESS.core.id,
+    persona_id=OTHER_CHARACTER.core.id,
     provider="fal",
     model="fal-ai/x",
     kind="video",
@@ -44,7 +44,7 @@ def test_jobs_are_saved_updated_and_found_by_key(db: str) -> None:
     newer = replace(JOB, call_id=uuid4(), started_at=NOW + timedelta(seconds=1))
 
     async def scenario(sessions: Sessions) -> None:
-        await PostgresPersonaRepository(sessions).upsert(FACELESS)
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
         jobs = PostgresMediaJobs(sessions)
         assert await jobs.latest(JOB.key) is None
         for job in (JOB, sent, done):
@@ -75,14 +75,14 @@ def test_another_worker_continues_a_paid_job(db: str, tmp_path: Path) -> None:
     """With the real tables, as after a crash: one job, one cost event."""
 
     def worker(sessions: Sessions, provider: FakeProvider) -> MediaLab:
-        lab = MediaLab(tmp_path, FACELESS, provider)
+        lab = MediaLab(tmp_path, OTHER_CHARACTER, provider)
         lab.jobs = PostgresMediaJobs(sessions)  # type: ignore[assignment]
         lab.client = lab.build("fal")
         lab.client._calls._ledger = PostgresCostLedger(sessions)
         return lab
 
     async def scenario(sessions: Sessions) -> None:
-        await PostgresPersonaRepository(sessions).upsert(FACELESS)
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
         first = worker(sessions, fal_provider(status=[NoAnswer("timeout")]))
         run: Callable[..., Coroutine[Any, Any, str]] = first.generate
         with pytest.raises(TransientError):

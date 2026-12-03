@@ -26,7 +26,7 @@ from genai_social.moderation.schema import (
 )
 from genai_social.moderation.server import create_app
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
-from tests.helpers import FACELESS
+from tests.helpers import OTHER_CHARACTER
 
 TOKEN = SecretStr("t" * 40)
 AUTH = {"Authorization": f"Bearer {'t' * 40}"}
@@ -116,7 +116,7 @@ def calls(ledger: FakeLedger, daily: str = "100") -> PaidCalls:
                 )
             ]
         ),
-        personas=FakePersonas(FACELESS),
+        personas=FakePersonas(OTHER_CHARACTER),
         tracer=FakeTracer(),
         daily_budget_eur=Decimal(daily),
         weekly_media_budget_eur=Decimal(5),

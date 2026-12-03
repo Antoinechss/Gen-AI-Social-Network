@@ -32,15 +32,14 @@ from genai_social.llm.budget import (
     Settlement,
 )
 from genai_social.llm.prices import Units
-from tests.helpers import FACELESS, PARTIAL, plan
+from tests.factories import renamed
+from tests.helpers import OTHER_CHARACTER, THIRD_CHARACTER, plan
 from tests.integration.db import run_db, sql
 
 pytestmark = pytest.mark.integration
 
-PID = FACELESS.core.id
-OTHER = PARTIAL.model_copy(
-    update={"core": PARTIAL.core.model_copy(update={"id": uuid4(), "handle": "other"})}
-)
+PID = OTHER_CHARACTER.core.id
+OTHER = renamed(THIRD_CHARACTER, "other", id=uuid4())
 OID = OTHER.core.id
 MONDAY = datetime(2026, 11, 30, 12, tzinfo=UTC)
 RUN = WorkflowRef("post-nova_chef-1", "run-1")
@@ -91,7 +90,7 @@ def settled(cost: str, **changes: Any) -> Settlement:
 
 
 async def add_personas(sessions: Sessions) -> PostgresCostLedger:
-    for persona in (FACELESS, OTHER):
+    for persona in (OTHER_CHARACTER, OTHER):
         await PostgresPersonaRepository(sessions).upsert(persona)
     return PostgresCostLedger(sessions)
 
@@ -483,7 +482,7 @@ def test_a_days_costs_are_split_by_run_and_step(db: str) -> None:
             (r.persona, r.step, r.calls, r.unsettled, r.cost_usd) for r in rows
         ] == [
             ("other", "Plan", 1, 1, Decimal("0.1")),
-            (FACELESS.core.handle, "Plan", 2, 1, Decimal("0.45")),
+            (OTHER_CHARACTER.core.handle, "Plan", 2, 1, Decimal("0.45")),
         ]
         assert await step_costs(sessions, MONDAY.date(), demo=True) == []
 

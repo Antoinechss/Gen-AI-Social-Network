@@ -1,11 +1,7 @@
 import pytest
 from pydantic import BaseModel
 
-from genai_social.agents.schemas.archetypes import (
-    EmbodiedModule,
-    FacelessModule,
-    PartialModule,
-)
+from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.drafting import (
     CharacterInspection,
     ClaimCheck,
@@ -58,8 +54,6 @@ MODELS: list[type[BaseModel]] = [
     Stance,
     FormatMix,
     EmbodiedModule,
-    PartialModule,
-    FacelessModule,
     VoiceProfile,
     KnowledgeConfig,
     PostMetrics,

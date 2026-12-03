@@ -52,9 +52,7 @@ from tests.factories import (
     KNOWLEDGE,
     VOICE,
     embodied_module,
-    faceless_module,
     make_persona,
-    partial_module,
 )
 from tests.fakes import FakeDeps, FakeLLM, FakeMedia, FakeMemory
 from tests.timing import wait_until
@@ -208,11 +206,7 @@ def setup(
         ]
     )
     llm.script(*responses)
-    if (
-        persona.module.kind != "faceless"
-        and persona.module.voice is not None
-        and not any(isinstance(r, PostDraft) for r in responses)
-    ):
+    if not any(isinstance(r, PostDraft) for r in responses):
         # A character's video is spoken: the plan's spoken line is never dropped.
         llm.script(DRAFT.model_copy(update={"narration": SPOKEN_LINE}))
     return FakeDeps(llm, OBSERVATION, memory or FakeMemory(), persona, media)
@@ -226,12 +220,13 @@ def run(
 
 
 EMBODIED = make_persona(embodied_module())
-PARTIAL = make_persona(partial_module(), content_mode="creative")
-FACELESS = make_persona(faceless_module())
-FACELESS_KNOWLEDGE = make_persona(
-    faceless_module(), content_mode="knowledge", knowledge=KNOWLEDGE
-)
+OTHER_CHARACTER = make_persona(embodied_module())
+THIRD_CHARACTER = make_persona(embodied_module(), content_mode="creative")
+"""Three personas with their own ids, for tests that need several."""
 EMBODIED_KNOWLEDGE = make_persona(
+    embodied_module(), content_mode="knowledge", knowledge=KNOWLEDGE
+)
+OTHER_KNOWLEDGE = make_persona(
     embodied_module(), content_mode="knowledge", knowledge=KNOWLEDGE
 )
 
@@ -292,14 +287,14 @@ def persona_with(
     posts: int = 3,
     status: str = "active",
 ) -> Persona:
-    core = FACELESS.core.model_copy(
+    core = OTHER_CHARACTER.core.model_copy(
         update={
             "handle": handle,
             "status": status,
             "posting_cadence": Cadence(posts_per_day=posts, active_hours_utc=window),
         }
     )
-    return FACELESS.model_copy(update={"core": core})
+    return OTHER_CHARACTER.model_copy(update={"core": core})
 
 
 def on_dev_server(scenario: Callable[[Client], Awaitable[Any]]) -> Any:

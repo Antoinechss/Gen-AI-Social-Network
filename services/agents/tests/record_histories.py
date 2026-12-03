@@ -26,10 +26,9 @@ from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.worker import build_worker
 from tests.helpers import (
+    EMBODIED,
     EMBODIED_KNOWLEDGE,
-    FACELESS,
-    FACELESS_KNOWLEDGE,
-    PARTIAL,
+    OTHER_CHARACTER,
     human_comment,
     setup,
 )
@@ -40,13 +39,9 @@ HISTORIES_DIR = Path(__file__).parent / "histories"
 # Together these cover every pipeline step, local steps and the approval hook.
 SCENARIOS: dict[str, Persona] = {
     "embodied_knowledge_approved": EMBODIED_KNOWLEDGE,
-    "partial_approved": PARTIAL,
-    "faceless_approved": FACELESS,
-    "faceless_approved_costs_tagged": FACELESS,  # after the tag-cost-outcome patch
     # After the checks-before-media patch:
-    "partial_checks_before_media": PARTIAL,
+    "embodied_checks_before_media": EMBODIED,
     "embodied_knowledge_checks_before_media": EMBODIED_KNOWLEDGE,
-    "faceless_knowledge_checks_before_media": FACELESS_KNOWLEDGE,
 }
 
 
@@ -85,13 +80,13 @@ async def record_engagement(env: WorkflowEnvironment) -> Path:
             ReplyDraft(comment_id=comments[1].comment_id, text="see www.nova.ai"),
         )
     )
-    fakes = setup(FACELESS, drafts)
+    fakes = setup(OTHER_CHARACTER, drafts)
     fakes.platform.comments = comments
     task_queue = f"record-{uuid4()}"
     async with build_worker(env.client, fakes.deps, task_queue=task_queue):
         handle = await env.client.start_workflow(
             EngagementWorkflow.run,
-            args=[FACELESS.core.id, EngagementConfig()],
+            args=[OTHER_CHARACTER.core.id, EngagementConfig()],
             id="engage-replies",
             task_queue=task_queue,
         )
@@ -104,7 +99,9 @@ async def record_engagement(env: WorkflowEnvironment) -> Path:
 
 async def record_metrics(env: WorkflowEnvironment) -> Path:
     task_queue = f"record-{uuid4()}"
-    async with build_worker(env.client, setup(FACELESS).deps, task_queue=task_queue):
+    async with build_worker(
+        env.client, setup(OTHER_CHARACTER).deps, task_queue=task_queue
+    ):
         handle = await env.client.start_workflow(
             MetricsWorkflow.run, id="platform-metrics", task_queue=task_queue
         )
@@ -117,7 +114,9 @@ async def record_metrics(env: WorkflowEnvironment) -> Path:
 
 async def record_media_sync(env: WorkflowEnvironment) -> Path:
     task_queue = f"record-{uuid4()}"
-    async with build_worker(env.client, setup(FACELESS).deps, task_queue=task_queue):
+    async with build_worker(
+        env.client, setup(OTHER_CHARACTER).deps, task_queue=task_queue
+    ):
         handle = await env.client.start_workflow(
             MediaSyncWorkflow.run, id="platform-media", task_queue=task_queue
         )

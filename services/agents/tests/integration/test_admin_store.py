@@ -13,10 +13,11 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
+from tests.factories import renamed
 from tests.helpers import (
     EMBODIED,
-    FACELESS,
     NOTES,
+    OTHER_CHARACTER,
     critique,
     plan,
     spec,
@@ -29,9 +30,7 @@ pytestmark = pytest.mark.integration
 NEW_CRITIQUE = PostCritique(text=text_critique())
 
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
-FLAT_LAY = FACELESS.model_copy(
-    update={"core": FACELESS.core.model_copy(update={"handle": "flat_lay"})}
-)
+FLAT_LAY = renamed(OTHER_CHARACTER, "flat_lay")
 RUN = WorkflowRef("post-mira-1", "run-1")
 
 
@@ -92,7 +91,7 @@ def test_queue_pending_and_history(db: str) -> None:
         unrecorded, first, second = queue
         assert unrecorded.workflow is None and unrecorded.critique is None
         assert (first.handle, first.archetype) == ("nova_chef", "embodied")
-        assert (second.handle, second.archetype) == ("flat_lay", "faceless")
+        assert (second.handle, second.archetype) == ("flat_lay", "embodied")
         assert first.workflow == RUN
         assert first.rationale == "Budget content performed best."
         assert first.critique == critique("publish")

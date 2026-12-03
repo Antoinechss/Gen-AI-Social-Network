@@ -8,7 +8,8 @@ import pytest
 from genai_social.admin.today import PostgresTodayStore, Today
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
-from tests.helpers import FACELESS, PARTIAL
+from tests.factories import renamed
+from tests.helpers import OTHER_CHARACTER, THIRD_CHARACTER
 from tests.integration.db import run_db, sql
 from tests.integration.test_admin_cost_store import event
 
@@ -17,10 +18,8 @@ pytestmark = pytest.mark.integration
 NOW = datetime(2026, 12, 2, 12, tzinfo=UTC)
 TODAY = NOW.replace(hour=0)
 YESTERDAY = TODAY - timedelta(hours=3)
-OTHER = PARTIAL.model_copy(
-    update={"core": PARTIAL.core.model_copy(update={"id": uuid4(), "handle": "other"})}
-)
-PID, OID = FACELESS.core.id, OTHER.core.id
+OTHER = renamed(THIRD_CHARACTER, "other", id=uuid4())
+PID, OID = OTHER_CHARACTER.core.id, OTHER.core.id
 
 
 def today(db: str) -> Today:
@@ -55,7 +54,7 @@ def test_a_database_with_nothing_in_it_is_all_zeros(db: str) -> None:
 
 def test_it_counts_what_is_waiting_and_what_happened_since_midnight(db: str) -> None:
     async def personas(sessions: Sessions) -> None:
-        for persona in (FACELESS, OTHER):
+        for persona in (OTHER_CHARACTER, OTHER):
             await PostgresPersonaRepository(sessions).upsert(persona)
 
     run_db(db, personas)

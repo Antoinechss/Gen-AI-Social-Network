@@ -25,7 +25,7 @@ from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.story import PostgresStoryStore
 from genai_social.fakes.embedder import FakeEmbedder
-from tests.helpers import FACELESS
+from tests.helpers import EMBODIED
 from tests.integration.db import run_db, sql
 from tests.test_admin_app import TOKEN, FakeSignaller, FakeStore
 from tests.test_admin_costs import EMPTY, FakeCostStore
@@ -34,8 +34,8 @@ from tests.test_admin_today import CAPS
 pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 3, 12, tzinfo=UTC)
-PID = FACELESS.core.id
-HANDLE = FACELESS.core.handle
+PID = EMBODIED.core.id
+HANDLE = EMBODIED.core.handle
 
 
 def stores(sessions: Sessions) -> tuple[PostgresStoryStore, PostgresAgentStore]:
@@ -44,7 +44,7 @@ def stores(sessions: Sessions) -> tuple[PostgresStoryStore, PostgresAgentStore]:
 
 
 async def remember(sessions: Sessions) -> None:
-    await PostgresPersonaRepository(sessions).upsert(FACELESS)
+    await PostgresPersonaRepository(sessions).upsert(EMBODIED)
     story, _ = stores(sessions)
     await story.add_canon(PID, NewCanonFact(kind="name", text="<b>Ada</b>"), "test")
     await story.add_event(PID, NewEvent(kind="other", text="Saw a comet", at=NOW))

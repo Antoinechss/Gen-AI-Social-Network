@@ -21,13 +21,13 @@ from genai_social.admin.moderation import (
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
-from tests.helpers import FACELESS
+from tests.helpers import OTHER_CHARACTER
 from tests.integration.db import run_db, sql
 
 pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 3, 12, tzinfo=UTC)
-PID = FACELESS.core.id
+PID = OTHER_CHARACTER.core.id
 
 
 class World:
@@ -35,7 +35,7 @@ class World:
         self.db = db
 
         async def persona(sessions: Sessions) -> None:
-            await PostgresPersonaRepository(sessions).upsert(FACELESS)
+            await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
 
         run_db(db, persona)
         self.post = uuid4()
@@ -164,7 +164,7 @@ def test_one_queue_sorted_by_severity_then_age(db: str) -> None:
     assert first.why == ("Reported by 1 person: threat_or_violence",)
     assert (first.author, first.agent, first.post_caption) == (
         "x",
-        FACELESS.core.handle,
+        OTHER_CHARACTER.core.handle,
         "A caption",
     )
 

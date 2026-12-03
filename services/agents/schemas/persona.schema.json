@@ -46,17 +46,6 @@
           "title": "Kind",
           "type": "string"
         },
-        "character_kind": {
-          "default": "human",
-          "description": "A person, an animal or another character; sets the prompt safeguard.",
-          "enum": [
-            "human",
-            "animal",
-            "non_human"
-          ],
-          "title": "Character Kind",
-          "type": "string"
-        },
         "art_style": {
           "description": "Rendering style of the character; 'photoreal' is for fictional adults only.",
           "enum": [
@@ -119,60 +108,6 @@
       "title": "EmbodiedModule",
       "type": "object"
     },
-    "FacelessModule": {
-      "description": "A persona with no on-screen presence; content is carried by templates.",
-      "properties": {
-        "kind": {
-          "const": "faceless",
-          "description": "Archetype discriminator; must equal core.archetype.",
-          "title": "Kind",
-          "type": "string"
-        },
-        "visual_style": {
-          "description": "Consistent visual style for all posts, e.g. palette and composition.",
-          "title": "Visual Style",
-          "type": "string"
-        },
-        "format_templates": {
-          "description": "Reusable post formats, e.g. 'recipe card carousel'; at least one.",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "title": "Format Templates",
-          "type": "array"
-        },
-        "voice": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/VoiceProfile"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional voice-over; null for text or music-only content."
-        },
-        "style_reference_images": {
-          "default": [],
-          "description": "Up to 3 images under assets/personas/<handle>/ that show its style.",
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 3,
-          "title": "Style Reference Images",
-          "type": "array"
-        }
-      },
-      "required": [
-        "kind",
-        "visual_style",
-        "format_templates"
-      ],
-      "title": "FacelessModule",
-      "type": "object"
-    },
     "FormatMix": {
       "description": "Share of posts per format; ratios in [0, 1] summing to 1.0 (\u00b1 0.01).",
       "properties": {
@@ -223,51 +158,6 @@
       "title": "KnowledgeConfig",
       "type": "object"
     },
-    "PartialModule": {
-      "description": "A persona present through a voice, hands, POV or mascot, never a full face.",
-      "properties": {
-        "kind": {
-          "const": "partial",
-          "description": "Archetype discriminator; must equal core.archetype.",
-          "title": "Kind",
-          "type": "string"
-        },
-        "presence_type": {
-          "description": "How the persona appears: voice only, hands, first-person view, or mascot.",
-          "enum": [
-            "voice_only",
-            "hands",
-            "pov",
-            "mascot"
-          ],
-          "title": "Presence Type",
-          "type": "string"
-        },
-        "visual_signature": {
-          "description": "Recurring visual cue that makes posts instantly recognisable.",
-          "title": "Visual Signature",
-          "type": "string"
-        },
-        "narration_style": {
-          "description": "How the voice-over narrates content.",
-          "title": "Narration Style",
-          "type": "string"
-        },
-        "voice": {
-          "$ref": "#/$defs/VoiceProfile",
-          "description": "Voice used for narration."
-        }
-      },
-      "required": [
-        "kind",
-        "presence_type",
-        "visual_signature",
-        "narration_style",
-        "voice"
-      ],
-      "title": "PartialModule",
-      "type": "object"
-    },
     "PersonaCore": {
       "description": "Immutable definition of an AI influencer persona.\n\nField groups:\n    Identity: who the persona is and how it appears on the network.\n    Positioning: what kind of persona it is and what it talks about.\n    Voice: how it speaks and what it will or won't say.\n    Behaviour: what it tries to achieve and how it publishes and engages.\n    Runtime: operational settings for the agent driving the persona.",
       "properties": {
@@ -308,12 +198,8 @@
           "type": "string"
         },
         "archetype": {
-          "description": "On-screen presence: full character, partial presence, or none.",
-          "enum": [
-            "embodied",
-            "partial",
-            "faceless"
-          ],
+          "const": "embodied",
+          "description": "Every persona is an embodied human character (ADR 0028).",
           "title": "Archetype",
           "type": "string"
         },
@@ -525,34 +411,15 @@
       "type": "object"
     }
   },
-  "description": "A complete persona: core identity, archetype module and optional knowledge.",
+  "description": "A complete persona: core identity, character and optional knowledge.",
   "properties": {
     "core": {
       "$ref": "#/$defs/PersonaCore",
       "description": "Identity, positioning, voice, behaviour and runtime settings."
     },
     "module": {
-      "description": "Archetype-specific settings; its kind must equal core.archetype.",
-      "discriminator": {
-        "mapping": {
-          "embodied": "#/$defs/EmbodiedModule",
-          "faceless": "#/$defs/FacelessModule",
-          "partial": "#/$defs/PartialModule"
-        },
-        "propertyName": "kind"
-      },
-      "oneOf": [
-        {
-          "$ref": "#/$defs/EmbodiedModule"
-        },
-        {
-          "$ref": "#/$defs/PartialModule"
-        },
-        {
-          "$ref": "#/$defs/FacelessModule"
-        }
-      ],
-      "title": "Module"
+      "$ref": "#/$defs/EmbodiedModule",
+      "description": "The character: look, voice, backstory."
     },
     "knowledge": {
       "anyOf": [

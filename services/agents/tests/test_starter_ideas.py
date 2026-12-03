@@ -10,8 +10,8 @@ from genai_social.agents.schemas.loop import Observation, PostPlan
 from genai_social.agents.schemas.persona import Persona
 from tests.helpers import (
     EMBODIED,
-    FACELESS_KNOWLEDGE,
     OBSERVATION,
+    OTHER_KNOWLEDGE,
     PASS,
     fact_check,
     fail,
@@ -71,7 +71,7 @@ def test_a_rejected_plan_is_made_again_with_the_same_idea() -> None:
 
 
 def test_knowledge_posts_still_need_sources_and_a_fact_check() -> None:
-    persona = with_ideas(FACELESS_KNOWLEDGE)
+    persona = with_ideas(OTHER_KNOWLEDGE)
     fakes = setup(persona)
     fakes.platform.observation = after(0)
     result = run(persona, fakes)

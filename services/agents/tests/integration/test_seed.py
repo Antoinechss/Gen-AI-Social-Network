@@ -26,7 +26,7 @@ def test_seed_is_idempotent_and_covers_every_archetype(db: str) -> None:
 
     seeded = run_db(db, scenario)
     cores = [p.core for p in seeded.personas]
-    assert sorted(c.archetype for c in cores) == ["embodied", "faceless", "partial"]
+    assert sorted(c.archetype for c in cores) == ["embodied"] * 3
     assert [c.content_mode for c in cores].count("knowledge") == 1
 
     counts = sql(

@@ -18,7 +18,7 @@ from tests.cases import (
     load_media_cases,
 )
 from tests.fakes import FakeLLM
-from tests.helpers import FACELESS, media_inspection
+from tests.helpers import OTHER_CHARACTER, media_inspection
 
 CASES = load_media_cases()
 
@@ -34,7 +34,7 @@ def test_the_model_gets_the_saved_images_and_spec(name: str) -> None:
     assert len(images) == (5 if case.media_type == "video" else 1)
     assert all(image.data.startswith(b"\xff\xd8\xff") for image in images)
     llm = FakeLLM([media_inspection(images=len(images))])
-    asyncio.run(inspect_media(llm, FACELESS, case.spec, images))
+    asyncio.run(inspect_media(llm, OTHER_CHARACTER, case.spec, images))
     [call] = llm.calls
     assert (call.tier, call.images) == ("frontier", images)
     assert case.prompt in call.prompt and case.negative_prompt in call.prompt

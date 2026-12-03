@@ -16,7 +16,8 @@ from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.dev.seed import seed
 from genai_social.dev.seed_costs import clear, seed_costs
-from tests.helpers import FACELESS, PARTIAL
+from tests.factories import renamed
+from tests.helpers import OTHER_CHARACTER, THIRD_CHARACTER
 from tests.integration.db import run_db, sql
 from tests.integration.test_db_costs import call
 
@@ -30,14 +31,8 @@ FIRST_DAY = TODAY - timedelta(days=29)
 SECOND = timedelta(seconds=1)
 CAPS = Caps(Decimal("1.5"), Decimal(5), Decimal("0.5"))
 
-PID, HANDLE = FACELESS.core.id, FACELESS.core.handle
-OTHER = PARTIAL.model_copy(
-    update={
-        "core": PARTIAL.core.model_copy(
-            update={"id": uuid4(), "handle": "other", "daily_budget_eur": 0.5}
-        )
-    }
-)
+PID, HANDLE = OTHER_CHARACTER.core.id, OTHER_CHARACTER.core.handle
+OTHER = renamed(THIRD_CHARACTER, "other", id=uuid4(), daily_budget_eur=0.5)
 OID = OTHER.core.id
 
 
@@ -46,7 +41,7 @@ def ledger(db: str) -> str:
     """The database, with two personas."""
 
     async def add(sessions: Sessions) -> None:
-        for persona in (FACELESS, OTHER):
+        for persona in (OTHER_CHARACTER, OTHER):
             await PostgresPersonaRepository(sessions).upsert(persona)
 
     run_db(db, add)
@@ -146,7 +141,7 @@ def test_gauges_compare_costs_in_euros_with_every_cap(ledger: str) -> None:
         "Media, this week": (Decimal("1.7"), Decimal(5)),
         f"@{HANDLE}, today": (
             Decimal("0.5"),
-            Decimal(str(FACELESS.core.daily_budget_eur)),
+            Decimal(str(OTHER_CHARACTER.core.daily_budget_eur)),
         ),
         "@other, today": (Decimal("0.2"), Decimal("0.5")),
     }
@@ -192,7 +187,7 @@ def test_personas_cost_per_published_post_and_budget_share(ledger: str) -> None:
     deleted, mine, other = report(ledger).personas
     assert (mine.name, mine.total, mine.published) == (f"@{HANDLE}", 3, 2)
     assert mine.per_published == Decimal("1.5")
-    budget = Decimal(str(FACELESS.core.daily_budget_eur))
+    budget = Decimal(str(OTHER_CHARACTER.core.daily_budget_eur))
     assert mine.budget_share == Decimal("1.5") / (budget * 30)
     assert (other.name, other.published, other.per_published) == ("@other", 0, None)
     assert other.budget_share == Decimal("0.05")  # EUR 0.75 of 30 x EUR 0.50

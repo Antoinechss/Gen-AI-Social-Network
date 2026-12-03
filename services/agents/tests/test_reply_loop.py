@@ -19,7 +19,7 @@ from genai_social.agents.schemas.engagement import (
 from genai_social.agents.schemas.loop import Comment, EngagementConfig
 from genai_social.agents.schemas.memory import NewCanonFact, NewRelationship
 from genai_social.fakes.story import InMemoryStoryStore
-from tests.helpers import FACELESS
+from tests.helpers import OTHER_CHARACTER
 from tests.test_engagement import engage, setup_comments
 
 NOW = datetime.now(UTC)
@@ -141,7 +141,7 @@ def test_one_call_per_post_that_knows_the_regulars_and_treats_comments_as_data()
     story = InMemoryStoryStore()
     asyncio.run(
         story.save_relationship(
-            FACELESS.core.id,
+            OTHER_CHARACTER.core.id,
             NewRelationship(
                 kind="human", key="ann", relation="friend", summary="Knits too."
             ),
@@ -150,7 +150,7 @@ def test_one_call_per_post_that_knows_the_regulars_and_treats_comments_as_data()
     )
     asyncio.run(
         story.add_canon(
-            FACELESS.core.id,
+            OTHER_CHARACTER.core.id,
             NewCanonFact(kind="other", text="Lives in Lisbon.", identity=True),
             "test",
         )
@@ -192,7 +192,7 @@ def test_a_flagged_comment_gets_no_reply_and_is_never_read_again() -> None:
     [event] = [
         e
         for e in asyncio.run(
-            story.events_since(FACELESS.core.id, NOW - timedelta(days=1))
+            story.events_since(OTHER_CHARACTER.core.id, NOW - timedelta(days=1))
         )
         if e.kind == "comment_flagged"
     ]
