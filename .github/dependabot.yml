@@ -20,6 +20,13 @@ updates:
       interval: weekly
     commit-message:
       prefix: build
+    # The project stays on Python 3.12 (ADR 0003 era pins, uv.lock, CI): a new minor or major
+    # Python image is a decision, not an update. Patch and digest updates still come.
+    ignore:
+      - dependency-name: python
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
     open-pull-requests-limit: 5
 
   - package-ecosystem: docker
@@ -28,6 +35,13 @@ updates:
       interval: weekly
     commit-message:
       prefix: build
+    # The project stays on Python 3.12 (ADR 0003 era pins, uv.lock, CI): a new minor or major
+    # Python image is a decision, not an update. Patch and digest updates still come.
+    ignore:
+      - dependency-name: python
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
     open-pull-requests-limit: 5
 
   - package-ecosystem: docker-compose
