@@ -244,8 +244,7 @@ folder; the change of direction makes the import moot for any that aren't human.
   `feat/alpha-media-policy`, stacked in that order: each is pushed once the one before it is merged
   (CI minutes). Owner decisions are in ADR 0029. After deploying: set `GENAI_USD_TO_EUR=0.86` and the
   budgets on the server (6 per persona, 15 a day, 45 a week of media), remove
-  `GENAI_ALPHA_REVIEW_MODE`, run the migrations (0029), and deploy only when no post run of a
-  removed persona is in flight. The Drive copies of the five `persona.json` still say a daily budget
+  `GENAI_ALPHA_REVIEW_MODE`, run the migrations (0029), and deploy only when no post run is
+  waiting to generate (one with an already sent Kling O3 job would abandon it). The Drive copies of the five `persona.json` still say a daily budget
   of 3: the next import would bring it back (the setting overrides it). The paid Kling 4.0 test with
   Livia waits for her voice ID.
-

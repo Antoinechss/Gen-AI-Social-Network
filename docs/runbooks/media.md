@@ -15,7 +15,7 @@ is **paid**: get the owner's approval first.
    ([migrations.md](migrations.md)).
 3. Add the key (`FAL_KEY` or `REPLICATE_API_TOKEN`) to the agents' settings file. Use a key
    with a spending limit if the provider allows it.
-4. **Run the live test**, from `services/agents`. It makes one image and one 5-second video,
+4. **Run the live test**, from `services/agents`. It makes one image (a video costs more than its cap),
    can spend at most EUR 0.99, and prints the files, costs and critiques:
 
    ```sh

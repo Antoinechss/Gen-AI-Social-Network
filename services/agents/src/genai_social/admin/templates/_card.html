@@ -14,6 +14,10 @@
     <div class="text">
       <div class="caption">{{ item.caption }}
         {%- if item.hashtags %}<span class="muted">{{ item.hashtags | join(" ") }}</span>{% endif %}</div>
+      {% if item.image_alts | select | list %}
+      <p class="muted"><strong>Image descriptions (published as alt text):</strong>
+        {% for alt in item.image_alts %}<br>{{ loop.index }}. {{ alt or "none: the caption stands in" }}{% endfor %}</p>
+      {% endif %}
       {% if item.notes %}
       <div class="notes" role="note"><strong>Notes from the checks</strong>
         <ul>{% for severity, text in item.notes %}<li class="{{ severity }}"><strong>{{ severity }}</strong> {{ text }}</li>{% endfor %}</ul>
@@ -26,6 +30,7 @@
         <p><strong>Narration:</strong> {{ item.spec.narration_script or "none" }}
           {%- if item.spec.audio == "ambient" %} (only music or ambient sounds){% endif %}</p>
         <p><strong>Generation prompt:</strong> {{ item.spec.prompt }}</p>
+        {% for slide in item.spec.more_slides %}<p><strong>Image {{ loop.index + 1 }} prompt:</strong> {{ slide.prompt }}</p>{% endfor %}
         {% if item.spec.negative_prompt %}
         <p><strong>Negative prompt:</strong> {{ item.spec.negative_prompt }}</p>
         {% endif %}

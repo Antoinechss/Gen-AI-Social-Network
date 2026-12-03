@@ -1,6 +1,7 @@
 """The total budget of the live tests. No call is made here."""
 
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -31,9 +32,16 @@ def test_a_budget_that_allows_nothing_stops_the_tests(
         test_live.live_budget(Decimal("0.2"))
 
 
-def test_the_live_media_prompts_pass_the_safeguard_check() -> None:
+def test_the_live_media_specs_pass_the_free_checks(tmp_path: Path) -> None:
     """Free: so that the paid media test isn't found refused only when it's run."""
     from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
+    from tests.helpers import EMBODIED
+    from tests.media_fakes import MediaLab, fal_provider
     from tests.test_live import MEDIA_SPECS
 
-    assert all(FICTIONAL_PERSON in spec.prompt for spec in MEDIA_SPECS)
+    client = MediaLab(tmp_path, EMBODIED, fal_provider()).client
+    for spec in MEDIA_SPECS:
+        assert FICTIONAL_PERSON in spec.prompt
+        request = client._build(spec, [], None)
+        client._check(request)
+        assert request.kind == "image"

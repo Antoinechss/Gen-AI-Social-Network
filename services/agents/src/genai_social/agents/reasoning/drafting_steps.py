@@ -230,7 +230,8 @@ class WriteSpec(DepsStep):
                     (
                         "This is a photo post of 1 to 4 images: prompt is the cover, "
                         "more_slides up to 3 more that tell the same moment. Give the "
-                        "cover and each slide an alt_text of one sentence."
+                        "cover and each slide an alt_text of one sentence that only says what "
+                        "is visible, with no fact, name or claim of its own."
                         if plan.format == "image"
                         else ""
                     ),

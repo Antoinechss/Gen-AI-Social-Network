@@ -45,6 +45,8 @@ class QueueItem:
     """None if the post wasn't written from fetched pages, or like `spec`."""
 
     more_media_uris: tuple[str, ...] = ()
+    image_alts: tuple[str, ...] = ()
+    """A photo post's alt texts, cover first: published, so reviewed."""
 
     @property
     def voice_missing(self) -> bool:
@@ -201,6 +203,7 @@ def _item(post: PostRow, handle: str) -> QueueItem:
         format="video" if post.format == "video" else "image",
         media_uri=post.media_uri,
         more_media_uris=tuple(post.more_media_uris),
+        image_alts=tuple(post.image_alts),
         caption=post.caption,
         hashtags=tuple(post.hashtags),
         rationale=post.rationale,

@@ -196,7 +196,7 @@ All checks share two retries per post. After that, the post is dropped.
 - **Prompt length:** providers accept 2,500 characters, including the text that code adds:
   the persona's look, the narration and the provider's own text. The spec's visuals get
   what's left, at most 1,200 characters, and the model is told how many. A persona's look
-  can add at most 1,500 (`max_added_chars`). If it adds more, the run fails in its first
+  can add at most 1,300 (`max_added_chars`). If it adds more, the run fails in its first
   step, before any paid call
   ([added_prompt.py](src/genai_social/agents/reasoning/added_prompt.py)).
 - **The voice only comes from the persona.** No model output can set it. A video without
@@ -204,14 +204,13 @@ All checks share two retries per post. After that, the post is dropped.
   sounds.
 - **Media that can't be viewed** (placeholders) isn't critiqued, and the reviewer is told.
   A media client's `preview` returns the images a model can look at.
-- **The media critique** describes each image, then makes three checks: the subject stays
-  in every image, the style is the one the spec asks for, and nothing looks like something
-  else by accident. If one fails, code rejects the media, even if the model accepts it.
-  Bad media that got through is kept as [test cases](tests/media_critique_cases/README.md).
-  For embodied personas, the model also gets the reference images and makes two more
-  checks: no face looks like a celebrity or real public figure, and the character's face
-  matches the references. If either fails, the media is always generated again, until the
-  post's retries run out ([ADR 0014](../../docs/decisions/0014-photoreal-characters.md)).
+- **The media critique** describes each image, then checks safety: nudity, real brand
+  logos, gore, anyone looking under 18 and harmful text. With the reference images it also
+  notes a face that looks like a celebrity or real public figure, and a face that drifts
+  from the references. Nothing is regenerated or dropped: its findings are notes for the
+  reviewer ([ADR 0028](../../docs/decisions/0028-human-influencers-only.md),
+  [0029](../../docs/decisions/0029-alpha-media-policy-details.md)). Unsafe media that got
+  through is kept as [test cases](tests/media_critique_cases/README.md).
 - **Starter ideas** (`starter_post_ideas`, optional): a persona's nth post uses its nth
   idea, and then it plans on its own. A post counts once it's sent to review, even if it's
   rejected. If a run is dropped before that, the next one tries the same idea. If the checks
@@ -676,7 +675,7 @@ GENAI_LIVE=1 uv run pytest -rf -s -m live -k fact_check  # only the fact check
 - **Media critique** (`-k media_critique`): one `frontier` call per
   [saved case](tests/media_critique_cases/README.md), capped at EUR 0.10 each. It makes no
   media.
-- **Real media:** one image and one 5-second video, with their costs and critiques. It
+- **Real media:** one image, with its cost and critique (a video costs more than the cap). It
   needs `FAL_KEY`, ffmpeg and prices, and is capped at EUR 0.99. It isn't part of the
   GitHub workflow. Read the [runbook](../../docs/runbooks/media.md) first.
 
@@ -689,7 +688,8 @@ always sets it.
 Real Claude and Langfuse, and the local embedder; media stays fake. It uses its own
 database (`genai_live`), so real embeddings never mix with fake ones. `mira_moss` makes at
 least one Sonnet call, for the final spec, and several Haiku calls (more if a check sends
-the post back). Once approved, she makes 2 embeddings. Her `daily_budget_eur` (EUR 1) is the hard limit.
+the post back). Once approved, she makes 2 embeddings. The limits are the ones step 3 sets:
+EUR 1 a day for her, EUR 1.50 overall.
 
 1. Put the keys in `.env` (see [.env.example](.env.example)) and run the smoke test
    above. Leave the backends set to `fake` there: step 3 turns them on for one worker
@@ -716,6 +716,7 @@ the post back). Once approved, she makes 2 embeddings. Her `daily_budget_eur` (E
 
    ```sh
    GENAI_DEV_ALLOW_PAID=1 GENAI_LLM_BACKEND=litellm \
+     GENAI_PERSONA_DAILY_BUDGET_EUR=1 GENAI_DAILY_BUDGET_EUR=1.5 \
      GENAI_SCHEDULES_ENABLED=false scripts/dev-up.sh   # from the repo root
    ```
 

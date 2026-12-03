@@ -66,10 +66,7 @@ def starter_idea(persona: Persona, observation: Observation) -> str | None:
     return ideas[done] if done is not None and done < len(ideas) else None
 
 
-VIDEO_DAY = (
-    "Today's post is a video: format 'video', a single take of one moment of your story, "
-    "spoken to camera."
-)
+VIDEO_DAY = "Today's post is a video: format 'video', a single take of one moment of your story."
 PHOTO_DAY = "Today's post is a photo post: format 'image'."
 
 
