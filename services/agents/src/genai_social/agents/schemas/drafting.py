@@ -120,6 +120,8 @@ class DraftRules:
     format: MediaType
     has_voice: bool
     limits: VideoLimits
+    requires_narration: bool = False
+    """A character's video must say something: the plan's spoken line(s)."""
 
 
 class PostDraft(BaseModel):
@@ -159,6 +161,11 @@ class PostDraft(BaseModel):
                 f"{limits.max_duration_s:g} seconds, got {duration:g}"
             )
         if self.narration is None:
+            if rules.requires_narration and rules.has_voice:
+                raise ValueError(
+                    "this character's video must be spoken: write the narration, "
+                    "starting from the plan's hook (a short spoken line), not null"
+                )
             return self
         if not rules.has_voice:
             raise ValueError("this persona has no voice: narration must be null")

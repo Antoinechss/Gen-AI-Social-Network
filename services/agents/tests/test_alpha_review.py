@@ -64,3 +64,20 @@ def _text_critique(issue: str):  # type: ignore[no-untyped-def]
     from tests.helpers import text_critique
 
     return text_critique().model_copy(update={"issues": (issue,)}).model_dump()
+
+
+def test_a_characters_silent_video_is_flagged_as_voice_not_approved() -> None:
+    from tests.helpers import spec as make_spec
+    from tests.test_admin_app import card
+
+    silent = make_spec(narration_script=None, voice=None, audio="ambient")
+    image = make_spec(
+        media_type="image", duration_s=None, narration_script=None, voice=None
+    )
+    html = " ".join(card(archetype="embodied", format="video", spec=silent).split())
+    assert "<strong>blocking</strong> voice not approved or unusable" in html
+    for other in (
+        {"archetype": "faceless", "format": "video", "spec": silent},
+        {"archetype": "embodied", "format": "image", "spec": image},
+    ):
+        assert "voice not approved" not in card(**other)
