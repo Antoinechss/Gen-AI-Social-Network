@@ -1,0 +1,390 @@
+"""Agent pages and the decision timeline (issue #105, part of #60).
+
+Every layer of an agent's memory (ADR 0019), its decision trace, and what an admin can
+change: edit a canon fact, delete a memory item, rewrite or restore the story, and nudge
+the agent with something that happened. Reads only read. Every change goes through
+StoryStore, which keeps versions and applies the deletion rules, needs a reason, and is
+logged in the decision trace as an admin action.
+
+What's shown was written by models, from comments among other things: it is shown, never
+interpreted.
+"""
+
+import json
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any, Literal, Protocol
+from uuid import UUID
+
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from genai_social.agents.schemas.memory import (
+    MAX_FACT_CHARS,
+    DecisionRecord,
+    NewEvent,
+    StoryState,
+)
+from genai_social.db.agent_tables import (
+    AudienceSignalRow,
+    CanonFactRow,
+    ChapterSummaryRow,
+    DaySummaryRow,
+    DecisionTraceRow,
+    MemoryEventRow,
+    MemoryHistoryRow,
+    PersonaRow,
+    RelationshipRow,
+    StoryStateRow,
+)
+from genai_social.db.engine import Sessions
+from genai_social.db.story import PostgresStoryStore
+
+EVENTS = 100
+DAYS = 14
+CHAPTERS = 8
+SIGNALS = 30
+CHANGES = 50
+VERSIONS = 20
+DECISIONS = 100
+MAX_REASON_CHARS = 500
+MAX_NUDGE_CHARS = 500
+
+Deletable = Literal["canon", "event", "relationship", "signal"]
+
+
+class AgentError(Exception):
+    """A change that can't be made. The message is shown to the admin."""
+
+
+class NoSuchAgent(LookupError):
+    pass
+
+
+@dataclass(frozen=True)
+class AgentLine:
+    handle: str
+    name: str
+    archetype: str
+    status: str
+
+
+@dataclass(frozen=True)
+class Memory:
+    """One agent's page. Rows are as stored, newest first unless said otherwise."""
+
+    agent: AgentLine
+    core: dict[str, Any]
+    story: StoryStateRow | None
+    versions: Sequence[StoryStateRow]
+    canon: Sequence[CanonFactRow]
+    """Identity facts first, then the oldest."""
+    relationships: Sequence[RelationshipRow]
+    events: Sequence[MemoryEventRow]
+    days: Sequence[DaySummaryRow]
+    chapters: Sequence[ChapterSummaryRow]
+    signals: Sequence[AudienceSignalRow]
+    changes: Sequence[MemoryHistoryRow]
+
+    @property
+    def side_characters(self) -> list[RelationshipRow]:
+        return [r for r in self.relationships if r.kind == "side_character"]
+
+    @property
+    def others(self) -> list[RelationshipRow]:
+        return [r for r in self.relationships if r.kind != "side_character"]
+
+    @property
+    def story_json(self) -> str:
+        if self.story is None:
+            return ""
+        return json.dumps(self.story.state, indent=2, ensure_ascii=False)
+
+
+@dataclass(frozen=True)
+class Step:
+    handle: str
+    record: DecisionTraceRow
+
+
+class AgentStore(Protocol):
+    async def agents(self) -> Sequence[AgentLine]: ...
+
+    async def memory(self, handle: str) -> Memory:
+        """Raises NoSuchAgent."""
+        ...
+
+    async def timeline(
+        self, handle: str | None, step: str | None, day: date | None
+    ) -> Sequence[Step]:
+        """The latest decisions that match, newest first."""
+        ...
+
+    async def step_names(self) -> Sequence[str]: ...
+
+    async def edit_canon(
+        self, handle: str, fact_id: UUID, text: str, reason: str, by: str
+    ) -> None:
+        """The changes raise NoSuchAgent, or AgentError and change nothing."""
+        ...
+
+    async def delete(
+        self, handle: str, layer: Deletable, item_id: UUID, reason: str, by: str
+    ) -> None: ...
+
+    async def rewrite_story(
+        self, handle: str, state: str, base: int, reason: str, by: str
+    ) -> None:
+        """`state` is a StoryState as JSON; `base` the version it was edited from."""
+        ...
+
+    async def restore_story(
+        self, handle: str, version: int, reason: str, by: str
+    ) -> None: ...
+
+    async def nudge(self, handle: str, text: str, reason: str, by: str) -> None: ...
+
+
+def checked(value: str, what: str, limit: int) -> str:
+    value = value.strip()
+    if not value:
+        raise AgentError(f"{what} is required.")
+    if len(value) > limit:
+        raise AgentError(f"{what} is at most {limit} characters.")
+    return value
+
+
+def parse_story(text: str) -> StoryState:
+    try:
+        state = StoryState.model_validate_json(text)
+    except ValidationError as exc:
+        problems = "; ".join(
+            f"{'.'.join(map(str, e['loc'])) or 'story'}: {e['msg']}"
+            for e in exc.errors(include_input=False, include_url=False)[:5]
+        )
+        raise AgentError(f"The story doesn't fit its schema: {problems}") from None
+    if any(i.source == "comment" and not i.comment_ids for i in state.topic_queue):
+        # Without them, a person's deletion couldn't erase what came from the comment.
+        raise AgentError("A topic that came from comments must keep their comment_ids.")
+    return state
+
+
+Clock = Callable[[], datetime]
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _line(row: PersonaRow) -> AgentLine:
+    name = row.data.get("core", {}).get("display_name", row.handle)
+    return AgentLine(row.handle, name, row.archetype, row.status)
+
+
+class PostgresAgentStore:
+    def __init__(
+        self, sessions: Sessions, story: PostgresStoryStore, clock: Clock = _utcnow
+    ) -> None:
+        self._sessions = sessions
+        self._story = story
+        self._clock = clock
+
+    # --- Reads ---
+
+    async def agents(self) -> Sequence[AgentLine]:
+        async with self._sessions() as session:
+            rows = await session.scalars(select(PersonaRow).order_by(PersonaRow.handle))
+            return [_line(row) for row in rows]
+
+    async def _persona(self, session: AsyncSession, handle: str) -> PersonaRow:
+        row = await session.scalar(
+            select(PersonaRow).where(PersonaRow.handle == handle)
+        )
+        if row is None:
+            raise NoSuchAgent(handle)
+        return row
+
+    async def memory(self, handle: str) -> Memory:
+        async with self._sessions() as session:
+            persona = await self._persona(session, handle)
+            mine = persona.id
+
+            async def rows(table, *order, limit=None, where=()):  # type: ignore[no-untyped-def]
+                query = select(table).where(table.persona_id == mine, *where)
+                return (
+                    await session.scalars(query.order_by(*order).limit(limit))
+                ).all()
+
+            versions = await rows(
+                StoryStateRow, StoryStateRow.version.desc(), limit=VERSIONS
+            )
+            return Memory(
+                agent=_line(persona),
+                core=persona.data.get("core", {}),
+                story=versions[0] if versions else None,
+                versions=versions,
+                canon=await rows(
+                    CanonFactRow,
+                    CanonFactRow.identity.desc(),
+                    CanonFactRow.created_at,
+                    CanonFactRow.id,
+                ),
+                relationships=await rows(
+                    RelationshipRow, RelationshipRow.kind, RelationshipRow.key_lower
+                ),
+                events=await rows(
+                    MemoryEventRow,
+                    MemoryEventRow.at.desc(),
+                    limit=EVENTS,
+                    where=(MemoryEventRow.deleted.is_(False),),
+                ),
+                days=await rows(DaySummaryRow, DaySummaryRow.day.desc(), limit=DAYS),
+                chapters=await rows(
+                    ChapterSummaryRow,
+                    ChapterSummaryRow.week_start.desc(),
+                    limit=CHAPTERS,
+                ),
+                signals=await rows(
+                    AudienceSignalRow,
+                    AudienceSignalRow.created_at.desc(),
+                    limit=SIGNALS,
+                ),
+                changes=await rows(
+                    MemoryHistoryRow,
+                    MemoryHistoryRow.at.desc(),
+                    MemoryHistoryRow.id.desc(),
+                    limit=CHANGES,
+                ),
+            )
+
+    async def timeline(
+        self, handle: str | None, step: str | None, day: date | None
+    ) -> Sequence[Step]:
+        query = select(PersonaRow.handle, DecisionTraceRow).join(
+            PersonaRow, PersonaRow.id == DecisionTraceRow.persona_id
+        )
+        if handle:
+            query = query.where(PersonaRow.handle == handle)
+        if step:
+            query = query.where(DecisionTraceRow.step == step)
+        if day:
+            start = datetime.combine(day, time(), UTC)
+            query = query.where(
+                DecisionTraceRow.at >= start,
+                DecisionTraceRow.at < start + timedelta(days=1),
+            )
+        query = query.order_by(
+            DecisionTraceRow.at.desc(), DecisionTraceRow.id.desc()
+        ).limit(DECISIONS)
+        async with self._sessions() as session:
+            return [Step(h, record) for h, record in await session.execute(query)]
+
+    async def step_names(self) -> Sequence[str]:
+        query = select(DecisionTraceRow.step).distinct().order_by(DecisionTraceRow.step)
+        async with self._sessions() as session:
+            return (await session.scalars(query)).all()
+
+    # --- Changes ---
+
+    async def _id(self, handle: str) -> UUID:
+        async with self._sessions() as session:
+            return (await self._persona(session, handle)).id
+
+    async def _log(
+        self,
+        persona_id: UUID,
+        step: str,
+        reason: str,
+        by: str,
+        inputs: dict[str, Any],
+    ) -> None:
+        await self._story.record_decision(
+            DecisionRecord(
+                persona_id=persona_id,
+                step=step,
+                kind="admin_action",
+                at=self._clock(),
+                inputs=inputs,
+                reasoning=reason,
+                actor=by,
+            )
+        )
+
+    async def edit_canon(
+        self, handle: str, fact_id: UUID, text: str, reason: str, by: str
+    ) -> None:
+        text = checked(text, "The fact", MAX_FACT_CHARS)
+        reason = checked(reason, "A reason", MAX_REASON_CHARS)
+        persona_id = await self._id(handle)
+        try:
+            await self._story.edit_canon(persona_id, fact_id, text, by, reason)
+        except KeyError:
+            raise AgentError("This fact is gone.") from None
+        await self._log(persona_id, "edit_canon", reason, by, {"id": str(fact_id)})
+
+    async def delete(
+        self, handle: str, layer: Deletable, item_id: UUID, reason: str, by: str
+    ) -> None:
+        reason = checked(reason, "A reason", MAX_REASON_CHARS)
+        persona_id = await self._id(handle)
+        # The store logs the deletion itself.
+        if not await self._story.delete_memory(persona_id, layer, item_id, by, reason):
+            raise AgentError("This item is gone already.")
+
+    async def rewrite_story(
+        self, handle: str, state: str, base: int, reason: str, by: str
+    ) -> None:
+        reason = checked(reason, "A reason", MAX_REASON_CHARS)
+        story = parse_story(state)
+        persona_id = await self._id(handle)
+        latest = await self._story.story_state(persona_id)
+        if (latest.version if latest else 0) != base:
+            raise AgentError(
+                "The story changed while you were editing it: reload the page."
+            )
+        saved = await self._story.save_story_state(persona_id, story, by, reason)
+        await self._log(
+            persona_id, "rewrite_story", reason, by, {"version": saved.version}
+        )
+
+    async def restore_story(
+        self, handle: str, version: int, reason: str, by: str
+    ) -> None:
+        reason = checked(reason, "A reason", MAX_REASON_CHARS)
+        persona_id = await self._id(handle)
+        found = next(
+            (
+                v
+                for v in await self._story.story_history(persona_id)
+                if v.version == version
+            ),
+            None,
+        )
+        if found is None:
+            raise AgentError("There's no such version.")
+        if found.stale:
+            raise AgentError(
+                "This version was made from something since deleted: it can't come back."
+            )
+        saved = await self._story.save_story_state(
+            persona_id, found.state, by, reason, found.sources
+        )
+        await self._log(
+            persona_id,
+            "restore_story",
+            reason,
+            by,
+            {"restored": version, "version": saved.version},
+        )
+
+    async def nudge(self, handle: str, text: str, reason: str, by: str) -> None:
+        text = checked(text, "What happened", MAX_NUDGE_CHARS)
+        reason = checked(reason, "A reason", MAX_REASON_CHARS)
+        persona_id = await self._id(handle)
+        event = await self._story.add_event(
+            persona_id, NewEvent(kind="nudge", text=text, at=self._clock())
+        )
+        assert event is not None  # it has no key, so it's always stored
+        await self._log(persona_id, "nudge", reason, by, {"id": str(event.event_id)})

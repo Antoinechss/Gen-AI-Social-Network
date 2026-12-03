@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% block title %}@{{ m.agent.handle }}{% endblock %}
+{% block body %}
+<style>
+  .layer { border-top: 1px solid var(--line); padding: .75rem 0; }
+  .item { padding: .6rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .item p { margin: .2rem 0; white-space: pre-wrap; }
+  form.change { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+  form.change textarea, form.change input[type=text] { flex: 1 1 20rem; font: inherit; color: inherit; border: 1px solid var(--control); border-radius: 6px; padding: .5rem .75rem; }
+  form.change textarea.json { flex-basis: 100%; min-height: 22rem; font-family: system-ui, sans-serif; }
+</style>
+<h1>@{{ m.agent.handle }} <span class="muted">{{ m.agent.name }} · {{ m.agent.archetype }} · {{ m.agent.status }} · <a href="/timeline?agent={{ m.agent.handle }}">Decisions</a></span></h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+{% macro reason() -%}
+<input type="text" name="reason" required maxlength="{{ max_reason }}" placeholder="Reason (logged)" aria-label="Reason">
+{%- endmacro %}
+{% macro delete(layer, id) -%}
+<details><summary>Delete</summary>
+  <form class="change" method="post" action="/agents/{{ m.agent.handle }}/delete/{{ layer }}/{{ id }}">
+    {{ reason() }}<button>Delete for good</button>
+  </form>
+</details>
+{%- endmacro %}
+
+<section class="layer">
+  <h2>Story {% if m.story %}<span class="muted">version {{ m.story.version }} by {{ m.story.by }}, {{ m.story.created_at | utc }} UTC: {{ m.story.reason }}</span>{% endif %}
+  {% if m.story and m.story.stale %}{{ state("close", "Stale") }}{% endif %}</h2>
+  {% if m.story %}
+    {% set s = m.story.state %}
+    {% if s.get("main_arc") %}<p><strong>{{ s.main_arc.title }}</strong> ({{ s.main_arc.stage }}): {{ s.main_arc.premise }}</p>{% else %}<p class="muted">No main arc.</p>{% endif %}
+    {% if s.get("outline") %}<ol>{% for item in s.outline %}<li>{{ item.idea }}</li>{% endfor %}</ol>{% endif %}
+    {% if s.get("topic_queue") %}<ul>{% for item in s.topic_queue %}<li>{{ item.topic }} <span class="muted">from {{ item.source }}</span></li>{% endfor %}</ul>{% endif %}
+    {% if s.get("side_threads") %}<p class="muted">Side threads: {% for t in s.side_threads %}{{ t.title }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% else %}<p class="muted">No story yet.</p>{% endif %}
+  <details {% if failed == "story" %}open{% endif %}><summary>Rewrite the story</summary>
+    <form class="change" method="post" action="/agents/{{ m.agent.handle }}/story">
+      <input type="hidden" name="base" value="{{ m.story.version if m.story else 0 }}">
+      <textarea class="json" name="state" required aria-label="Story as JSON">{{ kept if failed == "story" else m.story_json }}</textarea>
+      {{ reason() }}<button>Save a new version</button>
+    </form>
+  </details>
+  <details><summary>Earlier versions ({{ m.versions | length }})</summary>
+    {% for v in m.versions[1:] %}
+    <div class="item">
+      <p>Version {{ v.version }} <span class="muted">{{ v.created_at | utc }} UTC, {{ v.by }}: {{ v.reason }}</span> {% if v.stale %}{{ state("close", "Stale") }}{% endif %}</p>
+      <details><summary>Show</summary><p class="muted">{{ v.state | tojson }}</p></details>
+      {% if not v.stale %}<form class="change" method="post" action="/agents/{{ m.agent.handle }}/story/restore">
+        <input type="hidden" name="version" value="{{ v.version }}">{{ reason() }}<button>Restore</button>
+      </form>{% endif %}
+    </div>
+    {% endfor %}
+  </details>
+</section>
+
+<section class="layer">
+  <details {% if failed == "nudge" %}open{% endif %}><summary>Nudge: something happens to this agent</summary>
+    <p class="muted">Stored as an event it experienced. Planning sees it after the next daily reflection, not at once.</p>
+    <form class="change" method="post" action="/agents/{{ m.agent.handle }}/nudge">
+      <textarea name="text" required maxlength="{{ max_nudge }}" placeholder="What happened" aria-label="What happened">{{ kept if failed == "nudge" else "" }}</textarea>
+      {{ reason() }}<button>Nudge</button>
+    </form>
+  </details>
+</section>
+
+<details class="layer"><summary>Persona core</summary>
+  {% for key, value in m.core.items() %}<p class="item"><span class="muted">{{ key }}</span><br>{{ value if value is string else (value | tojson) }}</p>{% endfor %}
+</details>
+
+<details class="layer"><summary>Canon ({{ m.canon | length }})</summary>
+  {% for f in m.canon %}
+  <div class="item">
+    <p>{{ f.text }}</p>
+    <span class="muted">{{ f.kind }}{% if f.identity %}, identity{% endif %}, version {{ f.version }}{% if f.source_post_id %}, from post {{ f.source_post_id }}{% endif %}</span>
+    <details><summary>Edit</summary>
+      <form class="change" method="post" action="/agents/{{ m.agent.handle }}/canon/{{ f.id }}">
+        <textarea name="text" required maxlength="{{ max_fact }}" aria-label="Fact">{{ f.text }}</textarea>{{ reason() }}<button>Save</button>
+      </form>
+    </details>
+    {{ delete("canon", f.id) }}
+  </div>
+  {% endfor %}
+</details>
+
+{% macro people(title, rows) -%}
+<details class="layer"><summary>{{ title }} ({{ rows | length }})</summary>
+  {% for r in rows %}
+  <div class="item">
+    <p><strong>{{ r.key }}</strong> <span class="muted">{{ r.kind | replace("_", " ") }}</span></p>
+    <p class="muted">{{ r.data | tojson }}</p>
+    {{ delete("relationship", r.id) }}
+  </div>
+  {% endfor %}
+</details>
+{%- endmacro %}
+{{ people("Side characters", m.side_characters) }}
+{{ people("Relationships", m.others) }}
+
+<details class="layer"><summary>Events (latest {{ m.events | length }})</summary>
+  {% for e in m.events %}
+  <div class="item">
+    <span class="muted">{{ e.at | utc }} UTC · {{ e.kind }}{% if e.archived %} · summarised{% endif %}</span>
+    <p>{{ e.text }}</p>
+    {{ delete("event", e.id) }}
+  </div>
+  {% endfor %}
+</details>
+
+<details class="layer"><summary>Day and week summaries ({{ m.days | length + m.chapters | length }})</summary>
+  {% for c in m.chapters %}<div class="item"><span class="muted">Week of {{ c.week_start }}</span> {% if c.stale %}{{ state("close", "Stale") }}{% endif %}<p>{{ c.text }}</p></div>{% endfor %}
+  {% for d in m.days %}<div class="item"><span class="muted">{{ d.day }}</span> {% if d.stale %}{{ state("close", "Stale") }}{% endif %}<p>{{ d.text }}</p></div>{% endfor %}
+</details>
+
+<details class="layer"><summary>Audience signals (latest {{ m.signals | length }})</summary>
+  {% for s in m.signals %}
+  <div class="item">
+    <span class="muted">{{ s.day }} · {{ s.theme }} · {{ s.comment_ids | length }} comment(s)</span>
+    <p>{{ s.text }}</p>
+    {{ delete("signal", s.id) }}
+  </div>
+  {% endfor %}
+</details>
+
+<details class="layer"><summary>Change history (latest {{ m.changes | length }})</summary>
+  {% for c in m.changes %}
+  <div class="item"><span class="muted">{{ c.at | utc }} UTC · {{ c.entity_type }} · {{ c.change }} · version {{ c.version }} · {{ c.by }}: {{ c.reason }}</span>
+    <p class="muted">{{ c.data | tojson if c.data is not none else "(erased)" }}</p></div>
+  {% endfor %}
+</details>
+{% endblock %}

@@ -1,0 +1,179 @@
+"""The agent pages and the decision timeline, over real memory (issue #105)."""
+
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from genai_social.admin.agents import (
+    AgentError,
+    NoSuchAgent,
+    PostgresAgentStore,
+)
+from genai_social.admin.app import create_app
+from genai_social.agents.schemas.memory import (
+    DaySummary,
+    NewCanonFact,
+    NewEvent,
+    NewRelationship,
+    NewSignal,
+    StoryState,
+)
+from genai_social.db.engine import Sessions, create_engine, create_sessions
+from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.story import PostgresStoryStore
+from genai_social.fakes.embedder import FakeEmbedder
+from tests.helpers import FACELESS
+from tests.integration.db import run_db, sql
+from tests.test_admin_app import TOKEN, FakeSignaller, FakeStore
+from tests.test_admin_costs import EMPTY, FakeCostStore
+from tests.test_admin_today import CAPS
+
+pytestmark = pytest.mark.integration
+
+NOW = datetime(2026, 12, 3, 12, tzinfo=UTC)
+PID = FACELESS.core.id
+HANDLE = FACELESS.core.handle
+
+
+def stores(sessions: Sessions) -> tuple[PostgresStoryStore, PostgresAgentStore]:
+    story = PostgresStoryStore(sessions, FakeEmbedder())
+    return story, PostgresAgentStore(sessions, story, clock=lambda: NOW)
+
+
+async def remember(sessions: Sessions) -> None:
+    await PostgresPersonaRepository(sessions).upsert(FACELESS)
+    story, _ = stores(sessions)
+    await story.add_canon(PID, NewCanonFact(kind="name", text="<b>Ada</b>"), "test")
+    await story.add_event(PID, NewEvent(kind="other", text="Saw a comet", at=NOW))
+    await story.save_day_summary(PID, DaySummary(day=NOW.date(), text="A quiet day"))
+    await story.save_relationship(
+        PID,
+        NewRelationship(
+            kind="side_character", key="Bo", relation="friend", strength=0.5
+        ),
+        "test",
+    )
+    await story.add_signal(
+        PID,
+        NewSignal(day=NOW.date(), theme="comets", text="More", comment_ids=(uuid4(),)),
+    )
+    await story.save_story_state(PID, StoryState(mode="topic"), "test", "first")
+
+
+def test_a_page_shows_every_layer_and_the_timeline_filters(db: str) -> None:
+    run_db(db, remember)
+
+    async def scenario(sessions: Sessions) -> None:
+        _, agents = stores(sessions)
+        [line] = await agents.agents()
+        assert line.handle == HANDLE
+        memory = await agents.memory(HANDLE)
+        assert [f.text for f in memory.canon] == ["<b>Ada</b>"]
+        assert [e.text for e in memory.events] == ["Saw a comet"]
+        assert [d.text for d in memory.days] == ["A quiet day"]
+        assert [r.key for r in memory.side_characters] == ["Bo"]
+        assert len(memory.signals) == 1 and memory.story is not None
+        assert memory.changes
+        with pytest.raises(NoSuchAgent):
+            await agents.memory("nobody")
+        await agents.nudge(HANDLE, "A storm hit the town.", "Testing", "antoine")
+        all_steps = await agents.timeline(None, None, None)
+        assert [s.record.step for s in all_steps] == ["nudge"]
+        assert await agents.timeline(HANDLE, "nudge", NOW.date())
+        assert not await agents.timeline(HANDLE, "plan", None)
+        assert not await agents.timeline(HANDLE, None, datetime(2020, 1, 1).date())
+        assert await agents.step_names() == ["nudge"]
+
+    run_db(db, scenario)
+    assert sql(
+        db,
+        "SELECT kind, actor, reasoning FROM agent.decision_trace WHERE step = 'nudge'",
+    ) == [("admin_action", "antoine", "Testing")]
+
+
+def test_every_change_needs_a_reason_and_is_logged(db: str) -> None:
+    run_db(db, remember)
+
+    async def scenario(sessions: Sessions) -> None:
+        story, agents = stores(sessions)
+        [fact] = (await agents.memory(HANDLE)).canon
+        [event] = (await agents.memory(HANDLE)).events
+        with pytest.raises(AgentError):
+            await agents.edit_canon(HANDLE, fact.id, "New", "  ", "antoine")
+        with pytest.raises(AgentError):
+            await agents.edit_canon(HANDLE, uuid4(), "New", "Wrong", "antoine")
+        await agents.edit_canon(HANDLE, fact.id, "Ada Byron", "Wrong name", "antoine")
+        await agents.delete(HANDLE, "event", event.id, "Never happened", "antoine")
+        with pytest.raises(AgentError):
+            await agents.delete(HANDLE, "event", event.id, "Again", "antoine")
+
+        with pytest.raises(AgentError, match="schema"):
+            await agents.rewrite_story(HANDLE, "{}", 1, "r", "antoine")
+        with pytest.raises(AgentError, match="comment_ids"):
+            await agents.rewrite_story(
+                HANDLE,
+                '{"mode": "topic", "topic_queue": '
+                '[{"topic": "x", "source": "comment"}]}',
+                1,
+                "r",
+                "antoine",
+            )
+        new = '{"mode": "topic", "topic_queue": [{"topic": "x", "source": "persona"}]}'
+        with pytest.raises(AgentError, match="changed"):
+            await agents.rewrite_story(HANDLE, new, 0, "r", "antoine")
+        await agents.rewrite_story(HANDLE, new, 1, "Better", "antoine")
+        await agents.restore_story(HANDLE, 1, "Undo", "antoine")
+        latest = await story.story_state(PID)
+        assert latest is not None and latest.version == 3
+        assert latest.state.topic_queue == ()
+        memory = await agents.memory(HANDLE)
+        assert [f.text for f in memory.canon] == ["Ada Byron"]
+        assert memory.events == []
+
+    run_db(db, scenario)
+    assert sorted(
+        sql(db, "SELECT step FROM agent.decision_trace WHERE actor = 'antoine'")
+    ) == [("delete_event",), ("edit_canon",), ("restore_story",), ("rewrite_story",)]
+
+
+def test_the_pages_render_real_memory_and_escape_it(db: str) -> None:
+    run_db(db, remember)
+    engine = create_engine(db)
+    _, agents = stores(create_sessions(engine))
+    app = create_app(
+        token=TOKEN,
+        store=FakeStore(),
+        signaller=FakeSignaller(),
+        costs=FakeCostStore(EMPTY),
+        caps=CAPS,
+        agents=agents,
+        admin_name="antoine",
+    )
+    auth = {"Authorization": f"Bearer {TOKEN}"}
+    # One event loop for every request: the engine's connections belong to it.
+    with TestClient(app, headers=auth, follow_redirects=False) as http:
+        assert f"@{HANDLE}" in http.get("/agents").text
+        page = http.get(f"/agents/{HANDLE}").text
+        for text in ("Saw a comet", "A quiet day", "Bo", "comets", "version 1"):
+            assert text in page
+        assert "&lt;b&gt;Ada" in page and "<b>Ada" not in page
+        assert http.get("/agents/nobody").status_code == 404
+        missing = http.post(f"/agents/{HANDLE}/nudge", data={"text": "Rain"})
+        assert missing.status_code == 422 and "A reason is required" in missing.text
+        done = http.post(
+            f"/agents/{HANDLE}/nudge", data={"text": "Rain", "reason": "Test"}
+        )
+        assert (done.status_code, done.headers["location"]) == (
+            303,
+            f"/agents/{HANDLE}",
+        )
+        timeline = http.get(f"/timeline?agent={HANDLE}&step=nudge&day=bad").text
+        assert "nudge" in timeline and "antoine" in timeline
+        anonymous = http.post(
+            f"/agents/{HANDLE}/nudge",
+            data={"text": "x", "reason": "y"},
+            headers={"Authorization": "Bearer wrong"},
+        )
+        assert anonymous.status_code == 401
