@@ -21,6 +21,7 @@ export type ActivityItem = Schemas['ActivityItem'];
 export type ActivityPage = Schemas['ActivityPage'];
 export type AgentShareLink = Schemas['AgentShareLink'];
 export type ViewEvent = Schemas['ViewEvent'];
+export type AppEvent = Schemas['AppEvent'];
 export type ViewSource = NonNullable<ViewEvent['source']>;
 export type ReportReason = Schemas['ReportReason'];
 export type ReportReceipt = Schemas['ReportReceipt'];
