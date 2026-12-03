@@ -30,6 +30,7 @@ class AffectedAreasTest(unittest.TestCase):
             "apps/mobile/src/lib/env.ts": {"mobile"},
             "docker-compose.yml": {"agents", "api"},
             "scripts/s3/seaweedfs-s3.json": {"agents", "repo"},
+            "scripts/ci-install-ffmpeg.sh": {"agents", "api", "repo"},
             "scripts/dev-up.sh": {"repo"},
             "services/agents/Dockerfile": {"images", "repo"},
             "services/api/uv.lock": {"api", "images"},
