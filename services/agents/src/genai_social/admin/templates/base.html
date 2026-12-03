@@ -84,7 +84,7 @@
   <header>
     <strong>GenAI admin</strong>
     <nav>
-      {% for href, name in ((("/today", "Today"),) if has_today else ()) + (("/queue", "Review queue"), ("/history", "History"), ("/costs", "Costs")) %}
+      {% for href, name in ((("/today", "Today"),) if has_today else ()) + (("/queue", "Review queue"), ("/history", "History"), ("/costs", "Costs")) + ((("/stats", "Stats"),) if has_stats else ()) %}
       <a href="{{ href }}"{% if request.url.path == href or (href == "/queue" and request.url.path == "/") %} aria-current="page"{% endif %}>{{ name }}</a>
       {% endfor %}
     </nav>

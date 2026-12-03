@@ -25,6 +25,7 @@ from fastapi.templating import Jinja2Templates
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
 from genai_social.admin.signals import ReviewSignaller, SignalFailed
+from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
 from genai_social.admin.today import TodayStore, alerts
 from genai_social.agents.workflows.models import ReviewDecision
@@ -128,6 +129,7 @@ def create_app(
     costs: CostStore,
     caps: Caps,
     today: TodayStore | None = None,
+    stats: StatsStore | None = None,
     langfuse_project_url: str | None = None,
     media: MediaStorage | None = None,
     clock: Clock = _utcnow,
@@ -177,6 +179,7 @@ def create_app(
             "htmx_url": HTMX_URL,
             "htmx_integrity": HTMX_INTEGRITY,
             "has_today": today is not None,
+            "has_stats": stats is not None,
         }
         return TEMPLATES.TemplateResponse(
             request, name, context, status_code=status_code
@@ -235,6 +238,22 @@ def create_app(
             today=counts,
             alert_list=alerts(counts, daily, now),
             spending=daily,
+            rate=caps.usd_to_eur,
+        )
+
+    @app.get("/stats", dependencies=[Depends(page_auth)])
+    async def stats_page(request: Request) -> Response:
+        """Activity, engagement per agent and the alpha's pass criteria (issue #104)."""
+        if stats is None:
+            return Response("not available", status_code=404)
+        found = await stats.stats(clock())
+        most = max([1, *(a.likes + a.comments for a in found.agents)])
+        return render(
+            request,
+            "stats.html",
+            stats=found,
+            chart=line_chart(found.days),
+            most=most,
             rate=caps.usd_to_eur,
         )
 
