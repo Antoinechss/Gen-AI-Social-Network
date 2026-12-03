@@ -1497,7 +1497,9 @@ export interface components {
     /**
      * @description `comment_hidden`: a comment was hidden (`comment_id` says which). `muted`: the
      *     user can read and react but not comment until `ends_at`. `banned`: the account
-     *     is disabled.
+     *     is disabled: signed in, it can only read itself (`GET /me`) and its restrictions,
+     *     appeal, and be erased (`DELETE /me`); other user-only operations are a `403`
+     *     (`account_banned`).
      * @enum {string}
      */
     RestrictionKind: 'comment_hidden' | 'muted' | 'banned';
@@ -1854,6 +1856,24 @@ export interface operations {
         };
       };
       401: components['responses']['Unauthorized'];
+      /** @description The credentials are right, but the account is banned. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "type": "https://docs.example.com/problems/account-banned",
+           *       "title": "Account banned",
+           *       "status": 403,
+           *       "code": "account_banned",
+           *       "detail": "This account is banned. It can appeal from a device where it is still signed in."
+           *     }
+           */
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       422: components['responses']['UnprocessableEntity'];
       429: components['responses']['TooManyRequests'];
     };
