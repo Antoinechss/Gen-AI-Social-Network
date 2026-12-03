@@ -17,7 +17,9 @@ the agents' worker, the admin tool and Caddy. Media is in object storage
 
 - **Images** are built by CI for amd64 only (the server is x86; arm64 was dropped on
   2026-12-02 to save CI minutes, and pull requests no longer build images) and pushed to GHCR
-  for every commit on `main` that passed its checks, tagged with the commit id. The server
+  for every commit on `main` that passed `gate`, tagged with the commit id. Pushes to `main`
+  don't run the tests again: branch protection only merges a pull request that is up to date
+  with `main`, so its checks already ran on that content. The server
   only pulls them. The Dockerfiles put the dependencies in their own layer (unchanged until
   uv.lock changes, so a new commit adds only a few MB), and `scripts/ci/prune-images.sh`
   keeps the last 2 versions of each image on GHCR, to stay under its free 2 GB. They are the
