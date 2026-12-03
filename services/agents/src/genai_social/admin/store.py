@@ -29,7 +29,6 @@ PREVIEWABLE_SCHEMES = ("http://", "https://")
 class QueueItem:
     post_id: UUID
     handle: str
-    archetype: str
     format: MediaType
     media_uri: str
     caption: str
@@ -47,11 +46,10 @@ class QueueItem:
 
     @property
     def voice_missing(self) -> bool:
-        """A character's video that went out with only ambient sound: its voice isn't
+        """A video that went out with only ambient sound: the character's voice isn't
         approved (or it has none), so it can't speak the plan's lines."""
         return (
-            self.archetype != "faceless"
-            and self.format == "video"
+            self.format == "video"
             and self.spec is not None
             and self.spec.audio == "ambient"
         )
@@ -174,15 +172,15 @@ def _critique(data: dict[str, Any]) -> CritiqueResult | PostCritique:
     return kind.model_validate(data)
 
 
-def _pending() -> Select[PostRow, str, str]:
+def _pending() -> Select[PostRow, str]:
     return (
-        select(PostRow, PersonaRow.handle, PersonaRow.archetype)
+        select(PostRow, PersonaRow.handle)
         .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
         .where(PostRow.status == "pending_review")
     )
 
 
-def _item(post: PostRow, handle: str, archetype: str) -> QueueItem:
+def _item(post: PostRow, handle: str) -> QueueItem:
     workflow = (
         WorkflowRef(post.workflow_id, post.workflow_run_id)
         if post.workflow_id and post.workflow_run_id
@@ -191,7 +189,6 @@ def _item(post: PostRow, handle: str, archetype: str) -> QueueItem:
     return QueueItem(
         post_id=post.id,
         handle=handle,
-        archetype=archetype,
         format="video" if post.format == "video" else "image",
         media_uri=post.media_uri,
         caption=post.caption,

@@ -39,7 +39,6 @@ def item(**overrides: Any) -> QueueItem:
     base = QueueItem(
         post_id=uuid4(),
         handle="mira_moss",
-        archetype="embodied",
         format="image",
         media_uri="https://media.example/1.png",
         caption="Tiny ferns <script>alert(1)</script>",
@@ -246,7 +245,6 @@ def test_queue_shows_everything_needed_to_decide() -> None:
     assert "3 pending" in html
     for expected in (
         "@mira_moss",
-        "embodied",
         "#ferns",
         "Propagation posts get saved the most.",
         "quality 0.81",
@@ -263,6 +261,7 @@ def test_queue_shows_everything_needed_to_decide() -> None:
     assert html.index("fake://media/3.png") < html.index(
         "media.example/1.png"
     )  # oldest first
+    assert "embodied" not in html  # every persona is a human character (ADR 0028)
     assert "<script>alert(1)</script>" not in html  # LLM text is escaped
     assert "&lt;script&gt;" in html
     for header, value in SECURITY_HEADERS.items():

@@ -90,8 +90,8 @@ def test_queue_pending_and_history(db: str) -> None:
         ]
         unrecorded, first, second = queue
         assert unrecorded.workflow is None and unrecorded.critique is None
-        assert (first.handle, first.archetype) == ("nova_chef", "embodied")
-        assert (second.handle, second.archetype) == ("flat_lay", "embodied")
+        assert first.handle == "nova_chef"
+        assert second.handle == "flat_lay"
         assert first.workflow == RUN
         assert first.rationale == "Budget content performed best."
         assert first.critique == critique("publish")

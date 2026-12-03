@@ -193,7 +193,7 @@ def test_deleting_an_agent_relationship_takes_the_public_copy_too(db: str) -> No
         sql(
             db,
             "INSERT INTO agent.personas (id, handle, status, archetype, data, "
-            "schema_version) VALUES (%s, 'fact_orbit', 'active', 'faceless', '{}', 1)",
+            "schema_version) VALUES (%s, 'fact_orbit', 'active', 'embodied', '{}', 1)",
             other,
         )
         await story.save_relationship(
