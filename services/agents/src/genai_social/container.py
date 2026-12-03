@@ -112,6 +112,7 @@ def build_llm(settings: Settings, calls: "PaidCalls | None") -> LLMClient:
 
 
 def _s3(settings: Settings) -> "S3Client":
+    settings.check_s3_endpoint()  # a clear message, naming the setting
     return s3_client(
         endpoint=settings.s3_endpoint,
         region=settings.s3_region,
