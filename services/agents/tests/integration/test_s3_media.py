@@ -16,12 +16,16 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from genai_social.admin.takedown import PostgresTakedowns
 from genai_social.agents.reasoning.ports import MediaSyncResult
 from genai_social.agents.schemas.loop import PublishRequest
 from genai_social.container import build_public_media, build_storage
 from genai_social.db.engine import Sessions
+from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient, PostStateConflict
+from genai_social.db.story import PostgresStoryStore
+from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.media.__main__ import run
 from genai_social.media.migration import Migration, migrate
 from genai_social.media.s3 import (
@@ -188,8 +192,13 @@ def test_media_is_public_only_while_its_post_is_published(
 
         with pytest.raises(PostStateConflict):  # rejecting is for pending posts
             await platform.mark_rejected(post_id, "late")
-        assert await platform.remove_post(post_id, "taken down") == uri
-        await public.withdraw(uri)
+        takedowns = PostgresTakedowns(
+            sessions,
+            public,
+            PostgresMemoryStore(sessions, FakeEmbedder()),
+            PostgresStoryStore(sessions, FakeEmbedder()),
+        )
+        assert (await takedowns.take_down(post_id, "taken down", "antoine")).done
         assert anonymous(public_path)[0] == 404
         assert anonymous(still_path)[0] == 404
         assert listed(settings.database_url) == []
