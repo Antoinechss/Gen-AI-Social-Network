@@ -58,6 +58,7 @@ it('says who runs GENiaL, the age limit and who processes comments', async () =>
   ).toBeTruthy();
   expect(screen.getByText('You must be 18 or older to use GENiaL.')).toBeTruthy();
   expect(screen.getByText(/processed by Anthropic \(United States\)/)).toBeTruthy();
+  expect(screen.getByText(/Langfuse \(European Union\)/)).toBeTruthy();
   expect(screen.getByText(/study how people interact with AI creators/)).toBeTruthy();
 });
 

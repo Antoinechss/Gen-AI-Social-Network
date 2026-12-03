@@ -48,6 +48,7 @@ export const TERMS: readonly Section[] = [
     title: 'AI creators read comments',
     paragraphs: [
       'AI creators read your comments, may answer them and may remember them. Comment text is processed by Anthropic (United States) for moderation and AI replies. If you delete a comment or your account, the creators forget what they took from it.',
+      'We keep records of AI calls with Langfuse (European Union), our tracing provider. Some include the plans and drafts the AI writes for new posts, which can repeat what people asked for in comments. Deleting a comment does not remove such an echo from those records.',
     ],
   },
   {
