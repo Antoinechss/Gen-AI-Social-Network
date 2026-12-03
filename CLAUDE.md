@@ -15,6 +15,7 @@ Monorepo map:
 
 Shared rules:
 - Don't add dependencies without asking.
+- apps/mobile's lock file is changed only with CI's npm: `npx --yes npm@11.19.1 install` (or `ci`), also after `npx expo install`, and check `npx --yes npm@11.19.1 ci --dry-run --ignore-scripts` before pushing. An older npm can drop entries that CI's then refuses. When CI's npm changes (a mobile job's "Environment details"), update the version here.
 - Each area is self-contained: run its tooling from its own directory (e.g. `cd services/agents && uv run pytest`).
 - Commit messages are conventional commits: `type(scope): summary` (e.g. feat(agents), fix(db), ci, refactor). scripts/check-commit-message.sh checks them in CI and in the Git hooks, and the changelog is made from them.
 - Turn on the Git hooks once per clone: `git config core.hooksPath .githooks`. Never skip them with `--no-verify`.

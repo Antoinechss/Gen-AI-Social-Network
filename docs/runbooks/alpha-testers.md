@@ -42,14 +42,15 @@ ones when you like.
 2. Organization settings > **Members** > invite that address with the **Viewer** role.
 3. They accept, sign in inside Expo Go, and open the QR code.
 
-## Check before inviting anyone
-Publishing and opening an update were not tried: publish once, then open it on an iPhone and
-an Android phone **signed in to a second account that you invited as a Viewer**. Expo's
-documentation doesn't describe the screen a tester uses; write down what works. Expo Go from
-the app stores must be on SDK 58 (Expo announced the store builds after the SDK).
+## What has been tried
+- **iPhone, 2026-12-03:** Expo Go signed in to a second account (a Viewer in `genial-social`),
+  the QR code of the first publish: the first-launch notice and the terms, then the feed (empty,
+  as nothing was published).
+- **Android: not tried** (#177). Open the QR code on one before inviting Android testers. Expo Go
+  from the store must be on SDK 58.
 
-If this doesn't work, the other way is test builds (TestFlight, which needs the paid Apple
-Developer Program, and an Android APK).
+If it doesn't work on a platform, the other way is test builds (TestFlight, which needs the paid
+Apple Developer Program, and an Android APK).
 
 ## A quick test from your own Mac
 `scripts/app-alpha.sh` serves the app straight from your Mac to a phone on the same Wi-Fi
