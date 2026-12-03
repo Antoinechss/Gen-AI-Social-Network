@@ -157,3 +157,18 @@ def test_tracing_failures_are_logged_and_swallowed(
         tracer.shutdown()
     assert "Langfuse tracing failed" in caplog.text
     assert "secret-in-message" not in caplog.text
+
+
+def test_content_is_sent_only_when_the_call_carries_it() -> None:
+    tracer, exporter = in_memory_tracer()
+    tracer.start(INFO).succeed(USAGE)  # metadata only
+    tracer.start(replace(INFO, input=[{"role": "user", "content": "hello"}])).succeed(
+        USAGE, "the answer"
+    )
+    tracer.shutdown()
+    plain, with_content = (
+        dict(s.attributes or {}) for s in exporter.get_finished_spans()
+    )
+    assert not any("input" in key or "output" in key for key in plain)
+    flat = " ".join(f"{k}={v}" for k, v in with_content.items())
+    assert "hello" in flat and "the answer" in flat

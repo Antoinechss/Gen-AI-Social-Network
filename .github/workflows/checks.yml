@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its running checks. Pushes to main are never
+# cancelled (their group is the commit): they publish the images. The workflows this one
+# calls (ci, api, contracts, mobile, images) have no group of their own: one with the
+# caller's name would cancel itself.
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -42,9 +46,14 @@ jobs:
           echo "areas: ${areas:-none}"
           echo "areas=$(echo "$areas" | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
 
+  # The checks run on pull requests only. A pull request must be up to date with main to
+  # merge (branch protection), so a push to main has nothing new to test: it only goes
+  # through `gate` to `publish`. nightly.yml still runs everything on main.
   repo:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'repo')
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'repo')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -53,34 +62,34 @@ jobs:
 
   agents:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'agents')
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'agents')
     uses: ./.github/workflows/ci.yml
 
   api:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'api')
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'api')
     uses: ./.github/workflows/api.yml
 
   contracts:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'contracts')
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'contracts')
     uses: ./.github/workflows/contracts.yml
 
   mobile:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'mobile')
-    uses: ./.github/workflows/mobile.yml
-
-  # Only checks that the images build: nothing is pushed.
-  images:
-    needs: changes
     if: >-
       github.event_name == 'pull_request' &&
-      contains(fromJSON(needs.changes.outputs.areas), 'images')
-    uses: ./.github/workflows/images.yml
+      contains(fromJSON(needs.changes.outputs.areas), 'mobile')
+    uses: ./.github/workflows/mobile.yml
 
   gate:
-    needs: [changes, repo, agents, api, contracts, mobile, images]
+    needs: [changes, repo, agents, api, contracts, mobile]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -94,7 +103,7 @@ jobs:
           echo "$NEEDS" | jq -e '.changes.result == "success"
             and all(.[]; .result == "success" or .result == "skipped")' > /dev/null
 
-  # Every commit on main that passed gets images, tagged with its id: what
+  # Every commit on main that passed gets images (amd64), tagged with its id: what
   # scripts/alpha/deploy.sh deploys.
   publish:
     needs: gate

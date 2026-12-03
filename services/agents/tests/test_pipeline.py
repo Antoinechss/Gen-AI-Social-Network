@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+from dataclasses import replace
+from datetime import date
 from typing import Any
 
 import pytest
@@ -24,9 +26,12 @@ from genai_social.agents.schemas.drafting import (
     VisualSpec,
 )
 from genai_social.agents.schemas.loop import PostPlan, Reflection
+from genai_social.agents.schemas.memory import DaySummary
 from genai_social.agents.schemas.persona import Persona
+from genai_social.fakes.story import InMemoryStoryStore
+from genai_social.llm.tracing import CONTENT_STEPS
 from tests.factories import VOICE, embodied_module, faceless_module, make_persona
-from tests.fakes import FakeDeps, FakeMemory
+from tests.fakes import FakeDeps, FakeMedia, FakeMemory
 from tests.helpers import (
     DRAFT,
     EMBODIED,
@@ -41,6 +46,7 @@ from tests.helpers import (
     VISUAL,
     fact_check,
     fail,
+    human_comment,
     media_critique,
     media_inspection,
     plan,
@@ -367,7 +373,7 @@ def test_the_reviewer_gets_the_spec_that_was_generated_and_the_sources(
 def test_a_voice_the_media_client_cannot_use_is_never_replaced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fakes = setup(PARTIAL)
+    fakes = setup(PARTIAL, DRAFT)  # silent: the voice can't be used
     assert PARTIAL.module.voice is not None
 
     async def cannot_narrate(persona: Persona) -> bool:
@@ -447,14 +453,28 @@ def test_faceless_personas_without_a_voice_only_have_music_or_ambient_sound() ->
     assert AMBIENT_AUDIO in spec.prompt
 
 
-def test_a_video_without_narration_is_ambient_even_with_a_voice() -> None:
-    fakes = setup(EMBODIED)
-    run(EMBODIED, fakes)
+def test_a_faceless_video_without_narration_is_ambient_even_with_a_voice() -> None:
+    fakes = setup(FACELESS_WITH_VOICE)
+    assert FACELESS_WITH_VOICE.module.voice is not None
+    run(FACELESS_WITH_VOICE, fakes)
+    assert "It can be null (music only)" in fakes.llm.prompts(PostDraft)[0]
     [spec] = fakes.media.specs
     assert (spec.audio, spec.voice) == ("ambient", None)
+
+
+def test_a_characters_video_must_be_spoken_and_the_prompt_says_so() -> None:
+    silent = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
+    spoken = silent.model_copy(update={"narration": "Nine grams in a hundred."})
+    fakes = setup(EMBODIED, silent, spoken)
+    run(EMBODIED, fakes)
+    [spec] = fakes.media.specs
+    assert (spec.audio, spec.narration_script) == ("narration", spoken.narration)
     module = embodied_module()
     assert spec.reference_images == tuple(module["reference_images"])
     assert module["character_description"] in spec.prompt
+    first, second = fakes.llm.prompts(PostDraft)[:2]
+    assert "It is required" in first and "plan's hook" in first
+    assert "must be spoken" in second  # the silent draft was sent back, with why
 
 
 def test_images_have_no_sound_or_duration() -> None:
@@ -483,3 +503,38 @@ def test_reflection_still_runs_once() -> None:
     fakes = setup(FACELESS, text_critique("replan"), text_critique())
     run(FACELESS, fakes)
     assert fakes.llm.count(Reflection) == 1
+
+
+# --- What may be sent to Langfuse (ADR 0025) ---
+
+
+@pytest.mark.parametrize("persona", [FACELESS_KNOWLEDGE, EMBODIED, PARTIAL])
+def test_no_step_whose_content_may_be_sent_is_given_a_comment(
+    persona: Persona,
+) -> None:
+    comment, remembered = "ZEBRA-COMMENT-7731", "ZEBRA-MEMORY-5502"
+    media = FakeMedia()
+    media.previews = (IMAGE,)  # so that MediaCritique asks the model
+    fakes = setup(persona, media=media)
+    fakes.platform.observation = fakes.platform.observation.model_copy(
+        update={"top_comments": (human_comment(comment),)}
+    )
+    store = InMemoryStoryStore()
+    day = DaySummary(
+        day=date(2026, 11, 26), text=remembered, sources=(), comment_ids=()
+    )
+    asyncio.run(store.save_day_summary(persona.core.id, day))
+    fakes.deps = replace(fakes.deps, story=store)
+
+    run(persona, fakes)
+
+    given = {c.step: c.prompt for c in fakes.llm.calls}
+    assert comment in given["Reflect"] and remembered in given["Plan"]
+    expected = CONTENT_STEPS - (set() if persona.knowledge else {"FactCheck"})
+    assert expected <= set(given)  # every step that may send content did run
+    leaked = {
+        c.step
+        for c in fakes.llm.calls
+        if c.step in CONTENT_STEPS and (comment in c.prompt or remembered in c.prompt)
+    }
+    assert not leaked
