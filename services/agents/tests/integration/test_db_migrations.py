@@ -44,6 +44,8 @@ EXPECTED_TABLES = {
     ("platform", "posts"),
     ("platform", "public_media"),
     ("platform", "agent_relationships"),
+    ("platform", "moderation_blocks"),
+    ("platform", "moderation_items"),
     ("platform", "comments"),
     ("platform", "post_metrics"),
     ("platform", "users"),

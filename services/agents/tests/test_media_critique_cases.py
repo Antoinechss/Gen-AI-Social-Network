@@ -72,7 +72,10 @@ def test_each_image_must_be_described_and_a_rejection_needs_a_reason() -> None:
 
 def test_output_caps_are_for_real_steps_and_never_raise_a_models_cap() -> None:
     models = load_llm_model_map()
-    assert set(models.step_max_output_tokens) <= set(get_args(StepName))
+    # Moderation is not a step of a post's pipeline: it has its own cap.
+    assert set(models.step_max_output_tokens) - {"Moderation"} <= set(
+        get_args(StepName)
+    )
     higher = models.model_copy(update={"step_max_output_tokens": {"Plan": 99_999}})
     assert higher.spec_for("default", "mid", "Plan") == models.spec_for(
         "default", "mid"

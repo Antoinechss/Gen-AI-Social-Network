@@ -8,6 +8,8 @@
 # it reserves less, to fit in what's left of a persona's budget. Its answers are short.
 [step_max_output_tokens]
 MediaCritique = 4000
+# Moderation of what humans post: a verdict is a few dozen tokens.
+Moderation = 400
 
 [profiles.default]
 frontier = "agents-frontier"

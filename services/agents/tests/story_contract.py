@@ -20,6 +20,7 @@ from genai_social.agents.schemas.memory import (
     NewSignal,
     OutlineItem,
     StoryState,
+    TopicItem,
 )
 
 NOON = datetime(2026, 12, 1, 12, tzinfo=UTC)
@@ -445,6 +446,17 @@ async def erasure(store: StoryStore, pid: UUID) -> None:
         NewRelationship(kind="human", key="bob", comment_ids=(kept_comment,)),
         "reflection",
     )
+    # Topic ideas made from comments keep their ids too, in every version of the story.
+    queue = StoryState(
+        mode="topic",
+        topic_queue=(
+            TopicItem(topic="secret idea", source="comment", comment_ids=(gone,)),
+            TopicItem(topic="kept idea", source="comment", comment_ids=(kept_comment,)),
+        ),
+    )
+    await store.save_story_state(pid, queue, "reflection", "queue")
+    await store.save_story_state(pid, queue, "post_published", "again")
+    assert gone in await store.commented_ids(pid)  # so the sweep checks them
     assert set(await store.commented_ids(pid)) == {gone, kept_comment}  # never posts
 
     assert await store.erase_comments(pid, (), "platform", "none") == 0
@@ -466,6 +478,12 @@ async def erasure(store: StoryStore, pid: UUID) -> None:
     }
     assert (await store.day_summaries(pid, 3))[0].stale
     assert (await store.latest_chapter(pid)).stale  # type: ignore[union-attr]
+    for version in await store.story_history(pid):
+        topics = [t.topic for t in version.state.topic_queue]
+        assert "secret idea" not in topics  # erased from every version
+    latest = await store.story_state(pid)
+    assert latest is not None
+    assert [t.topic for t in latest.state.topic_queue] == ["kept idea"]
     assert await store.relationships_among(pid, ["ann"]) == ()
     assert [
         r.relationship_id for r in await store.relationships_among(pid, ["bob"])

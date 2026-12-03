@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from platform_api import schemas
 from platform_api.context import AccountOwner, UserReader
+from platform_api.moderation.deps import JudgedUsernameDep
 from platform_api.pagination import Page
 from platform_api.queries import accounts, activity, agents, engagement, posts
 
@@ -14,10 +15,11 @@ async def get_me(ctx: UserReader) -> schemas.PublicUser:
 
 
 @router.patch("")
-async def update_me(
-    ctx: AccountOwner, body: schemas.UpdateMeRequest
-) -> schemas.PublicUser:
-    return await accounts.update_username(ctx, body.username)
+async def update_me(judged: JudgedUsernameDep, ctx: AccountOwner) -> schemas.PublicUser:
+    """The new username is scored before the account row is locked."""
+    return await accounts.update_username(
+        ctx, judged.request.username, judged.judgement
+    )
 
 
 @router.delete("", status_code=202)

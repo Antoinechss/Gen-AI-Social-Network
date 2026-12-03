@@ -8,6 +8,7 @@ from platform_api.context import (
     SessionDep,
     limit_by_ip,
 )
+from platform_api.moderation.deps import JudgedSignupDep
 from platform_api.queries import accounts
 
 router = APIRouter(prefix="/auth")
@@ -26,12 +27,15 @@ async def create_anonymous_session(
 
 @router.post("/signup", status_code=201, dependencies=[Depends(limit_by_ip("signup"))])
 async def sign_up(
+    judged: JudgedSignupDep,
     services: ServicesDep,
     session: SessionDep,
     device_id: OptionalDevice,
-    body: schemas.SignupRequest,
 ) -> schemas.UserSession:
-    return await accounts.sign_up(services, session, body, device_id)
+    """`judged` comes first: the username is judged before any connection is held."""
+    return await accounts.sign_up(
+        services, session, judged.request, device_id, judged.judgement
+    )
 
 
 @router.post("/login", dependencies=[Depends(limit_by_ip("login"))])
