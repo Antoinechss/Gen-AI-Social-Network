@@ -1,7 +1,8 @@
 # 0024: Embeddings run locally, on a small open-source model
 
 - **Status:** Accepted. Amends [0004](0004-pgvector.md) (the vector size) and
-  [0003](0003-litellm.md) (embeddings no longer go through OpenAI).
+  [0003](0003-litellm.md) (embeddings no longer go through OpenAI). The topic threshold
+  is amended by [0026](0026-topic-dedup-threshold.md).
 - **Date:** 2026-12-02
 - **Source:** the owner's decision of 2026-12-02; issue #112
 

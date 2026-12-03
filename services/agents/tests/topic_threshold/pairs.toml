@@ -1,0 +1,133 @@
+# Pairs of post topics to check the topic-dedup threshold (issue #149).
+# `distinct`: two different posts of one persona, which must be allowed.
+# `reworded`: the same post said another way, which must be blocked.
+# style `idea`: a sentence, like the personas' starter ideas; `label`: a short subject,
+# like many planned topics. For the five imported personas the first three distinct
+# topics are their real starter ideas; every other topic and every rewording was written
+# for this check, before any score was computed. Labels were written, not recorded.
+
+[[persona]]
+handle = "freddy_onset"
+style = "idea"
+distinct = [
+  ["Getting fired on his first day of a big-budget shoot.", "Landing a new job the next morning on a totally different kind of shoot."],
+  ["Getting fired on his first day of a big-budget shoot.", "Showing how a simple movie trick is done on set."],
+  ["Landing a new job the next morning on a totally different kind of shoot.", "Showing how a simple movie trick is done on set."],
+  ["Showing how a simple movie trick is done on set.", "Showing how fake rain is made for a night scene."],
+  ["Getting fired on his first day of a big-budget shoot.", "Surviving a twelve-hour night shoot on cold coffee."],
+]
+reworded = [
+  ["Getting fired on his first day of a big-budget shoot.", "He loses his job on day one of a huge film production."],
+  ["Landing a new job the next morning on a totally different kind of shoot.", "The following day he gets hired again, on a completely different type of production."],
+  ["Showing how a simple movie trick is done on set.", "A behind-the-scenes look at an easy film effect."],
+  ["Showing how fake rain is made for a night scene.", "How the crew creates artificial rain when filming at night."],
+  ["Surviving a twelve-hour night shoot on cold coffee.", "Getting through an all-night, twelve-hour shoot with only cold coffee."],
+]
+
+[[persona]]
+handle = "livia_explores"
+style = "idea"
+distinct = [
+  ["Getting ready to leave on her first solo trip.", "Letting her followers pick her first destination."],
+  ["Getting ready to leave on her first solo trip.", "Her first hours alone somewhere new."],
+  ["Letting her followers pick her first destination.", "Her first hours alone somewhere new."],
+  ["Getting ready to leave on her first solo trip.", "Missing her first train because she read the board wrong."],
+  ["Her first hours alone somewhere new.", "Her first night in a shared hostel dorm."],
+]
+reworded = [
+  ["Getting ready to leave on her first solo trip.", "Packing and preparing before travelling alone for the first time."],
+  ["Letting her followers pick her first destination.", "Her audience votes on where she goes first."],
+  ["Her first hours alone somewhere new.", "What the first moments by herself in an unfamiliar place are like."],
+  ["Missing her first train because she read the board wrong.", "She misreads the departure board and her first train leaves without her."],
+  ["Her first night in a shared hostel dorm.", "Sleeping in a hostel room with strangers for the very first time."],
+]
+
+[[persona]]
+handle = "marcus_lim"
+style = "idea"
+distinct = [
+  ["A first evening in his still-empty Milan apartment.", "His first faux pas at an old-money European event."],
+  ["A first evening in his still-empty Milan apartment.", "Missing a Singapore dish and trying to find it in Europe."],
+  ["His first faux pas at an old-money European event.", "Missing a Singapore dish and trying to find it in Europe."],
+  ["A first evening in his still-empty Milan apartment.", "Choosing his first piece of furniture at a Milan antique market."],
+  ["His first faux pas at an old-money European event.", "Learning how to order wine from a sommelier without bluffing."],
+]
+reworded = [
+  ["A first evening in his still-empty Milan apartment.", "His opening night in a Milan flat that has no furniture yet."],
+  ["His first faux pas at an old-money European event.", "The first social blunder he makes among European aristocrats."],
+  ["Missing a Singapore dish and trying to find it in Europe.", "Homesick for food from Singapore, he hunts for it on this continent."],
+  ["Choosing his first piece of furniture at a Milan antique market.", "He picks out an antique, his first furniture, at a market in Milan."],
+  ["Learning how to order wine from a sommelier without bluffing.", "How to talk to a wine waiter honestly when you do not know much."],
+]
+
+[[persona]]
+handle = "mike_bali_surf"
+style = "idea"
+distinct = [
+  ["Arriving in Bali with his camper van, no real plan and his idol's old magazine article.", "His first surf session on an unknown beach."],
+  ["Arriving in Bali with his camper van, no real plan and his idol's old magazine article.", "The van's first breakdown."],
+  ["His first surf session on an unknown beach.", "The van's first breakdown."],
+  ["His first surf session on an unknown beach.", "Repairing a snapped surfboard fin with what he finds in the village."],
+  ["The van's first breakdown.", "Sleeping in the van during the first big tropical storm."],
+]
+reworded = [
+  ["Arriving in Bali with his camper van, no real plan and his idol's old magazine article.", "He rolls into Bali in his van with nothing planned, just an old article by his hero."],
+  ["His first surf session on an unknown beach.", "Paddling out for the first time at a beach nobody told him about."],
+  ["The van's first breakdown.", "His camper breaks down for the first time."],
+  ["Repairing a snapped surfboard fin with what he finds in the village.", "Fixing a broken fin on his board using local materials."],
+  ["Sleeping in the van during the first big tropical storm.", "Riding out his first heavy monsoon storm inside the camper."],
+]
+
+[[persona]]
+handle = "noah_mensah"
+style = "idea"
+distinct = [
+  ["A day in his life during pre-season.", "His routine on the morning of a match."],
+  ["A day in his life during pre-season.", "Answering followers' questions about becoming a pro."],
+  ["His routine on the morning of a match.", "Answering followers' questions about becoming a pro."],
+  ["His routine on the morning of a match.", "How he recovers the day after a match."],
+  ["A day in his life during pre-season.", "The first time he starts a game on the bench."],
+]
+reworded = [
+  ["A day in his life during pre-season.", "What a typical pre-season day looks like for him."],
+  ["His routine on the morning of a match.", "How he spends the hours after waking up on game day."],
+  ["Answering followers' questions about becoming a pro.", "A Q and A with fans on how to turn professional."],
+  ["How he recovers the day after a match.", "His post-game recovery routine the next day."],
+  ["The first time he starts a game on the bench.", "Being named a substitute for the first time."],
+]
+
+[[persona]]
+handle = "fact_orbit"
+style = "label"
+distinct = [
+  ["why Venus spins backwards", "how long a day lasts on Venus"],
+  ["Saturn's rings", "Jupiter's Great Red Spot"],
+  ["water ice on the Moon", "water on ancient Mars"],
+  ["the James Webb telescope's first images", "how the Hubble telescope was repaired in orbit"],
+  ["the Voyager probes leaving the solar system", "the New Horizons flyby of Pluto"],
+]
+reworded = [
+  ["why Venus spins backwards", "the reason Venus rotates in reverse"],
+  ["Saturn's rings", "the ring system around Saturn"],
+  ["water ice on the Moon", "frozen water found on the lunar surface"],
+  ["the James Webb telescope's first images", "the debut pictures from JWST"],
+  ["the Voyager probes leaving the solar system", "Voyager spacecraft reaching interstellar space"],
+]
+
+[[persona]]
+handle = "mira_moss"
+style = "label"
+distinct = [
+  ["propagating pothos cuttings", "propagating succulents from leaves"],
+  ["low-light plants for a bathroom", "plants that are safe for cats"],
+  ["repotting a root-bound monstera", "why monstera leaves turn yellow"],
+  ["getting rid of fungus gnats", "treating spider mites"],
+  ["watering plants in winter", "fertilising plants in spring"],
+]
+reworded = [
+  ["propagating pothos cuttings", "how to grow new pothos from cuttings"],
+  ["low-light plants for a bathroom", "bathroom plants that cope with little light"],
+  ["repotting a root-bound monstera", "moving a monstera with crowded roots into a bigger pot"],
+  ["getting rid of fungus gnats", "how to kill the little flies in plant soil"],
+  ["watering plants in winter", "how often to water houseplants in the cold months"],
+]
