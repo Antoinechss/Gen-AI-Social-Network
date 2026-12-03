@@ -33,11 +33,10 @@ is **paid**: get the owner's approval first.
    videos have no narration.
 7. Start the stack with `GENAI_DEV_ALLOW_PAID=1 GENAI_MEDIA_BACKEND=fal GENAI_LLM_BACKEND=litellm`.
 
-**Check the budgets.** A video must fit what's left of the persona's daily budget, the
-overall daily cap and the weekly media cap. At fal's listed price, 8
-seconds with sound costs about $0.90. That's almost all of a EUR 1 persona budget, so a
-second attempt on the same day is refused and the post is dropped. The first video is still
-paid for. 15 seconds (about $1.68) doesn't fit at all.
+**Check the budgets.** A video must fit what's left of the persona's daily cap (EUR 6), the
+overall daily cap (EUR 15) and the weekly media cap (EUR 45), at `GENAI_USD_TO_EUR` (expected
+0.86). A video is one 30 s take (Kling 4.0, 720p, with sound): USD 4.71 at fal's listed
+price, about EUR 4.05, so a persona can make only one a day.
 
 ## "A job may have been sent"
 

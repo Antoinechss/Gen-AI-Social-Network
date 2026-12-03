@@ -56,7 +56,7 @@ from tests.helpers import (
     text_critique,
 )
 
-TWENTY_WORDS = " ".join(["word"] * 20)
+MOST_WORDS = " ".join(["word"] * 75)
 
 # --- Order ---
 
@@ -384,29 +384,29 @@ def test_the_persona_pays_for_its_media() -> None:
     assert fakes.media.paid_by == [(EMBODIED.core.id, "Generate")]
 
 
-def test_videos_last_8_seconds_by_default() -> None:
+def test_videos_last_30_seconds() -> None:
     fakes = setup(OTHER_CHARACTER)
     run(OTHER_CHARACTER, fakes)
-    assert fakes.media.specs[0].duration_s == 8
+    assert fakes.media.specs[0].duration_s == 30
 
 
 def test_narration_that_is_too_long_is_sent_back_to_the_model() -> None:
-    long = PostDraft(caption="c", narration=f"{TWENTY_WORDS} word")
-    short = PostDraft(caption="c", narration=TWENTY_WORDS)
+    long = PostDraft(caption="c", narration=f"{MOST_WORDS} word")
+    short = PostDraft(caption="c", narration=MOST_WORDS)
     fakes = setup(EMBODIED, long, short)
     result = run(EMBODIED, fakes)
     assert (result.status, result.context.retries) == ("submitted", 0)
     assert (
-        "narration has 21 words, but at most 20 fit in 8 seconds"
+        "narration has 76 words, but at most 75 fit in 30 seconds"
         in (fakes.llm.prompts(PostDraft)[1])
     )
     [spec] = fakes.media.specs
-    assert (spec.narration_script, spec.duration_s) == (TWENTY_WORDS, 8)
+    assert (spec.narration_script, spec.duration_s) == (MOST_WORDS, 30)
 
 
 def test_the_voice_always_comes_from_the_persona() -> None:
     persona = EMBODIED
-    fakes = setup(persona, PostDraft(caption="c", narration="Hello.", duration_s=5))
+    fakes = setup(persona, PostDraft(caption="c", narration="Hello.", duration_s=30))
     run(persona, fakes)
     [spec] = fakes.media.specs
     assert spec.voice == persona.module.voice
@@ -414,7 +414,7 @@ def test_the_voice_always_comes_from_the_persona() -> None:
     assert (spec.audio, spec.narration_script, spec.duration_s) == (
         "narration",
         "Hello.",
-        5,
+        30,
     )
 
 
@@ -454,9 +454,9 @@ def test_a_spec_outside_the_providers_limits_never_reaches_it() -> None:
     ctx = PipelineContext(
         persona=OTHER_CHARACTER,
         plan=plan(),
-        draft=PostDraft(caption="c", duration_s=30),
+        draft=PostDraft(caption="c", duration_s=15),
     )
-    with pytest.raises(StepFailed, match="30 s is outside kling-omni's limits"):
+    with pytest.raises(StepFailed, match="15 s is outside kling-v4's limits"):
         asyncio.run(WriteSpec(fakes.deps).run(ctx))
 
 

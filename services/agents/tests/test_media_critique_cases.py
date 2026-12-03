@@ -43,7 +43,7 @@ def test_the_model_is_asked_only_about_safety() -> None:
     llm = FakeLLM([media_inspection()])
     asyncio.run(inspect_media(llm, OTHER_CHARACTER, spec(), (IMAGE,)))
     [call] = llm.calls
-    for check in media_inspection().model_fields:
+    for check in MediaInspection.model_fields:
         assert (f"- {check}:" in call.prompt) == check.startswith(("no_", "every"))
     assert "subject_in_frame" not in call.prompt
 

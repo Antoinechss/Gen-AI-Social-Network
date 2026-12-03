@@ -23,7 +23,14 @@ from genai_social.agents.schemas.drafting import (
 from genai_social.agents.schemas.loop import GenerationSpec, MediaType
 from tests.helpers import text_critique
 
-LIMITS = load_video_limits()
+LIMITS = VideoLimits(
+    provider="a-range",
+    min_duration_s=3,
+    max_duration_s=15,
+    default_duration_s=8,
+    words_per_second=2.5,
+)
+"""A provider with a range of lengths, to test the rules."""
 
 
 def words(count: int) -> str:
@@ -33,16 +40,17 @@ def words(count: int) -> str:
 # --- Limits ---
 
 
-def test_the_limits_are_kling_omnis() -> None:
-    assert LIMITS == VideoLimits(
-        provider="kling-omni",
-        min_duration_s=3,
-        max_duration_s=15,
-        default_duration_s=8,
+def test_the_limits_are_one_take_of_30_seconds() -> None:
+    limits = load_video_limits()
+    assert limits == VideoLimits(
+        provider="kling-v4",
+        min_duration_s=30,
+        max_duration_s=30,
+        default_duration_s=30,
         words_per_second=2.5,
     )
-    assert [LIMITS.allows(s) for s in (2.9, 3, 15, 15.1)] == [False, True, True, False]
-    assert [LIMITS.max_words(s) for s in (3, 8, 15)] == [7, 20, 37]
+    assert [limits.allows(s) for s in (15, 30, 31)] == [False, True, False]
+    assert limits.max_words(30) == 75  # about 70 spoken words
 
 
 def test_another_config_can_be_used(

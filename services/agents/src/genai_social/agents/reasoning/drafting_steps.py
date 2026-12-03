@@ -78,10 +78,13 @@ def _draft_rules(rules: DraftRules) -> str:
     if rules.format == "image":
         return "This is an image: narration and duration_s must be null."
     limits = rules.limits
-    length = (
-        f"duration_s: {limits.default_duration_s:g} unless the post needs otherwise "
-        f"({limits.min_duration_s:g} to {limits.max_duration_s:g} seconds)."
-    )
+    if limits.min_duration_s == limits.max_duration_s:
+        length = f"duration_s: {limits.max_duration_s:g}. The video is one take, with no cuts."
+    else:
+        length = (
+            f"duration_s: {limits.default_duration_s:g} unless the post needs otherwise "
+            f"({limits.min_duration_s:g} to {limits.max_duration_s:g} seconds)."
+        )
     if not rules.has_voice:
         return (
             f"{length} This persona has no voice: narration must be null, and the video "
@@ -93,7 +96,8 @@ def _draft_rules(rules: DraftRules) -> str:
         "quotes)."
     )
     return (
-        f"{length} The narration must fit: at most {limits.words_per_second:g} words "
+        f"{length} Aim for about {limits.max_words(limits.default_duration_s) - 5} "
+        f"spoken words. The narration must fit: at most {limits.words_per_second:g} words "
         f"per second, so {limits.max_words(limits.default_duration_s)} words in "
         f"{limits.default_duration_s:g} seconds.{must}"
     )
@@ -248,6 +252,7 @@ class WriteSpec(DepsStep):
         fields = visual.model_dump() | {"media_type": plan.format}
         if plan.format == "image":
             return GenerationSpec.model_validate(fields)
+        fields["aspect_ratio"] = "9:16"  # every video is vertical
         duration = need(draft.duration_s, "draft.duration_s")
         if not self.deps.video_limits.allows(duration):
             raise StepFailed(

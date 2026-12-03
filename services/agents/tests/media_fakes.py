@@ -26,6 +26,7 @@ from genai_social.media.http import Answer, Auth
 from genai_social.media.jobs import MediaJob
 from genai_social.media.replicate import ReplicateMediaClient
 from genai_social.media.storage import LocalMediaStorage
+from tests.factories import HANDLE
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
 
 NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
@@ -231,7 +232,7 @@ def media_prices(name: ProviderName) -> list[Price]:
     """Made-up prices, for every model in config/media.toml."""
     models = load_media_config(name).provider
     start = date(2026, 11, 1)
-    video = {"seconds": Decimal("0.08"), "audio_seconds": Decimal("0.11")}
+    video = {"seconds": Decimal("0.015"), "audio_seconds": Decimal("0.02")}
     per_model: dict[str, dict[str, Decimal]] = {
         models.video: video,
         models.video_with_references: video,
@@ -247,6 +248,10 @@ def media_prices(name: ProviderName) -> list[Price]:
         )
         for model, prices in per_model.items()
     ]
+
+
+REFERENCES = tuple(f"assets/personas/{HANDLE}/{name}.png" for name in ("front", "side"))
+"""What a test video is made with: Kling 4.0 always gets the character's images."""
 
 
 class MediaLab:
@@ -310,6 +315,9 @@ class MediaLab:
         self.now += timedelta(**time)
 
     async def generate(self, spec: GenerationSpec) -> str:
+        for name in spec.reference_images:
+            if name in REFERENCES and not (self.assets / name).exists():
+                self.add_asset(name)
         return await self.client.generate(spec, persona=self.persona, step="Generate")
 
     def add_asset(self, name: str, content: bytes = b"a file") -> None:

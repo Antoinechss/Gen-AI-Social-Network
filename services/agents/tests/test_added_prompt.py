@@ -45,7 +45,7 @@ def test_the_limit_is_the_lowest_of_the_providers() -> None:
     providers: tuple[ProviderName, ...] = get_args(ProviderName)
     lowest = min(load_media_config(p).provider.max_prompt_chars for p in providers)
     assert lowest == LIMITS.max_prompt_chars
-    assert (LIMITS.max_added_chars, LIMITS.min_visual_chars) == (1500, 500)
+    assert (LIMITS.max_added_chars, LIMITS.min_visual_chars) == (1300, 500)
 
 
 def test_long_text_lowers_the_limit_on_the_visuals() -> None:
@@ -86,7 +86,7 @@ def test_visuals_over_their_limit_are_sent_back() -> None:
 def test_a_persona_over_the_limit_fails_before_any_paid_call() -> None:
     persona = embodied(LIMITS.max_added_chars + 1)
     fakes = setup(persona)
-    with pytest.raises(StepFailed, match="at most 1500 fit: shorten it by"):
+    with pytest.raises(StepFailed, match="at most 1300 fit: shorten it by"):
         run(persona, fakes)
     assert fakes.llm.calls == [] and fakes.media.specs == []
 
@@ -113,7 +113,7 @@ def test_the_longest_prompts_fit_every_provider(
         prompt += f"\n{AMBIENT_AUDIO}"
     fields: dict[str, Any] = {"media_type": "video"} | changes
     if fields["media_type"] == "video":
-        fields["duration_s"] = 15
+        fields["duration_s"] = 30
     spec = GenerationSpec.model_validate(
         fields
         | {

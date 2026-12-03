@@ -191,7 +191,7 @@ All checks share two retries per post. After that, the post is dropped.
   the quotes, and is told not to check facts again or ask for any the quotes don't state.
   If they can't carry the post, it asks for a new plan.
 - **Video length and narration** must fit the provider's limits in
-  [config/media.toml](config/media.toml) (Kling Omni: 3-15 s, 8 by default, about 2.5
+  [config/media.toml](config/media.toml) (Kling 4.0: one take of 30 s, about 2.5
   words per second). Drafts that don't are sent back to the model.
 - **Prompt length:** providers accept 2,500 characters, including the text that code adds:
   the persona's look, the narration and the provider's own text. The spec's visuals get
