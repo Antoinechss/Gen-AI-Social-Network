@@ -34,6 +34,9 @@ from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
 
+AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
+"""Added to the prompt of a video that nobody speaks in."""
+
 QUOTES_FIRST = (
     "The plan was made before the research. Where the quotes don't support its hook or "
     "angle, the quotes win: leaving that part out is right, not a mistake."
@@ -427,7 +430,3 @@ class MediaCritique(DepsStep):
                 )
             case "drop":
                 raise Drop(f"media critique dropped the post: {reason}", ctx)
-
-
-AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
-"""Added to the prompt of a video that nobody speaks in."""
