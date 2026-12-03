@@ -123,6 +123,48 @@ class PostgresMemoryStore:
             rows = (await session.execute(query)).all()
         return tuple(TopicMatch(row.topic, float(row.similarity)) for row in rows)
 
+    async def forget_post(
+        self,
+        persona_id: UUID,
+        post_id: UUID,
+        topic: str,
+        summary: str,
+        feedback: str,
+    ) -> None:
+        """A post the admin took down: remembered as rejected, so its topic no longer
+        counts as covered, its life event goes, and planning is told why (once). Safe to
+        repeat, and a late record_post changes nothing."""
+        rejected = insert(PostMemoryRow).values(
+            post_id=post_id,
+            persona_id=persona_id,
+            topic=topic,
+            topic_embedding=None,
+            status="rejected",
+            summary=summary,
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(
+                rejected.on_conflict_do_update(
+                    index_elements=[PostMemoryRow.post_id],
+                    set_={"status": "rejected"},
+                )
+            )
+            await session.execute(
+                delete(LifeEventRow).where(
+                    LifeEventRow.persona_id == persona_id,
+                    LifeEventRow.request_id == post_id,
+                )
+            )
+            if not await session.scalar(
+                select(ReviewFeedbackRow.id)
+                .where(
+                    ReviewFeedbackRow.persona_id == persona_id,
+                    ReviewFeedbackRow.feedback == feedback,
+                )
+                .limit(1)
+            ):
+                session.add(ReviewFeedbackRow(persona_id=persona_id, feedback=feedback))
+
     # --- Life events ---
 
     async def life_events(self, persona_id: UUID) -> tuple[str, ...]:

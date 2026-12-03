@@ -52,7 +52,7 @@ class BudgetExceeded(Exception):
 EMBEDDING_DIMENSIONS = 384
 """Size of every embedding vector (Embedder output and pgvector columns)."""
 
-DEFAULT_TOPIC_SIMILARITY_THRESHOLD = 0.85
+DEFAULT_TOPIC_SIMILARITY_THRESHOLD = 0.82
 RECENT_TOPICS_WINDOW = 20
 
 Vector = list[float]

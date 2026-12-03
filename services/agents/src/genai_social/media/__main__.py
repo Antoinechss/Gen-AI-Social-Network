@@ -20,14 +20,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from uuid import UUID
 
+from genai_social.admin.moderation import ModerationError
 from genai_social.agents.reasoning.ports import MediaSyncResult
-from genai_social.container import build_public_media, build_storage
+from genai_social.container import build_public_media, build_storage, build_takedowns
 from genai_social.db.engine import create_engine, create_sessions
-from genai_social.db.platform import (
-    PostgresPlatformClient,
-    PostNotFound,
-    PostStateConflict,
-)
 from genai_social.media.migration import migrate
 from genai_social.media.s3 import S3MediaStorage, StorageUnavailable, create_buckets
 from genai_social.settings import BackendNotReady, Settings
@@ -96,15 +92,19 @@ async def run(
             status = _report(await public.sync(), out)
             return EXIT_FAILED if moved.conflicts else status
         if args.command == "remove":
-            platform = PostgresPlatformClient(sessions)
+            takedowns = build_takedowns(settings, sessions, storage)
             try:
-                media_uri = await platform.remove_post(args.post_id, args.reason)
-            except (PostNotFound, PostStateConflict) as exc:
+                cleanup = await takedowns.take_down(
+                    args.post_id, args.reason, "command line"
+                )
+            except ModerationError as exc:
                 out(f"not removed: {exc}")
                 return EXIT_FAILED
             out(f"post {args.post_id} isn't published")
-            await public.withdraw(media_uri)
-            out("its public files are deleted")
+            if not cleanup.done:
+                out(f"not finished: {cleanup.left}. Run it again.")
+                return EXIT_FAILED
+            out("its public files are deleted and the agent remembers the removal")
             return 0
         return _report(await public.sync(), out)
     finally:

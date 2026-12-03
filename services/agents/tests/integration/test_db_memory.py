@@ -205,8 +205,8 @@ def test_topic_dedup_threshold_is_configurable(db: str) -> None:
             retries.append(result.context.retries)
         return retries[0], retries[1]
 
-    default_retries, strict_retries = with_store(db, scenario)
-    assert default_retries == 0  # 0.816 < 0.85: allowed
+    lenient_retries, strict_retries = with_store(db, scenario)
+    assert lenient_retries == 0  # 0.816 < 0.85: allowed
     assert strict_retries == 2  # 0.816 >= 0.8: every plan rejected, then dropped
 
 
