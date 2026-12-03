@@ -46,6 +46,48 @@ class QueueItem:
     """None if the post wasn't written from fetched pages, or like `spec`."""
 
     @property
+    def voice_missing(self) -> bool:
+        """A character's video that went out with only ambient sound: its voice isn't
+        approved (or it has none), so it can't speak the plan's lines."""
+        return (
+            self.archetype != "faceless"
+            and self.format == "video"
+            and self.spec is not None
+            and self.spec.audio == "ambient"
+        )
+
+    @property
+    def notes(self) -> tuple[tuple[str, str], ...]:
+        """What the critiques found, as (severity, text): blocking when the critique said
+        the media can't be published as it is (regenerate or drop), else minor. In alpha
+        review mode nothing was regenerated: these are what the owner decides on."""
+        found: list[tuple[str, str]] = []
+        if self.voice_missing:
+            found.append(
+                (
+                    "blocking",
+                    (
+                        "voice not approved or unusable: this character's video has no "
+                        "narration, only ambient sound (check its voice clip and approval: "
+                        "personas approve-voice)"
+                    ),
+                )
+            )
+        critique = self.critique
+        if critique is None:
+            return tuple(found)
+        if isinstance(critique, PostCritique):
+            media = critique.media
+            if media is not None:
+                severity = "minor" if media.action == "accept" else "blocking"
+                found += [(severity, f"media: {issue}") for issue in media.issues]
+            text_issues = critique.text.issues
+        else:
+            text_issues = critique.issues
+        found += [("minor", f"text: {issue}") for issue in text_issues]
+        return tuple(found)
+
+    @property
     def expires_at(self) -> datetime:
         """When PostWorkflow stops waiting and rejects the post as "expired"."""
         return self.submitted_at + REVIEW_TIMEOUT

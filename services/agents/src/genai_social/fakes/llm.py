@@ -181,7 +181,11 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     Verdict: lambda _: Verdict(passed=True),
     PageChoice: _page_choice,
     SourcedNotes: _notes,
-    PostDraft: lambda _: PostDraft(caption="Canned final caption."),
+    PostDraft: lambda prompt: PostDraft(
+        caption="Canned final caption.",
+        # A character's video must be spoken (see DraftText).
+        narration="Canned spoken line." if "It is required" in prompt else None,
+    ),
     FactCheck: lambda _: FactCheck(
         claims=(
             ClaimCheck(claim="A canned claim.", supported=True, quote_numbers=(1,)),
