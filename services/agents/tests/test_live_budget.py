@@ -29,3 +29,11 @@ def test_a_budget_that_allows_nothing_stops_the_tests(
     monkeypatch.setenv("GENAI_LIVE_BUDGET_EUR", budget)
     with pytest.raises((pytest.fail.Exception, ArithmeticError)):
         test_live.live_budget(Decimal("0.2"))
+
+
+def test_the_live_media_prompts_pass_the_safeguard_check() -> None:
+    """Free: so that the paid media test isn't found refused only when it's run."""
+    from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
+    from tests.test_live import MEDIA_SPECS
+
+    assert all(FICTIONAL_PERSON in spec.prompt for spec in MEDIA_SPECS)

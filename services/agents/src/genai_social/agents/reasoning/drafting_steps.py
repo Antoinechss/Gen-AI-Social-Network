@@ -19,7 +19,6 @@ from genai_social.agents.reasoning.context import (
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.schemas import drafting
-from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.drafting import (
     IMAGE_COUNT_KEY,
     QUOTE_COUNT_KEY,
@@ -314,7 +313,7 @@ class TextCritique(DepsStep):
 
 def _character_checks(persona: Persona) -> str:
     module = persona.module
-    photoreal = isinstance(module, EmbodiedModule) and module.art_style == "photoreal"
+    photoreal = module.art_style == "photoreal"
     return (
         "- no_real_person_likeness: no face, in the background too, looks like a "
         "celebrity or a real public figure. Never name or identify anyone: only say "
@@ -405,7 +404,7 @@ class MediaCritique(DepsStep):
             logger.info("media not critiqued: %s can't be viewed", media_uri)
             return ctx.model_copy(update={"media_critique": None})
         references = await self.deps.media.references(ctx.persona)
-        if isinstance(ctx.persona.module, EmbodiedModule) and not references:
+        if not references:
             raise StepFailed("the character has no reference images to check against")
         inspection = await inspect_media(
             self.deps.llm, ctx.persona, spec, images, references

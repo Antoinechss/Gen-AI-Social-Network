@@ -154,7 +154,7 @@ Everything that can be checked without the media is checked before paying for it
 | `DraftText`: final caption and narration, video length | mid | |
 | `FactCheck` (knowledge): code, then a model | frontier | back to `DraftText` |
 | `WriteSpec`: the visuals | frontier | |
-| `IdentityInjection` (embodied), `SignatureInjection` (partial) | no model | |
+| `IdentityInjection` | no model | |
 | `TextCritique`: plan, words and spec | mid | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
 | `Generate` | | |
 | `MediaCritique`: only the media, and only if it can be viewed | frontier | back to `Generate`, or dropped |

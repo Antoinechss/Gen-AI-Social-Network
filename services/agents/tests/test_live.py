@@ -20,6 +20,7 @@ import pytest
 from pydantic import BaseModel, Field
 
 from genai_social.agents.llm_models import load_llm_model_map
+from genai_social.agents.reasoning.added_prompt import identity_prompt
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.drafting_steps import (
     check_with_model,
@@ -215,19 +216,21 @@ def test_media_critique_rejects_saved_case(name: str) -> None:
     assert set(case.must_fail) <= set(result.failed_checks)
 
 
+CHARACTER = identity_prompt(OTHER_CHARACTER.module)
+"""The paid client refuses a prompt that doesn't say who is fictional (ADR 0014)."""
 MEDIA_SPECS = (
     GenerationSpec(
         media_type="image",
-        prompt="A deep-blue fact card with white line art of a comet. No text.",
-        negative_prompt="people, logos, text",
+        prompt=f"An illustrated chef looking up at a comet. No text.\n{CHARACTER}",
+        negative_prompt="logos, text",
     ),
     GenerationSpec(
         media_type="video",
         prompt=(
-            "A slow camera move past a comet, in white line art on deep blue. "
-            "Audio: soft ambient music only, with no speech or voice-over."
+            "An illustrated chef watching a comet, with a slow camera move. "
+            f"Audio: soft ambient music only, with no speech or voice-over.\n{CHARACTER}"
         ),
-        negative_prompt="people, logos, text",
+        negative_prompt="logos, text",
         duration_s=5,
         audio="ambient",
     ),

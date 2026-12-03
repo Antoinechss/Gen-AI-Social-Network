@@ -60,6 +60,14 @@ def test_round_trip_for_every_archetype(db: str) -> None:
     )
 
 
+def test_rows_of_removed_archetypes_are_not_listed(db: str) -> None:
+    async def scenario(sessions: Sessions) -> tuple[Persona, ...]:
+        await insert_raw(sessions, archetype="faceless", data={})
+        return await PostgresPersonaRepository(sessions).all()
+
+    assert run_db(db, scenario) == ()
+
+
 def test_all_is_ordered_by_handle(db: str) -> None:
     async def scenario(sessions: Sessions) -> tuple[Persona, ...]:
         repo = PostgresPersonaRepository(sessions)

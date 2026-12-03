@@ -19,7 +19,6 @@ from genai_social.agents.reasoning.ports import ReviewContext
 from genai_social.agents.schemas.drafting import (
     CharacterInspection,
     FactCheck,
-    MediaInspection,
     PostCritique,
     PostDraft,
     SourcedNotes,
@@ -315,7 +314,7 @@ def test_media_that_cannot_be_seen_is_not_judged() -> None:
     result = run(OTHER_CHARACTER, fakes)
     assert result.status == "submitted"
     assert result.context.media_critique is None
-    assert fakes.llm.count(MediaInspection) == 0
+    assert fakes.llm.count(CharacterInspection) == 0
 
 
 def test_rejected_media_is_generated_again_without_redoing_the_text() -> None:
