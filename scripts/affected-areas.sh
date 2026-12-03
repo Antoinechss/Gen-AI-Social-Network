@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Reads changed file paths (one per line) and prints the areas to check, one per line:
 # agents, api, contracts, mobile, images, repo. Used by CI (checks.yml) and the pre-commit hook.
+# `images` no longer starts a job (pull requests don't build images, see checks.yml); it is
+# kept for the hook.
 set -euo pipefail
 
 areas=""

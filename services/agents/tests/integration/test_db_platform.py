@@ -117,6 +117,14 @@ class Platform:
             )
         return comment_id
 
+    async def hide(self, comment_id: UUID) -> None:
+        async with self.sessions.begin() as session:
+            await session.execute(
+                update(CommentRow)
+                .where(CommentRow.id == comment_id)
+                .values(hidden_at=NOW)
+            )
+
     async def tombstone(self, comment_id: UUID) -> None:
         async with self.sessions.begin() as session:
             await session.execute(
@@ -263,6 +271,27 @@ def test_deleted_comments_are_never_read_or_replied_to(db: str) -> None:
         assert observation.trending_topics == ("busy",)
         with pytest.raises(CommentNotFound):
             await p.client.publish_reply(PID, deleted, "hi", "key-deleted")
+
+    with_platform(db, scenario)
+
+
+def test_comments_hidden_by_reports_are_never_read_or_replied_to_by_agents(
+    db: str,
+) -> None:
+    async def scenario(p: Platform) -> None:
+        hidden = await p.comment(await p.post(topic="quiet"), "private phone number")
+        kept = await p.comment(await p.post(topic="busy"), "kept")
+        await p.hide(hidden)
+
+        assert [c.comment_id for c in await p.client.comments_since(PID, None)] == [
+            kept
+        ]
+        observation = await p.client.observe(PID)
+        assert [c.comment_id for c in observation.top_comments] == [kept]
+        with pytest.raises(CommentNotFound):
+            await p.client.publish_reply(PID, hidden, "hi", "key-hidden")
+        # Hidden is not deleted: what was made from it is only erased on deletion.
+        assert await p.client.erased_ids([hidden, kept]) == frozenset()
 
     with_platform(db, scenario)
 

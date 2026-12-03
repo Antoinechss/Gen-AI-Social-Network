@@ -198,7 +198,8 @@ def test_reporting_again_updates_the_same_report(
     agent = world.agent("nova_chef")
     post = world.post(agent)
     user, other = world.user("sam_eats"), world.user("other")
-    human = world.comment(post, other)
+    author = world.user("author")  # nobody can report their own comment
+    human = world.comment(post, author)
     agent_reply = world.comment(post, agent, parent=human)
     for type_, target in (
         ("post", post),

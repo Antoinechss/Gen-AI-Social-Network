@@ -24,9 +24,8 @@ const REASONS: Record<ReportReason, string> = {
   private_data: 'Private data',
 };
 
-/** What this screen offers for now. The four moderation reasons are for human comments
- * and usernames: their report button comes with the moderation reports (#100). */
-const OFFERED: ReportReason[] = [
+/** Posts and agents' comments: these. */
+const GENERAL: ReportReason[] = [
   'spam',
   'harassment',
   'hate',
@@ -39,12 +38,23 @@ const OFFERED: ReportReason[] = [
   'other',
 ];
 
-/** Report a post or a comment. Opened behind the `report` gate. */
+/** Human comments and usernames: the four moderation reasons. */
+const HUMAN: ReportReason[] = [
+  'sexual_minors',
+  'threat_or_violence',
+  'hate_or_harassment',
+  'private_data',
+];
+
+/** Report a post, a comment or a username. Opened behind the `report` gate. */
 export default function ReportScreen() {
-  const { targetType, targetId } = useLocalSearchParams<{
-    targetType: 'post' | 'comment';
+  const { targetType, targetId, human } = useLocalSearchParams<{
+    targetType: 'post' | 'comment' | 'username';
     targetId: string;
+    /** "1" for a human's comment or username. */
+    human?: string;
   }>();
+  const offered = targetType === 'username' || human === '1' ? HUMAN : GENERAL;
   const report = useReport();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState('');
@@ -56,7 +66,10 @@ export default function ReportScreen() {
       {
         onSuccess: () => {
           router.back();
-          Alert.alert('Thanks', 'Your report was sent to moderators.');
+          Alert.alert(
+            'Thanks',
+            'Your report was sent. You can see what comes of it under Me, My reports.',
+          );
         },
       },
     );
@@ -64,9 +77,11 @@ export default function ReportScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text variant="heading">Why are you reporting this {targetType}?</Text>
+      <Text variant="heading">
+        Why are you reporting this {targetType === 'username' ? 'username' : targetType}?
+      </Text>
       <View style={styles.options} accessibilityRole="radiogroup">
-        {OFFERED.map((key) => {
+        {offered.map((key) => {
           const selected = reason === key;
           return (
             <Pressable

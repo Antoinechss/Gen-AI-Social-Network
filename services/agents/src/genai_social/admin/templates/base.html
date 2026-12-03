@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Review{% endblock %} · GenAI admin</title>
+  {% block head %}{% endblock %}
   {# Swap 4xx responses too, so validation and "no longer pending" messages show. #}
   <meta name="htmx-config" content='{"responseHandling": [{"code": "204", "swap": false}, {"code": "[2345]..", "swap": true}]}'>
   <script src="{{ htmx_url }}" integrity="{{ htmx_integrity }}" crossorigin="anonymous" defer></script>
@@ -83,7 +84,7 @@
   <header>
     <strong>GenAI admin</strong>
     <nav>
-      {% for href, name in (("/queue", "Review queue"), ("/history", "History"), ("/costs", "Costs")) %}
+      {% for href, name in ((("/today", "Today"),) if has_today else ()) + (("/queue", "Review queue"), ("/history", "History"), ("/costs", "Costs")) + ((("/stats", "Stats"),) if has_stats else ()) %}
       <a href="{{ href }}"{% if request.url.path == href or (href == "/queue" and request.url.path == "/") %} aria-current="page"{% endif %}>{{ name }}</a>
       {% endfor %}
     </nav>
