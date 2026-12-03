@@ -8,6 +8,7 @@ import { bootstrapSession } from '@/auth/session';
 import { useAuthStore } from '@/auth/store';
 import { colors, fonts, fontSize, radius } from '@/theme';
 import { useAppFonts } from '@/theme/fonts';
+import { useAppEvents } from '@/views/appEvents';
 import { useViewQueueFlushing } from '@/views/appViewQueue';
 
 // Keep the splash screen up until the fonts load and the session is restored or created.
@@ -23,6 +24,7 @@ export default function RootLayout() {
     void bootstrapSession();
   }, []);
   useViewQueueFlushing();
+  useAppEvents(status === 'ready');
   useEffect(() => {
     if (fontsReady && status !== 'loading') void SplashScreen.hideAsync();
   }, [fontsReady, status]);

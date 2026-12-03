@@ -1,6 +1,8 @@
 """Share links, view events, reports and blocks."""
 
 import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, distinct, func, select, update
@@ -16,6 +18,7 @@ from platform_api.queries.posts import require_post
 from platform_api.tables import (
     BlockRow,
     CommentRow,
+    EventRow,
     PostRow,
     ReportRow,
     ShareLinkRow,
@@ -83,10 +86,68 @@ async def record_views(ctx: Context, batch: schemas.ViewBatch) -> None:
         for event in sorted(batch.events, key=lambda event: event.view_id)
         if event.post_id in published
     ]
-    if values:
-        await ctx.session.execute(
-            insert(ViewRow).values(values).on_conflict_do_nothing()
+    if not values:
+        return
+    added = set(
+        await ctx.session.scalars(
+            insert(ViewRow)
+            .values(values)
+            .on_conflict_do_nothing()
+            .returning(ViewRow.view_id)
         )
+    )
+    # Each new view is also an event (our analytics): once, as the view is.
+    now = datetime.now(UTC)
+    await _add_events(
+        ctx,
+        [
+            {
+                "event_id": value["view_id"],
+                "kind": "post_view",
+                "post_id": value["post_id"],
+                "watch_time_ms": value["watch_time_ms"],
+                "completed": value["completion"] >= COMPLETED,
+                "occurred_at": now,
+            }
+            for value in values
+            if value["view_id"] in added
+        ],
+    )
+
+
+async def record_app_events(ctx: Context, batch: schemas.AppEventBatch) -> None:
+    """Skips events already recorded. A device's clock isn't trusted beyond a day."""
+    now = datetime.now(UTC)
+    await _add_events(
+        ctx,
+        [
+            event.model_dump()
+            | {
+                "occurred_at": min(
+                    max(event.occurred_at, now - CLOCK_LEEWAY), now + CLOCK_LEEWAY
+                )
+            }
+            # Always in the same order, as views are.
+            for event in sorted(batch.events, key=lambda event: event.event_id)
+        ],
+    )
+
+
+async def _add_events(ctx: Context, events: list[dict[str, Any]]) -> None:
+    """Nothing about the request itself is kept: no address, no device details."""
+    if not events:
+        return
+    who = {"user_id": ctx.user_id, "device_id": ctx.device_id}
+    await ctx.session.execute(
+        insert(EventRow)
+        .values([event | who for event in events])
+        .on_conflict_do_nothing()
+    )
+
+
+COMPLETED = 0.9
+"""A view that got this far reached the end, as in services/agents' metrics."""
+CLOCK_LEEWAY = timedelta(days=1)
 
 
 # --- Reports ---

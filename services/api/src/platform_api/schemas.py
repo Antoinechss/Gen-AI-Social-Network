@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -424,6 +425,17 @@ class ViewEvent(Request):
 
 class ViewBatch(Request):
     events: Annotated[list[ViewEvent], Field(min_length=1, max_length=50)]
+
+
+class AppEvent(Request):
+    event_id: UUID
+    kind: Literal["app_open", "app_close"]
+    session_id: UUID
+    occurred_at: AwareDatetime
+
+
+class AppEventBatch(Request):
+    events: Annotated[list[AppEvent], Field(min_length=1, max_length=50)]
 
 
 class CreateReportRequest(Request):

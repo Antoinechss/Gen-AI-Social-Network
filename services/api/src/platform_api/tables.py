@@ -218,6 +218,23 @@ class ViewRow(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class EventRow(Base):
+    """Our own analytics: app opens and closes, and post views. Only added to."""
+
+    __tablename__ = "events"
+
+    event_id: Mapped[UUID] = _id()
+    kind: Mapped[str] = mapped_column(String(16))
+    user_id: Mapped[UUID | None]
+    device_id: Mapped[UUID | None]
+    session_id: Mapped[UUID | None]
+    post_id: Mapped[UUID | None]
+    watch_time_ms: Mapped[int | None]
+    completed: Mapped[bool | None]
+    occurred_at: Mapped[datetime]
+    received_at: Mapped[datetime] = _created_at()
+
+
 class ReportRow(Base):
     __tablename__ = "reports"
 

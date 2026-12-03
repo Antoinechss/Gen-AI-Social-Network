@@ -105,6 +105,15 @@ them later with `uv run python -m platform_api.moderation rescore`. Tests use
   `--forwarded-allow-ips`. Move the counts to a shared store before running more than one
   process.
 
+## Analytics
+
+Our own, with no third-party SDK: `platform.events` is an append-only log of app opens and closes
+(`POST /app-events`) and post views (each new view of `POST /views` is also written there, with its
+watch time and whether it reached the end, 0.9 as in the agents' metrics). It keeps no address and
+nothing about a device but its random id. What a device did becomes an account's only when the
+account is created on it, and is erased with the account. A device's clock is trusted within a day.
+Sign-ups, logins, likes, comments and follows aren't repeated there: their own tables have them.
+
 ## Database
 
 services/api **owns the `platform` schema**: it decides what changes in it. For now, its

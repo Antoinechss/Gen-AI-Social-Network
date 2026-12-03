@@ -233,6 +233,44 @@ class ViewRow(Base):
     created_at: Mapped[datetime] = created_at_column()
 
 
+class EventRow(Base):
+    """Our own analytics (issue #102): app opens and closes, and post views. Only ever
+    added to, except to give an account what its device did before signing up. No
+    address and nothing about the device but its random id. Erased with the account."""
+
+    __tablename__ = "events"
+    __table_args__ = (
+        _one_of("kind", "app_open", "app_close", "post_view"),
+        CheckConstraint("num_nonnulls(user_id, device_id) >= 1", name="viewer"),
+        CheckConstraint(
+            "CASE WHEN kind = 'post_view' "
+            "THEN num_nonnulls(post_id, watch_time_ms, completed) = 3 "
+            "AND session_id IS NULL "
+            "ELSE session_id IS NOT NULL "
+            "AND num_nonnulls(post_id, watch_time_ms, completed) = 0 END",
+            name="fields",
+        ),
+        Index(None, "kind", "occurred_at"),
+        Index(None, "user_id"),
+        Index(None, "device_id"),
+        SCHEMA,
+    )
+
+    event_id: Mapped[UUID] = mapped_column(primary_key=True)
+    """Chosen by the client, so a resent batch counts once. A post view's is its
+    view id."""
+    kind: Mapped[str] = mapped_column(String(16))
+    user_id: Mapped[UUID | None] = mapped_column(_fk("users.id"))
+    device_id: Mapped[UUID | None] = mapped_column(_fk("devices.id"))
+    session_id: Mapped[UUID | None]
+    post_id: Mapped[UUID | None]
+    """Not a foreign key: the log outlives a post."""
+    watch_time_ms: Mapped[int | None] = mapped_column(Integer)
+    completed: Mapped[bool | None]
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = created_at_column()
+
+
 # --- Moderation ---
 
 

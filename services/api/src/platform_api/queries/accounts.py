@@ -25,6 +25,7 @@ from platform_api.tables import (
     CommentLikeRow,
     CommentRow,
     DeviceRow,
+    EventRow,
     PersonaRow,
     PostRow,
     RefreshTokenRow,
@@ -136,6 +137,21 @@ async def _attach_history(
         )
 
 
+async def _attach_events(
+    session: AsyncSession, device_id: UUID | None, user_id: UUID
+) -> None:
+    """What a device did becomes an account's only when the account is created on it
+    (not at a later sign-in: someone else may have used the device)."""
+    if device_id is None:
+        return
+    await session.execute(
+        update(EventRow)
+        .where(EventRow.device_id == device_id, EventRow.user_id.is_(None))
+        .values(user_id=user_id)
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def _sign_in(
     services: Services, session: AsyncSession, user: UserRow, device_id: UUID | None
 ) -> schemas.UserSession:
@@ -175,6 +191,7 @@ async def sign_up(
             409, "account_exists", "Account already exists", "Log in instead."
         )
     await record(session, "username", user.id, user.id, judgement)
+    await _attach_events(session, device_id, user.id)
     return await _sign_in(services, session, user, device_id)
 
 

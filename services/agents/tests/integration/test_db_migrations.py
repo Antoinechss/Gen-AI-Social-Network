@@ -51,6 +51,7 @@ EXPECTED_TABLES = {
     ("platform", "users"),
     ("platform", "user_credentials"),
     ("platform", "devices"),
+    ("platform", "events"),
     ("platform", "sessions"),
     ("platform", "refresh_tokens"),
     ("platform", "follows"),

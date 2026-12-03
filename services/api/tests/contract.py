@@ -22,7 +22,6 @@ paths: dict[str, dict[str, Any]] = schema.raw_schema["paths"]
 NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {
     ("GET", "/me/restrictions"),
     ("POST", "/me/restrictions/{restriction_id}/appeal"),
-    ("POST", "/app-events"),
 }
 """In the contract (contract-first, ADR 0010) and not served yet: the API PR for it
 removes the entry. Every test over the operations leaves these out."""

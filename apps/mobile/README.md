@@ -223,6 +223,10 @@ Anonymous users get a sign-in prompt.
 share sheet. The optional `channel` is left out, because the share sheet doesn't say
 where the link went.
 
+**App events** ([src/views/appEvents.ts](src/views/appEvents.ts)): an `app_open` when the
+app comes to the foreground and an `app_close` when it goes to the background, with one
+session id, batched like view events (`POST /app-events`). Nothing about the device is sent.
+
 **View events** ([src/views/](src/views)). A viewing session starts when a post becomes
 the active item. It ends when the post scrolls away, the screen loses focus, or the app
 goes to the background. Each session becomes one event:
