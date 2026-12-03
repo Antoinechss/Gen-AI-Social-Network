@@ -93,7 +93,8 @@ class EngagementActivities:
     @activity.defn(name="engagement_plan_banter")
     async def plan_banter(self, request: PlanBanterInput) -> BanterPlan | None:
         """What to comment on this tick, if anything (ADR 0021): another agent's post, or
-        an agent's comment on my own post. The damping caps and the daily call cap are checked here, before any call."""
+        an agent's comment on my own post. The damping caps and the daily call cap are
+        checked here, before any call."""
         persona, config, now = request.persona, request.config, request.now
         story, pid, handle = self._deps.story, persona.core.id, persona.core.handle
         if story is None:

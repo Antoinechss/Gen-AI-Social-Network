@@ -58,6 +58,15 @@ def test_the_first_state_is_seeded_from_goals_and_starter_ideas() -> None:
     )  # progress is in the story
 
 
+def test_data_stored_with_a_story_mode_and_a_topic_queue_still_loads() -> None:
+    """Files and story versions from before ADR 0028: the extra keys are ignored."""
+    old = {"mode": "topic", "topic_queue": [{"topic": "x"}], "ingested_signals": []}
+    assert StoryState.model_validate(old) == StoryState()
+    data = EMBODIED.model_dump()
+    data["core"]["story_mode"] = "topic"
+    assert Persona.model_validate(data) == EMBODIED
+
+
 # --- The lifecycle ---
 
 

@@ -1,4 +1,5 @@
-"""Persona schema v2: the faceless module's style images and the character kind. Files written before them must still import."""
+"""Persona schema v2: the faceless module's style images and the character
+kind. Files written before them must still import."""
 
 from typing import Any
 
