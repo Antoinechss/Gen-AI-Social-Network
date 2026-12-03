@@ -589,6 +589,9 @@ class PipelineDeps:
     video_limits: VideoLimits
     public_media: PublicMedia
     topic_similarity_threshold: float = DEFAULT_TOPIC_SIMILARITY_THRESHOLD
+    alpha_review: bool = False
+    """Alpha review mode: the media critique runs once and never regenerates or drops;
+    its findings go to the admin as notes (GENAI_ALPHA_REVIEW_MODE)."""
     story: StoryStore | None = None
     """The layered memory (ADR 0019). Without it, steps work as before."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))

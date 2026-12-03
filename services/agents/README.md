@@ -115,6 +115,10 @@ Agents run as [Temporal](https://temporal.io) workflows. You need the Temporal C
    still run. Re-running the sync after flipping the setting pauses or resumes the
    existing schedules (paused personas stay paused either way).
 
+   Every post, engage and reflect schedule has the overlap policy **skip** (an agent's runs
+   never stack and pay twice). So a post run still waiting for review (up to 72 h) makes the
+   next post tick skip. `sync_schedules --apply` updates the policy of existing schedules.
+
    Schedules of personas that no longer exist are deleted only with `--prune`.
    Pruning is refused (exit code 2) if the repository returned zero personas or if
    more than 20% of existing persona schedules would be deleted; `--force` overrides.
@@ -341,6 +345,13 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   posted topic doesn't come back. A person's deletion removes their topic ideas from every
   version of the story and marks story versions made from them stale (remade at the next
   reflection; Plan ignores a stale story meanwhile). Story time is real time.
+- **Alpha review mode** (`GENAI_ALPHA_REVIEW_MODE`, on by default in the alpha compose): the
+  media critique runs once and never regenerates or drops a post (no paid regeneration of a
+  good video); its findings reach the admin review card as **notes**, *blocking* when the
+  critique said the media can't be published as it is, *minor* otherwise (the text critique's
+  issues are minor). Every post goes to the review queue anyway. The admin's "regenerate once,
+  with a note" button is not built yet (issue #122, part 2: it needs the post workflow to take
+  a regeneration request).
 - **Not built yet:** what writes canon, story states and side characters (the storyline engine,
   canon extraction), and the admin pages.
 
