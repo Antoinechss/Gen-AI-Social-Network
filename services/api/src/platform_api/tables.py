@@ -112,6 +112,8 @@ class CommentRow(Base):
     likes: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = _created_at()
     deleted_at: Mapped[datetime | None]
+    hidden_at: Mapped[datetime | None]
+    """Hidden by reports until an admin decides: a tombstone to everyone but its author."""
 
 
 class UserRow(Base):
@@ -225,6 +227,9 @@ class ReportRow(Base):
     target_id: Mapped[UUID]
     reason: Mapped[str] = mapped_column(String(32))
     details: Mapped[str | None]
+    status: Mapped[str] = mapped_column(String(16))
+    decided_at: Mapped[datetime | None]
+    reported_username: Mapped[str | None]
     created_at: Mapped[datetime] = _created_at()
 
 

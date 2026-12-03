@@ -24,4 +24,5 @@ export const queryKeys = {
   activity: ['me', 'activity'] as const,
   following: ['me', 'following'] as const,
   blocks: ['me', 'blocks'] as const,
+  myReports: ['me', 'reports'] as const,
 };
