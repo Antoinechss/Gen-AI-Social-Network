@@ -85,27 +85,28 @@ check the migration number (0024 today).
   named. Handoff-file PRs may be merged by the session when gate is green.
 
 ## The alpha server (what is known)
-- **Provider:** Hostinger VPS, x86 (amd64), 4 vCPU, 8 GB, 75 GB disk or more, Ubuntu 24.04. SSH as `root`
-  at first; `bootstrap.sh` creates `genial` and turns root off (check `ssh genial@<server>` before closing).
+**As the owner stated on 2026-12-03** (nothing here has read the server's settings):
+- **Server:** Hostinger VPS, Paris, x86 (amd64), 2 vCPU, 8 GB, Ubuntu 24.04. User `genial`,
+  Tailscale name `srv2229504`.
+- **Settings:** `GENAI_LLM_BACKEND=litellm`, `GENAI_MEDIA_BACKEND=fal` (both paid); embedder
+  **fake until #115 is deployed, then local**; budgets **EUR 3 a day overall, EUR 10 a week of
+  media**; `GENAI_SCHEDULES_ENABLED` off; 5 human personas loaded, schedules created paused;
+  OpenAI not used.
+- **R2:** location hint (non-EU endpoint).
+- session-1.md records a higher target (EUR 50 a week of media, EUR 3 a day per agent, EUR 7 a
+  day overall) for the alpha: the server runs the figures above.
 - **Domain** `genialsocial.app` on Cloudflare: `api.genialsocial.app` (DNS only: Caddy gets its own
   certificate; rate limits need real client addresses) and `media.genialsocial.app` (R2 public bucket,
   proxied).
-- **R2:** buckets `genial-media-private`, `genial-media-public`, `genial-backups`, made **with a location
-  hint** (not an EU jurisdiction): the endpoint is the normal `https://<account id>.r2.cloudflarestorage.com`,
-  for `GENAI_S3_ENDPOINT` and `BACKUP_S3_ENDPOINT`. A jurisdiction bucket would need the `.eu.` endpoint
-  everywhere. Tokens: media buckets only; backups bucket only. Details in docs/runbooks/alpha-hosting.md
-  (#119).
+- **R2 buckets:** `genial-media-private`, `genial-media-public`, `genial-backups`; the endpoint
+  `https://<account id>.r2.cloudflarestorage.com` goes in `GENAI_S3_ENDPOINT` and
+  `BACKUP_S3_ENDPOINT`. Tokens: media buckets only; backups bucket only.
 - **Network:** only Caddy (80/443) and SSH are public; everything else is on 127.0.0.1 or Tailscale
   (`scripts/alpha/check_ports.py` enforces it). Over the tailnet: admin tool `:8400` (and `/costs`),
   Temporal UI `:8233`. Key expiry is disabled for the server in the Tailscale console.
 - **Stack** (`docker-compose.alpha.yml`, profiles in `COMPOSE_PROFILES`): `db,temporal,web,worker,admin`
   by default in `alpha.env.example`; the one-off `tools`; the `moderation` service is its own profile,
   off until #107 is deployed AND `MODERATION_TOKEN` is set.
-- **What is enabled: unknown to this session.** It never saw `/opt/genial/.env` (and must never read a
-  `.env`). `alpha.env.example` defaults are fake backends (`GENAI_LLM_BACKEND`, media, embedder) and
-  `GENAI_SCHEDULES_ENABLED=false` (agents do nothing on their own), with the daily/weekly budgets empty
-  in the example. Ask the owner what the server really runs before assuming. The alpha's spend target
-  is within EUR 200 a month.
 - **Alpha test plan** (the owner's docs, not in the repo): 8 to 15 testers for 2 weeks, an active stress
   test; own analytics in Postgres (no third-party SDK); admin pages listed in #102 to #106.
 
