@@ -107,6 +107,15 @@ workflow pushes them for each commit on `main`.
    - `/opt/genial/live/scripts/alpha/backup.sh`, then `backup.sh list`: one backup.
    - `systemctl list-timers genial-backup.timer` shows tonight's run.
 
+**Temporal UI: "400 missing csrf token".** The UI is opened over plain http through
+Tailscale, and its CSRF cookie is `Secure` by default, so the browser never sends it back:
+viewing works, but every action (terminate, signal, start a workflow) fails with that
+error. The compose file sets `TEMPORAL_CSRF_COOKIE_INSECURE=true` on `temporal-ui` for
+this. It is safe only because the port is reachable inside the tailnet and nowhere else
+(`scripts/alpha/check_ports.py` enforces it); if the UI is ever put behind https or
+published, remove that line. To apply it on a running server, deploy a commit with it
+(`deploy.sh <commit>`) or run `compose.sh up -d temporal-ui`, then reload the page.
+
 From now on, use the scripts in `/opt/genial/live/scripts/alpha/`.
 
 ## Load the personas

@@ -108,10 +108,12 @@ def build_llm(settings: Settings, calls: "PaidCalls | None") -> LLMClient:
         models=load_llm_model_map(),
         api_key=_key(settings.anthropic_api_key, "ANTHROPIC_API_KEY"),
         calls=calls,
+        trace_content=settings.langfuse_log_content,
     )
 
 
 def _s3(settings: Settings) -> "S3Client":
+    settings.check_s3_endpoint()  # a clear message, naming the setting
     return s3_client(
         endpoint=settings.s3_endpoint,
         region=settings.s3_region,
@@ -284,6 +286,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             costs=PostgresCostLedger(sessions),
             pages=build_pages(settings),
             video_limits=load_video_limits(),
+            alpha_review=settings.alpha_review_mode,
             topic_similarity_threshold=settings.topic_similarity_threshold,
         )
     finally:

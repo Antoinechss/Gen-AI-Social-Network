@@ -86,10 +86,17 @@ def _draft_rules(rules: DraftRules) -> str:
             f"{length} This persona has no voice: narration must be null, and the video "
             "only has music or ambient sounds."
         )
+    must = (
+        " It is required: it carries the plan's hook as the spoken line(s), in the "
+        "character's own voice (as far as the quotes support it, when there are "
+        "quotes)."
+        if rules.requires_narration
+        else " It can be null (music only)."
+    )
     return (
         f"{length} The narration must fit: at most {limits.words_per_second:g} words "
         f"per second, so {limits.max_words(limits.default_duration_s)} words in "
-        f"{limits.default_duration_s:g} seconds. It can be null (music only)."
+        f"{limits.default_duration_s:g} seconds.{must}"
     )
 
 
@@ -103,6 +110,9 @@ class DraftText(DepsStep):
             format=plan.format,
             has_voice=await self.deps.media.can_narrate(ctx.persona),
             limits=limits,
+            # A character (embodied or partial) speaks in its videos: the plan's spoken
+            # line is never dropped. Faceless accounts may stay music only.
+            requires_narration=not isinstance(ctx.persona.module, FacelessModule),
         )
         parts = [
             "Write the final caption and narration of this post.",
@@ -418,6 +428,13 @@ class MediaCritique(DepsStep):
         )
         critique = inspection.critique
         ctx = ctx.model_copy(update={"media_critique": critique})
+        if self.deps.alpha_review:
+            # Alpha review mode: one critique, no regeneration and no drop. The owner
+            # sees the findings (blocking or minor) as notes and decides. Paying for
+            # regenerations of a good video is what this prevents.
+            if critique.action != "accept":
+                logger.info("media critique said %s: notes only", critique.action)
+            return ctx
         reason = "; ".join(critique.issues)
         match critique.action:
             case "accept":

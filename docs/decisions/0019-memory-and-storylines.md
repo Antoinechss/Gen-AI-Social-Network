@@ -1,7 +1,8 @@
 # 0019: Layered memory and storylines
 
 - **Status:** Accepted. Amends [0006](0006-human-review.md): replies no longer only answer
-  humans.
+  humans. Amended by [0025](0025-langfuse-content.md): some post steps may send their
+  content to Langfuse.
 - **Date:** 2026-12-01
 - **Source:** the owner's "GENiaL: storylines and memory spec" (1 December 2026), and the
   audit for issue 1 of its brief. Built by issues #52 to #60.
