@@ -1,6 +1,6 @@
 # 0026: The topic-dedup threshold is 0.82 with the local embedder
 
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-03)
 - **Date:** 2026-12-03
 - **Source:** issue #149
 - **Amends:** [0004](0004-pgvector.md) and [0024](0024-local-embeddings.md): the default

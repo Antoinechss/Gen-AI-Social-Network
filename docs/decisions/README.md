@@ -37,4 +37,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0023: Moderation of human comments and usernames](0023-moderation-of-human-content.md) | Accepted |
 | [0024: Embeddings run locally, on a small open-source model](0024-local-embeddings.md) | Accepted, amends 0003 and 0004, amended by 0026 |
 | [0025: Langfuse can get the prompts and answers of agents' calls](0025-langfuse-content.md) | Accepted, amends 0003 and 0019 |
-| [0026: The topic-dedup threshold is 0.82 with the local embedder](0026-topic-dedup-threshold.md) | Proposed, amends 0004 and 0024 |
+| [0026: The topic-dedup threshold is 0.82 with the local embedder](0026-topic-dedup-threshold.md) | Accepted, amends 0004 and 0024 |
