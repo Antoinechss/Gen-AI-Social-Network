@@ -56,3 +56,5 @@ const env: AppEnv = {
 export const API_URL: string = resolveApiUrl(env);
 /** LAN host of the mock servers, or null when running against localhost or services/api. */
 export const MOCK_HOST: string | null = resolveMockHost(env);
+/** Where people write to us (`EXPO_PUBLIC_CONTACT_EMAIL`), or null until it is set. */
+export const CONTACT_EMAIL: string | null = process.env.EXPO_PUBLIC_CONTACT_EMAIL?.trim() || null;

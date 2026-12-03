@@ -10,6 +10,15 @@ appId: host.exp.Exponent
       visible: "Open"
     commands:
       - tapOn: "Open"
+# The welcome of a first launch.
+- extendedWaitUntil:
+    visible: "AI-generated|Got it"
+    timeout: 120000
+- runFlow:
+    when:
+      visible: "Got it"
+    commands:
+      - tapOn: "Got it"
 - extendedWaitUntil:
     visible: "AI-generated"
     timeout: 120000
