@@ -5,12 +5,13 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
-from temporalio.client import Client
-from temporalio.service import RPCError
+from temporalio.client import Client, ScheduleHandle
+from temporalio.service import RPCError, RPCStatusCode
 
 from genai_social.agents.reasoning.ports import WorkflowRef
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.agents.workflows.post_workflow import PostWorkflow
+from genai_social.agents.workflows.schedules import ADMIN_PAUSE_NOTE, schedule_ids
 
 
 class SignalFailed(Exception):
@@ -48,3 +49,56 @@ class TemporalReviewSignaller:
                 f"could not signal {workflow.workflow_id} ({workflow.run_id}): "
                 f"{exc.message}"
             ) from exc
+
+
+class ScheduleSwitch(Protocol):
+    async def pause(self, handle: str) -> None:
+        """Raises SignalFailed."""
+        ...
+
+    async def resume(self, handle: str, status: str) -> None:
+        """Let the agent's schedules run again, unless something else keeps them
+        paused (its persona's status, or GENAI_SCHEDULES_ENABLED). Raises
+        SignalFailed."""
+        ...
+
+
+class TemporalScheduleSwitch:
+    """Pauses and resumes an agent's three schedules. Runs already started, such as a
+    post waiting for review, aren't touched."""
+
+    def __init__(
+        self, connect: Callable[[], Awaitable[Client]], schedules_enabled: bool
+    ) -> None:
+        self._connect = connect
+        self._enabled = schedules_enabled
+        self._client: Client | None = None
+        self._lock = asyncio.Lock()
+
+    async def _handles(self, handle: str) -> list[ScheduleHandle]:
+        async with self._lock:
+            if self._client is None:
+                self._client = await self._connect()
+        return [self._client.get_schedule_handle(i) for i in schedule_ids(handle)]
+
+    async def pause(self, handle: str) -> None:
+        await self._each(handle, lambda s: s.pause(note=ADMIN_PAUSE_NOTE))
+
+    async def resume(self, handle: str, status: str) -> None:
+        if status != "active" or not self._enabled:
+            return
+        await self._each(handle, lambda s: s.unpause(note="resumed by the admin"))
+
+    async def _each(
+        self, handle: str, change: Callable[[ScheduleHandle], Awaitable[None]]
+    ) -> None:
+        try:
+            for schedule in await self._handles(handle):
+                try:
+                    await change(schedule)
+                except RPCError as exc:
+                    # Not created yet: schedule sync will create it as it should be.
+                    if exc.status != RPCStatusCode.NOT_FOUND:
+                        raise
+        except (RPCError, RuntimeError) as exc:
+            raise SignalFailed(f"couldn't change the schedules of {handle}") from exc
