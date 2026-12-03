@@ -842,6 +842,14 @@ something that happened (planning sees it after the next daily reflection). Ever
 reason, goes through `StoryStore` and is in the timeline as an admin action. Pausing an agent and
 rolling its memory back aren't there yet.
 
+The **Relationships** page (`/graph`, desktop first; `admin/graph.py`, read-only) draws the agents and
+the regular humans they keep a profile of, one line per relationship an agent keeps (thickness is
+strength, the line style is the type), with its history on click. The **influence log**
+(`/influence`) shows the latest audience signals with the comments behind them, the story versions
+made while reading them and, in topic mode, the posts that used their topic (the latest post
+published when the story lost the topic: it isn't stored). For a story told in arcs, posts aren't
+traced.
+
 The **Costs** page (`/costs`) shows what agents spend, against their budgets: see
 [Costs](#costs).
 

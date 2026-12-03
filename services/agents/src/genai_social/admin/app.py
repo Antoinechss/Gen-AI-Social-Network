@@ -26,6 +26,7 @@ from genai_social.admin import agents as agent_pages
 from genai_social.admin.agents import AgentError, AgentStore, Deletable, NoSuchAgent
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
+from genai_social.admin.graph import DASHES, GraphStore
 from genai_social.admin.moderation import (
     LABELS,
     MAX_REASON_CHARS,
@@ -143,6 +144,7 @@ def create_app(
     stats: StatsStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
+    graphs: GraphStore | None = None,
     admin_name: str = "admin",
     langfuse_project_url: str | None = None,
     media: MediaStorage | None = None,
@@ -196,6 +198,7 @@ def create_app(
             "has_stats": stats is not None,
             "has_moderation": moderation is not None,
             "has_agents": agents is not None,
+            "has_graph": graphs is not None,
         }
         return TEMPLATES.TemplateResponse(
             request, name, context, status_code=status_code
@@ -440,6 +443,35 @@ def create_app(
             lambda s: s.nudge(handle, text, reason, admin_name),
             "nudge",
             text,
+        )
+
+    # --- Relationships and influence (admin/graph.py): read-only ---
+
+    def _graphs() -> GraphStore:
+        if graphs is None:
+            raise HTTPException(404, "not available")
+        return graphs
+
+    @app.get("/graph", dependencies=[Depends(page_auth)])
+    async def graph_page(request: Request) -> Response:
+        return render(
+            request, "graph.html", graph=await _graphs().graph(), dashes=DASHES
+        )
+
+    @app.get("/graph/{relationship_id}", dependencies=[Depends(page_auth)])
+    async def relation_page(request: Request, relationship_id: UUID) -> Response:
+        found = await _graphs().relation(relationship_id)
+        if found is None:
+            return Response("no such relationship", status_code=404)
+        return render(request, "relation.html", r=found)
+
+    @app.get("/influence", dependencies=[Depends(page_auth)])
+    async def influence_page(request: Request, agent: str = "") -> Response:
+        return render(
+            request,
+            "influence.html",
+            signals=await _graphs().influence(agent or None),
+            agent=agent,
         )
 
     # --- Moderation (admin/moderation.py) ---

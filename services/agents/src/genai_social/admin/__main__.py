@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from genai_social.admin.agents import PostgresAgentStore
 from genai_social.admin.app import create_app
 from genai_social.admin.costs import Caps, PostgresCostStore
+from genai_social.admin.graph import PostgresGraphStore
 from genai_social.admin.moderation import PostgresModerationStore
 from genai_social.admin.signals import TemporalReviewSignaller
 from genai_social.admin.stats import PostgresStatsStore
@@ -54,6 +55,7 @@ def build_app(settings: Settings) -> FastAPI:
         today=PostgresTodayStore(sessions),
         stats=PostgresStatsStore(sessions, settings.usd_to_eur),
         moderation=PostgresModerationStore(sessions),
+        graphs=PostgresGraphStore(sessions),
         agents=PostgresAgentStore(
             sessions, PostgresStoryStore(sessions, build_embedder(settings))
         ),
