@@ -226,3 +226,29 @@ def test_the_second_and_third_report_at_once_still_hide_the_comment(
             "SELECT hidden_at IS NOT NULL FROM platform.comments WHERE id = %s", comment
         )
         assert hidden == [(True,)], f"round {round_}"
+
+
+def test_two_appeals_of_one_restriction_at_once_keep_one(
+    http: TestClient, world: World
+) -> None:
+    for round_ in range(ROUNDS):
+        user = world.user(f"appeals_{round_}")
+        restriction = world.restriction(user.id)
+        path = f"/me/restrictions/{restriction}/appeal"
+        calls = [
+            request(http, "POST", path, user.token, {"text": text})
+            for text in ("First.", "Second.")
+        ]
+        assert sorted(race(*calls)) == [202, 409], f"round {round_}"
+
+
+def test_appealing_while_the_account_is_erased(http: TestClient, world: World) -> None:
+    for round_ in range(ROUNDS):
+        user = world.user(f"leaving_{round_}")
+        path = f"/me/restrictions/{world.restriction(user.id)}/appeal"
+        appealed, erased = race(
+            request(http, "POST", path, user.token, {"text": "Wait."}),
+            request(http, "DELETE", "/me", user.token),
+        )
+        assert erased == 202 and appealed in (202, 401), f"round {round_}"
+    assert world.count("restrictions") == 0

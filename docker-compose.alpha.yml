@@ -336,6 +336,8 @@ services:
     environment:
       <<: [*database, *temporal-client, *storage, *behaviour]
       GENAI_ADMIN_TOKEN: ${GENAI_ADMIN_TOKEN:-}
+      # Who the moderation log says decided.
+      GENAI_ADMIN_NAME: ${GENAI_ADMIN_NAME:-admin}
     # Reached only through Tailscale (scripts/alpha/bootstrap.sh).
     ports:
       - "127.0.0.1:${ADMIN_PORT:-8400}:8400"

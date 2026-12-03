@@ -25,7 +25,7 @@ from tests.contract import (
 )
 from tests.world import World
 
-IDS = {"post_id", "comment_id", "user_id"}
+IDS = {"post_id", "comment_id", "user_id", "restriction_id"}
 
 SECURED = [op for op in OPERATIONS if definition(*op).get("security") != []]
 TOKEN_OPTIONAL = [op for op in SECURED if {} in definition(*op).get("security", [])]
@@ -146,6 +146,7 @@ def test_generated_requests_get_documented_responses(
         "post_id": str(post),
         "comment_id": str(comment),
         "user_id": str(author.id),
+        "restriction_id": str(world.restriction(author.id)),
     }
     operation = schema[path][method]
     options: dict[str, Any] = {"generation_mode": mode}

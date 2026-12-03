@@ -19,6 +19,7 @@ from platform_api.media_files import MediaFiles
 from platform_api.moderation.service import Moderator
 from platform_api.problems import invalid_token, sign_in_required, unauthorized
 from platform_api.rate_limit import RateLimiter
+from platform_api.restrictions import refuse_banned
 from platform_api.security import AccessTokens, Identity, Passwords
 from platform_api.settings import Settings
 from platform_api.tables import DeviceRow, UserRow
@@ -133,12 +134,16 @@ def _any_caller(lock: Lock) -> Callable[..., Awaitable[Context]]:
     return dependency
 
 
-def _signed_in(lock: Lock) -> Callable[..., Awaitable[UserContext]]:
+def _signed_in(
+    lock: Lock, *, banned_too: bool = False
+) -> Callable[..., Awaitable[UserContext]]:
     async def dependency(
         ctx: Annotated[Context, Depends(_any_caller(lock))],
     ) -> UserContext:
         if ctx.user_id is None:
             raise sign_in_required()
+        if not banned_too:
+            await refuse_banned(ctx.session, ctx.user_id)
         return UserContext(ctx.session, ctx.identity, ctx.media, ctx.services)
 
     return dependency
@@ -151,7 +156,12 @@ Writer = Annotated[Context, Depends(_any_caller("keep"))]
 UserReader = Annotated[UserContext, Depends(_signed_in("none"))]
 UserWriter = Annotated[UserContext, Depends(_signed_in("keep"))]
 AccountOwner = Annotated[UserContext, Depends(_signed_in("change"))]
-"""A signed-in user, for changing or erasing their account."""
+"""A signed-in user, for changing their account."""
+SelfReader = Annotated[UserContext, Depends(_signed_in("none", banned_too=True))]
+SelfWriter = Annotated[UserContext, Depends(_signed_in("keep", banned_too=True))]
+AccountEraser = Annotated[UserContext, Depends(_signed_in("change", banned_too=True))]
+"""A banned account is disabled, but can still read itself and its restrictions,
+appeal, and be erased: these are the only dependencies that let it in."""
 
 
 async def _optional_device(
