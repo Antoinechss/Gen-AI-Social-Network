@@ -110,6 +110,7 @@ export default function RootLayout() {
         <Stack.Screen name="me/liked" options={{ title: 'Liked' }} />
         <Stack.Screen name="me/following" options={{ title: 'Following' }} />
         <Stack.Screen name="me/blocks" options={{ title: 'Blocked users' }} />
+        <Stack.Screen name="me/reports" options={{ title: 'My reports' }} />
       </Stack>
     </QueryClientProvider>
   );

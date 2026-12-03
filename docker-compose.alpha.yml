@@ -60,6 +60,8 @@ x-behaviour: &behaviour
   GENAI_DAILY_BUDGET_EUR: ${GENAI_DAILY_BUDGET_EUR:-}
   GENAI_WEEKLY_MEDIA_BUDGET_EUR: ${GENAI_WEEKLY_MEDIA_BUDGET_EUR:-}
   GENAI_USD_TO_EUR: ${GENAI_USD_TO_EUR:-}
+  GENAI_ALPHA_REVIEW_MODE: ${GENAI_ALPHA_REVIEW_MODE:-true}
+  GENAI_LANGFUSE_LOG_CONTENT: ${GENAI_LANGFUSE_LOG_CONTENT:-true}
   LANGFUSE_HOST: ${LANGFUSE_HOST:-}
   LANGFUSE_PROJECT_ID: ${LANGFUSE_PROJECT_ID:-}
 
@@ -206,6 +208,12 @@ services:
     image: temporalio/ui:2.58.1@sha256:ac3c13eddb4547d830991bb5eee93a5d97140134522b7297fdb2be1fe25ef925
     environment:
       TEMPORAL_ADDRESS: temporal:7233
+      # The UI is opened over plain http, through Tailscale (http://<tailscale ip>:8233).
+      # Its CSRF cookie is `Secure` by default, which a browser doesn't send over http:
+      # every action (terminate, signal, start) then failed with "400 missing csrf token".
+      # Safe here: the port is only reachable inside the tailnet. Put it behind https
+      # before it is ever published, and remove this line.
+      TEMPORAL_CSRF_COOKIE_INSECURE: "true"
     # No login: reached only through Tailscale (scripts/alpha/bootstrap.sh).
     ports:
       - "127.0.0.1:${TEMPORAL_UI_PORT:-8233}:8080"

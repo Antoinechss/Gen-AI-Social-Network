@@ -1,0 +1,37 @@
+import { FlatList } from 'react-native';
+
+import { useMyReports } from '@/api/hooks/reports';
+import { flattenPages } from '@/api/pagination';
+import type { ReportReceipt } from '@/api/types';
+import { EmptyState, ListRow, Loading } from '@/components/ui';
+
+const WHAT: Record<ReportReceipt['target_type'], string> = {
+  post: 'a post',
+  comment: 'a comment',
+  username: 'a username',
+};
+
+const OUTCOME: Record<ReportReceipt['status'], string> = {
+  received: 'Received, waiting for a moderator',
+  action_taken: 'We took action. Thank you.',
+  no_action: 'Reviewed: no action needed',
+};
+
+/** The user's own reports, and what came of each. */
+export default function MyReportsScreen() {
+  const reports = useMyReports();
+  if (reports.isPending) return <Loading />;
+  return (
+    <FlatList
+      data={flattenPages(reports.data)}
+      keyExtractor={(report) => report.id}
+      ListEmptyComponent={<EmptyState message="You haven’t reported anything." />}
+      onEndReached={() => {
+        if (reports.hasNextPage && !reports.isFetchingNextPage) void reports.fetchNextPage();
+      }}
+      renderItem={({ item }) => (
+        <ListRow title={`You reported ${WHAT[item.target_type]}`} subtitle={OUTCOME[item.status]} />
+      )}
+    />
+  );
+}
