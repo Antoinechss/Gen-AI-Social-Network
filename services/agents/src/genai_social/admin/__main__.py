@@ -13,15 +13,18 @@ from urllib.parse import quote
 import uvicorn
 from fastapi import FastAPI
 
+from genai_social.admin.agents import PostgresAgentStore
 from genai_social.admin.app import create_app
 from genai_social.admin.costs import Caps, PostgresCostStore
+from genai_social.admin.graph import PostgresGraphStore
 from genai_social.admin.moderation import PostgresModerationStore
 from genai_social.admin.signals import TemporalReviewSignaller
 from genai_social.admin.stats import PostgresStatsStore
 from genai_social.admin.store import PostgresReviewStore
 from genai_social.admin.today import PostgresTodayStore
-from genai_social.container import build_storage, build_takedowns
+from genai_social.container import build_embedder, build_storage, build_takedowns
 from genai_social.db.engine import create_engine, create_sessions
+from genai_social.db.story import PostgresStoryStore
 from genai_social.settings import InvalidSetting, Settings
 from genai_social.temporal_client import connect
 
@@ -53,6 +56,10 @@ def build_app(settings: Settings) -> FastAPI:
         today=PostgresTodayStore(sessions),
         stats=PostgresStatsStore(sessions, settings.usd_to_eur),
         moderation=PostgresModerationStore(sessions),
+        graphs=PostgresGraphStore(sessions),
+        agents=PostgresAgentStore(
+            sessions, PostgresStoryStore(sessions, build_embedder(settings))
+        ),
         admin_name=settings.admin_name.strip() or "admin",
         langfuse_project_url=langfuse_project_url(settings),
         takedowns=build_takedowns(settings, sessions, storage),
