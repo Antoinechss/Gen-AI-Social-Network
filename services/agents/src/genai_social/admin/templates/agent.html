@@ -25,6 +25,25 @@
 {%- endmacro %}
 
 <section class="layer">
+  {% if m.pause %}
+  <p>{{ state("reached", "Paused") }} <span class="muted">since {{ m.pause.paused_at | utc }} UTC by {{ m.pause.paused_by }}: {{ m.pause.reason }}. No new scheduled runs; posts already waiting for review stay in the queue.</span></p>
+  <form class="change" method="post" action="/agents/{{ m.agent.handle }}/resume">
+    <input type="text" name="reason" required maxlength="{{ max_reason }}" placeholder="Reason (logged)" aria-label="Reason"><button>Resume</button>
+  </form>
+  <form class="change" method="post" action="/agents/{{ m.agent.handle }}/pause">
+    <input type="hidden" name="reason" value="{{ m.pause.reason }}"><button>Pause the schedules again</button>
+  </form>
+  {% else %}
+  <details><summary>Pause this agent</summary>
+    <p class="muted">Stops new scheduled runs: posts, engagement and reflection. Posts already waiting for review stay in the queue.</p>
+    <form class="change" method="post" action="/agents/{{ m.agent.handle }}/pause">
+      <input type="text" name="reason" required maxlength="{{ max_reason }}" placeholder="Reason (logged)" aria-label="Reason"><button>Pause</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="layer">
   <h2>Story {% if m.story %}<span class="muted">version {{ m.story.version }} by {{ m.story.by }}, {{ m.story.created_at | utc }} UTC: {{ m.story.reason }}</span>{% endif %}
   {% if m.story and m.story.stale %}{{ state("close", "Stale") }}{% endif %}</h2>
   {% if m.story %}

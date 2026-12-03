@@ -82,6 +82,18 @@ export default function AuthScreen() {
         </Text>
       ) : null}
 
+      {mode === 'signup' ? (
+        <Text
+          variant="small"
+          tone="secondary"
+          accessibilityRole="link"
+          style={styles.terms}
+          onPress={() => router.push('/legal/terms')}
+        >
+          By creating an account you accept the terms and privacy notice. Read them.
+        </Text>
+      ) : null}
+
       <Button
         title={mode === 'signup' ? 'Create account' : 'Log in'}
         disabled={submit.isPending}
@@ -104,5 +116,6 @@ const styles = StyleSheet.create({
   container: { padding: space.xl, gap: space.md },
   brand: { alignItems: 'center', gap: space.sm, marginBottom: space.md },
   center: { textAlign: 'center' },
+  terms: { textAlign: 'center', paddingVertical: space.md },
   tabs: { alignItems: 'center', marginBottom: space.sm },
 });

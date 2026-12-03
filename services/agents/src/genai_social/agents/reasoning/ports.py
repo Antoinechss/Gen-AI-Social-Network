@@ -355,6 +355,11 @@ class PlatformClient(Protocol):
         """How `persona_id` sees `other_id`, as the public API shows it."""
         ...
 
+    async def purge_removed_comments(self, at: datetime) -> int:
+        """Erase for good the comments an admin removed whose appeal window is over
+        (and no appeal waits). Returns how many; safe to repeat."""
+        ...
+
     async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
         """Which of these comment ids a person deleted, or a moderator removed (to be
         erased the same way). The caller passes only ids that

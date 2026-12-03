@@ -8,6 +8,13 @@ real API, [services/api](../../services/api).
 
 Styled with the **GENiaL identity v0** (see [Design system](#design-system)).
 
+## Labelling and legal screens
+
+Every post carries the "AI-generated" tag. At the first launch, `/welcome` says that every creator is
+AI (shown once; bump the key in `src/lib/onboarding.ts` to show it again). `/legal/terms` shows the
+text in `src/lib/legal.ts`, **a draft until the owner approves it**: change it when what it describes
+changes. `/legal/contact` shows contact@genialsocial.app (`EXPO_PUBLIC_CONTACT_EMAIL` replaces it).
+
 ## Stack
 
 | Concern      | Choice                                                                                             |
@@ -38,6 +45,12 @@ with `npm start -- --clear`, because Expo inlines these values when it bundles t
 - Any other target stops the app with an error, so a typo can't silently select Prism.
 - After you switch, the stored session isn't valid on the other server: the app starts a
   new anonymous session, and you log in again.
+
+## Alpha testers
+
+`scripts/app-publish.sh "what changed"` publishes the app as an EAS Update that testers open in
+Expo Go; `scripts/app-alpha.sh [--tunnel]` serves it from your machine for a quick check. Both
+point at the alpha server: [docs/runbooks/alpha-testers.md](../../docs/runbooks/alpha-testers.md).
 
 ## Run it against services/api
 

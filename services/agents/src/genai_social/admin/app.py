@@ -36,7 +36,7 @@ from genai_social.admin.moderation import (
     ReasonRequired,
     TargetType,
 )
-from genai_social.admin.signals import ReviewSignaller, SignalFailed
+from genai_social.admin.signals import ReviewSignaller, ScheduleSwitch, SignalFailed
 from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
 from genai_social.admin.takedown import Takedowns
@@ -145,6 +145,7 @@ def create_app(
     stats: StatsStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
+    schedules: ScheduleSwitch | None = None,
     graphs: GraphStore | None = None,
     takedowns: Takedowns | None = None,
     admin_name: str = "admin",
@@ -471,6 +472,43 @@ def create_app(
             handle,
             lambda s: s.restore_story(handle, version, reason, admin_name),
         )
+
+    @app.post("/agents/{handle}/pause", dependencies=[Depends(action_auth)])
+    async def pause(
+        request: Request, handle: str, reason: Annotated[str, Form()] = ""
+    ) -> Response:
+        async def run(store_: AgentStore) -> None:
+            await store_.pause(handle, reason, admin_name)
+            if schedules is None:
+                return
+            try:
+                await schedules.pause(handle)
+            except SignalFailed:
+                # Recorded: schedule sync keeps it paused whatever happens here.
+                raise AgentError(
+                    "The pause is recorded, but the schedules couldn't be paused now: "
+                    "press it again once Temporal answers."
+                ) from None
+
+        return await change(request, handle, run)
+
+    @app.post("/agents/{handle}/resume", dependencies=[Depends(action_auth)])
+    async def resume(
+        request: Request, handle: str, reason: Annotated[str, Form()] = ""
+    ) -> Response:
+        async def run(store_: AgentStore) -> None:
+            status = await store_.resume(handle, reason, admin_name)
+            if schedules is None:
+                return
+            try:
+                await schedules.resume(handle, status)
+            except SignalFailed:
+                raise AgentError(
+                    "The pause is lifted, but the schedules couldn't be resumed: run "
+                    "sync_schedules --apply once Temporal answers."
+                ) from None
+
+        return await change(request, handle, run)
 
     @app.post("/agents/{handle}/nudge", dependencies=[Depends(action_auth)])
     async def nudge(

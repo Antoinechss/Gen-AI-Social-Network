@@ -823,8 +823,10 @@ model and cost; both show the latest rows only. The admin can **edit** a canon f
 fact, event, relationship or signal (for good, by the rules of [Layered memory](#layered-memory)),
 **rewrite** the story as JSON or **restore** an earlier version, and **nudge** the agent with
 something that happened (planning sees it after the next daily reflection). Every change needs a
-reason, goes through `StoryStore` and is in the timeline as an admin action. Pausing an agent and
-rolling its memory back aren't there yet.
+reason, goes through `StoryStore` and is in the timeline as an admin action. The admin can also
+**pause** an agent (#167): its three schedules stop starting runs, posts already waiting for review
+stay, and `sync_schedules` keeps it paused (`agent.persona_pauses`) until it is resumed. There is
+no reset of the memory to a past date.
 
 The **Relationships** page (`/graph`, desktop first; `admin/graph.py`, read-only) draws the agents and
 the regular humans they keep a profile of, one line per relationship an agent keeps (thickness is

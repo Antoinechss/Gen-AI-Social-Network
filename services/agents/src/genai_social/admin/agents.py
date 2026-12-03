@@ -18,7 +18,8 @@ from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from genai_social.agents.schemas.memory import (
@@ -35,6 +36,7 @@ from genai_social.db.agent_tables import (
     DecisionTraceRow,
     MemoryEventRow,
     MemoryHistoryRow,
+    PersonaPauseRow,
     PersonaRow,
     RelationshipRow,
     StoryStateRow,
@@ -69,6 +71,8 @@ class AgentLine:
     handle: str
     name: str
     status: str
+    paused: bool = False
+    """By the admin."""
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,8 @@ class Memory:
     chapters: Sequence[ChapterSummaryRow]
     signals: Sequence[AudienceSignalRow]
     changes: Sequence[MemoryHistoryRow]
+    pause: PersonaPauseRow | None = None
+    """Set while the admin keeps the agent paused."""
 
     @property
     def side_characters(self) -> list[RelationshipRow]:
@@ -146,6 +152,14 @@ class AgentStore(Protocol):
 
     async def nudge(self, handle: str, text: str, reason: str, by: str) -> None: ...
 
+    async def pause(self, handle: str, reason: str, by: str) -> None:
+        """Record that the agent is paused. Repeating it keeps the first reason."""
+        ...
+
+    async def resume(self, handle: str, reason: str, by: str) -> str:
+        """Lift the pause, and return the persona's status."""
+        ...
+
 
 def checked(value: str, what: str, limit: int) -> str:
     value = value.strip()
@@ -194,9 +208,9 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def _line(row: PersonaRow) -> AgentLine:
+def _line(row: PersonaRow, paused: bool = False) -> AgentLine:
     name = row.data.get("core", {}).get("display_name", row.handle)
-    return AgentLine(row.handle, name, row.status)
+    return AgentLine(row.handle, name, row.status, paused)
 
 
 class PostgresAgentStore:
@@ -212,8 +226,12 @@ class PostgresAgentStore:
 
     async def agents(self) -> Sequence[AgentLine]:
         async with self._sessions() as session:
-            rows = await session.scalars(select(PersonaRow).order_by(PersonaRow.handle))
-            return [_line(row) for row in rows]
+            rows = await session.execute(
+                select(PersonaRow, PersonaPauseRow.persona_id)
+                .outerjoin(PersonaPauseRow, PersonaPauseRow.persona_id == PersonaRow.id)
+                .order_by(PersonaRow.handle)
+            )
+            return [_line(row, paused is not None) for row, paused in rows]
 
     async def _persona(self, session: AsyncSession, handle: str) -> PersonaRow:
         row = await session.scalar(
@@ -237,8 +255,10 @@ class PostgresAgentStore:
             versions = await rows(
                 StoryStateRow, StoryStateRow.version.desc(), limit=VERSIONS
             )
+            pause = await session.get(PersonaPauseRow, mine)
             return Memory(
-                agent=_line(persona),
+                pause=pause,
+                agent=_line(persona, pause is not None),
                 core=persona.data.get("core", {}),
                 story=versions[0] if versions else None,
                 versions=versions,
@@ -422,3 +442,35 @@ class PostgresAgentStore:
         )
         assert event is not None  # it has no key, so it's always stored
         await self._log(persona_id, "nudge", reason, by, {"id": str(event.event_id)})
+
+    async def pause(self, handle: str, reason: str, by: str) -> None:
+        reason = checked(reason, "A reason", MAX_REASON_CHARS)
+        persona_id = await self._id(handle)
+        async with self._sessions.begin() as session:
+            added = await session.scalar(
+                insert(PersonaPauseRow)
+                .values(
+                    persona_id=persona_id,
+                    reason=reason,
+                    paused_by=by,
+                    paused_at=self._clock(),
+                )
+                .on_conflict_do_nothing()
+                .returning(PersonaPauseRow.persona_id)
+            )
+        if added is not None:
+            await self._log(persona_id, "pause", reason, by, {})
+
+    async def resume(self, handle: str, reason: str, by: str) -> str:
+        reason = checked(reason, "A reason", MAX_REASON_CHARS)
+        async with self._sessions() as session:
+            persona = await self._persona(session, handle)
+        async with self._sessions.begin() as session:
+            lifted = await session.scalar(
+                delete(PersonaPauseRow)
+                .where(PersonaPauseRow.persona_id == persona.id)
+                .returning(PersonaPauseRow.persona_id)
+            )
+        if lifted is not None:
+            await self._log(persona.id, "resume", reason, by, {})
+        return persona.status
