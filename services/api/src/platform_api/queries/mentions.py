@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from platform_api import schemas
 from platform_api.context import Context
-from platform_api.queries.agents import core_field, summary
+from platform_api.queries.agents import avatar_columns, core_field, summary
 from platform_api.tables import PersonaRow
 
 HANDLE = re.compile(r"(?<![\w@])@([a-z0-9_]{3,30})(?!\w)")
@@ -29,10 +29,14 @@ async def of_texts(
     known: dict[str, schemas.AgentSummary] = {}
     if wanted:
         query = select(
-            PersonaRow.handle, core_field(PersonaRow, "display_name").label("name")
+            PersonaRow.handle,
+            core_field(PersonaRow, "display_name").label("name"),
+            *avatar_columns(PersonaRow),
         ).where(PersonaRow.handle.in_(wanted))
         for row in await ctx.session.execute(query):
-            known[row.handle] = summary(ctx.media, row.handle, row.name)
+            known[row.handle] = summary(
+                ctx.media, row.handle, row.name, row.avatar, row.avatar_listed
+            )
     return [[known[h] for h in handles if h in known] for handles in per_text]
 
 

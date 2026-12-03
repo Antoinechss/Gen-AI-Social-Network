@@ -8,7 +8,7 @@ import pytest
 
 from genai_social.agents.schemas.persona import Persona
 from genai_social.personas.importer import RepoState, plan_import, repo_files
-from genai_social.personas.manifest import Manifest
+from genai_social.personas.manifest import Entry, Manifest
 from genai_social.personas.sync import SyncError, SyncReport, sync
 from tests.factories import HANDLE, faceless_module, make_persona
 from tests.persona_fakes import IMAGES, FakeDrive, check, folder_files, persona_json
@@ -120,3 +120,25 @@ def test_without_an_import_there_is_nothing_to_sync(tmp_path: Path) -> None:
 
     with pytest.raises(SyncError, match="nothing has been imported"):
         asyncio.run(sync(FakeDrive({}), tmp_path, tmp_path, upsert, ()))
+
+
+def test_each_loaded_persona_gets_its_avatar_and_a_failure_does_not_undo_it(
+    tmp_path: Path,
+) -> None:
+    repo = Repo(tmp_path)
+    asked: list[tuple[str, bool]] = []
+
+    async def upsert(persona: Persona) -> None:
+        repo.loaded.append(persona)
+
+    async def avatar(persona: Persona, entry: Entry) -> None:
+        asked.append((persona.core.handle, "front.png" in entry.files))
+        raise OSError("http://secret-endpoint refused")
+
+    report = asyncio.run(
+        sync(repo.drive, repo.personas, repo.assets, upsert, (), avatar)
+    )
+    assert report.loaded == [HANDLE] and report.failed == {}
+    assert asked == [(HANDLE, True)]
+    assert f"avatar of {HANDLE} not updated: OSError: run sync again" in report.text()
+    assert "secret" not in report.text()

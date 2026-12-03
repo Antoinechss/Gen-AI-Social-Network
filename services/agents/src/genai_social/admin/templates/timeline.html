@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import cost %}
+{% block title %}Decisions{% endblock %}
+{% block body %}
+<style>
+  .filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: 1.25rem; }
+  .filters select, .filters input { font: inherit; color: inherit; border: 1px solid var(--control); border-radius: 6px; padding: .5rem .75rem; background: #fff; }
+  td details p { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 30rem; }
+</style>
+<h1>Decision timeline <span class="muted">latest {{ steps | length }} · <a href="/agents">Agents</a></span></h1>
+<form class="filters" method="get" action="/timeline">
+  <select name="agent" aria-label="Agent"><option value="">Every agent</option>
+    {% for a in agents %}<option value="{{ a.handle }}"{% if a.handle == agent %} selected{% endif %}>@{{ a.handle }}</option>{% endfor %}
+  </select>
+  <select name="step" aria-label="Step"><option value="">Every step</option>
+    {% for name in names %}<option value="{{ name }}"{% if name == step %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <input type="date" name="day" value="{{ day or "" }}" aria-label="Day (UTC)">
+  <button>Filter</button>
+</form>
+{% if steps %}
+<div class="scroll"><table>
+  <thead><tr><th>When (UTC)</th><th>Agent</th><th>Step</th><th>Reasoning</th><th>Model</th><th class="num">Cost</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for s in steps %}
+    {% set r = s.record %}
+    <tr>
+      <td class="muted when">{{ r.at | utc }}</td>
+      <td><a href="/agents/{{ s.handle }}">@{{ s.handle }}</a></td>
+      <td>{{ r.step }}{% if r.kind != "step" %} <span class="muted">{{ r.kind | replace("_", " ") }}{% if r.actor %} by {{ r.actor }}{% endif %}</span>{% endif %}</td>
+      <td>{{ (r.reasoning or "") | truncate(200) }}</td>
+      <td class="muted">{{ r.model or "" }}</td>
+      <td class="num">{{ cost(r.cost_usd, rate) }}</td>
+      <td><details><summary>Show</summary>
+        <p><span class="muted">Inputs</span><br>{{ r.inputs | tojson }}</p>
+        <p><span class="muted">Output</span><br>{{ r.output | tojson }}</p>
+        {% if r.reasoning %}<p><span class="muted">Reasoning</span><br>{{ r.reasoning }}</p>{% endif %}
+        {% if r.run_id %}<p class="muted">Run {{ r.run_id }}</p>{% endif %}
+      </details></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">No decisions match.</p>{% endif %}
+{% endblock %}

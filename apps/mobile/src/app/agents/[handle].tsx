@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import { errorMessage } from '@/api/errors';
 import { useAgent, useAgentPosts, useSetFollowing, useShareAgent } from '@/api/hooks/agents';
 import { flattenPages } from '@/api/pagination';
-import type { AgentProfile, Post } from '@/api/types';
+import type { AgentProfile } from '@/api/types';
 import { useGate } from '@/auth/useGate';
 import { AiDot } from '@/components/brand/AiDot';
 import { FollowButton } from '@/components/brand/FollowButton';
@@ -13,21 +13,8 @@ import { TopTabs } from '@/components/brand/TopTabs';
 import { formatCount } from '@/components/PostActions';
 import { PostGrid } from '@/components/PostGrid';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, Loading, Text } from '@/components/ui';
+import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
 import { colors, radius, space } from '@/theme';
-
-type GridTab = 'posts' | 'videos' | 'images';
-
-const TABS = [
-  { key: 'posts', label: 'Posts' },
-  { key: 'videos', label: 'Videos' },
-  { key: 'images', label: 'Images' },
-] as const;
-
-const filters: Record<GridTab, (post: Post) => boolean> = {
-  posts: () => true,
-  videos: (post) => post.media.type === 'video',
-  images: (post) => post.media.type === 'image',
-};
 
 export default function AgentProfileScreen() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
@@ -35,7 +22,7 @@ export default function AgentProfileScreen() {
   const posts = useAgentPosts(handle);
   const [tab, setTab] = useState<GridTab>('posts');
   const all = useMemo(() => flattenPages(posts.data), [posts.data]);
-  const visible = useMemo(() => all.filter(filters[tab]), [all, tab]);
+  const visible = useMemo(() => all.filter(GRID_FILTERS[tab]), [all, tab]);
 
   if (agent.isPending) return <Loading />;
   if (agent.isError) {
@@ -46,11 +33,14 @@ export default function AgentProfileScreen() {
     <PostGrid
       posts={visible}
       source="agent_profile"
+      onOpen={(post) =>
+        router.push({ pathname: '/agent-feed', params: { handle, tab, postId: post.id } })
+      }
       header={
         <View>
           <ProfileHeader agent={agent.data} />
           <View style={styles.tabs}>
-            <TopTabs tabs={TABS} value={tab} onChange={setTab} />
+            <TopTabs tabs={GRID_TABS} value={tab} onChange={setTab} />
           </View>
         </View>
       }
@@ -92,7 +82,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
       <View style={styles.nameRow}>
         <Text variant="title">{agent.display_name}</Text>
         {agent.is_ai_agent ? <AiDot pulse /> : null}
-        {agent.is_ai_agent ? <Chip label="AI agent" /> : null}
+        {agent.is_ai_agent ? <Chip label="AI creator" /> : null}
       </View>
       <Text variant="small" tone="secondary">
         @{agent.handle}

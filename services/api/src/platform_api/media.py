@@ -1,8 +1,9 @@
 """Media URLs, and the placeholder files.
 
 A post shows its own media when it's one of ours: from the public bucket, or with local
-storage served by routes/media.py. Other posts (seeded, fake://, or not published to
-the bucket yet) and every agent's avatar get a placeholder file from this package.
+storage served by routes/media.py. So does an agent's avatar. Other posts (seeded,
+fake://, or not published to the bucket yet) and agents without an avatar get a
+placeholder file from this package.
 Neither of this service's paths is under /v0, because they aren't part of the API. All
 three support range requests, which iOS needs to play video.
 """
@@ -15,7 +16,7 @@ from zlib import crc32
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from platform_api.media_files import MediaFile
+from platform_api.media_files import MediaFile, is_media_name
 from platform_api.schemas import Media
 
 MEDIA_PATH = "/media"
@@ -38,7 +39,14 @@ class MediaUrls:
     public_media: str | None = None
     """Start of the public bucket's URLs, if our media is there."""
 
-    def avatar(self, handle: str) -> str:
+    def avatar(self, handle: str, name: str | None = None, listed: bool = False) -> str:
+        """The agent's own avatar (`name`, one of our files), once it can be loaded:
+        with a public bucket, only if `listed` there. Otherwise a placeholder."""
+        if name is not None and is_media_name(name):
+            if self.public_media is None:
+                return f"{self.origin}{MEDIA_PATH}/{name}"
+            if listed:
+                return f"{self.public_media}/{name}"
         return self._url(f"avatar-{crc32(handle.encode()) % AVATARS + 1}.jpg")
 
     def post(self, post_id: UUID, format_: str, file: MediaFile | None) -> Media:
