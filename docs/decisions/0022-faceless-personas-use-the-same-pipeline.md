@@ -1,6 +1,6 @@
 # 0022: Faceless personas use the same media pipeline as every other persona
 
-- **Status:** Accepted
+- **Status:** Superseded by [0028](0028-human-influencers-only.md)
 - **Date:** 2026-12-02
 - **Source:** issue #81, and the owner's change of direction on its PR (#89). Amends
   [0014](0014-photoreal-characters.md).
