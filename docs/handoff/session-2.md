@@ -47,20 +47,23 @@ and `git log origin/main` before trusting a state.
 | **#131** (issue #92) | Dependabot ignores Python minor/major image bumps | **Needs approval** |
 | **#137** (issue #101, contract) | Contract 0.6.0 for moderation 3: `GET /me/restrictions` (what moderators did, with the reason), `POST .../appeal`, a `muted` 403 with `until`, an `account_banned` 403 on sign-in. Two entries in `NOT_IMPLEMENTED_YET` | Not reviewed by a subagent yet. **Needs approval.** The #101 implementation (API enforcement, tables + migration 0025, the admin queue, app screens) is not started: it builds on #130 and this PR |
 | **#140** (issue #103, A2) | Admin **Today** page (`/today`, login lands on it): needs a look (spend, failed runs, moderation queue/pending, stale review), review count, activity since midnight UTC, spend vs cap; read-only; canon conflicts "not measured yet" | Opus review done, blocker fixed (failed runs are counted as runs, not calls). Not seen in a browser or on a phone. **Needs approval.** #101 adds "reports waiting" to it |
+| **#144** (issue #104, A3) | Admin **Stats** page (`/stats`): alpha pass criteria (met / missed / not measured), 14-day activity chart, engagement per agent. **Stacked on #140** | Opus review done, blocker fixed ("no failed run recorded" is not proof of none). **Needs approval, after #140** |
 | **#141** (issue #102, A1 contract) | Contract 0.6.0 for events: `POST /app-events` (app open/close, batches of 50, idempotent). Post views stay on `POST /views` and will also be written to the `events` table | **Needs approval.** Both #137 and #141 bump to 0.6.0: the second to merge becomes 0.7.0 and merges the two `NOT_IMPLEMENTED_YET` sets. The A1 implementation is not started |
 
 ### Next, in this order
-1. **#130 (#100 reports) waits for the owner.** Then merge main into it (migration numbers: renumber if needed).
-2. **#101 Moderation 3: admin queue and sanctions** (keep, hide, mute 24 h / 7 days, ban, with reasons,
-   appeals, a decision log; one queue for `moderation_items`, reports and appeals, sorted by severity;
-   works on phone). Related: #97 (abusive agent comments).
-3. Then the portal issues, all read-only on agent data, same minimal admin style, never touch agent
-   workflow code without asking: **#102 A1** events table + viewing events (contract first),
-   **#103 A2** admin home, **#104 A3** platform stats, **#105 A4** agent pages + decision timeline (part of
-   #60), **#106 A5** relationship graph + influence log (rest of #60).
-4. Small: **#91** follow-ups for
-   text to speech (f5-tts commercial-use terms must be verified before any public launch; fallback
-   candidate `fal-ai/lux-tts`).
+Suggested merge order for the owner: #131, #118, #114, #110 then #119 (same runbook row), #140 then #144,
+#130, #137 and #141 (whichever second moves to contract 0.7.0 and merges the two `NOT_IMPLEMENTED_YET`
+sets). Before each merge, merge main into the branch (branch protection requires it) and, for #130,
+check the migration number (0024 today).
+1. **#101 Moderation 3: admin queue and sanctions** (needs #130 and #137): keep, hide, mute 24 h / 7 days,
+   ban, reasons to the user, appeals, a decision log, one queue (moderation items, reports, appeals) sorted
+   by severity, works on phone; migration 0025; also add "reports waiting" to the Today page.
+2. **A1 #102 implementation** (needs #141): `events` table (append-only, no IP, erased with the account),
+   `POST /app-events`, post views also written as events, app open/close reporting from the app.
+3. **A4 #105** agent pages + decision timeline (part of #60; its admin powers write: only through the
+   existing stores, ADR 0019), **A5 #106** relationship graph + influence log (read-only).
+4. Small: **#91** follow-ups for text to speech (f5-tts commercial-use terms before any public launch;
+   fallback `fal-ai/lux-tts`).
 5. Moderation 4 (AI labelling and legal basics) was in the owner's spec but not yet requested: ask.
 
 ## Decisions the owner gave that are not (yet) in an ADR or CLAUDE.md
@@ -133,12 +136,13 @@ and `git log origin/main` before trusting a state.
   listed **before** `UserWriter`/`AccountOwner`/the session in the route, so no lock or connection is
   held; `raise` rolls the request back (commit first to keep a write).
 - Worktrees this session left in `..`: `wt-ci` (#110), `wt-temporal-ui` (#114), `wt-s3msg` (#118),
-  `wt-runbook` (#119), `wt-handoff`. Remove each with `git worktree remove` after its PR merges.
+  `wt-runbook` (#119), `wt-handoff`, `wt-reports3` (#130), `wt-sanctions-contract` (#137), `wt-a1-contract` (#141), `wt-a2` (#140), `wt-a3` (#144),
+  `wt-dependabot` (#131). Remove each with `git worktree remove` after its PR merges.
 - Sample videos from the removed map renderer are in `~/Movies/genial-pr89-samples/` and the TTS
   listening clips in `~/Movies/genial-tts-listening/` (if the owner ran it): safe to delete.
 
 ## Questions waiting for the owner
-1. Approve #110, #114, #118, #119, #131 (and #110's option: skip tests on main pushes).
+1. Approve #110, #114, #118, #119, #131, #137, #140, #141, #144 (and #110's option: skip tests on main pushes).
 2. Approve #130 (reports). Approve ADR 0023 (move it to Accepted); approve one real Haiku moderation call; set `MODERATION_TOKEN`; when to turn moderation on
    (`API_MODERATION_BACKEND=remote`, `moderation` in `COMPOSE_PROFILES`).
 3. What the alpha server actually runs (backends, budgets, schedules), so this file can say it.
@@ -146,6 +150,8 @@ and `git log origin/main` before trusting a state.
 
 ## Log
 - 2026-12-02: file created. #108 merged; #107 waiting for gate.
+- 2026-12-03 (night, last): #144 (A3 Stats page) opened and its review fixed. All open PRs wait for the owner;
+  none is merged without approval (only handoff PRs).
 - 2026-12-03 (night, later): #137 (sanctions contract), #140 (A2 Today page) and #141 (events contract) opened. A3 (#104) to follow #140 (same admin files). Nothing is merged without the owner.
 - 2026-12-02 (night): #121 (this file) and #107 (moderation 1) merged. #130 (reports) open with its review fixed.
   Agents now skip hidden comments in their db layer (decided in #130, tested); memory made from a comment

@@ -102,7 +102,8 @@ def test_build_schedules_ids_actions_and_overlap() -> None:
     schedules = build_schedules(persona, EngagementConfig(tick_minutes=30))
 
     post, engage, reflect = (schedules[i] for i in schedule_ids("nova_chef"))
-    assert post.policy.overlap == ScheduleOverlapPolicy.ALLOW_ALL
+    for schedule in (post, engage, reflect):  # never stack, never pay twice
+        assert schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
     assert engage.policy.overlap == ScheduleOverlapPolicy.SKIP
     assert reflect.policy.overlap == ScheduleOverlapPolicy.SKIP
     assert post.spec.jitter == timedelta(hours=2)
@@ -177,7 +178,7 @@ def test_sync_creates_then_updates_schedules() -> None:
             len(post.schedule.spec.calendars) == 1
         )  # 9:00, 13:00, 17:00 share minute 0
         assert [h.start for h in post.schedule.spec.calendars[0].hour] == [9, 13, 17]
-        assert post.schedule.policy.overlap == ScheduleOverlapPolicy.ALLOW_ALL
+        assert post.schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
 
         engage = await client.get_schedule_handle(engage_id).describe()
         assert engage.schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
