@@ -241,10 +241,16 @@ def test_a_rewritten_story_still_depends_on_what_it_was_made_from(db: str) -> No
         for version in (2, 3):
             with pytest.raises(AgentError, match="can't come back"):
                 await agents.restore_story(HANDLE, version, "Undo", "antoine")
+        # A post published on the stale story saves a copy that isn't marked stale.
+        await story.save_story_state(
+            PID, latest.state, "post_published", "copy", latest.sources
+        )
+        with pytest.raises(AgentError, match="can't come back"):
+            await agents.restore_story(HANDLE, 4, "Undo", "antoine")
         # A copy without sources, made after a stale version, is refused too.
         await story.save_story_state(PID, StoryState(mode="topic"), "old", "copy")
         with pytest.raises(AgentError, match="can't come back"):
-            await agents.restore_story(HANDLE, 4, "Undo", "antoine")
+            await agents.restore_story(HANDLE, 5, "Undo", "antoine")
         await agents.restore_story(HANDLE, 1, "Before it", "antoine")
 
     run_db(db, scenario)

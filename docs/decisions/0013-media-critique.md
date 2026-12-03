@@ -1,6 +1,7 @@
 # 0013: Media critiques on Sonnet, with checks that code enforces
 
-- **Status:** Accepted
+- **Status:** Accepted.
+  Amended by [0028](0028-human-influencers-only.md): safety checks only, as notes.
 - **Date:** 2026-12-01
 - **Source:** the owner's request, after the first live media test (PR #30)
 

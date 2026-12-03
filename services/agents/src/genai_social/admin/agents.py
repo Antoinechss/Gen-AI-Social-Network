@@ -412,10 +412,14 @@ class PostgresAgentStore:
         found = next((v for v in history if v.version == version), None)
         if found is None:
             raise AgentError("There's no such version.")
-        # A version without sources may be a copy of a stale one (copies made before
-        # they carried their sources).
+        # A copy of a stale version made after the deletion isn't marked stale itself:
+        # it shares what it was made from. One without sources may be such a copy too
+        # (copies made before they carried their sources).
+        earlier = [v for v in history if v.stale and v.version < version]
         if found.stale or (
-            not found.sources and any(v.stale for v in history if v.version < version)
+            set(found.sources) & {i for v in earlier for i in v.sources}
+            if found.sources
+            else earlier
         ):
             raise AgentError(
                 "This version was made from something since deleted: it can't come back."

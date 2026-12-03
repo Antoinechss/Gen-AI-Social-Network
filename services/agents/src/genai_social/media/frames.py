@@ -89,6 +89,20 @@ def _jpeg(path: Path, at_s: float | None, max_side: int = MAX_SIDE) -> MediaImag
     return MediaImage("image/jpeg", data, max_side=max_side)
 
 
+def square_jpeg(path: Path, side: int) -> bytes:
+    """The image's center square, scaled down to at most `side` and encoded again:
+    nothing of the file but its pixels is kept. Raises StepFailed."""
+    crop = f"crop='min(iw,ih)':'min(iw,ih)',scale='min({side},iw)':'min({side},ih)'"
+    data = _run(
+        "ffmpeg", *LOCAL_ONLY, "-i", f"file:{path}", "-frames:v", "1",
+        "-vf", crop, "-map_metadata", "-1", "-f", "image2pipe", "-c:v", "mjpeg",
+        "-q:v", "3", "pipe:1",
+    )  # fmt: skip
+    if not data:
+        raise StepFailed("ffmpeg found no image in the file")
+    return data
+
+
 def _video_info(path: Path) -> VideoInfo:
     output = _run(
         "ffprobe", *LOCAL_ONLY, "-of", "json",

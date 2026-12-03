@@ -39,6 +39,7 @@ from genai_social.admin.moderation import (
 from genai_social.admin.signals import ReviewSignaller, SignalFailed
 from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
+from genai_social.admin.takedown import Takedowns
 from genai_social.admin.today import TodayStore, alerts
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.llm.budget import CATEGORIES
@@ -145,6 +146,7 @@ def create_app(
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
     graphs: GraphStore | None = None,
+    takedowns: Takedowns | None = None,
     admin_name: str = "admin",
     langfuse_project_url: str | None = None,
     media: MediaStorage | None = None,
@@ -276,9 +278,49 @@ def create_app(
             rate=caps.usd_to_eur,
         )
 
+    async def history_view(
+        request: Request,
+        status_code: int = 200,
+        error: str | None = None,
+        failed: UUID | None = None,
+    ) -> Response:
+        decisions = await store.history()
+        taken = (
+            await takedowns.statuses([d.post_id for d in decisions])
+            if takedowns is not None
+            else {}
+        )
+        return render(
+            request,
+            "history.html",
+            status_code,
+            decisions=decisions,
+            can_take_down=takedowns is not None,
+            taken=taken,
+            max_reason=MAX_REASON_CHARS,
+            error=error,
+            failed=failed,
+        )
+
     @app.get("/history", dependencies=[Depends(page_auth)])
     async def history(request: Request) -> Response:
-        return render(request, "history.html", decisions=await store.history())
+        return await history_view(request)
+
+    @app.post("/posts/{post_id}/takedown", dependencies=[Depends(action_auth)])
+    async def take_down(
+        request: Request, post_id: UUID, reason: Annotated[str, Form()] = ""
+    ) -> Response:
+        """Unpublish a post, or run the clean-up of one taken down again."""
+        if takedowns is None:
+            return Response("not available", status_code=404)
+        try:
+            await takedowns.take_down(post_id, reason, admin_name)
+        except ReasonRequired as exc:
+            return await history_view(request, 422, str(exc), post_id)
+        except ModerationError as exc:
+            return await history_view(request, 409, str(exc), post_id)
+        # The history says how far the clean-up got.
+        return RedirectResponse("/history", status_code=303)
 
     @app.get("/media/{name}", dependencies=[Depends(page_auth)])
     async def media_file(name: str) -> Response:
@@ -564,6 +606,17 @@ def create_app(
         if moderation is None:
             return Response("not available", status_code=404)
         store_ = moderation
+        if target_type == "post" and action == "remove" and takedowns is not None:
+            try:
+                cleanup = await takedowns.take_down(target_id, reason, admin_name)
+            except ReasonRequired as exc:
+                return await moderation_view(request, 422, str(exc), target_id, reason)
+            except ModerationError as exc:
+                return await moderation_view(request, 409, str(exc), target_id, reason)
+            # An unfinished clean-up is shown, and retried, in the history.
+            return RedirectResponse(
+                "/moderation" if cleanup.done else "/history", status_code=303
+            )
         return await moderate(
             request,
             target_id,

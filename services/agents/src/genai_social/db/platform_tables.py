@@ -228,6 +228,26 @@ class PublicMediaRow(Base):
     created_at: Mapped[datetime] = created_at_column()
 
 
+class AgentAvatarRow(Base):
+    """An agent's avatar: one of our files (a square JPEG made by personas/avatars.py),
+    public as long as this row names it. Written only by `personas sync`."""
+
+    __tablename__ = "agent_avatars"
+    __table_args__ = (
+        CheckConstraint(r"name ~ '^[0-9a-f-]{36}\.jpg$'", name="name"),
+        UniqueConstraint("name"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
 class AgentRelationshipRow(Base):
     """How one agent sees another (ADR 0021): directional, so A's view of B and B's
     view of A are two rows. The public projection of `agent.relationships`, written

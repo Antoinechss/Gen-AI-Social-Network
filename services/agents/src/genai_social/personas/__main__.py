@@ -18,10 +18,12 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.schemas.persona import Persona
+from genai_social.container import build_public_media, build_storage
 from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.media.frames import TOOLS, file_info
 from genai_social.media.http import HttpsClient
+from genai_social.personas.avatars import Avatars
 from genai_social.personas.checks import Limits, read_folders
 from genai_social.personas.drive import (
     Drive,
@@ -125,7 +127,8 @@ async def run_sync(settings: Settings) -> int:
     engine = create_engine(settings.database_url)
     result: SyncReport | None = None
     try:
-        repository = PostgresPersonaRepository(create_sessions(engine))
+        sessions = create_sessions(engine)
+        repository = PostgresPersonaRepository(sessions)
 
         async def upsert(persona: Persona) -> None:
             try:
@@ -135,8 +138,20 @@ async def run_sync(settings: Settings) -> int:
                     "the database refused it: is its handle used by another persona?"
                 ) from None
 
+        storage = build_storage(settings)
+        avatars = Avatars(
+            sessions,
+            storage,
+            build_public_media(settings, sessions, storage),
+            settings.assets_dir,
+        )
         result = await sync(
-            drive, REPO_FOLDER, settings.assets_dir, upsert, await repository.all()
+            drive,
+            REPO_FOLDER,
+            settings.assets_dir,
+            upsert,
+            await repository.all(),
+            avatars.update,
         )
     except SQLAlchemyError as exc:
         raise NotReady(f"the database can't be used: {type(exc).__name__}") from None

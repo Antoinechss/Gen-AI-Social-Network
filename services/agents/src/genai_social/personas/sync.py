@@ -23,6 +23,7 @@ from genai_social.personas.manifest import (
 )
 
 Upsert = Callable[[Persona], Awaitable[None]]
+UpdateAvatar = Callable[[Persona, Entry], Awaitable[object]]
 
 
 class SyncError(RuntimeError):
@@ -34,6 +35,8 @@ class SyncReport:
     loaded: list[str] = field(default_factory=list)
     copied: list[str] = field(default_factory=list)
     failed: dict[str, str] = field(default_factory=dict)
+    no_avatar: dict[str, str] = field(default_factory=dict)
+    """Loaded, but the avatar couldn't be made or published: why."""
     missing_files: list[str] = field(default_factory=list)
     """In the manifest, but without a JSON file in the repo."""
     only_in_database: list[str] = field(default_factory=list)
@@ -42,6 +45,10 @@ class SyncReport:
         lines = [f"loaded: {', '.join(self.loaded) or 'none'}"]
         lines += [f"copied {path}" for path in self.copied]
         lines += [f"FAILED {handle}: {why}" for handle, why in self.failed.items()]
+        lines += [
+            f"avatar of {handle} not updated: {why}"
+            for handle, why in self.no_avatar.items()
+        ]
         lines += [
             f"missing: {handle} is in {MANIFEST_NAME} but has no JSON file"
             for handle in self.missing_files
@@ -60,6 +67,7 @@ async def sync(
     assets_dir: Path,
     upsert: Upsert,
     existing: Sequence[Persona],
+    avatar: UpdateAvatar | None = None,
 ) -> SyncReport:
     """Raises SyncError if the manifest can't be read."""
     report = SyncReport()
@@ -84,6 +92,12 @@ async def sync(
             report.failed[handle] = str(exc)
             continue
         report.loaded.append(handle)
+        if avatar is not None:
+            try:
+                await avatar(persona, entry)
+            except Exception as exc:  # noqa: BLE001  (the persona is loaded without it)
+                # The class only: a storage message could quote a setting.
+                report.no_avatar[handle] = f"{type(exc).__name__}: run sync again"
     report.only_in_database = sorted(
         p.core.handle for p in existing if p.core.handle not in manifest.personas
     )
