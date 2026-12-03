@@ -73,6 +73,23 @@ class PersonaRow(Base):
     )
 
 
+class PersonaPauseRow(Base):
+    """An agent the admin paused (#167). Its own table, so that `personas sync`, which
+    replaces a persona, never undoes it. Schedule sync keeps these agents' schedules
+    paused."""
+
+    __tablename__ = "persona_pauses"
+    __table_args__ = (
+        CheckConstraint(r"reason ~ '\S'", name="reason"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    reason: Mapped[str] = mapped_column(Text)
+    paused_by: Mapped[str] = mapped_column(Text)
+    paused_at: Mapped[datetime] = created_at_column()
+
+
 class PostMemoryRow(Base):
     __tablename__ = "post_memory"
     __table_args__ = (

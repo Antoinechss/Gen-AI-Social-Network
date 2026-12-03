@@ -13,6 +13,7 @@ from genai_social.admin.agents import (
     parse_story,
 )
 from genai_social.admin.app import create_app
+from genai_social.admin.signals import SignalFailed
 from genai_social.agents.schemas.memory import (
     DaySummary,
     NewCanonFact,
@@ -23,6 +24,7 @@ from genai_social.agents.schemas.memory import (
     TopicItem,
 )
 from genai_social.db.engine import Sessions, create_engine, create_sessions
+from genai_social.db.pauses import paused_personas
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.story import PostgresStoryStore
@@ -275,3 +277,73 @@ def test_comment_topics_keep_their_comment_ids() -> None:
     ):
         with pytest.raises(AgentError, match="comment_ids"):
             parse_story(f'{{"mode": "topic", "topic_queue": {queue}}}', before)
+
+
+def test_a_pause_is_recorded_logged_once_and_lifted(db: str) -> None:
+    run_db(db, remember)
+
+    async def scenario(sessions: Sessions) -> None:
+        _, agents = stores(sessions)
+        with pytest.raises(AgentError):
+            await agents.pause(HANDLE, " ", "antoine")
+        await agents.pause(HANDLE, "Too chatty", "antoine")
+        await agents.pause(HANDLE, "Another reason", "antoine")
+        memory = await agents.memory(HANDLE)
+        assert memory.pause is not None and memory.pause.reason == "Too chatty"
+        assert [a.paused for a in await agents.agents()] == [True]
+        assert await paused_personas(sessions) == {PID}
+        # `personas sync` replaces the persona: the pause stays.
+        await PostgresPersonaRepository(sessions).upsert(FACELESS)
+        assert await paused_personas(sessions) == {PID}
+        assert await agents.resume(HANDLE, "Better now", "antoine") == "active"
+        await agents.resume(HANDLE, "Again", "antoine")
+        assert await paused_personas(sessions) == frozenset()
+
+    run_db(db, scenario)
+    assert sql(
+        db, "SELECT step FROM agent.decision_trace WHERE actor = 'antoine' ORDER BY id"
+    ) == [("pause",), ("resume",)]
+
+
+class Switch:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, ...]] = []
+        self.fail = False
+
+    async def pause(self, handle: str) -> None:
+        if self.fail:
+            raise SignalFailed("down")
+        self.calls.append(("pause", handle))
+
+    async def resume(self, handle: str, status: str) -> None:
+        self.calls.append(("resume", handle, status))
+
+
+def test_the_agent_page_pauses_and_resumes(db: str) -> None:
+    run_db(db, remember)
+    engine = create_engine(db)
+    _, agents = stores(create_sessions(engine))
+    switch = Switch()
+    app = create_app(
+        token=TOKEN,
+        store=FakeStore(),
+        signaller=FakeSignaller(),
+        costs=FakeCostStore(EMPTY),
+        caps=CAPS,
+        agents=agents,
+        schedules=switch,
+    )
+    auth = {"Authorization": f"Bearer {TOKEN}"}
+    with TestClient(app, headers=auth, follow_redirects=False) as http:
+        switch.fail = True
+        failed = http.post(f"/agents/{HANDLE}/pause", data={"reason": "Stop"})
+        assert failed.status_code == 422 and "pause is recorded" in failed.text
+        assert "Paused" in failed.text
+        switch.fail = False
+        assert (
+            http.post(f"/agents/{HANDLE}/pause", data={"reason": "Stop"}).status_code
+            == 303
+        )
+        done = http.post(f"/agents/{HANDLE}/resume", data={"reason": "Go"})
+        assert done.status_code == 303
+    assert switch.calls == [("pause", HANDLE), ("resume", HANDLE, "active")]
