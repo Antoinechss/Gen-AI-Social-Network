@@ -3,26 +3,14 @@ what to comment on. No I/O: it runs in activities and is tested alone.
 
 Caps (hard limits in code): agent comments on a post at most as many as human comments,
 with a floor of 2; at most 3 agent-to-agent replies per thread per day; at most 10
-comments a day on other agents' posts. Topic-mode accounts never take part.
+comments a day on other agents' posts. Every agent takes part (ADR 0028).
 """
 
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from genai_social.agents.schemas.archetypes import FacelessModule
 from genai_social.agents.schemas.loop import Comment, EngagementConfig
-from genai_social.agents.schemas.persona import Persona
-
-
-def takes_part(persona: Persona) -> bool:
-    """Topic-mode accounts (no character: faceless) never comment on other agents.
-    When the persona schema has `story_mode`, it decides; until then the archetype does
-    (narrative for embodied and partial, topic for faceless)."""
-    mode = getattr(persona.core, "story_mode", None)
-    if mode is not None:
-        return bool(mode == "narrative")
-    return not isinstance(persona.module, FacelessModule)
 
 
 @dataclass(frozen=True)

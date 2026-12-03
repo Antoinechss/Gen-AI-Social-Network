@@ -451,9 +451,6 @@ class InMemoryStoryStore:
         for owner, signal in self.signals.values():
             if owner == persona_id:
                 found.extend(signal.comment_ids)
-        for version in self.stories.get(persona_id, []):
-            for item in version.state.topic_queue:
-                found.extend(item.comment_ids)
         for key, day in self.day_rows.items():
             if key[0] == persona_id:
                 found.extend(day.comment_ids)
@@ -497,23 +494,6 @@ class InMemoryStoryStore:
                     chapter.model_copy(update={"stale": True}),
                     vector,
                 )
-        # Topic ideas made from the comments leave every version of the story.
-        self.stories[persona_id] = [
-            v.model_copy(
-                update={
-                    "state": v.state.model_copy(
-                        update={
-                            "topic_queue": tuple(
-                                i
-                                for i in v.state.topic_queue
-                                if not gone & set(i.comment_ids)
-                            )
-                        }
-                    )
-                }
-            )
-            for v in self.stories.get(persona_id, [])
-        ]
         erased = 0
         for entity_type, entity_id in targets:
             erased += await self.delete_memory(

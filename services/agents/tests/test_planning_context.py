@@ -77,7 +77,6 @@ def fill(store: InMemoryStoryStore, *, days: int = 7, chars: int = 1500) -> None
         await store.save_story_state(
             PID,
             StoryState(
-                mode="narrative",
                 main_arc=Arc(
                     title="Lost in Porto",
                     premise="No map.",
