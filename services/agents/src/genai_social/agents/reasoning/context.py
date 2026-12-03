@@ -40,6 +40,8 @@ class PipelineContext(BaseModel):
     text_critique: TextCritique | None = None
     media_critique: MediaCritique | None = None
     publish_request: PublishRequest | None = None
+    canon_redrafted: bool = False
+    """The words of this plan were already written again for contradicting canon."""
     retries: int = 0
     feedback: tuple[str, ...] = ()
     """Issues from rejected attempts, fed back into planning."""
@@ -64,6 +66,8 @@ StepName = Literal[
     "WriteSpec",
     "TextCritique",
     "MediaCritique",
+    "CanonCheck",
+    "SideCharacterCheck",
 ]
 """Steps the posting pipeline can contain; also the targets a Rewind can name."""
 

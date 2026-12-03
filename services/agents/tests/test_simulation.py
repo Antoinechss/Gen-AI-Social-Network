@@ -307,6 +307,22 @@ def test_a_person_deleting_a_comment_erases_its_reply_from_memory(
     assert erased >= 1 and lost == 1
 
 
+def test_published_posts_feed_canon_and_nothing_contradicts_it(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    """Offline: the canned model finds no contradiction. This checks the wiring."""
+    simulation, report, _ = run
+    for p in PERSONAS:
+        facts = [f for o, f, _ in simulation.story.facts.values() if o == p.core.id]
+        approved = persona(report, p.core.handle).outcomes().get("approved", 0)
+        assert len({f.source_post_id for f in facts if f.source_post_id}) == approved
+    assert report.llm_calls["CanonVerdict"] > 0
+    failed = {
+        r.step for r in simulation.story.trace if r.output.get("result") == "failed"
+    }
+    assert not failed & {"canon_check", "side_character_check", "canon_conflict"}
+
+
 def test_reflection_writes_summaries_signals_and_chapters(
     run: tuple[Simulation, SimReport, float],
 ) -> None:

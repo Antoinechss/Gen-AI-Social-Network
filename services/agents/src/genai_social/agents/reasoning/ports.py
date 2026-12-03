@@ -423,6 +423,12 @@ class StoryStore(Protocol):
         """Raises KeyError if there's no such fact."""
         ...
 
+    async def canon_from_post(
+        self, persona_id: UUID, post_id: UUID
+    ) -> tuple[CanonFact, ...]:
+        """The facts taken from one published post."""
+        ...
+
     async def identity_canon(self, persona_id: UUID) -> tuple[CanonFact, ...]:
         """The facts tied to who the persona is, oldest first."""
         ...

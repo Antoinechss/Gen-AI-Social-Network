@@ -132,6 +132,13 @@ class InMemoryStoryStore:
         found = [(f, v) for owner, f, v in self.facts.values() if owner == persona_id]
         return sorted(found, key=lambda pair: pair[0].created_at)
 
+    async def canon_from_post(
+        self, persona_id: UUID, post_id: UUID
+    ) -> tuple[CanonFact, ...]:
+        return tuple(
+            f for f, _ in self._mine(persona_id) if f.source_post_id == post_id
+        )
+
     async def identity_canon(self, persona_id: UUID) -> tuple[CanonFact, ...]:
         return tuple(f for f, _ in self._mine(persona_id) if f.identity)
 

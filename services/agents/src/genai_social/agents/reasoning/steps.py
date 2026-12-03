@@ -2,6 +2,7 @@
 
 import logging
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID, uuid4
 
 from genai_social.agents.reasoning.added_prompt import added_prompt_problem
@@ -58,6 +59,35 @@ def starter_idea(persona: Persona, observation: Observation) -> str | None:
     review, so an idea whose run was dropped before that is tried again."""
     ideas, done = persona.core.starter_post_ideas, observation.submitted_posts
     return ideas[done] if done is not None and done < len(ideas) else None
+
+
+async def record_failure(
+    deps: PipelineDeps,
+    persona_id: UUID,
+    step: str,
+    reasoning: str,
+    *,
+    inputs: dict[str, Any] | None = None,
+    output: dict[str, Any] | None = None,
+    model: str | None = None,
+) -> None:
+    """A failed check, in the decision trace. Never fails the run."""
+    if deps.story is None:
+        return
+    try:
+        await deps.story.record_decision(
+            DecisionRecord(
+                persona_id=persona_id,
+                step=step,
+                at=deps.clock(),
+                inputs=inputs or {},
+                output={"result": "failed"} | (output or {}),
+                reasoning=reasoning,
+                model=model,
+            )
+        )
+    except Exception:
+        logger.warning("couldn't record a failed %s", step, exc_info=True)
 
 
 @dataclass(frozen=True)
@@ -162,6 +192,13 @@ class Plan(DepsStep):
             logger.info(
                 "post serves %r, not the story: planning again", plan.story_link
             )
+            await record_failure(
+                self.deps,
+                ctx.persona.core.id,
+                "story_fit",
+                f"the plan served {plan.story_link!r}, not the story",
+                model="mid",
+            )
             plan = await self._generate(
                 ctx,
                 prompt
@@ -170,7 +207,12 @@ class Plan(DepsStep):
             )
         await self._trace(ctx, plan, memory)
         # What was written for the previous plan mustn't carry over to this one.
-        stale = {"sources": None, "draft": None, "text_critique": None}
+        stale = {
+            "sources": None,
+            "draft": None,
+            "text_critique": None,
+            "canon_redrafted": False,
+        }
         return ctx.model_copy(update={"plan": plan} | stale)
 
     async def _generate(self, ctx: PipelineContext, prompt: str) -> PostPlan:

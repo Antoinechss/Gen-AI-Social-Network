@@ -13,6 +13,7 @@ from genai_social.agents.reasoning.steps import (
     DepsStep,
     LocalStep,
     persona_system_prompt,
+    record_failure,
 )
 from genai_social.agents.schemas.loop import GenerationSpec, ResearchNotes, Verdict
 
@@ -47,6 +48,9 @@ class ContinuityCheck(DepsStep):
         )
         if not verdict.passed:
             reason = "; ".join(verdict.issues)
+            await record_failure(
+                self.deps, ctx.persona.core.id, "continuity_check", reason, model="mid"
+            )
             raise Rewind("Plan", f"continuity check failed: {reason}", ctx)
         return ctx
 
@@ -84,7 +88,7 @@ class LogLifeEvent(DepsStep):
         return ctx
 
 
-# --- Repetition (not in the pipeline yet: issue #56) ---
+# --- Repetition ---
 
 
 class TopicDedup(DepsStep):
@@ -105,12 +109,14 @@ class TopicDedup(DepsStep):
         )
         if matches:
             best = matches[0]
-            raise Rewind(
-                "Plan",
+            reason = (
                 f"topic {plan.topic!r} was covered recently "
-                f"(similar to {best.topic!r}, {best.similarity:.2f})",
-                ctx,
+                f"(similar to {best.topic!r}, {best.similarity:.2f})"
             )
+            await record_failure(
+                self.deps, ctx.persona.core.id, "repetition_check", reason
+            )
+            raise Rewind("Plan", reason, ctx)
         return ctx
 
 

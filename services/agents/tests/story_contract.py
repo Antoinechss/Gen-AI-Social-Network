@@ -76,6 +76,11 @@ async def canon(store: StoryStore, pid: UUID) -> None:
         await store.edit_canon(pid, uuid4(), "x", "admin", "no such fact")
     with pytest.raises(KeyError):
         await store.edit_canon(OTHER, rosa.fact_id, "x", "admin", "not theirs")
+    post = uuid4()
+    taken = NewCanonFact(kind="other", text="Said in a post.", source_post_id=post)
+    await store.add_canon(pid, taken, "extraction")
+    assert [f.text for f in await store.canon_from_post(pid, post)] == [taken.text]
+    assert await store.canon_from_post(OTHER, post) == ()
 
 
 async def events(store: StoryStore, pid: UUID) -> None:

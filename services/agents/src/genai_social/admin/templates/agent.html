@@ -24,6 +24,11 @@
 </details>
 {%- endmacro %}
 
+{% if m.failed_checks %}
+<p class="muted">Failed checks, 30 days:
+  {% for step, count in m.failed_checks.items() %}<a href="/timeline?agent={{ m.agent.handle }}&amp;step={{ step }}">{{ step | replace("_", " ") }} {{ count }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+</p>
+{% endif %}
 <section class="layer">
   {% if m.pause %}
   <p>{{ state("reached", "Paused") }} <span class="muted">since {{ m.pause.paused_at | utc }} UTC by {{ m.pause.paused_by }}: {{ m.pause.reason }}. No new scheduled runs; posts already waiting for review stay in the queue.</span></p>

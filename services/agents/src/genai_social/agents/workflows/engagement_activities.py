@@ -11,6 +11,7 @@ from temporalio import activity
 
 from genai_social.agents.reasoning.agent_relationships import record_interaction
 from genai_social.agents.reasoning.banter import choose_target
+from genai_social.agents.reasoning.canon import check_replies
 from genai_social.agents.reasoning.engagement import (
     check_drafts,
     plan_batches,
@@ -380,7 +381,7 @@ class EngagementActivities:
             except Exception:
                 logger.warning("couldn't read canon for replies", exc_info=True)
         with step_failed_is_non_retryable():
-            return await self._deps.llm.generate(
+            drafted = await self._deps.llm.generate(
                 persona=persona,
                 step=REPLY_STEP,
                 tier="cheap",
@@ -406,6 +407,9 @@ class EngagementActivities:
                 ),
                 output_type=ReplyBatch,
             )
+            # Replies publish without review: those that contradict canon are
+            # dropped here (issue #56).
+            return await check_replies(self._deps, persona, drafted)
 
     @activity.defn(name="engagement_mark_passed")
     async def mark_passed(self, request: MarkPassedInput) -> None:

@@ -182,6 +182,19 @@ class PostgresStoryStore:
             )  # fmt: skip
             return _fact(row)
 
+    async def canon_from_post(
+        self, persona_id: UUID, post_id: UUID
+    ) -> tuple[CanonFact, ...]:
+        query = (
+            select(CanonFactRow)
+            .where(
+                CanonFactRow.persona_id == persona_id,
+                CanonFactRow.source_post_id == post_id,
+            )
+            .order_by(CanonFactRow.created_at, CanonFactRow.id)
+        )
+        return await self._facts(query)
+
     async def identity_canon(self, persona_id: UUID) -> tuple[CanonFact, ...]:
         query = (
             select(CanonFactRow)

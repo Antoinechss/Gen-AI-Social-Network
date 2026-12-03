@@ -16,6 +16,7 @@ from genai_social.agents.reasoning.archetype_steps import (
     KnowledgeResearch,
     TopicDedup,
 )
+from genai_social.agents.reasoning.canon import CanonCheck, SideCharacterCheck
 from genai_social.agents.reasoning.context import (
     Drop,
     PipelineContext,
@@ -72,28 +73,40 @@ IO_STEPS: dict[StepName, Callable[[PipelineDeps], Step]] = {
     "WriteSpec": WriteSpec,
     "TextCritique": TextCritique,
     "MediaCritique": MediaCritique,
+    "CanonCheck": CanonCheck,
+    "SideCharacterCheck": SideCharacterCheck,
 }
 
 
-def step_names(persona: Persona, *, checks_before_media: bool = True) -> list[StepName]:
+def step_names(
+    persona: Persona, *, checks_before_media: bool = True, canon_checks: bool = True
+) -> list[StepName]:
     """Shared steps with the character's and knowledge steps slotted in where they apply.
 
     Everything that can be checked without the media is checked before paying for it:
-    words first, then the spec. `checks_before_media=False` is the order of runs that
-    started before that (workflow.patched): keep it until none are left.
+    words first, then the spec. `checks_before_media=False` and `canon_checks=False`
+    are the orders of runs that started before them (workflow.patched): keep them until
+    none are left.
     """
     if not checks_before_media:
         return _media_first_step_names(persona)
     knowledge = persona.core.content_mode == "knowledge"
 
-    names: list[StepName] = ["Observe", "Reflect", "Plan", "ContinuityCheck"]
+    names: list[StepName] = ["Observe", "Reflect", "Plan"]
+    if canon_checks:
+        names.append("TopicDedup")  # repetition: local and free
+    names.append("ContinuityCheck")
     if knowledge:
         names.append("GroundedResearch")
     names.append("DraftText")
     if knowledge:
         names.append("FactCheck")
+    if canon_checks:
+        names.append("CanonCheck")
     # The words are final from here: the (frontier) spec is only written for them.
     names += ["WriteSpec", "IdentityInjection"]
+    if canon_checks:
+        names.append("SideCharacterCheck")
     names += ["TextCritique", "Generate", "MediaCritique", "SubmitForReview"]
     return names
 
@@ -117,9 +130,15 @@ def _media_first_step_names(persona: Persona) -> list[StepName]:
 
 
 def build_pipeline(
-    persona: Persona, deps: PipelineDeps, *, checks_before_media: bool = True
+    persona: Persona,
+    deps: PipelineDeps,
+    *,
+    checks_before_media: bool = True,
+    canon_checks: bool = True,
 ) -> list[Step]:
-    names = step_names(persona, checks_before_media=checks_before_media)
+    names = step_names(
+        persona, checks_before_media=checks_before_media, canon_checks=canon_checks
+    )
     return [
         LOCAL_STEPS[name]() if name in LOCAL_STEPS else IO_STEPS[name](deps)
         for name in names
