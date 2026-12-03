@@ -262,7 +262,7 @@ def test_a_pause_is_recorded_logged_once_and_lifted(db: str) -> None:
         assert [a.paused for a in await agents.agents()] == [True]
         assert await paused_personas(sessions) == {PID}
         # `personas sync` replaces the persona: the pause stays.
-        await PostgresPersonaRepository(sessions).upsert(FACELESS)
+        await PostgresPersonaRepository(sessions).upsert(EMBODIED)
         assert await paused_personas(sessions) == {PID}
         assert await agents.resume(HANDLE, "Better now", "antoine") == "active"
         await agents.resume(HANDLE, "Again", "antoine")
