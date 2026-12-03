@@ -46,23 +46,20 @@ All in CLAUDE.md, but they bit:
 ### In progress (open PRs, all ready for review, **none approved yet**)
 | PR | What | State |
 |---|---|---|
-| **#129** (issue #125) | Overlap policy SKIP on every post/engage/reflect schedule | Reviewed, no blockers. **Needs approval.** Consequence: a post run waiting for review (up to 72 h) makes the next post tick skip (owner may prefer BUFFER_ONE). After merge: `sync_schedules` dry run, then `--apply` on the server |
-| **#133** (issue #124) | Langfuse prompts/outputs behind `GENAI_LANGFUSE_LOG_CONTENT` (off by default), never for moderation; ADR 0025 (Proposed) | Reviewed, no blockers. **Needs approval and a decision**: turn it on for the alpha? (people's comments would then sit in Langfuse where a deletion can't reach them; set a short retention) |
+| **#129** (issue #125) | Overlap policy SKIP on every post/engage/reflect schedule | Reviewed, no blockers. **Needs approval.** A post run waiting for review (up to 72 h) makes the next post tick skip (BUFFER_ONE is the alternative). After merge: `sync_schedules` dry run, then `--apply` on the server |
+| **#133** (issue #124) | Langfuse prompts and outputs behind `GENAI_LANGFUSE_LOG_CONTENT` (off by default), never for moderation; ADR 0025 (Proposed) | Reviewed. **Needs approval and a decision**: turn it on for the alpha? (people's comments would sit in Langfuse where a deletion can't reach them; set a short retention) |
+| **#139** (issue #122, part 1) | Alpha review mode (`GENAI_ALPHA_REVIEW_MODE`, on by default in the alpha compose): media critique once, never regenerates or drops, findings as notes on the review card | Reviewed, no blockers. **Needs approval.** |
+| **#146** (issue #123) | Characters' videos must be spoken; a character's ambient-only video is flagged "voice not approved or unusable". **Stacked on #139: merge #139 first** | Reviewed, blocker fixed. **Needs approval.** With fal TTS a partial persona with a voice clip now speaks in every video (small paid TTS call each, inside budgets) |
 
-### Next, in this order (owner's order, 2026-12-02 evening, "small PRs, tests with fake media")
-0. (done, waiting for approval: #125 = PR #129, #124 = PR #133)
-1. **#122 Alpha review mode**: MediaCritique once, never regenerates; findings (blocking vs minor) as notes;
-   every post goes to the review queue with media, caption, plan, spoken lines, notes; admin can request one
-   regeneration with a note (explicit button, logged).
-2. **#123 Speech**: embodied videos include the plan's spoken lines; if the voice isn't approved, flag the
-   post "voice not approved" instead of going mute.
-3. **#126 Cost per step** of the 2026-12-02 run (needs the server's database: write the read-only command or
-   page, the owner runs it, see "Gotchas").
-Then the storylines brief: **#56** canon extraction and consistency checks (issue 6; replies are not yet
-checked against canon by a separate step, and the reply and banter prompts only carry identity canon),
-**#59** media policy and collabs, **#60** admin memory viewer (session 2 plans A4/A5 pages: coordinate).
-Low priority, filed: #82 admin post removal path for memory, #83 batch the sweep's id checks, #95 batch
-post mention lookups, #97 moderation queue for abusive agent comments and rivalries, #98 scale `recent_threads`.
+### Next, in this order
+1. Merge the approved ones (#139 before #146); merge main into each before merging (strict up-to-date rule).
+2. **#126 Cost per step** of the 2026-12-02 run: nothing here can read the server's database. Write a
+   read-only command or a per-step view on the costs page; the owner runs it on the server
+   (`compose.sh run --rm tools ...`). **Needs the owner to run it** for the actual numbers.
+3. **#138** alpha review mode part 2: the admin's "regenerate once, with a note" button (patched workflow change:
+   a new review decision, re-run Generate once, update the pending post). Needs design care.
+4. Storylines brief: **#56** canon extraction and consistency checks, **#59** media policy and collabs,
+   **#60** admin memory viewer (session 2 plans portal pages A4/A5: coordinate). Low priority: #82, #83, #95, #97, #98.
 
 ## Decisions the owner gave that are not (yet) in an ADR or CLAUDE.md
 
@@ -117,3 +114,7 @@ post mention lookups, #97 moderation queue for abusive agent comments and rivalr
   The next ADR is 0026 and the next migration 0024 (check `ls docs/decisions services/agents/migrations/versions`).
   After #115 the dev worker needs `alembic upgrade head` and a restart (first start downloads the 65 MB model once).
   Not started: #122, #123, #126 (need decisions? no: #122 and #123 can start; #126 needs the server's database).
+- 2026-12-02 late night: #135 (this file) merged. Opened and reviewed, awaiting approval: #129 (#125),
+  #133 (#124), #139 (#122 part 1), #146 (#123, stacked on #139). Filed #138 (part 2 of #122). #126 not started.
+  Nothing paid ran. The dev stack was restarted once after #96 (fake backends, schedules paused); it still needs
+  `alembic upgrade head` and a restart for #115 and #111 (migrations up to 0023).

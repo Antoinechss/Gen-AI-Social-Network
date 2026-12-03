@@ -8,6 +8,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import SecretStr
@@ -94,6 +95,8 @@ class PaidCalls:
         secrets: tuple[SecretStr, ...] = (),
         call_id: UUID | None = None,
         count_highest: bool = False,
+        trace_input: Any | None = None,
+        trace_output_of: Callable[[R], Any] | None = None,
     ) -> R:
         """Raises BudgetExceeded before sending anything if a limit would be passed,
         TransientError for failures worth retrying, StepFailed for the others.
@@ -105,6 +108,9 @@ class PaidCalls:
         passes the same `call_id` every time, so it's only counted once.
         `count_highest` counts the highest of our cost and the reported one, for
         providers whose reported cost isn't sure: an error there can't loosen a budget.
+        `trace_input` and `trace_output_of` (the prompts, and the answer from the response)
+        are sent to the tracer only when the caller gives them: never for a call about
+        people (moderation).
         A failed call costs what `send` says (FailedCall); if it doesn't know, its worst
         case stays reserved, unless it definitely wasn't billed.
         """
@@ -161,6 +167,7 @@ class PaidCalls:
                 step=step,
                 model=model,
                 trace_id=trace_id,
+                input=trace_input,
             )
         )
         failure: ProviderFailure | None = None
@@ -187,7 +194,10 @@ class PaidCalls:
 
         usage = usage_of(response)
         settlement = self._price(model, usage, ts, count_highest)
-        trace.succeed(Usage(usage.units, settlement.cost_usd if settlement else None))
+        trace.succeed(
+            Usage(usage.units, settlement.cost_usd if settlement else None),
+            _safe_output(trace_output_of, response),
+        )
         if settlement is None:
             logger.warning("no price for %s; keeping its worst case as spent", model)
         else:
@@ -246,3 +256,13 @@ class PaidCalls:
         except Exception as exc:  # noqa: BLE001
             # Don't lose a paid answer: the worst case simply stays reserved.
             logger.warning("could not settle a call's cost: %s", type(exc).__name__)
+
+
+def _safe_output[R](output_of: Callable[[R], Any] | None, response: R) -> Any | None:
+    """What is sent as the call's output, if asked: a failure here never breaks a call."""
+    if output_of is None:
+        return None
+    try:
+        return output_of(response)
+    except Exception:  # noqa: BLE001 - tracing is best effort
+        return None

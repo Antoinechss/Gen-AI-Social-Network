@@ -88,6 +88,16 @@ git -C "$GENIAL_REPO" archive "$tag" -- $RELEASE_PATHS | tar -x -C "$release" ||
 # install_files <release folder>: copy into $LIVE, keeping its paths. The scripts are
 # replaced, not written over: this one may be running from there. Other files are
 # written in place, so containers that mount them see the same file.
+# images_here <service>...: every image of these services (at this IMAGE_TAG) is on this host.
+images_here() {
+  local image images
+  images="$(compose config --images "$@")" || return 1
+  [ -n "$images" ] || return 1
+  for image in $images; do
+    docker image inspect "$image" >/dev/null 2>&1 || return 1
+  done
+}
+
 install_files() {
   mkdir -p "$LIVE"
   rm -rf "${LIVE:?}/scripts"
@@ -115,8 +125,15 @@ check_ports
 echo "Pulling the images of $tag..."
 # The one-off commands' image too: this host may run no service that uses it.
 # shellcheck disable=SC2086 # one service per word
-compose pull --quiet $SERVICES tools ||
-  fail "nothing was changed: can't pull. Did CI publish this commit, and is Docker logged in to ghcr.io?"
+if ! compose pull --quiet $SERVICES tools; then
+  # CI only keeps the last 2 image versions on ghcr.io (scripts/ci/prune-images.sh), while
+  # this host keeps the images of the current and previous releases: a rollback, or a
+  # deploy of the running commit, needs no pull.
+  # shellcheck disable=SC2086 # one service per word
+  images_here $SERVICES tools ||
+    fail "nothing was changed: can't pull. Did CI publish this commit (ghcr.io only keeps the last 2), and is Docker logged in to ghcr.io?"
+  echo "Not on ghcr.io: using the images already on this host."
+fi
 
 on_failure="the services may be partly updated. To go back: deploy.sh --no-migrate ${old:-<commit>}"
 

@@ -27,6 +27,13 @@ async def delete_me(ctx: AccountOwner) -> schemas.AccountDeletion:
     return await accounts.erase_account(ctx)
 
 
+@router.get("/reports")
+async def list_my_reports(
+    ctx: UserReader, page: Page
+) -> schemas.Page[schemas.ReportReceipt]:
+    return await engagement.list_my_reports(ctx, page)
+
+
 @router.get("/saved")
 async def list_saved_posts(ctx: UserReader, page: Page) -> schemas.Page[schemas.Post]:
     return await posts.saved(ctx, page)

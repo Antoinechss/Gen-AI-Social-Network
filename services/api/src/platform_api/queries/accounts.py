@@ -28,6 +28,7 @@ from platform_api.tables import (
     PersonaRow,
     PostRow,
     RefreshTokenRow,
+    ReportRow,
     SessionRow,
     ShareLinkRow,
     UserCredentialsRow,
@@ -339,6 +340,14 @@ async def erase_account(ctx: UserContext) -> schemas.AccountDeletion:
         .where(CommentRow.id.in_(liked))
         .values(likes=CommentRow.likes - 1)
         .execution_options(synchronize_session=False)
+    )
+    await (
+        session.execute(  # the name was theirs: reports about them keep no trace of it
+            update(ReportRow)
+            .where(ReportRow.target_type == "username", ReportRow.target_id == me)
+            .values(reported_username=None)
+            .execution_options(synchronize_session=False)
+        )
     )
     await session.execute(  # kept, so links still count, but no longer anyone's
         update(ShareLinkRow)

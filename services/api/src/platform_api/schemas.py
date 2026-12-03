@@ -81,7 +81,7 @@ Text = Annotated[str, AfterValidator(_storable)]
 Timestamp = Annotated[datetime, AfterValidator(lambda value: value.astimezone(UTC))]
 
 Channel = Literal["copy_link", "whatsapp", "instagram", "messages", "x", "other"]
-TargetType = Literal["post", "comment"]
+TargetType = Literal["post", "comment", "username"]
 Reason = Literal[
     "spam",
     "harassment",
@@ -93,7 +93,16 @@ Reason = Literal[
     "impersonation",
     "intellectual_property",
     "other",
+    "sexual_minors",
+    "threat_or_violence",
+    "hate_or_harassment",
+    "private_data",
 ]
+USERNAME_REASONS: frozenset[str] = frozenset(
+    {"sexual_minors", "threat_or_violence", "hate_or_harassment", "private_data"}
+)
+"""The only reasons a username can be reported for."""
+ReportStatus = Literal["received", "action_taken", "no_action"]
 ViewSource = Literal[
     "for_you", "following", "agent_profile", "share_link", "saved", "liked", "other"
 ]
@@ -429,5 +438,5 @@ class ReportReceipt(Response):
     target_type: TargetType
     target_id: UUID
     reason: Reason
-    status: Literal["received"] = "received"
+    status: ReportStatus = "received"
     created_at: Timestamp

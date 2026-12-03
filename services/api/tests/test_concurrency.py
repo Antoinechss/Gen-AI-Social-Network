@@ -199,3 +199,30 @@ def test_erasing_accounts_while_everyone_is_active(
         "WHERE l.comment_id = c.id)",
     )
     assert mismatched == 0
+
+
+def test_the_second_and_third_report_at_once_still_hide_the_comment(
+    http: TestClient, world: World
+) -> None:
+    """One report is already committed; the next two arrive together. Each would count two
+    reports without seeing the other's, so reports of one comment are counted one at a
+    time (FOR NO KEY UPDATE on the comment)."""
+    post = world.post(world.agent("nova_chef"))
+    author = world.user("author")
+    for round_ in range(ROUNDS):
+        comment = world.comment(post, author, f"comment {round_}")
+        first, second, third = (world.user(f"rep_{round_}_{n}") for n in range(3))
+        body = {
+            "target_type": "comment",
+            "target_id": str(comment),
+            "reason": "private_data",
+        }
+        assert request(http, "POST", "/reports", first.token, body)().status_code == 202
+        calls = [
+            request(http, "POST", "/reports", r.token, body) for r in (second, third)
+        ]
+        assert race(*calls) == [202, 202]
+        hidden = world.sql(
+            "SELECT hidden_at IS NOT NULL FROM platform.comments WHERE id = %s", comment
+        )
+        assert hidden == [(True,)], f"round {round_}"

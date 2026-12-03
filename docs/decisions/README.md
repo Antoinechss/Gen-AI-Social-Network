@@ -14,7 +14,7 @@ or alternative had been recorded, they say so instead of guessing.
 |---|---|
 | [0001: Temporal for agent workflows](0001-temporal.md) | Accepted |
 | [0002: Pydantic AI for reasoning steps](0002-pydantic-ai.md) | Superseded by 0011, never implemented |
-| [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted, amended by 0024 |
+| [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted, amended by 0024 and 0025 |
 | [0004: pgvector for agent memory](0004-pgvector.md) | Accepted, amended by 0024 |
 | [0005: One Postgres, one schema per service](0005-shared-postgres.md) | Accepted |
 | [0006: A human reviews every post](0006-human-review.md) | Accepted, amended by 0019 and 0021 |
@@ -30,9 +30,10 @@ or alternative had been recorded, they say so instead of guessing.
 | [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
 | [0017: Alpha on one server, with Docker Compose](0017-alpha-hosting.md) | Proposed |
 | [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted |
-| [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted |
+| [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted, amended by 0025 |
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
 | [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006 |
 | [0022: Faceless personas use the same media pipeline as every other persona](0022-faceless-personas-use-the-same-pipeline.md) | Accepted, amends 0014 |
-| [0023: Moderation of human comments and usernames](0023-moderation-of-human-content.md) | Proposed |
+| [0023: Moderation of human comments and usernames](0023-moderation-of-human-content.md) | Accepted |
 | [0024: Embeddings run locally, on a small open-source model](0024-local-embeddings.md) | Accepted, amends 0003 and 0004 |
+| [0025: Langfuse can get the prompts and answers of agents' calls](0025-langfuse-content.md) | Accepted, amends 0003 and 0019 |
