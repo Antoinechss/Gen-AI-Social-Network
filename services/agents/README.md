@@ -240,7 +240,7 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
 | Canon | `canon_facts` | extraction from published posts, admin edits and deletes |
 | Events | `memory_events`, `day_summaries`, `chapter_summaries`, `audience_signals` | the review hooks and the reply activity; the rest is for reflection |
 | Story state | `story_states` (every version) | reflection, a published post, admin |
-| Relationships, side characters, human profiles | `relationships` | reflection, canon extraction, admin (later issues) |
+| Relationships, side characters, human profiles | `relationships` | reflection, the agents graph, admin |
 | History | `memory_history` | every write above |
 | Decision trace | `decision_trace` | every pipeline step, and admin actions |
 
@@ -257,7 +257,8 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   the names in it, the most similar ones); a model is only asked if there is something.
   Before any media, `CanonCheck` has the words written again once, then drops the idea, and
   `SideCharacterCheck` keeps a named side character's look and traits. Replies that
-  contradict canon are dropped before they're published (one `cheap` call per batch). After
+  contradict canon are dropped before they're published (one `cheap` call per batch, not
+  counted by `max_reply_calls_per_day`). After
   a post is approved, `extract_canon` takes its lasting facts (`mid`); a fact that
   conflicts with an old one (`frontier`) is not added, the old one stays, and Today and the
   decision timeline flag it. Pending posts aren't canon. Failed checks are counted on each

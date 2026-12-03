@@ -5,6 +5,7 @@ from dataclasses import replace
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from temporalio.client import Client
 
 from genai_social.agents.reasoning.canon import (
@@ -224,6 +225,35 @@ def test_a_post_without_facts_is_read_once_and_never_checked_for_conflicts() -> 
         assert asyncio.run(extract_canon(fakes.deps, EMBODIED, request, None)) == 0
     assert fakes.llm.count(CanonExtraction) == 1
     assert fakes.llm.count(ExtractionConflicts) == 0
+
+
+def test_a_retry_adds_what_a_failed_attempt_did_not() -> None:
+    fakes, store = with_canon(NEW_FACTS, ExtractionConflicts())
+    request, add = published(), store.add_canon
+    calls = 0
+
+    async def fails_on_the_second(*args: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise ConnectionError("database gone")
+        return await add(*args)
+
+    setattr(store, "add_canon", fails_on_the_second)  # noqa: B010
+    with pytest.raises(ConnectionError):
+        asyncio.run(extract_canon(fakes.deps, EMBODIED, request, None))
+
+    assert asyncio.run(extract_canon(fakes.deps, EMBODIED, request, None)) == 1
+    assert request.request_id is not None
+    facts = asyncio.run(store.canon_from_post(PID, request.request_id))
+    assert sorted(f.text for f in facts) == ["Lives in Porto.", "Owns a blue bike."]
+
+
+def test_a_passing_error_is_retried_by_the_workflow() -> None:
+    fakes, store, status = post_run("approved", ConnectionError("busy"), NEW_FACTS)
+    [request] = fakes.platform.submitted
+    assert status.outcome == "approved" and request.request_id is not None
+    assert len(asyncio.run(store.canon_from_post(PID, request.request_id))) == 2
 
 
 def post_run(

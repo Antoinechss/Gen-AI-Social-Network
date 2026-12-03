@@ -247,16 +247,16 @@ async def extract_canon(
     narration: str | None,
 ) -> int:
     """After publication: the post's lasting facts join canon. A new fact that conflicts
-    with an old one is not added, and is flagged to the admin. Safe to repeat. Returns
-    how many facts were added."""
+    with an old one is not added, and is flagged to the admin. Safe to repeat: only the
+    decision it records last says it's done, and a retry after a failure adds what an
+    earlier attempt didn't. Returns how many facts were added."""
     story, pid, post_id = deps.story, persona.core.id, request.request_id
     if story is None or post_id is None:
         return 0
     done = await story.decisions(pid, step=EXTRACTION_STEP)
-    if await story.canon_from_post(pid, post_id) or any(
-        r.inputs.get("post_id") == str(post_id) for r in done
-    ):
+    if any(r.inputs.get("post_id") == str(post_id) for r in done):
         return 0
+    mine = await story.canon_from_post(pid, post_id)  # from an attempt that failed
     extraction = await deps.llm.generate(
         persona=persona,
         step="CanonExtraction",
@@ -280,8 +280,8 @@ async def extract_canon(
         for fact in new:
             similar = await story.similar_canon(pid, fact.text, SIMILAR_PER_NEW_FACT)
             old |= {f.fact_id: f for f in similar}
-    existing = list(old.values())
-    known = {f.text.casefold() for f in existing}
+    existing = [f for f in old.values() if f.source_post_id != post_id]
+    known = {f.text.casefold() for f in (*old.values(), *mine)}
     conflicts: dict[int, tuple[CanonFact, str]] = {}
     if new and existing:
         answer = await deps.llm.generate(

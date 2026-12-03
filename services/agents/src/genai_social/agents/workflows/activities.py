@@ -66,6 +66,7 @@ from genai_social.agents.workflows.common import (
     budget_exceeded_error,
     output_invalid_error,
     step_failed_error,
+    step_failed_is_non_retryable,
 )
 from genai_social.agents.workflows.models import CanonInput, ReviewInput, StepOutcome
 
@@ -285,19 +286,12 @@ class PostingActivities:
 
     @activity.defn(name="extract_canon")
     async def extract_canon(self, request: CanonInput) -> int:
-        """The published post's facts join canon (issue #56). Never fails the run: the
-        post is published whatever happens here."""
-        try:
+        """The published post's facts join canon (issue #56). A transient error is
+        retried; the workflow goes on whatever happens."""
+        with step_failed_is_non_retryable():
             return await extract_canon(
                 self._deps, request.persona, request.request, request.narration
             )
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "canon not taken from the post of @%s: %s",
-                request.persona.core.handle,
-                type(exc).__name__,
-            )
-            return 0
 
     @activity.defn(name="canon_check")
     async def canon_check(self, ctx: PipelineContext) -> StepOutcome:
