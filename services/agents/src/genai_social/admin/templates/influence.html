@@ -13,9 +13,7 @@
 <article class="signal">
   <p><strong>{{ s.theme }}</strong> <span class="muted">· <a href="/agents/{{ s.agent }}">@{{ s.agent }}</a> · {{ s.day }} · <a href="/influence?agent={{ s.agent }}">only this agent</a></span></p>
   <p>{{ s.text }}</p>
-  <p class="muted">Posts that used its topic:
-  {% if s.posts %}{% for p in s.posts %}“{{ p.caption | truncate(80) }}” ({{ p.published_at | utc }} UTC){% if not loop.last %}; {% endif %}{% endfor %}
-  {% elif s.topic_mode %}none so far{% else %}not traced for a story told in arcs{% endif %}</p>
+  <p class="muted">Posts it changed: not traced.</p>
   <p class="muted">Story versions made while reading it: {% for number, reason in s.versions %}{{ number }} ({{ reason }}){% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</p>
   <details><summary>Comments behind it ({{ s.comments | length }})</summary>
     {% for c in s.comments %}

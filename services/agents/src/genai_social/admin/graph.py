@@ -2,15 +2,11 @@
 
 The graph has agents and the regular humans they keep a profile of, and one edge per
 relationship an agent keeps (how it sees the other: directional, ADR 0021). The influence
-log shows each audience signal with the comments behind it, the story versions made while
-reading it and, in topic mode, the posts that used its topic.
-
-Which post used a topic isn't stored: it is the agent's latest post published when the
-story lost that topic (a published post moves the story right after). In narrative mode
-nothing ties a post to a signal, so it's shown as not traced, never as none.
+log shows each audience signal with the comments behind it and the story versions made
+while reading it. Which posts a signal changed isn't stored (nothing ties a post to a
+signal), so it is shown as not traced, never as none.
 """
 
-import itertools
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -38,6 +34,9 @@ INNER, OUTER = 190.0, 325.0
 DASHES = {
     "acquaintance": "2 5",
     "friend": "",
+    "regular": "6 3",
+    "family": "14 3 14 8",
+    "other": "1 3",
     "fan": "10 4",
     "rival": "3 3",
     "crush": "10 3 2 3",
@@ -110,7 +109,10 @@ def _circle(
 
 def layout(agents: Sequence[str], links: Sequence[Link]) -> Graph:
     """Agents on an inner circle, humans around them: the same data draws the same."""
-    humans = sorted({link.other for link in links if not link.other_is_agent})
+    spellings = {
+        link.other.lower(): link.other for link in links if not link.other_is_agent
+    }
+    humans = sorted(spellings.values(), key=str.lower)
     nodes: dict[tuple[bool, str], Node] = {}
     for index, handle in enumerate(sorted(agents)):
         x, y = _circle(len(agents), INNER, index, 0)
@@ -175,13 +177,6 @@ class SourceComment:
 
 
 @dataclass(frozen=True)
-class UsedBy:
-    post_id: UUID
-    caption: str
-    published_at: datetime
-
-
-@dataclass(frozen=True)
 class Influence:
     agent: str
     day: date
@@ -190,8 +185,6 @@ class Influence:
     comments: Sequence[SourceComment]
     versions: Sequence[tuple[int, str]]
     """Story versions made while reading it: number and reason."""
-    topic_mode: bool
-    posts: Sequence[UsedBy]
 
 
 class GraphStore(Protocol):
@@ -202,25 +195,6 @@ class GraphStore(Protocol):
     async def influence(self, handle: str | None) -> Sequence[Influence]:
         """The latest signals, newest first."""
         ...
-
-
-def consumed_at(
-    versions: Sequence[StoryStateRow], comment_ids: frozenset[str]
-) -> list[datetime]:
-    """When a published post took a topic made from these comments off the queue.
-    `versions` are one agent's, oldest first."""
-
-    def has(version: StoryStateRow) -> bool:
-        return any(
-            comment_ids & set(item.get("comment_ids", ()))
-            for item in version.state.get("topic_queue", ())
-        )
-
-    return [
-        after.created_at
-        for before, after in itertools.pairwise(versions)
-        if after.by == "post_published" and has(before) and not has(after)
-    ]
 
 
 class PostgresGraphStore:
@@ -286,46 +260,37 @@ class PostgresGraphStore:
             comments = await self._comments(
                 session, [i for _, s in signals for i in s.comment_ids]
             )
-            stories: dict[UUID, Sequence[StoryStateRow]] = {}
-            found = []
-            for agent, signal in signals:
-                mine = signal.persona_id
-                if mine not in stories:
-                    stories[mine] = (
-                        await session.scalars(
-                            select(StoryStateRow)
-                            .where(StoryStateRow.persona_id == mine)
-                            .order_by(StoryStateRow.version)
-                        )
-                    ).all()
-                versions = stories[mine]
-                topic_mode = (
-                    bool(versions) and versions[-1].state.get("mode") == "topic"
+            versions: dict[UUID, list[tuple[UUID, int, str]]] = {}
+            rows = await session.scalars(
+                select(StoryStateRow)
+                # Others only copy what a version had: a published post, an admin's
+                # rewrite or restore.
+                .where(
+                    StoryStateRow.persona_id.in_([s.persona_id for _, s in signals]),
+                    StoryStateRow.by == "reflection",
                 )
-                ids = frozenset(str(i) for i in signal.comment_ids)
-                posts = []
-                for at in consumed_at(versions, ids):
-                    post = await self._latest_post(session, mine, at)
-                    if post is not None:
-                        posts.append(post)
-                found.append(
-                    Influence(
-                        agent,
-                        signal.day,
-                        signal.theme,
-                        signal.text,
-                        [comments.get(i) or _gone(i) for i in signal.comment_ids],
-                        [
-                            (v.version, v.reason)
-                            for v in versions
-                            # A published post only copies what the version had.
-                            if signal.id in v.sources and v.by != "post_published"
-                        ],
-                        topic_mode,
-                        posts,
+                .order_by(StoryStateRow.version)
+            )
+            for row in rows:
+                for source in row.sources:
+                    versions.setdefault(source, []).append(
+                        (row.persona_id, row.version, row.reason)
                     )
-                )
-        return found
+        return [
+            Influence(
+                agent,
+                signal.day,
+                signal.theme,
+                signal.text,
+                [comments.get(i) or _gone(i) for i in signal.comment_ids],
+                [
+                    (number, reason)
+                    for persona, number, reason in versions.get(signal.id, [])
+                    if persona == signal.persona_id
+                ],
+            )
+            for agent, signal in signals
+        ]
 
     async def _comments(
         self, session: AsyncSession, ids: Sequence[UUID]
@@ -351,19 +316,6 @@ class PostgresGraphStore:
                 comment.id, comment.author_handle, comment.text, state, caption
             )
         return found
-
-    async def _latest_post(
-        self, session: AsyncSession, persona_id: UUID, at: datetime
-    ) -> UsedBy | None:
-        post = await session.scalar(
-            select(PostRow)
-            .where(PostRow.persona_id == persona_id, PostRow.published_at <= at)
-            .order_by(PostRow.published_at.desc())
-            .limit(1)
-        )
-        if post is None or post.published_at is None:
-            return None
-        return UsedBy(post.id, post.caption, post.published_at)
 
 
 def _gone(comment_id: UUID, caption: str | None = None) -> SourceComment:

@@ -12,7 +12,6 @@ from genai_social.agents.schemas.memory import (
     NewRelationship,
     NewSignal,
     StoryState,
-    TopicItem,
 )
 from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.db.personas import PostgresPersonaRepository
@@ -88,23 +87,14 @@ def test_the_graph_and_the_influence_log_show_real_memory(db: str) -> None:
                 comment_ids=(comment, deleted),
             ),
         )
-        queued = TopicItem(
-            topic="comets", source="comment", comment_ids=signal.comment_ids
-        )
-        await story.save_story_state(
-            PID,
-            StoryState(mode="topic", topic_queue=(queued,)),
-            "reflection",
-            "the audience",
-            (signal.signal_id,),
-        )
-        await story.save_story_state(
-            PID,
-            StoryState(mode="topic"),
-            "post_published",
-            "published",
-            (signal.signal_id,),
-        )
+        for by, reason in (
+            ("reflection", "the daily story update"),
+            ("post_published", "published a post"),
+            ("antoine", "tidied"),  # a copy isn't made while reading the signal
+        ):
+            await story.save_story_state(
+                PID, StoryState(mode="narrative"), by, reason, (signal.signal_id,)
+            )
         graphs = PostgresGraphStore(sessions)
         graph = await graphs.graph()
         [edge] = graph.edges
@@ -113,9 +103,11 @@ def test_the_graph_and_the_influence_log_show_real_memory(db: str) -> None:
         assert await graphs.relation(uuid4()) is None
         [found] = await graphs.influence(HANDLE)
         assert [c.state for c in found.comments] == ["visible", "deleted"]
-        assert [p.post_id for p in found.posts] == [post]
-        assert found.versions == [(1, "the audience")]
+        assert found.versions == [(1, "the daily story update")]
         assert await graphs.influence("nobody") == []
+        sql(db, "UPDATE platform.comments SET hidden_at = now(), removed_at = now()")
+        [after] = await graphs.influence(HANDLE)
+        assert after.comments[0].state == "removed"
 
     run_db(db, scenario)
     engine = create_engine(db)
@@ -137,5 +129,6 @@ def test_the_graph_and_the_influence_log_show_real_memory(db: str) -> None:
         assert http.get(f"/graph/{uuid4()}").status_code == 404
         log = http.get("/influence").text
         assert "Comets tonight" in log and "&lt;i&gt;comets" in log
+        assert "not traced" in log
         http.headers.pop("Authorization")
         assert http.get("/graph").status_code == 303
