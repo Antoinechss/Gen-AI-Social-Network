@@ -34,9 +34,6 @@ class ProviderConfig(_Strict):
     image: str | None = None
     image_with_references: str | None = None
     voice: str | None = None
-    tts: str | None = None
-    """A text-to-speech model that clones the voice from our recording of it. None: no
-    persona narrates through it. See config/media.toml."""
     max_prompt_chars: int = Field(gt=0)
     output_hosts: tuple[str, ...] = Field(min_length=1)
     video_aspect_ratios: Mapping[str, str]

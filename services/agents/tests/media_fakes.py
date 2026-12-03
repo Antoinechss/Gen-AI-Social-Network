@@ -1,4 +1,4 @@
-"""Fakes for the paid media clients: providers, saved jobs and ffmpeg."""
+"""Fakes for the paid media clients: providers, saved jobs and frames."""
 
 import asyncio
 import hashlib
@@ -227,13 +227,8 @@ class FakeFrames:
         return 896, 1152
 
 
-TTS_PRICE = Decimal("0.05")
-"""Per 1,000 characters, for whichever tts model a test turns on."""
-
-
-def media_prices(name: ProviderName, tts: str | None = None) -> list[Price]:
-    """Made-up prices, for every model in config/media.toml (and the tts model a test
-    chooses, if it isn't the configured one)."""
+def media_prices(name: ProviderName) -> list[Price]:
+    """Made-up prices, for every model in config/media.toml."""
     models = load_media_config(name).provider
     start = date(2026, 11, 1)
     video = {"seconds": Decimal("0.08"), "audio_seconds": Decimal("0.11")}
@@ -246,9 +241,6 @@ def media_prices(name: ProviderName, tts: str | None = None) -> list[Price]:
             per_model[model] = {"images": Decimal("0.03")}
     if models.voice:
         per_model[models.voice] = {"requests": Decimal("0.01")}
-    for model in (models.tts, tts):
-        if model:
-            per_model[model] = {"characters": TTS_PRICE}
     return [
         Price.model_validate(
             {"provider": name, "model": model, "effective_from": start, **prices}
@@ -269,7 +261,6 @@ class MediaLab:
         *,
         weekly: str = "5",
         prices: list[Price] | None = None,
-        tts: str | None = None,
     ) -> None:
         self.now = NOW
         self.persona = persona
@@ -279,17 +270,13 @@ class MediaLab:
         self.frames = FakeFrames()
         self.storage = LocalMediaStorage(folder / "media")
         self.assets = folder
-        self.prices = media_prices(name, tts) if prices is None else prices
+        self.prices = media_prices(name) if prices is None else prices
         self.weekly = weekly
-        self.tts = tts
         self.client = self.build(name)
 
     def build(self, name: ProviderName) -> PaidMediaClient:
         config = load_media_config(name)
         generation = config.generation.model_copy(update={"poll_interval_s": 0.001})
-        config = replace(
-            config, provider=config.provider.model_copy(update={"tts": self.tts})
-        )
         clients: dict[ProviderName, type[PaidMediaClient]] = {
             "fal": FalMediaClient,
             "replicate": ReplicateMediaClient,

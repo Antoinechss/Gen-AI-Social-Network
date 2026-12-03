@@ -15,7 +15,7 @@ permissions:
 jobs:
   agents:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: services/agents
@@ -62,9 +62,24 @@ jobs:
           key: temporal-binaries-${{ runner.os }}-${{ hashFiles('services/agents/uv.lock') }}
           restore-keys: temporal-binaries-${{ runner.os }}-
 
-      # The tests that add narration to a video use the real ffmpeg, with libx264.
+      # The media tests (frames, avatars, storage) use the real ffmpeg, with libx264.
+      - name: Look up the ffmpeg version
+        id: ffmpeg
+        run: |
+          sudo apt-get update
+          echo "version=$(apt-cache policy ffmpeg | awk '/Candidate:/ {print $2}')" >> "$GITHUB_OUTPUT"
+
+      # Saved by the first run that misses. nightly.yml runs on main, which is where
+      # every pull request can restore from.
+      - name: Cache the ffmpeg packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/ffmpeg-debs/*.deb
+          key: ffmpeg-debs-${{ runner.os }}-${{ steps.ffmpeg.outputs.version }}
+          restore-keys: ffmpeg-debs-${{ runner.os }}-
+
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: ../../scripts/ci-install-ffmpeg.sh "$HOME/ffmpeg-debs"
 
       - name: Install dependencies
         run: uv sync --frozen

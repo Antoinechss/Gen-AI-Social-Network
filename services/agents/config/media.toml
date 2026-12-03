@@ -38,13 +38,6 @@ video_with_references = "fal-ai/kling-video/o3/standard/reference-to-video"
 image = "fal-ai/kling-image/o3/text-to-image"
 image_with_references = "fal-ai/kling-image/o3/image-to-image"
 voice = "fal-ai/kling-video/create-voice"
-# Text to speech, for narration that code adds to a video the provider can't narrate
-# (faceless and partial personas): it clones the persona's own voice from its recording,
-# priced per 1,000 characters (prices.toml). Chosen by the owner after the listening test
-# of 2026-12-02. Each model needs an entry in media/fal.py SPEECH_MODELS. Verify the
-# commercial-use terms on fal before any public launch (issue #91). Fallback candidate, not
-# wired: "fal-ai/lux-tts" (its fal pages said commercial use, but couldn't be read).
-tts = "fal-ai/f5-tts"
 max_prompt_chars = 2500
 # Generated files are only downloaded from these hosts and their subdomains.
 output_hosts = ["fal.media"]

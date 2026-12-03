@@ -15,21 +15,22 @@ The older sections below are history: where they disagree with this one, this on
 | Step | State | Branch |
 |---|---|---|
 | 1. Story and topic modes removed | merged (#179, `c916480`) | |
-| 2. Faceless and partial personas removed | PR open, waiting for the owner's approval | `refactor/human-personas-only` |
-| 3. Text to speech removed | built, **local only** | `refactor/remove-tts` |
+| 2. Faceless and partial personas removed | merged (#186, `46d2393`) | |
+| 3. Text to speech removed | PR open, waiting for the owner's approval | `refactor/remove-tts` |
 | 4. #56: canon extraction, consistency checks, repetition check for characters | built, **local only** | `feat/canon-checks` |
 | 5. Budgets, safety-only critique, Kling 4.0 video days, photo posts | built, **local only** | `feat/alpha-media-policy` |
 
-Steps 3 to 5 exist only in the checkout `Gen-AI-Social-Network` on the owner's machine: don't
-delete these branches. Each is stacked on the one above (as it was before step 2 took the new
-main). Each was reviewed by the reviewer subagent and its findings fixed; the merges of main
+Steps 4 and 5 exist only in the checkout `Gen-AI-Social-Network` on the owner's machine: don't
+delete these branches. Each is stacked on the one above, as it was before step 3 was rebased on
+main: rebase step 4 with `git rebase --onto origin/main 83e0268 feat/canon-checks` (`83e0268` is
+step 3's old tip, also `backup/remove-tts-pre-rebase`). Each was reviewed by the reviewer subagent and its findings fixed; the merges of main
 done after a review weren't reviewed again.
 
 ### Remaining steps, in order
 
 For steps 3, 4 and 5, one at a time:
 1. Wait for the owner's approval of the open PR, merge it (merge commit), delete its branch.
-2. Merge `origin/main` into the next branch. Expect small conflicts in
+2. Rebase the next branch on `origin/main`. Expect small conflicts in
    `admin/agents.py`, its tests, `services/agents/CLAUDE.md` and this file (step 5 has an
    older log entry here: keep this section).
 3. Run both suites locally, push **once**, open the PR with every template section filled.
