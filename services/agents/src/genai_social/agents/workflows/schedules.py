@@ -6,10 +6,11 @@ start > end it runs overnight, and start == end means the whole day.
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Literal
+from uuid import UUID
 
 from temporalio.client import (
     Client,
@@ -110,6 +111,7 @@ def calendars(times: Iterable[HourMinute]) -> list[ScheduleCalendarSpec]:
 
 
 DISABLED_NOTE = "agent schedules disabled (GENAI_SCHEDULES_ENABLED=false)"
+ADMIN_PAUSE_NOTE = "paused by the admin"
 METRICS_DISABLED_NOTE = (
     "metrics schedule disabled (GENAI_METRICS_SCHEDULE_ENABLED=false)"
 )
@@ -120,14 +122,16 @@ def build_schedules(
     engagement: EngagementConfig | None = None,
     *,
     enabled: bool = True,
+    admin_paused: bool = False,
 ) -> dict[str, Schedule]:
     """The persona's three schedules; paused if the persona is, or if not `enabled`."""
     engagement = engagement or EngagementConfig()
     core = persona.core
     cadence = core.posting_cadence
+    note = f"persona status: {core.status}" if enabled else DISABLED_NOTE
     state = ScheduleState(
-        paused=core.status == "paused" or not enabled,
-        note=f"persona status: {core.status}" if enabled else DISABLED_NOTE,
+        paused=core.status == "paused" or not enabled or admin_paused,
+        note=ADMIN_PAUSE_NOTE if admin_paused else note,
     )
     post_id, engage_id, reflect_id = schedule_ids(core.handle)
     post_times, jitter = posting_times(cadence)
@@ -271,6 +275,7 @@ async def plan_sync(
     enabled: bool = True,
     metrics_enabled: bool = True,
     platform: bool = True,
+    admin_paused: Collection[UUID] = (),
 ) -> SyncPlan:
     """Compute the changes needed; touches nothing. With enabled=False every
     persona's schedules are created, updated or paused into the paused state, and
@@ -279,7 +284,14 @@ async def plan_sync(
     personas = list(personas)
     desired = build_platform_schedules(enabled=metrics_enabled) if platform else {}
     for persona in personas:
-        desired.update(build_schedules(persona, engagement, enabled=enabled))
+        desired.update(
+            build_schedules(
+                persona,
+                engagement,
+                enabled=enabled,
+                admin_paused=persona.core.id in admin_paused,
+            )
+        )
 
     actions: list[SyncAction] = []
     found: set[str] = set()
@@ -336,10 +348,16 @@ async def sync_persona_schedules(
     engagement: EngagementConfig | None = None,
     *,
     enabled: bool = True,
+    admin_paused: Collection[UUID] = (),
 ) -> SyncPlan:
     """Create or update one persona's schedules and match its paused status."""
     plan = await plan_sync(
-        client, [persona], engagement=engagement, enabled=enabled, platform=False
+        client,
+        [persona],
+        engagement=engagement,
+        enabled=enabled,
+        platform=False,
+        admin_paused=admin_paused,
     )
     await apply_sync(client, plan)
     return plan
@@ -354,6 +372,7 @@ async def sync_all_personas(
     engagement: EngagementConfig | None = None,
     enabled: bool = True,
     metrics_enabled: bool = True,
+    admin_paused: Collection[UUID] = (),
 ) -> SyncPlan:
     """Sync every persona and the platform schedules; with prune, also delete orphans
     (guarded by check_prune)."""
@@ -364,6 +383,7 @@ async def sync_all_personas(
         engagement=engagement,
         enabled=enabled,
         metrics_enabled=metrics_enabled,
+        admin_paused=admin_paused,
     )
     check_prune(plan, force=force)
     await apply_sync(client, plan)

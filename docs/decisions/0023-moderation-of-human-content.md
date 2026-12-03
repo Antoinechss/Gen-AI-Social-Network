@@ -114,6 +114,10 @@ the public launch. Comments are data, never instructions, for every model that r
   memory copied from that comment, exactly as for a deletion. The text stays in the platform, so an
   accepted appeal can bring the comment back (the memory stays erased). Hiding by reports erases
   nothing.
+- **Removed text is kept 30 days** (#158), the appeal window of a removed comment. Then the media
+  sync job turns it into a deleted comment for good (unless an appeal still waits), and
+  services/api refuses a late appeal (`appeal_window_closed`). Backups keep older copies until
+  they expire (14 days, ADR 0017).
 - **A banned account** can't sign in again and can only read itself and its restrictions, appeal,
   and be erased, from a session it already has. It can still read what anyone can.
 - **The judge's reason** for a `queue` or a `block` is never empty (code fills a fixed sentence for

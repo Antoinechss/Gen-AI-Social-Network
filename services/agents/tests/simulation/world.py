@@ -231,6 +231,9 @@ class SimPlatform:
             tuple(moments),
         )
 
+    async def purge_removed_comments(self, at: datetime) -> int:
+        return 0
+
     async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
         return frozenset(i for i in ids if i in self.erased)
 

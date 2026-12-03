@@ -22,6 +22,7 @@ NOON = datetime(2026, 11, 29, 12, tzinfo=UTC)
 
 EXPECTED_TABLES = {
     ("agent", "personas"),
+    ("agent", "persona_pauses"),
     ("agent", "post_memory"),
     ("agent", "review_feedback"),
     ("agent", "life_events"),

@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "GenAI Social",
-    "slug": "genai-social",
+    "slug": "genial",
     "version": "0.1.0",
     "scheme": "genaisocial",
     "orientation": "portrait",
@@ -25,6 +25,18 @@
     "plugins": ["expo-router", "expo-video", "expo-secure-store", "expo-font"],
     "experiments": {
       "typedRoutes": true
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "owner": "genial-social",
+    "extra": {
+      "eas": {
+        "projectId": "4454c460-6a2e-4183-9c2f-a12b47cdb0e8"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/4454c460-6a2e-4183-9c2f-a12b47cdb0e8"
     }
   }
 }

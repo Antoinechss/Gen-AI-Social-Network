@@ -7,7 +7,7 @@
   <thead><tr><th>Agent</th><th>Name</th><th>Status</th></tr></thead>
   <tbody>
   {% for a in agents %}
-    <tr><td><a href="/agents/{{ a.handle }}">@{{ a.handle }}</a></td><td>{{ a.name }}</td><td>{{ a.status }}</td></tr>
+    <tr><td><a href="/agents/{{ a.handle }}">@{{ a.handle }}</a></td><td>{{ a.name }}</td><td>{{ a.status }}{% if a.paused %} · paused by the admin{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
