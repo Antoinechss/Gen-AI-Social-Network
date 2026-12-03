@@ -1,6 +1,6 @@
 # Handoff: session 1 (agents: memory, storylines, reply loop, agents graph, embedder)
 
-Written 2026-12-02 by the Claude Code session that worked in the `Gen-AI-Social-Network`
+Written 2026-12-02, queue updated 2026-12-03, by the Claude Code session that worked in the `Gen-AI-Social-Network`
 checkout (services/agents mainly; the contract and platform side of the agents graph).
 Updated after each merged PR: see "Log" at the end. Start a fresh session from this file.
 Everything here is a snapshot: check `gh pr list` and `git log origin/main` before trusting a state.
@@ -43,23 +43,38 @@ All in CLAUDE.md, but they bit:
 - **#112 -> #115** local embedder (ADR 0024, bge-small via fastembed, pinned revision and file hashes,
   384 dimensions, migration 0023, OpenAI removed). Image 1.57 GB -> 1.91 GB. (See Log for whether it merged.)
 
-### In progress (open PRs, all ready for review, **none approved yet**)
-| PR | What | State |
-|---|---|---|
-| **#129** (issue #125) | Overlap policy SKIP on every post/engage/reflect schedule | Reviewed, no blockers. **Needs approval.** A post run waiting for review (up to 72 h) makes the next post tick skip (BUFFER_ONE is the alternative). After merge: `sync_schedules` dry run, then `--apply` on the server |
-| **#133** (issue #124) | Langfuse prompts and outputs behind `GENAI_LANGFUSE_LOG_CONTENT` (off by default), never for moderation; ADR 0025 (Proposed) | Reviewed. **Needs approval and a decision**: turn it on for the alpha? (people's comments would sit in Langfuse where a deletion can't reach them; set a short retention) |
-| **#139** (issue #122, part 1) | Alpha review mode (`GENAI_ALPHA_REVIEW_MODE`, on by default in the alpha compose): media critique once, never regenerates or drops, findings as notes on the review card | Reviewed, no blockers. **Needs approval.** |
-| **#146** (issue #123) | Characters' videos must be spoken; a character's ambient-only video is flagged "voice not approved or unusable". **Stacked on #139: merge #139 first** | Reviewed, blocker fixed. **Needs approval.** With fal TTS a partial persona with a voice clip now speaks in every video (small paid TTS call each, inside budgets) |
+### Merged on 2026-12-03 (owner approved each)
+- **#129** overlap policy SKIP on every post/engage/reflect schedule.
+- **#139** alpha review mode, part 1 of #122 (part 2 is #138, kept for later). **#146** characters' videos
+  are spoken; an unapproved voice is flagged.
+- **#133** Langfuse content (ADR 0025 Accepted): on in the alpha only for `DraftText`, `FactCheck`,
+  `WriteSpec`, `TextCritique`, `MediaCritique` (`CONTENT_STEPS`). `Plan` is off (owner): it reads
+  comment-derived memory.
+- **#150** cost per step command. #126 stays open until the owner posts the server's numbers.
+- **#151** topic-dedup threshold 0.82 (ADR 0026 Accepted). #156: measure again on real faceless topics.
 
-### Next, in this order
-1. Merge the approved ones (#139 before #146); merge main into each before merging (strict up-to-date rule).
-2. **#126 Cost per step** of the 2026-12-02 run: nothing here can read the server's database. Write a
-   read-only command or a per-step view on the costs page; the owner runs it on the server
-   (`compose.sh run --rm tools ...`). **Needs the owner to run it** for the actual numbers.
-3. **#138** alpha review mode part 2: the admin's "regenerate once, with a note" button (patched workflow change:
-   a new review decision, re-run Generate once, update the pending post). Needs design care.
-4. Storylines brief: **#56** canon extraction and consistency checks, **#59** media policy and collabs,
-   **#60** admin memory viewer (session 2 plans portal pages A4/A5: coordinate). Low priority: #82, #83, #95, #97, #98.
+### Next, in this order (owner, 2026-12-03)
+1. **#56** canon extraction and consistency checks.
+2. **#59** media policy: story-driven video, flexible 5 to 10 s, carousels of 1 to 4 images, fall back to
+   images at the weekly cap. Contract first. Recheck overlap with session 2 before starting.
+3. Collab feasibility test: **propose it** (cost, what it checks) and wait for the owner's OK.
+4. In-person agent meetings (no issue yet: ask before opening one).
+
+Later: #138, #60, #82, #83, #95, #97, #98.
+
+### Persona import
+Dry run on 2026-12-03 (twice): Hugo, Bob, Science Made Easy, Built in 60 and Map Nerd are **not** in the
+Drive folder the importer reads; only the 5 imported personas, unchanged and valid (each warns that its
+EUR 3 daily budget is above the EUR 1.5 global cap). No `--apply` until the owner confirms.
+
+### State
+- Dev stack: restarted after #133 (migration 0023, fake LLM and media, agent schedules paused). Main has
+  since got migrations 0024 to 0026: run `alembic upgrade head` at the next restart. The 14-day harness
+  passed then (5 personas, 14/14 posts approved, no retries or drops).
+- Alpha server, after the next deploy: `sync_schedules` dry run then `--apply` (#129); set a short Langfuse
+  retention (content logging turns on); `approve-voice` for the characters that should speak; run the #126
+  command.
+- Session 2 holds ADR 0027+ and migration 0027; take 0028+ after checking `origin/main`.
 
 ## Decisions the owner gave that are not (yet) in an ADR or CLAUDE.md
 
@@ -81,11 +96,11 @@ All in CLAUDE.md, but they bit:
   `sync_schedules --apply`; schedules are paused and none exist for the 5 imported personas locally.
 - No voices are created without per-persona approval; no paid fal check without approval.
 
-## Numbering (settled)
+## Numbering
 
-- #107 (moderation, session 2) landed first with **ADR 0023 and migration 0022**; the local embedder
-  was renumbered to **ADR 0024 and migration 0023**. The next ADR is 0025 and the next migration 0024.
-  Check `alembic heads` is one after every merge of main.
+- Check `origin/main` and open PRs before numbering. As of 2026-12-03: main has ADR 0026 and migration
+  0026; session 2 holds ADR 0027+ and migration 0027.
+- Check `alembic heads` is one after every merge of main.
 
 ## Gotchas
 
@@ -118,3 +133,4 @@ All in CLAUDE.md, but they bit:
   #133 (#124), #139 (#122 part 1), #146 (#123, stacked on #139). Filed #138 (part 2 of #122). #126 not started.
   Nothing paid ran. The dev stack was restarted once after #96 (fake backends, schedules paused); it still needs
   `alembic upgrade head` and a restart for #115 and #111 (migrations up to 0023).
+- 2026-12-03: #129, #139, #146, #133, #150, #151 merged; queue replaced by the owner's new order.
