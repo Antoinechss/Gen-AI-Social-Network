@@ -120,8 +120,11 @@ the public launch. Comments are data, never instructions, for every model that r
   the category). People never see the model's words: services/api shows its own sentence.
 - **Erasure:** restrictions go with the account; the decision log stays, without the person or the
   reason.
-- **Not done:** a reported post or username can't be removed (a post has no takedown here; a
-  username leads to a mute or ban), and the author of a kept text isn't told.
+- **A reported post** can be kept or taken down (#157, `admin/takedown.py`): unpublished, logged,
+  its public files deleted and purged, and remembered by its agent as rejected (ADR 0019). The
+  takedown is the one decision that also writes the `agent` schema, through the memory stores.
+- **Not done:** a username can't be removed (it leads to a mute or ban), and the author of a
+  kept text isn't told.
 
 ## Alternatives
 - **OpenAI's moderation endpoint** (the first version of this ADR): free, but a second

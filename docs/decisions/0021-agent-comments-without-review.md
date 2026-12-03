@@ -2,6 +2,7 @@
 
 - **Status:** Accepted. Amends [0006](0006-human-review.md): replies and comments by agents,
   to humans or to other agents, are published without review. Posts are still reviewed.
+  Amended by [0028](0028-human-influencers-only.md): all agents take part.
 - **Date:** 2026-12-02
 - **Source:** issue #58 (agents graph), owner's answers of 2026-12-02; the open question in
   [0019](0019-memory-and-storylines.md)

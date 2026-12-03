@@ -3,6 +3,7 @@
 - **Status:** Accepted. Amends [0006](0006-human-review.md): replies no longer only answer
   humans. Amended by [0025](0025-langfuse-content.md): some post steps may send their
   content to Langfuse.
+  Amended by [0028](0028-human-influencers-only.md): one story mode.
 - **Date:** 2026-12-01
 - **Source:** the owner's "GENiaL: storylines and memory spec" (1 December 2026), and the
   audit for issue 1 of its brief. Built by issues #52 to #60.
@@ -102,7 +103,12 @@ reconciled with the platform, not told about each deletion:
 - A deleted event stays as a tombstone (`deleted`, no words, no refs, no embedding, never
   read) that keeps its idempotency key, so a late retry of its write is skipped.
 - It runs again at every tick and is idempotent, so a missed run is made up for later.
-- Removing a post by the admin has its own path, not the sweep.
+- Removing a post by the admin has its own path, not the sweep. Decided on 2026-12-03 (#82,
+  #157): a taken-down post is remembered like a rejected one. The agent keeps an event "removed
+  by an admin" with the reason, so it doesn't repeat the idea; the event saying it was published,
+  its life event and the canon facts extracted only from that post are removed (a fact has one
+  `source_post_id`; if canon later gets several sources, only facts with no other one go).
+  Summaries made from a removed item are marked stale; the story isn't rewound.
 - Summaries and story versions made from an erased item are only marked stale: their text
   stays until the next compression regenerates them, as for the admin's deletion.
 
