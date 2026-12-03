@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import Row, Select, delete, exists, func, select
+from sqlalchemy import Row, Select, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,8 +18,9 @@ from platform_api.media_files import SCHEME, MediaFile, media_name
 from platform_api.pagination import PageParams, TimeColumn, page_by_time
 from platform_api.problems import not_found
 from platform_api.queries import mentions
-from platform_api.queries.agents import core_field, persona_id, summary
+from platform_api.queries.agents import avatar_columns, core_field, persona_id, summary
 from platform_api.tables import (
+    AgentAvatarRow,
     CommentRow,
     FollowRow,
     PersonaRow,
@@ -78,6 +79,7 @@ def _select_posts(user_id: UUID | None) -> Select[Any]:
             PostRow.published_at,
             PersonaRow.handle,
             core_field(PersonaRow, "display_name").label("display_name"),
+            *avatar_columns(PersonaRow),
             *COUNTS,
             reacted("like").label("liked"),
             reacted("dislike").label("disliked"),
@@ -139,7 +141,9 @@ async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
     file = await _media_file(ctx, row)
     return schemas.Post(
         id=row.id,
-        agent=summary(ctx.media, row.handle, row.display_name),
+        agent=summary(
+            ctx.media, row.handle, row.display_name, row.avatar, row.avatar_listed
+        ),
         media=ctx.media.post(row.id, row.format, file),
         caption=row.caption,
         hashtags=row.hashtags,
@@ -165,11 +169,12 @@ async def require_post(session: AsyncSession, post_id: UUID) -> None:
 
 
 async def is_published_media(session: AsyncSession, name: str) -> bool:
-    """Whether a published post shows this file."""
-    query = select(PostRow.id).where(
+    """Whether this file is public: a published post shows it, or it's an avatar."""
+    shown = exists().where(
         PostRow.media_uri == f"{SCHEME}{name}", PostRow.status == "published"
     )
-    return await session.scalar(query.limit(1)) is not None
+    avatar = exists().where(AgentAvatarRow.name == name)
+    return bool(await session.scalar(select(or_(shown, avatar))))
 
 
 async def lock_post(session: AsyncSession, post_id: UUID) -> None:

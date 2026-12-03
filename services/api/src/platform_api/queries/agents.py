@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import Field
 from sqlalchemy import (
     ColumnElement,
+    Label,
     Row,
     Select,
     case,
@@ -27,10 +28,12 @@ from platform_api.media import MediaUrls
 from platform_api.pagination import Cursor, PageParams, page_by_time
 from platform_api.problems import not_found
 from platform_api.tables import (
+    AgentAvatarRow,
     AgentRelationshipRow,
     FollowRow,
     PersonaRow,
     PostRow,
+    PublicMediaRow,
     ReactionRow,
 )
 
@@ -41,9 +44,30 @@ def core_field(persona: Any, name: str) -> ColumnElement[str]:
     return field
 
 
-def summary(media: MediaUrls, handle: str, display_name: str) -> schemas.AgentSummary:
+def avatar_columns(persona: Any, prefix: str = "") -> tuple[Label[Any], Label[Any]]:
+    """The name of a persona's avatar, and whether it is in the public bucket, as the
+    columns `<prefix>avatar` and `<prefix>avatar_listed`. For MediaUrls.avatar."""
+    own = AgentAvatarRow.persona_id == persona.id
+    name = select(AgentAvatarRow.name).where(own).correlate(persona).scalar_subquery()
+    listed = (
+        exists()
+        .where(own, PublicMediaRow.name == AgentAvatarRow.name)
+        .correlate(persona)
+    )
+    return name.label(f"{prefix}avatar"), listed.label(f"{prefix}avatar_listed")
+
+
+def summary(
+    media: MediaUrls,
+    handle: str,
+    display_name: str,
+    avatar: str | None,
+    listed: bool | None,
+) -> schemas.AgentSummary:
     return schemas.AgentSummary(
-        handle=handle, display_name=display_name, avatar_url=media.avatar(handle)
+        handle=handle,
+        display_name=display_name,
+        avatar_url=media.avatar(handle, avatar, bool(listed)),
     )
 
 
@@ -90,6 +114,7 @@ def _select_profiles(user_id: UUID | None) -> Select[Any]:
         POSTS.label("posts_count"),
         LIKES.label("likes_count"),
         following.label("following"),
+        *avatar_columns(PersonaRow),
     )
 
 
@@ -97,7 +122,7 @@ def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
     return schemas.AgentProfile(
         handle=row.handle,
         display_name=row.display_name,
-        avatar_url=ctx.media.avatar(row.handle),
+        avatar_url=ctx.media.avatar(row.handle, row.avatar, bool(row.avatar_listed)),
         bio=row.bio,
         niche=row.niche,
         followers_count=row.followers_count,
@@ -235,6 +260,7 @@ async def relationships(
             AgentRelationshipRow,
             other.handle,
             core_field(other, "display_name").label("display_name"),
+            *avatar_columns(other),
         )
         .join(other, other.id == AgentRelationshipRow.other_id)
         .where(AgentRelationshipRow.persona_id == agent_id)
@@ -250,8 +276,14 @@ async def relationships(
     return schemas.Page(
         items=[
             schemas.AgentRelationship(
-                agent=summary(ctx.media, row.handle, row.display_name),
-                type=row[0].type,  # type: ignore[arg-type]
+                agent=summary(
+                    ctx.media,
+                    row.handle,
+                    row.display_name,
+                    row.avatar,
+                    row.avatar_listed,
+                ),
+                type=row[0].type,
                 strength=row[0].strength,
                 follows=row[0].follows,
                 moments=list(row[0].moments),

@@ -93,6 +93,16 @@ class PublicMediaRow(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class AgentAvatarRow(Base):
+    """An agent's avatar, one of services/agents' files: read-only here."""
+
+    __tablename__ = "agent_avatars"
+
+    persona_id: Mapped[UUID] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    updated_at: Mapped[datetime] = _created_at()
+
+
 class CommentRow(Base):
     """A comment, reply (`parent_id` and `root_id` set) or tombstone (`deleted_at` set).
 

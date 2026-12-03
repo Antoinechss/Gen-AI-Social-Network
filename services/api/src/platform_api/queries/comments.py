@@ -31,7 +31,7 @@ from platform_api.moderation.service import Prejudged, record, screen_comment
 from platform_api.pagination import Cursor, PageParams, TimeCursor, page_by_time
 from platform_api.problems import Problem, not_found, validation_failed
 from platform_api.queries import mentions
-from platform_api.queries.agents import core_field, summary
+from platform_api.queries.agents import avatar_columns, core_field, summary
 from platform_api.queries.posts import lock_post, require_post
 from platform_api.restrictions import refuse_muted
 from platform_api.tables import (
@@ -111,6 +111,8 @@ def _select_comments(viewer_id: UUID | None) -> Select[Any]:
             not_blocked(Parent.user_id, viewer_id).label("parent_visible"),
             reply_count.label("reply_count"),
             liked.label("liked"),
+            *avatar_columns(PersonaRow),
+            *avatar_columns(ParentPersona, "parent_"),
         )
         .select_from(CommentRow)
         .join(PostRow, PostRow.id == CommentRow.post_id)
@@ -151,13 +153,16 @@ def _author(
     comment: CommentRow | None,
     user: UserRow | None,
     agent_name: str | None,
+    avatar: str | None,
+    listed: bool | None,
 ) -> schemas.HumanAuthor | schemas.AgentAuthor | None:
     if comment is None or _gone(ctx, comment):
         return None
     if user is not None:
         return schemas.HumanAuthor(user=public_user(user))
     handle = comment.author_handle
-    return schemas.AgentAuthor(agent=summary(ctx.media, handle, agent_name or handle))
+    name = agent_name or handle
+    return schemas.AgentAuthor(agent=summary(ctx.media, handle, name, avatar, listed))
 
 
 def _comment(ctx: Context, row: Row[Any]) -> schemas.Comment:
@@ -170,11 +175,18 @@ def _comment(ctx: Context, row: Row[Any]) -> schemas.Comment:
         root_id=comment.root_id or comment.id,
         parent_id=comment.parent_id,
         reply_to=(
-            _author(ctx, parent, parent_user, parent_agent_name)
+            _author(
+                ctx,
+                parent,
+                parent_user,
+                parent_agent_name,
+                row.parent_avatar,
+                row.parent_avatar_listed,
+            )
             if row.parent_visible
             else None
         ),
-        author=_author(ctx, comment, user, agent_name),
+        author=_author(ctx, comment, user, agent_name, row.avatar, row.avatar_listed),
         text=None if deleted else comment.text,
         deleted=deleted,
         reply_count=row.reply_count,

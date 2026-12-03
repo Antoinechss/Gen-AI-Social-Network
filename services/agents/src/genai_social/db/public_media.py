@@ -1,15 +1,23 @@
 """PostgresPublicMediaIndex: which files are in the public bucket
-(platform.public_media), and which published posts show."""
+(platform.public_media), and which are to be public: the files published posts show, and
+agents' avatars."""
 
-from sqlalchemy import delete, exists, func, literal, select
+from sqlalchemy import ColumnElement, delete, exists, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from genai_social.db.engine import Sessions
-from genai_social.db.platform_tables import PostRow, PublicMediaRow
+from genai_social.db.platform_tables import AgentAvatarRow, PostRow, PublicMediaRow
 from genai_social.media.publishing import PublicFile
 from genai_social.media.storage import SCHEME
 
 _NAME_IN_URI = func.substr(PostRow.media_uri, len(SCHEME) + 1)
+
+
+def _shown(name: str) -> ColumnElement[bool]:
+    post = exists().where(
+        PostRow.status == "published", PostRow.media_uri == f"{SCHEME}{name}"
+    )
+    return or_(post, exists().where(AgentAvatarRow.name == name))
 
 
 class PostgresPublicMediaIndex:
@@ -17,37 +25,30 @@ class PostgresPublicMediaIndex:
         self._sessions = sessions
 
     async def published(self) -> frozenset[str]:
-        """The names of our files that published posts show."""
-        query = select(_NAME_IN_URI).where(
+        """The names of our files that are to be public."""
+        posts = select(_NAME_IN_URI).where(
             PostRow.status == "published", PostRow.media_uri.startswith(SCHEME)
         )
         async with self._sessions() as session:
-            return frozenset(await session.scalars(query))
+            return frozenset(await session.scalars(posts)) | frozenset(
+                await session.scalars(select(AgentAvatarRow.name))
+            )
 
     async def is_published(self, name: str) -> bool:
-        query = select(
-            exists().where(
-                PostRow.status == "published", PostRow.media_uri == f"{SCHEME}{name}"
-            )
-        )
         async with self._sessions() as session:
-            return bool(await session.scalar(query))
+            return bool(await session.scalar(select(_shown(name))))
 
     async def listed(self) -> frozenset[str]:
         async with self._sessions() as session:
             return frozenset(await session.scalars(select(PublicMediaRow.name)))
 
     async def add(self, file: PublicFile) -> bool:
-        """List the file, only while a published post shows it. False otherwise."""
-        shown = exists().where(
-            PostRow.status == "published",
-            PostRow.media_uri == f"{SCHEME}{file.name}",
-        )
+        """List the file, only while it is still to be public. False otherwise."""
         row = select(
             literal(file.name),
             literal(file.aspect_ratio),
             literal(file.duration_s, PublicMediaRow.duration_s.type),
-        ).where(shown)
+        ).where(_shown(file.name))
         statement = insert(PublicMediaRow).from_select(
             ["name", "aspect_ratio", "duration_s"], row
         )

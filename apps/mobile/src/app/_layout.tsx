@@ -74,6 +74,15 @@ export default function RootLayout() {
           }}
         />
         <Stack.Screen
+          name="agent-feed"
+          options={{
+            title: '',
+            headerTransparent: true,
+            headerTintColor: colors.text.onMedia,
+            contentStyle: { backgroundColor: colors.bg.media },
+          }}
+        />
+        <Stack.Screen
           name="posts/[postId]/comments"
           options={{
             headerShown: false,

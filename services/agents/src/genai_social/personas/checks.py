@@ -23,6 +23,8 @@ from genai_social.personas.drive import Drive, DriveError, DriveFile
 from genai_social.personas.manifest import PERSONA_FILE, FileRecord, sha256
 
 VOICE_FILES = ("voice.mp3", "voice.wav")
+AVATAR_FILE = "avatar.png"
+"""Optional: the agent's square avatar. Without it, one is cropped from its images."""
 VOICE_SECONDS = (5.0, 30.0)
 MAX_JSON_BYTES = 1_000_000
 MAX_ASSET_BYTES = 20_000_000
@@ -117,6 +119,7 @@ async def _check(
     used = {PERSONA_FILE}
     used |= await _check_images(drive, candidate, persona, files, counts, into, probe)
     used |= await _check_voice(drive, candidate, persona, files, counts, into, probe)
+    used |= await _check_avatar(drive, candidate, files, counts, into, probe, used)
     if unused := sorted(set(counts) - used):
         candidate.warnings.append(
             f"not imported: {', '.join(repr(name) for name in unused)}"
@@ -268,6 +271,36 @@ async def _check_voice(
             f"{high:g} s"
         )
     return {name}
+
+
+async def _check_avatar(
+    drive: Drive,
+    candidate: Candidate,
+    files: dict[str, DriveFile],
+    counts: Counter[str],
+    into: Path,
+    probe: Probe,
+    used: set[str],
+) -> set[str]:
+    if AVATAR_FILE not in files:
+        return set()
+    if counts[AVATAR_FILE] > 1:
+        candidate.errors.append(f"several files are called {AVATAR_FILE!r}")
+        return {AVATAR_FILE}
+    # It may also be one of the persona's images, already fetched.
+    path = (
+        into / AVATAR_FILE
+        if AVATAR_FILE in used
+        else await _fetch(drive, candidate, files[AVATAR_FILE], into)
+    )
+    info = _describe(probe, path)
+    if extension_of(path) != "png" or info is None or not info.width or not info.height:
+        candidate.errors.append(f"{AVATAR_FILE!r} isn't a readable PNG image")
+        return {AVATAR_FILE}
+    candidate.details.append(f"avatar {AVATAR_FILE}: {info.width}x{info.height}")
+    if info.width != info.height:
+        candidate.warnings.append(f"{AVATAR_FILE} isn't square: its center is used")
+    return {AVATAR_FILE}
 
 
 def _describe(probe: Probe, path: Path) -> FileInfo | None:
