@@ -15,6 +15,14 @@ from pydantic import BaseModel
 
 from genai_social.agents.reasoning.llm_output import validate_with_retries
 from genai_social.agents.reasoning.ports import LLMTier, MediaImage
+from genai_social.agents.schemas.canon import (
+    CanonExtraction,
+    CanonVerdict,
+    ExtractedFact,
+    ExtractionConflicts,
+    ReplyCanonVerdict,
+    SideCharacterVerdict,
+)
 from genai_social.agents.schemas.drafting import (
     ClaimCheck,
     FactCheck,
@@ -179,6 +187,13 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
         action="publish",
     ),
     Verdict: lambda _: Verdict(passed=True),
+    CanonVerdict: lambda _: CanonVerdict(),
+    SideCharacterVerdict: lambda _: SideCharacterVerdict(),
+    ReplyCanonVerdict: lambda _: ReplyCanonVerdict(),
+    CanonExtraction: lambda _: CanonExtraction(
+        facts=(ExtractedFact(kind="event", text=f"Offline fact {uuid4().hex[:8]}."),)
+    ),
+    ExtractionConflicts: lambda _: ExtractionConflicts(),
     PageChoice: _page_choice,
     SourcedNotes: _notes,
     PostDraft: lambda prompt: PostDraft(

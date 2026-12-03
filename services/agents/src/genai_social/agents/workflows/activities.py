@@ -21,6 +21,11 @@ from genai_social.agents.reasoning.archetype_steps import (
     KnowledgeResearch,
     TopicDedup,
 )
+from genai_social.agents.reasoning.canon import (
+    CanonCheck,
+    SideCharacterCheck,
+    extract_canon,
+)
 from genai_social.agents.reasoning.context import (
     Drop,
     PipelineContext,
@@ -62,7 +67,7 @@ from genai_social.agents.workflows.common import (
     output_invalid_error,
     step_failed_error,
 )
-from genai_social.agents.workflows.models import ReviewInput, StepOutcome
+from genai_social.agents.workflows.models import CanonInput, ReviewInput, StepOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -158,6 +163,9 @@ class PostingActivities:
             self.write_spec,
             self.text_critique,
             self.media_critique,
+            self.canon_check,
+            self.side_character_check,
+            self.extract_canon,
             self.on_post_approved,
             self.on_post_rejected,
         ]
@@ -275,6 +283,30 @@ class PostingActivities:
 
     # --- Review hooks ---
 
+    @activity.defn(name="extract_canon")
+    async def extract_canon(self, request: CanonInput) -> int:
+        """The published post's facts join canon (issue #56). Never fails the run: the
+        post is published whatever happens here."""
+        try:
+            return await extract_canon(
+                self._deps, request.persona, request.request, request.narration
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "canon not taken from the post of @%s: %s",
+                request.persona.core.handle,
+                type(exc).__name__,
+            )
+            return 0
+
+    @activity.defn(name="canon_check")
+    async def canon_check(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(CanonCheck(self._deps), ctx, self._deps.story)
+
+    @activity.defn(name="side_character_check")
+    async def side_character_check(self, ctx: PipelineContext) -> StepOutcome:
+        return await _run_step(SideCharacterCheck(self._deps), ctx, self._deps.story)
+
     @activity.defn(name="on_post_approved")
     async def on_post_approved(self, review: ReviewInput) -> None:
         await hooks.on_post_approved(
@@ -297,6 +329,8 @@ STEP_ACTIVITIES: dict[StepName, StepActivity] = {
     "Plan": PostingActivities.plan,
     "ContinuityCheck": PostingActivities.continuity_check,
     "TopicDedup": PostingActivities.topic_dedup,
+    "CanonCheck": PostingActivities.canon_check,
+    "SideCharacterCheck": PostingActivities.side_character_check,
     "KnowledgeResearch": PostingActivities.knowledge_research,
     "BuildSpec": PostingActivities.build_spec,
     "Generate": PostingActivities.generate,

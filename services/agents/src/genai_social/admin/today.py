@@ -12,7 +12,8 @@ from typing import Literal, Protocol
 from sqlalchemy import and_, func, select
 
 from genai_social.admin.costs import Spending
-from genai_social.db.agent_tables import CostEventRow
+from genai_social.agents.reasoning.canon import CONFLICT_STEP
+from genai_social.db.agent_tables import CostEventRow, DecisionTraceRow
 from genai_social.db.api_tables import (
     ModerationItemRow,
     ReportRow,
@@ -27,6 +28,7 @@ from genai_social.db.platform_tables import (
 )
 from genai_social.llm.budget import day_start
 
+CONFLICT_WINDOW = timedelta(days=7)
 STALE_AFTER = timedelta(hours=12)
 """A post waiting for review this long is flagged (a run only expires one after 72 h)."""
 
@@ -55,6 +57,8 @@ class Today:
     reports_waiting: int
     """Reported comments, usernames and posts that wait for a decision, each once."""
     appeals_waiting: int
+    canon_conflicts: int = 0
+    """Facts of published posts that conflicted with canon in the last 7 days."""
 
 
 @dataclass(frozen=True)
@@ -127,6 +131,11 @@ class PostgresTodayStore:
                 appeals_waiting=await count(
                     RestrictionRow.id, RestrictionRow.appeal_status == "open"
                 ),
+                canon_conflicts=await count(
+                    DecisionTraceRow.id,
+                    DecisionTraceRow.step == CONFLICT_STEP,
+                    DecisionTraceRow.at >= now - CONFLICT_WINDOW,
+                ),
             )
 
 
@@ -177,6 +186,15 @@ def alerts(today: Today, spending: Spending | None, now: datetime) -> list[Alert
                 "close",
                 f"{today.appeals_waiting} appeal(s) wait for an answer.",
                 "/moderation",
+            )
+        )
+    if today.canon_conflicts:
+        found.append(
+            Alert(
+                "close",
+                f"{today.canon_conflicts} new fact(s) conflicted with canon this week: "
+                "the old fact was kept.",
+                f"/timeline?step={CONFLICT_STEP}",
             )
         )
     since = today.oldest_waiting_since

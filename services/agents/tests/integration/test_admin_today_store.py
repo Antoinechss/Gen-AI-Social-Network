@@ -165,7 +165,17 @@ def test_it_counts_what_is_waiting_and_what_happened_since_midnight(db: str) -> 
             tier,
         )
 
+    for age in (timedelta(days=1), timedelta(days=8)):  # one too old to count
+        sql(
+            db,
+            "INSERT INTO agent.decision_trace (persona_id, step, kind, at, inputs, "
+            "output) VALUES (%s, 'canon_conflict', 'step', %s, '{}', '{}')",
+            PID,
+            NOW - age,
+        )
+
     found = today(db)
+    assert found.canon_conflicts == 1
     assert found.waiting_for_review == 2
     assert found.oldest_waiting_since == YESTERDAY
     assert found.posts_published == 1

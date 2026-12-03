@@ -15,6 +15,7 @@ from genai_social.admin.app import create_app
 from genai_social.admin.signals import SignalFailed
 from genai_social.agents.schemas.memory import (
     DaySummary,
+    DecisionRecord,
     NewCanonFact,
     NewEvent,
     NewRelationship,
@@ -94,6 +95,20 @@ def test_a_page_shows_every_layer_and_the_timeline_filters(db: str) -> None:
         db,
         "SELECT kind, actor, reasoning FROM agent.decision_trace WHERE step = 'nudge'",
     ) == [("admin_action", "antoine", "Testing")]
+
+
+def test_failed_checks_are_counted_per_agent(db: str) -> None:
+    run_db(db, remember)
+
+    async def scenario(sessions: Sessions) -> None:
+        story, agents = stores(sessions)
+        for step in ("canon_check", "canon_check", "plan"):
+            await story.record_decision(
+                DecisionRecord(persona_id=PID, step=step, at=NOW, output={})
+            )
+        assert (await agents.memory(HANDLE)).failed_checks == {"canon_check": 2}
+
+    run_db(db, scenario)
 
 
 def test_every_change_needs_a_reason_and_is_logged(db: str) -> None:

@@ -71,6 +71,16 @@ class ReviewDecision(BaseModel):
     reason: str | None = None
 
 
+class CanonInput(BaseModel):
+    """A published post to take canon from."""
+
+    model_config = ConfigDict(frozen=True)
+
+    persona: Persona
+    request: PublishRequest
+    narration: str | None = None
+
+
 class ReviewInput(BaseModel):
     """Input of the on_post_approved / on_post_rejected activities."""
 

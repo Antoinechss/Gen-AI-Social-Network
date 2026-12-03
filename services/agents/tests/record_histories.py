@@ -42,6 +42,8 @@ SCENARIOS: dict[str, Persona] = {
     # After the checks-before-media patch:
     "embodied_checks_before_media": EMBODIED,
     "embodied_knowledge_checks_before_media": EMBODIED_KNOWLEDGE,
+    # After the canon-checks patch:
+    "embodied_canon_checks": EMBODIED,
 }
 
 

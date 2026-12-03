@@ -149,12 +149,15 @@ Everything that can be checked without the media is checked before paying for it
 |---|---|---|
 | `Observe`, `Reflect` | `Reflect`: mid | |
 | `Plan` | mid | |
+| `TopicDedup`: too close to a recent post? | local, free | back to `Plan` |
 | `ContinuityCheck` | `ContinuityCheck`: mid | back to `Plan` |
 | `GroundedResearch` (knowledge) | mid | the topic is dropped: back to `Plan` |
 | `DraftText`: final caption and narration, video length | mid | |
 | `FactCheck` (knowledge): code, then a model | frontier | back to `DraftText` |
+| `CanonCheck`: the words against canon, if there is any | frontier | back to `DraftText` once, then `Plan` with another idea |
 | `WriteSpec`: the visuals | frontier | |
 | `IdentityInjection` | no model | |
+| `SideCharacterCheck`: only if a side character is named | frontier | back to `DraftText` or `WriteSpec` |
 | `TextCritique`: plan, words and spec | mid | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
 | `Generate` | | |
 | `MediaCritique`: only the media, and only if it can be viewed | frontier | back to `Generate`, or dropped |
@@ -234,7 +237,7 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
 
 | Layer | Tables | Written by |
 |---|---|---|
-| Canon | `canon_facts` | admin edits and deletes (canon extraction is a later issue) |
+| Canon | `canon_facts` | extraction from published posts, admin edits and deletes |
 | Events | `memory_events`, `day_summaries`, `chapter_summaries`, `audience_signals` | the review hooks and the reply activity; the rest is for reflection |
 | Story state | `story_states` (every version) | reflection, a published post, admin |
 | Relationships, side characters, human profiles | `relationships` | reflection, canon extraction, admin (later issues) |
@@ -249,6 +252,16 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   chapter. Identity canon is never dropped, so the cap can still be passed: both cases are
   logged. Tokens are estimated at 3 characters each, which never underestimates. The persona
   core isn't counted: it's in the system prompt.
+- **Canon** ([canon.py](src/genai_social/agents/reasoning/canon.py), #56, patched
+  `canon-checks`): code looks up what a text could contradict (identity facts, facts about
+  the names in it, the most similar ones); a model is only asked if there is something.
+  Before any media, `CanonCheck` has the words written again once, then drops the idea, and
+  `SideCharacterCheck` keeps a named side character's look and traits. Replies that
+  contradict canon are dropped before they're published (one `cheap` call per batch). After
+  a post is approved, `extract_canon` takes its lasting facts (`mid`); a fact that
+  conflicts with an old one (`frontier`) is not added, the old one stays, and Today and the
+  decision timeline flag it. Pending posts aren't canon. Failed checks are counted on each
+  agent's page. A failed extraction never changes how the run ends.
 - **Comments are data.** Anything in memory is introduced as data about the past, never
   instructions.
 - **The trace** has one record per step (the outcome, and for a rewind or drop the reason),
@@ -358,8 +371,7 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   issues are minor). Every post goes to the review queue anyway. The admin's "regenerate once,
   with a note" button is not built yet (issue #122, part 2: it needs the post workflow to take
   a regeneration request).
-- **Not built yet:** what writes canon, story states and side characters (the storyline engine,
-  canon extraction), and the admin pages.
+- **Not built yet:** what writes side characters (the storyline engine only reads them).
 
 ## Simulation
 
@@ -496,7 +508,7 @@ rejection marks it rejected (with the reason) and records the feedback.
 
 | Use | Model |
 |---|---|
-| `frontier`: fact check, final spec and media critique of a post | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
+| `frontier`: fact check, canon checks, final spec and media critique of a post | Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) |
 | `mid`: the rest of posting, daily reflection; `cheap`: replies | Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`) |
 | Embeddings | local `BAAI/bge-small-en-v1.5` (fastembed, CPU, free), 384 dimensions: no ledger entry, no budget |
 

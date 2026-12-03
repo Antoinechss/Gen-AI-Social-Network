@@ -69,13 +69,17 @@ TAIL = ["TextCritique", "Generate", "MediaCritique", "SubmitForReview"]
     [
         (
             EMBODIED,
-            ["ContinuityCheck", "DraftText", "WriteSpec", "IdentityInjection"],
+            [
+                *("TopicDedup", "ContinuityCheck", "DraftText", "CanonCheck"),
+                *("WriteSpec", "IdentityInjection", "SideCharacterCheck"),
+            ],
         ),
         (
             EMBODIED_KNOWLEDGE,
             [
-                *("ContinuityCheck", "GroundedResearch", "DraftText", "FactCheck"),
-                *("WriteSpec", "IdentityInjection"),
+                *("TopicDedup", "ContinuityCheck", "GroundedResearch", "DraftText"),
+                *("FactCheck", "CanonCheck", "WriteSpec", "IdentityInjection"),
+                "SideCharacterCheck",
             ],
         ),
     ],
