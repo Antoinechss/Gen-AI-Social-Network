@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, Select, delete, func, select, update
+from sqlalchemy import Row, Select, delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from genai_social.agents.reasoning.banter import ThreadView
@@ -22,6 +22,7 @@ from genai_social.agents.schemas.loop import (
     PublishRequest,
 )
 from genai_social.db.agent_tables import PersonaRow
+from genai_social.db.api_tables import CommentLikeRow, RestrictionRow
 from genai_social.db.engine import Sessions
 from genai_social.db.metrics import capture_statement, prune_statement
 from genai_social.db.platform_tables import (
@@ -35,6 +36,8 @@ RECENT_POSTS = 10
 """Published posts included (with their metrics) in an observation."""
 TRENDING_TOPICS = 5
 TRENDING_WINDOW = timedelta(hours=24)
+APPEAL_WINDOW = timedelta(days=30)
+"""How long a removed comment keeps its text: services/api refuses appeals after it."""
 
 Clock = Callable[[], datetime]
 
@@ -232,6 +235,47 @@ class PostgresPlatformClient:
                 )
             )
         return frozenset(wanted) - live
+
+    async def purge_removed_comments(self, at: datetime) -> int:
+        """Erase for good the comments an admin removed more than the appeal window
+        before `at` (#158): each becomes a deleted comment. One whose appeal still waits
+        for an answer is left until it is answered. Returns how many; safe to repeat."""
+        due = (
+            CommentRow.removed_at < at - APPEAL_WINDOW,
+            CommentRow.deleted_at.is_(None),
+            ~exists().where(
+                RestrictionRow.comment_id == CommentRow.id,
+                RestrictionRow.appeal_status == "open",
+            ),
+        )
+        async with self._sessions.begin() as session:
+            posts = select(CommentRow.post_id).where(*due)
+            # See CommentRow: posts are locked before their comments are deleted.
+            await session.execute(
+                select(PostRow.id)
+                .where(PostRow.id.in_(posts))
+                .order_by(PostRow.id)
+                .with_for_update(key_share=True)
+            )
+            purged = (
+                await session.scalars(
+                    update(CommentRow)
+                    .where(*due)
+                    .values(
+                        deleted_at=at,
+                        user_id=None,
+                        author_handle="",
+                        text="",
+                        likes=0,
+                    )
+                    .returning(CommentRow.id)
+                )
+            ).all()
+            if purged:
+                await session.execute(
+                    delete(CommentLikeRow).where(CommentLikeRow.comment_id.in_(purged))
+                )
+        return len(purged)
 
     async def publish_reply(
         self, persona_id: UUID, comment_id: UUID, text: str, idempotency_key: str
