@@ -1,5 +1,5 @@
 """Platform tables that services/api writes (and the admin tool, for moderation:
-db/moderation.py): human accounts, sessions and interactions.
+admin/moderation.py): human accounts, sessions and interactions.
 
 services/api owns the `platform` schema. These definitions are here because its
 migrations still are (Alembic compares them with the database). Here, only

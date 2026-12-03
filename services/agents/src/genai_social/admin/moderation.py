@@ -421,18 +421,16 @@ class PostgresModerationStore:
         now: datetime,
     ) -> None:
         reason = checked_reason(reason)
+        sanction = action in MUTES or action == "ban"
         async with self._sessions() as session, session.begin():
             comment: CommentRow | None = None
             user_id: UUID | None = None
             if target_type == "username":
-                # FOR NO KEY UPDATE: two decisions on one name happen one at a time.
-                user_id = await session.scalar(
-                    select(UserRow.id)
-                    .where(UserRow.id == target_id)
-                    .with_for_update(key_share=True)
-                )
+                user_id = await self._lock_user(session, target_id, sanction)
             elif target_type == "comment":
-                comment, user_id = await self._lock_comment(session, target_id)
+                comment, user_id = await self._lock_comment(
+                    session, target_id, sanction
+                )
             closed = (
                 await session.scalars(
                     update(ReportRow)
@@ -442,7 +440,13 @@ class PostgresModerationStore:
                         ReportRow.status == "received",
                     )
                     .values(
-                        status="no_action" if action == "keep" else "action_taken",
+                        # A report of a comment removed earlier: action was taken.
+                        status=(
+                            "no_action"
+                            if action == "keep"
+                            and not (comment is not None and comment.removed_at)
+                            else "action_taken"
+                        ),
                         decided_at=now,
                     )
                     .returning(ReportRow.id)
@@ -495,8 +499,21 @@ class PostgresModerationStore:
                 )
             )
 
+    async def _lock_user(
+        self, session: AsyncSession, user_id: UUID, sanction: bool
+    ) -> UUID | None:
+        """The person, if their account still exists. For a mute or a ban, FOR UPDATE:
+        it waits for the person's writes in flight (which hold FOR KEY SHARE), and the
+        next ones see the sanction. Otherwise FOR NO KEY UPDATE, so that two decisions
+        happen one at a time."""
+        return await session.scalar(
+            select(UserRow.id)
+            .where(UserRow.id == user_id)
+            .with_for_update(key_share=not sanction)
+        )
+
     async def _lock_comment(
-        self, session: AsyncSession, comment_id: UUID
+        self, session: AsyncSession, comment_id: UUID, sanction: bool
     ) -> tuple[CommentRow | None, UUID | None]:
         """The comment if it is still there, and its human author. The author's row is
         locked first, as services/api locks it first to erase an account: the other
@@ -505,11 +522,7 @@ class PostgresModerationStore:
             select(CommentRow.user_id).where(CommentRow.id == comment_id)
         )
         if author is not None:
-            author = await session.scalar(
-                select(UserRow.id)
-                .where(UserRow.id == author)
-                .with_for_update(read=True, key_share=True)
-            )
+            author = await self._lock_user(session, author, sanction)
         comment = await session.scalar(
             select(CommentRow)
             .where(CommentRow.id == comment_id, CommentRow.deleted_at.is_(None))

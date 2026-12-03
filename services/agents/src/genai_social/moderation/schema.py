@@ -56,7 +56,9 @@ class Verdict(BaseModel):
         reason = data.get("reason", "")
         if not isinstance(reason, str) or reason.strip():
             return data
-        categories = data.get("categories") or ()
+        categories = data.get("categories")
+        if not isinstance(categories, list | tuple):  # refused by the field's check
+            categories = ()
         first = next((c for c in categories if isinstance(c, str)), "")
         return data | {"reason": FALLBACK_REASONS.get(first, DEFAULT_REASON)}
 

@@ -5,6 +5,7 @@ import { errorMessage } from '@/api/errors';
 import { useAppeal, useMyRestrictions } from '@/api/hooks/restrictions';
 import { flattenPages } from '@/api/pagination';
 import type { Restriction } from '@/api/types';
+import { selectKind, useAuthStore } from '@/auth/store';
 import { Button, EmptyState, ErrorState, Loading, Text, TextField } from '@/components/ui';
 import { dateTime } from '@/lib/time';
 import { colors, space } from '@/theme';
@@ -24,6 +25,8 @@ const APPEAL: Record<NonNullable<Restriction['appeal']>['status'], string> = {
 /** What moderators did to the user's comments or account, why, and their appeals. */
 export default function RestrictionsScreen() {
   const restrictions = useMyRestrictions();
+  const signedIn = useAuthStore(selectKind) === 'user';
+  if (!signedIn) return <EmptyState message="Sign in to see this." />;
   if (restrictions.isPending) return <Loading />;
   if (restrictions.isError) {
     return (

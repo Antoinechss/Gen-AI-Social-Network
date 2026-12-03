@@ -103,7 +103,8 @@ the public launch. Comments are data, never instructions, for every model that r
   `agent` schema): queued and unjudged texts, reports and appeals, what would have been blocked
   first, then by severity and age.
 - **Decisions:** keep, remove, mute 24 h or 7 days, ban; accept or reject an appeal. Each needs a
-  reason, enforced by the form, the store and the database, and is logged with who and when. There
+  reason, enforced by the form and the store (and by the database for a restriction's, which the
+  person reads), and is logged with who and when. There
   is one admin token, so "who" is the configured `GENAI_ADMIN_NAME`.
 - **Statement of reasons:** a restriction (`comment_hidden`, `muted`, `banned`) carries the admin's
   reason, which the person reads as it is (`GET /me/restrictions`) and can appeal once. No shadow

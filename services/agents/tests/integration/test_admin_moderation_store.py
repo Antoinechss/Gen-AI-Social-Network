@@ -314,3 +314,17 @@ def test_a_comment_deleted_meanwhile_can_only_be_closed(db: str) -> None:
         world.decide("comment", gone, "remove")
     world.decide("comment", gone, "keep")
     assert world.queue() == []
+
+
+def test_a_report_of_a_comment_already_removed_is_closed_as_acted_on(db: str) -> None:
+    world = World(db)
+    author, first, late = (world.user(n) for n in ("author", "first", "late"))
+    comment = world.comment(author, "bad")
+    world.report(first, "comment", comment, "harassment")
+    world.decide("comment", comment, "remove")
+    world.report(late, "comment", comment, "harassment")
+    world.decide("comment", comment, "keep")
+    assert sql(db, "SELECT DISTINCT status FROM platform.reports") == [
+        ("action_taken",)
+    ]
+    assert world.erased(comment) == {comment}  # still removed

@@ -47,6 +47,7 @@ def test_the_model_cannot_invent_a_tier_a_category_or_extra_fields() -> None:
         {"tier": "queue", "categories": ["spam"]},
         {"tier": "queue", "extra": 1},
         {"tier": "queue", "categories": ["hate"] * 4},
+        {"tier": "queue", "categories": True},
     ):
         with pytest.raises(ValidationError):
             Verdict.model_validate(bad)
