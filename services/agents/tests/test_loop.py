@@ -21,7 +21,7 @@ from genai_social.agents.schemas.loop import (
     check_spec_for_persona,
 )
 from genai_social.agents.schemas.persona import Persona
-from tests.factories import HANDLE, VOICE, core_data, embodied_module, faceless_module
+from tests.factories import HANDLE, VOICE, core_data, embodied_module
 
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
 REF = f"assets/personas/{HANDLE}/front.png"
@@ -235,12 +235,6 @@ def make_persona(module: dict[str, Any]) -> Persona:
 def test_reference_images_allowed_for_embodied_persona() -> None:
     generation = GenerationSpec.model_validate(spec(reference_images=[REF]))
     check_spec_for_persona(generation, make_persona(embodied_module()))
-
-
-def test_reference_images_rejected_for_non_embodied_persona() -> None:
-    generation = GenerationSpec.model_validate(spec(reference_images=[REF]))
-    with pytest.raises(ValueError, match="aren.t allowed for a .faceless. persona"):
-        check_spec_for_persona(generation, make_persona(faceless_module()))
 
 
 def test_reference_images_must_belong_to_persona() -> None:

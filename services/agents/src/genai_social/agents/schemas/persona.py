@@ -20,9 +20,7 @@ from pydantic import (
 )
 
 from genai_social.agents.schemas.archetypes import (
-    ArchetypeModule,
     EmbodiedModule,
-    FacelessModule,
     reference_image_handle,
 )
 from genai_social.agents.schemas.shared import KnowledgeConfig, asset_handle
@@ -117,8 +115,8 @@ class PersonaCore(BaseModel):
     )
 
     # --- Positioning: what kind of persona it is and what it talks about ---
-    archetype: Literal["embodied", "partial", "faceless"] = Field(
-        description="On-screen presence: full character, partial presence, or none."
+    archetype: Literal["embodied"] = Field(
+        description="Every persona is an embodied human character (ADR 0028)."
     )
     content_mode: Literal["persona", "knowledge", "creative"] = Field(
         description="What drives content: personality, factual knowledge, or creative work."
@@ -191,16 +189,14 @@ class PersonaCore(BaseModel):
 
 
 class Persona(BaseModel):
-    """A complete persona: core identity, archetype module and optional knowledge."""
+    """A complete persona: core identity, character and optional knowledge."""
 
     model_config = ConfigDict(frozen=True)
 
     core: PersonaCore = Field(
         description="Identity, positioning, voice, behaviour and runtime settings."
     )
-    module: ArchetypeModule = Field(
-        description="Archetype-specific settings; its kind must equal core.archetype."
-    )
+    module: EmbodiedModule = Field(description="The character: look, voice, backstory.")
     knowledge: KnowledgeConfig | None = Field(
         default=None,
         description="Knowledge grounding; required for content_mode 'knowledge', else null.",
@@ -209,12 +205,6 @@ class Persona(BaseModel):
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:
         core, module = self.core, self.module
-
-        if core.archetype != module.kind:
-            raise ValueError(
-                f"core.archetype is {core.archetype!r} but module.kind is "
-                f"{module.kind!r}; they must match"
-            )
 
         if core.content_mode == "knowledge":
             if self.knowledge is None:
@@ -229,35 +219,22 @@ class Persona(BaseModel):
                 f"got {core.content_mode!r}"
             )
 
-        clip = module.voice.clip if module.voice else None
+        clip = module.voice.clip
         if clip and asset_handle(clip) != core.handle:
             raise ValueError(
                 f"the voice clip must be under assets/personas/{core.handle}/, "
                 f"got {clip!r}"
             )
 
-        if isinstance(module, FacelessModule):
-            foreign = [
-                path
-                for path in module.style_reference_images
-                if asset_handle(path) != core.handle  # also paths outside assets/
-            ]
-            if foreign:
-                raise ValueError(
-                    f"style_reference_images must live under "
-                    f"assets/personas/{core.handle}/, got {foreign}"
-                )
-
-        if isinstance(module, EmbodiedModule):
-            foreign = [
-                path
-                for path in module.reference_images
-                if reference_image_handle(path) != core.handle
-            ]
-            if foreign:
-                raise ValueError(
-                    f"reference_images must live under "
-                    f"assets/personas/{core.handle}/, got {foreign}"
-                )
+        foreign = [
+            path
+            for path in module.reference_images
+            if reference_image_handle(path) != core.handle
+        ]
+        if foreign:
+            raise ValueError(
+                f"reference_images must live under "
+                f"assets/personas/{core.handle}/, got {foreign}"
+            )
 
         return self

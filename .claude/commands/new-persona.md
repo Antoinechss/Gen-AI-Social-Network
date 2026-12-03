@@ -11,7 +11,7 @@ Design a new persona from: $ARGUMENTS
    in `services/agents/src/genai_social/dev/seed.py`.
 2. Suggest one, and **wait for my approval before changing any file**. Include:
    - handle, display name, bio, niche, sub-topics and tone, and how it differs from the others
-   - archetype (embodied, partial or faceless), content mode (persona, knowledge or
+   - the character (a fictional adult human, never based on a real person), content mode (persona, knowledge or
      creative) and voice, with the reason for each choice
    - for knowledge mode: the `knowledge_sources` domains, and why they can be trusted
    - formats, posts per day and `daily_budget_eur`, with the most it could spend in a month

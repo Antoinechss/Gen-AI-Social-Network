@@ -161,13 +161,7 @@ class FalMediaClient(PaidMediaClient):
         if references:
             body["image_urls"] = [data_uri(image) for image in references]
             names = ", ".join(f"@Image{n}" for n in range(1, len(references) + 1))
-            if spec.reference_role == "style":
-                prompt = (
-                    f"{names} only show the style to match: its palette, composition "
-                    f"and texture. Don't copy what it shows. {prompt}"
-                )
-            else:
-                prompt = f"{names} show the same main character. {prompt}"
+            prompt = f"{names} show the same main character. {prompt}"
         body["prompt"] = self._with_negative(prompt, spec)
         return Request("image", model, body, Units(images=1))
 

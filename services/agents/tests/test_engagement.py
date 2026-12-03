@@ -17,7 +17,13 @@ from genai_social.agents.schemas.loop import Comment, EngagementConfig
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
 from genai_social.agents.workflows.models import EngagementResult
 from tests.fakes import FakeDeps, FakeMemory
-from tests.helpers import FACELESS, human_comment, in_temporal, reply_record, setup
+from tests.helpers import (
+    OTHER_CHARACTER,
+    human_comment,
+    in_temporal,
+    reply_record,
+    setup,
+)
 
 
 def drafts_for(comments: list[Comment], prefix: str = "Thanks") -> ReplyBatch:
@@ -38,7 +44,7 @@ def engage(
         return [
             await client.execute_workflow(
                 EngagementWorkflow.run,
-                args=[FACELESS.core.id, config or EngagementConfig()],
+                args=[OTHER_CHARACTER.core.id, config or EngagementConfig()],
                 id=f"engage-{uuid4()}",
                 task_queue=task_queue,
             )
@@ -51,7 +57,7 @@ def engage(
 def setup_comments(
     comments: list[Comment], batch: ReplyBatch, memory: FakeMemory | None = None
 ) -> FakeDeps:
-    fakes = setup(FACELESS, batch, memory=memory)
+    fakes = setup(OTHER_CHARACTER, batch, memory=memory)
     fakes.platform.comments = comments
     return fakes
 
@@ -223,7 +229,10 @@ def test_failed_checks_are_dropped_not_retried() -> None:
     assert fakes.llm.count(ReplyBatch) == 1
     [published] = fakes.platform.published_replies
     assert published.text == "Add chili flakes!"
-    assert published.idempotency_key == f"{FACELESS.core.id}:{comments[3].comment_id}"
+    assert (
+        published.idempotency_key
+        == f"{OTHER_CHARACTER.core.id}:{comments[3].comment_id}"
+    )
 
 
 def test_comments_over_the_cap_are_read_again_at_the_next_tick() -> None:

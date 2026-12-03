@@ -14,7 +14,6 @@ from genai_social.agents.reasoning.archetype_steps import LogLifeEvent
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.reasoning.storyline import consume
-from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.loop import PostPlan, PublishRequest
 from genai_social.agents.schemas.memory import NewEvent
 from genai_social.agents.schemas.persona import Persona
@@ -111,11 +110,8 @@ async def on_post_approved(
         ),
     )
     await _advance_story(deps, persona, plan, f"published a post about {plan.topic}")
-    if isinstance(persona.module, EmbodiedModule):
-        ctx = PipelineContext(
-            persona=persona, plan=request.plan, publish_request=request
-        )
-        await LogLifeEvent(deps).run(ctx)
+    ctx = PipelineContext(persona=persona, plan=request.plan, publish_request=request)
+    await LogLifeEvent(deps).run(ctx)
 
 
 async def on_post_rejected(

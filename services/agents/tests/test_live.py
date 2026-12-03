@@ -20,6 +20,7 @@ import pytest
 from pydantic import BaseModel, Field
 
 from genai_social.agents.llm_models import load_llm_model_map
+from genai_social.agents.reasoning.added_prompt import identity_prompt
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.drafting_steps import (
     check_with_model,
@@ -52,7 +53,7 @@ from genai_social.media.storage import LocalMediaStorage
 from genai_social.settings import DEFAULT_ENV_FILE, BackendNotReady, Settings
 from tests.cases import FactCheckCase, case_images, load_cases, load_media_cases
 from tests.fakes import FakeLedger, FakePersonas
-from tests.helpers import FACELESS, FACELESS_KNOWLEDGE
+from tests.helpers import OTHER_CHARACTER, OTHER_KNOWLEDGE
 from tests.media_fakes import FakeMediaJobs
 
 pytestmark = [
@@ -147,7 +148,7 @@ def test_one_call_per_tier_and_one_local_embedding() -> None:
     async def main(llm: LLMClient, embedder: Embedder, _: MediaClient) -> None:
         for tier in TIERS:
             greeting = await llm.generate(
-                persona=FACELESS,
+                persona=OTHER_CHARACTER,
                 step="LiveSmokeTest",
                 tier=tier,
                 system="You write very short greetings.",
@@ -155,14 +156,16 @@ def test_one_call_per_tier_and_one_local_embedding() -> None:
                 output_type=Greeting,
             )
             assert greeting.text
-        vectors.extend(await embedder.embed(["hello"], persona_id=FACELESS.core.id))
+        vectors.extend(
+            await embedder.embed(["hello"], persona_id=OTHER_CHARACTER.core.id)
+        )
 
-    ledger = run_live(main, FACELESS, Decimal("0.5"))
+    ledger = run_live(main, OTHER_CHARACTER, Decimal("0.5"))
     assert [len(vector) for vector in vectors] == [EMBEDDING_DIMENSIONS]
     models = load_llm_model_map()
     reservations = list(ledger.reservations.values())
     assert [f"{r.provider}/{r.model}" for r in reservations][:3] == [
-        models.spec_for(FACELESS.core.llm_profile, tier).model for tier in TIERS
+        models.spec_for(OTHER_CHARACTER.core.llm_profile, tier).model for tier in TIERS
     ]
     assert len(reservations) >= 3  # the embedding is local: no reservation
     assert 0 < ledger.total < Decimal("0.05")
@@ -179,10 +182,10 @@ def test_fact_check_model_part(case: FactCheckCase) -> None:
 
     async def main(llm: LLMClient, _: Embedder, __: MediaClient) -> None:
         results.append(
-            await check_with_model(llm, FACELESS_KNOWLEDGE, case.draft, case.sources)
+            await check_with_model(llm, OTHER_KNOWLEDGE, case.draft, case.sources)
         )
 
-    ledger = run_live(main, FACELESS_KNOWLEDGE, Decimal("0.2"))
+    ledger = run_live(main, OTHER_KNOWLEDGE, Decimal("0.2"))
     [result] = results
     print(f"\ncost: USD {ledger.total:.6f}; issues: {list(result.issues)}")
     assert (not result.issues) == case.model_passes
@@ -201,9 +204,11 @@ def test_media_critique_rejects_saved_case(name: str) -> None:
     results: list[MediaInspection] = []
 
     async def main(llm: LLMClient, _: Embedder, __: MediaClient) -> None:
-        results.append(await inspect_media(llm, FACELESS, case.spec, case_images(name)))
+        results.append(
+            await inspect_media(llm, OTHER_CHARACTER, case.spec, case_images(name))
+        )
 
-    ledger = run_live(main, FACELESS, Decimal("0.1"))
+    ledger = run_live(main, OTHER_CHARACTER, Decimal("0.1"))
     [result] = results
     print(f"\ncost: USD {ledger.total:.6f}; calls: {len(ledger.reservations)}")
     print(result.model_dump_json(indent=2))
@@ -211,19 +216,21 @@ def test_media_critique_rejects_saved_case(name: str) -> None:
     assert set(case.must_fail) <= set(result.failed_checks)
 
 
+CHARACTER = identity_prompt(OTHER_CHARACTER.module)
+"""The paid client refuses a prompt that doesn't say who is fictional (ADR 0014)."""
 MEDIA_SPECS = (
     GenerationSpec(
         media_type="image",
-        prompt="A deep-blue fact card with white line art of a comet. No text.",
-        negative_prompt="people, logos, text",
+        prompt=f"An illustrated chef looking up at a comet. No text.\n{CHARACTER}",
+        negative_prompt="logos, text",
     ),
     GenerationSpec(
         media_type="video",
         prompt=(
-            "A slow camera move past a comet, in white line art on deep blue. "
-            "Audio: soft ambient music only, with no speech or voice-over."
+            "An illustrated chef watching a comet, with a slow camera move. "
+            f"Audio: soft ambient music only, with no speech or voice-over.\n{CHARACTER}"
         ),
-        negative_prompt="people, logos, text",
+        negative_prompt="logos, text",
         duration_s=5,
         audio="ambient",
     ),
@@ -237,7 +244,7 @@ def test_real_media_one_image_and_one_video() -> None:
 
     async def main(llm: LLMClient, _: Embedder, media: MediaClient) -> None:
         for spec in MEDIA_SPECS:
-            uri = await media.generate(spec, persona=FACELESS, step="LiveMedia")
+            uri = await media.generate(spec, persona=OTHER_CHARACTER, step="LiveMedia")
             path = LocalMediaStorage(folder).path(uri)
             print(f"\n{spec.media_type}: {path} ({uri})")
             if spec.media_type == "video":
@@ -251,10 +258,10 @@ def test_real_media_one_image_and_one_video() -> None:
                     problems.append("the video has no sound")
             images = await media.preview(uri)
             print(f"images given to the critique: {len(images)}")
-            inspection = await inspect_media(llm, FACELESS, spec, images)
+            inspection = await inspect_media(llm, OTHER_CHARACTER, spec, images)
             print(inspection.model_dump_json(indent=2))
 
-    ledger = run_live(main, FACELESS, Decimal("0.99"), media=True)
+    ledger = run_live(main, OTHER_CHARACTER, Decimal("0.99"), media=True)
     for call_id, reservation in ledger.reservations.items():
         settled = ledger.settlements[call_id]
         print(

@@ -10,7 +10,6 @@ from genai_social.agents.reasoning.drafting_steps import inspect_media
 from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.drafting import (
     CharacterInspection,
-    MediaInspection,
 )
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
@@ -19,9 +18,7 @@ from tests.fakes import FakeLLM
 from tests.helpers import (
     EMBODIED,
     EMBODIED_KNOWLEDGE,
-    FACELESS,
     IMAGE,
-    PARTIAL,
     character_inspection,
     run,
     setup,
@@ -88,12 +85,3 @@ def test_the_model_gets_the_references_first_and_only_judges_the_media() -> None
     assert all(f"- {check}:" in call.prompt for check in EXTRA_CHECKS)
     assert "Never name or identify anyone" in call.prompt
     assert "clearly look adult" in call.prompt
-
-
-@pytest.mark.parametrize("persona", [PARTIAL, FACELESS])
-def test_personas_without_a_character_keep_the_usual_checks(persona: Persona) -> None:
-    fakes = setup(persona)
-    fakes.media.previews = (IMAGE,)
-    assert run(persona, fakes).status == "submitted"
-    [prompt] = fakes.llm.prompts(MediaInspection)
-    assert not any(check in prompt for check in EXTRA_CHECKS)

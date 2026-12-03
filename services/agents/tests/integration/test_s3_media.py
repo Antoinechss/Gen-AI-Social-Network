@@ -36,7 +36,7 @@ from genai_social.media.s3 import (
 )
 from genai_social.media.storage import NotOurMedia
 from genai_social.settings import Settings
-from tests.helpers import FACELESS, plan
+from tests.helpers import OTHER_CHARACTER, plan
 from tests.integration.db import run_db, sql
 
 pytestmark = [pytest.mark.integration, pytest.mark.s3]
@@ -128,12 +128,12 @@ def save(storage: S3MediaStorage, source: Path) -> str:
 
 
 async def submit(sessions: Sessions, media_uri: str) -> UUID:
-    await PostgresPersonaRepository(sessions).upsert(FACELESS)
+    await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
     post_id = uuid4()
     await PostgresPlatformClient(sessions).submit_for_review(
         PublishRequest(
             request_id=post_id,
-            persona_id=FACELESS.core.id,
+            persona_id=OTHER_CHARACTER.core.id,
             plan=plan("soup"),
             media_uri=media_uri,
             caption="caption",

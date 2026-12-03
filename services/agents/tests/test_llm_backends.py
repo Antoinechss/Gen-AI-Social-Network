@@ -53,7 +53,7 @@ from tests.cases import case_images, load_media_cases
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
 from tests.helpers import (
     EMBODIED,
-    FACELESS,
+    OTHER_CHARACTER,
     character_inspection,
     media_inspection,
     plan,
@@ -113,7 +113,7 @@ class Backend:
     def __init__(
         self,
         *responses: httpx.Response | Exception,
-        persona: Persona = FACELESS,
+        persona: Persona = OTHER_CHARACTER,
         budget: str = "1.5",
         usd_to_eur: str = "1",
         deadline_s: float = 30,
@@ -189,8 +189,8 @@ class Backend:
 
 
 def with_limit(limit: float) -> Persona:
-    core = FACELESS.core.model_copy(update={"daily_budget_eur": limit})
-    return FACELESS.model_copy(update={"core": core})
+    core = OTHER_CHARACTER.core.model_copy(update={"daily_budget_eur": limit})
+    return OTHER_CHARACTER.model_copy(update={"core": core})
 
 
 # --- Requests ---
@@ -299,7 +299,7 @@ def test_the_media_critique_fits_what_an_8_second_video_leaves_of_one_euro() -> 
     case, images = load_media_cases()["01_comet_video"], case_images("01_comet_video")
     answer = media_inspection(images=len(images))
     backend = Backend(message(answer.model_dump(mode="json")))
-    result = backend.run(lambda c: inspect_media(c, FACELESS, case.spec, images))
+    result = backend.run(lambda c: inspect_media(c, OTHER_CHARACTER, case.spec, images))
     assert result == answer
     assert backend.bodies[0]["max_tokens"] == 4000
     [reservation] = backend.ledger.reservations.values()
@@ -379,7 +379,7 @@ def test_real_cost_replaces_the_reservation_and_is_traced() -> None:
 
 @pytest.mark.parametrize(
     ("budget", "persona", "scope"),
-    [("0.05", FACELESS, "global"), ("1.5", with_limit(0.05), "persona")],
+    [("0.05", OTHER_CHARACTER, "global"), ("1.5", with_limit(0.05), "persona")],
 )
 def test_nothing_is_sent_when_a_call_could_pass_a_budget(
     budget: str, persona: Persona, scope: str, caplog: pytest.LogCaptureFixture
@@ -505,7 +505,8 @@ def test_keys_never_reach_the_most_detailed_pytest_report(kind: str, use: str) -
         return message({"passed": True})
 
     backend = Backend(
-        respond=respond, persona=with_limit(1e-9) if kind == "over budget" else FACELESS
+        respond=respond,
+        persona=with_limit(1e-9) if kind == "over budget" else OTHER_CHARACTER,
     )
     if kind == "bug":  # an unexpected error raised from inside run()
 

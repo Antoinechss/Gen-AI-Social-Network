@@ -4,14 +4,14 @@ import pytest
 from pydantic import ValidationError
 
 from genai_social.agents.llm_models import load_llm_model_map
-from tests.helpers import FACELESS
+from tests.helpers import OTHER_CHARACTER
 
 REPO_CONFIG = Path(__file__).resolve().parent.parent / "config" / "llm_models.toml"
 
 
 def test_repo_config_resolves_every_tier_for_the_default_profile() -> None:
     models = load_llm_model_map(REPO_CONFIG)
-    profile = FACELESS.core.llm_profile
+    profile = OTHER_CHARACTER.core.llm_profile
     resolved = {
         tier: models.model_for(profile, tier) for tier in ("frontier", "mid", "cheap")
     }

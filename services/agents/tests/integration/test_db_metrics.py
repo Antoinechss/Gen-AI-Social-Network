@@ -13,7 +13,7 @@ from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.dev.seed import PERSONAS, seed, seed_id
-from tests.helpers import FACELESS
+from tests.helpers import OTHER_CHARACTER
 from tests.integration.db import run_db, sql
 
 pytestmark = pytest.mark.integration
@@ -21,8 +21,8 @@ pytestmark = pytest.mark.integration
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
 BEFORE = NOW - timedelta(hours=1)
 LATER = NOW + timedelta(minutes=15)
-PID = FACELESS.core.id
-HANDLE = FACELESS.core.handle
+PID = OTHER_CHARACTER.core.id
+HANDLE = OTHER_CHARACTER.core.handle
 
 
 class World:
@@ -32,7 +32,7 @@ class World:
         self.db = db
 
         async def add_persona(sessions: Sessions) -> None:
-            await PostgresPersonaRepository(sessions).upsert(FACELESS)
+            await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
 
         run_db(db, add_persona)
 

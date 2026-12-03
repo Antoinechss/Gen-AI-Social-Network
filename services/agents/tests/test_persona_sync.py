@@ -10,7 +10,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.personas.importer import RepoState, plan_import, repo_files
 from genai_social.personas.manifest import Entry, Manifest
 from genai_social.personas.sync import SyncError, SyncReport, sync
-from tests.factories import HANDLE, faceless_module, make_persona
+from tests.factories import HANDLE, embodied_module, make_persona
 from tests.persona_fakes import IMAGES, FakeDrive, check, folder_files, persona_json
 
 ASSETS = f"assets/personas/{HANDLE}"
@@ -106,7 +106,7 @@ def test_a_json_that_does_not_match_the_manifest_is_refused(tmp_path: Path) -> N
 def test_missing_personas_are_reported_and_never_deleted(tmp_path: Path) -> None:
     repo = Repo(tmp_path)
     (repo.personas / f"{HANDLE}.json").unlink()
-    other = make_persona(faceless_module())
+    other = make_persona(embodied_module())
     core = other.core.model_copy(update={"handle": "seeded_one"})
     report = repo.sync(existing=(other.model_copy(update={"core": core}),))
     assert report.missing_files == [HANDLE]

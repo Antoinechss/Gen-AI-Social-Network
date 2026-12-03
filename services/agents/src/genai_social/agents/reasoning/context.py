@@ -54,7 +54,6 @@ StepName = Literal[
     "KnowledgeResearch",
     "BuildSpec",
     "IdentityInjection",
-    "SignatureInjection",
     "Generate",
     "Critique",
     "FactCheckGate",

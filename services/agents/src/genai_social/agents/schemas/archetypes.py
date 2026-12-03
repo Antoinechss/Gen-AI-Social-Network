@@ -1,4 +1,4 @@
-"""Archetype-specific persona modules, discriminated on `kind`."""
+"""The persona's character (ADR 0028: every persona is a human character)."""
 
 from pathlib import PurePosixPath
 from typing import Annotated, Literal
@@ -34,16 +34,6 @@ FICTIONAL_PERSON = "fictional person, must not resemble any real, identifiable p
 refuse prompts without it."""
 
 
-FICTIONAL_CHARACTER = (
-    "fictional character, original design, must not resemble any real person or animal"
-)
-"""In every prompt that generates an animal or non-human character (embodied personas
-with another character_kind, and mascots), where FICTIONAL_PERSON doesn't fit
-(ADR 0022, which amends ADR 0014)."""
-
-CharacterKind = Literal["human", "animal", "non_human"]
-
-
 class EmbodiedModule(BaseModel):
     """A persona with a recurring, visible character."""
 
@@ -52,12 +42,6 @@ class EmbodiedModule(BaseModel):
     kind: Literal["embodied"] = Field(
         description="Archetype discriminator; must equal core.archetype."
     )
-    character_kind: CharacterKind = Field(
-        default="human",
-        description="A person, an animal or another character; sets the prompt safeguard.",
-    )
-    """Humans get FICTIONAL_PERSON in their prompts; animals and other characters get
-    FICTIONAL_CHARACTER (ADR 0022)."""
     art_style: Literal["stylised_3d", "anime", "illustrated", "photoreal"] = Field(
         description="Rendering style of the character; 'photoreal' is for fictional adults only."
     )
@@ -79,54 +63,3 @@ class EmbodiedModule(BaseModel):
         description="Short fictional background explaining the character's perspective."
     )
     voice: VoiceProfile = Field(description="Voice used when the character speaks.")
-
-
-class PartialModule(BaseModel):
-    """A persona present through a voice, hands, POV or mascot, never a full face."""
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: Literal["partial"] = Field(
-        description="Archetype discriminator; must equal core.archetype."
-    )
-    presence_type: Literal["voice_only", "hands", "pov", "mascot"] = Field(
-        description="How the persona appears: voice only, hands, first-person view, or mascot."
-    )
-    visual_signature: str = Field(
-        description="Recurring visual cue that makes posts instantly recognisable."
-    )
-    narration_style: str = Field(description="How the voice-over narrates content.")
-    voice: VoiceProfile = Field(description="Voice used for narration.")
-
-
-class FacelessModule(BaseModel):
-    """A persona with no on-screen presence; content is carried by templates."""
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: Literal["faceless"] = Field(
-        description="Archetype discriminator; must equal core.archetype."
-    )
-    visual_style: str = Field(
-        description="Consistent visual style for all posts, e.g. palette and composition."
-    )
-    format_templates: tuple[str, ...] = Field(
-        min_length=1,
-        description="Reusable post formats, e.g. 'recipe card carousel'; at least one.",
-    )
-    voice: VoiceProfile | None = Field(
-        default=None,
-        description="Optional voice-over; null for text or music-only content.",
-    )
-    style_reference_images: tuple[ReferenceImage, ...] = Field(
-        default=(),
-        max_length=3,
-        description="Up to 3 images under assets/personas/<handle>/ that show its style.",
-    )
-    """Palette, composition and texture to match, never to copy. Used for images."""
-
-
-ArchetypeModule = Annotated[
-    EmbodiedModule | PartialModule | FacelessModule,
-    Field(discriminator="kind"),
-]

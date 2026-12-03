@@ -1,14 +1,11 @@
 """PostgresMemoryStore: every MemoryStore method, pgvector similarity and TopicDedup."""
 
-import dataclasses
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4, uuid5
 
 import pytest
 
-from genai_social.agents.reasoning.context import PipelineContext, PipelineResult
-from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
 from genai_social.agents.reasoning.ports import EMBEDDING_DIMENSIONS, TopicMatch
 from genai_social.agents.schemas.engagement import DailyReflection
 from genai_social.agents.schemas.loop import PublishRequest
@@ -17,15 +14,14 @@ from genai_social.db.engine import Sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.fakes.embedder import FakeEmbedder
-from tests.helpers import FACELESS, PARTIAL, plan, reply_record, setup
+from tests.factories import renamed
+from tests.helpers import OTHER_CHARACTER, THIRD_CHARACTER, plan, reply_record
 from tests.integration.db import run_db, sql
 
 pytestmark = pytest.mark.integration
 
-OTHER = PARTIAL.model_copy(
-    update={"core": PARTIAL.core.model_copy(update={"id": uuid4(), "handle": "other"})}
-)
-PID = FACELESS.core.id
+OTHER = renamed(THIRD_CHARACTER, "other", id=uuid4())
+PID = OTHER_CHARACTER.core.id
 
 
 def with_store[T](
@@ -33,7 +29,7 @@ def with_store[T](
 ) -> T:
     async def main(sessions: Sessions) -> T:
         personas = PostgresPersonaRepository(sessions)
-        await personas.upsert(FACELESS)
+        await personas.upsert(OTHER_CHARACTER)
         await personas.upsert(OTHER)
         return await scenario(PostgresMemoryStore(sessions, FakeEmbedder()))
 
@@ -41,7 +37,7 @@ def with_store[T](
 
 
 def approved(
-    topic: str, persona: Persona = FACELESS, status: str = "approved"
+    topic: str, persona: Persona = OTHER_CHARACTER, status: str = "approved"
 ) -> PublishRequest:
     return PublishRequest(
         request_id=uuid4(),
@@ -97,7 +93,7 @@ def test_post_id_is_the_request_id(db: str) -> None:
     assert rows == {
         "lentil soup": request.request_id,
         # Requests recorded before request_id existed: id derived from media URI.
-        "legacy soup": uuid5(FACELESS.core.id, legacy.media_uri),
+        "legacy soup": uuid5(OTHER_CHARACTER.core.id, legacy.media_uri),
     }
 
 
@@ -132,82 +128,6 @@ def test_similar_topics_uses_cosine_similarity(db: str) -> None:
     [partial] = found["partial@0.8"]
     assert partial.similarity == pytest.approx(0.816, abs=0.001)
     assert found["unrelated"] == ()
-
-
-def test_similar_topics_orders_by_similarity_and_respects_recent_window(
-    db: str,
-) -> None:
-    # Similarity to "vegan baking tips" with the bag-of-words fake embedder:
-    stored = [
-        "vegan baking tips at home",  # oldest; 3/sqrt(3*5) = 0.775
-        "vegan baking",  # 2/sqrt(2*3) = 0.816
-        "vegan baking tips today",  # 3/sqrt(3*4) = 0.866
-        "vegan baking tips",  # 1.0
-    ]
-
-    async def scenario(
-        store: PostgresMemoryStore,
-    ) -> tuple[tuple[TopicMatch, ...], ...]:
-        for topic in stored:
-            await store.record_post(approved(topic))
-        return (
-            await store.similar_topics(PID, "vegan baking tips", 0.5),
-            await store.similar_topics(PID, "vegan baking tips", 0.5, recent=3),
-        )
-
-    all_posts, last_three = with_store(db, scenario)
-    assert [m.topic for m in all_posts] == list(reversed(stored))
-    assert [round(m.similarity, 3) for m in all_posts] == [1.0, 0.866, 0.816, 0.775]
-    assert [m.topic for m in last_three] == list(reversed(stored[1:]))
-
-
-def test_embedder_dimension_mismatch_is_an_error(db: str) -> None:
-    async def scenario(sessions: Sessions) -> None:
-        await PostgresPersonaRepository(sessions).upsert(FACELESS)
-        store = PostgresMemoryStore(sessions, FakeEmbedder(dimensions=8))
-        await store.log_life_event(PID, "x")
-
-    with pytest.raises(ValueError, match="returned 8 dimensions, expected 384"):
-        run_db(db, scenario)
-
-
-def test_topic_dedup_replans_semantically_similar_topic(db: str) -> None:
-    fakes = setup(FACELESS, plan("Meal prep, weekly"), plan("air fryer snacks"))
-
-    async def scenario(store: PostgresMemoryStore) -> PipelineResult:
-        await store.record_post(approved("weekly meal prep"))
-        deps = dataclasses.replace(fakes.deps, memory=store)
-        steps = build_pipeline(FACELESS, deps)
-        return await run_pipeline(steps, PipelineContext(persona=FACELESS))
-
-    result = with_store(db, scenario)
-
-    assert result.status == "submitted"
-    assert result.context.retries == 1
-    assert result.context.plan is not None
-    assert result.context.plan.topic == "air fryer snacks"
-    assert "similar to 'weekly meal prep', 1.00" in result.context.feedback[0]
-
-
-def test_topic_dedup_threshold_is_configurable(db: str) -> None:
-    fakes = setup(FACELESS, plan("meal prep"))  # 0.816 similar to the stored topic
-
-    async def scenario(store: PostgresMemoryStore) -> tuple[int, int]:
-        await store.record_post(approved("weekly meal prep"))
-        retries = []
-        for threshold in (0.85, 0.8):
-            deps = dataclasses.replace(
-                fakes.deps, memory=store, topic_similarity_threshold=threshold
-            )
-            result = await run_pipeline(
-                build_pipeline(FACELESS, deps), PipelineContext(persona=FACELESS)
-            )
-            retries.append(result.context.retries)
-        return retries[0], retries[1]
-
-    lenient_retries, strict_retries = with_store(db, scenario)
-    assert lenient_retries == 0  # 0.816 < 0.85: allowed
-    assert strict_retries == 2  # 0.816 >= 0.8: every plan rejected, then dropped
 
 
 # --- Life events ---

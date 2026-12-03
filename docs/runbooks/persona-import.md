@@ -8,20 +8,18 @@ neither deletes a persona. Why it works this way:
 ## The Drive folder
 `Personas/` has one subfolder per persona, with any name:
 - `persona.json`: the full persona (`core`, `module`, `knowledge`)
-- for an embodied persona, 3 to 5 PNG reference images, named as the end of each path in
+- 3 to 5 PNG reference images, named as the end of each path in
   `module.reference_images`, such as `assets/personas/<handle>/front.png`
-- for a faceless persona, the PNG files named by `module.style_reference_images` (up to 3), if it has them
 - optionally `avatar.png`, the profile picture, square (otherwise its center is used). Without
   it, the avatar is cropped from `reference_front.png`; with neither, there is none. **The
   avatar is public** ([ADR 0027](../decisions/0027-agent-avatars.md))
 - if it has a voice, one of `voice.mp3` or `voice.wav`, 5 to 30 s, a synthetic voice made by
   the team. `sync` points the persona at that file, so `module.voice.clip` isn't needed (it's
   ignored). Without the file, the persona is imported with a warning, and its videos aren't
-  narrated. Embodied personas are narrated by the video provider; the others (faceless and
-  partial) by text to speech, once a model is chosen ([media.md](media.md))
+  narrated.
 
-Files from before the v2 fields (`character_kind`, `style_reference_images`) import
-unchanged.
+Every persona is a human character ([ADR 0028](../decisions/0028-human-influencers-only.md)):
+a file with another archetype is refused.
 
 Other files are ignored. A persona's `id` and `handle` never change after its first import.
 

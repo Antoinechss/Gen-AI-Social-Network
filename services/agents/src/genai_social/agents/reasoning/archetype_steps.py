@@ -1,15 +1,11 @@
-"""Steps that only run for some archetypes or content modes."""
+"""The character's own steps, and those that only run for some content modes."""
 
 from typing import Any
 
-from genai_social.agents.reasoning.added_prompt import (
-    identity_prompt,
-    signature_prompt,
-)
+from genai_social.agents.reasoning.added_prompt import identity_prompt
 from genai_social.agents.reasoning.context import (
     PipelineContext,
     Rewind,
-    StepFailed,
     need,
 )
 from genai_social.agents.reasoning.ports import RECENT_TOPICS_WINDOW
@@ -18,25 +14,7 @@ from genai_social.agents.reasoning.steps import (
     LocalStep,
     persona_system_prompt,
 )
-from genai_social.agents.schemas.archetypes import EmbodiedModule, PartialModule
 from genai_social.agents.schemas.loop import GenerationSpec, ResearchNotes, Verdict
-from genai_social.agents.schemas.persona import Persona
-
-
-def _embodied(persona: Persona) -> EmbodiedModule:
-    if not isinstance(persona.module, EmbodiedModule):
-        raise StepFailed(
-            f"step requires an embodied persona, got {persona.module.kind!r}"
-        )
-    return persona.module
-
-
-def _partial(persona: Persona) -> PartialModule:
-    if not isinstance(persona.module, PartialModule):
-        raise StepFailed(
-            f"step requires a partial persona, got {persona.module.kind!r}"
-        )
-    return persona.module
 
 
 def _revalidated(spec: GenerationSpec, **updates: Any) -> GenerationSpec:
@@ -44,14 +22,14 @@ def _revalidated(spec: GenerationSpec, **updates: Any) -> GenerationSpec:
     return GenerationSpec.model_validate(spec.model_dump() | updates)
 
 
-# --- Embodied ---
+# --- The character ---
 
 
 class ContinuityCheck(DepsStep):
     """Reject plans that contradict the character's backstory or past life events."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
-        module = _embodied(ctx.persona)
+        module = ctx.persona.module
         plan = need(ctx.plan, "plan")
         events = await self.deps.memory.life_events(ctx.persona.core.id)
         verdict = await self.deps.llm.generate(
@@ -77,7 +55,7 @@ class IdentityInjection(LocalStep):
     """Pin the character's look and voice onto the spec, whatever the LLM wrote."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
-        module = _embodied(ctx.persona)
+        module = ctx.persona.module
         spec = need(ctx.spec, "spec")
         spec = _revalidated(
             spec,
@@ -106,24 +84,7 @@ class LogLifeEvent(DepsStep):
         return ctx
 
 
-# --- Partial ---
-
-
-class SignatureInjection(LocalStep):
-    """Pin the persona's visual signature and voice onto the spec."""
-
-    async def run(self, ctx: PipelineContext) -> PipelineContext:
-        module = _partial(ctx.persona)
-        spec = need(ctx.spec, "spec")
-        spec = _revalidated(
-            spec,
-            prompt=f"{spec.prompt}\n{signature_prompt(module)}",
-            voice=module.voice.model_dump() if spec.narration_script else None,
-        )
-        return ctx.model_copy(update={"spec": spec})
-
-
-# --- Faceless ---
+# --- Repetition (not in the pipeline yet: issue #56) ---
 
 
 class TopicDedup(DepsStep):
