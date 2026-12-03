@@ -134,17 +134,22 @@ class Settings(BaseSettings):
     steps in llm.tracing.CONTENT_STEPS, none of which is given a person's comment
     (ADR 0025). Off unless set; the alpha compose turns it on."""
 
-    daily_budget_eur: Decimal = Field(default=Decimal("1.5"), gt=0)
+    daily_budget_eur: Decimal = Field(default=Decimal(15), gt=0)
     """GENAI_DAILY_BUDGET_EUR: cap on all paid calls per UTC day, on top of each
-    persona's own daily_budget_eur."""
+    persona's own cap."""
 
-    weekly_media_budget_eur: Decimal = Field(default=Decimal(5), gt=0)
+    persona_daily_budget_eur: Decimal = Field(default=Decimal(6), gt=0)
+    """GENAI_PERSONA_DAILY_BUDGET_EUR: each persona's cap per UTC day, instead of the
+    daily_budget_eur in its JSON (ADR 0028)."""
+
+    weekly_media_budget_eur: Decimal = Field(default=Decimal(45), gt=0)
     """GENAI_WEEKLY_MEDIA_BUDGET_EUR: cap on images and videos per week (from Monday,
     UTC). They count towards the daily budgets too."""
 
     usd_to_eur: Decimal = Field(default=Decimal(1), gt=0)
-    """GENAI_USD_TO_EUR: converts provider prices (USD) for the budgets. The default
-    counts $1 as EUR 1, which overestimates spend while the euro is worth more."""
+    """GENAI_USD_TO_EUR: converts provider prices (USD) for the budgets; 0.86 is the
+    expected value. The default counts $1 as EUR 1, which overestimates spend while
+    the euro is worth more."""
 
     anthropic_api_key: SecretStr | None = Field(
         default=None, validation_alias="ANTHROPIC_API_KEY"

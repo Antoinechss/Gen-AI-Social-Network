@@ -4,7 +4,6 @@ import asyncio
 import os
 import subprocess
 import sys
-from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -103,7 +102,8 @@ def test_defaults_are_offline_and_need_no_key(monkeypatch: pytest.MonkeyPatch) -
     # The embedder is local and free by default (the tests' own environment says fake).
     assert Settings.model_fields["embedder_backend"].default == "local"
     assert not hasattr(settings, "openai_api_key")
-    assert settings.daily_budget_eur == Decimal("1.5")
+    budgets = (settings.persona_daily_budget_eur, settings.daily_budget_eur)
+    assert (*budgets, settings.weekly_media_budget_eur) == (6, 15, 45)  # ADR 0028
     assert settings.usd_to_eur == 1
 
 

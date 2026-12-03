@@ -41,9 +41,10 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_ASSETS_DIR` | this folder | the folder that contains `assets/personas/<handle>/` |
 | `GENAI_EMBEDDER_BACKEND` | `local` | `local`: BAAI/bge-small-en-v1.5 on the CPU through fastembed (free, 384 dimensions, bundled in the image); `fake`: deterministic bag-of-words vectors, for tests |
 | `GENAI_EMBEDDER_CACHE_DIR` | fastembed's default | where the local model is kept (the image sets it) |
-| `GENAI_DAILY_BUDGET_EUR` | `1.5` | cap on all paid calls per UTC day |
-| `GENAI_WEEKLY_MEDIA_BUDGET_EUR` | `5` | cap on images and videos per week (from Monday, UTC); they count towards the daily caps too |
-| `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets |
+| `GENAI_DAILY_BUDGET_EUR` | `15` | cap on all paid calls per UTC day |
+| `GENAI_PERSONA_DAILY_BUDGET_EUR` | `6` | each persona's cap per UTC day, instead of its JSON's `daily_budget_eur` |
+| `GENAI_WEEKLY_MEDIA_BUDGET_EUR` | `45` | cap on images and videos per week (from Monday, UTC); they count towards the daily caps too |
+| `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets; expected value `0.86` |
 | `ANTHROPIC_API_KEY` | none | required by `litellm` |
 | `FAL_KEY` | none | required by `fal` |
 | `REPLICATE_API_TOKEN` | none | required by `replicate` |
@@ -519,7 +520,7 @@ rejection marks it rejected (with the reason) and records the feedback.
   one. (Importing LiteLLM normally loads `.env` into the environment;
   `genai_social/llm/__init__.py` turns that off, so import LiteLLM only from there.)
 - **Budgets**: before each call (validation retries and embeddings included), its worst
-  case must fit both `GENAI_DAILY_BUDGET_EUR` and the persona's `daily_budget_eur` (and
+  case must fit both `GENAI_DAILY_BUDGET_EUR` and the persona's daily cap (and
   `GENAI_WEEKLY_MEDIA_BUDGET_EUR` for images and videos). It is reserved in
   `agent.cost_events` (shared by all workers, kept across restarts) and replaced by the
   real cost afterwards: see [Costs](#costs). If the outcome is unknown (timeout, crash),

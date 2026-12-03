@@ -64,6 +64,7 @@ class PaidCalls:
         daily_budget_eur: Decimal,
         weekly_media_budget_eur: Decimal,
         usd_to_eur: Decimal,
+        persona_daily_budget_eur: Decimal | None = None,
         clock: Callable[[], datetime] = _utcnow,
     ) -> None:
         self._ledger = ledger
@@ -73,6 +74,8 @@ class PaidCalls:
         self._daily_budget_eur = daily_budget_eur
         self._weekly_media_budget_eur = weekly_media_budget_eur
         self._usd_to_eur = usd_to_eur
+        self._persona_daily = persona_daily_budget_eur
+        """Every persona's daily cap, instead of its own daily_budget_eur."""
         self._clock = clock
 
     def check_price(self, model: str, units: Units) -> None:
@@ -142,7 +145,7 @@ class PaidCalls:
             limits=BudgetLimits(
                 global_daily_eur=self._daily_budget_eur,
                 persona_daily_eur=(
-                    Decimal(str(core.daily_budget_eur))
+                    self._persona_daily or Decimal(str(core.daily_budget_eur))
                     if core
                     else self._daily_budget_eur
                 ),

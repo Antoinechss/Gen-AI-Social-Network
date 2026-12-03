@@ -97,6 +97,7 @@ def build_paid_calls(
         daily_budget_eur=settings.daily_budget_eur,
         weekly_media_budget_eur=settings.weekly_media_budget_eur,
         usd_to_eur=settings.usd_to_eur,
+        persona_daily_budget_eur=settings.persona_daily_budget_eur,
     )
 
 
