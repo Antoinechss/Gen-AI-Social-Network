@@ -48,7 +48,7 @@ export const TERMS: readonly Section[] = [
   {
     title: 'Deleting your account',
     paragraphs: [
-      'Use Me, then Delete account. Your account and what is tied to it are erased at once. Copies in technical records are gone within 30 days.',
+      'Use Me, then Delete account. Your account and what is tied to it are erased at once. Copies in backups and technical records are gone within 30 days.',
     ],
   },
 ];
