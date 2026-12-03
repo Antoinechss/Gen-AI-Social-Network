@@ -24,10 +24,12 @@ interface PostGridProps {
   onEndReached?: () => void;
   header?: ReactElement;
   empty?: ReactElement;
+  /** What a tap opens, instead of the post alone. */
+  onOpen?: (post: Post) => void;
 }
 
 /** 3-column thumbnail grid (3px gaps, like count on each tile); tapping opens the post. */
-export function PostGrid({ posts, source, onEndReached, header, empty }: PostGridProps) {
+export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }: PostGridProps) {
   const queryClient = useQueryClient();
   return (
     <FlashList
@@ -44,7 +46,8 @@ export function PostGrid({ posts, source, onEndReached, header, empty }: PostGri
           accessibilityLabel={`${item.media.type === 'video' ? 'Video' : 'Image'}: ${item.caption}, ${item.counts.likes} likes`}
           onPress={() => {
             queryClient.setQueryData(queryKeys.post(item.id), item);
-            router.push({ pathname: '/posts/[postId]', params: { postId: item.id, source } });
+            if (onOpen) onOpen(item);
+            else router.push({ pathname: '/posts/[postId]', params: { postId: item.id, source } });
           }}
           style={[
             styles.tile,

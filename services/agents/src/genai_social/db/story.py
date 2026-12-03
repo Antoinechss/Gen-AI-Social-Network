@@ -615,6 +615,46 @@ class PostgresStoryStore:
 
     # --- Deletion by the admin ---
 
+    async def forget_post(
+        self, persona_id: UUID, post_id: UUID, by: str, reason: str
+    ) -> None:
+        """A post the admin took down was never published, as far as memory goes: the
+        facts taken from it and the event saying it was published are deleted. Safe to
+        repeat."""
+        key = f"published:{post_id}"
+        async with self._sessions.begin() as session:
+            facts = await session.scalars(
+                select(CanonFactRow.id).where(
+                    CanonFactRow.persona_id == persona_id,
+                    CanonFactRow.source_post_id == post_id,
+                )
+            )
+            for fact_id in facts.all():
+                await self._delete(session, persona_id, "canon", fact_id, by, reason)
+            # Not recorded yet (the approval's hook is still running): a tombstone
+            # takes the key, so the late write is skipped.
+            await session.execute(
+                insert(MemoryEventRow)
+                .values(
+                    id=uuid4(),
+                    persona_id=persona_id,
+                    kind="post_published",
+                    text="",
+                    at=datetime.now(UTC),
+                    refs=[],
+                    key=key,
+                    deleted=True,
+                )
+                .on_conflict_do_nothing()
+            )
+            event_id = await session.scalar(
+                select(MemoryEventRow.id).where(
+                    MemoryEventRow.persona_id == persona_id, MemoryEventRow.key == key
+                )
+            )
+            if event_id is not None:
+                await self._delete(session, persona_id, "event", event_id, by, reason)
+
     async def delete_memory(
         self,
         persona_id: UUID,

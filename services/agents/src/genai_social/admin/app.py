@@ -11,19 +11,22 @@ post's card in place instead of reloading the page.
 import asyncio
 import secrets
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Form, Request, Response
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from genai_social.admin import agents as agent_pages
+from genai_social.admin.agents import AgentError, AgentStore, Deletable, NoSuchAgent
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
+from genai_social.admin.graph import DASHES, GraphStore
 from genai_social.admin.moderation import (
     LABELS,
     MAX_REASON_CHARS,
@@ -36,6 +39,7 @@ from genai_social.admin.moderation import (
 from genai_social.admin.signals import ReviewSignaller, SignalFailed
 from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
+from genai_social.admin.takedown import Takedowns
 from genai_social.admin.today import TodayStore, alerts
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.llm.budget import CATEGORIES
@@ -140,6 +144,9 @@ def create_app(
     today: TodayStore | None = None,
     stats: StatsStore | None = None,
     moderation: ModerationStore | None = None,
+    agents: AgentStore | None = None,
+    graphs: GraphStore | None = None,
+    takedowns: Takedowns | None = None,
     admin_name: str = "admin",
     langfuse_project_url: str | None = None,
     media: MediaStorage | None = None,
@@ -192,6 +199,8 @@ def create_app(
             "has_today": today is not None,
             "has_stats": stats is not None,
             "has_moderation": moderation is not None,
+            "has_agents": agents is not None,
+            "has_graph": graphs is not None,
         }
         return TEMPLATES.TemplateResponse(
             request, name, context, status_code=status_code
@@ -269,9 +278,49 @@ def create_app(
             rate=caps.usd_to_eur,
         )
 
+    async def history_view(
+        request: Request,
+        status_code: int = 200,
+        error: str | None = None,
+        failed: UUID | None = None,
+    ) -> Response:
+        decisions = await store.history()
+        taken = (
+            await takedowns.statuses([d.post_id for d in decisions])
+            if takedowns is not None
+            else {}
+        )
+        return render(
+            request,
+            "history.html",
+            status_code,
+            decisions=decisions,
+            can_take_down=takedowns is not None,
+            taken=taken,
+            max_reason=MAX_REASON_CHARS,
+            error=error,
+            failed=failed,
+        )
+
     @app.get("/history", dependencies=[Depends(page_auth)])
     async def history(request: Request) -> Response:
-        return render(request, "history.html", decisions=await store.history())
+        return await history_view(request)
+
+    @app.post("/posts/{post_id}/takedown", dependencies=[Depends(action_auth)])
+    async def take_down(
+        request: Request, post_id: UUID, reason: Annotated[str, Form()] = ""
+    ) -> Response:
+        """Unpublish a post, or run the clean-up of one taken down again."""
+        if takedowns is None:
+            return Response("not available", status_code=404)
+        try:
+            await takedowns.take_down(post_id, reason, admin_name)
+        except ReasonRequired as exc:
+            return await history_view(request, 422, str(exc), post_id)
+        except ModerationError as exc:
+            return await history_view(request, 409, str(exc), post_id)
+        # The history says how far the clean-up got.
+        return RedirectResponse("/history", status_code=303)
 
     @app.get("/media/{name}", dependencies=[Depends(page_auth)])
     async def media_file(name: str) -> Response:
@@ -286,6 +335,186 @@ def create_app(
             return Response("media storage is unavailable", status_code=503)
         # Range requests work, which browsers need for videos.
         return FileResponse(path, media_type=MEDIA_TYPES[path.suffix[1:]])
+
+    # --- Agents (admin/agents.py) ---
+
+    def _agents() -> AgentStore:
+        if agents is None:
+            raise HTTPException(404, "not available")
+        return agents
+
+    async def agent_view(
+        request: Request,
+        handle: str,
+        status_code: int = 200,
+        error: str | None = None,
+        failed: str | None = None,
+        kept: str = "",
+    ) -> Response:
+        try:
+            memory = await _agents().memory(handle)
+        except NoSuchAgent:
+            return Response("no such agent", status_code=404)
+        return render(
+            request,
+            "agent.html",
+            status_code,
+            m=memory,
+            error=error,
+            failed=failed,
+            kept=kept,
+            max_reason=agent_pages.MAX_REASON_CHARS,
+            max_nudge=agent_pages.MAX_NUDGE_CHARS,
+            max_fact=agent_pages.MAX_FACT_CHARS,
+        )
+
+    async def change(
+        request: Request,
+        handle: str,
+        run: Callable[[AgentStore], Awaitable[None]],
+        failed: str | None = None,
+        kept: str = "",
+    ) -> Response:
+        try:
+            await run(_agents())
+        except NoSuchAgent:
+            return Response("no such agent", status_code=404)
+        except AgentError as exc:
+            return await agent_view(request, handle, 422, str(exc), failed, kept)
+        return RedirectResponse(f"/agents/{quote(handle)}", status_code=303)
+
+    @app.get("/agents", dependencies=[Depends(page_auth)])
+    async def agents_page(request: Request) -> Response:
+        return render(request, "agents.html", agents=await _agents().agents())
+
+    @app.get("/agents/{handle}", dependencies=[Depends(page_auth)])
+    async def agent_page(request: Request, handle: str) -> Response:
+        return await agent_view(request, handle)
+
+    @app.get("/timeline", dependencies=[Depends(page_auth)])
+    async def timeline_page(
+        request: Request, agent: str = "", step: str = "", day: str = ""
+    ) -> Response:
+        store_ = _agents()
+        try:
+            on = date.fromisoformat(day) if day else None
+        except ValueError:
+            on = None
+        return render(
+            request,
+            "timeline.html",
+            steps=await store_.timeline(agent or None, step or None, on),
+            agents=await store_.agents(),
+            names=await store_.step_names(),
+            agent=agent,
+            step=step,
+            day=on,
+            rate=caps.usd_to_eur,
+        )
+
+    @app.post("/agents/{handle}/canon/{fact_id}", dependencies=[Depends(action_auth)])
+    async def edit_canon(
+        request: Request,
+        handle: str,
+        fact_id: UUID,
+        text: Annotated[str, Form()] = "",
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.edit_canon(handle, fact_id, text, reason, admin_name),
+        )
+
+    @app.post(
+        "/agents/{handle}/delete/{layer}/{item_id}",
+        dependencies=[Depends(action_auth)],
+    )
+    async def delete_item(
+        request: Request,
+        handle: str,
+        layer: Deletable,
+        item_id: UUID,
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.delete(handle, layer, item_id, reason, admin_name),
+        )
+
+    @app.post("/agents/{handle}/story", dependencies=[Depends(action_auth)])
+    async def rewrite_story(
+        request: Request,
+        handle: str,
+        base: Annotated[int, Form()],
+        state: Annotated[str, Form()] = "",
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.rewrite_story(handle, state, base, reason, admin_name),
+            "story",
+            state,
+        )
+
+    @app.post("/agents/{handle}/story/restore", dependencies=[Depends(action_auth)])
+    async def restore_story(
+        request: Request,
+        handle: str,
+        version: Annotated[int, Form()],
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.restore_story(handle, version, reason, admin_name),
+        )
+
+    @app.post("/agents/{handle}/nudge", dependencies=[Depends(action_auth)])
+    async def nudge(
+        request: Request,
+        handle: str,
+        text: Annotated[str, Form()] = "",
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.nudge(handle, text, reason, admin_name),
+            "nudge",
+            text,
+        )
+
+    # --- Relationships and influence (admin/graph.py): read-only ---
+
+    def _graphs() -> GraphStore:
+        if graphs is None:
+            raise HTTPException(404, "not available")
+        return graphs
+
+    @app.get("/graph", dependencies=[Depends(page_auth)])
+    async def graph_page(request: Request) -> Response:
+        return render(
+            request, "graph.html", graph=await _graphs().graph(), dashes=DASHES
+        )
+
+    @app.get("/graph/{relationship_id}", dependencies=[Depends(page_auth)])
+    async def relation_page(request: Request, relationship_id: UUID) -> Response:
+        found = await _graphs().relation(relationship_id)
+        if found is None:
+            return Response("no such relationship", status_code=404)
+        return render(request, "relation.html", r=found)
+
+    @app.get("/influence", dependencies=[Depends(page_auth)])
+    async def influence_page(request: Request, agent: str = "") -> Response:
+        return render(
+            request,
+            "influence.html",
+            signals=await _graphs().influence(agent or None),
+            agent=agent,
+        )
 
     # --- Moderation (admin/moderation.py) ---
 
@@ -377,6 +606,17 @@ def create_app(
         if moderation is None:
             return Response("not available", status_code=404)
         store_ = moderation
+        if target_type == "post" and action == "remove" and takedowns is not None:
+            try:
+                cleanup = await takedowns.take_down(target_id, reason, admin_name)
+            except ReasonRequired as exc:
+                return await moderation_view(request, 422, str(exc), target_id, reason)
+            except ModerationError as exc:
+                return await moderation_view(request, 409, str(exc), target_id, reason)
+            # An unfinished clean-up is shown, and retried, in the history.
+            return RedirectResponse(
+                "/moderation" if cleanup.done else "/history", status_code=303
+            )
         return await moderate(
             request,
             target_id,

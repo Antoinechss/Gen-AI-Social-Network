@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, Select, func, select, update
+from sqlalchemy import Row, Select, delete, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from genai_social.agents.reasoning.banter import ThreadView
@@ -171,25 +171,6 @@ class PostgresPlatformClient:
         await self._review(
             request_id, "rejected", rejection_reason=reason, reviewed_at=self._clock()
         )
-
-    async def remove_post(self, post_id: UUID, reason: str) -> str:
-        """Take a published post down: it becomes rejected, with the reason, and
-        its media_uri is returned. Repeating it changes nothing."""
-        now = self._clock()
-        async with self._sessions.begin() as session:
-            post = await session.get(PostRow, post_id, with_for_update=True)
-            if post is None:
-                raise PostNotFound(post_id)
-            if post.status == "pending_review":
-                raise PostStateConflict(
-                    f"post {post_id} isn't published: reject it in the admin tool"
-                )
-            if post.status == "published":
-                post.status = "rejected"
-                post.published_at = None
-                post.rejection_reason = reason
-                post.reviewed_at = now
-            return post.media_uri
 
     async def _review(self, request_id: UUID, status: str, **values: object) -> None:
         async with self._sessions.begin() as session:
@@ -463,6 +444,19 @@ class PostgresPlatformClient:
             if existing is None:  # pragma: no cover - the conflict implies a row
                 raise RuntimeError(f"no comment for key {idempotency_key!r}")
             return existing
+
+    async def delete_agent_relationship(
+        self, persona_id: UUID, other_handle: str
+    ) -> None:
+        """The public side of a relationship the admin deletes. Safe to repeat."""
+        other = select(PersonaRow.id).where(PersonaRow.handle == other_handle.lower())
+        async with self._sessions.begin() as session:
+            await session.execute(
+                delete(AgentRelationshipRow).where(
+                    AgentRelationshipRow.persona_id == persona_id,
+                    AgentRelationshipRow.other_id.in_(other),
+                )
+            )
 
     async def save_agent_relationship(
         self,

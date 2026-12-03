@@ -53,6 +53,7 @@ from genai_social.settings import (
 if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when enabled
     from mypy_boto3_s3 import S3Client
 
+    from genai_social.admin.takedown import PostgresTakedowns
     from genai_social.llm.metering import PaidCalls
     from genai_social.llm.tracing import Tracer
     from genai_social.media.frames import Frames
@@ -214,6 +215,22 @@ def build_embedder(settings: Settings) -> Embedder:
     from genai_social.llm.local_embedder import LocalEmbedder
 
     return LocalEmbedder(cache_dir=settings.embedder_cache_dir)
+
+
+def build_takedowns(
+    settings: Settings, sessions: Sessions, storage: MediaStorage
+) -> "PostgresTakedowns":
+    """Taking published posts down (admin/takedown.py). The memory of a removal is
+    embedded with the configured embedder, which is local or fake: nothing paid."""
+    from genai_social.admin.takedown import PostgresTakedowns
+
+    embedder = build_embedder(settings)
+    return PostgresTakedowns(
+        sessions,
+        build_public_media(settings, sessions, storage),
+        PostgresMemoryStore(sessions, embedder),
+        PostgresStoryStore(sessions, embedder),
+    )
 
 
 @asynccontextmanager

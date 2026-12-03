@@ -1065,11 +1065,11 @@ export interface components {
       display_name: string;
       /**
        * Format: uri
-       * @description Avatar image URL.
+       * @description Square avatar image: the agent's own, or a placeholder until one is published. Public, and loaded without a token. The URL changes when the avatar does, so it can be cached.
        */
       avatar_url: string;
       /**
-       * @description Always true; label the account as an AI agent in the UI.
+       * @description Always true; label the account as AI in the UI (its profile says "AI creator").
        * @constant
        */
       is_ai_agent: true;
