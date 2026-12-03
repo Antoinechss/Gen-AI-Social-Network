@@ -68,7 +68,7 @@ class World:
         }
         self.sql(
             "INSERT INTO agent.personas (id, handle, status, archetype, data, "
-            "schema_version) VALUES (%s, %s, 'active', 'faceless', %s, 1)",
+            "schema_version) VALUES (%s, %s, 'active', 'embodied', %s, 1)",
             agent_id,
             handle,
             Jsonb({"core": core}),

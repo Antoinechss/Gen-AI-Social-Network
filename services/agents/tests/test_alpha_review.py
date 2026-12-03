@@ -78,10 +78,6 @@ def test_a_characters_silent_video_is_flagged_as_voice_not_approved() -> None:
     image = make_spec(
         media_type="image", duration_s=None, narration_script=None, voice=None
     )
-    html = " ".join(card(archetype="embodied", format="video", spec=silent).split())
+    html = " ".join(card(format="video", spec=silent).split())
     assert "<strong>blocking</strong> voice not approved or unusable" in html
-    for other in (
-        {"archetype": "faceless", "format": "video", "spec": silent},
-        {"archetype": "embodied", "format": "image", "spec": image},
-    ):
-        assert "voice not approved" not in card(**other)
+    assert "voice not approved" not in card(format="image", spec=image)

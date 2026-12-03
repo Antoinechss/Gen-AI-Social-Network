@@ -73,7 +73,7 @@
         <p class="muted">No critique recorded.</p>
         {% endif %}
       </details>
-      <p class="muted">@{{ item.handle }} · {{ item.archetype }} · {{ item.format }} · submitted {{ item.submitted_at | utc }} UTC
+      <p class="muted">@{{ item.handle }} · {{ item.format }} · submitted {{ item.submitted_at | utc }} UTC
         · <span class="{{ 'urgent' if left.total_seconds() < 6 * 3600 else '' }}">{{ left | time_left }}</span></p>
     </div>
   </div>
