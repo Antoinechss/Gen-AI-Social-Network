@@ -91,54 +91,6 @@ the only lasting copy:** posts only store our URI, and providers delete theirs. 
 delete the local Docker volumes. Files of failed and rejected posts are kept too: nothing
 deletes them yet.
 
-## Narration through text to speech
-
-For faceless and partial personas, which the video provider can't narrate:
-the video is made with ambient sound, and a text-to-speech model says the narration in the
-persona's own voice, cloned from its recording (`voice.mp3` or `voice.wav`, see
-[persona-import.md](persona-import.md)). The model is `providers.fal.tts` in
-`services/agents/config/media.toml`: `fal-ai/f5-tts`, chosen by the owner after the listening
-test of 2026-12-02. **Verify its commercial-use terms on fal before any public launch**
-(#91); the fallback candidate is `fal-ai/lux-tts`, which has no request in `SPEECH_MODELS` yet. Each model also needs a request in `media/fal.py`
-(`SPEECH_MODELS`) and a price in `config/prices.toml` (per 1,000 characters); the worker
-refuses to start if a configured model has no price.
-
-Candidates, read on fal's pages on 2026-12-02:
-
-| Model | Price | Notes |
-|---|---|---|
-| `heygen/heygen-voice/turbo` | $0.004 per 1,000 characters (a $0.002 promo ended 2026-10-31) | reference audio, 44.1 kHz wav; its page says "commercial use" only |
-| `fal-ai/f5-tts` | $0.05 per 1,000 characters | reference audio and an optional transcript; "commercial use permitted" in its table |
-| `fal-ai/lux-tts` | unknown | both of fal's pages for it return 404: it can't be used yet |
-
-Before choosing, read each one's terms for commercial use and voice cloning (fal's
-Acceptable Use Policy wasn't read).
-
-### The listening test (run 2026-12-02: `fal-ai/f5-tts` was validated)
-
-Three short clips with each of the two usable models, in the same voice, so the owner can
-compare by ear. The recording is the owner's own synthetic voice file (5 to 30 s).
-
-| Clip | Text | Characters |
-|---|---|---|
-| 1. short | "France's longest land border is not in Europe. It is with Brazil." | about 65 |
-| 2. numbers and names | "Greenland covers about 2.2 million square kilometres. Africa covers about 30 million." | about 85 |
-| 3. longer | "On this map, Greenland looks as big as Africa. Slide it to the equator, and Africa is about fourteen times bigger." | about 113 |
-
-That is 300 characters per model: about $0.0012 with HeyGen and $0.015 with F5, so **about
-$0.017 for the six clips, at most $0.024 if the texts are longer, under the $0.05 limit**.
-The owner approved it on 2026-12-02 with a limit of $0.03 (expected: $0.0143 for the
-three texts above, 263 characters per model). Run it from `services/agents`, with `FAL_KEY`
-in the environment or the `.env`:
-
-```sh
-uv run python -m genai_social.dev.listen_tts PATH/TO/voice.mp3 OUT_DIR --approve-cost 0.03
-```
-
-It refuses to start without `--approve-cost`, refuses if the expected cost (prices.toml) is
-over it, stops if the cost fal reports passes it, saves nothing but the files
-`OUT_DIR/<model>-<n>.<wav, mp3...>` (the extension comes from the file's content), and prints what fal says it billed.
-
 ## A post shows a placeholder
 
 Its file isn't listed in `platform.public_media`. From `services/agents`:

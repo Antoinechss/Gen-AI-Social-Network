@@ -76,9 +76,8 @@ model = "fal-ai/kling-video/create-voice"
 effective_from = 2026-12-01
 requests = 0.007
 
-# Text to speech. Read on the models' fal pages 2026-12-02; the owner approved the listening
-# test at these prices and chose f5-tts (providers.fal.tts in config/media.toml). The heygen
-# entry is only a record of the candidate that wasn't chosen.
+# Text to speech, removed in December 2026 (ADR 0028). The entries stay, as prices are
+# never edited.
 [[prices]]
 provider = "fal"
 model = "fal-ai/f5-tts"
