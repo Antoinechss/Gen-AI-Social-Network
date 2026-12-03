@@ -36,6 +36,9 @@ from genai_social.llm.tracing import CallInfo, Tracer, Usage
 
 logger = logging.getLogger(__name__)
 
+NO_PERSONA = "moderation"
+"""Where a persona's handle goes, for a call that is no agent's."""
+
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
@@ -80,7 +83,7 @@ class PaidCalls:
         self,
         *,
         category: Category,
-        persona_id: UUID,
+        persona_id: UUID | None,
         tier: str | None,
         step: str,
         model: str,
@@ -105,8 +108,12 @@ class PaidCalls:
         A failed call costs what `send` says (FailedCall); if it doesn't know, its worst
         case stays reserved, unless it definitely wasn't billed.
         """
-        # Current limits, not the snapshot a running workflow may carry.
-        core = (await self._personas.get(persona_id)).core
+        # Current limits, not the snapshot a running workflow may carry. A call that is no
+        # agent's has only the global limits.
+        core = (
+            None if persona_id is None else (await self._personas.get(persona_id)).core
+        )
+        handle = core.handle if core else NO_PERSONA
         call_id = call_id or uuid4()
         ts = self._clock()
         estimate = self._worst_case(model, worst_case, ts)
@@ -128,7 +135,11 @@ class PaidCalls:
             langfuse_trace_id=trace_id,
             limits=BudgetLimits(
                 global_daily_eur=self._daily_budget_eur,
-                persona_daily_eur=Decimal(str(core.daily_budget_eur)),
+                persona_daily_eur=(
+                    Decimal(str(core.daily_budget_eur))
+                    if core
+                    else self._daily_budget_eur
+                ),
                 media_weekly_eur=self._weekly_media_budget_eur,
                 usd_to_eur=self._usd_to_eur,
             ),
@@ -137,7 +148,7 @@ class PaidCalls:
             await self._ledger.reserve(reservation)
         except BudgetExceeded as exc:
             logger.warning(
-                "@%s %s (%s) not sent: %s", core.handle, step, tier or category, exc
+                "@%s %s (%s) not sent: %s", handle, step, tier or category, exc
             )
             raise
 
@@ -145,7 +156,7 @@ class PaidCalls:
             CallInfo(
                 kind="embedding" if category == "embedding" else "generation",
                 persona_id=persona_id,
-                persona=core.handle,
+                persona=handle,
                 tier=tier or category,
                 step=step,
                 model=model,

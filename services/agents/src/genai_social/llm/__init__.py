@@ -1,4 +1,4 @@
-"""Real model providers: LiteLLM (Claude), OpenAI embeddings, budgets and tracing.
+"""Real model providers: LiteLLM (Claude), the local embedder, budgets and tracing.
 
 Keys stay SecretStr everywhere and are unwrapped only inside the expression that needs
 the value: never in a variable or a parameter of ours, which tracebacks with arguments

@@ -18,7 +18,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.media.client import Asset
 from genai_social.media.config import ProviderName, load_media_config
 from tests.factories import VOICE, embodied_module, make_persona, partial_module
-from tests.helpers import DRAFT, EMBODIED, FACELESS, PARTIAL, run, setup
+from tests.helpers import EMBODIED, FACELESS, PARTIAL, SPOKEN_LINE, run, setup
 from tests.media_fakes import FakeProvider, MediaLab
 
 LIMITS = load_video_limits()
@@ -64,7 +64,7 @@ def test_a_persona_at_the_limit_can_post_and_the_model_is_told_its_limit() -> No
     assert added_prompt_problem(persona, LIMITS) is None
     fakes = setup(persona)
     assert run(persona, fakes).status == "submitted"
-    narration = len(DRAFT.narration or "")
+    narration = len(SPOKEN_LINE)
     most = LIMITS.visual_chars(LIMITS.max_added_chars, narration)
     [prompt] = fakes.llm.prompts(VisualSpec)
     assert f"at most {most} characters together" in prompt
@@ -72,7 +72,7 @@ def test_a_persona_at_the_limit_can_post_and_the_model_is_told_its_limit() -> No
 
 def test_visuals_over_their_limit_are_sent_back() -> None:
     persona = embodied(LIMITS.max_added_chars)
-    most = LIMITS.visual_chars(LIMITS.max_added_chars, len(DRAFT.narration or ""))
+    most = LIMITS.visual_chars(LIMITS.max_added_chars, len(SPOKEN_LINE))
     long, fits = VisualSpec(prompt="v" * (most + 1)), VisualSpec(prompt="v" * most)
     fakes = setup(persona, long, fits)
     assert run(persona, fakes).status == "submitted"

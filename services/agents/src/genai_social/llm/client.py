@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from math import ceil
 from typing import Any
+from uuid import UUID
 
 import litellm
 from pydantic import BaseModel, SecretStr
@@ -101,7 +102,34 @@ class LiteLLMClient:
         validation_context: Mapping[str, object] | None = None,
         images: Sequence[MediaImage] = (),
     ) -> T:
-        spec = self._models.spec_for(persona.core.llm_profile, tier, step)
+        return await self.generate_for(
+            persona_id=persona.core.id,
+            profile=persona.core.llm_profile,
+            step=step,
+            tier=tier,
+            system=system,
+            prompt=prompt,
+            output_type=output_type,
+            validation_context=validation_context,
+            images=images,
+        )
+
+    async def generate_for[T: BaseModel](
+        self,
+        *,
+        persona_id: UUID | None,
+        profile: str,
+        step: str,
+        tier: LLMTier,
+        system: str,
+        prompt: str,
+        output_type: type[T],
+        validation_context: Mapping[str, object] | None = None,
+        images: Sequence[MediaImage] = (),
+    ) -> T:
+        """The same call for a model profile, and for an agent or, with no persona_id,
+        for a caller that isn't one (moderation): only the global limits apply."""
+        spec = self._models.spec_for(profile, tier, step)
         schema = output_schema(output_type)
 
         async def complete(attempt_prompt: str) -> Any:
@@ -139,7 +167,7 @@ class LiteLLMClient:
             input_tokens += sum(map(max_image_tokens, images))
             response = await self._calls.run(
                 category="llm",
-                persona_id=persona.core.id,
+                persona_id=persona_id,
                 tier=tier,
                 step=step,
                 model=spec.model,

@@ -40,7 +40,9 @@ class CostReservation:
     provider: str
     model: str
     tier: str | None
-    persona_id: UUID
+    persona_id: UUID | None
+    """None for a call that is not an agent's (moderation of what humans post): only the
+    global limits apply to it."""
     workflow_id: str | None
     run_id: str | None
     step: str

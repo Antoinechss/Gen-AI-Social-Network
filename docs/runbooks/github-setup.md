@@ -60,7 +60,6 @@ this, and a spending limit where the provider allows one:
 
 ```sh
 gh secret set LIVE_ANTHROPIC_API_KEY
-gh secret set LIVE_OPENAI_API_KEY
 gh secret set LIVE_LANGFUSE_PUBLIC_KEY
 gh secret set LIVE_LANGFUSE_SECRET_KEY
 ```

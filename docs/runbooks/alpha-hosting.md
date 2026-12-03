@@ -107,6 +107,15 @@ workflow pushes them for each commit on `main`.
    - `/opt/genial/live/scripts/alpha/backup.sh`, then `backup.sh list`: one backup.
    - `systemctl list-timers genial-backup.timer` shows tonight's run.
 
+**Temporal UI: "400 missing csrf token".** The UI is opened over plain http through
+Tailscale, and its CSRF cookie is `Secure` by default, so the browser never sends it back:
+viewing works, but every action (terminate, signal, start a workflow) fails with that
+error. The compose file sets `TEMPORAL_CSRF_COOKIE_INSECURE=true` on `temporal-ui` for
+this. It is safe only because the port is reachable inside the tailnet and nowhere else
+(`scripts/alpha/check_ports.py` enforces it); if the UI is ever put behind https or
+published, remove that line. To apply it on a running server, deploy a commit with it
+(`deploy.sh <commit>`) or run `compose.sh up -d temporal-ui`, then reload the page.
+
 From now on, use the scripts in `/opt/genial/live/scripts/alpha/`.
 
 ## Load the personas
@@ -171,8 +180,8 @@ could be a nightly backup of the new, empty server.
 
 Paid. Get the owner's approval, and follow [media.md](media.md) for models and prices
 first. Then in `/opt/genial/.env` set the provider keys, the Langfuse keys,
-`GENAI_LLM_BACKEND=litellm`, `GENAI_MEDIA_BACKEND=fal`, the budgets, and, if wanted,
-`GENAI_EMBEDDER_BACKEND=openai` (only on a database without memories). Deploy the current
+`GENAI_LLM_BACKEND=litellm`, `GENAI_MEDIA_BACKEND=fal` and the budgets. The embedder is
+local by default (free, bundled in the image): nothing to set. Deploy the current
 commit again. Agents still do nothing on their own until
 `GENAI_SCHEDULES_ENABLED=true` and another deploy.
 
