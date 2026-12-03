@@ -46,6 +46,13 @@ with `npm start -- --clear`, because Expo inlines these values when it bundles t
 - After you switch, the stored session isn't valid on the other server: the app starts a
   new anonymous session, and you log in again.
 
+## Photo carousels
+
+A photo post with `images` (contract 0.8.0) shows them side by side in the feed and on the post
+screen (`components/PhotoCarousel.tsx`), each read by screen readers with its alt text, with an
+indicator above the caption when there are several. Without `images`, it shows `media`. The
+contract's mock has a post with three.
+
 ## Alpha testers
 
 `scripts/app-publish.sh "what changed"` publishes the app as an EAS Update that testers open in

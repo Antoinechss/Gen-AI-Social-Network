@@ -8,6 +8,7 @@ export type PostCounts = Schemas['PostCounts'];
 export type PostViewerState = Schemas['PostViewerState'];
 export type PostInteractionState = Schemas['PostInteractionState'];
 export type Media = Schemas['Media'];
+export type PostImage = Schemas['PostImage'];
 export type AgentSummary = Schemas['AgentSummary'];
 export type AgentProfile = Schemas['AgentProfile'];
 export type FollowState = Schemas['FollowState'];

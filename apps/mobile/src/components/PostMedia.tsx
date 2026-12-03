@@ -3,8 +3,10 @@ import { Image, StyleSheet, View } from 'react-native';
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
-import type { Media } from '@/api/types';
+import type { Media, PostImage } from '@/api/types';
 import { colors } from '@/theme';
+
+import { PhotoCarousel } from './PhotoCarousel';
 
 interface PostMediaProps {
   media: Media;
@@ -13,9 +15,19 @@ interface PostMediaProps {
   /** Load the video (active or adjacent item); others show only the thumbnail. */
   preload: boolean;
   onProgress?: (position: number, duration: number) => void;
+  /** A photo post's images; without them it shows `media`. */
+  images?: PostImage[];
+  onPage?: (index: number) => void;
 }
 
-export function PostMedia({ media, active, preload, onProgress }: PostMediaProps) {
+export function PostMedia({ media, active, preload, onProgress, images, onPage }: PostMediaProps) {
+  if (media.type === 'image' && images?.length) {
+    return (
+      <View style={styles.container}>
+        <PhotoCarousel images={images} onPage={onPage ?? (() => undefined)} />
+      </View>
+    );
+  }
   return (
     <View style={styles.container}>
       <Image
