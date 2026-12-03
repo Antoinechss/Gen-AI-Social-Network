@@ -25,7 +25,7 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | Variable | Default | |
 |---|---|---|
 | `GENAI_DATABASE_URL` | `postgresql+psycopg://genai:genai@localhost:5433/genai` | personas, memory and platform (always Postgres) |
-| `GENAI_TOPIC_SIMILARITY_THRESHOLD` | `0.85` | faceless topic dedup (cosine) |
+| `GENAI_TOPIC_SIMILARITY_THRESHOLD` | `0.82` | faceless topic dedup (cosine); measured in [tests/topic_threshold](tests/topic_threshold/results.md) |
 | `GENAI_LLM_BACKEND` | `fake` | `fake`: canned, always-valid answers, no model called; `litellm`: Claude (paid) |
 | `GENAI_MEDIA_BACKEND` | `fake` | `fake`: placeholder `fake://media/...` URIs; `fal` or `replicate`: real images and videos (paid), see [Real media](#real-media) |
 | `GENAI_MEDIA_STORAGE` | `s3` | where our copies of generated media are: `s3` (see [Media storage](#media-storage)), or `local`, for tests only |
