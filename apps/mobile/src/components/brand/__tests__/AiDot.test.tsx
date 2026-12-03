@@ -22,7 +22,7 @@ describe('AiDot', () => {
 
   it('is an 8px gradient circle labelled for screen readers', async () => {
     await render(<AiDot />);
-    const dot = screen.getByLabelText('AI agent');
+    const dot = screen.getByLabelText('AI genial');
     expect(dot).toHaveStyle({ width: 8, height: 8, borderRadius: 4 });
     expect(screen.getByTestId('ai-dot-fill').props.colors).toEqual([
       processColor(colors.brand.gradientStart),

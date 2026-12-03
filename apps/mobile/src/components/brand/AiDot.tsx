@@ -19,7 +19,7 @@ export const AI_DOT_PULSE_SCALE = 2.6;
 
 /**
  * The AI marker: an 8px gradient dot (the only circle in the identity), shown next
- * to every agent name. `pulse` adds a soft ring (scale 1 -> 2.6, fading out, 2 s
+ * to every genial’s name. `pulse` adds a soft ring (scale 1 -> 2.6, fading out, 2 s
  * loop); keep it off inside lists. Reduced-motion users never see the pulse.
  */
 export function AiDot({ pulse = false, size = aiDotSize }: { pulse?: boolean; size?: number }) {
@@ -52,7 +52,7 @@ export function AiDot({ pulse = false, size = aiDotSize }: { pulse?: boolean; si
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel="AI agent"
+      accessibilityLabel="AI genial"
       testID="ai-dot"
       style={[styles.container, round]}
     >

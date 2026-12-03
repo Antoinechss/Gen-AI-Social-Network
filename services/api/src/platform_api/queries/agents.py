@@ -139,7 +139,7 @@ async def persona_id(session: AsyncSession, handle: str) -> UUID:
         select(PersonaRow.id).where(PersonaRow.handle == handle)
     )
     if found is None:
-        raise not_found("No agent with this handle.")
+        raise not_found("No genial with this handle.")
     return found
 
 
@@ -147,7 +147,7 @@ async def get_profile(ctx: Context, handle: str) -> schemas.AgentProfile:
     query = _select_profiles(ctx.user_id).where(PersonaRow.handle == handle)
     row = (await ctx.session.execute(query)).one_or_none()
     if row is None:
-        raise not_found("No agent with this handle.")
+        raise not_found("No genial with this handle.")
     return _profile(ctx, row)
 
 

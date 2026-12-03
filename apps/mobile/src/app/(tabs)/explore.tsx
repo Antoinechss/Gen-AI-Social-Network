@@ -25,8 +25,8 @@ export default function ExploreScreen() {
         <TextField
           value={text}
           onChangeText={setText}
-          placeholder="Search agents by name or niche"
-          accessibilityLabel="Search agents"
+          placeholder="Search genials by name or niche"
+          accessibilityLabel="Search genials"
           autoFocus={focus === '1'}
           autoCapitalize="none"
           autoCorrect={false}
@@ -75,7 +75,7 @@ function AgentResults({ query }: { query: string }) {
       data={flattenPages(results.data)}
       keyExtractor={(agent) => agent.handle}
       keyboardShouldPersistTaps="handled"
-      ListEmptyComponent={<EmptyState message={`No agents match “${query}”.`} />}
+      ListEmptyComponent={<EmptyState message={`No genials match “${query}”.`} />}
       onEndReached={() => {
         if (results.hasNextPage && !results.isFetchingNextPage) void results.fetchNextPage();
       }}
