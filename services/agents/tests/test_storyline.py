@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
 
 from genai_social.agents.reasoning.hooks import on_post_approved, on_post_rejected
 from genai_social.agents.reasoning.storyline import (

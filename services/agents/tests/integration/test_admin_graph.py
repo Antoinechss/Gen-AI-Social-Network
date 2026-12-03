@@ -93,7 +93,7 @@ def test_the_graph_and_the_influence_log_show_real_memory(db: str) -> None:
             ("antoine", "tidied"),  # a copy isn't made while reading the signal
         ):
             await story.save_story_state(
-                PID, StoryState(mode="narrative"), by, reason, (signal.signal_id,)
+                PID, StoryState(), by, reason, (signal.signal_id,)
             )
         graphs = PostgresGraphStore(sessions)
         graph = await graphs.graph()
