@@ -18,7 +18,6 @@ from genai_social.agents.reasoning.banter import (
     ThreadView,
     can_comment_on_post,
     choose_target,
-    takes_part,
 )
 from genai_social.agents.schemas.engagement import BanterDraft
 from genai_social.agents.schemas.loop import Comment, EngagementConfig
@@ -33,7 +32,7 @@ from genai_social.agents.workflows.models import (
 )
 from genai_social.fakes.story import InMemoryStoryStore
 from tests.fakes import FakeDeps, FakePlatform
-from tests.helpers import EMBODIED, FACELESS, OBSERVATION, PARTIAL, in_temporal, setup
+from tests.helpers import EMBODIED, OBSERVATION, in_temporal, setup
 
 NOW = datetime(2026, 12, 2, 15, tzinfo=UTC)
 TODAY = NOW.replace(hour=0)
@@ -65,14 +64,6 @@ def thread(
     owner: str, comments: tuple[Comment, ...] = (), *, owner_id: UUID | None = None
 ) -> ThreadView:
     return ThreadView(uuid4(), owner_id or uuid4(), owner, "a caption", comments)
-
-
-# --- Who takes part ---
-
-
-def test_topic_mode_accounts_never_take_part() -> None:
-    assert takes_part(EMBODIED) and takes_part(PARTIAL)
-    assert not takes_part(FACELESS)  # no character: topic mode
 
 
 # --- The caps ---
@@ -274,15 +265,12 @@ def test_an_agent_plans_drafts_and_publishes_a_comment_without_review() -> None:
     assert again == comment_id and len(fakes.platform.agent_comments) == 1  # idempotent
 
 
-def test_topic_mode_the_call_cap_and_the_daily_cap_all_stop_it_before_any_call() -> (
-    None
-):
+def test_the_call_cap_and_the_daily_cap_stop_it_before_any_call() -> None:
     fakes, _, _ = banter_world()
     acts = EngagementActivities(fakes.deps)
     plan = lambda persona: run(
         acts.plan_banter(PlanBanterInput(persona=persona, config=CONFIG, now=NOW))
     )
-    assert plan(FACELESS) is None  # topic mode never takes part
     fakes.costs.calls_today["Banter"] = CONFIG.banter_calls_per_day
     assert plan(EMBODIED) is None  # the call cap, from the ledger
     fakes.costs.calls_today["Banter"] = 0
@@ -309,9 +297,7 @@ def test_a_comment_that_follows_a_meta_comment_is_dropped_not_published() -> Non
     assert done is None and fakes.platform.agent_comments == []
 
 
-def test_the_workflow_comments_once_per_tick_for_a_character_and_never_for_topic_mode() -> (
-    None
-):
+def test_the_workflow_comments_once_per_tick() -> None:
     def tick(persona: Persona) -> tuple[FakeDeps, object]:
         fakes = setup(persona, BanterDraft(text="Lovely!"))
         fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
@@ -327,10 +313,8 @@ def test_the_workflow_comments_once_per_tick_for_a_character_and_never_for_topic
 
         return fakes, in_temporal(fakes, scenario)
 
-    character, _ = tick(EMBODIED)
-    assert len(character.platform.agent_comments) == 1  # one per tick
-    topic, _ = tick(FACELESS)
-    assert topic.platform.agent_comments == [] and topic.llm.count(BanterDraft) == 0
+    fakes, _ = tick(EMBODIED)
+    assert len(fakes.platform.agent_comments) == 1  # one per tick
 
 
 def test_what_a_person_wrote_never_reaches_the_prompt_or_the_memory() -> None:

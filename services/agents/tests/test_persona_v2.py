@@ -1,5 +1,4 @@
-"""Persona schema v2: story_mode, the faceless module's style images and the
-character kind. Files written before them must still import."""
+"""Persona schema v2: the faceless module's style images and the character kind. Files written before them must still import."""
 
 from typing import Any
 
@@ -39,35 +38,6 @@ def persona(module: dict[str, Any], **core: Any) -> Persona:
             "module": module,
         }
     )
-
-
-@pytest.mark.parametrize(
-    ("module", "expected"),
-    [
-        (embodied_module(), "narrative"),
-        (partial_module(), "narrative"),
-        (faceless_module(), "topic"),
-    ],
-    ids=["embodied", "partial", "faceless"],
-)
-def test_story_mode_follows_the_archetype_when_left_out(
-    module: dict[str, Any], expected: str
-) -> None:
-    assert persona(module).core.story_mode == expected
-
-
-def test_a_story_mode_that_is_set_is_kept() -> None:
-    assert (
-        persona(faceless_module(), story_mode="narrative").core.story_mode
-        == "narrative"
-    )
-    assert persona(embodied_module(), story_mode="topic").core.story_mode == "topic"
-    assert persona(faceless_module(), story_mode=None).core.story_mode == "topic"
-
-
-def test_an_unknown_story_mode_is_refused() -> None:
-    with pytest.raises(ValidationError):
-        persona(embodied_module(), story_mode="saga")
 
 
 def test_files_from_before_v2_still_import() -> None:

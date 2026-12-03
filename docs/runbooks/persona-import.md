@@ -17,8 +17,8 @@ neither deletes a persona. Why it works this way:
   narrated. Embodied personas are narrated by the video provider; the others (faceless and
   partial) by text to speech, once a model is chosen ([media.md](media.md))
 
-Files from before the v2 fields (`story_mode`, `character_kind`,
-`style_reference_images`) import unchanged.
+Files from before the v2 fields (`character_kind`, `style_reference_images`) import
+unchanged.
 
 Other files are ignored. A persona's `id` and `handle` never change after its first import.
 

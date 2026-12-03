@@ -10,7 +10,7 @@ from uuid import UUID
 from temporalio import activity
 
 from genai_social.agents.reasoning.agent_relationships import record_interaction
-from genai_social.agents.reasoning.banter import choose_target, takes_part
+from genai_social.agents.reasoning.banter import choose_target
 from genai_social.agents.reasoning.engagement import (
     check_drafts,
     plan_batches,
@@ -93,11 +93,10 @@ class EngagementActivities:
     @activity.defn(name="engagement_plan_banter")
     async def plan_banter(self, request: PlanBanterInput) -> BanterPlan | None:
         """What to comment on this tick, if anything (ADR 0021): another agent's post, or
-        an agent's comment on my own post. Topic-mode accounts never take part, and
-        the damping caps and the daily call cap are checked here, before any call."""
+        an agent's comment on my own post. The damping caps and the daily call cap are checked here, before any call."""
         persona, config, now = request.persona, request.config, request.now
         story, pid, handle = self._deps.story, persona.core.id, persona.core.handle
-        if story is None or not takes_part(persona):
+        if story is None:
             return None
         today = now.replace(hour=0, minute=0, second=0, microsecond=0)
         with step_failed_is_non_retryable():
