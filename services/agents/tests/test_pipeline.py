@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+from dataclasses import replace
+from datetime import date
 from typing import Any
 
 import pytest
@@ -24,10 +26,12 @@ from genai_social.agents.schemas.drafting import (
     VisualSpec,
 )
 from genai_social.agents.schemas.loop import PostPlan, Reflection
+from genai_social.agents.schemas.memory import DaySummary
 from genai_social.agents.schemas.persona import Persona
+from genai_social.fakes.story import InMemoryStoryStore
 from genai_social.llm.tracing import CONTENT_STEPS
 from tests.factories import VOICE, embodied_module, faceless_module, make_persona
-from tests.fakes import FakeDeps, FakeMemory
+from tests.fakes import FakeDeps, FakeMedia, FakeMemory
 from tests.helpers import (
     DRAFT,
     EMBODIED,
@@ -508,15 +512,29 @@ def test_reflection_still_runs_once() -> None:
 def test_no_step_whose_content_may_be_sent_is_given_a_comment(
     persona: Persona,
 ) -> None:
-    marker = "ZEBRA-COMMENT-7731"
-    fakes = setup(persona)
+    comment, remembered = "ZEBRA-COMMENT-7731", "ZEBRA-MEMORY-5502"
+    media = FakeMedia()
+    media.previews = (IMAGE,)  # so that MediaCritique asks the model
+    fakes = setup(persona, media=media)
     fakes.platform.observation = fakes.platform.observation.model_copy(
-        update={"top_comments": (human_comment(marker),)}
+        update={"top_comments": (human_comment(comment),)}
     )
+    store = InMemoryStoryStore()
+    day = DaySummary(
+        day=date(2026, 11, 26), text=remembered, sources=(), comment_ids=()
+    )
+    asyncio.run(store.save_day_summary(persona.core.id, day))
+    fakes.deps = replace(fakes.deps, story=store)
+
     run(persona, fakes)
-    seen = {c.step for c in fakes.llm.calls if marker in c.prompt}
-    assert "Reflect" in seen  # the comment did reach the run
-    assert not seen & CONTENT_STEPS
-    assert {"DraftText", "WriteSpec", "TextCritique"} <= {
-        c.step for c in fakes.llm.calls
+
+    given = {c.step: c.prompt for c in fakes.llm.calls}
+    assert comment in given["Reflect"] and remembered in given["Plan"]
+    expected = CONTENT_STEPS - (set() if persona.knowledge else {"FactCheck"})
+    assert expected <= set(given)  # every step that may send content did run
+    leaked = {
+        c.step
+        for c in fakes.llm.calls
+        if c.step in CONTENT_STEPS and (comment in c.prompt or remembered in c.prompt)
     }
+    assert not leaked

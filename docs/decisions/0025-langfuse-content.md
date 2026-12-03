@@ -4,6 +4,8 @@
   given a person's comment.
 - **Date:** 2026-12-02, decided 2026-12-03
 - **Source:** issue #124
+- **Amends:** [0003](0003-litellm.md) and [0019](0019-memory-and-storylines.md): Langfuse no
+  longer gets metadata only.
 
 ## Context
 Langfuse got only metadata (persona, tier, step, model, tokens, cost), because prompts and
@@ -15,7 +17,8 @@ post can't be traced back to the prompt that made it.
   (system and user, images only counted) and their answer to Langfuse. It is off by default
   in the code and in development, and **on by default in the alpha compose**.
 - Only these steps send content: `DraftText`, `FactCheck`, `WriteSpec`, `TextCritique` and
-  `MediaCritique`. None of them is given a person's comment, so a deletion stays complete.
+  `MediaCritique`. None of them is given a person's comment or memory made from one; what the plan's own words
+  may echo is under Consequences.
   The list is an allowlist in code (`CONTENT_STEPS`, llm/tracing.py): a new step sends
   metadata only until it is added, and tests run whole posts to check that no listed step
   gets a comment.
