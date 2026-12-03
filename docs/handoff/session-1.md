@@ -17,14 +17,13 @@ The older sections below are history: where they disagree with this one, this on
 | 1. Story and topic modes removed | merged (#179, `c916480`) | |
 | 2. Faceless and partial personas removed | merged (#186, `46d2393`) | |
 | 3. Text to speech removed | merged (#189, `2d442f7`) | |
-| 4. #56: canon extraction, consistency checks, repetition check for characters | PR open, waiting for the owner's approval | `feat/canon-checks` |
-| 5. Budgets, safety-only critique, Kling 4.0 video days, photo posts | built, **local only** | `feat/alpha-media-policy` |
+| 4. #56: canon extraction, consistency checks, repetition check for characters | merged (#192, `4e5978d`); #56 reopened until a real-model simulation runs | |
+| 5. Budgets, safety-only critique, Kling 4.0 video days, photo posts | rebased on main, tested, **local only** | `feat/alpha-media-policy` |
 
 Step 5 exists only in the checkout `Gen-AI-Social-Network` on the owner's machine: don't
-delete its branch. It is still stacked on step 4's old tip, `2a437db` (also
-`backup/canon-checks-pre-rebase`): rebase what came after it on main. Each step was reviewed by
-the reviewer subagent and its findings fixed; the merges of main done after a review weren't
-reviewed again.
+delete its branch before it is merged. Its old tip, from before the rebase, is
+`backup/alpha-media-policy-pre-rebase`. Each step was reviewed by the reviewer subagent and its
+findings fixed; the merges and rebases done after a review weren't reviewed again.
 
 ### Remaining steps, in order
 
@@ -239,12 +238,6 @@ folder; the change of direction makes the import moot for any that aren't human.
   Nothing paid ran. The dev stack was restarted once after #96 (fake backends, schedules paused); it still needs
   `alembic upgrade head` and a restart for #115 and #111 (migrations up to 0023).
 - 2026-12-03: #129, #139, #146, #133, #150, #151 merged; queue replaced by the owner's new order.
-- 2026-12-03 (human-only refactor): step 1 is PR #179. Steps 2 to 5 are built on local branches
-  `refactor/human-personas-only`, `refactor/remove-tts`, `feat/canon-checks` (#56) and
-  `feat/alpha-media-policy`, stacked in that order: each is pushed once the one before it is merged
-  (CI minutes). Owner decisions are in ADR 0029. After deploying: set `GENAI_USD_TO_EUR=0.86` and the
-  budgets on the server (6 per persona, 15 a day, 45 a week of media), remove
-  `GENAI_ALPHA_REVIEW_MODE`, run the migrations (0029), and deploy only when no post run is
-  waiting to generate (one with an already sent Kling O3 job would abandon it). The Drive copies of the five `persona.json` still say a daily budget
-  of 3: the next import would bring it back (the setting overrides it). The paid Kling 4.0 test with
-  Livia waits for her voice ID.
+- 2026-12-03 (human-only refactor): steps 1 to 4 merged (#179, #186, #189, #192); step 5 is
+  `feat/alpha-media-policy`. Owner decisions are in ADR 0029; what to do after deploying is
+  under "After deploying" above.
