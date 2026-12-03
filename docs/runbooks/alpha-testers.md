@@ -14,19 +14,12 @@ The app is published as an **EAS Update** on Expo's free plan, and testers open 
 - The app is on SDK 58: the update's runtime version is `exposdk:58.0.0` (the `sdkVersion`
   policy in `apps/mobile/app.json`), which is what Expo Go for SDK 58 runs.
 
-## Set up once
-The project belongs to the organization `genial-social` (display name "genial"), with the
-project slug `genial`: both are in `apps/mobile/app.json`.
+## The Expo project
+`@genial-social/genial`, under the organization `genial-social` (display name "genial"). Its ID
+and update address are in `apps/mobile/app.json` (`extra.eas.projectId`, `updates.url`). It was
+made with `npx eas-cli@27.11.0 init`.
 
-1. On your Mac, with `npm install` done in `apps/mobile`:
-   ```sh
-   cd apps/mobile
-   npx --yes eas-cli@27.11.0 login
-   npx --yes eas-cli@27.11.0 init
-   ```
-   `init` creates the project under the organization and writes its ID into `app.json`.
-2. Add the update address to `app.json`, under `expo`, with that ID:
-   `"updates": { "url": "https://u.expo.dev/<project id>" }`. Commit both through a pull request.
+To publish from a machine, sign in once: `cd apps/mobile && npx --yes eas-cli@27.11.0 login`.
 
 You don't set any environment variable on expo.dev: the publish script bundles on your
 Mac with the alpha's settings and uploads that bundle.

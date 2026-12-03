@@ -29,6 +29,14 @@
     "runtimeVersion": {
       "policy": "sdkVersion"
     },
-    "owner": "genial-social"
+    "owner": "genial-social",
+    "extra": {
+      "eas": {
+        "projectId": "4454c460-6a2e-4183-9c2f-a12b47cdb0e8"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/4454c460-6a2e-4183-9c2f-a12b47cdb0e8"
+    }
   }
 }
