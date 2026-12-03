@@ -20,7 +20,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.gateway import max_tokens_in, price_usd
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units
-from genai_social.llm.tracing import Usage
+from genai_social.llm.tracing import CONTENT_STEPS, Usage
 
 DEADLINE_S = 110.0
 """For one generate(), validation retries included. Below the activities' 2 minute
@@ -78,6 +78,7 @@ class LiteLLMClient:
         calls: PaidCalls,
         deadline_s: float = DEADLINE_S,
         http_client: Any | None = None,
+        trace_content: bool = False,
     ) -> None:
         """`http_client` replaces LiteLLM's HTTP client in tests."""
         for spec in models.models.values():
@@ -88,6 +89,7 @@ class LiteLLMClient:
         self._api_key = api_key
         self._calls = calls
         self._deadline_s = deadline_s
+        self._trace_content = trace_content
         self._http_client = http_client
 
     async def generate[T: BaseModel](
@@ -131,6 +133,11 @@ class LiteLLMClient:
         for a caller that isn't one (moderation): only the global limits apply."""
         spec = self._models.spec_for(profile, tier, step)
         schema = output_schema(output_type)
+        # An agent's own calls only (a call with no persona is about people), and only
+        # for steps that are never given comments.
+        traced = (
+            self._trace_content and persona_id is not None and step in CONTENT_STEPS
+        )
 
         async def complete(attempt_prompt: str) -> Any:
             async def send() -> Any:
@@ -178,6 +185,12 @@ class LiteLLMClient:
                 send=send,
                 usage_of=lambda r: _usage(r, spec.model),
                 secrets=(self._api_key,),
+                trace_input=(
+                    _traced_input(system, attempt_prompt, images) if traced else None
+                ),
+                trace_output_of=(
+                    (lambda r: r.choices[0].message.content) if traced else None
+                ),
             )
             return _answer(response, spec.model)
 
@@ -203,6 +216,14 @@ def _usage(response: Any, model: str) -> Usage:
         Units(response.usage.prompt_tokens, response.usage.completion_tokens),
         cost_usd=Decimal(str(cost)) if cost else None,
     )
+
+
+def _traced_input(
+    system: str, prompt: str, images: Sequence[MediaImage]
+) -> list[dict[str, str]]:
+    """The prompts as Langfuse shows them (images only counted)."""
+    user = prompt + (f"\n[{len(images)} image(s)]" if images else "")
+    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
 def _answer(response: Any, model: str) -> Any:

@@ -571,6 +571,7 @@ class FakeCosts:
 class FakeTracer:
     def __init__(self) -> None:
         self.calls: list[tuple[CallInfo, Usage | str]] = []
+        self.outputs: list[object | None] = []
 
     def trace_id(self, call_id: UUID) -> str | None:
         return call_id.hex
@@ -586,7 +587,8 @@ class FakeTrace:
     tracer: FakeTracer
     info: CallInfo
 
-    def succeed(self, usage: Usage) -> None:
+    def succeed(self, usage: Usage, output: object | None = None) -> None:
+        self.tracer.outputs.append(output)
         self.tracer.calls.append((self.info, usage))
 
     def fail(self, reason: str) -> None:

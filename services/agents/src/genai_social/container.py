@@ -108,6 +108,7 @@ def build_llm(settings: Settings, calls: "PaidCalls | None") -> LLMClient:
         models=load_llm_model_map(),
         api_key=_key(settings.anthropic_api_key, "ANTHROPIC_API_KEY"),
         calls=calls,
+        trace_content=settings.langfuse_log_content,
     )
 
 
