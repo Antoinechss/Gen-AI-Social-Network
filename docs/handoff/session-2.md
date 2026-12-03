@@ -36,35 +36,32 @@ and `git log origin/main` before trusting a state.
   `GET /me/reports` (listed in `NOT_IMPLEMENTED_YET` in services/api/tests/contract.py until it is built),
   the 429 on `PATCH /me`, and moderation documented on comments and sign-up.
 
-### In progress (open PRs) — none is approved to merge yet except the handoff PRs
+### Merged on 2026-12-03 (the owner approved this order)
+#131, #118, #114, #110 (plus: pushes to main skip the tests, they only build and publish), #119,
+#140, #144, #130 (ADR 0023 Accepted), #137 (contract 0.6.0), #141 (contract 0.7.0).
+
+### In progress (open PRs) — **none is approved to merge**
 | PR | What | State |
 |---|---|---|
-| **#130** (issue #100) | Moderation 2: reports. The four moderation reasons, `username` target, hiding after three different reporters (`comments.hidden_at`: tombstone to everyone but the author), `reports.status` + `GET /me/reports`, migration **0024**, app screens (report reasons per target, "Report user", "My reports"). Agents' db layer now skips hidden comments everywhere | Opus review done, 3 blockers fixed (real lock for the third report, erased usernames cleared from reports, agents never read hidden comments). Main merged in; needs main merged again before merging. **Needs the owner's approval** |
-| **#110** (issue #109) | CI slimming: images only on main, amd64 only, layered Dockerfiles, keep last 2 images on GHCR (`scripts/ci/prune-images.sh`), concurrency groups, `deploy.sh` uses the images already on the server if GHCR lacks them | Reviewed (2 blockers fixed). **Needs approval.** Option for the owner: skip re-running tests on pushes to main (about -39% minutes instead of -26%). The agents image grew 340 MB with the local embedder (ADR 0024): the layered Dockerfile matters for GHCR's 2 GB |
-| **#114** (issue #113) | Temporal UI: `TEMPORAL_CSRF_COOKIE_INSECURE=true` on `temporal-ui`, documented | **Needs approval.** Not tried on the real server: after merging, deploy or `compose.sh up -d temporal-ui`, then try a terminate/signal |
-| **#118** (issue #116) | An invalid `GENAI_S3_ENDPOINT` is named (never its value) instead of blaming `GENAI_ADMIN_TOKEN` | **Needs approval** |
-| **#119** (issue #117) | Runbook: R2 location hint (the alpha's buckets) vs jurisdiction, 75 GB disk, Hostinger, x86 | **Needs approval.** Same table row as #110: merge main into whichever goes second |
-| **#131** (issue #92) | Dependabot ignores Python minor/major image bumps | **Needs approval** |
-| **#137** (issue #101, contract) | Contract 0.6.0 for moderation 3: `GET /me/restrictions` (what moderators did, with the reason), `POST .../appeal`, a `muted` 403 with `until`, an `account_banned` 403 on sign-in. Two entries in `NOT_IMPLEMENTED_YET` | Not reviewed by a subagent yet. **Needs approval.** The #101 implementation (API enforcement, tables + migration 0025, the admin queue, app screens) is not started: it builds on #130 and this PR |
-| **#140** (issue #103, A2) | Admin **Today** page (`/today`, login lands on it): needs a look (spend, failed runs, moderation queue/pending, stale review), review count, activity since midnight UTC, spend vs cap; read-only; canon conflicts "not measured yet" | Opus review done, blocker fixed (failed runs are counted as runs, not calls). Not seen in a browser or on a phone. **Needs approval.** #101 adds "reports waiting" to it |
-| **#144** (issue #104, A3) | Admin **Stats** page (`/stats`): alpha pass criteria (met / missed / not measured), 14-day activity chart, engagement per agent. **Stacked on #140** | Opus review done, blocker fixed ("no failed run recorded" is not proof of none). **Needs approval, after #140** |
-| **#141** (issue #102, A1 contract) | Contract 0.6.0 for events: `POST /app-events` (app open/close, batches of 50, idempotent). Post views stay on `POST /views` and will also be written to the `events` table | **Needs approval.** Both #137 and #141 bump to 0.6.0: the second to merge becomes 0.7.0 and merges the two `NOT_IMPLEMENTED_YET` sets. The A1 implementation is not started |
+| **#152** | The alpha server's facts (runbook, ADR 0017 note, this file) | Docs only. Needs approval |
+| **#153** | Contract 0.7.1: the 403 `account_banned` on sign-in, what a banned account can do | Needs approval. **Before #154** |
+| **#154** (issue #101) | Moderation 3: queue, sanctions, appeals, app screen; migration 0025 | Reviewed, findings fixed. Contains #153's commits. Needs approval. Not seen in a browser or on a phone |
+| **#155** (issue #102) | `platform.events`, `POST /app-events`, app open/close; migration 0025 | Reviewed, blocker fixed. Needs approval. **Whichever of #154 and #155 merges second renumbers its migration to 0026** (and both touch `NOT_IMPLEMENTED_YET`, `api_tables.py`, `accounts.py`) |
 
-### Next, in this order
-Suggested merge order for the owner: #131, #118, #114, #110 then #119 (same runbook row), #140 then #144,
-#130, #137 and #141 (whichever second moves to contract 0.7.0 and merges the two `NOT_IMPLEMENTED_YET`
-sets). Before each merge, merge main into the branch (branch protection requires it) and, for #130,
-check the migration number (0024 today).
-1. **#101 Moderation 3: admin queue and sanctions** (needs #130 and #137): keep, hide, mute 24 h / 7 days,
-   ban, reasons to the user, appeals, a decision log, one queue (moderation items, reports, appeals) sorted
-   by severity, works on phone; migration 0025; also add "reports waiting" to the Today page.
-2. **A1 #102 implementation** (needs #141): `events` table (append-only, no IP, erased with the account),
-   `POST /app-events`, post views also written as events, app open/close reporting from the app.
-3. **A4 #105** agent pages + decision timeline (part of #60; its admin powers write: only through the
-   existing stores, ADR 0019), **A5 #106** relationship graph + influence log (read-only).
-4. Small: **#91** follow-ups for text to speech (f5-tts commercial-use terms before any public launch;
-   fallback `fal-ai/lux-tts`).
-5. Moderation 4 (AI labelling and legal basics) was in the owner's spec but not yet requested: ask.
+### Next
+1. Merge what the owner approves: #153, #154, then #155.
+2. **A4 #105** agent pages + decision timeline, **A5 #106** relationship graph + influence log.
+3. Small: **#91** (text to speech follow-ups), **#132** (harden the 3-report hide before a public launch).
+4. Moderation 4 (AI labelling and legal basics): not yet requested, ask.
+
+## Decisions of 2026-12-03 and what came of them
+- Three reports hiding a comment is fine for the alpha; harden before public launch (#132).
+- A temporary hide doesn't erase agent memory; an admin removal does, like a deletion (#154).
+- A `queue` or `block` verdict's reason must never be empty (#154: filled in code).
+- One real Haiku moderation call (approved, run by the owner): `publish`, USD 0.000139. The guard
+  hook blocks a session from pointing settings at a `.env`: ask the owner to run paid checks.
+- To confirm (in #154's description): "keep" tells the author nothing; a reported post can only
+  be kept; a banned person with no session left can't read the reason or appeal.
 
 ## Decisions the owner gave that are not (yet) in an ADR or CLAUDE.md
 - **GitHub plan:** Pro, 3,000 Actions minutes a month and 2 GB of storage (GHCR): the reason for #110.
@@ -143,10 +140,10 @@ check the migration number (0024 today).
   listening clips in `~/Movies/genial-tts-listening/` (if the owner ran it): safe to delete.
 
 ## Questions waiting for the owner
-1. Approve #110, #114, #118, #119, #131, #137, #140, #141, #144 (and #110's option: skip tests on main pushes).
-2. Approve #130 (reports). Approve ADR 0023 (move it to Accepted); approve one real Haiku moderation call; set `MODERATION_TOKEN`; when to turn moderation on
-   (`API_MODERATION_BACKEND=remote`, `moderation` in `COMPOSE_PROFILES`).
-3. What the alpha server actually runs (backends, budgets, schedules), so this file can say it.
+1. Approve #152, #153, #154, #155.
+2. The choices listed for #154 above.
+3. Moderation stays off until `MODERATION_TOKEN`, `API_MODERATION_BACKEND=remote` and `moderation`
+   in `COMPOSE_PROFILES` are set on the server: when?
 4. Moderation 4 (AI labelling, terms of use, contact page): start it?
 
 ## Log
@@ -159,3 +156,8 @@ check the migration number (0024 today).
   before it was hidden is NOT erased: an open question, tracked with the abuse risks (3 new accounts can hide a
   comment; a decided username report can't be refiled; the reporter can't appeal) in the issue "Reports: abuse of
   the 3-report hide...". Dependabot (#131), S3 message (#118) and runbook (#119) PRs are open.
+- 2026-12-03: the ten approved PRs merged; #152 to #155 opened. Session 1 worked in parallel (it
+  merged #129, #139, #146, #133 meanwhile): with strict up-to-date merging, each other merge restarts
+  a waiting `gate`. The first main run under #110 timed out pruning a backlog of old images; later
+  runs passed. Worktrees left in `..`: `wt-101`, `wt-102`, `wt-login-contract`, `wt-facts`, and
+  `wt-runbook` (merged branch; its uncommitted edit is superseded by #152: the owner may discard it).
