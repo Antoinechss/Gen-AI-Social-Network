@@ -64,7 +64,9 @@ export interface paths {
      * @description Sign in with email and password or an OAuth ID token. Wrong credentials and
      *     unknown accounts return the same `401` (`invalid_credentials`) so the API
      *     never reveals whether an email is registered. An anonymous token, if sent,
-     *     attaches that device's history to the account.
+     *     attaches that device's history to the account. A banned account is refused with
+     *     a `403` (`account_banned`) after the credentials are checked, and can't sign
+     *     in again; it can only appeal, from the session it already has.
      */
     post: operations['logIn'];
     delete?: never;
@@ -477,7 +479,8 @@ export interface paths {
      *     to that comment (any comment on the same post, including replies); the reply
      *     joins the thread of the parent's top-level comment.
      *
-     *     Every comment is moderated before it shows. The rules are loose: banter, swearing
+     *     A muted user (see `GET /me/restrictions`) gets a `403` with code `muted` and
+     *     `until`, the time the mute ends. Every comment is moderated before it shows. The rules are loose: banter, swearing
      *     and insults are published. A comment that is blocked (threats, sexual content
      *     involving minors, encouraging self-harm, private data) is a `422` on `/text` with
      *     a short reason, and is not published. Some comments are published and also queued
@@ -689,6 +692,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/me/restrictions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What moderators did to the signed-in user's comments or account
+     * @description Every action taken on the user's content or account, with the reason (a
+     *     statement of reasons), most recent first: a comment hidden, a mute (24 hours or
+     *     7 days) or a ban. A banned account can still read this and appeal.
+     */
+    get: operations['listMyRestrictions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/restrictions/{restriction_id}/appeal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Appeal a restriction
+     * @description Asks a moderator to look again. One appeal per restriction: a second one is a
+     *     `409`. An admin reads it and answers; the outcome is in the restriction's
+     *     `appeal`.
+     */
+    post: operations['appealRestriction'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/reports': {
     parameters: {
       query?: never;
@@ -826,6 +873,8 @@ export interface components {
        * @example sign_in_required
        */
       code: string;
+      /** @description For `muted`, when the mute ends. */
+      until?: components['schemas']['Timestamp'];
       /** @description Field-level validation errors (422 only). */
       errors?: components['schemas']['FieldError'][];
     };
@@ -1391,6 +1440,57 @@ export interface components {
       reason: components['schemas']['ReportReason'];
       /** @description Optional free-text context for moderators. */
       details?: string;
+    };
+    /**
+     * @description `comment_hidden`: a comment was hidden (`comment_id` says which). `muted`: the
+     *     user can read and react but not comment until `ends_at`. `banned`: the account
+     *     is disabled.
+     * @enum {string}
+     */
+    RestrictionKind: 'comment_hidden' | 'muted' | 'banned';
+    /** @description One action a moderator took, with the reason given to the user. */
+    Restriction: {
+      /**
+       * Format: uuid
+       * @description Restriction id.
+       */
+      id: string;
+      kind: components['schemas']['RestrictionKind'];
+      /** @description Why, in a short sentence written by the moderator. Shown as is. */
+      reason: string;
+      /**
+       * Format: uuid
+       * @description The comment, for `comment_hidden`; otherwise `null`.
+       */
+      comment_id: string | null;
+      created_at: components['schemas']['Timestamp'];
+      /** @description When a mute ends; `null` for a hidden comment or a ban. */
+      ends_at: components['schemas']['Timestamp'] | null;
+      /** @description The user's appeal, if there is one. */
+      appeal: components['schemas']['Appeal'] | null;
+    };
+    /**
+     * @description `open` until an admin answers; `accepted` (the restriction was lifted) or
+     *     `rejected` (it stands).
+     * @enum {string}
+     */
+    AppealStatus: 'open' | 'accepted' | 'rejected';
+    /** @description A user's appeal of a restriction. */
+    Appeal: {
+      status: components['schemas']['AppealStatus'];
+      created_at: components['schemas']['Timestamp'];
+      /** @description When an admin answered; `null` while it is open. */
+      decided_at: components['schemas']['Timestamp'] | null;
+    };
+    /** @description The text of an appeal. */
+    AppealRequest: {
+      /** @description Why it was a mistake. */
+      text: string;
+    };
+    /** @description A page of restrictions. */
+    RestrictionPage: components['schemas']['PageInfo'] & {
+      /** @description Restrictions, most recent first. */
+      items: components['schemas']['Restriction'][];
     };
     /** @description A page of the user's reports. */
     ReportPage: components['schemas']['PageInfo'] & {
@@ -2844,6 +2944,102 @@ export interface operations {
       401: components['responses']['Unauthorized'];
       403: components['responses']['Forbidden'];
       422: components['responses']['UnprocessableEntity'];
+    };
+  };
+  listMyRestrictions: {
+    parameters: {
+      query?: {
+        /**
+         * @description Opaque cursor from a previous page's `next_cursor`. Omit for the first page.
+         * @example eyJvIjoyMH0
+         */
+        cursor?: components['parameters']['Cursor'];
+        /**
+         * @description Maximum number of items to return.
+         * @example 20
+         */
+        limit?: components['parameters']['Limit'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of restrictions. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "items": [
+           *         {
+           *           "id": "8d2c1f60-3b7e-4c49-9a15-6e0b7f3d2a11",
+           *           "kind": "muted",
+           *           "reason": "Repeated comments that were hidden for harassment.",
+           *           "comment_id": null,
+           *           "created_at": "2026-11-27T10:07:00Z",
+           *           "ends_at": "2026-11-28T10:07:00Z",
+           *           "appeal": null
+           *         }
+           *       ],
+           *       "next_cursor": null
+           *     }
+           */
+          'application/json': components['schemas']['RestrictionPage'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      422: components['responses']['UnprocessableEntity'];
+    };
+  };
+  appealRestriction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Id of the restriction, from `GET /me/restrictions`. */
+        restriction_id: string;
+      };
+      cookie?: never;
+    };
+    /** @description Why the user thinks it was a mistake. */
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "text": "I was quoting someone else, it was a joke between friends."
+         *     }
+         */
+        'application/json': components['schemas']['AppealRequest'];
+      };
+    };
+    responses: {
+      /** @description The appeal was received. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "status": "open",
+           *       "created_at": "2026-11-27T10:12:00Z",
+           *       "decided_at": null
+           *     }
+           */
+          'application/json': components['schemas']['Appeal'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['NotFound'];
+      409: components['responses']['Conflict'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
     };
   };
   createReport: {
