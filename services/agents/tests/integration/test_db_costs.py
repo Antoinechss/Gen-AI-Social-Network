@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from genai_social.admin.step_costs import step_costs
 from genai_social.agents.reasoning.ports import (
     BudgetExceeded,
     TopicMatch,
@@ -458,3 +459,32 @@ def test_approved_memories_survive_an_empty_budget_without_embeddings(db: str) -
     assert topics == ("weekly meal prep",)
     assert events == ("Cooked all day",)
     assert similar == ()  # unembedded posts are skipped, not an error
+
+
+# --- Cost per step ---
+
+
+def test_a_days_costs_are_split_by_run_and_step(db: str) -> None:
+    other_run = WorkflowRef("engage-other-1", "run-2")
+    plan_call = call("0.5", run=RUN)
+    retry = call("0.25", run=RUN, ts=MONDAY + timedelta(seconds=1))
+    elsewhere = call(
+        "0.1", persona_id=OID, run=other_run, ts=MONDAY - timedelta(hours=1)
+    )
+    yesterday = call("0.3", run=RUN, ts=MONDAY - timedelta(days=1))
+
+    async def scenario(sessions: Sessions) -> None:
+        ledger = await add_personas(sessions)
+        for reservation in (yesterday, elsewhere, plan_call, retry):
+            await ledger.reserve(reservation)
+        await ledger.settle(plan_call.call_id, settled("0.2"))
+        rows = await step_costs(sessions, MONDAY.date(), demo=False)
+        assert [
+            (r.persona, r.step, r.calls, r.unsettled, r.cost_usd) for r in rows
+        ] == [
+            ("other", "Plan", 1, 1, Decimal("0.1")),
+            (FACELESS.core.handle, "Plan", 2, 1, Decimal("0.45")),
+        ]
+        assert await step_costs(sessions, MONDAY.date(), demo=True) == []
+
+    run_db(db, scenario)
