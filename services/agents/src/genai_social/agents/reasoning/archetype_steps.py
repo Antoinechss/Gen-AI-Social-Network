@@ -130,7 +130,7 @@ class TopicDedup(DepsStep):
     """Replan if the topic is too similar to a recently covered one.
 
     Similarity comes from MemoryStore.similar_topics (pgvector cosine in Postgres);
-    the threshold is PipelineDeps.topic_similarity_threshold (default 0.85).
+    the threshold is PipelineDeps.topic_similarity_threshold (default 0.82, measured: tests/topic_threshold/).
     """
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
