@@ -11,8 +11,10 @@ on:
 permissions:
   contents: read
 
+# A new night's run replaces one that is still going.
 concurrency:
   group: nightly
+  cancel-in-progress: true
 
 jobs:
   repo:

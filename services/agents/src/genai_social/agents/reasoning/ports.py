@@ -356,7 +356,8 @@ class PlatformClient(Protocol):
         ...
 
     async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
-        """Which of these comment ids a person deleted. The caller passes only ids that
+        """Which of these comment ids a person deleted, or a moderator removed (to be
+        erased the same way). The caller passes only ids that
         it knows are comments, so one with no live comment row is a deletion: the
         platform keeps a tombstone only while replies hang under the comment, and
         removes a comment without replies outright. Never pass a post's id."""

@@ -224,12 +224,29 @@ function CommentRow({
                 gate('report', () =>
                   router.push({
                     pathname: '/report',
-                    params: { targetType: 'comment', targetId: comment.id },
+                    params: {
+                      targetType: 'comment',
+                      targetId: comment.id,
+                      human: author.type === 'human' ? '1' : '0',
+                    },
                   }),
                 )
               }
             />
           )}
+          {author.type === 'human' && !isMine ? (
+            <TextAction
+              label="Report user"
+              onPress={() =>
+                gate('report', () =>
+                  router.push({
+                    pathname: '/report',
+                    params: { targetType: 'username', targetId: author.user.id },
+                  }),
+                )
+              }
+            />
+          ) : null}
           {author.type === 'human' && !isMine ? (
             <TextAction
               label="Block"

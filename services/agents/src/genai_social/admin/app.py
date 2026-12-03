@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -24,8 +24,19 @@ from fastapi.templating import Jinja2Templates
 
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
+from genai_social.admin.moderation import (
+    LABELS,
+    MAX_REASON_CHARS,
+    Action,
+    ModerationError,
+    ModerationStore,
+    ReasonRequired,
+    TargetType,
+)
 from genai_social.admin.signals import ReviewSignaller, SignalFailed
+from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
+from genai_social.admin.today import TodayStore, alerts
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.llm.budget import CATEGORIES
 from genai_social.media.s3 import StorageUnavailable
@@ -126,6 +137,10 @@ def create_app(
     signaller: ReviewSignaller,
     costs: CostStore,
     caps: Caps,
+    today: TodayStore | None = None,
+    stats: StatsStore | None = None,
+    moderation: ModerationStore | None = None,
+    admin_name: str = "admin",
     langfuse_project_url: str | None = None,
     media: MediaStorage | None = None,
     clock: Clock = _utcnow,
@@ -171,7 +186,13 @@ def create_app(
     def render(
         request: Request, name: str, status_code: int = 200, **context: Any
     ) -> Response:
-        context |= {"htmx_url": HTMX_URL, "htmx_integrity": HTMX_INTEGRITY}
+        context |= {
+            "htmx_url": HTMX_URL,
+            "htmx_integrity": HTMX_INTEGRITY,
+            "has_today": today is not None,
+            "has_stats": stats is not None,
+            "has_moderation": moderation is not None,
+        }
         return TEMPLATES.TemplateResponse(
             request, name, context, status_code=status_code
         )
@@ -192,7 +213,9 @@ def create_app(
     async def login(request: Request, token: Annotated[str, Form()] = "") -> Response:
         if not secrets.compare_digest(token.encode(), expected):
             return render(request, "login.html", 401, error="Wrong token.")
-        response = RedirectResponse("/", status_code=303)
+        response = RedirectResponse(
+            "/today" if today is not None else "/", status_code=303
+        )
         response.set_cookie(COOKIE, token, httponly=True, samesite="strict")
         return response
 
@@ -212,6 +235,40 @@ def create_app(
         items = await store.queue()
         return render(request, "queue.html", items=items, now=clock())
 
+    @app.get("/today", dependencies=[Depends(page_auth)])
+    async def today_page(request: Request) -> Response:
+        """What needs a look, and what happened since midnight UTC (issue #103)."""
+        if today is None:
+            return Response("not available", status_code=404)
+        now = clock()
+        counts = await today.today(now)
+        report = await costs.report(now, demo=False)
+        daily = spending(report, caps, now)[0]
+        return render(
+            request,
+            "today.html",
+            today=counts,
+            alert_list=alerts(counts, daily, now),
+            spending=daily,
+            rate=caps.usd_to_eur,
+        )
+
+    @app.get("/stats", dependencies=[Depends(page_auth)])
+    async def stats_page(request: Request) -> Response:
+        """Activity, engagement per agent and the alpha's pass criteria (issue #104)."""
+        if stats is None:
+            return Response("not available", status_code=404)
+        found = await stats.stats(clock())
+        most = max([1, *(a.likes + a.comments for a in found.agents)])
+        return render(
+            request,
+            "stats.html",
+            stats=found,
+            chart=line_chart(found.days),
+            most=most,
+            rate=caps.usd_to_eur,
+        )
+
     @app.get("/history", dependencies=[Depends(page_auth)])
     async def history(request: Request) -> Response:
         return render(request, "history.html", decisions=await store.history())
@@ -229,6 +286,105 @@ def create_app(
             return Response("media storage is unavailable", status_code=503)
         # Range requests work, which browsers need for videos.
         return FileResponse(path, media_type=MEDIA_TYPES[path.suffix[1:]])
+
+    # --- Moderation (admin/moderation.py) ---
+
+    async def moderation_view(
+        request: Request,
+        status_code: int = 200,
+        error: str | None = None,
+        failed: UUID | None = None,
+        reason: str = "",
+    ) -> Response:
+        assert moderation is not None
+        now = clock()
+        return render(
+            request,
+            "moderation.html",
+            status_code,
+            entries=await moderation.queue(now),
+            labels=LABELS,
+            max_reason=MAX_REASON_CHARS,
+            now=now,
+            error=error,
+            failed=failed,
+            kept_reason=reason,
+        )
+
+    @app.get("/moderation", dependencies=[Depends(page_auth)])
+    async def moderation_page(request: Request) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        return await moderation_view(request)
+
+    @app.get("/moderation/log", dependencies=[Depends(page_auth)])
+    async def moderation_log(request: Request) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        return render(
+            request,
+            "moderation_log.html",
+            decisions=await moderation.log(),
+            labels=LABELS,
+        )
+
+    async def moderate(
+        request: Request,
+        target: UUID,
+        reason: str,
+        run: Callable[[], Awaitable[None]],
+    ) -> Response:
+        try:
+            await run()
+        except ReasonRequired as exc:
+            return await moderation_view(request, 422, str(exc), target, reason)
+        except ModerationError as exc:
+            return await moderation_view(request, 409, str(exc), target, reason)
+        # A redirect, so that reloading the page never sends the decision again.
+        return RedirectResponse("/moderation", status_code=303)
+
+    @app.post(
+        "/moderation/appeals/{restriction_id}", dependencies=[Depends(action_auth)]
+    )
+    async def answer_appeal(
+        request: Request,
+        restriction_id: UUID,
+        decision: Annotated[Literal["accept", "reject"], Form()],
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        store_ = moderation
+        return await moderate(
+            request,
+            restriction_id,
+            reason,
+            lambda: store_.decide_appeal(
+                restriction_id, decision == "accept", reason, admin_name, clock()
+            ),
+        )
+
+    @app.post(
+        "/moderation/{target_type}/{target_id}", dependencies=[Depends(action_auth)]
+    )
+    async def decide_content(
+        request: Request,
+        target_type: TargetType,
+        target_id: UUID,
+        action: Annotated[Action, Form()],
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        store_ = moderation
+        return await moderate(
+            request,
+            target_id,
+            reason,
+            lambda: store_.decide(
+                target_type, target_id, action, reason, admin_name, clock()
+            ),
+        )
 
     # --- Costs ---
 

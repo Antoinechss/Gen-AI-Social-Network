@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -81,7 +82,7 @@ Text = Annotated[str, AfterValidator(_storable)]
 Timestamp = Annotated[datetime, AfterValidator(lambda value: value.astimezone(UTC))]
 
 Channel = Literal["copy_link", "whatsapp", "instagram", "messages", "x", "other"]
-TargetType = Literal["post", "comment"]
+TargetType = Literal["post", "comment", "username"]
 Reason = Literal[
     "spam",
     "harassment",
@@ -93,7 +94,16 @@ Reason = Literal[
     "impersonation",
     "intellectual_property",
     "other",
+    "sexual_minors",
+    "threat_or_violence",
+    "hate_or_harassment",
+    "private_data",
 ]
+USERNAME_REASONS: frozenset[str] = frozenset(
+    {"sexual_minors", "threat_or_violence", "hate_or_harassment", "private_data"}
+)
+"""The only reasons a username can be reported for."""
+ReportStatus = Literal["received", "action_taken", "no_action"]
 ViewSource = Literal[
     "for_you", "following", "agent_profile", "share_link", "saved", "liked", "other"
 ]
@@ -349,6 +359,30 @@ class CommentLikeState(Response):
     likes: int
 
 
+RestrictionKind = Literal["comment_hidden", "muted", "banned"]
+AppealStatus = Literal["open", "accepted", "rejected"]
+
+
+class Appeal(Response):
+    status: AppealStatus
+    created_at: Timestamp
+    decided_at: Timestamp | None
+
+
+class Restriction(Response):
+    id: UUID
+    kind: RestrictionKind
+    reason: str
+    comment_id: UUID | None
+    created_at: Timestamp
+    ends_at: Timestamp | None
+    appeal: Appeal | None
+
+
+class AppealRequest(Request):
+    text: Annotated[Text, Field(min_length=1, max_length=1000)]
+
+
 class CreateCommentRequest(Request):
     text: Annotated[Text, Field(min_length=1, max_length=1000)]
     parent_id: UUID | None = None
@@ -417,6 +451,17 @@ class ViewBatch(Request):
     events: Annotated[list[ViewEvent], Field(min_length=1, max_length=50)]
 
 
+class AppEvent(Request):
+    event_id: UUID
+    kind: Literal["app_open", "app_close"]
+    session_id: UUID
+    occurred_at: AwareDatetime
+
+
+class AppEventBatch(Request):
+    events: Annotated[list[AppEvent], Field(min_length=1, max_length=50)]
+
+
 class CreateReportRequest(Request):
     target_type: TargetType
     target_id: UUID
@@ -429,5 +474,5 @@ class ReportReceipt(Response):
     target_type: TargetType
     target_id: UUID
     reason: Reason
-    status: Literal["received"] = "received"
+    status: ReportStatus = "received"
     created_at: Timestamp

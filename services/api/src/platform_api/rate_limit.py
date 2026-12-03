@@ -25,7 +25,9 @@ LIMITS = {
     "share": 30,
     "search": 60,
     "views": 60,
+    "app_events": 60,
     "report": 20,
+    "appeal": 5,
 }
 
 

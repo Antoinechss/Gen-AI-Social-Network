@@ -10,13 +10,24 @@ month. Growing later must not need a rewrite: moving a part to another machine o
 managed service should only change settings.
 
 ## Decision
-**One EU server** (4 vCPU, 8 GB, x86 or ARM, Ubuntu 24.04) runs
+**One EU server** (4 vCPU, 8 GB, x86, Ubuntu 24.04; the one bought for the alpha has
+2 vCPU) runs
 `docker-compose.alpha.yml`: Postgres 17 with pgvector, a self-hosted Temporal, the API,
 the agents' worker, the admin tool and Caddy. Media is in object storage
 ([0018](0018-object-storage.md)).
 
-- **Images** are built by CI for amd64 and arm64 and pushed to GHCR for every commit on
-  `main` that passed its checks, tagged with the commit id. The server only pulls them.
+- **Images** are built by CI for amd64 only (the server is x86; arm64 was dropped on
+  2026-12-02 to save CI minutes, and pull requests no longer build images) and pushed to GHCR
+  for every commit on `main` that passed `gate`, tagged with the commit id. Pushes to `main`
+  don't run the tests again: branch protection only merges a pull request that is up to date
+  with `main`, so its checks already ran on that content. The server
+  only pulls them. The Dockerfiles put the dependencies in their own layer (unchanged until
+  uv.lock changes, so a new commit adds only a few MB), and `scripts/ci/prune-images.sh`
+  keeps the last 2 versions of each image on GHCR, to stay under its free 2 GB. They are the
+  last 2 commits of `main`, not necessarily the running release: `deploy.sh` keeps the images
+  of the current and previous releases on the server, and uses them when GHCR no longer has
+  them, so `rollback` works. Deploying any other, older commit needs its image: it can't be
+  pulled.
 - **Releases:** `scripts/alpha/deploy.sh <commit>` refuses commits that aren't on `main`, then takes that commit's compose file and
   server configs from a read-only clone, pulls its images, backs up, migrates and starts
   them. `deploy.sh rollback` starts the previous release **without touching the schema**.

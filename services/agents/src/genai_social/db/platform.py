@@ -219,7 +219,11 @@ class PostgresPlatformClient:
         query = (
             select(CommentRow)
             .join(PostRow, PostRow.id == CommentRow.post_id)
-            .where(PostRow.persona_id == persona_id, CommentRow.deleted_at.is_(None))
+            .where(
+                PostRow.persona_id == persona_id,
+                CommentRow.deleted_at.is_(None),
+                CommentRow.hidden_at.is_(None),
+            )
             .order_by(CommentRow.created_at, CommentRow.id)
         )
         if since is not None:
@@ -238,7 +242,11 @@ class PostgresPlatformClient:
             live = set(
                 await session.scalars(
                     select(CommentRow.id).where(
-                        CommentRow.id.in_(wanted), CommentRow.deleted_at.is_(None)
+                        CommentRow.id.in_(wanted),
+                        # Deleted, or removed by an admin (#101). Not merely hidden by
+                        # reports: an admin may still keep it.
+                        CommentRow.deleted_at.is_(None),
+                        CommentRow.removed_at.is_(None),
                     )
                 )
             )
@@ -264,7 +272,11 @@ class PostgresPlatformClient:
             )
             .join(PostRow, PostRow.id == CommentRow.post_id)
             .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
-            .where(CommentRow.id == comment_id, CommentRow.deleted_at.is_(None))
+            .where(
+                CommentRow.id == comment_id,
+                CommentRow.deleted_at.is_(None),
+                CommentRow.hidden_at.is_(None),
+            )
         )
         async with self._sessions.begin() as session:
             # See CommentRow. Separate statement: `target` must see what is committed
@@ -320,6 +332,7 @@ class PostgresPlatformClient:
                 .where(
                     CommentRow.post_id.in_([row.id for row in found]),
                     CommentRow.deleted_at.is_(None),
+                    CommentRow.hidden_at.is_(None),
                 )
                 .order_by(CommentRow.created_at, CommentRow.id)
             )
@@ -348,6 +361,7 @@ class PostgresPlatformClient:
                 PersonaRow.id == persona_id,
                 CommentRow.author_is_agent.is_(True),
                 CommentRow.deleted_at.is_(None),
+                CommentRow.hidden_at.is_(None),
                 CommentRow.created_at >= since,
                 PostRow.persona_id != persona_id,
             )
@@ -400,6 +414,7 @@ class PostgresPlatformClient:
                         ).where(
                             CommentRow.post_id == post_id,
                             CommentRow.deleted_at.is_(None),
+                            CommentRow.hidden_at.is_(None),
                         )
                     )
                 ).all()
@@ -416,6 +431,7 @@ class PostgresPlatformClient:
                         select(CommentRow.root_id, CommentRow.post_id).where(
                             CommentRow.id == parent_id,
                             CommentRow.deleted_at.is_(None),
+                            CommentRow.hidden_at.is_(None),
                         )
                     )
                 ).one_or_none()
@@ -527,6 +543,7 @@ def _top_comments(post_ids: Sequence[UUID]) -> Select[CommentRow]:
             CommentRow.post_id.in_(post_ids),
             CommentRow.author_is_agent.is_(False),
             CommentRow.deleted_at.is_(None),
+            CommentRow.hidden_at.is_(None),
         )
         .order_by(CommentRow.likes.desc(), CommentRow.created_at.desc())
         .limit(MAX_TOP_COMMENTS)
@@ -542,6 +559,7 @@ def _trending_topics(since: datetime) -> Select[str]:
             PostRow.status == "published",
             CommentRow.author_is_agent.is_(False),
             CommentRow.deleted_at.is_(None),
+            CommentRow.hidden_at.is_(None),
             CommentRow.created_at >= since,
         )
         .group_by(PostRow.topic)

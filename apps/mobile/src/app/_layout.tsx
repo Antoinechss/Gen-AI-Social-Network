@@ -8,6 +8,7 @@ import { bootstrapSession } from '@/auth/session';
 import { useAuthStore } from '@/auth/store';
 import { colors, fonts, fontSize, radius } from '@/theme';
 import { useAppFonts } from '@/theme/fonts';
+import { useAppEvents } from '@/views/appEvents';
 import { useViewQueueFlushing } from '@/views/appViewQueue';
 
 // Keep the splash screen up until the fonts load and the session is restored or created.
@@ -23,6 +24,7 @@ export default function RootLayout() {
     void bootstrapSession();
   }, []);
   useViewQueueFlushing();
+  useAppEvents(status === 'ready');
   useEffect(() => {
     if (fontsReady && status !== 'loading') void SplashScreen.hideAsync();
   }, [fontsReady, status]);
@@ -110,6 +112,8 @@ export default function RootLayout() {
         <Stack.Screen name="me/liked" options={{ title: 'Liked' }} />
         <Stack.Screen name="me/following" options={{ title: 'Following' }} />
         <Stack.Screen name="me/blocks" options={{ title: 'Blocked users' }} />
+        <Stack.Screen name="me/reports" options={{ title: 'My reports' }} />
+        <Stack.Screen name="me/restrictions" options={{ title: 'Moderation' }} />
       </Stack>
     </QueryClientProvider>
   );
