@@ -159,6 +159,25 @@ this. It is safe only because the port is reachable inside the tailnet and nowhe
 published, remove that line. To apply it on a running server, deploy a commit with it
 (`deploy.sh <commit>`) or run `compose.sh up -d temporal-ui`, then reload the page.
 
+**Temporal UI: "Trigger" on a schedule starts nothing.** The agents' schedules use the
+overlap policy **Skip**, and the UI's trigger dialog preselects it. If a run of that schedule
+is still open (a post run waiting for your review stays open for up to 72 h), the trigger is
+accepted, the dialog closes as if it had worked, and nothing starts. The UI doesn't show it.
+To check, on the server, with the schedule's id (`post-<handle>`, `engage-<handle>` or
+`reflect-<handle>`):
+
+```sh
+cd /opt/genial/live/scripts/alpha
+./compose.sh run --rm --no-deps --entrypoint temporal temporal-namespace \
+  schedule describe --address temporal:7233 --namespace default --schedule-id post-<handle>
+```
+
+`RunningWorkflows` names the open run, and `OverlapSkippedCount` (or `overlapSkipped` with
+`-o json`) goes up at each skipped trigger. Finish that run first (approve or reject its post
+in the admin tool), then trigger again. Choosing "Allow all" in the dialog starts a second run
+beside it: **paid** with real backends, and what Skip is there to prevent. A paused schedule
+can be triggered: pausing isn't the reason. `temporal schedule trigger` skips the same way.
+
 From now on, use the scripts in `/opt/genial/live/scripts/alpha/`.
 
 ## Load the personas
