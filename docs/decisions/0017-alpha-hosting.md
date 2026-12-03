@@ -10,7 +10,8 @@ month. Growing later must not need a rewrite: moving a part to another machine o
 managed service should only change settings.
 
 ## Decision
-**One EU server** (4 vCPU, 8 GB, x86, Ubuntu 24.04) runs
+**One EU server** (4 vCPU, 8 GB, x86, Ubuntu 24.04; the one bought for the alpha has
+2 vCPU) runs
 `docker-compose.alpha.yml`: Postgres 17 with pgvector, a self-hosted Temporal, the API,
 the agents' worker, the admin tool and Caddy. Media is in object storage
 ([0018](0018-object-storage.md)).

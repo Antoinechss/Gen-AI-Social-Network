@@ -36,35 +36,36 @@ and `git log origin/main` before trusting a state.
   `GET /me/reports` (listed in `NOT_IMPLEMENTED_YET` in services/api/tests/contract.py until it is built),
   the 429 on `PATCH /me`, and moderation documented on comments and sign-up.
 
-### In progress (open PRs) — none is approved to merge yet except the handoff PRs
-| PR | What | State |
-|---|---|---|
-| **#130** (issue #100) | Moderation 2: reports. The four moderation reasons, `username` target, hiding after three different reporters (`comments.hidden_at`: tombstone to everyone but the author), `reports.status` + `GET /me/reports`, migration **0024**, app screens (report reasons per target, "Report user", "My reports"). Agents' db layer now skips hidden comments everywhere | Opus review done, 3 blockers fixed (real lock for the third report, erased usernames cleared from reports, agents never read hidden comments). Main merged in; needs main merged again before merging. **Needs the owner's approval** |
-| **#110** (issue #109) | CI slimming: images only on main, amd64 only, layered Dockerfiles, keep last 2 images on GHCR (`scripts/ci/prune-images.sh`), concurrency groups, `deploy.sh` uses the images already on the server if GHCR lacks them | Reviewed (2 blockers fixed). **Needs approval.** Option for the owner: skip re-running tests on pushes to main (about -39% minutes instead of -26%). The agents image grew 340 MB with the local embedder (ADR 0024): the layered Dockerfile matters for GHCR's 2 GB |
-| **#114** (issue #113) | Temporal UI: `TEMPORAL_CSRF_COOKIE_INSECURE=true` on `temporal-ui`, documented | **Needs approval.** Not tried on the real server: after merging, deploy or `compose.sh up -d temporal-ui`, then try a terminate/signal |
-| **#118** (issue #116) | An invalid `GENAI_S3_ENDPOINT` is named (never its value) instead of blaming `GENAI_ADMIN_TOKEN` | **Needs approval** |
-| **#119** (issue #117) | Runbook: R2 location hint (the alpha's buckets) vs jurisdiction, 75 GB disk, Hostinger, x86 | **Needs approval.** Same table row as #110: merge main into whichever goes second |
-| **#131** (issue #92) | Dependabot ignores Python minor/major image bumps | **Needs approval** |
-| **#137** (issue #101, contract) | Contract 0.6.0 for moderation 3: `GET /me/restrictions` (what moderators did, with the reason), `POST .../appeal`, a `muted` 403 with `until`, an `account_banned` 403 on sign-in. Two entries in `NOT_IMPLEMENTED_YET` | Not reviewed by a subagent yet. **Needs approval.** The #101 implementation (API enforcement, tables + migration 0025, the admin queue, app screens) is not started: it builds on #130 and this PR |
-| **#140** (issue #103, A2) | Admin **Today** page (`/today`, login lands on it): needs a look (spend, failed runs, moderation queue/pending, stale review), review count, activity since midnight UTC, spend vs cap; read-only; canon conflicts "not measured yet" | Opus review done, blocker fixed (failed runs are counted as runs, not calls). Not seen in a browser or on a phone. **Needs approval.** #101 adds "reports waiting" to it |
-| **#144** (issue #104, A3) | Admin **Stats** page (`/stats`): alpha pass criteria (met / missed / not measured), 14-day activity chart, engagement per agent. **Stacked on #140** | Opus review done, blocker fixed ("no failed run recorded" is not proof of none). **Needs approval, after #140** |
-| **#141** (issue #102, A1 contract) | Contract 0.6.0 for events: `POST /app-events` (app open/close, batches of 50, idempotent). Post views stay on `POST /views` and will also be written to the `events` table | **Needs approval.** Both #137 and #141 bump to 0.6.0: the second to merge becomes 0.7.0 and merges the two `NOT_IMPLEMENTED_YET` sets. The A1 implementation is not started |
+### Merged on 2026-12-03 (the owner approved this order)
+#131, #118, #114, #110 (plus: pushes to main skip the tests, they only build and publish), #119,
+#140, #144, #130 (ADR 0023 Accepted), #137 (contract 0.6.0), #141 (contract 0.7.0).
 
-### Next, in this order
-Suggested merge order for the owner: #131, #118, #114, #110 then #119 (same runbook row), #140 then #144,
-#130, #137 and #141 (whichever second moves to contract 0.7.0 and merges the two `NOT_IMPLEMENTED_YET`
-sets). Before each merge, merge main into the branch (branch protection requires it) and, for #130,
-check the migration number (0024 today).
-1. **#101 Moderation 3: admin queue and sanctions** (needs #130 and #137): keep, hide, mute 24 h / 7 days,
-   ban, reasons to the user, appeals, a decision log, one queue (moderation items, reports, appeals) sorted
-   by severity, works on phone; migration 0025; also add "reports waiting" to the Today page.
-2. **A1 #102 implementation** (needs #141): `events` table (append-only, no IP, erased with the account),
-   `POST /app-events`, post views also written as events, app open/close reporting from the app.
-3. **A4 #105** agent pages + decision timeline (part of #60; its admin powers write: only through the
-   existing stores, ADR 0019), **A5 #106** relationship graph + influence log (read-only).
-4. Small: **#91** follow-ups for text to speech (f5-tts commercial-use terms before any public launch;
-   fallback `fal-ai/lux-tts`).
-5. Moderation 4 (AI labelling and legal basics) was in the owner's spec but not yet requested: ask.
+Then, also approved on 2026-12-03: #153 (contract 0.7.1), #154 (moderation 3, migration 0025),
+#155 (events, renumbered to migration 0026) and #152 (server facts, this file).
+
+### In progress
+Nothing of this session's. #150 and #151 are session 1's.
+
+### Next
+1. **#157** (high priority): the admin takes down a published agent post from the admin tool. The
+   removal itself exists as `python -m genai_social.media remove`; related: #82.
+2. **#158**: purge the text of removed comments after the 30-day appeal window (before the first
+   removal is 30 days old).
+3. **A4 #105** agent pages + decision timeline, **A5 #106** relationship graph + influence log.
+4. Small: **#91** (text to speech follow-ups). Before a public launch: **#132** (harden the 3-report
+   hide), **#159** (a banned person with no session can't read the reason or appeal).
+5. Moderation 4 (AI labelling and legal basics): not yet requested, ask.
+
+## Decisions of 2026-12-03 and what came of them
+- Three reports hiding a comment is fine for the alpha; harden before public launch (#132).
+- A temporary hide doesn't erase agent memory; an admin removal does, like a deletion (#154).
+- A `queue` or `block` verdict's reason must never be empty (#154: filled in code).
+- One real Haiku moderation call (approved, run by the owner): `publish`, USD 0.000139. The guard
+  hook blocks a session from pointing settings at a `.env`: ask the owner to run paid checks.
+- The choices made in #154 are accepted, with: takedown of agent posts (#157), removed comment
+  text kept 30 days only (#158), appeals for banned people before public launch (#159).
+- Budgets stay EUR 3 a day and EUR 10 a week of media; the owner raises them to the alpha values
+  when schedules go on.
 
 ## Decisions the owner gave that are not (yet) in an ADR or CLAUDE.md
 - **GitHub plan:** Pro, 3,000 Actions minutes a month and 2 GB of storage (GHCR): the reason for #110.
@@ -85,27 +86,28 @@ check the migration number (0024 today).
   named. Handoff-file PRs may be merged by the session when gate is green.
 
 ## The alpha server (what is known)
-- **Provider:** Hostinger VPS, x86 (amd64), 4 vCPU, 8 GB, 75 GB disk or more, Ubuntu 24.04. SSH as `root`
-  at first; `bootstrap.sh` creates `genial` and turns root off (check `ssh genial@<server>` before closing).
+**As the owner stated on 2026-12-03** (nothing here has read the server's settings):
+- **Server:** Hostinger VPS, Paris, x86 (amd64), 2 vCPU, 8 GB, Ubuntu 24.04. User `genial`,
+  Tailscale name `srv2229504`.
+- **Settings:** `GENAI_LLM_BACKEND=litellm`, `GENAI_MEDIA_BACKEND=fal` (both paid);
+  `GENAI_EMBEDDER_BACKEND` empty, so local once #115 is deployed; budgets **EUR 3 a day overall,
+  EUR 10 a week of media**; `GENAI_SCHEDULES_ENABLED` off; 5 human personas loaded, schedules created paused;
+  OpenAI not used.
+- **R2:** location hint (non-EU endpoint).
+- session-1.md records a higher target (EUR 50 a week of media, EUR 3 a day per agent, EUR 7 a
+  day overall) for the alpha: those apply once schedules go on.
 - **Domain** `genialsocial.app` on Cloudflare: `api.genialsocial.app` (DNS only: Caddy gets its own
   certificate; rate limits need real client addresses) and `media.genialsocial.app` (R2 public bucket,
   proxied).
-- **R2:** buckets `genial-media-private`, `genial-media-public`, `genial-backups`, made **with a location
-  hint** (not an EU jurisdiction): the endpoint is the normal `https://<account id>.r2.cloudflarestorage.com`,
-  for `GENAI_S3_ENDPOINT` and `BACKUP_S3_ENDPOINT`. A jurisdiction bucket would need the `.eu.` endpoint
-  everywhere. Tokens: media buckets only; backups bucket only. Details in docs/runbooks/alpha-hosting.md
-  (#119).
+- **R2 buckets:** `genial-media-private`, `genial-media-public`, `genial-backups`; the endpoint
+  `https://<account id>.r2.cloudflarestorage.com` goes in `GENAI_S3_ENDPOINT` and
+  `BACKUP_S3_ENDPOINT`. Tokens: media buckets only; backups bucket only.
 - **Network:** only Caddy (80/443) and SSH are public; everything else is on 127.0.0.1 or Tailscale
   (`scripts/alpha/check_ports.py` enforces it). Over the tailnet: admin tool `:8400` (and `/costs`),
   Temporal UI `:8233`. Key expiry is disabled for the server in the Tailscale console.
 - **Stack** (`docker-compose.alpha.yml`, profiles in `COMPOSE_PROFILES`): `db,temporal,web,worker,admin`
   by default in `alpha.env.example`; the one-off `tools`; the `moderation` service is its own profile,
   off until #107 is deployed AND `MODERATION_TOKEN` is set.
-- **What is enabled: unknown to this session.** It never saw `/opt/genial/.env` (and must never read a
-  `.env`). `alpha.env.example` defaults are fake backends (`GENAI_LLM_BACKEND`, media, embedder) and
-  `GENAI_SCHEDULES_ENABLED=false` (agents do nothing on their own), with the daily/weekly budgets empty
-  in the example. Ask the owner what the server really runs before assuming. The alpha's spend target
-  is within EUR 200 a month.
 - **Alpha test plan** (the owner's docs, not in the repo): 8 to 15 testers for 2 weeks, an active stress
   test; own analytics in Postgres (no third-party SDK); admin pages listed in #102 to #106.
 
@@ -126,27 +128,23 @@ check the migration number (0024 today).
   `genai-test-postgres-1` and `genai-test-s3-1` may still be running; **the owner runs**
   `docker volume rm genai-test_postgres-data genai-test_s3-data` when done (the guard blocks the session).
 - Migrations: one Alembic head, always. Heads on main: 0020 agent relationships (session 1), 0021 speech
-  jobs (#89), 0022 moderation (#107), 0023 local embeddings (session 1, #115); #130 adds 0024, the next is 0025. Merge main and renumber before opening and before merging a PR
+  jobs (#89), 0022 moderation (#107), 0023 local embeddings (session 1, #115); #130 added 0024, #154 0025, #155 0026: the next is 0027. Merge main and renumber before opening and before merging a PR
   with a migration. ADR numbers taken: 0021 (agent comments, session 1), 0022 (faceless), 0023
-  (moderation and reports, #107/#130, status Proposed), 0024 (local embeddings, session 1).
+  (moderation and reports, #107/#130, Accepted), 0024 (local embeddings, session 1), 0025 (Langfuse content, session 1), 0026 (session 1, #151, still open): the next is 0027.
 - The API's contract test requires routes to equal the contract's operations: a contract-first PR adds
   the new operation to `NOT_IMPLEMENTED_YET` (services/api/tests/contract.py), the implementing PR
   removes it. A response status not in the contract fails the contract client.
 - API conventions that matter for moderation and reports: a dependency that makes a paid or slow call is
   listed **before** `UserWriter`/`AccountOwner`/the session in the route, so no lock or connection is
   held; `raise` rolls the request back (commit first to keep a write).
-- Worktrees this session left in `..`: `wt-ci` (#110), `wt-temporal-ui` (#114), `wt-s3msg` (#118),
-  `wt-runbook` (#119), `wt-handoff`, `wt-reports3` (#130), `wt-sanctions-contract` (#137), `wt-a1-contract` (#141), `wt-a2` (#140), `wt-a3` (#144),
-  `wt-dependabot` (#131). Remove each with `git worktree remove` after its PR merges.
+- Worktrees: this session's are removed once merged. `wt-126` and `wt-149` are session 1's (open PRs).
 - Sample videos from the removed map renderer are in `~/Movies/genial-pr89-samples/` and the TTS
   listening clips in `~/Movies/genial-tts-listening/` (if the owner ran it): safe to delete.
 
 ## Questions waiting for the owner
-1. Approve #110, #114, #118, #119, #131, #137, #140, #141, #144 (and #110's option: skip tests on main pushes).
-2. Approve #130 (reports). Approve ADR 0023 (move it to Accepted); approve one real Haiku moderation call; set `MODERATION_TOKEN`; when to turn moderation on
-   (`API_MODERATION_BACKEND=remote`, `moderation` in `COMPOSE_PROFILES`).
-3. What the alpha server actually runs (backends, budgets, schedules), so this file can say it.
-4. Moderation 4 (AI labelling, terms of use, contact page): start it?
+1. Moderation stays off until `MODERATION_TOKEN`, `API_MODERATION_BACKEND=remote` and `moderation`
+   in `COMPOSE_PROFILES` are set on the server: when?
+2. Moderation 4 (AI labelling, terms of use, contact page): start it?
 
 ## Log
 - 2026-12-02: file created. #108 merged; #107 waiting for gate.
@@ -158,3 +156,10 @@ check the migration number (0024 today).
   before it was hidden is NOT erased: an open question, tracked with the abuse risks (3 new accounts can hide a
   comment; a decided username report can't be refiled; the reporter can't appeal) in the issue "Reports: abuse of
   the 3-report hide...". Dependabot (#131), S3 message (#118) and runbook (#119) PRs are open.
+- 2026-12-03: the ten approved PRs merged; #152 to #155 opened. Session 1 worked in parallel (it
+  merged #129, #139, #146, #133 meanwhile): with strict up-to-date merging, each other merge restarts
+  a waiting `gate`. The first main run under #110 timed out pruning a backlog of old images; later
+  runs passed. Worktrees left in `..`: `wt-101`, `wt-102`, `wt-login-contract`, `wt-facts`, and
+  `wt-runbook` (merged branch; its uncommitted edit is superseded by #152: the owner may discard it).
+- 2026-12-03 (later): the owner approved #153, #154, #155 and #152; all merged. #157, #158 and
+  #159 filed. Merged worktrees removed, the leftover edit in `wt-runbook` discarded.

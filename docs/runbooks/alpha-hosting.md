@@ -3,15 +3,28 @@
 What runs where, and why: [ADR 0017](../decisions/0017-alpha-hosting.md). Commands marked
 **server** run as the `genial` user on the server.
 
+## The alpha server as it is
+
+As the owner stated on 2026-12-03 (check on the server before relying on it):
+
+| | |
+|---|---|
+| Server | Hostinger VPS in Paris, x86 (amd64), 2 vCPU, 8 GB. User `genial`, Tailscale name `srv2229504` (admin tool `http://srv2229504:8400`, Temporal UI `http://srv2229504:8233`) |
+| Models | `GENAI_LLM_BACKEND=litellm` and `GENAI_MEDIA_BACKEND=fal`: **both paid**. OpenAI isn't used |
+| Embedder | `GENAI_EMBEDDER_BACKEND` is left empty, which means the local embedder ([ADR 0024](../decisions/0024-local-embeddings.md)), once a commit that has it is deployed |
+| Budgets | EUR 3 a day overall, EUR 10 a week of media. To be raised to the alpha values when schedules go on |
+| Agents | `GENAI_SCHEDULES_ENABLED` off. 5 human personas loaded, their schedules created paused |
+| Storage | R2 buckets made with a location hint: the normal endpoint, not the `.eu.` one |
+
 ## What you create by hand
 
 Budget: $10 to $20 a month. Check each price before you buy.
 
 | What | Notes |
 |---|---|
-| A server in the EU | A **Hostinger** VPS: 4 vCPU, 8 GB, x86 (amd64: the images are built for nothing else), **75 GB disk or more**, Ubuntu 24.04, with your SSH key. Hostinger first gives you the `root` user: step 1 logs in as `root`, then makes `genial` and turns root off |
+| A server in the EU | A **Hostinger** VPS: 2 vCPU or more, 8 GB, x86 (amd64: the images are built for nothing else), **75 GB disk or more**, Ubuntu 24.04, with your SSH key. Hostinger first gives you the `root` user: step 1 logs in as `root`, then makes `genial` and turns root off |
 | The domain `genialsocial.app`, on Cloudflare | for `api.genialsocial.app` and `media.genialsocial.app` |
-| Cloudflare R2, EU jurisdiction | three buckets, made: `genial-media-private`, `genial-media-public` and `genial-backups` ([media.md](media.md#cloudflare-r2)). The S3 endpoint is `https://<account id>.eu.r2.cloudflarestorage.com` (see [R2: jurisdiction or location hint](#r2-jurisdiction-or-location-hint)) |
+| Cloudflare R2, with a location hint | three buckets, made: `genial-media-private`, `genial-media-public` and `genial-backups` ([media.md](media.md#cloudflare-r2)). The S3 endpoint is the normal one, `https://<account id>.r2.cloudflarestorage.com` (see [R2: jurisdiction or location hint](#r2-jurisdiction-or-location-hint)) |
 | A Tailscale account | the free plan is enough for the alpha |
 | A GitHub deploy key | read-only, for the server's clone (step 3) |
 | A GitHub token | classic, with only `read:packages`, to pull the images |
@@ -26,7 +39,8 @@ R2 has two different ways to keep a bucket in Europe, and they use **different e
 | Endpoint | `https://<account id>.eu.r2.cloudflarestorage.com` | `https://<account id>.r2.cloudflarestorage.com` |
 | Chosen | When the bucket is created, and never changed | When the bucket is created |
 
-This runbook uses the **EU jurisdiction** (the `.eu.` endpoint). A bucket made with a
+**The alpha's buckets use a location hint** (the normal endpoint). With EU jurisdiction
+buckets instead, `GENAI_S3_ENDPOINT` and `BACKUP_S3_ENDPOINT` must both be the `.eu.` one. A bucket made with a
 jurisdiction can't be reached through the normal endpoint, and the other way round: asking
 the wrong one fails as if the bucket didn't exist (`NoSuchBucket`, "The specified bucket
 does not exist"), although it is there.
@@ -111,7 +125,7 @@ workflow pushes them for each commit on `main`.
    | `API_DOMAIN` | `api.genialsocial.app` (already in the template) |
    | `API_JWT_SECRET`, `GENAI_ADMIN_TOKEN` | `openssl rand -hex 32`, one each |
    | `POSTGRES_PASSWORD`, `DB_PASSWORD`, `TEMPORAL_DB_PASSWORD` | `openssl rand -hex 32`, one each |
-   | `GENAI_S3_ENDPOINT`, `GENAI_S3_ACCESS_KEY_ID`, `GENAI_S3_SECRET_ACCESS_KEY` | the EU endpoint, and a token limited to the two media buckets ([media.md](media.md#cloudflare-r2)) |
+   | `GENAI_S3_ENDPOINT`, `GENAI_S3_ACCESS_KEY_ID`, `GENAI_S3_SECRET_ACCESS_KEY` | the buckets' endpoint (the alpha: the normal one), and a token limited to the two media buckets ([media.md](media.md#cloudflare-r2)) |
    | `GENAI_CLOUDFLARE_ZONE_ID`, `GENAI_CLOUDFLARE_API_TOKEN` | the zone of `genialsocial.app`, and a token with only "Cache Purge" on it |
    | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | the same endpoint, and a token limited to `genial-backups` |
 
