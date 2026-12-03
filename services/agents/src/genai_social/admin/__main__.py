@@ -16,19 +16,26 @@ from fastapi import FastAPI
 from genai_social.admin.app import create_app
 from genai_social.admin.costs import Caps, PostgresCostStore
 from genai_social.admin.signals import TemporalReviewSignaller
+from genai_social.admin.stats import PostgresStatsStore
 from genai_social.admin.store import PostgresReviewStore
+from genai_social.admin.today import PostgresTodayStore
 from genai_social.container import build_storage
 from genai_social.db.engine import create_engine, create_sessions
-from genai_social.settings import Settings
+from genai_social.settings import InvalidSetting, Settings
 from genai_social.temporal_client import connect
 
 EXIT_NO_TOKEN = 2
+EXIT_BAD_SETTING = 3
+
+
+class MissingAdminToken(ValueError):
+    """GENAI_ADMIN_TOKEN is empty: the one thing that message is about."""
 
 
 def build_app(settings: Settings) -> FastAPI:
     token = settings.admin_token.get_secret_value() if settings.admin_token else ""
     if not token.strip():
-        raise ValueError("GENAI_ADMIN_TOKEN is not set")
+        raise MissingAdminToken("GENAI_ADMIN_TOKEN is not set")
     sessions = create_sessions(create_engine(settings.database_url))
     caps = Caps(
         daily_eur=settings.daily_budget_eur,
@@ -41,6 +48,8 @@ def build_app(settings: Settings) -> FastAPI:
         signaller=TemporalReviewSignaller(connect),
         costs=PostgresCostStore(sessions, caps),
         caps=caps,
+        today=PostgresTodayStore(sessions),
+        stats=PostgresStatsStore(sessions, settings.usd_to_eur),
         langfuse_project_url=langfuse_project_url(settings),
         media=build_storage(settings),
     )
@@ -60,7 +69,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         app = build_app(Settings())
-    except ValueError as exc:
+    except InvalidSetting as exc:
+        print(f"refusing to start: {exc}", file=sys.stderr)
+        return EXIT_BAD_SETTING
+    except MissingAdminToken as exc:
         print(
             f"refusing to start: {exc}. Set it to a long random value, e.g.\n"
             '  export GENAI_ADMIN_TOKEN="$(python -c '
@@ -68,6 +80,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_NO_TOKEN
+    except ValueError as exc:
+        # Anything else is not about the token. Its message can quote a setting's value
+        # (a library says "Invalid endpoint: <it>"), so only its type is printed.
+        print(
+            f"refusing to start: a setting has an invalid value ({type(exc).__name__}). "
+            "Check GENAI_DATABASE_URL, GENAI_S3_* and the other GENAI_ settings.",
+            file=sys.stderr,
+        )
+        return EXIT_BAD_SETTING
     uvicorn.run(app, host=args.host, port=args.port)
     return 0
 

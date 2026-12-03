@@ -35,6 +35,11 @@ class MissingCredentials(BackendNotReady):
     """A real backend is enabled but a key it needs isn't set."""
 
 
+class InvalidSetting(ValueError):
+    """A setting has a value that can't work. The message names the variable, never
+    its value (it may hold a secret, such as the keys in a URL)."""
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="GENAI_",
@@ -123,6 +128,11 @@ class Settings(BaseSettings):
     alpha_review_mode: bool = False
     """GENAI_ALPHA_REVIEW_MODE: the media critique runs once and never regenerates or
     drops a post: its findings go to the admin review queue as notes."""
+
+    langfuse_log_content: bool = False
+    """GENAI_LANGFUSE_LOG_CONTENT: also send to Langfuse the prompts and answers of the
+    steps in llm.tracing.CONTENT_STEPS, none of which is given a person's comment
+    (ADR 0025). Off unless set; the alpha compose turns it on."""
 
     daily_budget_eur: Decimal = Field(default=Decimal("1.5"), gt=0)
     """GENAI_DAILY_BUDGET_EUR: cap on all paid calls per UTC day, on top of each
@@ -226,6 +236,22 @@ class Settings(BaseSettings):
     def _uses_r2(self) -> bool:
         host = urlsplit(self.s3_endpoint).hostname or ""
         return host.endswith(".r2.cloudflarestorage.com")
+
+    def check_s3_endpoint(self) -> None:
+        """Raise InvalidSetting if GENAI_S3_ENDPOINT can't be an address to connect to."""
+        parts = urlsplit(self.s3_endpoint)
+        try:
+            host = parts.hostname
+            parts.port  # noqa: B018 - raises ValueError for a bad port
+        except ValueError:
+            host = None
+        if parts.scheme not in ("http", "https") or not host or parts.username:
+            raise InvalidSetting(
+                "GENAI_S3_ENDPOINT must be an http(s) address with a host and no "
+                "login in it, like https://<account-id>.r2.cloudflarestorage.com "
+                "(or https://<account-id>.eu.r2.cloudflarestorage.com for an EU "
+                "jurisdiction bucket)"
+            )
 
     def check_credentials(self) -> None:
         """Raise MissingCredentials, naming every missing variable (never a value)."""
