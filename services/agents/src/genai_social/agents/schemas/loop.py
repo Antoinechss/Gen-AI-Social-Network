@@ -176,7 +176,7 @@ class PostPlan(BaseModel):
     )
     story_link: str | None = Field(
         default=None,
-        description="What it serves: the main arc, a side thread or the topic queue.",
+        description="What it serves: the main arc or a side thread.",
     )
 
     @field_validator("hashtags")

@@ -247,22 +247,11 @@ class ClosedArc(BaseModel):
     closed_on: date = Field(description="The day it closed.")
 
 
-class TopicItem(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    topic: str = Field(min_length=1, description="The idea.")
-    source: Literal["persona", "comment"] = Field(description="Where it came from.")
-    comment_ids: tuple[UUID, ...] = Field(
-        default=(), description="The comments that suggested it."
-    )
-
-
 class StoryState(BaseModel):
-    """Narrative mode has an arc, threads and an outline; topic mode a queue."""
+    """A persona's story: an arc, side threads and an outline."""
 
     model_config = ConfigDict(frozen=True)
 
-    mode: Literal["narrative", "topic"] = Field(description="Which mode it's in.")
     main_arc: Arc | None = Field(default=None, description="The active arc.")
     side_threads: tuple[Thread, ...] = Field(
         default=(),
@@ -280,13 +269,6 @@ class StoryState(BaseModel):
     goal_progress: dict[str, str] = Field(
         default_factory=dict, description="How far each goal has come."
     )
-    topic_queue: tuple[TopicItem, ...] = Field(
-        default=(), description="Topic mode: what to post about next."
-    )
-    ingested_signals: tuple[UUID, ...] = Field(
-        default=(),
-        description="Audience signals already read into the queue: never read twice.",
-    )
     last_update: date | None = Field(
         default=None, description="The day the reflection last updated the story."
     )
@@ -300,7 +282,6 @@ class StoryState(BaseModel):
 ARC_MIN_DAYS = 7
 ARC_MAX_DAYS = 14
 """An arc lasts one to two weeks (the spec)."""
-TOPIC_QUEUE_LENGTH = 20
 
 
 class ArcDraft(BaseModel):
@@ -317,7 +298,7 @@ class ArcDraft(BaseModel):
 
 
 class StoryUpdate(BaseModel):
-    """What the model writes each day for a narrative persona's story."""
+    """What the model writes each day for a persona's story."""
 
     model_config = ConfigDict(frozen=True)
 

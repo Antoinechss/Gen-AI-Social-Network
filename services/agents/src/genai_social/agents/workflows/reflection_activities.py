@@ -14,8 +14,6 @@ from genai_social.agents.reasoning.steps import persona_system_prompt
 from genai_social.agents.reasoning.storyline import (
     apply_update,
     closes_today,
-    feed_topic_queue,
-    mode_of,
     needs_new_arc,
     seed_state,
 )
@@ -201,9 +199,8 @@ class ReflectionActivities:
     @activity.defn(name="reflection_update_story")
     async def update_story(self, request: UpdateStoryInput) -> bool:
         """The daily story update (ADR 0019): seeds the first state, then keeps the arc,
-        side threads and outline of a narrative persona (one model call), or feeds a
-        topic persona's queue from what the audience asked for (no call). Agents run
-        their own arcs without approval. True if the story changed."""
+        side threads and outline (one model call). Agents run their own arcs without
+        approval. True if the story changed."""
         story, persona, now = self._deps.story, request.persona, request.at
         if story is None:
             return False
@@ -213,14 +210,6 @@ class ReflectionActivities:
             state = version.state if version else seed_state(persona, today)
             signals = await story.signals_since(pid, today - timedelta(days=1))
             sources = tuple(s.signal_id for s in signals)
-            if mode_of(persona) == "topic":
-                new = feed_topic_queue(state, signals, today)
-                if version is not None and new == state:
-                    return False
-                await story.save_story_state(
-                    pid, new, "reflection", "the topic queue and the audience", sources
-                )
-                return True
             if version is not None and not version.stale and state.last_update == today:
                 return False  # a second reflection today: the story is already made
             if version is not None and version.stale:

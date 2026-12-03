@@ -187,9 +187,7 @@ def _unknown_keys(given: Any, known: Any, at: str = "") -> list[str]:
     return []
 
 
-def parse_story(text: str, before: StoryState | None = None) -> StoryState:
-    """`before` is the story being rewritten: topics made from comments can be removed,
-    but keep exactly the comment ids they had."""
+def parse_story(text: str) -> StoryState:
     try:
         state = StoryState.model_validate_json(text)
     except ValidationError as exc:
@@ -200,26 +198,6 @@ def parse_story(text: str, before: StoryState | None = None) -> StoryState:
         raise AgentError(f"The story doesn't fit its schema: {problems}") from None
     if unknown := _unknown_keys(json.loads(text), state.model_dump(mode="json")):
         raise AgentError(f"The story has no such field: {', '.join(unknown[:5])}")
-    # Without them, a person's deletion couldn't erase what came from the comment.
-    had = [
-        frozenset(i.comment_ids)
-        for i in (before.topic_queue if before else ())
-        if i.comment_ids
-    ]
-    kept = [frozenset(i.comment_ids) for i in state.topic_queue if i.comment_ids]
-    from_comments = [i for i in state.topic_queue if i.source == "comment"]
-    if any(not i.comment_ids for i in from_comments) or any(k not in had for k in kept):
-        raise AgentError("A topic that came from comments must keep their comment_ids.")
-    # A topic reworded in place can't pass for the persona's own idea.
-    known = {
-        i.topic: frozenset(i.comment_ids)
-        for i in (before.topic_queue if before else ())
-    }
-    if any(
-        known.get(i.topic) and frozenset(i.comment_ids) != known[i.topic]
-        for i in state.topic_queue
-    ):
-        raise AgentError("A topic that came from comments must keep their comment_ids.")
     return state
 
 
@@ -409,7 +387,7 @@ class PostgresAgentStore:
         reason = checked(reason, "A reason", MAX_REASON_CHARS)
         persona_id = await self._id(handle)
         latest = await self._story.story_state(persona_id)
-        story = parse_story(state, latest.state if latest else None)
+        story = parse_story(state)
         if (latest.version if latest else 0) != base:
             raise AgentError(
                 "The story changed while you were editing it: reload the page."

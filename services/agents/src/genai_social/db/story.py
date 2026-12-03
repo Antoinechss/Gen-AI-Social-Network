@@ -688,18 +688,6 @@ class PostgresStoryStore:
                     select(table.comment_ids).where(table.persona_id == persona_id)
                 )
             ]
-            queued = [
-                [
-                    UUID(i)
-                    for item in state.get("topic_queue", ())
-                    for i in item.get("comment_ids", ())
-                ]
-                for state in await session.scalars(
-                    select(StoryStateRow.state).where(
-                        StoryStateRow.persona_id == persona_id
-                    )
-                )
-            ]
             profiles = [
                 [UUID(i) for i in row.data.get("comment_ids", ())]
                 for row in await session.scalars(
@@ -715,7 +703,7 @@ class PostgresStoryStore:
                         *(i for k, refs in events for i in comment_refs(k, refs)),
                         *(
                             i
-                            for ids in (*signal_ids, *summary_ids, *profiles, *queued)
+                            for ids in (*signal_ids, *summary_ids, *profiles)
                             for i in ids
                         ),
                     ]
@@ -762,19 +750,6 @@ class PostgresStoryStore:
                     )
                     .values(stale=True)
                 )
-            # Topic ideas made from the comments leave every version of the story.
-            gone = {str(i) for i in ids}
-            for version in await session.scalars(
-                select(StoryStateRow).where(StoryStateRow.persona_id == persona_id)
-            ):
-                items = version.state.get("topic_queue", [])
-                kept = [
-                    item
-                    for item in items
-                    if not gone & set(item.get("comment_ids", ()))
-                ]
-                if len(kept) != len(items):
-                    version.state = {**version.state, "topic_queue": kept}
             erased = 0
             for entity_type, entity_ids in (
                 ("event", events.all()),
