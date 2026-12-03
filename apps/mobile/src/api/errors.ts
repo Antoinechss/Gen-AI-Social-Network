@@ -53,6 +53,24 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 
+export const OFFLINE_MESSAGE = 'Signal lost. Check your connection and try again.';
+export const SERVER_ERROR_MESSAGE = 'Something went wrong on our side. Try again in a moment.';
+
+/**
+ * What an error screen says. No HTTP response at all means the connection; a 5xx or
+ * an unreadable body means our server; a refused request keeps the server's reason.
+ */
+export function describeError(error: unknown): { icon: 'antenna' | 'glitch'; message: string } {
+  if (error instanceof ApiError) {
+    return {
+      icon: 'glitch',
+      message: error.status >= 500 ? SERVER_ERROR_MESSAGE : errorMessage(error),
+    };
+  }
+  if (error instanceof SyntaxError) return { icon: 'glitch', message: SERVER_ERROR_MESSAGE };
+  return { icon: 'antenna', message: OFFLINE_MESSAGE };
+}
+
 type FetchResult<T> = { data?: T; error?: unknown; response: Response };
 
 /** Turns an openapi-fetch result into data, or throws an ApiError (for TanStack Query). */

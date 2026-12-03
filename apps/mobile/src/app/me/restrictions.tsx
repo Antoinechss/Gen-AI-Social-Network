@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 
-import { errorMessage } from '@/api/errors';
 import { useAppeal, useMyRestrictions } from '@/api/hooks/restrictions';
 import { flattenPages } from '@/api/pagination';
 import type { Restriction } from '@/api/types';
@@ -26,22 +25,19 @@ const APPEAL: Record<NonNullable<Restriction['appeal']>['status'], string> = {
 export default function RestrictionsScreen() {
   const restrictions = useMyRestrictions();
   const signedIn = useAuthStore(selectKind) === 'user';
-  if (!signedIn) return <EmptyState message="Sign in to see this." />;
+  if (!signedIn) return <EmptyState icon="ticket" message="Sign in to see this." />;
   if (restrictions.isPending) return <Loading />;
   if (restrictions.isError) {
-    return (
-      <ErrorState
-        message={errorMessage(restrictions.error)}
-        onRetry={() => restrictions.refetch()}
-      />
-    );
+    return <ErrorState error={restrictions.error} onRetry={() => restrictions.refetch()} />;
   }
   return (
     <FlatList
       data={flattenPages(restrictions.data)}
       keyExtractor={(restriction) => restriction.id}
       keyboardShouldPersistTaps="handled"
-      ListEmptyComponent={<EmptyState message="No moderator has done anything to your account." />}
+      ListEmptyComponent={
+        <EmptyState icon="flag" message="No moderator has done anything to your account." />
+      }
       onEndReached={() => {
         if (restrictions.hasNextPage && !restrictions.isFetchingNextPage) {
           void restrictions.fetchNextPage();

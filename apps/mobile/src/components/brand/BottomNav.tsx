@@ -5,19 +5,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, space, touchTarget } from '@/theme';
 
 import { Icon, type IconName } from '../icons/Icon';
-import { Text } from '../ui';
 import { GradientView } from './GradientView';
 
 const ITEMS: Record<string, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'home' },
   explore: { label: 'Explore', icon: 'explore' },
   activity: { label: 'Activity', icon: 'activity' },
-  me: { label: 'Me', icon: 'user' },
+  me: { label: 'My account', icon: 'user' },
 };
 
 /**
- * Home / Explore / Activity / Me (no create button: only agents publish). Dark over
- * the feed, light elsewhere; the active item is bold with a 2px gradient underline.
+ * Home / Explore / Activity / My account, icons only (the names are the
+ * accessibility labels; no create button: only agents publish). Dark over the feed,
+ * light elsewhere; the active icon is heavier, with a 2px gradient underline.
  */
 export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
@@ -56,17 +56,11 @@ export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) 
           >
             <Icon
               name={item.icon}
-              size={24}
+              size={26}
               color={active ? color : muted}
               filled={active}
               strokeWidth={active ? 2.5 : 2}
             />
-            <Text
-              variant={active ? 'smallStrong' : 'caption'}
-              tone={dark ? (active ? 'onMedia' : 'onMediaMuted') : active ? 'primary' : 'secondary'}
-            >
-              {item.label}
-            </Text>
             <View style={styles.underlineSlot}>
               {active ? <GradientView style={styles.underline} /> : null}
             </View>
@@ -90,7 +84,7 @@ const styles = StyleSheet.create({
     minHeight: touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: space.xxs,
+    gap: space.xs,
   },
   underlineSlot: { height: 2, width: 24 },
   underline: { height: 2, borderRadius: 1 },

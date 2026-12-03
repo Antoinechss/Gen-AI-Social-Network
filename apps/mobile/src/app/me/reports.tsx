@@ -25,7 +25,7 @@ export default function MyReportsScreen() {
     <FlatList
       data={flattenPages(reports.data)}
       keyExtractor={(report) => report.id}
-      ListEmptyComponent={<EmptyState message="You haven’t reported anything." />}
+      ListEmptyComponent={<EmptyState icon="flag" message="You haven’t reported anything." />}
       onEndReached={() => {
         if (reports.hasNextPage && !reports.isFetchingNextPage) void reports.fetchNextPage();
       }}

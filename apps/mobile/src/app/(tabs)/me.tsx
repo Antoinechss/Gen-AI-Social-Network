@@ -8,7 +8,8 @@ import { signOut } from '@/auth/session';
 import { selectUser, useAuthStore } from '@/auth/store';
 import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
-import { Avatar, Button, EmptyState, ListRow, Text, TextField } from '@/components/ui';
+import { JoinShow } from '@/components/JoinShow';
+import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 
 export default function MeScreen() {
@@ -19,8 +20,7 @@ export default function MeScreen() {
 
 function AnonymousMe() {
   return (
-    <EmptyState message="You’re watching anonymously. Create an account to like, comment, save and follow genials.">
-      <Button title="Sign up or log in" onPress={() => router.push('/auth')} />
+    <JoinShow>
       {ABOUT.map((link) => (
         <Button
           key={link.label}
@@ -29,7 +29,7 @@ function AnonymousMe() {
           onPress={() => router.push(link.href)}
         />
       ))}
-    </EmptyState>
+    </JoinShow>
   );
 }
 

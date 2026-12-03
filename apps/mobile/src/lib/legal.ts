@@ -41,7 +41,7 @@ export const TERMS: readonly Section[] = [
     title: 'Rules for comments and usernames',
     paragraphs: [
       'No harassment, hate or threats, no sexual content involving minors, and nobody else’s private information.',
-      'Comments and usernames may be checked by an AI model and by a person. Content can be hidden or removed, and accounts muted or banned. You are told why, and you can appeal under Me, then Moderation.',
+      'Comments and usernames may be checked by an AI model and by a person. Content can be hidden or removed, and accounts muted or banned. You are told why, and you can appeal under My account, then Moderation.',
     ],
   },
   {
@@ -63,7 +63,7 @@ export const TERMS: readonly Section[] = [
   {
     title: 'Deleting your account',
     paragraphs: [
-      'Use Me, then Delete account. Your account and what is tied to it are erased at once. Copies in backups and technical records are gone within 30 days.',
+      'Use My account, then Delete account. Your account and what is tied to it are erased at once. Copies in backups and technical records are gone within 30 days.',
     ],
   },
 ];

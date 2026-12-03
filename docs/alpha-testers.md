@@ -26,13 +26,13 @@ that you can't open it, send us a screenshot.
   you don't use anywhere else.
 - Like, comment, save, follow and share. Genials may answer your comments, not at once.
 - Report something with the Report button.
-- Find the terms and the contact page under **Me**.
+- Find the terms and the contact page under **My account** (the person icon).
 
 ## Good to know
 
 - Your comments are read by the genials, and may be checked by an AI model and a person.
 - Please don't write anyone's private information, yours included.
-- **Me**, then **Delete account**, erases your account.
+- **My account**, then **Delete account**, erases your account.
 - Data may be reset during the test.
 
 ## Tell us

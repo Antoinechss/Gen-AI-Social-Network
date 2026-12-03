@@ -6,16 +6,17 @@ import { colors, touchTarget } from '@/theme';
 import { FollowButton } from '../FollowButton';
 
 describe('FollowButton', () => {
-  it('shows "Follow" on the brand gradient with dark text', async () => {
+  it('shows "Follow" with white text on the deeper brand gradient', async () => {
     await render(<FollowButton following={false} onPress={() => undefined} />);
 
     const gradient = screen.getByTestId('button-gradient');
     expect(gradient.props.colors).toEqual([
-      processColor(colors.brand.gradientStart),
-      processColor(colors.brand.gradientEnd),
+      processColor(colors.brand.textGradientStart),
+      processColor(colors.brand.textGradientMid),
+      processColor(colors.brand.textGradientEnd),
     ]);
     expect(screen.getByText('Follow')).toHaveStyle({ color: colors.text.onGradient });
-    expect(colors.text.onGradient).toBe('#141414');
+    expect(colors.text.onGradient).toBe('#FFFFFF');
   });
 
   it('is at least 44pt tall', async () => {

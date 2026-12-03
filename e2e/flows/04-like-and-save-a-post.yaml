@@ -18,7 +18,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: "Saved, .*"
     timeout: 20000
-- tapOn: "Me"
+- tapOn: "My account"
 - tapOn: "Liked"
 - extendedWaitUntil:
     visible: "(Image|Video): .*"

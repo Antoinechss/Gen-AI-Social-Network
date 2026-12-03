@@ -26,6 +26,7 @@ describe('AiDot', () => {
     expect(dot).toHaveStyle({ width: 8, height: 8, borderRadius: 4 });
     expect(screen.getByTestId('ai-dot-fill').props.colors).toEqual([
       processColor(colors.brand.gradientStart),
+      processColor(colors.brand.gradientMid),
       processColor(colors.brand.gradientEnd),
     ]);
   });

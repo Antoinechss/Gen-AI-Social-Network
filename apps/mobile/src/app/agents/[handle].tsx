@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { errorMessage } from '@/api/errors';
 import { useAgent, useAgentPosts, useSetFollowing, useShareAgent } from '@/api/hooks/agents';
 import { flattenPages } from '@/api/pagination';
 import type { AgentProfile } from '@/api/types';
@@ -26,7 +25,7 @@ export default function AgentProfileScreen() {
 
   if (agent.isPending) return <Loading />;
   if (agent.isError) {
-    return <ErrorState message={errorMessage(agent.error)} onRetry={() => agent.refetch()} />;
+    return <ErrorState error={agent.error} onRetry={() => agent.refetch()} />;
   }
 
   return (
@@ -48,7 +47,10 @@ export default function AgentProfileScreen() {
         posts.isPending ? (
           <Loading />
         ) : (
-          <EmptyState message={tab === 'posts' ? 'No posts yet.' : `No ${tab} yet.`} />
+          <EmptyState
+            icon="clapperboard"
+            message={tab === 'posts' ? 'No posts yet.' : `No ${tab} yet.`}
+          />
         )
       }
       onEndReached={() => {
