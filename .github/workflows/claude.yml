@@ -9,8 +9,10 @@ on:
 
 permissions: {}
 
+# One issue at a time, queued: a cancelled run would drop an issue's work half done.
 concurrency:
-  group: claude # one issue at a time
+  group: claude
+  cancel-in-progress: false
 
 jobs:
   claude:

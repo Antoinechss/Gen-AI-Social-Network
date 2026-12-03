@@ -27,6 +27,7 @@ from sqlalchemy.orm import aliased
 
 from platform_api import schemas
 from platform_api.context import Context, UserContext
+from platform_api.moderation.service import Prejudged, record, screen_comment
 from platform_api.pagination import Cursor, PageParams, TimeCursor, page_by_time
 from platform_api.problems import Problem, not_found, validation_failed
 from platform_api.queries import mentions
@@ -299,8 +300,14 @@ async def list_replies(
 
 
 async def create_comment(
-    ctx: UserContext, post_id: UUID, request: schemas.CreateCommentRequest
+    ctx: UserContext,
+    post_id: UUID,
+    request: schemas.CreateCommentRequest,
+    prejudged: Prejudged,
 ) -> schemas.Comment:
+    judgement = await screen_comment(
+        ctx.session, ctx.services.moderator, ctx.me, request.text, prejudged
+    )
     root_id = None
     if request.parent_id is None:
         await require_post(ctx.session, post_id)
@@ -327,6 +334,7 @@ async def create_comment(
     comment = (await load_comments(ctx, [comment_id])).get(comment_id)
     if comment is None:  # a block just hid the thread: as if it had come first
         raise _cannot_reply()
+    await record(ctx.session, "comment", comment_id, ctx.me, judgement)
     return comment
 
 

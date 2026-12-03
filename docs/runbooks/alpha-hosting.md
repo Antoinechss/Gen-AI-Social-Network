@@ -9,7 +9,7 @@ Budget: $10 to $20 a month. Check each price before you buy.
 
 | What | Notes |
 |---|---|
-| A server in the EU | A **Hostinger** VPS: 4 vCPU, 8 GB, x86 (amd64), **75 GB disk or more**, Ubuntu 24.04, with your SSH key. Hostinger first gives you the `root` user: step 1 logs in as `root`, then makes `genial` and turns root off |
+| A server in the EU | A **Hostinger** VPS: 4 vCPU, 8 GB, x86 (amd64: the images are built for nothing else), **75 GB disk or more**, Ubuntu 24.04, with your SSH key. Hostinger first gives you the `root` user: step 1 logs in as `root`, then makes `genial` and turns root off |
 | The domain `genialsocial.app`, on Cloudflare | for `api.genialsocial.app` and `media.genialsocial.app` |
 | Cloudflare R2, EU jurisdiction | three buckets, made: `genial-media-private`, `genial-media-public` and `genial-backups` ([media.md](media.md#cloudflare-r2)). The S3 endpoint is `https://<account id>.eu.r2.cloudflarestorage.com` (see [R2: jurisdiction or location hint](#r2-jurisdiction-or-location-hint)) |
 | A Tailscale account | the free plan is enough for the alpha |
@@ -136,6 +136,15 @@ workflow pushes them for each commit on `main`.
    - `/opt/genial/live/scripts/alpha/backup.sh`, then `backup.sh list`: one backup.
    - `systemctl list-timers genial-backup.timer` shows tonight's run.
 
+**Temporal UI: "400 missing csrf token".** The UI is opened over plain http through
+Tailscale, and its CSRF cookie is `Secure` by default, so the browser never sends it back:
+viewing works, but every action (terminate, signal, start a workflow) fails with that
+error. The compose file sets `TEMPORAL_CSRF_COOKIE_INSECURE=true` on `temporal-ui` for
+this. It is safe only because the port is reachable inside the tailnet and nowhere else
+(`scripts/alpha/check_ports.py` enforces it); if the UI is ever put behind https or
+published, remove that line. To apply it on a running server, deploy a commit with it
+(`deploy.sh <commit>`) or run `compose.sh up -d temporal-ui`, then reload the page.
+
 From now on, use the scripts in `/opt/genial/live/scripts/alpha/`.
 
 ## Load the personas
@@ -200,8 +209,8 @@ could be a nightly backup of the new, empty server.
 
 Paid. Get the owner's approval, and follow [media.md](media.md) for models and prices
 first. Then in `/opt/genial/.env` set the provider keys, the Langfuse keys,
-`GENAI_LLM_BACKEND=litellm`, `GENAI_MEDIA_BACKEND=fal`, the budgets, and, if wanted,
-`GENAI_EMBEDDER_BACKEND=openai` (only on a database without memories). Deploy the current
+`GENAI_LLM_BACKEND=litellm`, `GENAI_MEDIA_BACKEND=fal` and the budgets. The embedder is
+local by default (free, bundled in the image): nothing to set. Deploy the current
 commit again. Agents still do nothing on their own until
 `GENAI_SCHEDULES_ENABLED=true` and another deploy.
 

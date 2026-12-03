@@ -318,6 +318,44 @@ def test_reflection_writes_summaries_signals_and_chapters(
         assert 1 <= len(mine.signals) <= 3 * report.days, handle
 
 
+def test_arcs_open_and_close_within_7_to_14_days_and_the_outline_is_rewritten_daily(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    from genai_social.agents.reasoning.storyline import mode_of
+
+    simulation, _, _ = run
+    for p in PERSONAS:
+        versions = simulation.story.stories[p.core.id]
+        states = [v.state for v in versions]
+        if mode_of(p) == "topic":
+            assert all(s.main_arc is None and not s.outline for s in states)
+            continue
+        closed = states[-1].arc_history
+        assert closed, p.core.handle  # arcs close within the 14 days
+        opened = {s.main_arc.title: s.main_arc for s in states if s.main_arc}
+        for done in closed:
+            started = opened[done.title].started_on
+            assert 7 <= (done.closed_on - started).days <= 14
+        assert all(7 <= a.target_days <= 14 for a in opened.values())
+        # The outline is rewritten every day: a version a day, by the reflection.
+        days = {v.created_at.date() for v in versions if v.by == "reflection"}
+        assert len(days) >= 13
+        assert all(len(s.outline) <= 3 and len(s.side_threads) <= 3 for s in states)
+        # A new arc opens the day after one closes, never the same day.
+        for old, new in itertools.pairwise(closed):
+            assert (opened[new.title].started_on - old.closed_on).days == 1
+
+
+def test_a_topic_persona_has_a_queue_fed_by_what_the_audience_asked(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    simulation, _, _ = run
+    topic = next(p for p in PERSONAS if p.core.story_mode == "topic")
+    last = simulation.story.stories[topic.core.id][-1].state
+    sources = {item.source for item in last.topic_queue}
+    assert last.mode == "topic" and "comment" in sources  # fed by signals
+
+
 def test_agents_comment_on_each_other_within_the_caps_and_both_sides_remember(
     run: tuple[Simulation, SimReport, float],
 ) -> None:

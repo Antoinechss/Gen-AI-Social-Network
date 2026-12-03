@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from decimal import ROUND_UP, Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, func, literal, select, update
+from sqlalchemy import ColumnElement, and_, false, func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from genai_social.agents.reasoning.ports import CostOutcome, WorkflowRef
@@ -53,13 +53,15 @@ def media_in_week_of(at: datetime) -> ColumnElement[bool]:
     )
 
 
-async def _spent(session: AsyncSession, persona_id: UUID, at: datetime) -> Spent:
+async def _spent(session: AsyncSession, persona_id: UUID | None, at: datetime) -> Spent:
     today = on_day_of(at)
+    # `persona_id IS NULL` would count every call that isn't an agent's.
+    mine = false() if persona_id is None else CostEventRow.persona_id == persona_id
     row = (
         await session.execute(
             select(
                 total_usd(today),
-                total_usd(today, CostEventRow.persona_id == persona_id),
+                total_usd(today, mine),
                 total_usd(media_in_week_of(at)),
             ).where(
                 CostEventRow.ts >= week_start(at),  # never after the start of the day
@@ -117,14 +119,19 @@ class PostgresCostLedger:
         async with self._sessions.begin() as session:
             await session.execute(statement)
 
-    async def calls_on_day(self, persona_id: UUID, step: str, at: datetime) -> int:
+    async def calls_on_day(
+        self, persona_id: UUID | None, step: str, at: datetime
+    ) -> int:
+        """Today's calls of a step; with no persona, those that are no agent's."""
         async with self._sessions() as session:
             return int(
                 await session.scalar(
                     select(func.count())
                     .select_from(CostEventRow)
                     .where(
-                        CostEventRow.persona_id == persona_id,
+                        CostEventRow.persona_id.is_(None)
+                        if persona_id is None
+                        else CostEventRow.persona_id == persona_id,
                         CostEventRow.step == step,
                         CostEventRow.demo.is_(False),
                         on_day_of(at),

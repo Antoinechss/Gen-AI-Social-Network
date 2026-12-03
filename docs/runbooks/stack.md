@@ -8,11 +8,12 @@ The first time, follow "Running everything locally" in the [README](../../README
 real text models with fake media and the agents' schedules off:
 
 ```sh
-GENAI_DEV_ALLOW_PAID=1 GENAI_LLM_BACKEND=litellm GENAI_EMBEDDER_BACKEND=openai \
+GENAI_DEV_ALLOW_PAID=1 GENAI_LLM_BACKEND=litellm \
   GENAI_SCHEDULES_ENABLED=false scripts/dev-up.sh
 ```
 
-Don't mix embedders on one database: vectors from the fake and the OpenAI embedder aren't
+The embedder is always local (bge-small on the CPU, free): `dev-up.sh` sets it. Don't mix
+embedders on one database: vectors from the fake (tests) and the local embedder aren't
 comparable.
 
 `GENAI_SCHEDULES_ENABLED` doesn't pause schedules that are already running: only

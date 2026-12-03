@@ -18,8 +18,10 @@ on:
 permissions:
   contents: read
 
+# Never cancelled: it makes paid calls, and a cancelled run would leave them half done.
 concurrency:
   group: live-tests
+  cancel-in-progress: false
 
 jobs:
   live:
@@ -55,7 +57,6 @@ jobs:
           GENAI_LIVE_BUDGET_EUR: ${{ inputs.budget_eur }}
           TESTS: ${{ inputs.tests }}
           ANTHROPIC_API_KEY: ${{ secrets.LIVE_ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.LIVE_OPENAI_API_KEY }}
           LANGFUSE_PUBLIC_KEY: ${{ secrets.LIVE_LANGFUSE_PUBLIC_KEY }}
           LANGFUSE_SECRET_KEY: ${{ secrets.LIVE_LANGFUSE_SECRET_KEY }}
           LANGFUSE_HOST: ${{ vars.LIVE_LANGFUSE_HOST || 'https://cloud.langfuse.com' }}

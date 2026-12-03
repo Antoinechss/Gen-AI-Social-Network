@@ -1,7 +1,7 @@
 name: CI
 
 on:
-  # Called by checks.yml (pull requests and main) and nightly.yml.
+  # Called by checks.yml (pull requests) and nightly.yml.
   workflow_call:
     inputs:
       all_failures:

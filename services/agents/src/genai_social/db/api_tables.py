@@ -22,6 +22,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
@@ -277,4 +278,50 @@ class BlockRow(Base):
 
     blocker_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
     blocked_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class ModerationItemRow(Base):
+    """A human's comment or username that an admin should look at (ADR 0023): queued by
+    the judge, or published while the judge was down and not judged yet
+    ('pending'). Holds categories only: never the text. Deleted with the account."""
+
+    __tablename__ = "moderation_items"
+    __table_args__ = (
+        UniqueConstraint("target_type", "target_id"),
+        _one_of("target_type", "comment", "username"),
+        _one_of("tier", "queue", "pending"),
+        Index(None, "tier", "created_at"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    target_type: Mapped[str] = mapped_column(String(8))
+    target_id: Mapped[UUID]
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    tier: Mapped[str] = mapped_column(String(8))
+    categories: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default="{}", nullable=False
+    )
+    """What the judge found (sexual_minors, threat, self_harm, private_data, hate,
+    harassment)."""
+    would_block: Mapped[bool] = mapped_column(server_default="false")
+    """Judged late, and a block: it was published while the judge was down, and is first
+    in the queue."""
+    created_at: Mapped[datetime] = created_at_column()
+    scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ModerationBlockRow(Base):
+    """A comment that was blocked: its hash only, so that posting it again within
+    ten minutes is refused without a new score, and counts once."""
+
+    __tablename__ = "moderation_blocks"
+    __table_args__ = (Index(None, "user_id", "text_hash", "created_at"), SCHEMA)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    text_hash: Mapped[str] = mapped_column(String(64))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    reason: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()

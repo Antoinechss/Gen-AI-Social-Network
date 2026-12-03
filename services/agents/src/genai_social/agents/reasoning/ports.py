@@ -49,7 +49,7 @@ class BudgetExceeded(Exception):
     sent. Not worth retrying: the step that needed it is skipped."""
 
 
-EMBEDDING_DIMENSIONS = 1536
+EMBEDDING_DIMENSIONS = 384
 """Size of every embedding vector (Embedder output and pgvector columns)."""
 
 DEFAULT_TOPIC_SIMILARITY_THRESHOLD = 0.85
@@ -105,8 +105,9 @@ class LLMClient(Protocol):
 
 
 class Embedder(Protocol):
-    """Text embeddings of size EMBEDDING_DIMENSIONS, one per input text, paid for by
-    the persona (a paid embedder raises BudgetExceeded instead of passing a budget)."""
+    """Text embeddings of size EMBEDDING_DIMENSIONS, one per input text. The local
+    embedder is free; one that is paid for by the persona raises BudgetExceeded
+    instead of passing a budget."""
 
     async def embed(
         self, texts: Sequence[str], *, persona_id: UUID
@@ -588,6 +589,9 @@ class PipelineDeps:
     video_limits: VideoLimits
     public_media: PublicMedia
     topic_similarity_threshold: float = DEFAULT_TOPIC_SIMILARITY_THRESHOLD
+    alpha_review: bool = False
+    """Alpha review mode: the media critique runs once and never regenerates or drops;
+    its findings go to the admin as notes (GENAI_ALPHA_REVIEW_MODE)."""
     story: StoryStore | None = None
     """The layered memory (ADR 0019). Without it, steps work as before."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
