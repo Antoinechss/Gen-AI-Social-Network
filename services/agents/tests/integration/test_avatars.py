@@ -15,7 +15,7 @@ from genai_social.db.public_media import PostgresPublicMediaIndex
 from genai_social.media.frames import file_info
 from genai_social.media.publishing import NoPublicMedia, PublicFile
 from genai_social.media.storage import LocalMediaStorage
-from genai_social.personas.avatars import Avatars
+from genai_social.personas.avatars import Avatars, source_name
 from genai_social.personas.manifest import Entry, FileRecord
 from tests.helpers import EMBODIED
 from tests.integration.db import run_db, sql
@@ -58,7 +58,7 @@ def test_an_avatar_is_a_square_copy_replaced_when_it_changes(
     db: str, tmp_path: Path
 ) -> None:
     folder = tmp_path / "assets" / ASSETS_ROOT / HANDLE
-    front = Path(EMBODIED.module.reference_images[0]).name  # type: ignore[union-attr]
+    front = "reference_front.png"
     picture(folder / front, "900x1200", "red")
     storage = LocalMediaStorage(tmp_path / "media")
     media = Recorder()
@@ -76,6 +76,10 @@ def test_an_avatar_is_a_square_copy_replaced_when_it_changes(
         assert await index.is_published(cropped)
         assert await index.add(PublicFile(cropped, "1:1", None))
         assert not await index.add(PublicFile(f"{uuid4()}.jpg", "1:1", None))
+
+        # No other image stands in for the front one.
+        picture(folder / "side.png", "300x300", "green")
+        assert source_name(entry("side.png")) is None
 
         picture(folder / "avatar.png", "300x300", "blue")
         own = await avatars.update(EMBODIED, entry(front, "avatar.png"))

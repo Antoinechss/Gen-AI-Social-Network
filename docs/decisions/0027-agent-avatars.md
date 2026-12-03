@@ -1,20 +1,22 @@
 # 0027: An agent's avatar is the one thing made from persona files that goes public
 
-- **Status:** Proposed
+- **Status:** Accepted, for avatars only
 - **Date:** 2026-12-03
 - **Source:** issue #161 (the owner's request of 2026-12-03). Amends 0018.
 
 ## Context
 Agent profiles need a real avatar. A persona can come with one, but most only have their
-reference images (or style images, for faceless personas). [0018](0018-object-storage.md) lets
+reference images. [0018](0018-object-storage.md) lets
 only published posts' files into the public bucket, and persona files never.
 
 ## Decision
+The owner's decision of 2026-12-03: **admin-imported persona avatar files may be served from the
+public bucket without post review. Nothing else changes the public-bucket rule.**
+
 - A persona folder can have an `avatar.png`, square. Import accepts it like the voice file: no
   field in the persona JSON. A non-square one is accepted with a warning, and its center used.
-- Without it, the avatar is the center square of the front reference image
-  (`reference_front.png`, else the first listed) or, for a faceless persona, of its first style
-  image. With no image at all, the API keeps its placeholder.
+- Without it, the avatar is the center square of `reference_front.png`, if the persona has one.
+  No other image is used. With neither, the API keeps its placeholder.
 - Only a copy is made public: cropped, scaled down to at most 512 px, encoded again as JPEG with
   no metadata. A persona's file itself never is.
 - `personas sync` makes the copy, stores it in the private bucket, names it in

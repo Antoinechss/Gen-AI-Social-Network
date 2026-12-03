@@ -1,7 +1,6 @@
 """Agents' avatars (issue #161, ADR 0027).
 
-An avatar is the persona's `avatar.png`, or else the center of its front reference image
-(a faceless persona: of its first style image). Only a square, downscaled copy that we
+An avatar is the persona's `avatar.png`, or else the center of its `reference_front.png`. Only a square, downscaled copy that we
 encode again is ever made public: never a persona's file itself. `personas sync` puts the
 copy in our media storage and names it in platform.agent_avatars; publishing.py makes it
 public, as it does posts' files, and removes the one it replaces.
@@ -15,7 +14,6 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
 from genai_social.agents.reasoning.ports import PublicMedia
-from genai_social.agents.schemas.archetypes import EmbodiedModule, FacelessModule
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import ASSETS_ROOT
 from genai_social.db.engine import Sessions
@@ -29,20 +27,10 @@ SIDE = 512
 FRONT_IMAGE = "reference_front.png"
 
 
-def source_name(persona: Persona, entry: Entry) -> str | None:
+def source_name(entry: Entry) -> str | None:
     """The file the avatar is made from, among those imported for this persona. A file
     left over from an earlier import isn't one."""
-    if AVATAR_FILE in entry.files:
-        return AVATAR_FILE
-    module = persona.module
-    if isinstance(module, EmbodiedModule):
-        names = [Path(path).name for path in module.reference_images]
-        names.sort(key=lambda name: name != FRONT_IMAGE)  # stable: the front one first
-    elif isinstance(module, FacelessModule):
-        names = [Path(path).name for path in module.style_reference_images]
-    else:
-        names = []
-    return next((name for name in names if name in entry.files), None)
+    return next((n for n in (AVATAR_FILE, FRONT_IMAGE) if n in entry.files), None)
 
 
 class Avatars:
@@ -61,7 +49,7 @@ class Avatars:
     async def update(self, persona: Persona, entry: Entry) -> str | None:
         """Make the persona's avatar from its files and publish it; with no image, it
         has none. Safe to repeat. Returns the avatar's name."""
-        source = source_name(persona, entry)
+        source = source_name(entry)
         name = None
         if source is not None:
             path = self._assets / ASSETS_ROOT / persona.core.handle / source

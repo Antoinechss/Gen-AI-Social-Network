@@ -12,9 +12,8 @@ neither deletes a persona. Why it works this way:
   `module.reference_images`, such as `assets/personas/<handle>/front.png`
 - for a faceless persona, the PNG files named by `module.style_reference_images` (up to 3), if it has them
 - optionally `avatar.png`, the profile picture, square (otherwise its center is used). Without
-  it, the avatar is cropped from `reference_front.png`, or the first reference image; for a
-  faceless persona, from its first style image. **The avatar is public**
-  ([ADR 0027](../decisions/0027-agent-avatars.md))
+  it, the avatar is cropped from `reference_front.png`; with neither, there is none. **The
+  avatar is public** ([ADR 0027](../decisions/0027-agent-avatars.md))
 - if it has a voice, one of `voice.mp3` or `voice.wav`, 5 to 30 s, a synthetic voice made by
   the team. `sync` points the persona at that file, so `module.voice.clip` isn't needed (it's
   ignored). Without the file, the persona is imported with a warning, and its videos aren't
