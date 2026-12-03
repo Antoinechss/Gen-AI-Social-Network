@@ -138,8 +138,9 @@ def build_schedules(
                 PostWorkflow.run, core.id, id=post_id, task_queue=TASK_QUEUE
             ),
             spec=ScheduleSpec(calendars=calendars(post_times), jitter=jitter),
-            # Posts may wait up to 72h for review, so runs must be allowed to overlap.
-            policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.ALLOW_ALL),
+            # Runs of one agent never stack and pay twice (owner's order, 2026-12-02): a
+            # post run still waiting for review (up to 72h) makes the next tick skip.
+            policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
             state=state,
         ),
         engage_id: Schedule(

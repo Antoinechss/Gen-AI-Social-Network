@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     """GENAI_EMBEDDER_CACHE_DIR: where the local embedder keeps its model. The image
     sets it to the folder it bundles the model in; without it, fastembed's default."""
 
+    alpha_review_mode: bool = False
+    """GENAI_ALPHA_REVIEW_MODE: the media critique runs once and never regenerates or
+    drops a post: its findings go to the admin review queue as notes."""
+
     daily_budget_eur: Decimal = Field(default=Decimal("1.5"), gt=0)
     """GENAI_DAILY_BUDGET_EUR: cap on all paid calls per UTC day, on top of each
     persona's own daily_budget_eur."""

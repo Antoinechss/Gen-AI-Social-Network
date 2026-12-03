@@ -284,6 +284,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             costs=PostgresCostLedger(sessions),
             pages=build_pages(settings),
             video_limits=load_video_limits(),
+            alpha_review=settings.alpha_review_mode,
             topic_similarity_threshold=settings.topic_similarity_threshold,
         )
     finally:
