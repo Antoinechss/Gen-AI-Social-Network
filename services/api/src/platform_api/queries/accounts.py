@@ -14,13 +14,14 @@ from platform_api.context import Services, UserContext
 from platform_api.moderation.service import Judgement, record
 from platform_api.problems import (
     Problem,
+    account_banned,
     invalid_credentials,
     unauthorized,
     username_taken,
     validation_failed,
 )
 from platform_api.queries.comments import erase_comments, public_user
-from platform_api.restrictions import refuse_banned
+from platform_api.restrictions import is_banned
 from platform_api.security import Identity, new_refresh_token, refresh_token_hash
 from platform_api.tables import (
     CommentLikeRow,
@@ -209,7 +210,11 @@ async def log_in(
     if user is None:
         raise invalid_credentials()
     # Only once the credentials are right, so it tells a stranger nothing.
-    await refuse_banned(session, user.id)
+    if await is_banned(session, user.id):
+        raise account_banned(
+            "This account is banned. It can appeal from a device where it is still "
+            "signed in."
+        )
     return await _sign_in(services, session, user, device_id)
 
 

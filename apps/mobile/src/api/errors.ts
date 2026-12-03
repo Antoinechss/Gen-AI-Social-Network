@@ -35,6 +35,15 @@ export function isSignInRequired(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403 && error.code === 'sign_in_required';
 }
 
+/** A moderator's sanction refused the request (`403 muted` or `account_banned`). */
+export function isRestricted(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    (error.code === 'muted' || error.code === 'account_banned')
+  );
+}
+
 /** Message suitable for an alert; field errors (422) are listed one per line. */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {

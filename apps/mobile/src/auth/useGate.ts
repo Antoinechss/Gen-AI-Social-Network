@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 
-import { isSignInRequired } from '@/api/errors';
-import { notifyError } from '@/lib/notify';
+import { isRestricted, isSignInRequired } from '@/api/errors';
+import { notifyError, notifyRestricted } from '@/lib/notify';
 
 import { requiresSignIn, type GatedAction } from './gating';
 import { selectKind, useAuthStore } from './store';
@@ -28,11 +28,13 @@ export function useGate(): (action: GatedAction, run: () => void) => boolean {
 
 /**
  * `onError` for gated mutations: a `403 sign_in_required` from the server (e.g. a
- * stale session kind) opens the prompt; anything else is reported.
+ * stale session kind) opens the prompt, a sanction offers to show why, and anything
+ * else is reported.
  */
 export function handleGatedError(action: GatedAction) {
   return (error: unknown) => {
     if (isSignInRequired(error)) useAuthStore.getState().promptSignIn(action);
+    else if (isRestricted(error)) notifyRestricted(error);
     else notifyError(error);
   };
 }

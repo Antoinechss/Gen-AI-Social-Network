@@ -92,13 +92,10 @@ def sign_in_required() -> Problem:
     )
 
 
-def account_banned() -> Problem:
-    return Problem(
-        403,
-        "account_banned",
-        "Account banned",
-        "This account is banned. See your restrictions to appeal.",
-    )
+def account_banned(
+    detail: str = "This account is banned. See your restrictions to appeal.",
+) -> Problem:
+    return Problem(403, "account_banned", "Account banned", detail)
 
 
 def muted(until: datetime) -> Problem:
