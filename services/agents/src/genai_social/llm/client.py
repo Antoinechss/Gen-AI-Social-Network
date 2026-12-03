@@ -20,7 +20,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.gateway import max_tokens_in, price_usd
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units
-from genai_social.llm.tracing import Usage
+from genai_social.llm.tracing import CONTENT_STEPS, Usage
 
 DEADLINE_S = 110.0
 """For one generate(), validation retries included. Below the activities' 2 minute
@@ -133,6 +133,11 @@ class LiteLLMClient:
         for a caller that isn't one (moderation): only the global limits apply."""
         spec = self._models.spec_for(profile, tier, step)
         schema = output_schema(output_type)
+        # An agent's own calls only (a call with no persona is about people), and only
+        # for steps that are never given comments.
+        traced = (
+            self._trace_content and persona_id is not None and step in CONTENT_STEPS
+        )
 
         async def complete(attempt_prompt: str) -> Any:
             async def send() -> Any:
@@ -180,16 +185,11 @@ class LiteLLMClient:
                 send=send,
                 usage_of=lambda r: _usage(r, spec.model),
                 secrets=(self._api_key,),
-                # An agent's own calls only: a call with no persona is about people.
                 trace_input=(
-                    _traced_input(system, attempt_prompt, images)
-                    if self._trace_content and persona_id is not None
-                    else None
+                    _traced_input(system, attempt_prompt, images) if traced else None
                 ),
                 trace_output_of=(
-                    (lambda r: r.choices[0].message.content)
-                    if self._trace_content and persona_id is not None
-                    else None
+                    (lambda r: r.choices[0].message.content) if traced else None
                 ),
             )
             return _answer(response, spec.model)

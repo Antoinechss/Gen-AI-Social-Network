@@ -25,6 +25,7 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import PostPlan, Reflection
 from genai_social.agents.schemas.persona import Persona
+from genai_social.llm.tracing import CONTENT_STEPS
 from tests.factories import VOICE, embodied_module, faceless_module, make_persona
 from tests.fakes import FakeDeps, FakeMemory
 from tests.helpers import (
@@ -41,6 +42,7 @@ from tests.helpers import (
     VISUAL,
     fact_check,
     fail,
+    human_comment,
     media_critique,
     media_inspection,
     plan,
@@ -483,3 +485,24 @@ def test_reflection_still_runs_once() -> None:
     fakes = setup(FACELESS, text_critique("replan"), text_critique())
     run(FACELESS, fakes)
     assert fakes.llm.count(Reflection) == 1
+
+
+# --- What may be sent to Langfuse (ADR 0025) ---
+
+
+@pytest.mark.parametrize("persona", [FACELESS_KNOWLEDGE, EMBODIED, PARTIAL])
+def test_no_step_whose_content_may_be_sent_is_given_a_comment(
+    persona: Persona,
+) -> None:
+    marker = "ZEBRA-COMMENT-7731"
+    fakes = setup(persona)
+    fakes.platform.observation = fakes.platform.observation.model_copy(
+        update={"top_comments": (human_comment(marker),)}
+    )
+    run(persona, fakes)
+    seen = {c.step for c in fakes.llm.calls if marker in c.prompt}
+    assert "Reflect" in seen  # the comment did reach the run
+    assert not seen & CONTENT_STEPS
+    assert {"DraftText", "WriteSpec", "TextCritique"} <= {
+        c.step for c in fakes.llm.calls
+    }

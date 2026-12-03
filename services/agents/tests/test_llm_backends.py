@@ -157,11 +157,12 @@ class Backend:
         output_type: type[T],
         tier: LLMTier = "frontier",
         images: tuple[MediaImage, ...] = (),
+        step: str = "Plan",
     ) -> T:
         return self.run(
             lambda client: client.generate(
                 persona=self.persona,
-                step="Plan",
+                step=step,
                 tier=tier,
                 system="You are Nova.",
                 prompt="Plan a post.",
@@ -531,12 +532,12 @@ def test_keys_never_reach_the_most_detailed_pytest_report(kind: str, use: str) -
 
 def test_prompts_and_answers_are_sent_to_the_tracer_only_when_asked() -> None:
     off = Backend(message({"passed": True}))
-    off.generate(Verdict)
+    off.generate(Verdict, step="DraftText")
     [(info, _)] = off.tracer.calls
     assert info.input is None and off.tracer.outputs == [None]  # metadata only
 
     on = Backend(message({"passed": True}), trace_content=True)
-    on.generate(Verdict)
+    on.generate(Verdict, step="DraftText")
     [(info, _)] = on.tracer.calls
     assert info.input == [
         {"role": "system", "content": "You are Nova."},
@@ -544,6 +545,21 @@ def test_prompts_and_answers_are_sent_to_the_tracer_only_when_asked() -> None:
     ]
     [output] = on.tracer.outputs
     assert output is not None and "passed" in str(output)
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        *("Plan", "Reflect", "ContinuityCheck", "GroundedResearch", "FindPages1"),
+        *("DraftReplies", "DraftReply", "DraftBanter", "DailyReflection"),
+        *("StoryUpdate", "DaySummary", "ChapterSummary", "ANewStep"),
+    ],
+)
+def test_other_steps_send_metadata_only_even_with_content_on(step: str) -> None:
+    backend = Backend(message({"passed": True}), trace_content=True)
+    backend.generate(Verdict, step=step)
+    [(info, _)] = backend.tracer.calls
+    assert info.input is None and backend.tracer.outputs == [None]
 
 
 def test_a_call_about_people_never_sends_its_content() -> None:
@@ -563,7 +579,7 @@ def test_a_call_about_people_never_sends_its_content() -> None:
         await client.generate_for(
             persona_id=None,
             profile="default",
-            step="Moderate",
+            step="DraftText",  # even under a step that agents' calls may send
             tier="cheap",
             system="judge",
             prompt="a person's comment",

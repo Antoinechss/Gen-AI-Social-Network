@@ -2,7 +2,8 @@
 
 Only metadata is sent (persona, tier, step, model, tokens, cost) unless the call asks for
 its content to be sent too (ADR 0025, GENAI_LANGFUSE_LOG_CONTENT): then the prompts and the
-answer of an agent's call are. Moderation calls never ask: they are about people.
+answer of an agent's call are, for the steps in CONTENT_STEPS only. Moderation calls never
+ask: they are about people.
 """
 
 import logging
@@ -19,6 +20,14 @@ from temporalio import activity
 from genai_social.llm.prices import Units
 
 logger = logging.getLogger(__name__)
+
+CONTENT_STEPS = frozenset(
+    {"DraftText", "FactCheck", "WriteSpec", "TextCritique", "MediaCritique"}
+)
+"""The only steps whose prompts and answers may be sent (ADR 0025): none of them is given
+a person's comment. Plan is not one: it reads Reflect's output and memory made from
+comments, and a deletion can't reach Langfuse. An allowlist, so a new step sends
+metadata only until it is added here."""
 
 
 @dataclass(frozen=True)

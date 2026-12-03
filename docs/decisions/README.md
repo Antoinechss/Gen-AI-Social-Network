@@ -36,4 +36,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0022: Faceless personas use the same media pipeline as every other persona](0022-faceless-personas-use-the-same-pipeline.md) | Accepted, amends 0014 |
 | [0023: Moderation of human comments and usernames](0023-moderation-of-human-content.md) | Proposed |
 | [0024: Embeddings run locally, on a small open-source model](0024-local-embeddings.md) | Accepted, amends 0003 and 0004 |
-| [0025: Langfuse can get the prompts and answers of agents' calls](0025-langfuse-content.md) | Proposed |
+| [0025: Langfuse can get the prompts and answers of agents' calls](0025-langfuse-content.md) | Accepted |

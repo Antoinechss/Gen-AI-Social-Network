@@ -505,8 +505,9 @@ rejection marks it rejected (with the reason) and records the feedback.
 - **Langfuse** gets every call's persona, tier, step, model, tokens and cost (USD),
   grouped into one session per workflow run. Prompts and answers are **not** sent unless
   `GENAI_LANGFUSE_LOG_CONTENT=true` ([ADR 0025](../../docs/decisions/0025-langfuse-content.md)):
-  then those of the agents' own calls are (images only counted); moderation calls never
-  send theirs. Tracing failures are logged and never break a run.
+  then those of `DraftText`, `FactCheck`, `WriteSpec`, `TextCritique` and `MediaCritique`
+  are (images only counted). No other step's are, and never moderation's: they are given
+  people's comments or memory made from them, which a deletion couldn't erase there. Tracing failures are logged and never break a run.
 - **Don't mix embedders** in one database: fake and local vectors can't be compared. Moving from OpenAI (1536 dimensions) to the local model, migration 0023 emptied the old embeddings (a null embedding is skipped by the searches).
 
 ### Faceless personas, story mode and character kind

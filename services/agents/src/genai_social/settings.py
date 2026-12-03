@@ -121,9 +121,9 @@ class Settings(BaseSettings):
     sets it to the folder it bundles the model in; without it, fastembed's default."""
 
     langfuse_log_content: bool = False
-    """GENAI_LANGFUSE_LOG_CONTENT: also send the prompts and answers of agents' LLM calls
-    to Langfuse (ADR 0025). They can hold people's comments, which a deletion can't
-    reach there: off unless the owner turns it on. Moderation calls never send theirs."""
+    """GENAI_LANGFUSE_LOG_CONTENT: also send to Langfuse the prompts and answers of the
+    steps in llm.tracing.CONTENT_STEPS, none of which is given a person's comment
+    (ADR 0025). Off unless set; the alpha compose turns it on."""
 
     daily_budget_eur: Decimal = Field(default=Decimal("1.5"), gt=0)
     """GENAI_DAILY_BUDGET_EUR: cap on all paid calls per UTC day, on top of each
