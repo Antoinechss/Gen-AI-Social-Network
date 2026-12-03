@@ -1,5 +1,5 @@
-"""Platform tables that only services/api writes: human accounts, sessions and
-interactions.
+"""Platform tables that services/api writes (and the admin tool, for moderation:
+db/moderation.py): human accounts, sessions and interactions.
 
 services/api owns the `platform` schema. These definitions are here because its
 migrations still are (Alembic compares them with the database). Here, only
@@ -338,3 +338,75 @@ class ModerationBlockRow(Base):
     categories: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     reason: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
+
+
+class RestrictionRow(Base):
+    """What a moderator did to a user's comment or account, with the reason the user is
+    shown (a statement of reasons), and their one appeal. Written by the admin tool; the
+    user reads it and appeals through services/api. Deleted with the account."""
+
+    __tablename__ = "restrictions"
+    __table_args__ = (
+        _one_of("kind", "comment_hidden", "muted", "banned"),
+        CheckConstraint(r"reason ~ '\S' AND char_length(reason) <= 500", name="reason"),
+        CheckConstraint("(kind = 'muted') = (ends_at IS NOT NULL)", name="ends"),
+        _one_of("appeal_status", "open", "accepted", "rejected"),
+        CheckConstraint(
+            "(appeal_status IS NULL) = (appeal_text IS NULL) "
+            "AND (appeal_status IS NULL) = (appealed_at IS NULL)",
+            name="appeal",
+        ),
+        Index(None, "user_id", "created_at"),
+        Index(None, "appeal_status", "appealed_at"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    kind: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str] = mapped_column(Text)
+    comment_id: Mapped[UUID | None]
+    """For comment_hidden. Not a foreign key: a deleted comment may be removed."""
+    created_at: Mapped[datetime] = created_at_column()
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When a mute ends; null for the others."""
+    lifted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Set when an appeal is accepted."""
+    appeal_text: Mapped[str | None] = mapped_column(Text)
+    appeal_status: Mapped[str | None] = mapped_column(String(8))
+    appealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    appeal_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ModerationDecisionRow(Base):
+    """Every moderation decision: who, when, what and why. Never deleted; when the
+    account it is about is erased, the link and the reason go."""
+
+    __tablename__ = "moderation_decisions"
+    __table_args__ = (
+        _one_of(
+            "action",
+            "keep",
+            "remove",
+            "mute_24h",
+            "mute_7d",
+            "ban",
+            "appeal_accepted",
+            "appeal_rejected",
+        ),
+        _one_of("target_type", "post", "comment", "username"),
+        CheckConstraint(r"decided_by ~ '\S'", name="decided_by"),
+        CheckConstraint(r"reason IS NULL OR reason ~ '\S'", name="reason"),
+        Index(None, "created_at"),
+        Index(None, "user_id"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = created_at_column()
+    decided_by: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(String(16))
+    target_type: Mapped[str] = mapped_column(String(8))
+    target_id: Mapped[UUID]
+    user_id: Mapped[UUID | None] = mapped_column(_fk("users.id", "SET NULL"))
+    reason: Mapped[str | None] = mapped_column(Text)

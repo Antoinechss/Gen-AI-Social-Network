@@ -24,4 +24,4 @@ Fill the answer like this:
 
 - `tier`: block, queue or publish.
 - `categories`: which of sexual_minors, threat, self_harm, private_data, hate, harassment apply (none for publish).
-- `reason`: for a block, one short sentence addressed to the person, saying what is not allowed ("Threats of violence against a person aren't allowed."), with no quote of the text. Empty for queue and publish.
+- `reason`: for a block or a queue, one short sentence addressed to the person, saying what is not allowed ("Threats of violence against a person aren't allowed."), with no quote of the text. Never empty for a block or a queue. Empty for publish.

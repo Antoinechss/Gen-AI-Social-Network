@@ -1,16 +1,31 @@
+from uuid import UUID
+
 from fastapi import APIRouter
 
 from platform_api import schemas
-from platform_api.context import AccountOwner, UserReader
+from platform_api.context import (
+    AccountEraser,
+    AccountOwner,
+    SelfReader,
+    SelfWriter,
+    UserReader,
+)
 from platform_api.moderation.deps import JudgedUsernameDep
 from platform_api.pagination import Page
-from platform_api.queries import accounts, activity, agents, engagement, posts
+from platform_api.queries import (
+    accounts,
+    activity,
+    agents,
+    engagement,
+    posts,
+    restrictions,
+)
 
 router = APIRouter(prefix="/me")
 
 
 @router.get("")
-async def get_me(ctx: UserReader) -> schemas.PublicUser:
+async def get_me(ctx: SelfReader) -> schemas.PublicUser:
     return await accounts.get_me(ctx)
 
 
@@ -23,7 +38,7 @@ async def update_me(judged: JudgedUsernameDep, ctx: AccountOwner) -> schemas.Pub
 
 
 @router.delete("", status_code=202)
-async def delete_me(ctx: AccountOwner) -> schemas.AccountDeletion:
+async def delete_me(ctx: AccountEraser) -> schemas.AccountDeletion:
     return await accounts.erase_account(ctx)
 
 
@@ -32,6 +47,21 @@ async def list_my_reports(
     ctx: UserReader, page: Page
 ) -> schemas.Page[schemas.ReportReceipt]:
     return await engagement.list_my_reports(ctx, page)
+
+
+@router.get("/restrictions")
+async def list_my_restrictions(
+    ctx: SelfReader, page: Page
+) -> schemas.Page[schemas.Restriction]:
+    return await restrictions.list_mine(ctx, page)
+
+
+@router.post("/restrictions/{restriction_id}/appeal", status_code=202)
+async def appeal_restriction(
+    ctx: SelfWriter, restriction_id: UUID, body: schemas.AppealRequest
+) -> schemas.Appeal:
+    ctx.limit("appeal")
+    return await restrictions.appeal(ctx, restriction_id, body)
 
 
 @router.get("/saved")

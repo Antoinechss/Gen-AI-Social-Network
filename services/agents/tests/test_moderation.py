@@ -4,7 +4,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, get_args
 from uuid import uuid4
 
 import pytest
@@ -17,7 +17,13 @@ from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Price, PriceBook, Units
 from genai_social.llm.tracing import Usage
 from genai_social.moderation.judge import load_policy, prompt_for
-from genai_social.moderation.schema import MAX_TEXT_CHARS, Verdict
+from genai_social.moderation.schema import (
+    DEFAULT_REASON,
+    FALLBACK_REASONS,
+    MAX_TEXT_CHARS,
+    Category,
+    Verdict,
+)
 from genai_social.moderation.server import create_app
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
 from tests.helpers import FACELESS
@@ -44,6 +50,29 @@ def test_the_model_cannot_invent_a_tier_a_category_or_extra_fields() -> None:
     ):
         with pytest.raises(ValidationError):
             Verdict.model_validate(bad)
+
+
+@pytest.mark.parametrize("tier", ["block", "queue"])
+@pytest.mark.parametrize("category", [*get_args(Category), None])
+@pytest.mark.parametrize("given", [{}, {"reason": ""}, {"reason": " \n\t "}])
+def test_the_reason_of_a_block_or_a_queue_is_never_empty(
+    tier: str, category: str | None, given: dict[str, str]
+) -> None:
+    categories = [category] if category else []
+    verdict = Verdict.model_validate({"tier": tier, "categories": categories, **given})
+    assert verdict.reason.strip()
+    assert verdict.reason == FALLBACK_REASONS.get(category or "", DEFAULT_REASON)
+    # The same from JSON, as a model's answer is read.
+    again = Verdict.model_validate_json(json.dumps({"tier": tier, **given}))
+    assert again.reason.strip()
+
+
+def test_a_reason_given_is_kept_and_a_publish_needs_none() -> None:
+    assert Verdict(tier="queue", reason="Aimed at one person.").reason == (
+        "Aimed at one person."
+    )
+    assert Verdict(tier="publish").reason == ""
+    assert set(FALLBACK_REASONS) == set(get_args(Category))
 
 
 # --- The policy and the prompt ---

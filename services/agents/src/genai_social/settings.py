@@ -183,6 +183,10 @@ class Settings(BaseSettings):
     """GENAI_ADMIN_TOKEN: the single token of the admin review tool, which refuses
     to start without it."""
 
+    admin_name: str = "admin"
+    """GENAI_ADMIN_NAME: who the moderation log says decided. There is one admin
+    token, so the tool can't tell two people apart."""
+
     schedules_enabled: bool = False
     """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every
     persona's schedules paused, so agents don't act on their own (manual triggers still

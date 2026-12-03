@@ -30,6 +30,8 @@ def today(**values: Any) -> Today:
         "failed_runs": 0,
         "moderation_queued": 0,
         "moderation_pending": 0,
+        "reports_waiting": 0,
+        "appeals_waiting": 0,
     }
     return Today(**(base | values))
 

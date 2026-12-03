@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -24,6 +24,15 @@ from fastapi.templating import Jinja2Templates
 
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
+from genai_social.admin.moderation import (
+    LABELS,
+    MAX_REASON_CHARS,
+    Action,
+    ModerationError,
+    ModerationStore,
+    ReasonRequired,
+    TargetType,
+)
 from genai_social.admin.signals import ReviewSignaller, SignalFailed
 from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
@@ -130,6 +139,8 @@ def create_app(
     caps: Caps,
     today: TodayStore | None = None,
     stats: StatsStore | None = None,
+    moderation: ModerationStore | None = None,
+    admin_name: str = "admin",
     langfuse_project_url: str | None = None,
     media: MediaStorage | None = None,
     clock: Clock = _utcnow,
@@ -180,6 +191,7 @@ def create_app(
             "htmx_integrity": HTMX_INTEGRITY,
             "has_today": today is not None,
             "has_stats": stats is not None,
+            "has_moderation": moderation is not None,
         }
         return TEMPLATES.TemplateResponse(
             request, name, context, status_code=status_code
@@ -274,6 +286,105 @@ def create_app(
             return Response("media storage is unavailable", status_code=503)
         # Range requests work, which browsers need for videos.
         return FileResponse(path, media_type=MEDIA_TYPES[path.suffix[1:]])
+
+    # --- Moderation (admin/moderation.py) ---
+
+    async def moderation_view(
+        request: Request,
+        status_code: int = 200,
+        error: str | None = None,
+        failed: UUID | None = None,
+        reason: str = "",
+    ) -> Response:
+        assert moderation is not None
+        now = clock()
+        return render(
+            request,
+            "moderation.html",
+            status_code,
+            entries=await moderation.queue(now),
+            labels=LABELS,
+            max_reason=MAX_REASON_CHARS,
+            now=now,
+            error=error,
+            failed=failed,
+            kept_reason=reason,
+        )
+
+    @app.get("/moderation", dependencies=[Depends(page_auth)])
+    async def moderation_page(request: Request) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        return await moderation_view(request)
+
+    @app.get("/moderation/log", dependencies=[Depends(page_auth)])
+    async def moderation_log(request: Request) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        return render(
+            request,
+            "moderation_log.html",
+            decisions=await moderation.log(),
+            labels=LABELS,
+        )
+
+    async def moderate(
+        request: Request,
+        target: UUID,
+        reason: str,
+        run: Callable[[], Awaitable[None]],
+    ) -> Response:
+        try:
+            await run()
+        except ReasonRequired as exc:
+            return await moderation_view(request, 422, str(exc), target, reason)
+        except ModerationError as exc:
+            return await moderation_view(request, 409, str(exc), target, reason)
+        # A redirect, so that reloading the page never sends the decision again.
+        return RedirectResponse("/moderation", status_code=303)
+
+    @app.post(
+        "/moderation/appeals/{restriction_id}", dependencies=[Depends(action_auth)]
+    )
+    async def answer_appeal(
+        request: Request,
+        restriction_id: UUID,
+        decision: Annotated[Literal["accept", "reject"], Form()],
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        store_ = moderation
+        return await moderate(
+            request,
+            restriction_id,
+            reason,
+            lambda: store_.decide_appeal(
+                restriction_id, decision == "accept", reason, admin_name, clock()
+            ),
+        )
+
+    @app.post(
+        "/moderation/{target_type}/{target_id}", dependencies=[Depends(action_auth)]
+    )
+    async def decide_content(
+        request: Request,
+        target_type: TargetType,
+        target_id: UUID,
+        action: Annotated[Action, Form()],
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        store_ = moderation
+        return await moderate(
+            request,
+            target_id,
+            reason,
+            lambda: store_.decide(
+                target_type, target_id, action, reason, admin_name, clock()
+            ),
+        )
 
     # --- Costs ---
 

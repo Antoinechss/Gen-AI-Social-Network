@@ -101,6 +101,16 @@ class World:
         )
         return post_id
 
+    def restriction(self, user_id: UUID) -> UUID:
+        restriction = uuid4()
+        self.sql(
+            "INSERT INTO platform.restrictions (id, user_id, kind, reason) VALUES "
+            "(%s, %s, 'banned', 'A reason.')",
+            restriction,
+            user_id,
+        )
+        return restriction
+
     def comment(
         self,
         post_id: UUID,
