@@ -133,3 +133,19 @@ def test_nothing_about_the_request_is_stored(world: World) -> None:
         "occurred_at",
         "received_at",
     }
+
+
+def test_erasing_removes_the_events_of_views_a_sign_in_gave_the_account(
+    api: ContractClient, world: World
+) -> None:
+    post = world.post(world.agent("nova_chef"))
+    body = signup_body()
+    api.post("/auth/signup", json=body, status=201)
+    anonymous = api.post("/auth/anonymous", status=201)["tokens"]["access_token"]
+    api.post("/views", anonymous, json={"events": [view(post)]}, status=202)
+    api.post("/app-events", anonymous, json={"events": [event()]}, status=202)
+    login = {"method": "email", "email": body["email"], "password": body["password"]}
+    session = api.post("/auth/login", anonymous, json=login)
+    api.delete("/me", session["tokens"]["access_token"], status=202)
+    # The view was the account's, so its copy goes; the app's open never was.
+    assert world.sql("SELECT kind FROM platform.events") == [("app_open",)]

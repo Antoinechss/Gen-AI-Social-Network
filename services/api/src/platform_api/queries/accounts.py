@@ -366,6 +366,16 @@ async def erase_account(ctx: UserContext) -> schemas.AccountDeletion:
             .execution_options(synchronize_session=False)
         )
     )
+    # The events that copy the account's views, including views a later sign-in gave it
+    # whose events stayed the device's: erased as the views are.
+    await session.execute(
+        delete(EventRow)
+        .where(
+            EventRow.kind == "post_view",
+            EventRow.event_id.in_(select(ViewRow.view_id).where(ViewRow.user_id == me)),
+        )
+        .execution_options(synchronize_session=False)
+    )
     await session.execute(  # kept, so links still count, but no longer anyone's
         update(ShareLinkRow)
         .where(ShareLinkRow.user_id == me)

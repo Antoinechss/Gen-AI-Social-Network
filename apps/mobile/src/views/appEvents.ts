@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import { api } from '@/api/api';
 import { unwrap } from '@/api/errors';
 import type { AppEvent } from '@/api/types';
+import { selectUser, useAuthStore } from '@/auth/store';
 import { uuidv4 } from '@/lib/uuid';
 
 import { VIEW_FLUSH_INTERVAL_MS } from './appViewQueue';
@@ -44,12 +45,18 @@ export function createAppSessions(record: (event: AppEvent) => void) {
   };
 }
 
-/** Mount once (root layout), when there is a session to send them with. */
+/**
+ * Mount once (root layout), when there is a session to send them with. Signing in or
+ * out starts a new app session and drops what was waiting: nothing recorded as one
+ * identity is sent as another, and no session id ties the two together.
+ */
 export function useAppEvents(ready: boolean): void {
+  const identity = useAuthStore((state) => selectUser(state)?.id ?? 'anonymous');
   useEffect(() => {
     if (!ready) return;
     const sessions = createAppSessions((event) => appEventQueue.enqueue(event));
-    sessions.open();
+    // A launch in the background isn't a use of the app.
+    if (AppState.currentState !== 'background') sessions.open();
     void appEventQueue.flush();
     const interval = setInterval(() => void appEventQueue.flush(), VIEW_FLUSH_INTERVAL_MS);
     const subscription = AppState.addEventListener('change', (state) => {
@@ -59,6 +66,7 @@ export function useAppEvents(ready: boolean): void {
     return () => {
       clearInterval(interval);
       subscription.remove();
+      appEventQueue.clear();
     };
-  }, [ready]);
+  }, [ready, identity]);
 }

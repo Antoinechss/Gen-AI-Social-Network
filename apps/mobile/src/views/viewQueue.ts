@@ -19,6 +19,8 @@ export interface ViewQueue<T = ViewEvent> {
   /** Sends everything buffered, in batches; failed batches stay buffered for the next flush. */
   flush: () => Promise<void>;
   size: () => number;
+  /** Forgets what is waiting, without sending it. */
+  clear: () => void;
 }
 
 /**
@@ -73,5 +75,8 @@ export function createViewQueue<T = ViewEvent>({
     },
     flush,
     size: () => buffer.length,
+    clear: () => {
+      buffer = [];
+    },
   };
 }
