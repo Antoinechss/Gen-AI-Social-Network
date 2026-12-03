@@ -23,6 +23,7 @@ from genai_social.agents.reasoning.ports import (
     WorkflowRef,
 )
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
+from genai_social.agents.reasoning.storyline import fits, link_options, next_idea
 from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
@@ -33,7 +34,7 @@ from genai_social.agents.schemas.loop import (
     Reflection,
     check_spec_for_persona,
 )
-from genai_social.agents.schemas.memory import DecisionRecord
+from genai_social.agents.schemas.memory import DecisionRecord, StoryState
 from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
@@ -122,8 +123,20 @@ class Plan(DepsStep):
             ctx.persona.core.id, REVIEW_FEEDBACK_WINDOW
         )
         review_lines = "\n".join(f"- {item}" for item in reviews) or "- none"
-        idea = starter_idea(ctx.persona, observation)
+        state = await self._story_state(ctx)
+        # With a story, the next post is outline item 1 (or the first topic in the queue);
+        # without one, the nth starter idea.
+        idea = (next_idea(state) if state else None) or starter_idea(
+            ctx.persona, observation
+        )
         memory = await self._memory(ctx, idea)
+        options = link_options(state) if state else []
+        link = (
+            f"Set story_link to exactly one of: {options!r}: what the post serves in "
+            "your story.\n"
+            if options
+            else ""
+        )
         starter = (
             f"This post must be about this idea: {idea!r}. Choose its format, angle and "
             "words. Only plan another topic if the problems with previous attempts "
@@ -131,29 +144,60 @@ class Plan(DepsStep):
             if idea
             else ""
         )
-        plan = await self.deps.llm.generate(
-            persona=ctx.persona,
-            step=self.name,
-            tier="mid",
-            system=persona_system_prompt(ctx.persona),
-            prompt=(
-                "Plan your next post. Favour topics, formats and angles whose posts "
-                "earned high completion (videos), saves and a high like ratio; "
-                "avoid what drew dislikes or lost viewers early.\n"
-                f"{starter}"
-                f"{memory.text + chr(10) if memory else ''}"
-                f"{quality_signals(observation.recent_posts)}\n"
-                f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
-                f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"
-                f"Reviewer feedback on past posts:\n{review_lines}\n"
-                f"Problems with previous attempts, avoid them:\n{feedback}"
-            ),
-            output_type=PostPlan,
+        prompt = (
+            "Plan your next post. Favour topics, formats and angles whose posts "
+            "earned high completion (videos), saves and a high like ratio; "
+            "avoid what drew dislikes or lost viewers early.\n"
+            f"{starter}{link}"
+            f"{memory.text + chr(10) if memory else ''}"
+            f"{quality_signals(observation.recent_posts)}\n"
+            f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
+            f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"
+            f"Reviewer feedback on past posts:\n{review_lines}\n"
+            f"Problems with previous attempts, avoid them:\n{feedback}"
         )
+        plan = await self._generate(ctx, prompt)
+        if state is not None and not fits(plan, state):
+            # The story fit check: plan again once, never lose the post over it.
+            logger.info(
+                "post serves %r, not the story: planning again", plan.story_link
+            )
+            plan = await self._generate(
+                ctx,
+                prompt
+                + f"\nYour last plan served {plan.story_link!r}: it must serve one of "
+                f"{link_options(state)!r}, as story_link.",
+            )
         await self._trace(ctx, plan, memory)
         # What was written for the previous plan mustn't carry over to this one.
         stale = {"sources": None, "draft": None, "text_critique": None}
         return ctx.model_copy(update={"plan": plan} | stale)
+
+    async def _generate(self, ctx: PipelineContext, prompt: str) -> PostPlan:
+        return await self.deps.llm.generate(
+            persona=ctx.persona,
+            step=self.name,
+            tier="mid",
+            system=persona_system_prompt(ctx.persona),
+            prompt=prompt,
+            output_type=PostPlan,
+        )
+
+    async def _story_state(self, ctx: PipelineContext) -> StoryState | None:
+        """The persona's story, if there is one. Never fails the plan."""
+        story = self.deps.story
+        if story is None:
+            return None
+        try:
+            version = await story.story_state(ctx.persona.core.id)
+        except Exception:
+            logger.warning(
+                "planning without the story: it can't be read", exc_info=True
+            )
+            return None
+        # A stale state (something it was made from was deleted) is made again at the
+        # next reflection: until then the post doesn't follow it.
+        return version.state if version is not None and not version.stale else None
 
     async def _memory(
         self, ctx: PipelineContext, idea: str | None
