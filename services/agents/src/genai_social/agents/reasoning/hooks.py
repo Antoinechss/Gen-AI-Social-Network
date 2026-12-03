@@ -74,7 +74,12 @@ async def _advance_story(
         version = await deps.story.story_state(persona.core.id)
         if version is not None:
             await deps.story.save_story_state(
-                persona.core.id, consume(version.state, plan), "post_published", reason
+                persona.core.id,
+                consume(version.state, plan),
+                "post_published",
+                reason,
+                # What it was made from, so a later deletion still marks it stale.
+                version.sources,
             )
     except Exception:
         logger.warning("couldn't move the story", exc_info=True)

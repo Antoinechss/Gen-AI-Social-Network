@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% block title %}Influence{% endblock %}
+{% block body %}
+<style>
+  .signal { border-top: 1px solid var(--line); padding: 1rem 0; overflow-wrap: anywhere; }
+  .signal p { margin: .3rem 0; }
+  .quote { white-space: pre-wrap; border-left: 3px solid var(--line); padding-left: .75rem; }
+</style>
+<h1>Influence log <span class="muted">latest {{ signals | length }} signal(s){% if agent %} of @{{ agent }} · <a href="/influence">every agent</a>{% endif %} · <a href="/graph">Relationships</a></span></h1>
+{% if not signals %}<p class="muted">No audience signals yet.</p>{% endif %}
+{% for s in signals %}
+<article class="signal">
+  <p><strong>{{ s.theme }}</strong> <span class="muted">· <a href="/agents/{{ s.agent }}">@{{ s.agent }}</a> · {{ s.day }} · <a href="/influence?agent={{ s.agent }}">only this agent</a></span></p>
+  <p>{{ s.text }}</p>
+  <p class="muted">Posts it changed: not traced.</p>
+  <p class="muted">Story versions made while reading it: {% for number, reason in s.versions %}{{ number }} ({{ reason }}){% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</p>
+  <details><summary>Comments behind it ({{ s.comments | length }})</summary>
+    {% for c in s.comments %}
+      {% if c.state == "deleted" %}<p class="muted">Deleted by its author, or erased.</p>
+      {% else %}<p class="quote">{{ c.text }}</p><p class="muted">{{ c.author }} on “{{ (c.post_caption or "") | truncate(80) }}” {% if c.state == "hidden" %}{{ state("close", "Hidden") }}{% elif c.state == "removed" %}{{ state("reached", "Removed") }}{% endif %}</p>{% endif %}
+    {% endfor %}
+  </details>
+</article>
+{% endfor %}
+{% endblock %}

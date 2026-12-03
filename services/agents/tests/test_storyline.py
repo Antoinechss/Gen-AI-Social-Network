@@ -194,7 +194,8 @@ def test_only_a_published_post_moves_the_story() -> None:
         update(outline=(OutlineItem(idea="one"), OutlineItem(idea="two"))),
         DAY0 + timedelta(days=1),
     )
-    asyncio.run(store.save_story_state(persona.core.id, state, "t", "t"))
+    made_from = (uuid4(),)
+    asyncio.run(store.save_story_state(persona.core.id, state, "t", "t", made_from))
     request = request_for(persona)
     request = request.model_copy(
         update={"plan": request.plan.model_copy(update={"story_link": "main arc"})}
@@ -211,6 +212,7 @@ def test_only_a_published_post_moves_the_story() -> None:
     current = asyncio.run(store.story_state(persona.core.id))
     assert current is not None and [o.idea for o in current.state.outline] == ["two"]
     assert current.by == "post_published"
+    assert current.sources == made_from  # so a later deletion still marks it stale
 
 
 # --- The daily update ---

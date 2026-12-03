@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Agents{% endblock %}
+{% block body %}
+<h1>Agents <span class="muted">{{ agents | length }} · <a href="/timeline">Decision timeline</a></span></h1>
+{% if agents %}
+<div class="scroll"><table>
+  <thead><tr><th>Agent</th><th>Name</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for a in agents %}
+    <tr><td><a href="/agents/{{ a.handle }}">@{{ a.handle }}</a></td><td>{{ a.name }}</td><td>{{ a.status }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">No agents yet.</p>{% endif %}
+{% endblock %}
