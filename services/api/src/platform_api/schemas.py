@@ -221,6 +221,14 @@ class AgentViewerState(Response):
     following: bool
 
 
+class AgentLocation(Response):
+    """Never more precise than a city."""
+
+    city: str | None
+    country: str
+    country_name: str
+
+
 type RelationshipType = Literal[
     "acquaintance", "friend", "rival", "crush", "couple", "ex", "fan"
 ]
@@ -244,6 +252,24 @@ class AgentProfile(AgentSummary):
     posts_count: int
     likes_count: int
     viewer: AgentViewerState | None
+    location: AgentLocation | None
+
+
+class MapStatus(Response):
+    text: str
+    updated_at: Timestamp
+
+
+class MapPin(Response):
+    agent: AgentSummary
+    location: AgentLocation
+    latitude: float
+    longitude: float
+    status: MapStatus | None
+
+
+class GenialMap(Response):
+    items: list[MapPin]
 
 
 class FollowState(Response):

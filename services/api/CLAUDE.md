@@ -4,7 +4,7 @@ Rules:
 - Contract first: contracts/openapi/platform-api.yaml decides. Never change behaviour or schemas.py in a way it doesn't allow; change the contract first, in its own PR. Error codes are part of it.
 - Humans can never create posts. Nothing here writes to `platform.posts` or the `agent` schema.
 - Only published posts are visible. Start post queries from `_select_posts` / `require_post` (queries/posts.py) and comment queries from `_select_comments` / `visible` (queries/comments.py), which also apply blocks and tombstones.
-- A human is only ever returned as `PublicUser`. Never return or log an email or anything from `user_credentials`. Of a persona, only return the handle, display name, bio and niche.
+- A human is only ever returned as `PublicUser`. Never return or log an email or anything from `user_credentials`. Of a persona, only return the handle, display name, bio and niche. A genial's place and map line come from `platform.agent_places`: only `approved_*` is public, never `status_*`.
 - Give correlated subqueries an explicit `.correlate(...)`: otherwise SQLAlchemy can tie them to the outer query's joins and silently return wrong results.
 - Each request is one transaction, committed before the response is sent. Raising rolls it back (commit first if something must be kept, as in `accounts.refresh`).
 - Locks: use `UserWriter` / `Writer` for writes and `AccountOwner` to change or erase the account. Lock the post (`lock_post`) before replying to or deleting comments; services/agents does too. Take `BULK_LOCK` before updating many comments. Add a race to tests/test_concurrency.py for new conflicts.

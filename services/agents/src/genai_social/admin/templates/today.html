@@ -39,6 +39,33 @@
   <p><a href="/queue"><strong>{{ today.waiting_for_review }}</strong> post{{ "" if today.waiting_for_review == 1 else "s" }} waiting for review</a>{% if today.oldest_waiting_since %} <span class="muted">· the oldest since {{ today.oldest_waiting_since | utc }} UTC</span>{% endif %}</p>
 </section>
 
+{% if statuses is not none %}
+<section aria-label="Statuses">
+  <h2 id="statuses">Statuses</h2>
+  {% if error %}<p role="alert">{{ state("reached", "Not saved") }} {{ error }}</p>{% endif %}
+  {% if statuses %}
+  <p class="muted">What the map would say about a genial. Nothing shows until you approve it.</p>
+  <ul class="alerts">
+    {% for status in statuses %}
+    <li>
+      <span><strong>{{ status.display_name }}</strong> <span class="muted">@{{ status.handle }} · pin: {{ status.pin }}{% if status.story_place %} · the story says: {{ status.story_place }}{% endif %}</span><br>
+        “{{ status.text }}”
+        {% if status.current %}<br><span class="muted">Shown now: “{{ status.current }}”</span>{% endif %}</span>
+      <form method="post" action="/statuses/{{ status.handle }}">
+        <input type="hidden" name="version" value="{{ status.version }}">
+        <input type="hidden" name="text" value="{{ status.text }}">
+        <button name="decision" value="approve">Approve</button>
+        <button name="decision" value="reject">Reject</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No line waits for approval.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 <section aria-label="Activity today">
   <h2>Activity</h2>
   <div class="counts">
