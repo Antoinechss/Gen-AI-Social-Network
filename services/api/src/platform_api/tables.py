@@ -10,7 +10,6 @@ from typing import Any, ClassVar
 from uuid import UUID
 
 from sqlalchemy import (
-    ARRAY,
     DateTime,
     Double,
     Integer,
@@ -20,7 +19,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 PLATFORM_SCHEMA = "platform"
@@ -76,6 +75,8 @@ class PostRow(Base):
     format: Mapped[str] = mapped_column(String(8))
     caption: Mapped[str]
     media_uri: Mapped[str]
+    more_media_uris: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    image_alts: Mapped[list[str]] = mapped_column(ARRAY(Text))
     hashtags: Mapped[list[str]] = mapped_column(ARRAY(Text))
     status: Mapped[str] = mapped_column(String(16))
     published_at: Mapped[datetime | None]
@@ -90,6 +91,8 @@ class PublicMediaRow(Base):
     name: Mapped[str] = mapped_column(primary_key=True)
     aspect_ratio: Mapped[str]
     duration_s: Mapped[float | None] = mapped_column(Double)
+    width: Mapped[int | None]
+    height: Mapped[int | None]
     created_at: Mapped[datetime] = _created_at()
 
 

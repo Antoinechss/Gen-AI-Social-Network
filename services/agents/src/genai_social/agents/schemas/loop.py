@@ -187,6 +187,26 @@ class PostPlan(BaseModel):
 # --- Generate ---
 
 
+MAX_SLIDES = 3
+"""Images of a photo post after its cover: 4 in all, as the contract allows."""
+MAX_ALT_TEXT = 500
+
+
+class Slide(BaseModel):
+    """One more image of a photo post."""
+
+    model_config = ConfigDict(frozen=True)
+
+    prompt: str = Field(
+        min_length=1, description="What this image shows; visuals only."
+    )
+    alt_text: str = Field(
+        min_length=1,
+        max_length=MAX_ALT_TEXT,
+        description="What it shows, for screen readers.",
+    )
+
+
 class GenerationSpec(BaseModel):
     """Instructions for the image or video generation backend."""
 
@@ -227,8 +247,21 @@ class GenerationSpec(BaseModel):
         description="Video sound: narration, or only music and ambient sounds.",
     )
 
+    alt_text: str = Field(
+        default="",
+        max_length=MAX_ALT_TEXT,
+        description="Images: what the cover shows, for screen readers.",
+    )
+    more_slides: tuple[Slide, ...] = Field(
+        default=(),
+        max_length=MAX_SLIDES,
+        description="Photo posts: the images after the cover, at most 3.",
+    )
+
     @model_validator(mode="after")
     def _check_media_fields(self) -> Self:
+        if self.media_type == "video" and self.more_slides:
+            raise ValueError("a video has no slides")
         is_video = self.media_type == "video"
         if is_video and self.duration_s is None:
             raise ValueError("duration_s is required when media_type is 'video'")
@@ -326,6 +359,14 @@ class PublishRequest(BaseModel):
     )
     status: Literal["pending_review", "approved", "rejected"] = Field(
         default="pending_review", description="Review state of the post."
+    )
+    more_media_uris: tuple[str, ...] = Field(
+        default=(),
+        max_length=MAX_SLIDES,
+        description="Photo posts: the images after media_uri, in order.",
+    )
+    image_alts: tuple[str, ...] = Field(
+        default=(), description="Photo posts: what each image shows, cover first."
     )
 
 

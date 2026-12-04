@@ -49,7 +49,7 @@ from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units, load_price_book
 from genai_social.llm.tracing import Usage
 from genai_social.media.client import REFERENCE_SIDE
-from tests.cases import case_images, load_media_cases
+from genai_social.media.frames import MAX_SIDE
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
 from tests.helpers import (
     EMBODIED,
@@ -294,12 +294,17 @@ def test_a_known_image_size_lowers_its_worst_case() -> None:
     assert tokens(None) == tokens(9999) == 5000
 
 
+VIDEO = GenerationSpec(
+    media_type="video", prompt="a hike", duration_s=5, audio="ambient"
+)
+
+
 def test_the_media_critique_fits_what_an_8_second_video_leaves_of_one_euro() -> None:
     """It runs after the video is paid for: if it doesn't fit, the post is lost."""
-    case, images = load_media_cases()["01_comet_video"], case_images("01_comet_video")
+    images = (MediaImage("image/jpeg", b"frame", MAX_SIDE),) * 5
     answer = media_inspection(images=len(images))
     backend = Backend(message(answer.model_dump(mode="json")))
-    result = backend.run(lambda c: inspect_media(c, OTHER_CHARACTER, case.spec, images))
+    result = backend.run(lambda c: inspect_media(c, OTHER_CHARACTER, VIDEO, images))
     assert result == answer
     assert backend.bodies[0]["max_tokens"] == 4000
     [reservation] = backend.ledger.reservations.values()
@@ -307,12 +312,12 @@ def test_the_media_critique_fits_what_an_8_second_video_leaves_of_one_euro() -> 
 
 
 def test_comparing_a_character_with_5_references_stays_affordable() -> None:
-    case, frames = load_media_cases()["01_comet_video"], case_images("01_comet_video")
+    frames = (MediaImage("image/jpeg", b"frame", MAX_SIDE),) * 5
     references = (MediaImage("image/jpeg", b"reference", REFERENCE_SIDE),) * 5
     answer = character_inspection(images=len(frames))
     backend = Backend(message(answer.model_dump(mode="json")), persona=EMBODIED)
     result = backend.run(
-        lambda c: inspect_media(c, EMBODIED, case.spec, frames, references)
+        lambda c: inspect_media(c, EMBODIED, VIDEO, frames, references)
     )
     assert result == answer
     content = backend.bodies[0]["messages"][0]["content"]

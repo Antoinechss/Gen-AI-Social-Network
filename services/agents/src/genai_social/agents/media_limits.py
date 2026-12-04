@@ -17,7 +17,7 @@ DEFAULT_LIMITS_PATH = Path(__file__).resolve().parents[3] / "config" / "media.to
 
 PROVIDER_CHARS = 200
 """Room for what media clients add (references, "Avoid:"...) and the audio line."""
-NARRATION_CHARS = 300
+NARRATION_CHARS = 500
 """Room for the narration when checking a persona, before it's written."""
 
 

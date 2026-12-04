@@ -2,10 +2,11 @@
 # limits, and answers that break them are sent back to it.
 
 [video]
-provider = "kling-omni"
-min_duration_s = 3
-max_duration_s = 15
-default_duration_s = 8
+provider = "kling-v4"
+# A video is a single take of 30 s (ADR 0028): about 70 spoken words.
+min_duration_s = 30
+max_duration_s = 30
+default_duration_s = 30
 # Narration must fit the video at this speaking speed.
 words_per_second = 2.5
 # The most characters a model can write in an image or video's prompts (what it shows and
@@ -31,17 +32,20 @@ max_file_mb = 300
 # Model ids are the provider's own. The owner confirms each one with its price, which goes
 # in prices.toml. A backend refuses to start if one of its models has no price.
 
-# https://fal.ai/models (read 2026-11-30, accepted by the owner on 2026-12-01)
+# https://fal.ai/models (read 2026-11-30, accepted by the owner on 2026-12-01); the video
+# model is Kling 4.0 (read and confirmed by the owner on 2026-12-03, ADR 0029). Every
+# video has the character as @Element1, so both entries are the reference model. No
+# fallback to an older model.
 [providers.fal]
-video = "fal-ai/kling-video/o3/standard/text-to-video"
-video_with_references = "fal-ai/kling-video/o3/standard/reference-to-video"
+video = "kling/v4/reference-to-video"
+video_with_references = "kling/v4/reference-to-video"
 image = "fal-ai/kling-image/o3/text-to-image"
 image_with_references = "fal-ai/kling-image/o3/image-to-image"
 voice = "fal-ai/kling-video/create-voice"
 max_prompt_chars = 2500
 # Generated files are only downloaded from these hosts and their subdomains.
 output_hosts = ["fal.media"]
-video_aspect_ratios = { "9:16" = "9:16", "16:9" = "16:9", "1:1" = "1:1" }
+video_aspect_ratios = { "9:16" = "9:16" }
 # Ours = the provider's. It has no 4:5: 3:4 is the closest.
 image_aspect_ratios = { "9:16" = "9:16", "16:9" = "16:9", "1:1" = "1:1", "4:5" = "3:4" }
 

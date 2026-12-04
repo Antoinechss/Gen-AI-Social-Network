@@ -146,6 +146,8 @@ class PostgresPlatformClient:
             critique=critique.model_dump(mode="json") if critique else None,
             spec=spec.model_dump(mode="json") if spec else None,
             sources=sources.model_dump(mode="json") if sources else None,
+            more_media_uris=list(request.more_media_uris),
+            image_alts=list(request.image_alts),
         )
         excluded = statement.excluded
         statement = statement.on_conflict_do_update(
@@ -157,6 +159,8 @@ class PostgresPlatformClient:
                 "critique": excluded.critique,
                 "spec": excluded.spec,
                 "sources": excluded.sources,
+                "more_media_uris": excluded.more_media_uris,
+                "image_alts": excluded.image_alts,
             },
             where=PostRow.status == "pending_review",
         )

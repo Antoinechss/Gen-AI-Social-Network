@@ -39,6 +39,7 @@ EXPECTED_TABLES = {
     ("agent", "audience_signals"),
     ("agent", "story_states"),
     ("agent", "relationships"),
+    ("agent", "video_days"),
     ("agent", "memory_history"),
     ("agent", "decision_trace"),
     ("agent", "voice_approvals"),

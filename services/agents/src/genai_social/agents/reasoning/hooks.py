@@ -95,7 +95,8 @@ async def on_post_approved(
     _check_owner(request, persona)
     if (post_id := _platform_post_id(request)) is not None:
         await deps.platform.publish_post(post_id)
-        await _make_public(request.media_uri, deps)
+        for uri in (request.media_uri, *request.more_media_uris):
+            await _make_public(uri, deps)
     await deps.memory.record_post(request.model_copy(update={"status": "approved"}))
     plan = request.plan
     await _remember(

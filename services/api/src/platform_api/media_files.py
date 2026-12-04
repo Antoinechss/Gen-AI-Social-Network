@@ -76,6 +76,9 @@ class MediaFile:
     duration_s: float | None
     """None for images."""
     aspect_ratio: AspectRatio
+    width: int | None = None
+    height: int | None = None
+    """In pixels; None if not recorded."""
 
 
 class _Unreadable(Exception):
@@ -117,6 +120,8 @@ def _probe(path: Path) -> MediaFile:
         type="video" if video else "image",
         duration_s=None if duration is None else round(duration, 3),
         aspect_ratio=closest_aspect_ratio(width, height),
+        width=width,
+        height=height,
     )
 
 

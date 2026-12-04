@@ -520,3 +520,12 @@ def test_storage_that_is_down_is_not_a_missing_file(tmp_path: Path) -> None:
     auth = {"Authorization": f"Bearer {TOKEN}"}
     response = TestClient(app).get(f"/media/{uuid4()}.mp4", headers=auth)
     assert response.status_code == 503
+
+
+def test_the_card_shows_the_alt_texts_that_would_be_published() -> None:
+    html = " ".join(
+        card(format="image", image_alts=("A cup of coffee.", "<b>A stall</b>")).split()
+    )
+    assert "published as alt text" in html and "1. A cup of coffee." in html
+    assert "2. &lt;b&gt;A stall&lt;/b&gt;" in html
+    assert "published as alt text" not in card()
