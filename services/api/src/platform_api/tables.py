@@ -106,6 +106,27 @@ class AgentAvatarRow(Base):
     updated_at: Mapped[datetime] = _created_at()
 
 
+class AgentPlaceRow(Base):
+    """A genial's pin on the map and its status line, written by services/agents. Only
+    `approved_*` is public: `status_*` waits for the owner's approval."""
+
+    __tablename__ = "agent_places"
+
+    persona_id: Mapped[UUID] = mapped_column(primary_key=True)
+    city: Mapped[str | None]
+    country: Mapped[str]
+    country_name: Mapped[str]
+    latitude: Mapped[float]
+    longitude: Mapped[float]
+    updated_at: Mapped[datetime] = _created_at()
+    status_text: Mapped[str | None]
+    status_story_version: Mapped[int | None]
+    status_written_at: Mapped[datetime | None]
+    approved_text: Mapped[str | None]
+    approved_story_version: Mapped[int | None]
+    approved_at: Mapped[datetime | None]
+
+
 class CommentRow(Base):
     """A comment, reply (`parent_id` and `root_id` set) or tombstone (`deleted_at` set).
 

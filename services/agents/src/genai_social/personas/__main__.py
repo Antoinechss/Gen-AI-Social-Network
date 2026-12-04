@@ -21,6 +21,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.container import build_public_media, build_storage
 from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.places import PostgresAgentPlaces
 from genai_social.media.frames import TOOLS, file_info
 from genai_social.media.http import HttpsClient
 from genai_social.personas.avatars import Avatars
@@ -36,6 +37,7 @@ from genai_social.personas.manifest import REPO_FOLDER
 from genai_social.personas.repo import RepoError, check_merged, open_pr, read_main
 from genai_social.personas.sync import SyncError, SyncReport, sync
 from genai_social.personas.voices import CannotApprove, approve_voice, list_approvals
+from genai_social.places.publish import place_home
 from genai_social.settings import Settings, get_settings
 
 REPO_ROOT = SERVICE_ROOT.parents[1]
@@ -130,6 +132,8 @@ async def run_sync(settings: Settings) -> int:
         sessions = create_sessions(engine)
         repository = PostgresPersonaRepository(sessions)
 
+        places = PostgresAgentPlaces(sessions)
+
         async def upsert(persona: Persona) -> None:
             try:
                 await repository.upsert(persona)
@@ -137,6 +141,7 @@ async def run_sync(settings: Settings) -> int:
                 raise SyncError(
                     "the database refused it: is its handle used by another persona?"
                 ) from None
+            await place_home(places, persona)
 
         storage = build_storage(settings)
         avatars = Avatars(

@@ -109,6 +109,12 @@ def apply_update(state: StoryState, update: StoryUpdate, today: date) -> StorySt
             "side_threads": update.side_threads,
             "outline": update.outline,
             "goal_progress": {**state.goal_progress, **update.goal_progress},
+            # No new place: still where it was.
+            "place": update.place or state.place,
+            "place_country": (
+                update.place_country if update.place else state.place_country
+            ),
+            "public_status": update.public_status,
         }
     )
 
