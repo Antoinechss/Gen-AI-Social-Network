@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import type { MapPin } from '@/api/types';
 import MapScreen from '@/app/map';
 import { createTestQueryClient, mockFetch, resetAuth, userSession, wrapperFor } from '@/test/utils';
 
+import { SUN_EVERY_MS } from '../map/Globe';
 import { NO_STATUS } from '../map/PlaceRow';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
@@ -45,23 +46,20 @@ async function open(items: MapPin[]) {
 }
 
 async function layOut() {
-  const map = await waitFor(() => screen.getByTestId('world-map'));
-  await fireEvent(map, 'layout', { nativeEvent: { layout: { width: 390, height: 600 } } });
+  const globe = await waitFor(() => screen.getByTestId('globe'));
+  await fireEvent(globe, 'layout', { nativeEvent: { layout: { width: 390, height: 640 } } });
 }
 
 beforeEach(() => jest.clearAllMocks());
 
-it('shows a pin per genial, and a bubble with their line on tap', async () => {
-  await open([pin('livia', 'Livia'), mike]);
+const LIVIA = 'Livia, Lisbon, Portugal: Chasing the night tram.';
+
+it('shows a pin in front of the globe, and a bubble with their line on tap', async () => {
+  await open([pin('livia', 'Livia')]);
   await layOut();
-  expect(screen.getByRole('button', { name: 'Mike, Indonesia' })).toBeTruthy();
 
-  await fireEvent.press(
-    screen.getByRole('button', { name: 'Livia, Lisbon, Portugal: Chasing the night tram.' }),
-  );
+  await fireEvent.press(screen.getByRole('button', { name: LIVIA }));
   expect(screen.getByTestId('pin-bubble')).toBeTruthy();
-  expect(screen.getByText(/Chasing the night tram\./)).toBeTruthy();
-
   await fireEvent.press(screen.getByText('Livia'));
   expect(router.push).toHaveBeenCalledWith({
     pathname: '/agents/[handle]',
@@ -69,6 +67,18 @@ it('shows a pin per genial, and a bubble with their line on tap', async () => {
   });
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
   expect(screen.queryByTestId('pin-bubble')).toBeNull();
+});
+
+it('reaches a genial on the far side by name, and turns the globe to them', async () => {
+  await open([pin('livia', 'Livia'), mike]);
+  await layOut();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Mike, Indonesia, on the far side' }));
+
+  expect(screen.getByTestId('pin-bubble')).toBeTruthy();
+  expect(screen.getByText(new RegExp(NO_STATUS.replace('.', '\\.')))).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Mike, Indonesia' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: `${LIVIA}, on the far side` })).toBeTruthy();
 });
 
 it('lists genials of one city together', async () => {
@@ -85,19 +95,34 @@ it('zooms into neighbouring cities until their pins part', async () => {
     latitude: 41.1,
     longitude: -8.6,
   });
-  const far = pin('freddy', 'Freddy', { latitude: 34.1, longitude: -118.2 });
-  await open([pin('livia', 'Livia'), porto, far]);
+  await open([pin('livia', 'Livia'), porto]);
   await layOut();
   await fireEvent.press(screen.getByRole('button', { name: '2 genials close together, zoom in' }));
   expect(screen.getByRole('button', { name: /^Noah, Porto/ })).toBeTruthy();
 });
 
-it('says the same in a list, and credits the place data', async () => {
-  await open([pin('livia', 'Livia'), mike]);
-  await waitFor(() => screen.getByText('List'));
-  await fireEvent.press(screen.getByText('List'));
-  expect(screen.getByText(`Indonesia\n${NO_STATUS}`)).toBeTruthy();
+it('draws borders and the night, has no list, and credits the data', async () => {
+  await open([pin('livia', 'Livia')]);
+  await layOut();
+  expect(screen.getByTestId('globe-borders')).toBeTruthy();
+  expect(screen.getAllByTestId('globe-night')).toHaveLength(3);
+  expect(screen.queryByText('List')).toBeNull();
   expect(screen.getByText(/GeoNames, CC BY 4\.0/)).toBeTruthy();
+});
+
+it('moves the shadow as time passes', async () => {
+  jest.useFakeTimers({ now: new Date('2026-12-04T06:00:00Z') });
+  await open([pin('livia', 'Livia')]);
+  await layOut();
+  const shadow = () => screen.getAllByTestId('globe-night')[0]?.props.d as string;
+  const before = shadow();
+
+  await act(async () => {
+    jest.advanceTimersByTime(SUN_EVERY_MS * 60);
+  });
+
+  expect(shadow()).not.toBe(before);
+  jest.useRealTimers();
 });
 
 it('says when nobody is on the map', async () => {

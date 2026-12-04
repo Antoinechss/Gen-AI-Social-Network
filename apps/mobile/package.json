@@ -23,6 +23,7 @@
     "@expo-google-fonts/schibsted-grotesk": "^0.4.2",
     "@shopify/flash-list": "~2.3.2",
     "@tanstack/react-query": "^5.108.4",
+    "d3-geo": "^3.1.2",
     "expo": "~58.1.0",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
@@ -67,6 +68,9 @@
     "testPathIgnorePatterns": [
       "/node_modules/"
     ],
-    "resolver": "react-native-reanimated/jest/resolver"
+    "resolver": "react-native-reanimated/jest/resolver",
+    "moduleNameMapper": {
+      "^(d3-geo|d3-array|internmap)$": "<rootDir>/node_modules/$1/dist/$1.js"
+    }
   }
 }

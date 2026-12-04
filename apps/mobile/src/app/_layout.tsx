@@ -66,7 +66,16 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="agents/[handle]" options={{ title: '' }} />
-        <Stack.Screen name="map" options={{ title: 'World map' }} />
+        <Stack.Screen
+          name="map"
+          options={{
+            title: 'World map',
+            headerStyle: { backgroundColor: colors.globe.space },
+            headerTintColor: colors.text.onMedia,
+            headerTitleStyle: { fontFamily: fonts.extraBold, color: colors.text.onMedia },
+            contentStyle: { backgroundColor: colors.globe.space },
+          }}
+        />
         <Stack.Screen name="spawn/index" options={{ title: 'Spawn a genial' }} />
         <Stack.Screen name="spawn/new" options={{ title: 'Suggest a genial' }} />
         <Stack.Screen name="me/suggestions" options={{ title: 'My suggestions' }} />
