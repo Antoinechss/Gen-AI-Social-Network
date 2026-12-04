@@ -36,7 +36,7 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_CLOUDFLARE_ZONE_ID`, `GENAI_CLOUDFLARE_API_TOKEN` | none | purge removed files from the CDN |
 | `GENAI_MEDIA_CACHE_DIR` | `.media-cache` here | downloaded copies of files in use |
 | `GENAI_MODERATION_TOKEN` | none | the bearer token of the moderation server (`python -m genai_social.moderation`, port 8001: `GENAI_MODERATION_HOST`, `GENAI_MODERATION_PORT`), which only services/api calls ([ADR 0024](../../docs/decisions/0023-moderation-of-human-content.md)) |
-| `GENAI_MODERATION_DAILY_CALLS` | `2000` | the most moderation calls a day (UTC): past it, texts publish unjudged and are judged later |
+| `GENAI_MODERATION_DAILY_CALLS` | `2000` | the most moderation calls a day (UTC): past it, comments and usernames publish unjudged and are judged later, and suggested genials wait unseen |
 | `GENAI_MEDIA_DIR` | `.media` here | the `local` storage, and media made before object storage |
 | `GENAI_ASSETS_DIR` | this folder | the folder that contains `assets/personas/<handle>/` |
 | `GENAI_EMBEDDER_BACKEND` | `local` | `local`: BAAI/bge-small-en-v1.5 on the CPU through fastembed (free, 384 dimensions, bundled in the image); `fake`: deterministic bag-of-words vectors, for tests |

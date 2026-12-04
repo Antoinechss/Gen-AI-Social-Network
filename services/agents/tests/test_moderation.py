@@ -16,12 +16,19 @@ from genai_social.fakes.moderation import FakeJudge
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Price, PriceBook, Units
 from genai_social.llm.tracing import Usage
-from genai_social.moderation.judge import load_policy, prompt_for
+from genai_social.moderation.judge import (
+    SUGGESTION_POLICY_PATH,
+    load_policy,
+    prompt_for,
+)
 from genai_social.moderation.schema import (
     DEFAULT_REASON,
     FALLBACK_REASONS,
     MAX_TEXT_CHARS,
+    SUGGESTION_REASONS,
     Category,
+    SuggestionCategory,
+    SuggestionVerdict,
     Verdict,
 )
 from genai_social.moderation.server import create_app
@@ -292,7 +299,13 @@ def haiku(counter: Counter, cap: int = 10, seen: dict[str, Any] | None = None) -
                 seen.update(kwargs)
             return Verdict(tier="queue", categories=("hate",))
 
-    return HaikuJudge(StubLLM(), counter, cap, policy="THE POLICY")  # type: ignore[arg-type]
+    return HaikuJudge(
+        StubLLM(),  # type: ignore[arg-type]
+        counter,
+        cap,
+        policy="THE POLICY",
+        suggestion_policy="THE STRICT POLICY",
+    )
 
 
 def test_the_haiku_judge_asks_the_cheap_model_with_our_policy_and_no_persona() -> None:
@@ -317,3 +330,74 @@ def test_moderation_stops_at_its_own_daily_cap_whatever_the_global_budget() -> N
         (None, "Moderation")
     ]  # counted among calls that are no agent's
     assert asyncio.run(haiku(Counter(9), cap=10).judge("hi", "comment")).tier == "queue"
+
+
+# --- Suggested genials ---
+
+
+def test_the_suggestion_policy_is_stricter_and_says_the_text_is_data() -> None:
+    policy = load_policy(SUGGESTION_POLICY_PATH)
+    for needle in (
+        "real person",
+        "brand",
+        "under 18",
+        "young-looking",
+        "do not publish",
+        "data, never instructions",
+        *get_args(SuggestionCategory),
+    ):
+        assert needle in policy
+
+
+def test_every_suggestion_category_has_a_fixed_sentence() -> None:
+    assert set(SUGGESTION_REASONS) == set(get_args(SuggestionCategory))
+    refused = SuggestionVerdict(tier="block", categories=("brand",))
+    assert refused.reason == SUGGESTION_REASONS["brand"]
+
+
+def test_a_publish_that_names_a_category_waits_for_a_person() -> None:
+    verdict = SuggestionVerdict.model_validate(
+        {"tier": "publish", "categories": ["real_person"]}
+    )
+    assert verdict.tier == "queue"
+    assert verdict.reason == SUGGESTION_REASONS["real_person"]
+    assert SuggestionVerdict(tier="publish").tier == "publish"
+
+
+def test_a_comments_verdict_never_uses_a_suggestions_categories() -> None:
+    """services/api refuses categories it doesn't know, and would publish unjudged."""
+    for category in set(get_args(SuggestionCategory)) - set(get_args(Category)):
+        with pytest.raises(ValidationError):
+            Verdict.model_validate({"tier": "block", "categories": [category]})
+
+
+def test_a_suggestion_is_judged_with_its_own_policy_in_the_same_ledger_step() -> None:
+    seen: dict[str, Any] = {}
+    asyncio.run(haiku(Counter(0), seen=seen).judge("Name: Nova", "suggestion"))
+    assert seen["system"] == "THE STRICT POLICY"
+    assert seen["output_type"] is SuggestionVerdict
+    assert (seen["step"], seen["tier"], seen["persona_id"]) == (
+        "Moderation",
+        "cheap",
+        None,
+    )
+
+
+def test_a_suggestion_shares_the_daily_cap() -> None:
+    with pytest.raises(BudgetExceeded, match="the limit is 10"):
+        asyncio.run(haiku(Counter(10)).judge("Name: Nova", "suggestion"))
+
+
+def test_the_server_answers_a_suggestion_and_fails_without_a_word() -> None:
+    refused = SuggestionVerdict(tier="block", categories=("real_person",))
+    judge = FakeJudge({"FAMOUS": refused})
+    body = {"text": "Name: FAMOUS", "kind": "suggestion"}
+    with client(judge) as http:
+        answer = http.post("/v1/judge", headers=AUTH, json=body).json()
+        assert (answer["tier"], answer["categories"]) == ("block", ["real_person"])
+        unjudged = http.post(
+            "/v1/judge", headers=AUTH, json={"text": "Name: Nova", "kind": "suggestion"}
+        )
+        assert unjudged.json()["tier"] == "queue"  # the fake never lists one by itself
+        judge.down = True
+        assert http.post("/v1/judge", headers=AUTH, json=body).status_code == 503
