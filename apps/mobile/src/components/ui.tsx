@@ -1,5 +1,5 @@
 /**
- * GENiaL UI kit v0. Screens compose these; colours, radii and type come from
+ * Genials UI kit v0. Screens compose these; colours, radii and type come from
  * src/theme/tokens.ts only.
  */
 import type { ReactNode } from 'react';

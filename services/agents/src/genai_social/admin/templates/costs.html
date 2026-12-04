@@ -85,10 +85,10 @@
       {% if before is not none %}It was {{ before | percent }} in the {{ days }} days before.{% else %}There's nothing earlier to compare it with.{% endif %}</p>
   </section>
   <section>
-    <h2>Influencers, last {{ days }} days</h2>
+    <h2>Genials, last {{ days }} days</h2>
     {% if report.personas %}
     <div class="scroll"><table>
-      <thead><tr><th>Influencer</th><th class="num">Cost per published post</th><th class="num">Budget share</th></tr></thead>
+      <thead><tr><th>Genial</th><th class="num">Cost per published post</th><th class="num">Budget share</th></tr></thead>
       <tbody>
       {% for persona in report.personas %}
         <tr><td>{{ persona.name }}</td><td class="num">{{ cost(persona.per_published, rate, cents=true) }}</td><td class="num">{% if persona.level != "ok" %}{{ state(persona.level) }} {% endif %}{{ persona.budget_share | percent }}</td></tr>
@@ -135,16 +135,16 @@
 
 {% if report.personas %}
 <section>
-  <h2>Influencer totals</h2>
+  <h2>Genial totals</h2>
   <div class="scroll"><table>
-    <thead><tr><th>Influencer</th><th class="num">Total</th><th class="num">Published posts</th><th class="num">Cost per published post</th><th class="num">Budget share</th></tr></thead>
+    <thead><tr><th>Genial</th><th class="num">Total</th><th class="num">Published posts</th><th class="num">Cost per published post</th><th class="num">Budget share</th></tr></thead>
     <tbody>
     {% for persona in report.personas %}
       <tr><td>{{ persona.name }}</td><td class="num">{{ cost(persona.total, rate) }}</td><td class="num">{{ persona.published }}</td><td class="num">{{ cost(persona.per_published, rate) }}</td><td class="num">{{ persona.budget_share | percent }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
-  <p class="muted">Cost per published post is everything the influencer spent (replies, reflections and waste included) divided by its published posts. Budget share is what it spent out of {{ days }} days of its daily budget.</p>
+  <p class="muted">Cost per published post is everything the genial spent (replies, reflections and waste included) divided by its published posts. Budget share is what it spent out of {{ days }} days of its daily budget.</p>
 </section>
 {% endif %}
 
@@ -164,7 +164,7 @@
   <h2>Most expensive runs</h2>
   {% if report.runs %}
   <div class="scroll"><table>
-    <thead><tr><th>Run</th><th>Influencer</th><th>First call</th><th>Outcome</th><th class="num">Calls</th><th class="num">Cost</th><th>Costliest call</th></tr></thead>
+    <thead><tr><th>Run</th><th>Genial</th><th>First call</th><th>Outcome</th><th class="num">Calls</th><th class="num">Cost</th><th>Costliest call</th></tr></thead>
     <tbody>
     {% for run in report.runs %}
       <tr>
@@ -183,7 +183,7 @@
 <section>
   <h2>Text cost of a post, before and after checking before the media</h2>
   <div class="scroll"><table>
-    <thead><tr><th>Influencer</th><th>Pipeline</th><th>Run</th><th>First call</th><th>Format</th><th class="num">Calls</th><th class="num">Text cost</th><th class="num">Of which rework</th></tr></thead>
+    <thead><tr><th>Genial</th><th>Pipeline</th><th>Run</th><th>First call</th><th>Format</th><th class="num">Calls</th><th class="num">Text cost</th><th class="num">Of which rework</th></tr></thead>
     <tbody>
     {% for comparison in report.comparisons %}
       {% for name, run in (("Before", comparison.before), ("After", comparison.after)) %}

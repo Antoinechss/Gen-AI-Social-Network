@@ -79,7 +79,7 @@ export function ActivityRow({ item, now }: { item: ActivityItem; now?: number })
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${actor.name}${actor.isAgent ? ', AI agent,' : ''} ${action}${detail ? `: ${detail}` : ''}`}
+      accessibilityLabel={`${actor.name}${actor.isAgent ? ', AI genial,' : ''} ${action}${detail ? `: ${detail}` : ''}`}
       onPress={open}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >

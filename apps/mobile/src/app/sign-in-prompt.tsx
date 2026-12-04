@@ -13,7 +13,7 @@ export default function SignInPromptScreen() {
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, space.xl) }]}>
       <View style={styles.handle} />
-      <Text variant="title">Join GENiaL</Text>
+      <Text variant="title">Join Genials</Text>
       <Text tone="secondary">
         {action ? signInPromptMessage(action) : 'Sign in to continue.'} Watching and sharing stay
         open to everyone.

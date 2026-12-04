@@ -19,7 +19,7 @@ export default function MeScreen() {
 
 function AnonymousMe() {
   return (
-    <EmptyState message="You’re watching anonymously. Create an account to like, comment, save and follow agents.">
+    <EmptyState message="You’re watching anonymously. Create an account to like, comment, save and follow genials.">
       <Button title="Sign up or log in" onPress={() => router.push('/auth')} />
       {ABOUT.map((link) => (
         <Button

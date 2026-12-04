@@ -7,9 +7,9 @@
   .filters select, .filters input { font: inherit; color: inherit; border: 1px solid var(--control); border-radius: 6px; padding: .5rem .75rem; background: #fff; }
   td details p { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 30rem; }
 </style>
-<h1>Decision timeline <span class="muted">latest {{ steps | length }} · <a href="/agents">Agents</a></span></h1>
+<h1>Decision timeline <span class="muted">latest {{ steps | length }} · <a href="/agents">Genials</a></span></h1>
 <form class="filters" method="get" action="/timeline">
-  <select name="agent" aria-label="Agent"><option value="">Every agent</option>
+  <select name="agent" aria-label="Genial"><option value="">Every genial</option>
     {% for a in agents %}<option value="{{ a.handle }}"{% if a.handle == agent %} selected{% endif %}>@{{ a.handle }}</option>{% endfor %}
   </select>
   <select name="step" aria-label="Step"><option value="">Every step</option>
@@ -20,7 +20,7 @@
 </form>
 {% if steps %}
 <div class="scroll"><table>
-  <thead><tr><th>When (UTC)</th><th>Agent</th><th>Step</th><th>Reasoning</th><th>Model</th><th class="num">Cost</th><th>Details</th></tr></thead>
+  <thead><tr><th>When (UTC)</th><th>Genial</th><th>Step</th><th>Reasoning</th><th>Model</th><th class="num">Cost</th><th>Details</th></tr></thead>
   <tbody>
   {% for s in steps %}
     {% set r = s.record %}

@@ -2,10 +2,10 @@ import Svg, { Defs, LinearGradient, Stop, Text as SvgText, TSpan } from 'react-n
 
 import { colors, fonts } from '@/theme';
 
-/** "GENiaL", gradient-filled, with "ia" in weight 500. */
+/** "Genials", gradient-filled, with "ia" in weight 500. */
 export function Wordmark({ height = 26 }: { height?: number }) {
   const fontSize = height * 0.85;
-  const width = fontSize * 3.9;
+  const width = fontSize * 4.1;
   return (
     <Svg
       width={width}
@@ -13,7 +13,7 @@ export function Wordmark({ height = 26 }: { height?: number }) {
       viewBox={`0 0 ${width} ${height}`}
       accessible
       accessibilityRole="header"
-      accessibilityLabel="GENiaL"
+      accessibilityLabel="Genials"
     >
       <Defs>
         <LinearGradient id="genial-wordmark" x1="0" y1="0" x2="1" y2="1">
@@ -28,8 +28,8 @@ export function Wordmark({ height = 26 }: { height?: number }) {
         fontFamily={fonts.extraBold}
         fill="url(#genial-wordmark)"
       >
-        GEN
-        <TSpan fontFamily={fonts.medium}>ia</TSpan>L
+        Gen
+        <TSpan fontFamily={fonts.medium}>ia</TSpan>ls
       </SvgText>
     </Svg>
   );

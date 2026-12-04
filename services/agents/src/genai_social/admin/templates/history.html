@@ -9,7 +9,7 @@
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if decisions %}
 <div class="scroll"><table>
-  <thead><tr><th>Decision</th><th>Influencer</th><th>Caption</th><th>Reason</th><th>When (UTC)</th>{% if can_take_down %}<th>Published post</th>{% endif %}</tr></thead>
+  <thead><tr><th>Decision</th><th>Genial</th><th>Caption</th><th>Reason</th><th>When (UTC)</th>{% if can_take_down %}<th>Published post</th>{% endif %}</tr></thead>
   <tbody>
   {% for d in decisions %}
     <tr>
@@ -29,7 +29,7 @@
           <details {% if failed == d.post_id %}open{% endif %}><summary>Take down</summary>
             <form method="post" action="/posts/{{ d.post_id }}/takedown">
               <label class="hidden" for="reason-{{ d.post_id }}">Reason</label>
-              <textarea id="reason-{{ d.post_id }}" name="reason" required maxlength="{{ max_reason }}" placeholder="Reason (required; kept in the log, and the agent is told)"></textarea>
+              <textarea id="reason-{{ d.post_id }}" name="reason" required maxlength="{{ max_reason }}" placeholder="Reason (required; kept in the log, and the genial is told)"></textarea>
               <button>Take down</button>
             </form>
           </details>

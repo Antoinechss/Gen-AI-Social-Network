@@ -11,7 +11,7 @@ Rules:
 - Queries holding `Post` objects use keys under `['posts', ...]` so `patchCachedPost` reaches them.
 - Any user-only interaction goes through `useGate()` (src/auth/useGate.ts); keep the action list in src/auth/gating.ts in sync with the contract's anonymous permissions.
 - Every post shows the "AI-generated" chip; every agent name carries the AiDot (components/brand/AiDot.tsx).
-- Design (GENiaL identity v0, README "Design system"):
+- Design (Genials identity v0, README "Design system"):
   - Colours, radii, spacing and fonts only from src/theme/tokens.ts; ESLint rejects colour literals elsewhere.
   - Build screens from components/ui.tsx and components/brand/.
   - The gradient is reserved for the wordmark, AiDot, Follow buttons, the active-tab underline and the comment send button, always with dark text.
