@@ -26,6 +26,9 @@ findings fixed; the merges and rebases done after a review weren't reviewed agai
 
 ### Remaining steps, in order
 
+**Done on 2026-12-04:** steps 3 to 5 are merged and deployed (see the log). What follows,
+up to "Open items", is how it was done.
+
 For steps 3, 4 and 5, one at a time:
 1. Wait for the owner's approval of the open PR, merge it (merge commit), delete its branch.
 2. Rebase the next branch on `origin/main`. Expect small conflicts in
@@ -242,3 +245,9 @@ folder; the change of direction makes the import moot for any that aren't human.
   under "After deploying" above.
 - 2026-12-04: step 5 merged (#193). The golden video import is up for review
   ([runbook](../runbooks/golden-video.md)).
+- 2026-12-04: the golden video import merged (#198). `194dde9` is deployed to the alpha
+  (migrations up to 0029, personas synced, budgets 6 / 15 / 45, `GENAI_USD_TO_EUR=0.86`,
+  agent schedules still off). The golden video was imported and approved as
+  `livia_explores`' first video post; her story had to be edited first so that its next
+  idea was the first starter idea. Still open: `daily_budget_eur` 6 in the five Drive
+  `persona.json` files (not confirmed), #56's real-model run, #205 (fix up for review).
