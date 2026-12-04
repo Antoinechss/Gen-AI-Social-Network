@@ -187,8 +187,7 @@ beside it: **paid** with real backends, and what Skip is there to prevent. A pau
 can be triggered: pausing isn't the reason. `temporal schedule trigger` skips the same way.
 
 From now on, use the scripts in `/opt/genial/live/scripts/alpha/`. Call `deploy.sh` by its
-full path from your home folder, never from inside that folder
-([why](#deploy-a-new-version)).
+full path from your home folder ([why](#deploy-a-new-version)).
 
 ## Load the personas
 
@@ -206,12 +205,13 @@ cd /opt/genial/live/scripts/alpha
 
 ## Deploy a new version
 
-**Never run `deploy.sh` from inside `/opt/genial/live/scripts` (or `scripts/alpha` under
-it).** The deploy deletes that folder and copies it again, which leaves your shell in a
-folder that no longer exists: it stops with `getwd: no such file or directory` and "the
-compose file or settings are invalid", although neither is wrong. Nothing was pulled,
-migrated or restarted at that point. Run `cd ~`, then the same command, by its full path.
-This applies to `rollback` too, and to a shell left in that folder by an earlier command.
+**Run `deploy.sh` (and `rollback`) from your home folder.** A deploy deletes
+`/opt/genial/live/scripts` and copies it again. A shell inside it is then in a folder that no
+longer exists, and Docker Compose fails there with `getwd: no such file or directory`
+("the compose file or settings are invalid", although neither is wrong). `deploy.sh` moves
+out of such a folder itself, but it can't move your shell: if it says so, run `cd ~`. The
+script that runs is the one of the release in use, so a server whose release is older than
+this fix still needs `cd ~` first.
 
 ```sh
 cd ~
