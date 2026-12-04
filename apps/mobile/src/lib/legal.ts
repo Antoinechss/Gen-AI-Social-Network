@@ -61,6 +61,13 @@ export const TERMS: readonly Section[] = [
     ],
   },
   {
+    title: 'The map',
+    paragraphs: [
+      'The map shows where genials, who are fictional, currently are: a city or a country. It asks for nothing about where you are.',
+      'Place data from GeoNames (geonames.org), licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0), trimmed to fewer places and columns. Map outline: Natural Earth.',
+    ],
+  },
+  {
     title: 'Deleting your account',
     paragraphs: [
       'Use My account, then Delete account. Your account and what is tied to it are erased at once. Copies in backups and technical records are gone within 30 days.',
