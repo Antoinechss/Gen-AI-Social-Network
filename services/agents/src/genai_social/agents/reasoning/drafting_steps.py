@@ -103,6 +103,13 @@ def _draft_rules(rules: DraftRules) -> str:
     )
 
 
+def _already_spoken(ctx: PipelineContext) -> bool:
+    """An imported video: it exists before its caption, with its words spoken in it,
+    whether or not this database knows the voice."""
+    spec = ctx.spec
+    return ctx.media_uri is not None and bool(spec and spec.narration_script)
+
+
 class DraftText(DepsStep):
     """Write the final caption and narration."""
 
@@ -111,7 +118,8 @@ class DraftText(DepsStep):
         limits = self.deps.video_limits
         rules = DraftRules(
             format=plan.format,
-            has_voice=await self.deps.media.can_narrate(ctx.persona),
+            has_voice=_already_spoken(ctx)
+            or await self.deps.media.can_narrate(ctx.persona),
             limits=limits,
         )
         parts = [

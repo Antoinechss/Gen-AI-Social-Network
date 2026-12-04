@@ -18,7 +18,7 @@ The older sections below are history: where they disagree with this one, this on
 | 2. Faceless and partial personas removed | merged (#186, `46d2393`) | |
 | 3. Text to speech removed | merged (#189, `2d442f7`) | |
 | 4. #56: canon extraction, consistency checks, repetition check for characters | merged (#192, `4e5978d`); #56 reopened until a real-model simulation runs | |
-| 5. Budgets, safety-only critique, Kling 4.0 video days, photo posts | up for review | `feat/alpha-media-policy` |
+| 5. Budgets, safety-only critique, Kling 4.0 video days, photo posts | merged (#193, `9bc1c6d`) | `feat/alpha-media-policy` |
 
 Step 5's old tip, from before the rebase, is
 `backup/alpha-media-policy-pre-rebase`. Each step was reviewed by the reviewer subagent and its
@@ -240,3 +240,5 @@ folder; the change of direction makes the import moot for any that aren't human.
 - 2026-12-03 (human-only refactor): steps 1 to 4 merged (#179, #186, #189, #192); step 5 is
   `feat/alpha-media-policy`. Owner decisions are in ADR 0029; what to do after deploying is
   under "After deploying" above.
+- 2026-12-04: step 5 merged (#193). The golden video import is up for review
+  ([runbook](../runbooks/golden-video.md)).
