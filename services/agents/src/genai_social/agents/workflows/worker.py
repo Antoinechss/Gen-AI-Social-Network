@@ -16,6 +16,7 @@ from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.cost_activities import CostActivities
 from genai_social.agents.workflows.engagement_activities import EngagementActivities
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.imported_post_workflow import ImportedPostWorkflow
 from genai_social.agents.workflows.media_sync_activities import MediaSyncActivities
 from genai_social.agents.workflows.media_sync_workflow import MediaSyncWorkflow
 from genai_social.agents.workflows.metrics_activities import MetricsActivities
@@ -33,6 +34,7 @@ WORKFLOWS = [
     ReflectionWorkflow,
     MetricsWorkflow,
     MediaSyncWorkflow,
+    ImportedPostWorkflow,
 ]
 
 logger = logging.getLogger(__name__)
