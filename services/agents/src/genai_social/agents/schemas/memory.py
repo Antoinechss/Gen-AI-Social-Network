@@ -272,6 +272,15 @@ class StoryState(BaseModel):
     last_update: date | None = Field(
         default=None, description="The day the reflection last updated the story."
     )
+    place: str | None = Field(
+        default=None, description="Where the character is, as the story names it."
+    )
+    place_country: str | None = Field(
+        default=None, description="That place's country, as the story names it."
+    )
+    public_status: str | None = Field(
+        default=None, description="This version's line for the map, if it passed."
+    )
 
     @field_validator("goal_progress")
     @classmethod
@@ -323,6 +332,21 @@ class StoryUpdate(BaseModel):
     )
     goal_progress: dict[str, str] = Field(
         default_factory=dict, description="How far each goal has come, in a phrase."
+    )
+    # No length limits here: a status that fails the checks is left out, never a reason
+    # to make the story again.
+    place: str | None = Field(
+        default=None,
+        description="Where you are in the story now: a city or place name only. Null "
+        "if it hasn't changed.",
+    )
+    place_country: str | None = Field(
+        default=None, description="That place's country in English, if it has one."
+    )
+    public_status: str | None = Field(
+        default=None,
+        description="One line of at most 90 characters on what you're up to, saying "
+        "only what your latest published post shows. Null without such a post.",
     )
 
 

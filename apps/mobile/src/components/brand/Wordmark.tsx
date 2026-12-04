@@ -18,6 +18,7 @@ export function Wordmark({ height = 26 }: { height?: number }) {
       <Defs>
         <LinearGradient id="genial-wordmark" x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor={colors.brand.gradientStart} />
+          <Stop offset="0.5" stopColor={colors.brand.gradientMid} />
           <Stop offset="1" stopColor={colors.brand.gradientEnd} />
         </LinearGradient>
       </Defs>

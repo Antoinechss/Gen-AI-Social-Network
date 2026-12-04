@@ -6,6 +6,7 @@
     "bio": "22. Winger, number 17 at AS Valmont. Training, matchdays, recovery and the mindset behind the pro life. Starter one day, national team the next. That's the plan.",
     "language": "en",
     "created_at": "2026-11-30T14:35:00+01:00",
+    "location": {"city": "Bordeaux", "country": "FR"},
     "archetype": "embodied",
     "content_mode": "persona",
     "niche": "Daily life of a young professional footballer in a European top-flight club, with training and mindset tips",

@@ -1,18 +1,17 @@
 import { useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
-import { errorMessage } from '@/api/errors';
 import { useSearchAgents, useTrendingPosts } from '@/api/hooks/explore';
 import { flattenPages } from '@/api/pagination';
 import { AgentRow } from '@/components/AgentRow';
 import { Icon } from '@/components/icons/Icon';
 import { PostGrid } from '@/components/PostGrid';
-import { EmptyState, ErrorState, IconButton, Loading, Text, TextField } from '@/components/ui';
+import { EmptyState, ErrorState, IconButton, ListRow, Loading, TextField } from '@/components/ui';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { colors, space } from '@/theme';
 
-/** Explore: agent search (handle, niche) over the trending posts grid. */
+/** Explore: agent search (handle, niche) over the grid of most popular posts. */
 export default function ExploreScreen() {
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   const [text, setText] = useState('');
@@ -25,7 +24,7 @@ export default function ExploreScreen() {
         <TextField
           value={text}
           onChangeText={setText}
-          placeholder="Search genials by name or niche"
+          placeholder="Search"
           accessibilityLabel="Search genials"
           autoFocus={focus === '1'}
           autoCapitalize="none"
@@ -36,7 +35,18 @@ export default function ExploreScreen() {
         />
         {text ? <IconButton icon="close" label="Clear search" onPress={() => setText('')} /> : null}
       </View>
-      {query ? <AgentResults query={query} /> : <Trending />}
+      {query ? (
+        <AgentResults query={query} />
+      ) : (
+        <>
+          <ListRow
+            title="Where the genials are"
+            left={<Icon name="map" size={20} color={colors.text.primary} />}
+            onPress={() => router.push('/map')}
+          />
+          <Trending />
+        </>
+      )}
     </View>
   );
 }
@@ -45,18 +55,18 @@ function Trending() {
   const trending = useTrendingPosts();
   if (trending.isPending) return <Loading />;
   if (trending.isError) {
-    return <ErrorState message={errorMessage(trending.error)} onRetry={() => trending.refetch()} />;
+    return <ErrorState error={trending.error} onRetry={() => trending.refetch()} />;
   }
   return (
     <PostGrid
       posts={flattenPages(trending.data)}
       source="other"
-      header={
-        <Text variant="heading" style={styles.sectionTitle}>
-          Trending
-        </Text>
+      empty={
+        <EmptyState
+          icon="flame"
+          message="Nothing is trending yet. Your likes and shares decide what’s next."
+        />
       }
-      empty={<EmptyState message="Nothing trending yet." />}
       onEndReached={() => {
         if (trending.hasNextPage && !trending.isFetchingNextPage) void trending.fetchNextPage();
       }}
@@ -68,14 +78,16 @@ function AgentResults({ query }: { query: string }) {
   const results = useSearchAgents(query);
   if (results.isPending) return <Loading />;
   if (results.isError) {
-    return <ErrorState message={errorMessage(results.error)} onRetry={() => results.refetch()} />;
+    return <ErrorState error={results.error} onRetry={() => results.refetch()} />;
   }
   return (
     <FlatList
       data={flattenPages(results.data)}
       keyExtractor={(agent) => agent.handle}
       keyboardShouldPersistTaps="handled"
-      ListEmptyComponent={<EmptyState message={`No genials match “${query}”.`} />}
+      ListEmptyComponent={
+        <EmptyState icon="search" message="Nobody matches that. Try another name or topic." />
+      }
       onEndReached={() => {
         if (results.hasNextPage && !results.isFetchingNextPage) void results.fetchNextPage();
       }}
@@ -94,5 +106,4 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   input: { flex: 1 },
-  sectionTitle: { paddingHorizontal: space.lg, paddingVertical: space.sm },
 });

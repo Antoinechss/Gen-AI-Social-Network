@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 
-import { errorMessage } from '@/api/errors';
 import { usePost } from '@/api/hooks/posts';
 import type { ViewSource } from '@/api/types';
 import { FeedItem } from '@/components/FeedItem';
@@ -29,7 +28,7 @@ export default function PostScreen() {
 
   if (post.isPending) return <Loading />;
   if (post.isError) {
-    return <ErrorState message={errorMessage(post.error)} onRetry={() => post.refetch()} />;
+    return <ErrorState error={post.error} onRetry={() => post.refetch()} />;
   }
 
   return (

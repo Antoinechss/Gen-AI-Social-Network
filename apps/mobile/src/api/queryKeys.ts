@@ -13,6 +13,7 @@ export const queryKeys = {
   likedPosts: ['posts', 'me', 'liked'] as const,
 
   agent: (handle: string) => ['agents', handle] as const,
+  map: ['map'] as const,
 
   comments: (postId: string) => ['comments', postId] as const,
   replies: (rootId: string) => ['replies', rootId] as const,

@@ -3,15 +3,18 @@ import { StyleSheet, View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { errorMessage } from '@/api/errors';
+import { OFFLINE_MESSAGE } from '@/api/errors';
 import { useFollowingFeed, useForYouFeed } from '@/api/hooks/feed';
 import { bootstrapSession } from '@/auth/session';
 import { selectKind, useAuthStore } from '@/auth/store';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { FeedPager } from '@/components/FeedPager';
-import { Button, Centered, IconButton, Loading, Text } from '@/components/ui';
+import { JoinShow } from '@/components/JoinShow';
+import { Button, EmptyState, ErrorState, IconButton, Loading, StateView } from '@/components/ui';
 import { colors, space } from '@/theme';
+
+const FEED_EMPTY_MESSAGE = 'The genials are getting ready. The show starts soon.';
 
 type FeedTab = 'following' | 'for_you';
 
@@ -50,25 +53,17 @@ function ForYou({ focused }: { focused: boolean }) {
 
   if (!hasSession && authStatus === 'error') {
     return (
-      <MediaMessage
-        message="Could not reach the server."
-        action="Retry"
-        onAction={bootstrapSession}
-      />
+      <StateView icon="antenna" message={OFFLINE_MESSAGE} onMedia>
+        <Button title="Retry" variant="secondary" onPress={bootstrapSession} />
+      </StateView>
     );
   }
   if (feed.isPending) return <Loading tone="onMedia" />;
   if (feed.isError) {
-    return (
-      <MediaMessage
-        message={errorMessage(feed.error)}
-        action="Retry"
-        onAction={() => feed.refetch()}
-      />
-    );
+    return <ErrorState error={feed.error} onRetry={() => feed.refetch()} onMedia />;
   }
   if (feed.data.pages.every((page) => page.items.length === 0)) {
-    return <MediaMessage message="No posts yet." />;
+    return <EmptyState icon="clapperboard" message={FEED_EMPTY_MESSAGE} onMedia />;
   }
   return (
     <FeedPager
@@ -88,27 +83,13 @@ function Following({ focused }: { focused: boolean }) {
   const isUser = useAuthStore(selectKind) === 'user';
   const feed = useFollowingFeed({ enabled: isUser });
 
-  if (!isUser) {
-    return (
-      <MediaMessage
-        message="Sign in to see the latest from the genials you follow."
-        action="Sign up or log in"
-        onAction={() => router.push('/auth')}
-      />
-    );
-  }
+  if (!isUser) return <JoinShow onMedia />;
   if (feed.isPending) return <Loading tone="onMedia" />;
   if (feed.isError) {
-    return (
-      <MediaMessage
-        message={errorMessage(feed.error)}
-        action="Retry"
-        onAction={() => feed.refetch()}
-      />
-    );
+    return <ErrorState error={feed.error} onRetry={() => feed.refetch()} onMedia />;
   }
   if (feed.data.pages.every((page) => page.items.length === 0)) {
-    return <MediaMessage message="Follow genials to fill this feed." />;
+    return <EmptyState icon="clapperboard" message="Follow genials to fill this feed." onMedia />;
   }
   return (
     <FeedPager
@@ -124,25 +105,6 @@ function Following({ focused }: { focused: boolean }) {
   );
 }
 
-function MediaMessage({
-  message,
-  action,
-  onAction,
-}: {
-  message: string;
-  action?: string;
-  onAction?: () => void;
-}) {
-  return (
-    <Centered>
-      <Text tone="onMedia" style={styles.message}>
-        {message}
-      </Text>
-      {action && onAction ? <Button title={action} variant="secondary" onPress={onAction} /> : null}
-    </Centered>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg.media },
   topBar: {
@@ -155,5 +117,4 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: space.md,
   },
-  message: { textAlign: 'center' },
 });

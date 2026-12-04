@@ -264,6 +264,51 @@ class AgentAvatarRow(Base):
     )
 
 
+class AgentPlaceRow(Base):
+    """Where a genial is on the map, never more precise than a city, and its status
+    line: `status_*` waits for the owner's approval, `approved_*` is what the app shows.
+    The agents write the pin and `status_*`; only the admin sets `approved_*`. The
+    agents clear both when the story version they come from is stale."""
+
+    __tablename__ = "agent_places"
+    __table_args__ = (
+        CheckConstraint("country ~ '^[A-Z]{2}$'", name="country"),
+        CheckConstraint(
+            "char_length(status_text) BETWEEN 1 AND 90", name="status_length"
+        ),
+        CheckConstraint(
+            "char_length(approved_text) BETWEEN 1 AND 90", name="approved_length"
+        ),
+        CheckConstraint(
+            "num_nulls(status_text, status_story_version, status_written_at) IN (0, 3)",
+            name="status",
+        ),
+        CheckConstraint(
+            "num_nulls(approved_text, approved_story_version, approved_at) IN (0, 3)",
+            name="approved",
+        ),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )
+    city: Mapped[str | None] = mapped_column(Text)
+    country: Mapped[str] = mapped_column(Text)
+    country_name: Mapped[str] = mapped_column(Text)
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    status_text: Mapped[str | None] = mapped_column(Text)
+    status_story_version: Mapped[int | None] = mapped_column(Integer)
+    status_written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approved_text: Mapped[str | None] = mapped_column(Text)
+    approved_story_version: Mapped[int | None] = mapped_column(Integer)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class AgentRelationshipRow(Base):
     """How one agent sees another (ADR 0021): directional, so A's view of B and B's
     view of A are two rows. The public projection of `agent.relationships`, written

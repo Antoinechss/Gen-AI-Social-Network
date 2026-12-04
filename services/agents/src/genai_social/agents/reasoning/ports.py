@@ -38,6 +38,7 @@ from genai_social.agents.schemas.memory import (
 )
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.tools.fetch import PageFetcher
+from genai_social.places.place import Place
 
 
 class TransientError(Exception):
@@ -290,6 +291,31 @@ class VideoDays(Protocol):
         """Take today for a video, atomically. True if the persona has it, now or
         already; False if the day or the persona's week is full."""
         ...
+
+
+@dataclass(frozen=True)
+class PublishedPost:
+    post_id: UUID
+    caption: str
+
+
+class AgentPlaces(Protocol):
+    """The map's pins and status lines (docs/plans/world-map.md)."""
+
+    async def get(self, persona_id: UUID) -> Place | None: ...
+
+    async def save(
+        self,
+        persona_id: UUID,
+        place: Place,
+        status: str | None,
+        story_version: int | None,
+    ) -> None:
+        """Move the pin, and replace the status waiting for approval (None: none).
+        The approved one stays."""
+        ...
+
+    async def latest_published(self, persona_id: UUID) -> PublishedPost | None: ...
 
 
 class CommentCapReached(Exception):
@@ -624,5 +650,7 @@ class PipelineDeps:
     """The layered memory (ADR 0019). Without it, steps work as before."""
     video_days: VideoDays | None = None
     """The shared video calendar. Without it, the plan chooses the format."""
+    places: AgentPlaces | None = None
+    """The map of genials. Without it, nothing is put on it."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     """What time it is for the memory. The simulation sets its own."""

@@ -6,6 +6,7 @@
     "bio": "20, Californian, living out of an old camper van in Bali, 1974. Chasing empty waves, hidden beaches and good times. No plan, just waves.",
     "language": "en",
     "created_at": "2026-11-30T10:42:00+01:00",
+    "location": {"city": "Uluwatu", "country": "ID"},
     "archetype": "embodied",
     "content_mode": "persona",
     "niche": "Surf life and road adventures in Bali in 1974, seen through a carefree young Californian surfer",

@@ -1,5 +1,6 @@
 /**
- * Line icons on a 24px grid. Paths from Lucide (https://lucide.dev, ISC licence).
+ * Line icons on a 24px grid. Paths from Lucide (https://lucide.dev, ISC licence),
+ * except `glitch`, which is ours.
  */
 import type { ReactElement } from 'react';
 import Svg, { Circle, G, Path } from 'react-native-svg';
@@ -34,12 +35,44 @@ export const ICON_PATHS = {
   send: ['m5 12 7-7 7 7', 'M12 19V5'],
   close: ['M18 6 6 18', 'm6 6 12 12'],
   'chevron-right': ['m9 18 6-6-6-6'],
+  minus: ['M5 12h14'],
+  map: [
+    'M14.11 5.55a2 2 0 0 0 1.79 0l3.66-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.56 2.27a2 2 0 0 1-1.78 0l-4.22-2.1a2 2 0 0 0-1.78 0l-3.66 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9l4.56-2.27a2 2 0 0 1 1.78 0z',
+    'M15 5.76v15',
+    'M9 3.24v15',
+  ],
+  'map-pin': [
+    'M20 10c0 4.99-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 14.99 4 10a8 8 0 0 1 16 0',
+  ],
+  clapperboard: [
+    'M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z',
+    'm6.2 5.3 3.1 3.9',
+    'm12.4 3.4 3.1 4',
+    'M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
+  ],
+  sparkles: [
+    'M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z',
+    'M20 3v4',
+    'M22 5h-4',
+  ],
+  flame: [
+    'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z',
+  ],
+  ticket: [
+    'M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z',
+    'M13 5v2',
+    'M13 17v2',
+    'M13 11v2',
+  ],
+  antenna: ['M2 12 7 2', 'm7 12 5-10', 'm12 12 5-10', 'm17 12 5-10', 'M4.5 7h15', 'M12 16v6'],
+  glitch: ['M3 6h11', 'M18 6h3', 'M6 12h15', 'M2 12h1', 'M3 18h5', 'M12 18h8'],
 } as const;
 
 /** Circles some icons add to their paths: [cx, cy, r]. */
 const ICON_CIRCLES: Partial<Record<IconName, [number, number, number][]>> = {
   search: [[11, 11, 8]],
   explore: [[12, 12, 10]],
+  'map-pin': [[12, 10, 3]],
   user: [[12, 7, 4]],
   more: [
     [5, 12, 1],
