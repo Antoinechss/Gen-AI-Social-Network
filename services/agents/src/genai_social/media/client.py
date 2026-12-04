@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 PLACEHOLDER_SCHEME = "fake://"
 REFERENCE_SIDE = 768
 """In pixels, for the critique: enough for a face, and cheaper than full size."""
+AFTER_VIDEO_EUR = Decimal("0.30")
+"""Kept free in the daily caps for what follows a video: its critique."""
 MAX_POLL_PROBLEMS = 5
 """In a row, before leaving it to Temporal's retry, which continues the job."""
 ONE_SECOND = Decimal(1)
@@ -207,6 +209,13 @@ class PaidMediaClient(ABC):
 
     # --- MediaClient ---
 
+    async def video_affordable(self, persona: Persona, seconds: float) -> bool:
+        model = f"{self.provider}/{self._config.video_with_references}"
+        units = Units(audio_seconds=Decimal(math.ceil(seconds)))
+        return await self._calls.affords(
+            persona.core.id, model, units, margin_eur=AFTER_VIDEO_EUR
+        )
+
     async def can_narrate(self, persona: Persona) -> bool:
         """Only with a voice that exists already, or that the owner approved creating."""
         voice = persona.module.voice
@@ -226,7 +235,7 @@ class PaidMediaClient(ABC):
         return self._config.voice is not None and voice.clip is not None
 
     async def generate(
-        self, spec: GenerationSpec, *, persona: Persona, step: str
+        self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
     ) -> str:
         if FICTIONAL_PERSON not in spec.prompt:
             raise StepFailed("the prompt doesn't say that the character is fictional")
@@ -238,7 +247,8 @@ class PaidMediaClient(ABC):
         voice_id = await self._voice_id(key, clip, persona, step) if clip else None
         request = self._build(spec, references, voice_id)
         self._check(request)
-        job = await self._run(f"{key}/media", request, persona, step)
+        name = f"{key}/media/{part}" if part else f"{key}/media"
+        job = await self._run(name, request, persona, step)
         if job.media_uri is None:
             job = await self._store(job, spec)
         assert job.media_uri is not None  # just stored

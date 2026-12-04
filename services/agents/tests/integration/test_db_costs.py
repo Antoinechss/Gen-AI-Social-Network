@@ -23,6 +23,7 @@ from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.video_days import PostgresVideoDays
 from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.llm.budget import (
     NOT_BILLED,
@@ -49,6 +50,29 @@ LIMITS = BudgetLimits(
     media_weekly_eur=Decimal(2),
     usd_to_eur=Decimal(1),
 )
+
+
+def test_the_video_calendar_is_shared_and_capped(db: str) -> None:
+    async def scenario(sessions: Sessions) -> None:
+        repo = PostgresPersonaRepository(sessions)
+        third = renamed(THIRD_CHARACTER, "third", id=uuid4())
+        for persona in (OTHER_CHARACTER, OTHER, third):
+            await repo.upsert(persona)
+        calendar, day = PostgresVideoDays(sessions), MONDAY.date()
+        first, second = await asyncio.gather(
+            calendar.claim(PID, day), calendar.claim(OID, day)
+        )
+        assert first and second and await calendar.claim(PID, day)  # still mine
+        assert not await calendar.claim(third.core.id, day)  # two a day in all
+        assert await calendar.claim(PID, day + timedelta(days=1))
+        assert not await calendar.claim(PID, day + timedelta(days=2))  # two a week
+        assert await calendar.claim(PID, day + timedelta(days=7))
+        assert await calendar.this_week(PID, day + timedelta(days=3)) == (
+            day,
+            day + timedelta(days=1),
+        )
+
+    run_db(db, scenario)
 
 
 def call(

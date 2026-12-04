@@ -41,6 +41,8 @@ class PublicFile:
     aspect_ratio: str
     duration_s: float | None
     """None for images."""
+    width: int | None = None
+    height: int | None = None
 
 
 class PublicMediaIndex(Protocol):
@@ -141,7 +143,8 @@ class BucketPublicMedia:
         if width <= 0 or height <= 0:
             raise StepFailed(f"{name} has no size")
         await asyncio.to_thread(self._bucket.copy_from_private, name)
-        return PublicFile(name, closest_aspect_ratio(width, height), duration)
+        ratio = closest_aspect_ratio(width, height)
+        return PublicFile(name, ratio, duration, width, height)
 
     async def withdraw(self, media_uri: str) -> None:
         name = media_name(media_uri)

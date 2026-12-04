@@ -62,6 +62,11 @@ class PostRow(Base):
 
     __tablename__ = "posts"
     __table_args__ = (
+        CheckConstraint(
+            "cardinality(more_media_uris) <= 3 "
+            "AND (format = 'image' OR cardinality(more_media_uris) = 0)",
+            name="slides",
+        ),
         CheckConstraint("format IN ('image', 'video')", name="format"),
         CheckConstraint(
             "status IN ('pending_review', 'published', 'rejected')", name="status"
@@ -109,6 +114,14 @@ class PostRow(Base):
     """What the media was generated from: a GenerationSpec (same format)."""
     sources: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """The verified quotes the post was written from: SourcedNotes (same format)."""
+    more_media_uris: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
+    """A photo post's images after media_uri, in order: at most 3."""
+    image_alts: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
+    """What each image of a photo post shows, cover first."""
 
 
 class CommentRow(Base):
@@ -223,6 +236,9 @@ class PublicMediaRow(Base):
 
     name: Mapped[str] = mapped_column(Text, primary_key=True)
     """The file's name in media://<name>."""
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    """In pixels. Null for files listed before they were recorded."""
     aspect_ratio: Mapped[str] = mapped_column(Text)
     duration_s: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = created_at_column()

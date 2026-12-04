@@ -1,7 +1,9 @@
 # Alpha server
 
 What runs where, and why: [ADR 0017](../decisions/0017-alpha-hosting.md). Commands marked
-**server** run as the `genial` user on the server.
+**server** run as the deploy user (`<user>`) on the server.
+The repository is public: the server's real names, addresses, provider and size are kept
+outside it.
 
 ## The alpha server as it is
 
@@ -9,10 +11,10 @@ As the owner stated on 2026-12-03 (check on the server before relying on it):
 
 | | |
 |---|---|
-| Server | Hostinger VPS in Paris, x86 (amd64), 2 vCPU, 8 GB. User `genial`, Tailscale name `srv2229504` (admin tool `http://srv2229504:8400`, Temporal UI `http://srv2229504:8233`) |
+| Server | `<provider>` VPS in the EU, x86 (amd64), `<size>`. User `<user>`, Tailscale name `<server>` (admin tool `<admin URL>`, Temporal UI `<Temporal URL>`) |
 | Models | `GENAI_LLM_BACKEND=litellm` and `GENAI_MEDIA_BACKEND=fal`: **both paid**. OpenAI isn't used |
 | Embedder | `GENAI_EMBEDDER_BACKEND` is left empty, which means the local embedder ([ADR 0024](../decisions/0024-local-embeddings.md)), once a commit that has it is deployed |
-| Budgets | EUR 3 a day overall, EUR 10 a week of media. To be raised to the alpha values when schedules go on |
+| Budgets | EUR 3 a day overall, EUR 10 a week of media. To be raised when schedules go on to EUR 15 a day, EUR 45 a week of media and EUR 6 a day per agent ([ADR 0029](../decisions/0029-alpha-media-policy-details.md)) |
 | Agents | `GENAI_SCHEDULES_ENABLED` off. 5 human personas loaded, their schedules created paused |
 | Storage | R2 buckets made with a location hint: the normal endpoint, not the `.eu.` one |
 
@@ -22,7 +24,7 @@ Budget: $10 to $20 a month. Check each price before you buy.
 
 | What | Notes |
 |---|---|
-| A server in the EU | A **Hostinger** VPS: 2 vCPU or more, 8 GB, x86 (amd64: the images are built for nothing else), **75 GB disk or more**, Ubuntu 24.04, with your SSH key. Hostinger first gives you the `root` user: step 1 logs in as `root`, then makes `genial` and turns root off |
+| A server in the EU | A VPS from `<provider>`, of at least `<size>`, x86 (amd64: the images are built for nothing else), Ubuntu 24.04, with your SSH key. If the provider first gives you only the `root` user: step 1 logs in as `root`, then makes the deploy user and turns root off |
 | The domain `genialsocial.app`, on Cloudflare | for `api.genialsocial.app` and `media.genialsocial.app` |
 | Cloudflare R2, with a location hint | three buckets, made: `genial-media-private`, `genial-media-public` and `genial-backups` ([media.md](media.md#cloudflare-r2)). The S3 endpoint is the normal one, `https://<account id>.r2.cloudflarestorage.com` (see [R2: jurisdiction or location hint](#r2-jurisdiction-or-location-hint)) |
 | A Tailscale account | the free plan is enough for the alpha |
@@ -93,11 +95,11 @@ workflow pushes them for each commit on `main`.
    ssh root@<server> bash bootstrap.sh
    ```
 
-   Before closing that session, check in another terminal that `ssh genial@<server>` works.
+   Before closing that session, check in another terminal that `ssh <user>@<server>` works.
    Root and passwords no longer do.
 2. **Join your tailnet** (server): `sudo tailscale up`, open the link, then in the
    Tailscale admin console disable key expiry for this server. Run
-   `sudo bash bootstrap.sh` again (copy it over as `genial`): it publishes the admin tool
+   `sudo bash bootstrap.sh` again (copy it over as `<user>`): it publishes the admin tool
    and the Temporal UI inside your tailnet.
 3. **Clone the repository** (server). Make a key, add the `.pub` file on GitHub under the
    repository's Settings → Deploy keys, without write access, then clone:
@@ -149,10 +151,10 @@ workflow pushes them for each commit on `main`.
 
 7. **Check:**
    - `curl -i https://api.genialsocial.app/v0/me` answers `401`.
-   - From a device on your tailnet: `http://<server's tailnet name>:8400` (admin, and
-     `/costs`) and `:8233` (Temporal UI).
-   - From a device **off** your tailnet, ports 8400, 8233, 5432 and 7233 don't answer on
-     the server's public address.
+   - From a device on your tailnet: `<admin URL>` (admin, and `/costs`) and `<Temporal URL>`
+     (Temporal UI).
+   - From a device **off** your tailnet, the admin, Temporal and database ports don't
+     answer on the server's public address.
    - `/opt/genial/live/scripts/alpha/backup.sh`, then `backup.sh list`: one backup.
    - `systemctl list-timers genial-backup.timer` shows tonight's run.
 

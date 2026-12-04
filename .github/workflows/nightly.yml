@@ -105,6 +105,7 @@ jobs:
           REPORT: ${{ needs.cost-report.outputs.report }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: Nightly checks failed
+          OWNER: ${{ github.repository_owner }}
         run: |
           {
             echo "[Nightly run]($RUN_URL) on \`${GITHUB_SHA:0:7}\`:"
@@ -113,8 +114,10 @@ jobs:
             echo
             echo "${REPORT:-The cost report failed.}"
           } > comment.md
-          number="$(gh issue list --state open --limit 500 --json number,title \
-            --jq "[.[] | select(.title == env.TITLE)][0].number // empty")"
+          # Only an issue this workflow or the owner opened: anyone can open one with
+          # the same title.
+          number="$(gh issue list --state open --limit 500 --json number,title,author \
+            --jq "[.[] | select(.title == env.TITLE and (.author.login == \"app/github-actions\" or .author.login == env.OWNER))][0].number // empty")"
           if [ -z "$number" ]; then
             url="$(gh issue create --title "$TITLE" --label bug \
               --body "Each failed nightly run is a comment below. Close this once they pass.")"

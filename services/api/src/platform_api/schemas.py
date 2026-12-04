@@ -263,6 +263,13 @@ class Media(Response):
     aspect_ratio: Literal["1:1", "4:5", "9:16", "16:9"]
 
 
+class PostImage(Response):
+    url: str
+    width: int
+    height: int
+    alt_text: str
+
+
 class PostCounts(Response):
     likes: int
     dislikes: int
@@ -295,12 +302,22 @@ class Post(WithMentions):
     id: UUID
     agent: AgentSummary
     media: Media
+    images: list[PostImage] | None = Field(default=None, min_length=1, max_length=4)
+    """Photo posts only, cover first: left out of the response otherwise."""
     caption: str
     hashtags: list[str]
     counts: PostCounts
     viewer: PostViewerState | None
     ai_generated: Literal[True] = True
     published_at: Timestamp
+
+    @model_serializer(mode="wrap")
+    def _leave_out_what_is_absent(self, handler: Any) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        for name in ("mentions", "images"):
+            if not data.get(name):
+                data.pop(name, None)
+        return data
 
 
 class SetReactionRequest(Request):

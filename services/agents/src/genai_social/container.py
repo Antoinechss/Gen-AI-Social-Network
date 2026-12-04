@@ -34,6 +34,7 @@ from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.public_media import PostgresPublicMediaIndex
 from genai_social.db.story import PostgresStoryStore
+from genai_social.db.video_days import PostgresVideoDays
 from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
@@ -97,6 +98,7 @@ def build_paid_calls(
         daily_budget_eur=settings.daily_budget_eur,
         weekly_media_budget_eur=settings.weekly_media_budget_eur,
         usd_to_eur=settings.usd_to_eur,
+        persona_daily_budget_eur=settings.persona_daily_budget_eur,
     )
 
 
@@ -298,12 +300,12 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             public_media=build_public_media(settings, sessions, storage),
             memory=PostgresMemoryStore(sessions, embedder),
             story=PostgresStoryStore(sessions, embedder),
+            video_days=PostgresVideoDays(sessions),
             platform=PostgresPlatformClient(sessions),
             personas=personas,
             costs=PostgresCostLedger(sessions),
             pages=build_pages(settings),
             video_limits=load_video_limits(),
-            alpha_review=settings.alpha_review_mode,
             topic_similarity_threshold=settings.topic_similarity_threshold,
         )
     finally:

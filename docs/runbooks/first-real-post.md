@@ -1,7 +1,9 @@
 # First real post
 
 This makes **paid** calls. Get the owner's approval for each run. A post cost about
-$0.01 to $0.06 with the current pipeline, with fake media. The budgets are the hard limit.
+$0.01 to $0.06 before the canon checks, with fake media. The budgets are the hard limit, and
+their defaults are EUR 6 a day per persona and EUR 15 overall: to hold a run lower, start the
+stack with `GENAI_PERSONA_DAILY_BUDGET_EUR=1 GENAI_DAILY_BUDGET_EUR=1.5`.
 
 **To try it on a separate database**, follow "Runbook: one real post, with fake media" in
 the [agents README](../../services/agents/README.md). It has every command and check.

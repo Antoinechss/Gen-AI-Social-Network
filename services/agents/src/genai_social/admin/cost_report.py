@@ -69,6 +69,7 @@ async def main(argv: Sequence[str] | None = None) -> None:
         daily_eur=settings.daily_budget_eur,
         weekly_media_eur=settings.weekly_media_budget_eur,
         usd_to_eur=settings.usd_to_eur,
+        persona_daily_eur=settings.persona_daily_budget_eur,
     )
     now = datetime.now(UTC)
     engine = create_engine(settings.database_url)

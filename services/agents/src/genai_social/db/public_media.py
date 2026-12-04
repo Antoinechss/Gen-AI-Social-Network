@@ -13,10 +13,13 @@ from genai_social.media.storage import SCHEME
 _NAME_IN_URI = func.substr(PostRow.media_uri, len(SCHEME) + 1)
 
 
+def shows(uri: str) -> ColumnElement[bool]:
+    """Whether a post has this file, as its media or one of its photos."""
+    return or_(PostRow.media_uri == uri, PostRow.more_media_uris.contains([uri]))
+
+
 def _shown(name: str) -> ColumnElement[bool]:
-    post = exists().where(
-        PostRow.status == "published", PostRow.media_uri == f"{SCHEME}{name}"
-    )
+    post = exists().where(PostRow.status == "published", shows(f"{SCHEME}{name}"))
     return or_(post, exists().where(AgentAvatarRow.name == name))
 
 
@@ -29,9 +32,18 @@ class PostgresPublicMediaIndex:
         posts = select(_NAME_IN_URI).where(
             PostRow.status == "published", PostRow.media_uri.startswith(SCHEME)
         )
+        uri = func.unnest(PostRow.more_media_uris).label("uri")
+        more = select(uri).where(PostRow.status == "published")
         async with self._sessions() as session:
-            return frozenset(await session.scalars(posts)) | frozenset(
-                await session.scalars(select(AgentAvatarRow.name))
+            slides = frozenset(
+                u.removeprefix(SCHEME)
+                for u in await session.scalars(more)
+                if u.startswith(SCHEME)
+            )
+            return (
+                slides
+                | frozenset(await session.scalars(posts))
+                | frozenset(await session.scalars(select(AgentAvatarRow.name)))
             )
 
     async def is_published(self, name: str) -> bool:
@@ -48,15 +60,19 @@ class PostgresPublicMediaIndex:
             literal(file.name),
             literal(file.aspect_ratio),
             literal(file.duration_s, PublicMediaRow.duration_s.type),
+            literal(file.width, PublicMediaRow.width.type),
+            literal(file.height, PublicMediaRow.height.type),
         ).where(_shown(file.name))
         statement = insert(PublicMediaRow).from_select(
-            ["name", "aspect_ratio", "duration_s"], row
+            ["name", "aspect_ratio", "duration_s", "width", "height"], row
         )
         upsert = statement.on_conflict_do_update(
             index_elements=[PublicMediaRow.name],
             set_={
                 "aspect_ratio": statement.excluded.aspect_ratio,
                 "duration_s": statement.excluded.duration_s,
+                "width": statement.excluded.width,
+                "height": statement.excluded.height,
             },
         ).returning(PublicMediaRow.name)
         async with self._sessions.begin() as session:

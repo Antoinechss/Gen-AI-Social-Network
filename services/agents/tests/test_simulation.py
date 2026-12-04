@@ -307,6 +307,27 @@ def test_a_person_deleting_a_comment_erases_its_reply_from_memory(
     assert erased >= 1 and lost == 1
 
 
+def test_every_week_has_two_video_days_per_persona_and_two_videos_a_day_at_most(
+    run: tuple[Simulation, SimReport, float],
+) -> None:
+    from collections import Counter
+
+    simulation, report, _ = run
+    days = simulation.video_days.days
+    assert max(Counter(day for day, _ in days).values()) <= 2
+    weeks = Counter((p, day.isocalendar()[:2]) for day, p in days)
+    full = {
+        w for _, w in weeks if sum(1 for d, _ in days if d.isocalendar()[:2] == w) > 0
+    }
+    first, last = min(full), max(full)
+    for p in PERSONAS:
+        for week in full - {first, last}:  # whole weeks of the run
+            assert weeks[p.core.id, week] == 2, (p.core.handle, week)
+        assert max(weeks[p.core.id, w] for w in full) <= 2
+    formats = [post.format for r in report.personas for post in r.posts]
+    assert formats.count("video") == len(days)
+
+
 def test_published_posts_feed_canon_and_nothing_contradicts_it(
     run: tuple[Simulation, SimReport, float],
 ) -> None:
