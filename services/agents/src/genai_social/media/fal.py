@@ -1,4 +1,6 @@
-"""Kling on fal.ai, through its queue API (https://fal.ai/docs, read 2026-11-30).
+"""Kling on fal.ai, through its queue API (https://fal.ai/docs, read 2026-11-30; the
+video model's page, https://fal.ai/models/kling/v4/reference-to-video/api, read
+2026-12-03).
 
 - Files are sent inside each request, from our copies: nothing is uploaded first.
 - A voice is bound to a character ("element"), which needs reference images.
@@ -39,6 +41,11 @@ MAX_BODY_BYTES = 60_000_000
 """fal's limit is 64 MiB."""
 MAX_ELEMENT_IMAGES = 4
 """One from the front, and up to 3 others."""
+VIDEO_SECONDS = 30
+VIDEO_RESOLUTION = "720p"
+"""The provider's default is 1080p, which costs more."""
+VIDEO_ASPECT_RATIO = "9:16"
+SINGLE_TAKE = "One continuous take, with no cuts."
 KEEP_OUTPUT_S = 24 * 3600
 """How long fal keeps the file: we download it at once."""
 MODERATED = "content_policy_violation"
@@ -86,35 +93,38 @@ class FalMediaClient(PaidMediaClient):
     def _video(
         self, spec: GenerationSpec, references: list[Asset], voice_id: str | None
     ) -> Request:
-        if spec.narration_script and not (references and voice_id):
-            raise StepFailed("fal can only narrate with a character and its voice")
-        seconds = whole_seconds(spec)
-        audio = spec.audio is not None or spec.narration_script is not None
-        body: dict[str, Any] = {
-            "duration": str(seconds),
-            "aspect_ratio": self._aspect_ratio(spec),
-            "generate_audio": audio,
-            "enable_safety_checker": True,
+        """Kling 4.0: one 30 s take at 720p and 9:16, with the character bound to
+        @Element1 and its reference images sent on every call. Every setting that
+        changes the price or the shape is sent, so none falls back to the provider's
+        default (1080p, 16:9). The model makes its own audio. Never `multi_prompt` or
+        `video_urls`."""
+        if len(references) < 2:
+            raise StepFailed("fal needs the character's reference images for a video")
+        if spec.narration_script and not voice_id:
+            raise StepFailed("fal can only narrate with the character's voice")
+        if whole_seconds(spec) != VIDEO_SECONDS:
+            raise StepFailed(f"a video lasts {VIDEO_SECONDS} s")
+        front, *others = references[:MAX_ELEMENT_IMAGES]
+        element: dict[str, Any] = {
+            "frontal_image_url": data_uri(front),
+            "reference_image_urls": [data_uri(image) for image in others],
         }
-        prompt = spec.prompt
-        model = self._config.video
-        if references:
-            model = self._config.video_with_references
-            front, *others = references[:MAX_ELEMENT_IMAGES]
-            element: dict[str, Any] = {
-                "frontal_image_url": data_uri(front),
-                "reference_image_urls": [data_uri(image) for image in others],
-            }
-            if voice_id:
-                element["voice_id"] = voice_id
-            body["elements"] = [element]
-            prompt = f"@Element1 is the main character. {prompt}"
+        if voice_id:
+            element["voice_id"] = voice_id
+        prompt = f"@Element1 is the main character. {SINGLE_TAKE} {spec.prompt}"
         if spec.narration_script:
             prompt += f'\n@Element1 says: "{spec.narration_script}"'
-        body["prompt"] = self._with_negative(prompt, spec)
-        length = Decimal(seconds)
-        units = Units(audio_seconds=length) if audio else Units(seconds=length)
-        return Request("video", model, body, units)
+        body: dict[str, Any] = {
+            "prompt": self._with_negative(prompt, spec),
+            "duration": VIDEO_SECONDS,
+            "resolution": VIDEO_RESOLUTION,
+            "aspect_ratio": VIDEO_ASPECT_RATIO,
+            "hdr": False,
+            "keep_audio": False,
+            "elements": [element],
+        }
+        units = Units(audio_seconds=Decimal(VIDEO_SECONDS))
+        return Request("video", self._config.video_with_references, body, units)
 
     def _image(self, spec: GenerationSpec, references: list[Asset]) -> Request:
         model = self._config.image_with_references if references else self._config.image

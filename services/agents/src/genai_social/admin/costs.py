@@ -39,6 +39,8 @@ class Caps:
     daily_eur: Decimal
     weekly_media_eur: Decimal
     usd_to_eur: Decimal
+    persona_daily_eur: Decimal | None = None
+    """Every persona's daily cap, instead of its own daily_budget_eur."""
 
 
 def level(share: Decimal) -> str:
@@ -333,7 +335,7 @@ class PostgresCostStore:
                 Gauge(
                     f"@{persona.handle}, today",
                     Decimal(by_persona.get(persona.id, 0)) * rate,
-                    _daily_budget(persona),
+                    _daily_budget(persona, caps),
                 )
                 for persona in personas.values()
             ),
@@ -357,8 +359,10 @@ class PostgresCostStore:
 Conditions = tuple[Any, ...]
 
 
-def _daily_budget(persona: PersonaRow) -> Decimal:
-    return Decimal(str(persona.data["core"]["daily_budget_eur"]))
+def _daily_budget(persona: PersonaRow, caps: Caps) -> Decimal:
+    return caps.persona_daily_eur or Decimal(
+        str(persona.data["core"]["daily_budget_eur"])
+    )
 
 
 def _name(persona_id: UUID | None, personas: Mapping[UUID, PersonaRow]) -> str:
@@ -399,7 +403,7 @@ async def _personas(
     result = []
     for persona_id, total, published in await session.execute(query):
         persona = personas.get(persona_id)
-        budget = _daily_budget(persona) * DAYS if persona else None
+        budget = _daily_budget(persona, caps) * DAYS if persona else None
         result.append(
             PersonaCosts(
                 name=_name(persona_id, personas),

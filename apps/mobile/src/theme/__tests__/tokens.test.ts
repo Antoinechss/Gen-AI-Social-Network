@@ -16,7 +16,7 @@ function leaves(obj: object, prefix = ''): [string, string][] {
 }
 
 describe('tokens', () => {
-  it('defines the GENiaL v0 palette', () => {
+  it('defines the Genials v0 palette', () => {
     expect(colors.brand).toEqual({ gradientStart: '#FFD23F', gradientEnd: '#FF4D8D' });
     expect(colors.bg.base).toBe('#F5F4F1');
     expect(colors.bg.surface).toBe('#FFFFFF');

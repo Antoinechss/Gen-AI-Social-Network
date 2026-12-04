@@ -39,7 +39,7 @@
     <input type="hidden" name="reason" value="{{ m.pause.reason }}"><button>Pause the schedules again</button>
   </form>
   {% else %}
-  <details><summary>Pause this agent</summary>
+  <details><summary>Pause this genial</summary>
     <p class="muted">Stops new scheduled runs: posts, engagement and reflection. Posts already waiting for review stay in the queue.</p>
     <form class="change" method="post" action="/agents/{{ m.agent.handle }}/pause">
       <input type="text" name="reason" required maxlength="{{ max_reason }}" placeholder="Reason (logged)" aria-label="Reason"><button>Pause</button>
@@ -79,7 +79,7 @@
 </section>
 
 <section class="layer">
-  <details {% if failed == "nudge" %}open{% endif %}><summary>Nudge: something happens to this agent</summary>
+  <details {% if failed == "nudge" %}open{% endif %}><summary>Nudge: something happens to this genial</summary>
     <p class="muted">Stored as an event it experienced. Planning sees it after the next daily reflection, not at once.</p>
     <form class="change" method="post" action="/agents/{{ m.agent.handle }}/nudge">
       <textarea name="text" required maxlength="{{ max_nudge }}" placeholder="What happened" aria-label="What happened">{{ kept if failed == "nudge" else "" }}</textarea>

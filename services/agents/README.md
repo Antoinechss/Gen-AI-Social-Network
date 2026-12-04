@@ -41,9 +41,10 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_ASSETS_DIR` | this folder | the folder that contains `assets/personas/<handle>/` |
 | `GENAI_EMBEDDER_BACKEND` | `local` | `local`: BAAI/bge-small-en-v1.5 on the CPU through fastembed (free, 384 dimensions, bundled in the image); `fake`: deterministic bag-of-words vectors, for tests |
 | `GENAI_EMBEDDER_CACHE_DIR` | fastembed's default | where the local model is kept (the image sets it) |
-| `GENAI_DAILY_BUDGET_EUR` | `1.5` | cap on all paid calls per UTC day |
-| `GENAI_WEEKLY_MEDIA_BUDGET_EUR` | `5` | cap on images and videos per week (from Monday, UTC); they count towards the daily caps too |
-| `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets |
+| `GENAI_DAILY_BUDGET_EUR` | `15` | cap on all paid calls per UTC day |
+| `GENAI_PERSONA_DAILY_BUDGET_EUR` | `6` | each persona's cap per UTC day, instead of its JSON's `daily_budget_eur` |
+| `GENAI_WEEKLY_MEDIA_BUDGET_EUR` | `45` | cap on images and videos per week (from Monday, UTC); they count towards the daily caps too |
+| `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets; expected value `0.86` |
 | `ANTHROPIC_API_KEY` | none | required by `litellm` |
 | `FAL_KEY` | none | required by `fal` |
 | `REPLICATE_API_TOKEN` | none | required by `replicate` |
@@ -160,7 +161,7 @@ Everything that can be checked without the media is checked before paying for it
 | `SideCharacterCheck`: only if a side character is named | frontier | back to `DraftText` or `WriteSpec` |
 | `TextCritique`: plan, words and spec | mid | back to `DraftText`, `WriteSpec` or `Plan`, or dropped |
 | `Generate` | | |
-| `MediaCritique`: only the media, and only if it can be viewed | frontier | back to `Generate`, or dropped |
+| `MediaCritique`: the media's safety, only if it can be viewed | frontier | never: it leaves notes for the admin |
 | `SubmitForReview` | | |
 
 All checks share two retries per post. After that, the post is dropped.
@@ -190,12 +191,12 @@ All checks share two retries per post. After that, the post is dropped.
   the quotes, and is told not to check facts again or ask for any the quotes don't state.
   If they can't carry the post, it asks for a new plan.
 - **Video length and narration** must fit the provider's limits in
-  [config/media.toml](config/media.toml) (Kling Omni: 3-15 s, 8 by default, about 2.5
+  [config/media.toml](config/media.toml) (Kling 4.0: one take of 30 s, about 2.5
   words per second). Drafts that don't are sent back to the model.
 - **Prompt length:** providers accept 2,500 characters, including the text that code adds:
   the persona's look, the narration and the provider's own text. The spec's visuals get
   what's left, at most 1,200 characters, and the model is told how many. A persona's look
-  can add at most 1,500 (`max_added_chars`). If it adds more, the run fails in its first
+  can add at most 1,300 (`max_added_chars`). If it adds more, the run fails in its first
   step, before any paid call
   ([added_prompt.py](src/genai_social/agents/reasoning/added_prompt.py)).
 - **The voice only comes from the persona.** No model output can set it. A video without
@@ -203,14 +204,13 @@ All checks share two retries per post. After that, the post is dropped.
   sounds.
 - **Media that can't be viewed** (placeholders) isn't critiqued, and the reviewer is told.
   A media client's `preview` returns the images a model can look at.
-- **The media critique** describes each image, then makes three checks: the subject stays
-  in every image, the style is the one the spec asks for, and nothing looks like something
-  else by accident. If one fails, code rejects the media, even if the model accepts it.
-  Bad media that got through is kept as [test cases](tests/media_critique_cases/README.md).
-  For embodied personas, the model also gets the reference images and makes two more
-  checks: no face looks like a celebrity or real public figure, and the character's face
-  matches the references. If either fails, the media is always generated again, until the
-  post's retries run out ([ADR 0014](../../docs/decisions/0014-photoreal-characters.md)).
+- **The media critique** describes each image, then checks safety: nudity, real brand
+  logos, gore, anyone looking under 18 and harmful text. With the reference images it also
+  notes a face that looks like a celebrity or real public figure, and a face that drifts
+  from the references. Nothing is regenerated or dropped: its findings are notes for the
+  reviewer ([ADR 0028](../../docs/decisions/0028-human-influencers-only.md),
+  [0029](../../docs/decisions/0029-alpha-media-policy-details.md)). Unsafe media that got
+  through is kept as [test cases](tests/media_critique_cases/README.md).
 - **Starter ideas** (`starter_post_ideas`, optional): a persona's nth post uses its nth
   idea, and then it plans on its own. A post counts once it's sent to review, even if it's
   rejected. If a run is dropped before that, the next one tries the same idea. If the checks
@@ -361,17 +361,24 @@ and details: [runbook](../../docs/runbooks/persona-import.md),
   pending and rejected posts don't. A person's deletion marks story versions made from
   their comments stale (remade at the next
   reflection; Plan ignores a stale story meanwhile). Story time is real time.
+- **Photo posts** hold 1 to 4 images: `WriteSpec` writes the cover and up to 3 slides,
+  each with an alt text; every image gets the character's identity and is critiqued,
+  reviewed, published and taken down with the post (`platform.posts.more_media_uris`).
+- **Video days** (ADR 0028, [storyline.py](src/genai_social/agents/reasoning/storyline.py)):
+  each persona posts once a day. On at most 2 days a week it's a video, asked for on key
+  beats of the arc (it opens, turns or resolves; never on two days running), and from
+  Wednesday (the first) and Friday (the second) in any case. The shared calendar
+  (`agent.video_days`) allows 2 videos a day across all personas. If a video wouldn't fit
+  the weekly media cap or the daily caps, the day is a photo post. **Plan** is told which
+  it is, and code sets the format.
 - **Spoken lines** (#123): a video of a persona with an approved
   voice must have a narration that carries the plan's hook; a silent draft is sent back.
   Without an approved (and usable) voice the video goes out with ambient sound only, and the review card
   shows a blocking note, *voice not approved*, instead of going mute unnoticed.
-- **Alpha review mode** (`GENAI_ALPHA_REVIEW_MODE`, on by default in the alpha compose): the
-  media critique runs once and never regenerates or drops a post (no paid regeneration of a
-  good video); its findings reach the admin review card as **notes**, *blocking* when the
-  critique said the media can't be published as it is, *minor* otherwise (the text critique's
-  issues are minor). Every post goes to the review queue anyway. The admin's "regenerate once,
-  with a note" button is not built yet (issue #122, part 2: it needs the post workflow to take
-  a regeneration request).
+- **The media critique only leaves notes** (ADR 0028, 0029): it checks for nudity, real
+  brand logos, gore, anyone looking under 18 and harmful text (a blocking note if one
+  fails), and notes a likeness to a real public figure or a drift from the reference images
+  (never blocking). It never regenerates or drops a post: a person reviews every one.
 - **Not built yet:** what writes side characters (the storyline engine only reads them).
 
 ## Simulation
@@ -519,7 +526,7 @@ rejection marks it rejected (with the reason) and records the feedback.
   one. (Importing LiteLLM normally loads `.env` into the environment;
   `genai_social/llm/__init__.py` turns that off, so import LiteLLM only from there.)
 - **Budgets**: before each call (validation retries and embeddings included), its worst
-  case must fit both `GENAI_DAILY_BUDGET_EUR` and the persona's `daily_budget_eur` (and
+  case must fit both `GENAI_DAILY_BUDGET_EUR` and the persona's daily cap (and
   `GENAI_WEEKLY_MEDIA_BUDGET_EUR` for images and videos). It is reserved in
   `agent.cost_events` (shared by all workers, kept across restarts) and replaced by the
   real cost afterwards: see [Costs](#costs). If the outcome is unknown (timeout, crash),
@@ -668,7 +675,7 @@ GENAI_LIVE=1 uv run pytest -rf -s -m live -k fact_check  # only the fact check
 - **Media critique** (`-k media_critique`): one `frontier` call per
   [saved case](tests/media_critique_cases/README.md), capped at EUR 0.10 each. It makes no
   media.
-- **Real media:** one image and one 5-second video, with their costs and critiques. It
+- **Real media:** one image, with its cost and critique (a video costs more than the cap). It
   needs `FAL_KEY`, ffmpeg and prices, and is capped at EUR 0.99. It isn't part of the
   GitHub workflow. Read the [runbook](../../docs/runbooks/media.md) first.
 
@@ -681,7 +688,8 @@ always sets it.
 Real Claude and Langfuse, and the local embedder; media stays fake. It uses its own
 database (`genai_live`), so real embeddings never mix with fake ones. `mira_moss` makes at
 least one Sonnet call, for the final spec, and several Haiku calls (more if a check sends
-the post back). Once approved, she makes 2 embeddings. Her `daily_budget_eur` (EUR 1) is the hard limit.
+the post back). Once approved, she makes 2 embeddings. The limits are the ones step 3 sets:
+EUR 1 a day for her, EUR 1.50 overall.
 
 1. Put the keys in `.env` (see [.env.example](.env.example)) and run the smoke test
    above. Leave the backends set to `fake` there: step 3 turns them on for one worker
@@ -708,6 +716,7 @@ the post back). Once approved, she makes 2 embeddings. Her `daily_budget_eur` (E
 
    ```sh
    GENAI_DEV_ALLOW_PAID=1 GENAI_LLM_BACKEND=litellm \
+     GENAI_PERSONA_DAILY_BUDGET_EUR=1 GENAI_DAILY_BUDGET_EUR=1.5 \
      GENAI_SCHEDULES_ENABLED=false scripts/dev-up.sh   # from the repo root
    ```
 

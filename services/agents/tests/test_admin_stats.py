@@ -64,7 +64,7 @@ def test_what_is_not_recorded_is_not_measured_never_met_or_zero() -> None:
     names = {c.name for c in unmeasured}
     assert "Posts published on schedule" in names
     assert "Canon contradictions published" in names
-    assert "Prompt tricks that changed an agent's behaviour" in names
+    assert "Prompt tricks that changed a genial's behaviour" in names
     assert all(c.note for c in unmeasured)  # each says why
     # No value, except failed runs, whose "none recorded" is not proof of none.
     assert [c.name for c in unmeasured if c.value is not None] == [
@@ -77,7 +77,7 @@ def test_the_measured_criteria_are_met_or_missed_against_their_targets() -> None
     assert ok["Posts rejected at review"].status == "met"  # 10%
     assert ok["Post runs that failed"].status == "not_measured"  # no record, no proof
     assert ok["Post runs that failed"].value == "none recorded"
-    assert ok["Median time to an agent's reply"].status == "met"
+    assert ok["Median time to a genial's reply"].status == "met"
     assert ok["Spend"].status == "met"
     bad = by_name(
         crit(
@@ -91,7 +91,7 @@ def test_the_measured_criteria_are_met_or_missed_against_their_targets() -> None
     assert {n: c.status for n, c in bad.items() if c.status != "not_measured"} == {
         "Posts rejected at review": "missed",
         "Post runs that failed": "missed",
-        "Median time to an agent's reply": "missed",
+        "Median time to a genial's reply": "missed",
         "Spend": "missed",
     }
     assert bad["Posts rejected at review"].value == "30% (3 of 10)"
@@ -100,7 +100,7 @@ def test_the_measured_criteria_are_met_or_missed_against_their_targets() -> None
 def test_without_decided_posts_or_replies_those_are_not_measured() -> None:
     found = by_name(crit(published=0, rejected=0, median_reply_minutes=None))
     assert found["Posts rejected at review"].status == "not_measured"
-    assert found["Median time to an agent's reply"].status == "not_measured"
+    assert found["Median time to a genial's reply"].status == "not_measured"
 
 
 def test_the_spend_pace_follows_the_day_of_the_month() -> None:
@@ -119,7 +119,7 @@ def test_the_line_chart_has_a_point_a_day_for_each_of_the_three_lines() -> None:
     assert [line.name for line in chart.lines] == [
         "People active",
         "Comments by people",
-        "Comments by agents",
+        "Comments by genials",
     ]
     assert all(len(line.points.split()) == DAYS for line in chart.lines)
     assert chart.top == 2 * (DAYS - 1)  # the highest value

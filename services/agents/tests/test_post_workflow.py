@@ -27,10 +27,8 @@ from genai_social.agents.workflows.worker import build_worker
 from tests.fakes import FakeDeps
 from tests.helpers import (
     EMBODIED,
-    IMAGE,
     OTHER_CHARACTER,
     OTHER_KNOWLEDGE,
-    character_inspection,
     fact_check,
     setup,
     text_critique,
@@ -154,22 +152,6 @@ def test_review_timeout_rejects_as_expired() -> None:
 # --- Retry paths ---
 
 
-def test_regenerate_reruns_generate_activity() -> None:
-    fakes = setup(
-        OTHER_CHARACTER, character_inspection("regenerate"), character_inspection()
-    )
-    fakes.media.previews = (IMAGE,)
-    waiting, final = run_workflow(
-        OTHER_CHARACTER, fakes, review_then_result(ReviewDecision(decision="approved"))
-    )
-
-    assert waiting.retries == 1
-    assert final.outcome == "approved"
-    assert len(fakes.media.specs) == 2
-    assert fakes.llm.count(PostPlan) == 1
-    assert fakes.platform.submitted[0].media_uri == "fake://media/2.mp4"
-
-
 def test_replan_reruns_from_plan_activity() -> None:
     fakes = setup(OTHER_CHARACTER, text_critique("replan"), text_critique())
     waiting, _ = run_workflow(
@@ -183,8 +165,7 @@ def test_replan_reruns_from_plan_activity() -> None:
 
 
 def test_drop_after_max_retries() -> None:
-    fakes = setup(OTHER_CHARACTER, character_inspection("regenerate"))
-    fakes.media.previews = (IMAGE,)
+    fakes = setup(OTHER_CHARACTER, text_critique("rewrite"))
     final = run_workflow(OTHER_CHARACTER, fakes, result)
 
     assert final.outcome == "dropped"

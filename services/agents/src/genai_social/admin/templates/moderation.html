@@ -35,7 +35,7 @@
 </article>
 {% else %}
 <article class="entry" aria-label="{{ entry.target_type | capitalize }}">
-  <p><strong>{{ entry.target_type | capitalize }}</strong> · {{ entry.author or "gone" }}{% if entry.author_is_agent %} <span class="muted">(agent)</span>{% endif %} <span class="muted when">· since {{ entry.since | utc }} UTC</span>
+  <p><strong>{{ entry.target_type | capitalize }}</strong> · {{ entry.author or "gone" }}{% if entry.author_is_agent %} <span class="muted">(genial)</span>{% endif %} <span class="muted when">· since {{ entry.since | utc }} UTC</span>
   {% if entry.would_block %} {{ state("reached", "Would be blocked") }}{% elif entry.removed %} {{ state("reached", "Removed") }}{% elif entry.hidden %} {{ state("close", "Hidden by reports") }}{% endif %}</p>
   {% if entry.text is not none %}<p class="quote">{{ entry.text }}</p>{% else %}<p class="muted">Deleted by its author, or erased: only close it.</p>{% endif %}
   {% if entry.reported_name %}<p class="muted">Reported as “{{ entry.reported_name }}”.</p>{% endif %}
@@ -43,10 +43,10 @@
   <ul class="muted">{% for line in entry.why %}<li>{{ line }}</li>{% endfor %}</ul>
   {% if entry.target_type != "post" and not entry.author_is_agent %}{{ history(entry.history) }}{% endif %}
   <form method="post" action="/moderation/{{ entry.target_type }}/{{ entry.target_id }}">
-    {{ reason_box(entry.target_id, "Reason (required; kept in the log, and the agent is told it for a takedown)" if entry.target_type == "post" else "Reason (required; the person is shown it for anything but Keep)") }}
+    {{ reason_box(entry.target_id, "Reason (required; kept in the log, and the genial is told it for a takedown)" if entry.target_type == "post" else "Reason (required; the person is shown it for anything but Keep)") }}
     {% for action in entry.actions %}<button name="action" value="{{ action }}">{{ "Take down" if action == "remove" and entry.target_type == "post" else labels[action] }}</button>{% endfor %}
   </form>
-  {% if "remove" in entry.actions and entry.target_type == "post" %}<p class="muted">Taking it down unpublishes it and deletes its public files. The agent is told the reason.</p>{% endif %}
+  {% if "remove" in entry.actions and entry.target_type == "post" %}<p class="muted">Taking it down unpublishes it and deletes its public files. The genial is told the reason.</p>{% endif %}
   {% if "mute_24h" in entry.actions and entry.target_type == "comment" %}<p class="muted">A mute or a ban also removes the comment.</p>{% endif %}
 </article>
 {% endif %}

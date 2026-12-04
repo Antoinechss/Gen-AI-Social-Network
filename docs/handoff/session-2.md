@@ -81,8 +81,8 @@ Viewer account: [alpha-testers.md](../runbooks/alpha-testers.md).
 
 ## The alpha server (what is known)
 **As the owner stated on 2026-12-03** (nothing here has read the server's settings):
-- **Server:** Hostinger VPS, Paris, x86 (amd64), 2 vCPU, 8 GB, Ubuntu 24.04. User `genial`,
-  Tailscale name `srv2229504`.
+- **Server:** `<provider>` VPS in the EU, x86 (amd64), `<size>`, Ubuntu 24.04. User `<user>`,
+  Tailscale name `<server>`.
 - **Settings:** `GENAI_LLM_BACKEND=litellm`, `GENAI_MEDIA_BACKEND=fal` (both paid);
   `GENAI_EMBEDDER_BACKEND` empty, so local once #115 is deployed; budgets **EUR 3 a day overall,
   EUR 10 a week of media**; `GENAI_SCHEDULES_ENABLED` off; 5 human personas loaded, schedules created paused;
@@ -97,8 +97,8 @@ Viewer account: [alpha-testers.md](../runbooks/alpha-testers.md).
   `https://<account id>.r2.cloudflarestorage.com` goes in `GENAI_S3_ENDPOINT` and
   `BACKUP_S3_ENDPOINT`. Tokens: media buckets only; backups bucket only.
 - **Network:** only Caddy (80/443) and SSH are public; everything else is on 127.0.0.1 or Tailscale
-  (`scripts/alpha/check_ports.py` enforces it). Over the tailnet: admin tool `:8400` (and `/costs`),
-  Temporal UI `:8233`. Key expiry is disabled for the server in the Tailscale console.
+  (`scripts/alpha/check_ports.py` enforces it). Over the tailnet: admin tool `<admin URL>` (and `/costs`),
+  Temporal UI `<Temporal URL>`. Key expiry is disabled for the server in the Tailscale console.
 - **Stack** (`docker-compose.alpha.yml`, profiles in `COMPOSE_PROFILES`): `db,temporal,web,worker,admin`
   by default in `alpha.env.example`; the one-off `tools`; the `moderation` service is its own profile,
   off until #107 is deployed AND `MODERATION_TOKEN` is set.

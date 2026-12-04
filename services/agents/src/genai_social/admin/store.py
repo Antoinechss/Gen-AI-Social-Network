@@ -44,6 +44,10 @@ class QueueItem:
     sources: SourcedNotes | None = None
     """None if the post wasn't written from fetched pages, or like `spec`."""
 
+    more_media_uris: tuple[str, ...] = ()
+    image_alts: tuple[str, ...] = ()
+    """A photo post's alt texts, cover first: published, so reviewed."""
+
     @property
     def voice_missing(self) -> bool:
         """A video that went out with only ambient sound: the character's voice isn't
@@ -56,9 +60,9 @@ class QueueItem:
 
     @property
     def notes(self) -> tuple[tuple[str, str], ...]:
-        """What the critiques found, as (severity, text): blocking when the critique said
-        the media can't be published as it is (regenerate or drop), else minor. In alpha
-        review mode nothing was regenerated: these are what the owner decides on."""
+        """What the critiques found, as (severity, text): blocking when a safety check
+        failed, else minor. Nothing is regenerated: these are what the admin decides
+        on."""
         found: list[tuple[str, str]] = []
         if self.voice_missing:
             found.append(
@@ -97,11 +101,18 @@ class QueueItem:
     def preview_url(self) -> str | None:
         """Where a browser can load the media, if it can (fake:// can't). Our own media
         is served by the admin tool, only once logged in."""
-        if name := media_name(self.media_uri):
-            return f"/media/{name}"
-        return (
-            self.media_uri if self.media_uri.startswith(PREVIEWABLE_SCHEMES) else None
-        )
+        return _preview(self.media_uri)
+
+    @property
+    def more_preview_urls(self) -> list[str]:
+        """A photo post's other images."""
+        return [url for uri in self.more_media_uris if (url := _preview(uri))]
+
+
+def _preview(uri: str) -> str | None:
+    if name := media_name(uri):
+        return f"/media/{name}"
+    return uri if uri.startswith(PREVIEWABLE_SCHEMES) else None
 
 
 @dataclass(frozen=True)
@@ -191,6 +202,8 @@ def _item(post: PostRow, handle: str) -> QueueItem:
         handle=handle,
         format="video" if post.format == "video" else "image",
         media_uri=post.media_uri,
+        more_media_uris=tuple(post.more_media_uris),
+        image_alts=tuple(post.image_alts),
         caption=post.caption,
         hashtags=tuple(post.hashtags),
         rationale=post.rationale,

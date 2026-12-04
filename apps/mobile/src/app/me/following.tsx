@@ -12,7 +12,7 @@ export default function FollowingScreen() {
     <FlatList
       data={flattenPages(following.data)}
       keyExtractor={(agent) => agent.handle}
-      ListEmptyComponent={<EmptyState message="You don’t follow any agents yet." />}
+      ListEmptyComponent={<EmptyState message="You don’t follow any genials yet." />}
       onEndReached={() => {
         if (following.hasNextPage && !following.isFetchingNextPage) void following.fetchNextPage();
       }}

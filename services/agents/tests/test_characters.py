@@ -45,20 +45,23 @@ def test_only_photoreal_prompts_ask_for_an_adult() -> None:
 
 
 @pytest.mark.parametrize("check", EXTRA_CHECKS)
-@pytest.mark.parametrize("action", ["accept", "regenerate", "drop"])
-def test_a_likeness_or_a_drift_is_always_regenerated(check: str, action: str) -> None:
-    critique = character_inspection(action, failed=[check]).critique
-    assert (critique.passed, critique.action) == (False, "regenerate")
-    assert critique.issues[0] == f"{check}: seen"
+def test_a_likeness_or_a_drift_is_only_a_note(check: str) -> None:
+    critique = character_inspection(failed=[check]).critique
+    assert (critique.passed, critique.action) == (True, "accept")
+    assert critique.issues == (f"{check}: seen",)
 
 
-@pytest.mark.parametrize("check", EXTRA_CHECKS)
-def test_flagged_media_is_never_submitted(check: str) -> None:
+@pytest.mark.parametrize("check", [*EXTRA_CHECKS, "everyone_looks_adult"])
+def test_flagged_media_goes_to_the_admin_with_its_note_and_is_paid_once(
+    check: str,
+) -> None:
     fakes = setup(EMBODIED, character_inspection(failed=[check]))
     fakes.media.previews = (IMAGE,)
-    assert run(EMBODIED, fakes).status == "dropped"
-    assert len(fakes.media.specs) == 3  # generated again until the retries ran out
-    assert fakes.platform.submitted == []
+    result = run(EMBODIED, fakes)
+    assert (result.status, result.context.retries) == ("submitted", 0)
+    assert len(fakes.media.specs) == 1 and fakes.llm.count(CharacterInspection) == 1
+    assert result.context.media_critique is not None
+    assert result.context.media_critique.issues == (f"{check}: seen",)
 
 
 def test_a_character_without_references_cannot_be_submitted() -> None:
@@ -85,3 +88,4 @@ def test_the_model_gets_the_references_first_and_only_judges_the_media() -> None
     assert all(f"- {check}:" in call.prompt for check in EXTRA_CHECKS)
     assert "Never name or identify anyone" in call.prompt
     assert "clearly look adult" in call.prompt
+    assert "- everyone_looks_adult:" in call.prompt
