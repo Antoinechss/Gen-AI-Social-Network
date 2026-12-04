@@ -391,3 +391,21 @@ class SuggestionAttemptRow(Base):
     id: Mapped[UUID] = _id()
     user_id: Mapped[UUID]
     created_at: Mapped[datetime] = _created_at()
+
+
+class InviteCodeRow(Base):
+    """One code for one account, made by the admin tool. Only its hash is kept."""
+
+    __tablename__ = "invite_codes"
+
+    id: Mapped[UUID] = _id()
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    last4: Mapped[str] = mapped_column(String(4))
+    label: Mapped[str]
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]
+    used_by: Mapped[UUID | None]
+    revoked_at: Mapped[datetime | None]
+    revoked_by: Mapped[str | None]
+    created_by: Mapped[str]
+    created_at: Mapped[datetime] = _created_at()

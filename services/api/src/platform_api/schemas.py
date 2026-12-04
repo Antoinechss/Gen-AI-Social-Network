@@ -154,8 +154,12 @@ class EmailLogin(Request):
     password: Password
 
 
+InviteCode = Omittable[Annotated[Text, Field(max_length=32)]]
+
+
 class EmailSignup(EmailLogin):
     username: Username
+    invite_code: InviteCode = None
 
 
 class OAuthLogin(Request):
@@ -166,6 +170,11 @@ class OAuthLogin(Request):
 
 class OAuthSignup(OAuthLogin):
     username: Username
+    invite_code: InviteCode = None
+
+
+class SignupOptions(Response):
+    invite_required: bool
 
 
 def _method(value: Any) -> str | None:

@@ -523,3 +523,33 @@ class SuggestionAttemptRow(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
     created_at: Mapped[datetime] = created_at_column()
+
+
+# --- Invite codes (docs/plans/invite-codes.md) ---
+
+
+class InviteCodeRow(Base):
+    """One code for one account, made in the admin tool. Only its hash is kept; erasing
+    the account empties `used_by`, and the code stays used."""
+
+    __tablename__ = "invite_codes"
+    __table_args__ = (
+        CheckConstraint(r"label ~ '\S'", name="label"),
+        CheckConstraint("used_by IS NULL OR used_at IS NOT NULL", name="used"),
+        CheckConstraint("num_nulls(revoked_at, revoked_by) IN (0, 2)", name="revoked"),
+        UniqueConstraint("code_hash"),
+        Index(None, "used_by"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    last4: Mapped[str] = mapped_column(String(4))
+    label: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_by: Mapped[UUID | None] = mapped_column(_fk("users.id", "SET NULL"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()

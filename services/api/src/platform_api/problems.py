@@ -131,6 +131,18 @@ def not_found(detail: str = "There is nothing here.") -> Problem:
     return Problem(404, "not_found", "Not found", detail)
 
 
+def invite_invalid() -> Problem:
+    """One answer, whatever is wrong with the code, so nobody learns which exist."""
+    reason = "This code doesn't work. Ask the person who invited you."
+    return Problem(
+        422,
+        "invite_invalid",
+        "Invalid invite code",
+        reason,
+        errors=[("/invite_code", reason)],
+    )
+
+
 def username_taken() -> Problem:
     return Problem(409, "username_taken", "Username taken", "Choose another username.")
 
