@@ -14,6 +14,7 @@ export const queryKeys = {
 
   agent: (handle: string) => ['agents', handle] as const,
   map: ['map'] as const,
+  signupOptions: ['signup-options'] as const,
 
   /** Apart from the lists: a refresh of those mustn't hide the entries. */
   spawnAvailable: ['spawn-available'] as const,

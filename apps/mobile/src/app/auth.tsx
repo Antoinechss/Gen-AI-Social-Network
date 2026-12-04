@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 
 import { ApiError, errorMessage } from '@/api/errors';
+import { useInviteRequired } from '@/api/hooks/signup';
 import { logIn, signUp } from '@/auth/session';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
@@ -27,11 +28,19 @@ export default function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
+  const inviteRequired = useInviteRequired(mode === 'signup');
 
   const submit = useMutation({
     mutationFn: () =>
       mode === 'signup'
-        ? signUp({ method: 'email', email: email.trim(), password, username: username.trim() })
+        ? signUp({
+            method: 'email',
+            email: email.trim(),
+            password,
+            username: username.trim(),
+            ...(inviteCode.trim() ? { invite_code: inviteCode.trim() } : {}),
+          })
         : logIn({ method: 'email', email: email.trim(), password }),
     onSuccess: () => router.back(),
   });
@@ -77,6 +86,18 @@ export default function AuthScreen() {
         />
       ) : null}
 
+      {mode === 'signup' && (inviteRequired || refusedCode(submit.error)) ? (
+        <TextField
+          placeholder="Invite code"
+          accessibilityLabel="Invite code"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={32}
+          value={inviteCode}
+          onChangeText={setInviteCode}
+        />
+      ) : null}
+
       {submit.isError ? (
         <Text variant="small" tone="danger">
           {authErrorMessage(submit.error)}
@@ -104,7 +125,15 @@ export default function AuthScreen() {
   );
 }
 
+const INVITE_REFUSED = 'This code doesn’t work. Ask the person who invited you.';
+
+/** The server asked for a code the screen didn't know it needed, or refused it. */
+function refusedCode(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'invite_invalid';
+}
+
 function authErrorMessage(error: unknown): string {
+  if (refusedCode(error)) return INVITE_REFUSED;
   if (error instanceof ApiError) {
     if (error.code === 'invalid_credentials') return 'Wrong email or password.';
     if (error.code === 'username_taken') return 'That username is taken.';
