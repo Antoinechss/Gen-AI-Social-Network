@@ -95,6 +95,10 @@ class Settings(BaseSettings):
     """API_VOTE_MIN_ACCOUNT_AGE_HOURS: younger accounts can't upvote a suggestion, so
     that new ones can't push one up."""
 
+    signup_mode: Literal["open", "invite"] = "open"
+    """API_SIGNUP_MODE: `invite` asks for an invite code to create an account (the
+    closed alpha). The admin tool makes the codes."""
+
     def check(self) -> None:
         """Raise InvalidConfiguration if the API can't run with these settings."""
         if self.moderation_backend == "remote" and not (

@@ -164,6 +164,7 @@ class Compose(unittest.TestCase):
         assert profiles is not None
         self.assertNotIn("moderation", profiles[1].split(","))
         self.assertIn("API_MODERATION_BACKEND=off", example)
+        self.assertIn("API_SIGNUP_MODE=open", example)
         # Without the profile, the service isn't rendered at all.
         self.assertNotIn(
             "moderation",

@@ -52,6 +52,7 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_MODERATION_URL`, `API_MODERATION_TOKEN` | none | where that server is (e.g. `http://moderation:8001`) and its bearer token (the agents' `GENAI_MODERATION_TOKEN`); required with `remote`. The token is never printed or logged |
 | `API_MODERATION_TIMEOUT_S` | `2` | past this the judge counts as down and comments publish unjudged |
 | `API_MODERATION_RETRY_MINUTES` | `10` | a blocked comment posted again within this long is blocked again without a new call |
+| `API_SIGNUP_MODE` | `open` | `invite`: creating an account needs an invite code ([plan](../../docs/plans/invite-codes.md)); the admin tool's Invites page makes them. Only a hash is stored |
 | `API_SUGGESTIONS_PER_DAY` | `3` | submissions of a genial suggestion per user and day, blocked ones included (each is judged) |
 | `API_VOTE_MIN_ACCOUNT_AGE_HOURS` | `24` | younger accounts can't upvote a suggestion |
 | `API_USER_ACCESS_TTL_S`, `API_USER_REFRESH_TTL_S` | 15 minutes, 30 days | token lifetimes for signed-in users |

@@ -18,6 +18,7 @@ LIMITS = {
     # By client IP address (before anyone is signed in):
     "anonymous": 30,
     "signup": 10,
+    "signup_options": 60,
     "login": 10,
     # By user or device:
     "comment": 20,

@@ -253,6 +253,8 @@ services:
       API_PUBLIC_URL: https://${API_DOMAIN:-}
       API_MEDIA_PUBLIC_URL: ${GENAI_MEDIA_PUBLIC_URL:?}
       API_SHARE_BASE_URL: ${API_SHARE_BASE_URL:-}
+      # Sign-up: open, or invite (a code from the admin tool).
+      API_SIGNUP_MODE: ${API_SIGNUP_MODE:-open}
       # Moderation of what humans post (ADR 0023): off, or remote (the moderation service).
       API_MODERATION_BACKEND: ${API_MODERATION_BACKEND:-off}
       API_MODERATION_URL: http://moderation:8001

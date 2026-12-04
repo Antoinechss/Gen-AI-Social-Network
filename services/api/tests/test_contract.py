@@ -136,6 +136,11 @@ def test_generated_requests_get_documented_responses(
     mode: GenerationMode,
 ) -> None:
     """Valid requests use ids that exist, to get past the first 404."""
+    sent = definition(method, path)
+    if mode == GenerationMode.NEGATIVE and not (
+        sent.get("parameters") or sent.get("requestBody") or sent.get("security", True)
+    ):
+        pytest.skip("takes nothing and needs no token: no request of it is invalid")
     agent = world.agent("nova_chef")
     post = world.post(agent)
     author = world.user("author")

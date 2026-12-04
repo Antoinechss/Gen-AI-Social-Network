@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% block title %}Invites{% endblock %}
+{% block body %}
+<h1>Invites <span class="muted">one code per tester · one account each · valid 30 days</span></h1>
+{% if error %}<p role="alert">{{ state("reached", "Not saved") }} {{ error }}</p>{% endif %}
+<p class="muted">Sign-up asks for a code only while the server's <code>API_SIGNUP_MODE</code> is <code>invite</code>.</p>
+
+{% if made %}
+<section aria-label="New codes">
+  <h2>New codes</h2>
+  <p>{{ state("close", "Copy now") }} They are shown this once. Don't reload this page.</p>
+  <table>
+    {% for new in made %}<tr><td>{{ new.label }}</td><td><code>{{ new.code }}</code></td></tr>{% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<section aria-label="Create">
+  <h2>Create</h2>
+  <form method="post" action="/invites">
+    <p><label for="labels" class="muted">One line for each code: a label that tells you who it is for (no email or full name: it is kept).</label></p>
+    <textarea id="labels" name="labels" rows="4" cols="40" required></textarea>
+    <p><button>Make the codes</button></p>
+  </form>
+</section>
+
+<section aria-label="Codes">
+  <h2>Codes</h2>
+  {% if not invites %}<p class="muted">No code yet.</p>{% else %}
+  <table>
+    <tr><th>Label</th><th>Code</th><th>State</th><th>Account</th><th>Expires (UTC)</th><th></th></tr>
+    {% for invite in invites %}
+    <tr>
+      <td>{{ invite.label }}</td><td><code>…{{ invite.last4 }}</code></td><td>{{ invite.state }}</td>
+      <td>{% if invite.used_by %}@{{ invite.used_by }}{% elif invite.state == "used" %}<span class="muted">erased</span>{% else %}–{% endif %}</td>
+      <td class="when">{{ invite.expires_at | utc }}</td>
+      <td>{% if invite.state == "unused" %}<form method="post" action="/invites/{{ invite.id }}/revoke"><button>Revoke</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

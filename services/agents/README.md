@@ -837,6 +837,10 @@ check), **approve** (with a three-line checklist), **reject** (the author reads 
 and **mark as spawned** (pick the genial). Every decision is logged like a moderation
 decision. Approving spends and creates nothing.
 
+The **Invites** page (`/invites`, `admin/invites.py`) makes sign-up codes for the closed
+alpha: one line of labels, one code each, **shown once**; one account per code, valid 30 days,
+revocable until used. Only a hash is stored, with who made and revoked each.
+
 The **Moderation** page (`/moderation`, usable on a phone; `admin/moderation.py`, ADR 0023) is one
 queue of what the judge queued, what was published unjudged, what people reported and the appeals:
 what the judge would have blocked first, then by severity, then the oldest. Each entry shows the

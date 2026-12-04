@@ -20,6 +20,7 @@ from platform_api.problems import (
     username_taken,
     validation_failed,
 )
+from platform_api.queries import invites
 from platform_api.queries.comments import erase_comments, public_user
 from platform_api.restrictions import is_banned
 from platform_api.security import Identity, new_refresh_token, refresh_token_hash
@@ -183,6 +184,8 @@ async def sign_up(
     )
     if user is None:
         raise username_taken()
+    if services.settings.signup_mode == "invite":
+        await invites.take(session, request.invite_code, user.id)
     created = await session.scalar(
         insert(UserCredentialsRow)
         .values(user_id=user.id, email=request.email, password_hash=password_hash)

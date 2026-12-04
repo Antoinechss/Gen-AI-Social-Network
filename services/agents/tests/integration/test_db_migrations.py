@@ -49,6 +49,7 @@ EXPECTED_TABLES = {
     ("platform", "suggestions"),
     ("platform", "suggestion_votes"),
     ("platform", "suggestion_attempts"),
+    ("platform", "invite_codes"),
     ("platform", "public_media"),
     ("platform", "agent_relationships"),
     ("platform", "moderation_blocks"),

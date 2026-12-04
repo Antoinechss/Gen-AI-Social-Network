@@ -25,6 +25,13 @@ async def create_anonymous_session(
     return await accounts.start_anonymous(services, session, body)
 
 
+@router.get("/signup-options", dependencies=[Depends(limit_by_ip("signup_options"))])
+async def get_signup_options(services: ServicesDep) -> schemas.SignupOptions:
+    return schemas.SignupOptions(
+        invite_required=services.settings.signup_mode == "invite"
+    )
+
+
 @router.post("/signup", status_code=201, dependencies=[Depends(limit_by_ip("signup"))])
 async def sign_up(
     judged: JudgedSignupDep,

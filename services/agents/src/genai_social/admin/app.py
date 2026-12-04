@@ -27,6 +27,7 @@ from genai_social.admin.agents import AgentError, AgentStore, Deletable, NoSuchA
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
 from genai_social.admin.graph import DASHES, GraphStore
+from genai_social.admin.invites import InviteStore, NewCode
 from genai_social.admin.moderation import (
     LABELS,
     MAX_REASON_CHARS,
@@ -150,6 +151,7 @@ def create_app(
     today: TodayStore | None = None,
     places: PlaceReview | None = None,
     suggestions: SuggestionStore | None = None,
+    invites: InviteStore | None = None,
     stats: StatsStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
@@ -207,6 +209,7 @@ def create_app(
             "htmx_integrity": HTMX_INTEGRITY,
             "has_today": today is not None,
             "has_suggestions": suggestions is not None,
+            "has_invites": invites is not None,
             "has_stats": stats is not None,
             "has_moderation": moderation is not None,
             "has_agents": agents is not None,
@@ -345,6 +348,51 @@ def create_app(
         except ModerationError as exc:
             return await suggestions_view(request, 409, str(exc))
         return RedirectResponse("/suggestions", status_code=303)
+
+    async def invites_view(
+        request: Request,
+        status_code: int = 200,
+        error: str | None = None,
+        made: list[NewCode] | None = None,
+    ) -> Response:
+        if invites is None:
+            return Response("not available", status_code=404)
+        return render(
+            request,
+            "invites.html",
+            status_code,
+            invites=await invites.invites(clock()),
+            made=made,
+            error=error,
+        )
+
+    @app.get("/invites", dependencies=[Depends(page_auth)])
+    async def invites_page(request: Request) -> Response:
+        """Invite codes for sign-up (docs/plans/invite-codes.md)."""
+        return await invites_view(request)
+
+    @app.post("/invites", dependencies=[Depends(action_auth)])
+    async def create_invites(
+        request: Request, labels: Annotated[str, Form()] = ""
+    ) -> Response:
+        if invites is None:
+            return Response("not available", status_code=404)
+        try:
+            made = await invites.create(labels.splitlines(), admin_name, clock())
+        except ReasonRequired as exc:
+            return await invites_view(request, 422, str(exc))
+        # No redirect: the codes can only be shown now.
+        return await invites_view(request, made=made)
+
+    @app.post("/invites/{invite_id}/revoke", dependencies=[Depends(action_auth)])
+    async def revoke_invite(request: Request, invite_id: UUID) -> Response:
+        if invites is None:
+            return Response("not available", status_code=404)
+        try:
+            await invites.revoke(invite_id, admin_name, clock())
+        except ModerationError as exc:
+            return await invites_view(request, 409, str(exc))
+        return RedirectResponse("/invites", status_code=303)
 
     @app.get("/stats", dependencies=[Depends(page_auth)])
     async def stats_page(request: Request) -> Response:
