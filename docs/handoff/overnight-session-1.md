@@ -3,6 +3,10 @@
 Local-only mode, from the merge of #192 on: no push, PR, merge, paid call or server access.
 `main` was `4e5978d` when this was written. The older file is [session-1.md](session-1.md).
 
+**2026-12-04:** step 5 is merged (#193). The import was rebased, reviewed and fixed; the
+sections below are updated where that changed them, the test counts and morning order are
+the night's.
+
 ## Done before local-only mode
 
 - #189 (step 3) and #192 (step 4) merged, each approved, after a green `gate`.
@@ -37,29 +41,30 @@ Local-only mode, from the merge of #192 on: no push, PR, merge, paid call or ser
 1. **A workflow of its own.** The admin can only approve a post that has a waiting Temporal
    run, so the import has `ImportedPostWorkflow`. `PostWorkflow` is untouched.
 2. **Memory and story move on approval only** (ADR 0019: pending posts aren't canon). At
-   import, only a first story state (if she has none) and today's video-calendar entry are
-   written. "Episode 1" is in the post's angle, which her "published" memory event quotes.
+   import, only a first story state (if she has none) is written; the video calendar is left
+   alone, as a claimed day makes her next post of that day a new paid video. "Episode 1" is in the post's angle, which her "published" memory event quotes.
 3. **The media critique runs** (a paid frontier text call on frames; no media is generated):
    media is never submitted without it. If the video can't be viewed, nothing is submitted.
 4. **Text steps:** DraftText, CanonCheck, SideCharacterCheck, TextCritique. No Plan (topic,
    angle, hook, hashtags `#SoloTravel #FirstTrip` and a rough caption are hand-written in
    `config/golden_video.json`), no ContinuityCheck or TopicDedup, no WriteSpec (the golden
    spec is stored as sent to fal, with the persona's reference images and voice).
-5. **A text critique asking for another idea or other visuals** can't be followed, so its
-   findings stay on the review card. "Drop", or a canon contradiction that a new caption
+5. **A text critique asking for another idea, other visuals or a second rewrite** can't be
+   followed, so its findings stay on the review card, as does a side character that differs
+   in the visuals. "Drop", or a canon contradiction that a new caption
    doesn't fix, submits nothing.
-6. **Guards:** refuses fake LLM or media backends and local storage; refuses if she already
+6. **Guards:** refuses unless she is paused in the admin; refuses fake LLM or media backends and local storage; refuses if she already
    has a pending or published video (`--even-with-videos` overrides); refuses a second
    import of the same video, whatever the first one's review said.
 7. The review expires after 72 hours, like any post.
 
 ## Open questions
 
-- Does the alpha server run `GENAI_MEDIA_BACKEND=fal`? The import refuses `fake`.
-- Livia already had a first post on the alpha (the one with the two regenerations). If it is
-  a pending or published video, the golden one isn't her first: import anyway?
+- Answered 2026-12-04: the server runs `GENAI_MEDIA_BACKEND=fal`; the review queue is empty
+  and the old Livia tests were rejected or never published, so no `--even-with-videos`.
 - Are the hand-written topic, angle and hashtags right?
-- The cost of the import's text calls isn't estimated or measured.
+- The import's text calls are estimated, not measured: under USD 0.20, under USD 0.50 if
+  every check sends the caption back.
 - #56 stays open until the real-model simulation (~$2) gets your approval.
 - Local leftovers, all created before this session, so left alone: six `genai_test_*` databases
   in the dev Postgres, and `genai_kling` (the paid test's pending post: keep). No test
