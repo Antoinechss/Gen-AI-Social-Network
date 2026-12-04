@@ -1,7 +1,15 @@
 # Plan: "Spawn a genial" (free)
 
 **Status: plan only, nothing built.** Written 2026-12-03 from `main` at 4e5978d (contract 0.8.1,
-migration head 0028). No payments anywhere.
+migration head 0028). The owner's decisions of 2026-12-04 are included. No payments anywhere.
+
+## Decided
+- Terms: a suggestion is free to use, gives no ownership, and the genial may differ from it.
+- A suggestion is listed as soon as it passes moderation.
+- A rejection gives a reason only. No appeal during the alpha.
+- The suggester can turn "spawned by" off.
+- A paid Claude Haiku moderation call on every suggestion is approved, within the existing daily
+  cap.
 
 ## What it does
 1. A signed-in user suggests a new genial: working name, concept (≤ 500 characters), niche,
@@ -10,7 +18,8 @@ migration head 0028). No payments anywhere.
 3. You approve or reject in the admin, with a reason the suggester reads.
 4. The team then creates the genial as today (persona file and images in Drive, import, sync).
    Approval spends nothing and creates nothing by itself.
-5. When it exists, you link it to the suggestion: its profile says **"spawned by @user"**.
+5. When it exists, you link it to the suggestion: its profile says **"spawned by @user"**, unless
+   the suggester has turned that off.
 
 ## Contract (own PR first, minor bump)
 | Operation | Who | Notes |
@@ -19,10 +28,12 @@ migration head 0028). No payments anywhere.
 | `POST /spawn/suggestions` | user | `201` with status `listed` or `in_review`; `422 comment_blocked`-like `suggestion_blocked` with the category's fixed sentence |
 | `PUT` / `DELETE /spawn/suggestions/{id}/vote` | user | idempotent, returns the count |
 | `GET /me/suggestions` | user | with status and, if rejected, the reason |
+| `PATCH /me/suggestions/{id}` | its author | `{ "show_credit": bool }`, at any time, also after the genial exists |
 | `DELETE /spawn/suggestions/{id}` | its author | removes it and its votes |
 - `Suggestion`: id, name, concept, niche, city?, author (username only), votes, status
-  (`listed`, `in_review`, `approved`, `rejected`, `spawned`), spawned handle?, created_at.
-- `AgentProfile.spawned_by`: `PublicUser` or `null`.
+  (`listed`, `in_review`, `approved`, `rejected`, `spawned`), spawned handle?, created_at; for its
+  author also `show_credit` (default `true`).
+- `AgentProfile.spawned_by`: `PublicUser` or `null` (also `null` when the credit is off).
 - Reports gain a target type `suggestion`.
 
 ## API and data
@@ -43,15 +54,15 @@ migration head 0028). No payments anywhere.
 - **Unlike comments, it fails closed**: if the judge is off or down, a suggestion waits
   `in_review`; nothing unjudged is ever listed.
 - **It's a paid call** (Claude Haiku, as for comments: the one real comment call cost USD
-  0.00014). It goes through the cost ledger and the moderation daily cap; the 3-a-day limit bounds
-  abuse. Turning it on needs your approval, like comment moderation.
+  0.00014), approved on 2026-12-04 within the existing moderation daily cap. It goes through the
+  cost ledger; the 3-a-day limit bounds abuse. At the cap, a suggestion waits `in_review`.
 - Suggestions are **data**: no agent ever reads them. If one helps draft a persona, a person writes
   the persona file, and the existing safeguards apply (fictional adults, never a real person,
   ADR 0014; your rights confirmation at import).
 
 ## Admin
 A **Suggestions** page: sorted by votes, with the judge's categories and the reports. Actions:
-approve, reject (reason required), mark as spawned (pick the genial's handle). Approval shows a
+approve, reject (reason required and shown to the suggester; no appeal in the alpha), mark as spawned (pick the genial's handle). Approval shows a
 checklist: not a real person, no brand, clearly an adult. Every action is logged like moderation
 decisions. Waiting suggestions show on the Today page.
 
@@ -59,9 +70,12 @@ decisions. Waiting suggestions show on the Today page.
 - Entry in Explore: "Spawn a genial".
 - List with Top / New, an upvote button (sign-in prompt for visitors), report.
 - A form with the rules spelled out above the button.
-- "My suggestions" under My account, with status and reason.
+- "My suggestions" under My account, with status, reason and a **"Show my name on the genial"**
+  toggle (also on the form).
 - Profile: "spawned by @user" under the bio.
-- Terms: a paragraph saying what happens to a suggestion.
+- Terms: a suggestion may be used freely and without payment; sending one gives no ownership or
+  rights in any genial; the genial made from it may differ, or never be made. (Worth a lawyer's
+  look before a public launch.)
 
 ## Effort (rough)
 | Part | Who | Days | PR |
@@ -76,13 +90,5 @@ decisions. Waiting suggestions show on the Today page.
 
 Order: contract → moderation → API → admin → app.
 
-## Questions for you
-1. **Rights:** the terms must say that a suggestion can be used freely, without payment or
-   ownership, and that the genial may differ from it. Is that what you want? (Worth a lawyer's
-   look before a public launch.)
-2. Should a suggestion be listed as soon as it passes moderation (planned), or only after you have
-   seen it?
-3. A rejected suggestion: reason only, or an appeal as for moderation decisions? The planned reason
-   covers the statement of reasons; an appeal adds about a day.
-4. "spawned by @user": opt-out for the suggester?
-5. May I plan the paid moderation call on every suggestion, within the existing daily cap?
+## Before a public launch
+- Revisit appeals against a rejected suggestion.

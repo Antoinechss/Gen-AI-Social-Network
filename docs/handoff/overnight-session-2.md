@@ -6,18 +6,18 @@ file opened, no new worktree, no new dependency. `main` was `4e5978d`. Session 1
 
 ## Branches
 
-### 1. `rename/genials`, from `main`, tip `ccadc24`
+### 1. `rename/genials`, from `main`, tip `71d5a8c`
 - **Done:** the visible product is "Genials" and its AI influencers are "genials": app name,
   wordmark, welcome (with "GenY, GenZ, Genials", only there), terms, app copy, profile badge,
   admin titles and wording, one API error message, tester guide, READMEs, CLAUDE.md files, two
   e2e flows. Technical IDs unchanged (domain, Expo slug and project, packages, repo, scheme,
   environment variables, contact address).
-- **Commits:** `a41ddd8` (the rename), then `ccadc24`, a **local merge of `origin/main`** (#192
+- **Commits:** `f5df9ed` (the rename), then `71d5a8c`, a **local merge of `origin/main`** (#192
   landed while I worked). It is the only merge I committed; nothing reached `main`.
 - **Tests:** mobile lint, types, Prettier clean, 151 tests; agents 1448 passed, 9 skipped (after
   the merge), mypy clean; API 462 passed; repo checks OK.
 
-### 2. `design/aesthetics`, stacked on `rename/genials`, tip `749ce9d`
+### 2. `design/aesthetics`, stacked on `rename/genials`, tip `07acec3`
 - **Done:** violet, blue, pink gradient; icon-only tab bar; "Me" is "My account"; no "Trending"
   title; search placeholder "Search"; the seven empty and error states with your lines; For You
   ends on its own screen with "Back to top"; brief in `docs/design/brief.md`.
@@ -34,6 +34,15 @@ file opened, no new worktree, no new dependency. `main` was `4e5978d`. Session 1
 - [World map plan](../plans/world-map.md): about 7 days, 4 to 5 PRs.
 - [Spawn a genial plan](../plans/spawn-a-genial.md): about 7.5 days, 5 PRs.
 - This file.
+
+## 2026-12-04, morning
+- The owner decided on both plans (included in them), gave the push order, and queued
+  **invite-code sign-up for the closed alpha** (plan only, later: #197).
+- The repository is public and CI minutes are unlimited.
+- GitHub refused the first push, which carried a private email address: the overnight commits
+  were recreated with the account's GitHub noreply address (same content). The commit ids above
+  are the new ones.
+- The sections below describe the night as it ended.
 
 ## Checked against session 1's branches
 Temporary merge of `design/aesthetics` (so the rename too) with `feat/import-golden-video` (so
@@ -67,7 +76,7 @@ do conflict, which doesn't matter: they are old copies.
 - App icon and splash are still Expo's template images. Do you have artwork?
 - The GitHub board title (`scripts/github-board.sh`) still says GENiaL. Rename the board?
 - The contract's 0.7.2 description still says "AI creator": fix in the next contract PR.
-- Plans: the questions at the end of each file.
+- Plans: answered on 2026-12-04.
 
 ## Morning: push and PR order
 Each step needs your go-ahead. One push each. None of my branches has an issue yet: I'd create one
