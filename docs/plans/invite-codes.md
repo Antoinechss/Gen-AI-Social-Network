@@ -1,7 +1,14 @@
 # Plan: invite-code sign-up for the closed alpha
 
 **Status: plan only, nothing built** (#197). Written 2026-12-04 from `main` at 17bc661
-(contract 0.10.0). No payments, no paid calls.
+(contract 0.10.0). The owner's decisions of 2026-12-04 are included. No payments, no paid calls.
+
+## Decided
+- Visitors keep watching and sharing without an account.
+- One code per tester (one use each), so you see who used which.
+- A code expires after 30 days, and can be revoked at any time.
+- Testers can't invite others.
+- The server switch stays off until you turn it on.
 
 ## What it does
 While the alpha is closed, **creating an account needs a code you made**. Everything else is
@@ -27,24 +34,23 @@ set it, and setting it back opens sign-up again.
 
 ## Data and API
 - `platform.invite_codes`: id, **a hash of the code** (the code itself is shown once, at
-  creation), its last 4 characters, a label, `max_uses`, `uses`, `expires_at`, `revoked_at`,
-  `created_by`, `created_at`.
-- `platform.invite_uses`: code id, user id, when. Erased with the account; the code's count
-  stays.
+  creation), its last 4 characters, a label, `expires_at` (30 days after creation),
+  `revoked_at`, `used_at`, `used_by`, `created_by`, `created_at`. A code works once. Erasing
+  the account empties `used_by`; the code stays used.
 - A code: 10 characters from an unambiguous alphabet, written `XXXXX-XXXXX`, read without
   regard to case, spaces or dashes (about 50 bits: not guessable under the existing limit of 10
   sign-ups a minute per address).
 - **Order matters:** the code is checked **before** the username is judged (a paid call), so
   nobody without a code can make us pay. It is then taken inside the sign-up transaction with
-  one conditional update, so two sign-ups can't share a last use, and a failed sign-up (taken
-  username, say) uses nothing.
+  one conditional update, so two sign-ups can't share it, and a failed sign-up (a taken
+  username, say) leaves it unused.
 - Migration: the next free number.
 
 ## Admin
-An **Invites** page: create (how many codes, uses each, expiry, a label), copy them once, see
-each code's last 4 characters, label, uses and who used it, and revoke. Creating and revoking
-are logged with who and when. A label should not be someone's email or full name: it is kept
-after their account is erased.
+An **Invites** page: create codes (how many, and a label), copy them once, see each code's
+last 4 characters, label, expiry and who used it, and revoke. Who created and who revoked each
+one is kept, with when. A label should not be someone's email or full name: it is kept after
+their account is erased.
 
 ## App
 - On "Create account", an **Invite code** field when `invite_required` is true.
@@ -73,11 +79,3 @@ after their account is erased.
 | **Total** | **about 2.25** | 3 |
 
 All of it is outside `services/agents`' pipeline except the admin page.
-
-## Questions for you
-1. **Watching:** should a visitor without an account still see the feed (planned), or should the
-   whole app ask for a code first? The second needs a gate on anonymous sessions and about a day
-   more.
-2. One code per tester (planned: you see who used what), or one shared code with a limit?
-3. Default expiry: 14 days (proposed), or none?
-4. Should testers be able to invite others? Not planned.
