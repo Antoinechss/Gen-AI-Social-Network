@@ -276,7 +276,7 @@ class ReportRow(Base):
 
     id: Mapped[UUID] = _id()
     user_id: Mapped[UUID]
-    target_type: Mapped[str] = mapped_column(String(8))
+    target_type: Mapped[str] = mapped_column(String(16))
     target_id: Mapped[UUID]
     reason: Mapped[str] = mapped_column(String(32))
     details: Mapped[str | None]
@@ -349,7 +349,45 @@ class ModerationDecisionRow(Base):
     created_at: Mapped[datetime] = _created_at()
     decided_by: Mapped[str]
     action: Mapped[str] = mapped_column(String(16))
-    target_type: Mapped[str] = mapped_column(String(8))
+    target_type: Mapped[str] = mapped_column(String(16))
     target_id: Mapped[UUID]
     user_id: Mapped[UUID | None]
     reason: Mapped[str | None]
+
+
+class SuggestionRow(Base):
+    """A person's idea for a new genial. Erased with their account."""
+
+    __tablename__ = "suggestions"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    name: Mapped[str]
+    concept: Mapped[str]
+    niche: Mapped[str]
+    city: Mapped[str | None]
+    status: Mapped[str] = mapped_column(String(16))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    rejection_reason: Mapped[str | None]
+    show_credit: Mapped[bool]
+    persona_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = _created_at()
+    decided_at: Mapped[datetime | None]
+
+
+class SuggestionVoteRow(Base):
+    __tablename__ = "suggestion_votes"
+
+    suggestion_id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID] = _id()
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SuggestionAttemptRow(Base):
+    """One submission that reached the judge, for the daily limit."""
+
+    __tablename__ = "suggestion_attempts"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    created_at: Mapped[datetime] = _created_at()

@@ -44,6 +44,11 @@ LABELS: dict[str, str] = {
     "ban": "Ban",
     "appeal_accepted": "Appeal accepted",
     "appeal_rejected": "Appeal rejected",
+    # Suggested genials (admin/suggestions.py).
+    "list": "Listed",
+    "approve": "Approved",
+    "reject": "Rejected",
+    "spawn": "Spawned",
 }
 
 SEVERITY = {
@@ -217,7 +222,11 @@ class PostgresModerationStore:
         reports: dict[tuple[str, UUID], list[ReportRow]] = {}
         for report in await session.scalars(
             select(ReportRow)
-            .where(ReportRow.status == "received")
+            .where(
+                ReportRow.status == "received",
+                # Reported suggestions are decided on their own page.
+                ReportRow.target_type != "suggestion",
+            )
             .order_by(ReportRow.created_at)
         ):
             reports.setdefault((report.target_type, report.target_id), []).append(

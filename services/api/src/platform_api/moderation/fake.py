@@ -4,9 +4,8 @@ made to fail or to wait."""
 import asyncio
 import threading
 from collections.abc import Mapping
-from typing import Literal
 
-from platform_api.moderation.classifier import ClassifierDown
+from platform_api.moderation.classifier import ClassifierDown, Kind
 from platform_api.moderation.verdict import Verdict
 
 
@@ -20,7 +19,7 @@ class FakeClassifier:
         self.entered = threading.Event()
         """Set when a call has started."""
 
-    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Verdict:
+    async def judge(self, text: str, kind: Kind) -> Verdict:
         self.calls.append((text, kind))
         self.entered.set()
         while self.gate is not None and not self.gate.is_set():

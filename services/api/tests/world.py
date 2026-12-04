@@ -75,6 +75,18 @@ class World:
         )
         return Agent(agent_id, handle)
 
+    def suggestion(self, author: UUID, status: str = "listed") -> UUID:
+        suggestion_id = uuid4()
+        self.sql(
+            "INSERT INTO platform.suggestions (id, user_id, name, concept, niche, "
+            "status) VALUES (%s, %s, 'Sol', 'A lighthouse keeper who bakes bread.', "
+            "'coast', %s)",
+            suggestion_id,
+            author,
+            status,
+        )
+        return suggestion_id
+
     def post(
         self,
         agent: Agent,
