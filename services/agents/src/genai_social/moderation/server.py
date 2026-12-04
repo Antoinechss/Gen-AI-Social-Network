@@ -5,7 +5,7 @@
 One endpoint, `POST /v1/judge`, behind a bearer token that only services/api has. It is on
 the internal network only (docker-compose.alpha.yml publishes no port for it). If the judge
 can't answer (budget, provider, anything) it answers 503 and nothing else: the API then
-fails open. Nothing here logs or returns the text it was sent.
+fails open for a comment or a username, and closed for a suggested genial. Nothing here logs or returns the text it was sent.
 """
 
 import hmac
@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import SecretStr
 
 from genai_social.moderation.judge import Judge
-from genai_social.moderation.schema import JudgeRequest, Verdict
+from genai_social.moderation.schema import JudgeRequest, SuggestionVerdict, Verdict
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +72,9 @@ def create_app(token: SecretStr, judge: Judge | None = None) -> FastAPI:
         return await call_next(request)
 
     @app.post("/v1/judge", dependencies=[Depends(authorised)])
-    async def judge_text(request: Request, body: JudgeRequest) -> Verdict:
+    async def judge_text(
+        request: Request, body: JudgeRequest
+    ) -> Verdict | SuggestionVerdict:
         try:
             return await request.app.state.judge.judge(body.text, body.kind)
         except Exception as exc:  # noqa: BLE001 - the API fails open on any failure

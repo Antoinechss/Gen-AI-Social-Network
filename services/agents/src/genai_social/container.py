@@ -240,7 +240,7 @@ def build_takedowns(
 async def open_judge(settings: Settings | None = None) -> AsyncIterator["Judge"]:
     """The moderation judge (ADR 0024): Claude Haiku with our policy, every call through
     PaidCalls (the cost ledger and the global budget). With the fake LLM backend, a fake
-    judge that publishes everything."""
+    judge that publishes comments and usernames, and queues every suggestion."""
     from genai_social.fakes.moderation import FakeJudge
     from genai_social.moderation.judge import HaikuJudge
 
