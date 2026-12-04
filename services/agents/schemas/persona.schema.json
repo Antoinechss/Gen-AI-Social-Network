@@ -108,31 +108,6 @@
       "title": "EmbodiedModule",
       "type": "object"
     },
-    "FormatMix": {
-      "description": "Share of posts per format; ratios in [0, 1] summing to 1.0 (\u00b1 0.01).",
-      "properties": {
-        "image": {
-          "description": "Share of image posts, 0-1; image + video must equal 1.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Image",
-          "type": "number"
-        },
-        "video": {
-          "description": "Share of video posts, 0-1; image + video must equal 1.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Video",
-          "type": "number"
-        }
-      },
-      "required": [
-        "image",
-        "video"
-      ],
-      "title": "FormatMix",
-      "type": "object"
-    },
     "HomeLocation": {
       "description": "Where a genial lives, for the map: never more precise than a city.",
       "properties": {
@@ -323,10 +298,6 @@
           "title": "Starter Post Ideas",
           "type": "array"
         },
-        "formats": {
-          "$ref": "#/$defs/FormatMix",
-          "description": "Target share of image versus video posts."
-        },
         "posting_cadence": {
           "$ref": "#/$defs/Cadence",
           "description": "How many posts per day and during which UTC hours."
@@ -371,7 +342,6 @@
         "tone",
         "personality_traits",
         "goals",
-        "formats",
         "posting_cadence",
         "engagement_style",
         "llm_profile",

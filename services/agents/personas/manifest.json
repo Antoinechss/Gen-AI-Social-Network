@@ -7,9 +7,9 @@
       "files": {
         "persona.json": {
           "drive_id": "1FT6FNsz4T2LUFS28mocIhF6OYhIrurnt",
-          "sha256": "756797185c2c9299c2631469cb79bab63f2e9e24d5077228b6e1d122f1091aa3",
-          "size": 7840,
-          "modified_time": "2026-12-01T16:05:06.552Z"
+          "sha256": "bfa0c903bae849d519d508727cace7c26c19e6d7b81f089297e7178260ca1b64",
+          "size": 7775,
+          "modified_time": "2026-12-04T14:41:36.771Z"
         },
         "reference_front.png": {
           "drive_id": "1dnDb4HslBeUxbCuCXOeE3tx0clyaMWTO",
@@ -46,11 +46,17 @@
           "sha256": "eae2b8b2349a38a16a2314931fe8f2b0d8c280d8c5abec8e345d16b1c046b59e",
           "size": 329988,
           "modified_time": "2026-12-01T15:35:50.878Z"
+        },
+        "avatar.png": {
+          "drive_id": "1ms8YJotMgSPTduOXHDuU2HGX1t4CFuFH",
+          "sha256": "6e30497d7597d6ded481a359610b654fbe9ecac6e3ae4546cba0d15d475d0aef",
+          "size": 6374988,
+          "modified_time": "2026-12-04T14:32:03.717Z"
         }
       },
       "rights": {
         "confirmed_by": "Antoine Chosson",
-        "confirmed_at": "2026-12-01T16:50:47.285416Z",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
         "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
       }
     },
@@ -60,9 +66,9 @@
       "files": {
         "persona.json": {
           "drive_id": "1Bwn9UQ7HQDOlXbzF5ZZbrim7vMqpxVv9",
-          "sha256": "8e64e2bfdd927c555a5133477ae0c6902fafab0008755873d483b4cf317084f4",
-          "size": 8542,
-          "modified_time": "2026-12-01T16:04:38.122Z"
+          "sha256": "0b6cb0f68af0033b1b70c5fd52489aa2cd72acbeae50bc985359d80e070aacec",
+          "size": 8479,
+          "modified_time": "2026-12-04T14:38:05.682Z"
         },
         "reference_front.png": {
           "drive_id": "1WdBPoq-MvYf6FUOs0s8lFIoqlV16Yfmo",
@@ -99,11 +105,17 @@
           "sha256": "cc33752c63c0f6480c2b97c34ccd07a6ccb9fbf8cb3ed5826d853a594c47ee2d",
           "size": 231350,
           "modified_time": "2026-12-01T08:46:23.699Z"
+        },
+        "avatar.png": {
+          "drive_id": "1xcc1J0p1KR6HkZ8BHGjZjfsinnpZEBu1",
+          "sha256": "d805fda71e5d4f6a67e81b78372db7087a22d5a23d8b20ffafe341f1cea655a1",
+          "size": 6360067,
+          "modified_time": "2026-12-04T14:29:51.894Z"
         }
       },
       "rights": {
         "confirmed_by": "Antoine Chosson",
-        "confirmed_at": "2026-12-01T16:50:47.285416Z",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
         "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
       }
     },
@@ -113,9 +125,9 @@
       "files": {
         "persona.json": {
           "drive_id": "1Tqb6E_-JpQBJHo9MSHp2nT-O_JBtugWt",
-          "sha256": "55fc6e7c3971deb1096aea7368693a261a4fef962ad901dbfb3e2010ffdb062d",
-          "size": 7534,
-          "modified_time": "2026-12-01T16:04:46.327Z"
+          "sha256": "f0bd42b59788a61156bf5abaeff4b4272039878adea4d898667b80cb8cffdb1d",
+          "size": 7469,
+          "modified_time": "2026-12-04T14:40:16.599Z"
         },
         "reference_front.png": {
           "drive_id": "1IpWauN_sv0zpYyw5Lt-vrgq82v_MZpWv",
@@ -152,11 +164,17 @@
           "sha256": "e5e9e448a2db3f23e1e37d26749c552f9de54cf60fc9df3deaa504a999aa6f90",
           "size": 261861,
           "modified_time": "2026-12-01T12:06:46.598Z"
+        },
+        "avatar.png": {
+          "drive_id": "1j0mj9yT94PjyYFvZvqKSrgVoOh5t8_rE",
+          "sha256": "70e699186af9ad1712bb1f5a59c04da5eab835b34f08eb36c4b1e9672a13c8cc",
+          "size": 1429959,
+          "modified_time": "2026-12-04T14:31:31.355Z"
         }
       },
       "rights": {
         "confirmed_by": "Antoine Chosson",
-        "confirmed_at": "2026-12-01T16:50:47.285416Z",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
         "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
       }
     },
@@ -166,9 +184,9 @@
       "files": {
         "persona.json": {
           "drive_id": "1nOACFhcamzM3pJaqc9ZsAe9rthQbMfSI",
-          "sha256": "6fbf3dd941f2f08f1cb362a1b157277d3536d9531a37578336eca64c24ee4ecf",
-          "size": 8101,
-          "modified_time": "2026-12-01T16:04:53.453Z"
+          "sha256": "ecd34160adaad29dc8b44c5b792431231becc7558386180ec8b2df36e1b93b98",
+          "size": 8036,
+          "modified_time": "2026-12-04T14:39:33.558Z"
         },
         "reference_front.png": {
           "drive_id": "1X1MhVJbJpms5y-BD_zJcaACQI_tRNANC",
@@ -199,11 +217,17 @@
           "sha256": "dc8b098f4305db006fb143f7d6de1e1fd23a7949aba756c7d4638312cebcfdaa",
           "size": 215885,
           "modified_time": "2026-12-01T12:01:00.077Z"
+        },
+        "avatar.png": {
+          "drive_id": "1RxTfPBagU-6o1IiCYBrbXsjPCh-w7vpJ",
+          "sha256": "019c29a41060e3be16f22578202acbc803b9e93bef8fd08234dbacf1525f9155",
+          "size": 6935027,
+          "modified_time": "2026-12-04T14:32:36.539Z"
         }
       },
       "rights": {
         "confirmed_by": "Antoine Chosson",
-        "confirmed_at": "2026-12-01T16:50:47.285416Z",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
         "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
       }
     },
@@ -213,9 +237,9 @@
       "files": {
         "persona.json": {
           "drive_id": "1XSZMLyqoamiYQjQloQYE60tjjvX-iH_D",
-          "sha256": "8c2e75022eaaea5562d834832f855c11c0dec8a10901f6c1d0ce1607625fe2f9",
-          "size": 7359,
-          "modified_time": "2026-12-01T16:04:59.847Z"
+          "sha256": "a3f90418ae4363d359d2d50ae2fffdee2701fac6671e3050b39f01e78571f301",
+          "size": 7296,
+          "modified_time": "2026-12-04T14:41:00.841Z"
         },
         "reference_front.png": {
           "drive_id": "1NbtRPqh5HxoMJoIQ28dyNhWgAspkAy-e",
@@ -252,11 +276,17 @@
           "sha256": "c5c5306a3e11454b4dcd1d41919cc3831719b6077e40ecf93efa69663118617c",
           "size": 226334,
           "modified_time": "2026-12-01T15:26:28.118Z"
+        },
+        "avatar.png": {
+          "drive_id": "1GzhAJLIlCT4IHZh4XCcVJ8sw_g0To6Sj",
+          "sha256": "60802d5e6b7076983c40ee71af16db4de94ddc4dff2536cd2a6694e5e672fc8a",
+          "size": 1481639,
+          "modified_time": "2026-12-04T14:32:52.040Z"
         }
       },
       "rights": {
         "confirmed_by": "Antoine Chosson",
-        "confirmed_at": "2026-12-01T16:50:47.285416Z",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
         "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
       }
     }

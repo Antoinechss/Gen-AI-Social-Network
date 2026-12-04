@@ -83,10 +83,6 @@
       "Landing a new job the next morning on a totally different kind of shoot.",
       "Showing how a simple movie trick is done on set."
     ],
-    "formats": {
-      "image": 0.15,
-      "video": 0.85
-    },
     "posting_cadence": {
       "posts_per_day": 1,
       "active_hours_utc": [

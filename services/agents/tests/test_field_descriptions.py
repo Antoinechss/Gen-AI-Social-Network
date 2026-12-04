@@ -40,7 +40,6 @@ from genai_social.agents.schemas.loop import (
 )
 from genai_social.agents.schemas.persona import (
     Cadence,
-    FormatMix,
     HomeLocation,
     Persona,
     PersonaCore,
@@ -54,7 +53,6 @@ MODELS: list[type[BaseModel]] = [
     Cadence,
     HomeLocation,
     Stance,
-    FormatMix,
     EmbodiedModule,
     VoiceProfile,
     KnowledgeConfig,

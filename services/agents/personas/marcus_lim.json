@@ -83,10 +83,6 @@
       "His first faux pas at an old-money European event.",
       "Missing a Singapore dish and trying to find it in Europe."
     ],
-    "formats": {
-      "image": 0.25,
-      "video": 0.75
-    },
     "posting_cadence": {
       "posts_per_day": 1,
       "active_hours_utc": [

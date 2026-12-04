@@ -25,7 +25,6 @@ def core_data(**overrides: Any) -> dict[str, Any]:
         "personality_traits": ["curious", "upbeat"],
         "stances": [{"topic": "seed oils", "position": "fine in moderation"}],
         "goals": ["teach 10-minute recipes"],
-        "formats": {"image": 0.6, "video": 0.4},
         "posting_cadence": {"posts_per_day": 3, "active_hours_utc": (8, 20)},
         "engagement_style": "replies to questions, ignores trolls",
         "llm_profile": "default",
