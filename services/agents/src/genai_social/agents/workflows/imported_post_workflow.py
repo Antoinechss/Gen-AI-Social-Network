@@ -62,6 +62,8 @@ STEP_TIMEOUT = timedelta(minutes=5)
 class _ImportStep:
     name: StepName
     on_enter: Callable[[StepName, int], None]
+    visual_notes: list[str]
+    """What the side character check found in the visuals, shared by the steps."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         self.on_enter(self.name, ctx.retries)
@@ -71,14 +73,21 @@ class _ImportStep:
             start_to_close_timeout=STEP_TIMEOUT,
             retry_policy=DEFAULT_RETRY,
         )
-        if (
-            self.name == "TextCritique"
-            and outcome.kind == "rewind"
-            and outcome.rewind_to != "DraftText"
-        ):
-            # The video and its idea can't change: the findings stay with the post,
-            # for the admin to judge.
-            return outcome.ctx
+        if self.name == "SideCharacterCheck":
+            self.visual_notes.clear()
+            if outcome.kind == "rewind" and outcome.rewind_to == "WriteSpec":
+                # The visuals are the video's: the finding goes to the admin.
+                self.visual_notes.append(need(outcome.reason, "reason"))
+                return outcome.ctx
+        if self.name == "TextCritique":
+            # The video, its idea and its spoken words can't change, and one new
+            # caption is all that can: then the findings stay with the post, for the
+            # admin to judge.
+            kept = outcome.kind == "rewind" and (
+                outcome.rewind_to != "DraftText" or ctx.retries >= 1
+            )
+            judged = outcome.ctx if kept else outcome.unwrap()
+            return _with_notes(judged, self.visual_notes)
         ctx = outcome.unwrap()
         if self.name == "DraftText":
             # Only the caption is new: the words spoken in the video are what they are.
@@ -98,6 +107,16 @@ class _ImportStep:
         return ctx
 
 
+def _with_notes(ctx: PipelineContext, notes: list[str]) -> PipelineContext:
+    """The context with `notes` among the text critique's issues, which the review
+    card shows."""
+    if not notes:
+        return ctx
+    critique = need(ctx.text_critique, "text_critique")
+    noted = critique.model_copy(update={"issues": (*critique.issues, *notes)})
+    return ctx.model_copy(update={"text_critique": noted})
+
+
 @workflow.defn
 class ImportedPostWorkflow:
     def __init__(self) -> None:
@@ -115,7 +134,10 @@ class ImportedPostWorkflow:
         return status
 
     async def _run(self, ctx: PipelineContext) -> PostStatus:
-        steps: list[Step] = [_ImportStep(name, self._enter) for name in IMPORT_STEPS]
+        visual_notes: list[str] = []
+        steps: list[Step] = [
+            _ImportStep(name, self._enter, visual_notes) for name in IMPORT_STEPS
+        ]
         try:
             result = await run_pipeline(
                 steps, ctx, max_retries=MAX_RETRIES, log=workflow.logger

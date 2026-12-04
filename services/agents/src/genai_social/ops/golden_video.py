@@ -20,7 +20,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
-from temporalio.client import Client, WorkflowExecutionStatus, WorkflowHandle
+from temporalio.client import (
+    Client,
+    WorkflowExecutionStatus,
+    WorkflowFailureError,
+    WorkflowHandle,
+)
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
@@ -36,6 +41,7 @@ from genai_social.agents.workflows.imported_post_workflow import ImportedPostWor
 from genai_social.agents.workflows.models import PostStatus
 from genai_social.container import build_storage, open_deps
 from genai_social.db.engine import Sessions, create_engine, create_sessions
+from genai_social.db.pauses import paused_personas
 from genai_social.db.platform_tables import PostRow
 from genai_social.media.storage import SCHEME, MediaStorage, extension_of
 from genai_social.settings import BackendNotReady, Settings, get_settings
@@ -92,6 +98,7 @@ class ExistingPost:
 
 
 PostsOf = Callable[[UUID], Awaitable[Sequence[ExistingPost]]]
+PausedPersonas = Callable[[], Awaitable[frozenset[UUID]]]
 
 
 def posts_in(sessions: Sessions) -> PostsOf:
@@ -145,6 +152,7 @@ async def preflight(
     golden: Golden,
     deps: PipelineDeps,
     posts_of: PostsOf,
+    paused: PausedPersonas,
     *,
     even_with_videos: bool = False,
 ) -> Preflight:
@@ -158,6 +166,11 @@ async def preflight(
         return Preflight(None, tuple(problems), ())
     if persona.module.voice is None:
         problems.append(f"@{golden.handle} has no voice")
+    if persona.core.id not in await paused():
+        problems.append(
+            f"@{golden.handle} isn't paused: pause it in the admin until the review "
+            "is decided, or a scheduled post could tell the same episode, paid"
+        )
     posts = await posts_of(persona.core.id)
     imported = [p for p in posts if p.media_uri == golden.media_uri]
     if imported:
@@ -244,8 +257,11 @@ async def prepare(
     storage: MediaStorage,
     today: date,
 ) -> tuple[PipelineContext, tuple[str, ...]]:
-    """Upload the video, make sure there is a story for it to be the first episode of,
-    and count it in the video calendar. Each part is safe to repeat."""
+    """Upload the video and make sure there is a story for it to be the first episode
+    of. Each part is safe to repeat.
+
+    The video calendar is left alone: a day claimed there makes the persona's next
+    post of that day a new, paid video."""
     await asyncio.to_thread(upload, file, golden, storage)
     notes = [f"uploaded to the private bucket as {golden.media_name}"]
     link = None
@@ -261,11 +277,6 @@ async def prepare(
             )
             notes.append("made the first story state")
         link = _story_link(version.state, persona)
-    if deps.video_days is not None:
-        if await deps.video_days.claim(persona.core.id, today):
-            notes.append("counted as today's video in the calendar")
-        else:
-            notes.append("the video calendar is full: not counted there")
     return build_context(golden, persona, link), tuple(notes)
 
 
@@ -298,6 +309,12 @@ async def wait_until_submitted(
             await asyncio.sleep(POLL_S)
 
 
+def _root_cause(exc: BaseException) -> str:
+    while exc.__cause__ is not None:
+        exc = exc.__cause__
+    return str(exc)
+
+
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="genai_social.ops.golden_video",
@@ -324,11 +341,13 @@ async def run(args: argparse.Namespace, settings: Settings) -> int:
     engine = create_engine(settings.database_url)
     try:
         async with open_deps(settings) as deps:
+            sessions = create_sessions(engine)
             found = await preflight(
                 args.file,
                 golden,
                 deps,
-                posts_in(create_sessions(engine)),
+                posts_in(sessions),
+                lambda: paused_personas(sessions),
                 even_with_videos=args.even_with_videos,
             )
             problems = [*found.problems, *backend_problems(settings)]
@@ -359,7 +378,16 @@ async def run(args: argparse.Namespace, settings: Settings) -> int:
                 print("An import run already exists for this video.", file=sys.stderr)
                 return EXIT_FAILED
             print(f"Started {handle.id}; waiting for the post to reach review...")
-            await wait_until_submitted(handle)
+            try:
+                await wait_until_submitted(handle)
+            except WorkflowFailureError as exc:
+                print(f"Not submitted: {_root_cause(exc)}", file=sys.stderr)
+                return EXIT_FAILED
+            except TimeoutError:
+                print(
+                    f"Still running: look at {handle.id} in Temporal.", file=sys.stderr
+                )
+                return EXIT_FAILED
             print("In the review queue. Approve or reject it in the admin within 72 h.")
             return 0
     finally:

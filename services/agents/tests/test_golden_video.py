@@ -19,7 +19,9 @@ from genai_social.admin.signals import TemporalReviewSignaller
 from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.ports import MediaImage, WorkflowRef
 from genai_social.agents.reasoning.storyline import MAIN_ARC, seed_state
+from genai_social.agents.schemas.canon import Contradiction, SideCharacterVerdict
 from genai_social.agents.schemas.drafting import PostDraft, TextCritique
+from genai_social.agents.schemas.memory import NewRelationship
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.fakes.story import InMemoryStoryStore
@@ -28,6 +30,7 @@ from genai_social.media.storage import LocalMediaStorage
 from genai_social.ops.golden_video import (
     ExistingPost,
     Golden,
+    PausedPersonas,
     PostsOf,
     backend_problems,
     load_golden,
@@ -67,6 +70,13 @@ def posts(*found: ExistingPost) -> PostsOf:
         return found
 
     return posts_of
+
+
+def paused(*personas: UUID) -> PausedPersonas:
+    async def paused_ids() -> frozenset[UUID]:
+        return frozenset(personas)
+
+    return paused_ids
 
 
 def livia(*responses: object) -> FakeDeps:
@@ -150,10 +160,9 @@ def test_the_import_reaches_review_and_approval_makes_it_her_first_episode(
     assert version is not None
     first = seed_state(LIVIA, TODAY)
     assert version.state.outline == first.outline[1:]  # episode 1 is told
+    # Claiming today would make her next post of the day a new, paid video.
     assert fakes.deps.video_days is not None
-    assert asyncio.run(fakes.deps.video_days.this_week(LIVIA.core.id, TODAY)) == (
-        TODAY,
-    )
+    assert asyncio.run(fakes.deps.video_days.this_week(LIVIA.core.id, TODAY)) == ()
 
 
 def test_a_rejected_import_does_not_move_the_story(tmp_path: Path) -> None:
@@ -182,6 +191,49 @@ def test_a_critique_that_asks_for_another_idea_leaves_it_to_the_admin(
     assert "needs replan" in context.critique.model_dump_json()
 
 
+def test_a_second_ask_for_a_rewrite_leaves_it_to_the_admin(tmp_path: Path) -> None:
+    """The spoken words can't be rewritten: asking again must not lose the import."""
+    fakes = livia(text_critique("rewrite"))
+    assert (
+        import_and(fakes, tmp_path, ReviewDecision(decision="approved")) == "approved"
+    )
+    assert len(fakes.llm.prompts(TextCritique)) == 2  # one new caption, no more
+    context = fakes.platform.contexts[0]
+    assert context is not None and context.critique is not None
+    assert "needs rewrite" in context.critique.model_dump_json()
+
+
+def test_a_side_character_difference_in_the_visuals_reaches_the_review(
+    tmp_path: Path,
+) -> None:
+    changed = Contradiction(fact="red hair", claim="dark hair", where="visuals")
+    fakes = livia(SideCharacterVerdict(contradictions=(changed,)))
+    story = fakes.deps.story
+    assert story is not None
+    mum = NewRelationship(kind="side_character", key="mum", look="red hair")
+    asyncio.run(story.save_relationship(LIVIA.core.id, mum, "test"))
+
+    assert (
+        import_and(fakes, tmp_path, ReviewDecision(decision="approved")) == "approved"
+    )
+    context = fakes.platform.contexts[0]
+    assert context is not None and context.critique is not None
+    assert "dark hair" in context.critique.model_dump_json()
+
+
+def test_the_caption_is_written_for_a_video_that_speaks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fakes = livia()
+
+    async def unknown_voice(persona: Persona) -> bool:
+        return False  # this database never saw the voice the video was made with
+
+    monkeypatch.setattr(fakes.media, "can_narrate", unknown_voice)
+    import_and(fakes, tmp_path, ReviewDecision(decision="approved"))
+    assert "This persona has no voice" not in fakes.llm.prompts(PostDraft)[0]
+
+
 @pytest.mark.parametrize("problem", ["unviewable", "dropped"])
 def test_nothing_is_submitted_without_its_checks(tmp_path: Path, problem: str) -> None:
     fakes = livia(*([text_critique("drop")] if problem == "dropped" else []))
@@ -207,16 +259,27 @@ def test_preflight_finds_what_is_in_the_way_and_writes_nothing(tmp_path: Path) -
     video = ExistingPost("published", "video", "media://another.mp4")
     mine = ExistingPost("rejected", "video", golden().media_uri)
 
-    def check(file: Path, *found: ExistingPost, anyway: bool = False) -> str:
+    def check(
+        file: Path,
+        *found: ExistingPost,
+        anyway: bool = False,
+        pauses: PausedPersonas | None = None,
+    ) -> str:
         result = asyncio.run(
             preflight(
-                file, golden(), fakes.deps, posts(*found), even_with_videos=anyway
+                file,
+                golden(),
+                fakes.deps,
+                posts(*found),
+                pauses or paused(LIVIA.core.id),
+                even_with_videos=anyway,
             )
         )
         return " | ".join(result.problems)
 
     good = video_file(tmp_path)
     assert check(good) == ""
+    assert "isn't paused" in check(good, pauses=paused())
     assert "no file" in check(tmp_path / "missing.mp4")
     assert "already has 1 video post" in check(good, video)
     assert check(good, video, anyway=True) == ""
