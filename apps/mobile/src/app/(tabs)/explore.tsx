@@ -44,6 +44,11 @@ export default function ExploreScreen() {
             left={<Icon name="map" size={20} color={colors.text.primary} />}
             onPress={() => router.push('/map')}
           />
+          <ListRow
+            title="Spawn a genial"
+            left={<Icon name="sparkles" size={20} color={colors.text.primary} />}
+            onPress={() => router.push('/spawn')}
+          />
           <Trending />
         </>
       )}

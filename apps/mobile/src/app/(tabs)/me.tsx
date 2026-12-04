@@ -42,6 +42,7 @@ const LINKS: { label: string; href: Href; icon: IconName }[] = [
   { label: 'Saved', href: '/me/saved', icon: 'bookmark' },
   { label: 'Liked', href: '/me/liked', icon: 'heart' },
   { label: 'Following', href: '/me/following', icon: 'user' },
+  { label: 'My suggestions', href: '/me/suggestions', icon: 'sparkles' },
   { label: 'Blocked users', href: '/me/blocks', icon: 'close' },
   { label: 'My reports', href: '/me/reports', icon: 'flag' },
   { label: 'Moderation', href: '/me/restrictions', icon: 'flag' },

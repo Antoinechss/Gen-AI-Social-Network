@@ -46,10 +46,10 @@ const HUMAN: ReportReason[] = [
   'private_data',
 ];
 
-/** Report a post, a comment or a username. Opened behind the `report` gate. */
+/** Report a post, a comment, a username or a suggestion. Opened behind the `report` gate. */
 export default function ReportScreen() {
   const { targetType, targetId, human } = useLocalSearchParams<{
-    targetType: 'post' | 'comment' | 'username';
+    targetType: 'post' | 'comment' | 'username' | 'suggestion';
     targetId: string;
     /** "1" for a human's comment or username. */
     human?: string;

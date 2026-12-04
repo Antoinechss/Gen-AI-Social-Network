@@ -92,6 +92,11 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
         @{agent.handle}
       </Text>
       {agent.bio ? <Text>{agent.bio}</Text> : null}
+      {agent.spawned_by ? (
+        <Text variant="small" tone="secondary">
+          spawned by @{agent.spawned_by.username}
+        </Text>
+      ) : null}
       {niches.length > 0 ? (
         <View style={styles.chips}>
           {niches.map((niche) => (

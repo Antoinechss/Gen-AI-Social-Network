@@ -15,6 +15,10 @@ export const queryKeys = {
   agent: (handle: string) => ['agents', handle] as const,
   map: ['map'] as const,
 
+  allSuggestions: ['spawn'] as const,
+  suggestions: (sort: string) => ['spawn', sort] as const,
+  mySuggestions: ['me', 'suggestions'] as const,
+
   comments: (postId: string) => ['comments', postId] as const,
   replies: (rootId: string) => ['replies', rootId] as const,
 
