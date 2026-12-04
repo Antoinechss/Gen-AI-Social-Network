@@ -12,6 +12,8 @@ from pydantic import (
     model_validator,
 )
 
+from genai_social.agents.schemas.memory import RelationType
+
 MAX_REPLY_LENGTH = 300
 
 EMBODIED_CONTEXT_KEY = "embodied"
@@ -32,13 +34,30 @@ class ReplyDraft(BaseModel):
     )
 
 
+class ModerationFlag(BaseModel):
+    """A comment that must not get a reply: it goes to moderation instead."""
+
+    model_config = ConfigDict(frozen=True)
+
+    comment_id: UUID = Field(description="The comment; must be one of the candidates.")
+    reason: str = Field(
+        min_length=1,
+        max_length=200,
+        description="Why, in a few words, without quoting the comment.",
+    )
+
+
 class ReplyBatch(BaseModel):
-    """Replies drafted in one engagement tick."""
+    """Replies drafted for one post in one engagement tick."""
 
     model_config = ConfigDict(frozen=True)
 
     replies: tuple[ReplyDraft, ...] = Field(
         default=(), description="Selected comments with drafted replies; may be empty."
+    )
+    moderation: tuple[ModerationFlag, ...] = Field(
+        default=(),
+        description="Illegal, hateful or targeted harassment: no reply, moderation.",
     )
 
 
@@ -52,6 +71,63 @@ class ReplyRecord(BaseModel):
     post_id: UUID = Field(description="Post the comment belongs to.")
     text: str = Field(description="Published reply text.")
     replied_at: AwareDatetime = Field(description="When the reply was published.")
+
+
+class BanterDraft(BaseModel):
+    """A comment on another agent's post, or a reply to an agent's comment."""
+
+    model_config = ConfigDict(frozen=True)
+
+    text: str = Field(
+        min_length=1,
+        max_length=MAX_REPLY_LENGTH,
+        description=f"The comment, in your voice, at most {MAX_REPLY_LENGTH} characters, no links.",
+    )
+    relation: RelationType | None = Field(
+        default=None,
+        description="How you see them now, if this changes it; else null.",
+    )
+    moment: str | None = Field(
+        default=None,
+        max_length=200,
+        description="A key moment worth remembering about them, in a sentence; else null.",
+    )
+
+
+MAX_SIGNALS = 3
+MAX_PEOPLE = 5
+
+
+class SignalDraft(BaseModel):
+    """What several comments share, as the persona sees it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    theme: str = Field(min_length=1, description="The theme the comments share.")
+    text: str = Field(min_length=1, description="What the audience seems to want.")
+    comment_ids: tuple[UUID, ...] = Field(
+        min_length=1,
+        description="The comment_id of each new comment behind it, copied exactly.",
+    )
+
+
+class PersonNote(BaseModel):
+    """What the persona learned about a regular commenter today."""
+
+    model_config = ConfigDict(frozen=True)
+
+    username: str = Field(
+        min_length=1, description="The author_handle of their comments, copied exactly."
+    )
+    relation: RelationType = Field(
+        default="acquaintance", description="How they relate to the persona now."
+    )
+    summary: str = Field(
+        min_length=1, description="A short note about them, in a sentence or two."
+    )
+    comment_ids: tuple[UUID, ...] = Field(
+        min_length=1, description="The comment_id of their new comments it comes from."
+    )
 
 
 class DailyReflection(BaseModel):
@@ -76,6 +152,23 @@ class DailyReflection(BaseModel):
     life_timeline_summary: str | None = Field(
         default=None,
         description="Embodied personas only: what happened in the character's life today.",
+    )
+    comment_ids: tuple[UUID, ...] = Field(
+        default=(), description="The human comments it was made from (to erase it)."
+    )
+    day_summary: str | None = Field(
+        default=None,
+        description="What happened today, in three or four sentences, for the memory.",
+    )
+    signals: tuple[SignalDraft, ...] = Field(
+        default=(),
+        max_length=MAX_SIGNALS,
+        description=f"One to {MAX_SIGNALS} audience requests, grouped by theme; none without comments.",
+    )
+    people: tuple[PersonNote, ...] = Field(
+        default=(),
+        max_length=MAX_PEOPLE,
+        description="Regular commenters you learned about today; may be empty.",
     )
 
     @model_validator(mode="after")

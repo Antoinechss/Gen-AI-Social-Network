@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID, uuid5
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from genai_social.agents.reasoning.ports import (
@@ -122,6 +122,48 @@ class PostgresMemoryStore:
         async with self._sessions() as session:
             rows = (await session.execute(query)).all()
         return tuple(TopicMatch(row.topic, float(row.similarity)) for row in rows)
+
+    async def forget_post(
+        self,
+        persona_id: UUID,
+        post_id: UUID,
+        topic: str,
+        summary: str,
+        feedback: str,
+    ) -> None:
+        """A post the admin took down: remembered as rejected, so its topic no longer
+        counts as covered, its life event goes, and planning is told why (once). Safe to
+        repeat, and a late record_post changes nothing."""
+        rejected = insert(PostMemoryRow).values(
+            post_id=post_id,
+            persona_id=persona_id,
+            topic=topic,
+            topic_embedding=None,
+            status="rejected",
+            summary=summary,
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(
+                rejected.on_conflict_do_update(
+                    index_elements=[PostMemoryRow.post_id],
+                    set_={"status": "rejected"},
+                )
+            )
+            await session.execute(
+                delete(LifeEventRow).where(
+                    LifeEventRow.persona_id == persona_id,
+                    LifeEventRow.request_id == post_id,
+                )
+            )
+            if not await session.scalar(
+                select(ReviewFeedbackRow.id)
+                .where(
+                    ReviewFeedbackRow.persona_id == persona_id,
+                    ReviewFeedbackRow.feedback == feedback,
+                )
+                .limit(1)
+            ):
+                session.add(ReviewFeedbackRow(persona_id=persona_id, feedback=feedback))
 
     # --- Life events ---
 
@@ -256,6 +298,42 @@ class PostgresMemoryStore:
         )
         async with self._sessions.begin() as session:
             session.add(row)
+
+    async def reflection_comment_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(DailyReflectionRow.data).where(
+                    DailyReflectionRow.persona_id == persona_id
+                )
+            )
+            return tuple(
+                dict.fromkeys(
+                    UUID(i) for data in rows for i in data.get("comment_ids", ())
+                )
+            )
+
+    async def erase_reflections(
+        self, persona_id: UUID, comment_ids: Sequence[UUID]
+    ) -> int:
+        gone = {str(i) for i in comment_ids}
+        async with self._sessions.begin() as session:
+            rows = (
+                await session.execute(
+                    select(DailyReflectionRow.id, DailyReflectionRow.data).where(
+                        DailyReflectionRow.persona_id == persona_id
+                    )
+                )
+            ).all()
+            ids = [
+                row_id
+                for row_id, data in rows
+                if gone & set(data.get("comment_ids", ()))
+            ]
+            if ids:
+                await session.execute(
+                    delete(DailyReflectionRow).where(DailyReflectionRow.id.in_(ids))
+                )
+            return len(ids)
 
     async def latest_daily_reflection(self, persona_id: UUID) -> DailyReflection | None:
         query = (

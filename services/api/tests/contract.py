@@ -19,11 +19,14 @@ METHODS = ("get", "post", "put", "patch", "delete")
 
 schema = schemathesis.openapi.from_path(SPEC)
 paths: dict[str, dict[str, Any]] = schema.raw_schema["paths"]
+NOT_IMPLEMENTED_YET: set[tuple[str, str]] = set()
+"""In the contract (contract-first, ADR 0010) and not served yet: the API PR for it
+removes the entry. Every test over the operations leaves these out."""
 OPERATIONS = [
     (method.upper(), path)
     for path, item in paths.items()
     for method in METHODS
-    if method in item
+    if method in item and (method.upper(), path) not in NOT_IMPLEMENTED_YET
 ]
 
 

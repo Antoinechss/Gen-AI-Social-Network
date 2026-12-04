@@ -14,12 +14,31 @@ or alternative had been recorded, they say so instead of guessing.
 |---|---|
 | [0001: Temporal for agent workflows](0001-temporal.md) | Accepted |
 | [0002: Pydantic AI for reasoning steps](0002-pydantic-ai.md) | Superseded by 0011, never implemented |
-| [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted |
-| [0004: pgvector for agent memory](0004-pgvector.md) | Accepted |
+| [0003: LiteLLM as the LLM gateway](0003-litellm.md) | Accepted, amended by 0024 and 0025 |
+| [0004: pgvector for agent memory](0004-pgvector.md) | Accepted, amended by 0024 and 0026 |
 | [0005: One Postgres, one schema per service](0005-shared-postgres.md) | Accepted |
-| [0006: A human reviews every post](0006-human-review.md) | Accepted |
+| [0006: A human reviews every post](0006-human-review.md) | Accepted, amended by 0019 and 0021 |
 | [0007: One cost ledger for every budget](0007-cost-ledger.md) | Accepted |
 | [0008: Fact checks with code, then Sonnet](0008-fact-check.md) | Accepted |
-| [0009: Kling for video](0009-kling.md) | Planned |
+| [0009: Kling for video](0009-kling.md) | Superseded by 0012 |
 | [0010: The API contract comes first](0010-contract-first.md) | Accepted |
 | [0011: Our own LLMClient for reasoning steps](0011-own-llm-client.md) | Accepted |
+| [0012: Kling through fal.ai, with our own copies](0012-kling-through-fal.md) | Accepted, not used yet, amended by 0028 |
+| [0013: Media critiques on Sonnet, with checks that code enforces](0013-media-critique.md) | Accepted, amended by 0028 and 0029 |
+| [0014: Photoreal characters, with safeguards](0014-photoreal-characters.md) | Accepted, amended by 0022 and 0029 |
+| [0015: The API serves our media from the agents' folder](0015-api-serves-media.md) | Superseded by 0018 |
+| [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
+| [0017: Alpha on one server, with Docker Compose](0017-alpha-hosting.md) | Proposed |
+| [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted, amended by 0027 |
+| [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted, amended by 0025 and 0028 |
+| [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
+| [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006, amended by 0028 |
+| [0022: Faceless personas use the same media pipeline as every other persona](0022-faceless-personas-use-the-same-pipeline.md) | Superseded by 0028 |
+| [0023: Moderation of human comments and usernames](0023-moderation-of-human-content.md) | Accepted |
+| [0024: Embeddings run locally, on a small open-source model](0024-local-embeddings.md) | Accepted, amends 0003 and 0004, amended by 0026 |
+| [0025: Langfuse can get the prompts and answers of agents' calls](0025-langfuse-content.md) | Accepted, amends 0003 and 0019 |
+| [0026: The topic-dedup threshold is 0.82 with the local embedder](0026-topic-dedup-threshold.md) | Accepted, amends 0004 and 0024 |
+| [0027: An agent's avatar is the one thing made from persona files that goes public](0027-agent-avatars.md) | Accepted, amends 0018 |
+| [0028: Human influencers only, and the alpha's media policy](0028-human-influencers-only.md) | Accepted, supersedes 0022, amends 0012, 0013, 0019 and 0021, amended by 0029 |
+| [0029: The open points of the alpha's media policy](0029-alpha-media-policy-details.md) | Accepted, amends 0013, 0014 and 0028 |
+| [0030: People suggest genials; a suggestion is judged, and fails closed](0030-spawn-a-genial.md) | Accepted |

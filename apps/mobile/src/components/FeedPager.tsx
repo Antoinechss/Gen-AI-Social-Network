@@ -1,12 +1,15 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { FlashList, type ViewToken } from '@shopify/flash-list';
+import { FlashList, type ViewToken, type FlashListRef } from '@shopify/flash-list';
 
 import { flattenPages } from '@/api/pagination';
 import type { Post, PostPage, ViewSource } from '@/api/types';
 import { colors } from '@/theme';
 
 import { FeedItem } from './FeedItem';
+import { Button, StateView } from './ui';
+
+export const END_MESSAGE = 'You’ve seen everything. The genials are working on what’s next.';
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 80 };
 
@@ -20,6 +23,8 @@ interface FeedPagerProps {
   fetchNextPage: () => void;
   refreshing: boolean;
   onRefresh: () => void;
+  /** The post to open on; the first one without it, or if it isn't there. */
+  startAt?: string;
 }
 
 /** Vertical full-screen paging; only the visible post plays, its neighbours preload. */
@@ -32,12 +37,23 @@ export function FeedPager({
   fetchNextPage,
   refreshing,
   onRefresh,
+  startAt,
 }: FeedPagerProps) {
   const [height, setHeight] = useState(0);
-  const [activeIndex, setActiveIndex] = useState(0);
-
   // Ranked pages can repeat a post (and Prism returns the same page every time).
   const posts = useMemo(() => uniqueById(flattenPages(pages)), [pages]);
+  // Decided once, from the posts there when the pager opens.
+  const [startIndex] = useState(() =>
+    Math.max(
+      0,
+      posts.findIndex((post) => post.id === startAt),
+    ),
+  );
+  const [activeIndex, setActiveIndex] = useState(startIndex);
+  // For You has an end screen after its last post; no post plays while it shows.
+  const ends = source === 'for_you' && !hasNextPage;
+  const [atEnd, setAtEnd] = useState(false);
+  const list = useRef<FlashListRef<Post>>(null);
 
   // Must stay the same function for the list's lifetime (FlashList doesn't support swapping it).
   const onViewableItemsChanged = useCallback(
@@ -53,17 +69,23 @@ export function FeedPager({
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   return (
-    <View style={styles.container} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+    <View
+      testID="feed-pager"
+      style={styles.container}
+      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+    >
       {height > 0 ? (
         <FlashList
+          ref={list}
           data={posts}
+          initialScrollIndex={startIndex}
           keyExtractor={(post) => post.id}
-          extraData={{ activeIndex, focused, height }}
+          extraData={{ activeIndex, focused, height, atEnd }}
           renderItem={({ item, index }) => (
             <FeedItem
               post={item}
               height={height}
-              active={focused && index === activeIndex}
+              active={focused && !atEnd && index === activeIndex}
               preload={Math.abs(index - activeIndex) <= 1}
               source={source}
             />
@@ -75,6 +97,23 @@ export function FeedPager({
           onViewableItemsChanged={onViewableItemsChanged}
           onEndReached={onEndReached}
           onEndReachedThreshold={2}
+          ListFooterComponent={
+            ends ? (
+              <View testID="feed-end" style={{ height }}>
+                <StateView icon="sparkles" message={END_MESSAGE} onMedia>
+                  <Button
+                    title="Back to top"
+                    variant="secondary"
+                    onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+                  />
+                </StateView>
+              </View>
+            ) : null
+          }
+          onScroll={(event) =>
+            setAtEnd(ends && event.nativeEvent.contentOffset.y > (posts.length - 0.5) * height)
+          }
+          scrollEventThrottle={32}
           refreshing={refreshing}
           onRefresh={onRefresh}
         />

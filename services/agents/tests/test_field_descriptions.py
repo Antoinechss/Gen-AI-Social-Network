@@ -1,15 +1,14 @@
 import pytest
 from pydantic import BaseModel
 
-from genai_social.agents.schemas.archetypes import (
-    EmbodiedModule,
-    FacelessModule,
-    PartialModule,
-)
+from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.drafting import (
+    CharacterInspection,
     ClaimCheck,
     FactCheck,
+    MediaCheck,
     MediaCritique,
+    MediaInspection,
     PageChoice,
     PostCritique,
     PostDraft,
@@ -41,7 +40,7 @@ from genai_social.agents.schemas.loop import (
 )
 from genai_social.agents.schemas.persona import (
     Cadence,
-    FormatMix,
+    HomeLocation,
     Persona,
     PersonaCore,
     Stance,
@@ -52,11 +51,9 @@ MODELS: list[type[BaseModel]] = [
     Persona,
     PersonaCore,
     Cadence,
+    HomeLocation,
     Stance,
-    FormatMix,
     EmbodiedModule,
-    PartialModule,
-    FacelessModule,
     VoiceProfile,
     KnowledgeConfig,
     PostMetrics,
@@ -84,6 +81,9 @@ MODELS: list[type[BaseModel]] = [
     FactCheck,
     VisualSpec,
     TextCritique,
+    MediaCheck,
+    MediaInspection,
+    CharacterInspection,
     MediaCritique,
     PostCritique,
 ]

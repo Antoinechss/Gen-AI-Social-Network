@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% block title %}Suggestions{% endblock %}
+{% block body %}
+<style>
+  .ideas { list-style: none; padding: 0; margin: 0; }
+  .ideas > li { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+  .ideas p { margin: .35rem 0; }
+  .ideas form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
+</style>
+<h1>Suggestions <span class="muted">genials people would like · approving spends and creates nothing</span></h1>
+{% if error %}<p role="alert">{{ state("reached", "Not saved") }} {{ error }}</p>{% endif %}
+{% if not ideas %}<p class="muted">Nobody has suggested a genial yet.</p>{% endif %}
+<ul class="ideas">
+  {% for idea in ideas %}
+  <li>
+    <p><strong>{{ idea.name }}</strong> <span class="muted">{{ idea.status | replace("_", " ") }} · {{ idea.votes }} vote{{ "" if idea.votes == 1 else "s" }} · {{ idea.niche }}{% if idea.city %} · {{ idea.city }}{% endif %} · by @{{ idea.author }} · {{ idea.created_at | utc }} UTC</span></p>
+    <p>{{ idea.concept }}</p>
+    {% if idea.categories %}<p>{{ state("close", "Judge") }} {{ idea.categories | join(", ") }}</p>{% elif idea.status == "in_review" %}<p class="muted">Not judged: moderation was off or couldn't answer.</p>{% endif %}
+    {% for report in idea.reports %}<p>{{ state("reached", "Reported") }} {{ report }}</p>{% endfor %}
+    {% if idea.genial %}<p class="muted">Spawned as <a href="/agents/{{ idea.genial }}">@{{ idea.genial }}</a></p>{% endif %}
+    {% if idea.rejection_reason %}<p class="muted">Rejected: {{ idea.rejection_reason }}</p>{% endif %}
+    {% if "list" in idea.actions %}
+    <form method="post" action="/suggestions/{{ idea.id }}"><button name="action" value="list">List it for votes</button></form>
+    {% endif %}
+    {% if "approve" in idea.actions %}
+    <form method="post" action="/suggestions/{{ idea.id }}">
+      {% for check in checklist %}<label><input type="checkbox" name="checked" value="{{ loop.index }}" required> {{ check }}</label>{% endfor %}
+      <button name="action" value="approve">Approve</button>
+    </form>
+    {% endif %}
+    {% if "spawn" in idea.actions %}
+    <form method="post" action="/suggestions/{{ idea.id }}">
+      <select name="handle" required aria-label="Genial"><option value="">Which genial is it?</option>{% for handle in genials %}<option>{{ handle }}</option>{% endfor %}</select>
+      <button name="action" value="spawn">Mark as spawned</button>
+    </form>
+    {% endif %}
+    {% if "reject" in idea.actions %}
+    <form method="post" action="/suggestions/{{ idea.id }}">
+      <input type="text" name="reason" required maxlength="{{ max_reason }}" placeholder="Reason (its author reads it)" aria-label="Reason">
+      <button name="action" value="reject">Reject</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endblock %}

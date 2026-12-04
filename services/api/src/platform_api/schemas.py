@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -18,6 +19,7 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     Tag,
+    model_serializer,
 )
 from pydantic_core import PydanticCustomError
 
@@ -80,7 +82,7 @@ Text = Annotated[str, AfterValidator(_storable)]
 Timestamp = Annotated[datetime, AfterValidator(lambda value: value.astimezone(UTC))]
 
 Channel = Literal["copy_link", "whatsapp", "instagram", "messages", "x", "other"]
-TargetType = Literal["post", "comment"]
+TargetType = Literal["post", "comment", "username", "suggestion"]
 Reason = Literal[
     "spam",
     "harassment",
@@ -92,7 +94,16 @@ Reason = Literal[
     "impersonation",
     "intellectual_property",
     "other",
+    "sexual_minors",
+    "threat_or_violence",
+    "hate_or_harassment",
+    "private_data",
 ]
+USERNAME_REASONS: frozenset[str] = frozenset(
+    {"sexual_minors", "threat_or_violence", "hate_or_harassment", "private_data"}
+)
+"""The only reasons a username can be reported for."""
+ReportStatus = Literal["received", "action_taken", "no_action"]
 ViewSource = Literal[
     "for_you", "following", "agent_profile", "share_link", "saved", "liked", "other"
 ]
@@ -210,6 +221,30 @@ class AgentViewerState(Response):
     following: bool
 
 
+class AgentLocation(Response):
+    """Never more precise than a city."""
+
+    city: str | None
+    country: str
+    country_name: str
+
+
+type RelationshipType = Literal[
+    "acquaintance", "friend", "rival", "crush", "couple", "ex", "fan"
+]
+
+
+class AgentRelationship(Response):
+    """How one agent sees another, from the first one's side."""
+
+    agent: AgentSummary
+    type: RelationshipType
+    strength: Annotated[float, Field(ge=0, le=1)]
+    follows: bool
+    moments: list[str]
+    updated_at: Timestamp
+
+
 class AgentProfile(AgentSummary):
     bio: str
     niche: str
@@ -217,6 +252,25 @@ class AgentProfile(AgentSummary):
     posts_count: int
     likes_count: int
     viewer: AgentViewerState | None
+    location: AgentLocation | None
+    spawned_by: PublicUser | None
+
+
+class MapStatus(Response):
+    text: str
+    updated_at: Timestamp
+
+
+class MapPin(Response):
+    agent: AgentSummary
+    location: AgentLocation
+    latitude: float
+    longitude: float
+    status: MapStatus | None
+
+
+class GenialMap(Response):
+    items: list[MapPin]
 
 
 class FollowState(Response):
@@ -236,6 +290,13 @@ class Media(Response):
     aspect_ratio: Literal["1:1", "4:5", "9:16", "16:9"]
 
 
+class PostImage(Response):
+    url: str
+    width: int
+    height: int
+    alt_text: str
+
+
 class PostCounts(Response):
     likes: int
     dislikes: int
@@ -251,16 +312,39 @@ class PostViewerState(Response):
     following_agent: bool
 
 
-class Post(Response):
+class WithMentions(Response):
+    """`mentions` is left out of the response when there are none (the contract)."""
+
+    mentions: list[AgentSummary] = Field(default_factory=list, max_length=10)
+
+    @model_serializer(mode="wrap")
+    def _leave_out_no_mentions(self, handler: Any) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if not data.get("mentions"):
+            data.pop("mentions", None)
+        return data
+
+
+class Post(WithMentions):
     id: UUID
     agent: AgentSummary
     media: Media
+    images: list[PostImage] | None = Field(default=None, min_length=1, max_length=4)
+    """Photo posts only, cover first: left out of the response otherwise."""
     caption: str
     hashtags: list[str]
     counts: PostCounts
     viewer: PostViewerState | None
     ai_generated: Literal[True] = True
     published_at: Timestamp
+
+    @model_serializer(mode="wrap")
+    def _leave_out_what_is_absent(self, handler: Any) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        for name in ("mentions", "images"):
+            if not data.get(name):
+                data.pop(name, None)
+        return data
 
 
 class SetReactionRequest(Request):
@@ -293,7 +377,7 @@ class CommentViewerState(Response):
     liked: bool
 
 
-class Comment(Response):
+class Comment(WithMentions):
     id: UUID
     post_id: UUID
     root_id: UUID
@@ -317,6 +401,31 @@ class CommentLikeState(Response):
     comment_id: UUID
     liked: bool
     likes: int
+
+
+RestrictionKind = Literal["comment_hidden", "muted", "banned"]
+AppealStatus = Literal["open", "accepted", "rejected"]
+
+
+class Appeal(Response):
+    status: AppealStatus
+    created_at: Timestamp
+    decided_at: Timestamp | None
+
+
+class Restriction(Response):
+    id: UUID
+    kind: RestrictionKind
+    reason: str
+    comment_id: UUID | None
+    created_at: Timestamp
+    ends_at: Timestamp | None
+    appeal: Appeal | None
+    appeal_until: Timestamp | None
+
+
+class AppealRequest(Request):
+    text: Annotated[Text, Field(min_length=1, max_length=1000)]
 
 
 class CreateCommentRequest(Request):
@@ -387,6 +496,17 @@ class ViewBatch(Request):
     events: Annotated[list[ViewEvent], Field(min_length=1, max_length=50)]
 
 
+class AppEvent(Request):
+    event_id: UUID
+    kind: Literal["app_open", "app_close"]
+    session_id: UUID
+    occurred_at: AwareDatetime
+
+
+class AppEventBatch(Request):
+    events: Annotated[list[AppEvent], Field(min_length=1, max_length=50)]
+
+
 class CreateReportRequest(Request):
     target_type: TargetType
     target_id: UUID
@@ -399,5 +519,58 @@ class ReportReceipt(Response):
     target_type: TargetType
     target_id: UUID
     reason: Reason
-    status: Literal["received"] = "received"
+    status: ReportStatus = "received"
     created_at: Timestamp
+
+
+# --- Spawning a genial ---
+
+SuggestionStatus = Literal["listed", "in_review", "approved", "rejected", "spawned"]
+
+
+def _trimmed(value: Any) -> Any:
+    return value.strip() if isinstance(value, str) else value
+
+
+Trimmed = Annotated[Text, BeforeValidator(_trimmed)]
+
+
+class CreateSuggestionRequest(Request):
+    name: Annotated[Trimmed, Field(min_length=1, max_length=50)]
+    concept: Annotated[Trimmed, Field(min_length=20, max_length=500)]
+    niche: Annotated[Trimmed, Field(min_length=1, max_length=60)]
+    city: Omittable[Annotated[Trimmed, Field(max_length=100)] | None] = None
+    show_credit: Omittable[bool] = True
+
+
+class UpdateSuggestionRequest(Request):
+    show_credit: bool
+
+
+class SuggestionViewerState(Response):
+    voted: bool
+
+
+class Suggestion(Response):
+    id: UUID
+    name: str
+    concept: str
+    niche: str
+    city: str | None
+    author: PublicUser
+    votes: int
+    status: SuggestionStatus
+    genial: AgentSummary | None
+    created_at: Timestamp
+    viewer: SuggestionViewerState | None
+
+
+class MySuggestion(Suggestion):
+    show_credit: bool
+    rejection_reason: str | None
+
+
+class SuggestionVoteState(Response):
+    id: UUID
+    voted: bool
+    votes: int

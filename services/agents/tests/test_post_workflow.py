@@ -27,11 +27,9 @@ from genai_social.agents.workflows.worker import build_worker
 from tests.fakes import FakeDeps
 from tests.helpers import (
     EMBODIED,
-    FACELESS,
-    FACELESS_KNOWLEDGE,
-    IMAGE,
+    OTHER_CHARACTER,
+    OTHER_KNOWLEDGE,
     fact_check,
-    media_critique,
     setup,
     text_critique,
 )
@@ -124,9 +122,9 @@ def test_happy_path_and_approval() -> None:
 
 
 def test_rejection_records_feedback() -> None:
-    fakes = setup(FACELESS)
+    fakes = setup(OTHER_CHARACTER)
     _, final = run_workflow(
-        FACELESS,
+        OTHER_CHARACTER,
         fakes,
         review_then_result(ReviewDecision(decision="rejected", reason="too salesy")),
     )
@@ -140,8 +138,10 @@ def test_rejection_records_feedback() -> None:
 
 
 def test_review_timeout_rejects_as_expired() -> None:
-    fakes = setup(FACELESS)
-    final = run_workflow(FACELESS, fakes, result)  # time skips past the 72h timer
+    fakes = setup(OTHER_CHARACTER)
+    final = run_workflow(
+        OTHER_CHARACTER, fakes, result
+    )  # time skips past the 72h timer
 
     assert final.outcome == "rejected"
     assert final.reason == "expired"
@@ -152,24 +152,10 @@ def test_review_timeout_rejects_as_expired() -> None:
 # --- Retry paths ---
 
 
-def test_regenerate_reruns_generate_activity() -> None:
-    fakes = setup(FACELESS, media_critique("regenerate"), media_critique())
-    fakes.media.previews = (IMAGE,)
-    waiting, final = run_workflow(
-        FACELESS, fakes, review_then_result(ReviewDecision(decision="approved"))
-    )
-
-    assert waiting.retries == 1
-    assert final.outcome == "approved"
-    assert len(fakes.media.specs) == 2
-    assert fakes.llm.count(PostPlan) == 1
-    assert fakes.platform.submitted[0].media_uri == "fake://media/2.mp4"
-
-
 def test_replan_reruns_from_plan_activity() -> None:
-    fakes = setup(FACELESS, text_critique("replan"), text_critique())
+    fakes = setup(OTHER_CHARACTER, text_critique("replan"), text_critique())
     waiting, _ = run_workflow(
-        FACELESS, fakes, review_then_result(ReviewDecision(decision="approved"))
+        OTHER_CHARACTER, fakes, review_then_result(ReviewDecision(decision="approved"))
     )
 
     assert waiting.retries == 1
@@ -179,9 +165,8 @@ def test_replan_reruns_from_plan_activity() -> None:
 
 
 def test_drop_after_max_retries() -> None:
-    fakes = setup(FACELESS, media_critique("regenerate"))
-    fakes.media.previews = (IMAGE,)
-    final = run_workflow(FACELESS, fakes, result)
+    fakes = setup(OTHER_CHARACTER, text_critique("rewrite"))
+    final = run_workflow(OTHER_CHARACTER, fakes, result)
 
     assert final.outcome == "dropped"
     assert final.retries == 2
@@ -191,7 +176,7 @@ def test_drop_after_max_retries() -> None:
 
 
 def test_step_failed_is_not_retried() -> None:
-    fakes = setup(FACELESS)
+    fakes = setup(OTHER_CHARACTER)
     fakes.llm.errors[VisualSpec] = StepFailed("the model refused")
 
     async def scenario(handle: Handle, _: FakeDeps) -> PostStatus:
@@ -205,7 +190,7 @@ def test_step_failed_is_not_retried() -> None:
         assert app_error.non_retryable
         return await handle.query(PostWorkflow.status)
 
-    status = run_workflow(FACELESS, fakes, scenario)
+    status = run_workflow(OTHER_CHARACTER, fakes, scenario)
 
     assert status.outcome == "failed"
     assert status.step == "WriteSpec"
@@ -215,7 +200,10 @@ def test_step_failed_is_not_retried() -> None:
 
 @pytest.mark.parametrize(
     ("persona", "output_type", "step"),
-    [(FACELESS, PostPlan, "Plan"), (FACELESS, TextCritique, "TextCritique")],
+    [
+        (OTHER_CHARACTER, PostPlan, "Plan"),
+        (OTHER_CHARACTER, TextCritique, "TextCritique"),
+    ],
     ids=["plan", "critique"],
 )
 def test_budget_exceeded_skips_the_step_and_drops_the_post(
@@ -232,9 +220,9 @@ def test_budget_exceeded_skips_the_step_and_drops_the_post(
 
 
 def test_failed_fact_checks_cost_no_media_and_no_spec() -> None:
-    fakes = setup(FACELESS_KNOWLEDGE, fact_check("not in the quotes"), fact_check())
+    fakes = setup(OTHER_KNOWLEDGE, fact_check("not in the quotes"), fact_check())
     waiting, final = run_workflow(
-        FACELESS_KNOWLEDGE,
+        OTHER_KNOWLEDGE,
         fakes,
         review_then_result(ReviewDecision(decision="approved")),
     )
@@ -244,9 +232,9 @@ def test_failed_fact_checks_cost_no_media_and_no_spec() -> None:
 
 
 def test_a_topic_whose_pages_cannot_be_fetched_is_never_posted() -> None:
-    fakes = setup(FACELESS_KNOWLEDGE)
+    fakes = setup(OTHER_KNOWLEDGE)
     fakes.pages.fail_all = "HTTP 503"
-    final = run_workflow(FACELESS_KNOWLEDGE, fakes, result)
+    final = run_workflow(OTHER_KNOWLEDGE, fakes, result)
     assert final.outcome == "dropped"
     assert final.reason is not None and "no page could be fetched" in final.reason
     assert fakes.media.specs == [] and fakes.platform.submitted == []
@@ -261,7 +249,7 @@ def test_a_topic_whose_pages_cannot_be_fetched_is_never_posted() -> None:
 def test_costs_are_tagged_once_the_post_is_reviewed(
     decision: Literal["approved", "rejected"], outcome: str
 ) -> None:
-    fakes = setup(FACELESS)
+    fakes = setup(OTHER_CHARACTER)
 
     async def scenario(handle: Handle, fakes: FakeDeps) -> WorkflowRef:
         await wait_for_review(handle, fakes)
@@ -272,7 +260,7 @@ def test_costs_are_tagged_once_the_post_is_reviewed(
         await handle.result()
         return await run_of(handle)
 
-    run = run_workflow(FACELESS, fakes, scenario)
+    run = run_workflow(OTHER_CHARACTER, fakes, scenario)
     assert fakes.costs.tagged == [(run, outcome)]
 
 
@@ -293,30 +281,30 @@ async def result_then_run(handle: Handle, _: FakeDeps) -> WorkflowRef:
 
 
 def test_costs_of_an_expired_review_are_rejected() -> None:
-    fakes = setup(FACELESS)
-    run = run_workflow(FACELESS, fakes, result_then_run)
+    fakes = setup(OTHER_CHARACTER)
+    run = run_workflow(OTHER_CHARACTER, fakes, result_then_run)
     assert fakes.costs.tagged == [(run, "rejected")]
 
 
 def test_costs_of_a_post_dropped_by_the_pipeline_or_a_budget_are_dropped() -> None:
-    by_pipeline = setup(FACELESS, text_critique("rewrite"))
-    by_budget = setup(FACELESS)
+    by_pipeline = setup(OTHER_CHARACTER, text_critique("rewrite"))
+    by_budget = setup(OTHER_CHARACTER)
     by_budget.llm.errors[PostPlan] = BudgetExceeded("used up")
     for fakes in (by_pipeline, by_budget):
-        run = run_workflow(FACELESS, fakes, result_then_run)
+        run = run_workflow(OTHER_CHARACTER, fakes, result_then_run)
         assert fakes.costs.tagged == [(run, "dropped")]
 
 
 def test_costs_of_a_failed_run_are_failed() -> None:
-    fakes = setup(FACELESS)
+    fakes = setup(OTHER_CHARACTER)
     fakes.llm.errors[PostPlan] = StepFailed("the model refused")
-    run = run_workflow(FACELESS, fakes, failure_then_run)
+    run = run_workflow(OTHER_CHARACTER, fakes, failure_then_run)
     assert fakes.costs.tagged == [(run, "failed")]
 
 
 def test_costs_are_failed_if_the_review_hook_fails() -> None:
     """The ledger still tags them as published if the post was (see its tests)."""
-    fakes = setup(FACELESS)
+    fakes = setup(OTHER_CHARACTER)
 
     async def publish(request_id: object) -> None:
         raise ValueError("database error")
@@ -328,12 +316,12 @@ def test_costs_are_failed_if_the_review_hook_fails() -> None:
         await handle.signal(PostWorkflow.review, ReviewDecision(decision="approved"))
         return await failure_then_run(handle, fakes)
 
-    run = run_workflow(FACELESS, fakes, scenario)
+    run = run_workflow(OTHER_CHARACTER, fakes, scenario)
     assert fakes.costs.tagged == [(run, "failed")]
 
 
 def test_costs_of_a_cancelled_run_are_failed_and_it_stays_cancelled() -> None:
-    fakes = setup(FACELESS)
+    fakes = setup(OTHER_CHARACTER)
 
     async def scenario(
         handle: Handle, fakes: FakeDeps
@@ -343,16 +331,16 @@ def test_costs_of_a_cancelled_run_are_failed_and_it_stays_cancelled() -> None:
         run = await failure_then_run(handle, fakes)
         return run, (await handle.describe()).status
 
-    run, status = run_workflow(FACELESS, fakes, scenario)
+    run, status = run_workflow(OTHER_CHARACTER, fakes, scenario)
     assert fakes.costs.tagged == [(run, "failed")]
     assert status == WorkflowExecutionStatus.CANCELED
 
 
 def test_a_failure_to_tag_costs_never_changes_how_the_run_ends() -> None:
-    fakes = setup(FACELESS)
+    fakes = setup(OTHER_CHARACTER)
     fakes.costs.error = ConnectionError("database unavailable")
     _, final = run_workflow(
-        FACELESS, fakes, review_then_result(ReviewDecision(decision="approved"))
+        OTHER_CHARACTER, fakes, review_then_result(ReviewDecision(decision="approved"))
     )
     assert final.outcome == "approved"
     assert len(fakes.memory.posts) == 1

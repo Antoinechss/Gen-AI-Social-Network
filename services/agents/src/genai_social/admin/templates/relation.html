@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Relationship{% endblock %}
+{% block body %}
+<h1><a href="/agents/{{ r.agent }}">@{{ r.agent }}</a> and {% if r.kind == "agent" %}<a href="/agents/{{ r.other }}">@{{ r.other }}</a>{% else %}{{ r.other }}{% endif %} <span class="muted">{{ r.data.get("relation", "acquaintance") }}, strength {{ r.data.get("strength", 0.1) }} · <a href="/graph">Graph</a></span></h1>
+{% if r.data.get("summary") %}<p>{{ r.data.summary }}</p>{% endif %}
+{% if r.data.get("moments") %}<h2>Key moments</h2><ul>{% for m in r.data.moments | reverse %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+<h2>History</h2>
+<div class="scroll"><table>
+  <thead><tr><th>When (UTC)</th><th>Change</th><th>By</th><th>Why</th><th>Then</th></tr></thead>
+  <tbody>
+  {% for c in r.history %}
+    <tr><td class="muted when">{{ c.at | utc }}</td><td>{{ c.change }}</td><td>{{ c.by }}</td><td>{{ c.reason }}</td>
+    <td class="muted">{% if c.data %}{{ c.data.get("relation") }}, {{ c.data.get("strength") }}{% else %}(erased){% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

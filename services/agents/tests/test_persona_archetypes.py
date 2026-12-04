@@ -3,18 +3,12 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from genai_social.agents.schemas.archetypes import (
-    EmbodiedModule,
-    FacelessModule,
-    PartialModule,
-)
+from genai_social.agents.schemas.archetypes import EmbodiedModule
 from genai_social.agents.schemas.persona import Persona
 from tests.factories import (
     KNOWLEDGE,
     core_data,
     embodied_module,
-    faceless_module,
-    partial_module,
 )
 
 
@@ -31,26 +25,19 @@ def make_persona(
     )
 
 
-# --- One valid persona per archetype ---
+# --- Valid personas ---
 
 
-def test_valid_embodied_persona() -> None:
+def test_valid_character_persona() -> None:
     persona = make_persona(embodied_module())
     assert isinstance(persona.module, EmbodiedModule)
     assert persona.knowledge is None
 
 
-def test_valid_partial_persona() -> None:
-    persona = make_persona(partial_module(), content_mode="creative")
-    assert isinstance(persona.module, PartialModule)
-
-
-def test_valid_faceless_knowledge_persona() -> None:
+def test_valid_knowledge_persona() -> None:
     persona = make_persona(
-        faceless_module(), content_mode="knowledge", knowledge=KNOWLEDGE
+        embodied_module(), content_mode="knowledge", knowledge=KNOWLEDGE
     )
-    assert isinstance(persona.module, FacelessModule)
-    assert persona.module.voice is None
     assert persona.knowledge is not None
     assert persona.knowledge.fact_check is True
 
@@ -64,32 +51,37 @@ def test_persona_json_round_trip_and_hashable() -> None:
 # --- Cross-validation rules ---
 
 
-def test_rule1_archetype_must_match_module_kind() -> None:
-    with pytest.raises(ValidationError, match="core.archetype is 'faceless'"):
-        make_persona(embodied_module(), archetype="faceless")
+@pytest.mark.parametrize("archetype", ["partial", "faceless"])
+def test_only_characters_are_personas(archetype: str) -> None:
+    """ADR 0028: human influencers only."""
+    with pytest.raises(ValidationError, match="archetype"):
+        make_persona(embodied_module(), archetype=archetype)
+    with pytest.raises(ValidationError, match="kind"):
+        make_persona({**embodied_module(), "kind": archetype}, archetype="embodied")
 
 
 def test_rule2_knowledge_mode_requires_knowledge() -> None:
     with pytest.raises(ValidationError, match="requires a knowledge config"):
-        make_persona(faceless_module(), content_mode="knowledge", knowledge=None)
+        make_persona(embodied_module(), content_mode="knowledge", knowledge=None)
 
 
 def test_rule2_knowledge_mode_requires_fact_check() -> None:
     knowledge = {**KNOWLEDGE, "fact_check": False}
     with pytest.raises(ValidationError, match="fact_check=True"):
-        make_persona(faceless_module(), content_mode="knowledge", knowledge=knowledge)
+        make_persona(embodied_module(), content_mode="knowledge", knowledge=knowledge)
 
 
 def test_rule3_knowledge_forbidden_outside_knowledge_mode() -> None:
     with pytest.raises(
         ValidationError, match="only allowed with content_mode 'knowledge'"
     ):
-        make_persona(faceless_module(), content_mode="creative", knowledge=KNOWLEDGE)
+        make_persona(embodied_module(), content_mode="creative", knowledge=KNOWLEDGE)
 
 
-def test_rule4_photoreal_rejected() -> None:
-    with pytest.raises(ValidationError, match="'photoreal' is not allowed"):
-        make_persona(embodied_module(art_style="photoreal"))
+def test_photoreal_characters_are_allowed() -> None:
+    """ADR 0014: what keeps them safe is in the prompts, the critique and the review."""
+    module = make_persona(embodied_module(art_style="photoreal")).module
+    assert isinstance(module, EmbodiedModule) and module.art_style == "photoreal"
 
 
 def test_rule5_reference_images_must_belong_to_handle() -> None:
@@ -115,8 +107,3 @@ def test_rule5_reference_images_must_belong_to_handle() -> None:
 def test_reference_images_field_validation(images: list[str]) -> None:
     with pytest.raises(ValidationError, match="reference_images"):
         make_persona(embodied_module(reference_images=images))
-
-
-def test_unknown_module_kind_rejected() -> None:
-    with pytest.raises(ValidationError, match="union_tag_invalid|does not match any"):
-        make_persona({**faceless_module(), "kind": "hologram"}, archetype="faceless")

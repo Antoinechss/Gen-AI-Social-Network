@@ -1,8 +1,9 @@
 """Dependency container: builds the worker's PipelineDeps from Settings.
 
 Each port picks its backend from Settings (GENAI_LLM_BACKEND / GENAI_MEDIA_BACKEND /
-GENAI_EMBEDDER_BACKEND): offline fakes by default, or LiteLLM and OpenAI, whose calls
-all go through the same budgets and tracing (genai_social.llm). Personas, memory and
+GENAI_EMBEDDER_BACKEND): offline fakes for the LLM and media by default, or LiteLLM, fal
+or Replicate, whose calls all go through the same budgets and tracing (genai_social.llm);
+the embedder is local (free) by default, fake in tests. Personas, memory and
 the platform are always Postgres (GENAI_DATABASE_URL).
 """
 
@@ -22,27 +23,43 @@ from genai_social.agents.reasoning.ports import (
     MediaClient,
     PersonaRepository,
     PipelineDeps,
+    PublicMedia,
 )
 from genai_social.agents.tools.fetch import PageFetcher
 from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions, create_engine, create_sessions
+from genai_social.db.media import PostgresMediaJobs
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.places import PostgresAgentPlaces
 from genai_social.db.platform import PostgresPlatformClient
+from genai_social.db.public_media import PostgresPublicMediaIndex
+from genai_social.db.story import PostgresStoryStore
+from genai_social.db.video_days import PostgresVideoDays
 from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.fakes.llm import CannedLLM
 from genai_social.fakes.media import PlaceholderMedia
 from genai_social.fakes.web import CannedPages
+from genai_social.media.cdn import CdnPurger, CloudflarePurger, NoCdn
+from genai_social.media.jobs import MediaJobs
+from genai_social.media.publishing import BucketPublicMedia, NoPublicMedia
+from genai_social.media.s3 import PublicBucket, S3MediaStorage, s3_client
+from genai_social.media.storage import LocalMediaStorage, MediaStorage
 from genai_social.settings import (
-    MediaBackend,
+    BackendNotReady,
     MissingCredentials,
     Settings,
     get_settings,
 )
 
 if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when enabled
+    from mypy_boto3_s3 import S3Client
+
+    from genai_social.admin.takedown import PostgresTakedowns
     from genai_social.llm.metering import PaidCalls
     from genai_social.llm.tracing import Tracer
+    from genai_social.media.frames import Frames
+    from genai_social.moderation.judge import Judge
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +99,7 @@ def build_paid_calls(
         daily_budget_eur=settings.daily_budget_eur,
         weekly_media_budget_eur=settings.weekly_media_budget_eur,
         usd_to_eur=settings.usd_to_eur,
+        persona_daily_budget_eur=settings.persona_daily_budget_eur,
     )
 
 
@@ -94,13 +112,95 @@ def build_llm(settings: Settings, calls: "PaidCalls | None") -> LLMClient:
         models=load_llm_model_map(),
         api_key=_key(settings.anthropic_api_key, "ANTHROPIC_API_KEY"),
         calls=calls,
+        trace_content=settings.langfuse_log_content,
     )
 
 
-def build_media(backend: MediaBackend) -> MediaClient:
-    match backend:
-        case "fake":
-            return PlaceholderMedia()
+def _s3(settings: Settings) -> "S3Client":
+    settings.check_s3_endpoint()  # a clear message, naming the setting
+    return s3_client(
+        endpoint=settings.s3_endpoint,
+        region=settings.s3_region,
+        access_key_id=settings.s3_access_key_id,
+        secret_access_key=settings.s3_secret_access_key,
+    )
+
+
+def build_storage(settings: Settings) -> MediaStorage:
+    """Where our copies of generated media are. Nothing connects until it's used."""
+    if settings.media_storage == "local":
+        return LocalMediaStorage(settings.media_dir)
+    return S3MediaStorage(
+        _s3(settings), settings.s3_private_bucket, settings.media_cache_dir
+    )
+
+
+def build_public_media(
+    settings: Settings, sessions: Sessions, storage: MediaStorage
+) -> PublicMedia:
+    if settings.media_storage == "local":
+        return NoPublicMedia()
+    cdn: CdnPurger = NoCdn()
+    if settings.cloudflare_zone_id and settings.cloudflare_api_token:
+        cdn = CloudflarePurger(
+            settings.cloudflare_zone_id, settings.cloudflare_api_token
+        )
+
+    def frames() -> "Frames":
+        from genai_social.media.frames import FfmpegFrames
+
+        return FfmpegFrames()
+
+    return BucketPublicMedia(
+        storage=storage,
+        bucket=PublicBucket(
+            _s3(settings), settings.s3_public_bucket, settings.s3_private_bucket
+        ),
+        index=PostgresPublicMediaIndex(sessions),
+        frames=frames,
+        cdn=cdn,
+        public_url=settings.media_public_url,
+    )
+
+
+def build_media(
+    settings: Settings,
+    calls: "PaidCalls | None",
+    jobs: MediaJobs,
+    storage: MediaStorage,
+) -> MediaClient:
+    """Raises BackendNotReady if a model has no price, or without ffmpeg."""
+    if settings.media_backend == "fake" or calls is None:
+        return PlaceholderMedia()
+    from genai_social.llm.prices import UnknownPrice
+    from genai_social.media.client import PaidMediaClient
+    from genai_social.media.config import load_media_config
+    from genai_social.media.fal import FalMediaClient
+    from genai_social.media.frames import FfmpegFrames, MissingTool
+    from genai_social.media.http import HttpsClient
+    from genai_social.media.replicate import ReplicateMediaClient
+
+    client: type[PaidMediaClient]
+    if settings.media_backend == "fal":
+        client, key = FalMediaClient, _key(settings.fal_key, "FAL_KEY")
+    else:
+        client = ReplicateMediaClient
+        key = _key(settings.replicate_api_token, "REPLICATE_API_TOKEN")
+    try:
+        return client(
+            api_key=key,
+            config=load_media_config(settings.media_backend),
+            calls=calls,
+            jobs=jobs,
+            storage=storage,
+            frames=FfmpegFrames(),
+            http=HttpsClient(),
+            assets=settings.assets_dir,
+        )
+    except (UnknownPrice, MissingTool) as exc:
+        raise BackendNotReady(
+            f"GENAI_MEDIA_BACKEND={settings.media_backend}: {exc}"
+        ) from None
 
 
 def build_pages(settings: Settings) -> PageFetcher:
@@ -112,14 +212,61 @@ def build_pages(settings: Settings) -> PageFetcher:
     return HttpPageFetcher()
 
 
-def build_embedder(settings: Settings, calls: "PaidCalls | None") -> Embedder:
-    if settings.embedder_backend == "fake" or calls is None:
+def build_embedder(settings: Settings) -> Embedder:
+    if settings.embedder_backend == "fake":
         return FakeEmbedder()
-    from genai_social.llm.embedder import OpenAIEmbedder
+    from genai_social.llm.local_embedder import LocalEmbedder
 
-    return OpenAIEmbedder(
-        api_key=_key(settings.openai_api_key, "OPENAI_API_KEY"), calls=calls
+    return LocalEmbedder(cache_dir=settings.embedder_cache_dir)
+
+
+def build_takedowns(
+    settings: Settings, sessions: Sessions, storage: MediaStorage
+) -> "PostgresTakedowns":
+    """Taking published posts down (admin/takedown.py). The memory of a removal is
+    embedded with the configured embedder, which is local or fake: nothing paid."""
+    from genai_social.admin.takedown import PostgresTakedowns
+
+    embedder = build_embedder(settings)
+    return PostgresTakedowns(
+        sessions,
+        build_public_media(settings, sessions, storage),
+        PostgresMemoryStore(sessions, embedder),
+        PostgresStoryStore(sessions, embedder),
     )
+
+
+@asynccontextmanager
+async def open_judge(settings: Settings | None = None) -> AsyncIterator["Judge"]:
+    """The moderation judge (ADR 0024): Claude Haiku with our policy, every call through
+    PaidCalls (the cost ledger and the global budget). With the fake LLM backend, a fake
+    judge that publishes comments and usernames, and queues every suggestion."""
+    from genai_social.fakes.moderation import FakeJudge
+    from genai_social.moderation.judge import HaikuJudge
+
+    settings = settings or get_settings()
+    # Not check_credentials(): that would ask for the media and embedding keys, which
+    # this service never gets. build_llm and build_tracer name the keys it needs.
+    if settings.llm_backend == "fake":
+        yield FakeJudge()
+        return
+    engine = create_engine(settings.database_url)
+    sessions = create_sessions(engine)
+    tracer = build_tracer(settings)
+    try:
+        calls = build_paid_calls(
+            settings, sessions, PostgresPersonaRepository(sessions), tracer
+        )
+        llm = build_llm(settings, calls)
+        from genai_social.llm.client import LiteLLMClient
+
+        assert isinstance(llm, LiteLLMClient)  # the fake backend returned above
+        yield HaikuJudge(
+            llm, PostgresCostLedger(sessions), settings.moderation_daily_calls
+        )
+    finally:
+        await _flush(tracer)
+        await engine.dispose()
 
 
 async def _flush(tracer: "Tracer") -> None:
@@ -146,10 +293,16 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
         calls = (
             build_paid_calls(settings, sessions, personas, tracer) if tracer else None
         )
+        storage = build_storage(settings)
+        embedder = build_embedder(settings)
         yield PipelineDeps(
             llm=build_llm(settings, calls),
-            media=build_media(settings.media_backend),
-            memory=PostgresMemoryStore(sessions, build_embedder(settings, calls)),
+            media=build_media(settings, calls, PostgresMediaJobs(sessions), storage),
+            public_media=build_public_media(settings, sessions, storage),
+            memory=PostgresMemoryStore(sessions, embedder),
+            story=PostgresStoryStore(sessions, embedder),
+            video_days=PostgresVideoDays(sessions),
+            places=PostgresAgentPlaces(sessions),
             platform=PostgresPlatformClient(sessions),
             personas=personas,
             costs=PostgresCostLedger(sessions),

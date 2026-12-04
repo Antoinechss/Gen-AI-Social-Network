@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -19,11 +20,22 @@ interface FeedItemProps {
 /** One full-screen post: media, scrims, overlay, and view-event tracking. */
 export function FeedItem({ post, height, active, preload, source }: FeedItemProps) {
   const { onProgress } = useViewTracking({ post, active, source });
+  // Kept with the post's id: the list reuses this component for other posts.
+  const [seen, setSeen] = useState({ id: post.id, page: 0 });
+  const page = seen.id === post.id ? seen.page : 0;
   return (
     <View style={[styles.item, { height }]}>
-      <PostMedia media={post.media} active={active} preload={preload} onProgress={onProgress} />
+      <PostMedia
+        key={post.id}
+        media={post.media}
+        images={post.images}
+        onPage={(next) => setSeen({ id: post.id, page: next })}
+        active={active}
+        preload={preload}
+        onProgress={onProgress}
+      />
       <MediaScrims />
-      <PostOverlay post={post} active={active} />
+      <PostOverlay post={post} active={active} page={page} />
     </View>
   );
 }

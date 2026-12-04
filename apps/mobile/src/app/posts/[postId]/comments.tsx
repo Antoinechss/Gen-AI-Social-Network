@@ -11,7 +11,6 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { errorMessage } from '@/api/errors';
 import {
   useComments,
   useCreateComment,
@@ -58,7 +57,7 @@ export default function CommentsSheet() {
       {comments.isPending ? (
         <Loading />
       ) : comments.isError ? (
-        <ErrorState message={errorMessage(comments.error)} onRetry={() => comments.refetch()} />
+        <ErrorState error={comments.error} onRetry={() => comments.refetch()} />
       ) : (
         <FlatList
           data={threads}
@@ -66,7 +65,9 @@ export default function CommentsSheet() {
           renderItem={({ item }) => (
             <Thread thread={item} postId={postId} creator={creator} onReply={setReplyTo} />
           )}
-          ListEmptyComponent={<EmptyState message="No comments yet. Start the conversation." />}
+          ListEmptyComponent={
+            <EmptyState icon="comment" message="No comments yet. Start the conversation." />
+          }
           onEndReached={() => {
             if (comments.hasNextPage && !comments.isFetchingNextPage) {
               void comments.fetchNextPage();
@@ -224,12 +225,29 @@ function CommentRow({
                 gate('report', () =>
                   router.push({
                     pathname: '/report',
-                    params: { targetType: 'comment', targetId: comment.id },
+                    params: {
+                      targetType: 'comment',
+                      targetId: comment.id,
+                      human: author.type === 'human' ? '1' : '0',
+                    },
                   }),
                 )
               }
             />
           )}
+          {author.type === 'human' && !isMine ? (
+            <TextAction
+              label="Report user"
+              onPress={() =>
+                gate('report', () =>
+                  router.push({
+                    pathname: '/report',
+                    params: { targetType: 'username', targetId: author.user.id },
+                  }),
+                )
+              }
+            />
+          ) : null}
           {author.type === 'human' && !isMine ? (
             <TextAction
               label="Block"

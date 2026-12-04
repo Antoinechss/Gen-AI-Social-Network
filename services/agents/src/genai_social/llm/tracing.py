@@ -1,7 +1,9 @@
 """Langfuse tracing of paid calls. Best effort: a tracing failure never breaks a call.
 
-Only metadata is sent (persona, tier, step, model, tokens, cost), never prompts or
-answers: they can contain human comments.
+Only metadata is sent (persona, tier, step, model, tokens, cost) unless the call asks for
+its content to be sent too (ADR 0025, GENAI_LANGFUSE_LOG_CONTENT): then the prompts and the
+answer of an agent's call are, for the steps in CONTENT_STEPS only. Moderation calls never
+ask: they are about people.
 """
 
 import logging
@@ -19,11 +21,19 @@ from genai_social.llm.prices import Units
 
 logger = logging.getLogger(__name__)
 
+CONTENT_STEPS = frozenset(
+    {"DraftText", "FactCheck", "WriteSpec", "TextCritique", "MediaCritique"}
+)
+"""The only steps whose prompts and answers may be sent (ADR 0025): none of them is given
+a person's comment. Plan is not one: it reads Reflect's output and memory made from
+comments, and a deletion can't reach Langfuse. An allowlist, so a new step sends
+metadata only until it is added here."""
+
 
 @dataclass(frozen=True)
 class CallInfo:
     kind: Literal["generation", "embedding"]
-    persona_id: UUID
+    persona_id: UUID | None
     persona: str
     """The persona's handle."""
     tier: str
@@ -31,6 +41,8 @@ class CallInfo:
     model: str
     trace_id: str | None
     """From Tracer.trace_id. Known before the call, so its event can have it."""
+    input: Any | None = None
+    """The prompts, when the call's content is sent (never for moderation)."""
 
 
 @dataclass(frozen=True)
@@ -41,7 +53,7 @@ class Usage:
 
 
 class CallTrace(Protocol):
-    def succeed(self, usage: Usage) -> None: ...
+    def succeed(self, usage: Usage, output: Any | None = None) -> None: ...
 
     def fail(self, reason: str) -> None: ...
 
@@ -85,11 +97,13 @@ class _LangfuseTrace:
     def __init__(self, observation: Any | None) -> None:
         self._observation = observation
 
-    def succeed(self, usage: Usage) -> None:
+    def succeed(self, usage: Usage, output: Any | None = None) -> None:
         cost = None if usage.cost_usd is None else {"total": float(usage.cost_usd)}
+        extra = {} if output is None else {"output": output}
         self._end(
             usage_details=_usage_details(usage.units),
             cost_details=cost,
+            **extra,
         )
 
     def fail(self, reason: str) -> None:
@@ -129,9 +143,12 @@ class LangfuseTracer:
                 name=info.step,
                 as_type=info.kind,
                 model=info.model,
+                **({} if info.input is None else {"input": info.input}),
                 metadata={
                     "persona": info.persona,
-                    "persona_id": str(info.persona_id),
+                    "persona_id": None
+                    if info.persona_id is None
+                    else str(info.persona_id),
                     "tier": info.tier,
                     "step": info.step,
                 },

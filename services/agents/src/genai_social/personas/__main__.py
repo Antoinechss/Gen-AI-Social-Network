@@ -1,0 +1,216 @@
+"""`uv run personas import` (dry run unless --apply), `sync`, `approve-voice` and
+`voices`.
+
+See docs/runbooks/persona-import.md and docs/runbooks/media.md.
+"""
+
+import argparse
+import asyncio
+import shutil
+import sys
+import tempfile
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
+from genai_social.agents.llm_models import SERVICE_ROOT
+from genai_social.agents.media_limits import load_video_limits
+from genai_social.agents.schemas.persona import Persona
+from genai_social.container import build_public_media, build_storage
+from genai_social.db.engine import create_engine, create_sessions
+from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.places import PostgresAgentPlaces
+from genai_social.media.frames import TOOLS, file_info
+from genai_social.media.http import HttpsClient
+from genai_social.personas.avatars import Avatars
+from genai_social.personas.checks import Limits, read_folders
+from genai_social.personas.drive import (
+    Drive,
+    DriveError,
+    GoogleDrive,
+    ServiceAccountToken,
+)
+from genai_social.personas.importer import plan_import, pr_body, repo_files, report
+from genai_social.personas.manifest import REPO_FOLDER
+from genai_social.personas.repo import RepoError, check_merged, open_pr, read_main
+from genai_social.personas.sync import SyncError, SyncReport, sync
+from genai_social.personas.voices import CannotApprove, approve_voice, list_approvals
+from genai_social.places.publish import place_home
+from genai_social.settings import Settings, get_settings
+
+REPO_ROOT = SERVICE_ROOT.parents[1]
+
+
+class NotReady(RuntimeError):
+    pass
+
+
+def parse_args(argv: Sequence[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="personas", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    importing = commands.add_parser(
+        "import", help="check the personas in Drive; with --apply, open a PR"
+    )
+    importing.add_argument(
+        "--apply", action="store_true", help="open a PR (the default only reports)"
+    )
+    importing.add_argument(
+        "--confirm-rights",
+        metavar="YOUR_NAME",
+        help="required with --apply: confirms the rights to the images and voices",
+    )
+    commands.add_parser("sync", help="load the merged personas and copy their files")
+    approving = commands.add_parser(
+        "approve-voice", help="approve the paid creation of a persona's voice"
+    )
+    approving.add_argument("handle")
+    approving.add_argument(
+        "--by", required=True, metavar="YOUR_NAME", help="who approves it"
+    )
+    commands.add_parser("voices", help="list the voice approvals")
+    args = parser.parse_args(argv)
+    if args.command == "approve-voice" and not args.by.strip():
+        parser.error("--by needs your name")
+    applying = args.command == "import" and args.apply
+    if applying and not (args.confirm_rights or "").strip():
+        parser.error("--apply needs --confirm-rights YOUR_NAME")
+    return args
+
+
+def build_drive(settings: Settings) -> Drive:
+    if settings.drive_key_file is None:
+        raise NotReady("GENAI_DRIVE_KEY_FILE isn't set (see the runbook)")
+    key_file = settings.drive_key_file.expanduser()
+    if not key_file.is_file():
+        raise NotReady(f"GENAI_DRIVE_KEY_FILE: there is no file at {key_file}")
+    return GoogleDrive(HttpsClient(), ServiceAccountToken(key_file))
+
+
+async def run_import(args: argparse.Namespace, settings: Settings) -> int:
+    if missing := [tool for tool in TOOLS if shutil.which(tool) is None]:
+        raise NotReady(f"install ffmpeg: {' and '.join(missing)} not found")
+    if not settings.drive_folder_id:
+        raise NotReady("GENAI_DRIVE_FOLDER_ID isn't set (see the runbook)")
+    drive = build_drive(settings)
+    limits = Limits(load_video_limits(), settings.daily_budget_eur)
+    repo = read_main(REPO_ROOT)
+    with tempfile.TemporaryDirectory(prefix="personas-") as work:
+        candidates = await read_folders(
+            drive, settings.drive_folder_id, Path(work), limits, file_info
+        )
+    plan = plan_import(candidates, repo)
+    print(report(plan))
+    problems = 1 if "skipped" in plan.changes else 0
+    if not args.apply:
+        print("\ndry run: nothing was changed. --apply opens a pull request.")
+        return problems
+    if not plan.to_import:
+        print("\nnothing to import: no pull request.")
+        return problems
+    now = datetime.now(UTC)
+    by = args.confirm_rights.strip()
+    url = open_pr(
+        REPO_ROOT,
+        repo_files(plan, repo, by, now),
+        pr_body(plan, by),
+        f"personas/import-{now:%Y%m%d-%H%M%S}",
+    )
+    print(f"\nopened {url}\nreview and merge it, then run: uv run personas sync")
+    return problems
+
+
+async def run_sync(settings: Settings) -> int:
+    drive = build_drive(settings)
+    # A release image's personas are main's already (there is no checkout to compare).
+    if not settings.personas_from_release:
+        check_merged(REPO_ROOT)
+    engine = create_engine(settings.database_url)
+    result: SyncReport | None = None
+    try:
+        sessions = create_sessions(engine)
+        repository = PostgresPersonaRepository(sessions)
+
+        places = PostgresAgentPlaces(sessions)
+
+        async def upsert(persona: Persona) -> None:
+            try:
+                await repository.upsert(persona)
+            except IntegrityError:
+                raise SyncError(
+                    "the database refused it: is its handle used by another persona?"
+                ) from None
+            await place_home(places, persona)
+
+        storage = build_storage(settings)
+        avatars = Avatars(
+            sessions,
+            storage,
+            build_public_media(settings, sessions, storage),
+            settings.assets_dir,
+        )
+        result = await sync(
+            drive,
+            REPO_FOLDER,
+            settings.assets_dir,
+            upsert,
+            await repository.all(),
+            avatars.update,
+        )
+    except SQLAlchemyError as exc:
+        raise NotReady(f"the database can't be used: {type(exc).__name__}") from None
+    finally:
+        await engine.dispose()
+    print(result.text())
+    if result.loaded:
+        print(
+            "for new personas, create their schedules: uv run python -m "
+            "genai_social.agents.workflows.sync_schedules --apply"
+        )
+    return 1 if result.failed or result.missing_files else 0
+
+
+async def run_voices(args: argparse.Namespace, settings: Settings) -> int:
+    # Typed by a person: never from a script, a pipe or a scheduled job.
+    approving = args.command == "approve-voice"
+    if approving and not sys.stdin.isatty():
+        raise NotReady("run approve-voice yourself, in a terminal")
+    engine = create_engine(settings.database_url)
+    try:
+        sessions = create_sessions(engine)
+        if not approving:
+            await list_approvals(sessions, print)
+            return 0
+        approved = await approve_voice(
+            sessions,
+            args.handle,
+            args.by.strip(),
+            settings.assets_dir,
+            input,
+            print,
+        )
+        return 0 if approved else 1
+    except SQLAlchemyError as exc:
+        raise NotReady(f"the database can't be used: {type(exc).__name__}") from None
+    finally:
+        await engine.dispose()
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    settings = get_settings()
+    try:
+        if args.command == "import":
+            code = asyncio.run(run_import(args, settings))
+        elif args.command == "sync":
+            code = asyncio.run(run_sync(settings))
+        else:
+            code = asyncio.run(run_voices(args, settings))
+    except (NotReady, CannotApprove, DriveError, RepoError, SyncError) as exc:
+        sys.exit(f"error: {exc}")
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()

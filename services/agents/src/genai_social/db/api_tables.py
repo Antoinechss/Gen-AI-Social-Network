@@ -1,5 +1,5 @@
-"""Platform tables that only services/api writes: human accounts, sessions and
-interactions.
+"""Platform tables that services/api writes (and the admin tool, for moderation:
+admin/moderation.py): human accounts, sessions and interactions.
 
 services/api owns the `platform` schema. These definitions are here because its
 migrations still are (Alembic compares them with the database). Here, only
@@ -11,6 +11,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -21,10 +22,14 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
+    true,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
+    AGENT_SCHEMA,
     PLATFORM_SCHEMA,
     Base,
     created_at_column,
@@ -232,16 +237,55 @@ class ViewRow(Base):
     created_at: Mapped[datetime] = created_at_column()
 
 
+class EventRow(Base):
+    """Our own analytics (issue #102): app opens and closes, and post views. Only ever
+    added to, except to give an account what its device did before signing up. No
+    address and nothing about the device but its random id. Erased with the account."""
+
+    __tablename__ = "events"
+    __table_args__ = (
+        _one_of("kind", "app_open", "app_close", "post_view"),
+        CheckConstraint("num_nonnulls(user_id, device_id) >= 1", name="viewer"),
+        CheckConstraint(
+            "CASE WHEN kind = 'post_view' "
+            "THEN num_nonnulls(post_id, watch_time_ms, completed) = 3 "
+            "AND session_id IS NULL "
+            "ELSE session_id IS NOT NULL "
+            "AND num_nonnulls(post_id, watch_time_ms, completed) = 0 END",
+            name="fields",
+        ),
+        Index(None, "kind", "occurred_at"),
+        Index(None, "user_id"),
+        Index(None, "device_id"),
+        SCHEMA,
+    )
+
+    event_id: Mapped[UUID] = mapped_column(primary_key=True)
+    """Chosen by the client, so a resent batch counts once. A post view's is its
+    view id."""
+    kind: Mapped[str] = mapped_column(String(16))
+    user_id: Mapped[UUID | None] = mapped_column(_fk("users.id"))
+    device_id: Mapped[UUID | None] = mapped_column(_fk("devices.id"))
+    session_id: Mapped[UUID | None]
+    post_id: Mapped[UUID | None]
+    """Not a foreign key: the log outlives a post."""
+    watch_time_ms: Mapped[int | None] = mapped_column(Integer)
+    completed: Mapped[bool | None]
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = created_at_column()
+
+
 # --- Moderation ---
 
 
 class ReportRow(Base):
-    """A user's report of a post or comment, kept if its target is deleted."""
+    """A user's report of a post, comment or username, kept if its target is deleted."""
 
     __tablename__ = "reports"
     __table_args__ = (
         UniqueConstraint("user_id", "target_type", "target_id"),
-        _one_of("target_type", "post", "comment"),
+        _one_of("target_type", "post", "comment", "username", "suggestion"),
+        _one_of("status", "received", "action_taken", "no_action"),
         _one_of(
             "reason",
             "spam",
@@ -254,16 +298,28 @@ class ReportRow(Base):
             "impersonation",
             "intellectual_property",
             "other",
+            "sexual_minors",
+            "threat_or_violence",
+            "hate_or_harassment",
+            "private_data",
         ),
+        Index(None, "target_type", "target_id", "status"),
+        Index(None, "user_id", "created_at"),
         SCHEMA,
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
-    target_type: Mapped[str] = mapped_column(String(8))
+    target_type: Mapped[str] = mapped_column(String(16))
     target_id: Mapped[UUID]
     reason: Mapped[str] = mapped_column(String(32))
     details: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), server_default="received")
+    """received until an admin decides (#101): then action_taken or no_action. A decided
+    report is not reopened by reporting again, and doesn't count towards hiding."""
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reported_username: Mapped[str | None] = mapped_column(Text)
+    """For a username report: the name when it was reported (the user may rename)."""
     created_at: Mapped[datetime] = created_at_column()
 
 
@@ -277,4 +333,193 @@ class BlockRow(Base):
 
     blocker_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
     blocked_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class ModerationItemRow(Base):
+    """A human's comment or username that an admin should look at (ADR 0023): queued by
+    the judge, or published while the judge was down and not judged yet
+    ('pending'). Holds categories only: never the text. Deleted with the account."""
+
+    __tablename__ = "moderation_items"
+    __table_args__ = (
+        UniqueConstraint("target_type", "target_id"),
+        _one_of("target_type", "comment", "username"),
+        _one_of("tier", "queue", "pending"),
+        Index(None, "tier", "created_at"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    target_type: Mapped[str] = mapped_column(String(8))
+    target_id: Mapped[UUID]
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    tier: Mapped[str] = mapped_column(String(8))
+    categories: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default="{}", nullable=False
+    )
+    """What the judge found (sexual_minors, threat, self_harm, private_data, hate,
+    harassment)."""
+    would_block: Mapped[bool] = mapped_column(server_default="false")
+    """Judged late, and a block: it was published while the judge was down, and is first
+    in the queue."""
+    created_at: Mapped[datetime] = created_at_column()
+    scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ModerationBlockRow(Base):
+    """A comment that was blocked: its hash only, so that posting it again within
+    ten minutes is refused without a new score, and counts once."""
+
+    __tablename__ = "moderation_blocks"
+    __table_args__ = (Index(None, "user_id", "text_hash", "created_at"), SCHEMA)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    text_hash: Mapped[str] = mapped_column(String(64))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    reason: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class RestrictionRow(Base):
+    """What a moderator did to a user's comment or account, with the reason the user is
+    shown (a statement of reasons), and their one appeal. Written by the admin tool; the
+    user reads it and appeals through services/api. Deleted with the account."""
+
+    __tablename__ = "restrictions"
+    __table_args__ = (
+        _one_of("kind", "comment_hidden", "muted", "banned"),
+        CheckConstraint(r"reason ~ '\S' AND char_length(reason) <= 500", name="reason"),
+        CheckConstraint("(kind = 'muted') = (ends_at IS NOT NULL)", name="ends"),
+        _one_of("appeal_status", "open", "accepted", "rejected"),
+        CheckConstraint(
+            "(appeal_status IS NULL) = (appeal_text IS NULL) "
+            "AND (appeal_status IS NULL) = (appealed_at IS NULL)",
+            name="appeal",
+        ),
+        Index(None, "user_id", "created_at"),
+        Index(None, "appeal_status", "appealed_at"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    kind: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str] = mapped_column(Text)
+    comment_id: Mapped[UUID | None]
+    """For comment_hidden. Not a foreign key: a deleted comment may be removed."""
+    created_at: Mapped[datetime] = created_at_column()
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When a mute ends; null for the others."""
+    lifted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Set when an appeal is accepted."""
+    appeal_text: Mapped[str | None] = mapped_column(Text)
+    appeal_status: Mapped[str | None] = mapped_column(String(8))
+    appealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    appeal_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ModerationDecisionRow(Base):
+    """Every moderation decision: who, when, what and why. Never deleted; when the
+    account it is about is erased, the link and the reason go."""
+
+    __tablename__ = "moderation_decisions"
+    __table_args__ = (
+        _one_of(
+            "action",
+            "keep",
+            "remove",
+            "mute_24h",
+            "mute_7d",
+            "ban",
+            "appeal_accepted",
+            "appeal_rejected",
+            "list",
+            "approve",
+            "reject",
+            "spawn",
+        ),
+        _one_of("target_type", "post", "comment", "username", "suggestion"),
+        CheckConstraint(r"decided_by ~ '\S'", name="decided_by"),
+        CheckConstraint(r"reason IS NULL OR reason ~ '\S'", name="reason"),
+        Index(None, "created_at"),
+        Index(None, "user_id"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = created_at_column()
+    decided_by: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(String(16))
+    target_type: Mapped[str] = mapped_column(String(16))
+    target_id: Mapped[UUID]
+    user_id: Mapped[UUID | None] = mapped_column(_fk("users.id", "SET NULL"))
+    reason: Mapped[str | None] = mapped_column(Text)
+
+
+# --- Spawning a genial (docs/plans/spawn-a-genial.md) ---
+
+
+class SuggestionRow(Base):
+    """A person's idea for a new genial. Erased with their account; a genial already
+    made from it stays, without the credit."""
+
+    __tablename__ = "suggestions"
+    __table_args__ = (
+        _one_of("status", "listed", "in_review", "approved", "rejected", "spawned"),
+        CheckConstraint(
+            "char_length(name) BETWEEN 1 AND 50 AND "
+            "char_length(concept) BETWEEN 20 AND 500 AND "
+            "char_length(niche) BETWEEN 1 AND 60 AND char_length(city) <= 100",
+            name="lengths",
+        ),
+        CheckConstraint(
+            "(status = 'rejected') = (rejection_reason IS NOT NULL)", name="rejection"
+        ),
+        UniqueConstraint("persona_id"),
+        Index(None, "status", "created_at"),
+        Index(None, "user_id", "created_at"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    name: Mapped[str] = mapped_column(Text)
+    concept: Mapped[str] = mapped_column(Text)
+    niche: Mapped[str] = mapped_column(Text)
+    city: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16))
+    categories: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
+    """What the judge flagged, for the admin. Never the model's own words."""
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    show_credit: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    persona_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="SET NULL")
+    )
+    """The genial made from it, once spawned."""
+    created_at: Mapped[datetime] = created_at_column()
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SuggestionVoteRow(Base):
+    __tablename__ = "suggestion_votes"
+    __table_args__ = (Index(None, "user_id"), SCHEMA)
+
+    suggestion_id: Mapped[UUID] = mapped_column(_fk("suggestions.id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class SuggestionAttemptRow(Base):
+    """One submission that reached the judge, kept for a day to hold the daily limit:
+    a blocked text itself is never stored."""
+
+    __tablename__ = "suggestion_attempts"
+    __table_args__ = (Index(None, "user_id", "created_at"), SCHEMA)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
     created_at: Mapped[datetime] = created_at_column()

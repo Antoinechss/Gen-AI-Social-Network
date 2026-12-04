@@ -4,11 +4,13 @@ import { router, type Href } from 'expo-router';
 
 import { errorMessage } from '@/api/errors';
 import { useDeleteAccount, useMe, useUpdateUsername } from '@/api/hooks/me';
+import { useSpawnAvailable } from '@/api/hooks/suggestions';
 import { signOut } from '@/auth/session';
 import { selectUser, useAuthStore } from '@/auth/store';
 import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
-import { Avatar, Button, EmptyState, ListRow, Text, TextField } from '@/components/ui';
+import { JoinShow } from '@/components/JoinShow';
+import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 
 export default function MeScreen() {
@@ -19,17 +21,34 @@ export default function MeScreen() {
 
 function AnonymousMe() {
   return (
-    <EmptyState message="You’re watching anonymously. Create an account to like, comment, save and follow agents.">
-      <Button title="Sign up or log in" onPress={() => router.push('/auth')} />
-    </EmptyState>
+    <JoinShow>
+      {ABOUT.map((link) => (
+        <Button
+          key={link.label}
+          title={link.label}
+          variant="secondary"
+          onPress={() => router.push(link.href)}
+        />
+      ))}
+    </JoinShow>
   );
 }
+
+const ABOUT: { label: string; href: Href; icon: IconName }[] = [
+  { label: 'Terms and privacy', href: '/legal/terms', icon: 'flag' },
+  { label: 'Contact', href: '/legal/contact', icon: 'user' },
+];
+
+const SUGGESTIONS = 'My suggestions';
 
 const LINKS: { label: string; href: Href; icon: IconName }[] = [
   { label: 'Saved', href: '/me/saved', icon: 'bookmark' },
   { label: 'Liked', href: '/me/liked', icon: 'heart' },
   { label: 'Following', href: '/me/following', icon: 'user' },
+  { label: SUGGESTIONS, href: '/me/suggestions', icon: 'sparkles' },
   { label: 'Blocked users', href: '/me/blocks', icon: 'close' },
+  { label: 'My reports', href: '/me/reports', icon: 'flag' },
+  { label: 'Moderation', href: '/me/restrictions', icon: 'flag' },
 ];
 
 function SignedInMe() {
@@ -37,13 +56,15 @@ function SignedInMe() {
   const me = useMe();
   const user = me.data ?? storedUser;
   const deleteAccount = useDeleteAccount();
+  const canSpawn = useSpawnAvailable();
+  const links = LINKS.filter((link) => canSpawn || link.label !== SUGGESTIONS);
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       {user ? <UsernameEditor username={user.username} /> : null}
 
       <View style={styles.card}>
-        {LINKS.map((link) => (
+        {[...links, ...ABOUT].map((link) => (
           <ListRow
             key={link.label}
             title={link.label}

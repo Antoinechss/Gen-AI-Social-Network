@@ -42,6 +42,7 @@ with workflow.unsafe.imports_passed_through():
     )
     from genai_social.agents.workflows.cost_activities import CostActivities
     from genai_social.agents.workflows.models import (
+        CanonInput,
         PostStatus,
         ReviewDecision,
         ReviewInput,
@@ -65,6 +66,12 @@ GENERATE_RETRY = RetryPolicy(
 
 CHECKS_BEFORE_MEDIA = "checks-before-media"
 """workflow.patched() id: before it, the critique and fact check came after Generate."""
+
+CANON_PATCH = "canon-checks"
+"""workflow.patched() id: before it, no repetition, canon or side character checks, and
+no canon taken from a published post."""
+CANON_TIMEOUT = timedelta(minutes=5)
+"""Two model calls and embeddings."""
 
 COST_OUTCOME_PATCH = "tag-cost-outcome"
 """workflow.patched() id: before it, runs ended without tagging their costs."""
@@ -142,11 +149,14 @@ class PostWorkflow:
             start_to_close_timeout=DEFAULT_TIMEOUT,
             retry_policy=DEFAULT_RETRY,
         )
+        checks_before_media = workflow.patched(CHECKS_BEFORE_MEDIA)
+        canon = workflow.patched(CANON_PATCH)
         steps: list[Step] = [
             _WorkflowStep(name, self._enter_step)
             for name in step_names(
                 persona,
-                checks_before_media=workflow.patched(CHECKS_BEFORE_MEDIA),
+                checks_before_media=checks_before_media,
+                canon_checks=canon,
             )
         ]
         try:
@@ -190,7 +200,29 @@ class PostWorkflow:
             start_to_close_timeout=DEFAULT_TIMEOUT,
             retry_policy=DEFAULT_RETRY,
         )
+        if canon and decision.decision == "approved":
+            draft = result.context.draft
+            await self._extract_canon(
+                CanonInput(
+                    persona=persona,
+                    request=request,
+                    narration=draft.narration if draft else None,
+                )
+            )
         return self._finish(decision.decision, decision.reason)
+
+    async def _extract_canon(self, request: CanonInput) -> None:
+        """It never changes how the run ends: the post is published."""
+        self._update(step="ExtractCanon")
+        try:
+            await workflow.execute_activity_method(
+                PostingActivities.extract_canon,
+                request,
+                start_to_close_timeout=CANON_TIMEOUT,
+                retry_policy=DEFAULT_RETRY,
+            )
+        except ActivityError as exc:
+            workflow.logger.warning("canon not extracted: %s", exc.cause or exc)
 
     @workflow.signal
     def review(self, decision: ReviewDecision) -> None:

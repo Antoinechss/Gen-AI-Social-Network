@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-scripts=(scripts/*.sh .githooks/*)
+scripts=(scripts/*.sh scripts/alpha/*.sh deploy/alpha/*.sh .githooks/*)
 for script in "${scripts[@]}"; do bash -n "$script"; done
 if command -v shellcheck >/dev/null; then
   shellcheck --external-sources --severity=warning "${scripts[@]}"

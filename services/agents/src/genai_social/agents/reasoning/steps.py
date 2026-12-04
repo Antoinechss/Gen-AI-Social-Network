@@ -1,8 +1,11 @@
 """Steps every persona runs, whatever its archetype."""
 
+import logging
 from dataclasses import dataclass
-from uuid import uuid4
+from typing import Any
+from uuid import UUID, uuid4
 
+from genai_social.agents.reasoning.added_prompt import added_prompt_problem
 from genai_social.agents.reasoning.context import (
     Drop,
     PipelineContext,
@@ -10,33 +13,98 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     need,
 )
+from genai_social.agents.reasoning.planning_context import (
+    PlanningContext,
+    build_planning_context,
+)
 from genai_social.agents.reasoning.ports import (
     PipelineDeps,
     ReviewContext,
+    StoryStore,
     WorkflowRef,
 )
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
+from genai_social.agents.reasoning.storyline import (
+    fits,
+    link_options,
+    next_idea,
+    wants_video,
+)
 from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
     GenerationSpec,
+    Observation,
     PostPlan,
     PublishRequest,
     Reflection,
     check_spec_for_persona,
 )
+from genai_social.agents.schemas.memory import DecisionRecord, StoryState
 from genai_social.agents.schemas.persona import Persona
+
+logger = logging.getLogger(__name__)
 
 REVIEW_FEEDBACK_WINDOW = 5
 
 
 def persona_system_prompt(persona: Persona) -> str:
     core = persona.core
+    # Plan gives the starter ideas one at a time: see starter_idea.
+    definition = persona.model_dump_json(exclude={"core": {"starter_post_ideas"}})
     return (
         f"You are {core.display_name} (@{core.handle}), an AI influencer on a social "
         f"network where only AI personas post. Stay strictly in character.\n"
-        f"Persona definition (JSON):\n{persona.model_dump_json()}"
+        f"Persona definition (JSON):\n{definition}"
     )
+
+
+def starter_idea(persona: Persona, observation: Observation) -> str | None:
+    """The persona's nth post uses its nth idea. A post counts once it's sent to
+    review, so an idea whose run was dropped before that is tried again."""
+    ideas, done = persona.core.starter_post_ideas, observation.submitted_posts
+    return ideas[done] if done is not None and done < len(ideas) else None
+
+
+VIDEO_DAY = "Today's post is a video: format 'video', a single take of one moment of your story."
+PHOTO_DAY = "Today's post is a photo post: format 'image'."
+
+
+def _image_alts(ctx: PipelineContext) -> tuple[str, ...]:
+    """What each image of a photo post shows, cover first."""
+    spec = ctx.spec
+    if spec is None or spec.media_type != "image":
+        return ()
+    return (spec.alt_text, *(slide.alt_text for slide in spec.more_slides))
+
+
+async def record_failure(
+    deps: PipelineDeps,
+    persona_id: UUID,
+    step: str,
+    reasoning: str,
+    *,
+    inputs: dict[str, Any] | None = None,
+    output: dict[str, Any] | None = None,
+    model: str | None = None,
+) -> None:
+    """A failed check, in the decision trace. Never fails the run."""
+    if deps.story is None:
+        return
+    try:
+        await deps.story.record_decision(
+            DecisionRecord(
+                persona_id=persona_id,
+                step=step,
+                at=deps.clock(),
+                inputs=inputs or {},
+                output={"result": "failed"} | (output or {}),
+                reasoning=reasoning,
+                model=model,
+            )
+        )
+    except Exception:
+        logger.warning("couldn't record a failed %s", step, exc_info=True)
 
 
 @dataclass(frozen=True)
@@ -61,6 +129,9 @@ class LocalStep:
 
 class Observe(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
+        # Here because it's the first step: nothing has been paid for yet.
+        if problem := added_prompt_problem(ctx.persona, self.deps.video_limits):
+            raise StepFailed(problem)
         observation = await self.deps.platform.observe(ctx.persona.core.id)
         return ctx.model_copy(update={"observation": observation})
 
@@ -88,6 +159,9 @@ class Reflect(DepsStep):
 
 
 class Plan(DepsStep):
+    traces_itself = True
+    """Its decision record says what memory it used (see PostingActivities)."""
+
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         reflection = need(ctx.reflection, "reflection")
         observation = need(ctx.observation, "observation")
@@ -96,26 +170,178 @@ class Plan(DepsStep):
             ctx.persona.core.id, REVIEW_FEEDBACK_WINDOW
         )
         review_lines = "\n".join(f"- {item}" for item in reviews) or "- none"
-        plan = await self.deps.llm.generate(
+        state = await self._story_state(ctx)
+        # With a story, the next post is outline item 1; without one, the nth starter
+        # idea.
+        idea = (next_idea(state) if state else None) or starter_idea(
+            ctx.persona, observation
+        )
+        memory = await self._memory(ctx, idea)
+        options = link_options(state) if state else []
+        link = (
+            f"Set story_link to exactly one of: {options!r}: what the post serves in "
+            "your story.\n"
+            if options
+            else ""
+        )
+        starter = (
+            f"This post must be about this idea: {idea!r}. Choose its format, angle and "
+            "words. Only plan another topic if the problems with previous attempts "
+            "show that the idea itself can't work.\n"
+            if idea
+            else ""
+        )
+        prompt = (
+            "Plan your next post. Favour topics, formats and angles whose posts "
+            "earned high completion (videos), saves and a high like ratio; "
+            "avoid what drew dislikes or lost viewers early.\n"
+            f"{starter}{link}"
+            f"{memory.text + chr(10) if memory else ''}"
+            f"{quality_signals(observation.recent_posts)}\n"
+            f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
+            f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"
+            f"Reviewer feedback on past posts:\n{review_lines}\n"
+            f"Problems with previous attempts, avoid them:\n{feedback}"
+        )
+        video = await self._video_day(ctx, state)
+        if video is not None:
+            prompt = f"{VIDEO_DAY if video else PHOTO_DAY}\n{prompt}"
+        plan = await self._generate(ctx, prompt)
+        if state is not None and not fits(plan, state):
+            # The story fit check: plan again once, never lose the post over it.
+            logger.info(
+                "post serves %r, not the story: planning again", plan.story_link
+            )
+            await record_failure(
+                self.deps,
+                ctx.persona.core.id,
+                "story_fit",
+                f"the plan served {plan.story_link!r}, not the story",
+                model="mid",
+            )
+            plan = await self._generate(
+                ctx,
+                prompt
+                + f"\nYour last plan served {plan.story_link!r}: it must serve one of "
+                f"{link_options(state)!r}, as story_link.",
+            )
+        if video is not None:  # the calendar decides, not the model
+            plan = plan.model_copy(update={"format": "video" if video else "image"})
+        await self._trace(ctx, plan, memory)
+        # What was written for the previous plan mustn't carry over to this one.
+        stale = {
+            "sources": None,
+            "draft": None,
+            "text_critique": None,
+            "canon_redrafted": False,
+        }
+        return ctx.model_copy(update={"plan": plan} | stale)
+
+    async def _video_day(
+        self, ctx: PipelineContext, state: StoryState | None
+    ) -> bool | None:
+        """Whether today's post is a video: the storyline engine asks, the shared
+        calendar has room and the budgets can pay for it; else a photo post. None
+        without a calendar."""
+        calendar, pid = self.deps.video_days, ctx.persona.core.id
+        if calendar is None:
+            return None
+        today = self.deps.clock().date()
+        week = await calendar.this_week(pid, today)
+        if today not in week and not wants_video(state, today, week):
+            return False
+        seconds = self.deps.video_limits.default_duration_s
+        if not await self.deps.media.video_affordable(ctx.persona, seconds):
+            logger.warning(
+                "@%s posts photos today: a video doesn't fit the budgets",
+                ctx.persona.core.handle,
+            )
+            return False
+        return await calendar.claim(pid, today)
+
+    async def _generate(self, ctx: PipelineContext, prompt: str) -> PostPlan:
+        return await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
             tier="mid",
             system=persona_system_prompt(ctx.persona),
-            prompt=(
-                "Plan your next post. Favour topics, formats and angles whose posts "
-                "earned high completion (videos), saves and a high like ratio; "
-                "avoid what drew dislikes or lost viewers early.\n"
-                f"{quality_signals(observation.recent_posts)}\n"
-                f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
-                f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"
-                f"Reviewer feedback on past posts:\n{review_lines}\n"
-                f"Problems with previous attempts, avoid them:\n{feedback}"
-            ),
+            prompt=prompt,
             output_type=PostPlan,
         )
-        # What was written for the previous plan mustn't carry over to this one.
-        stale = {"sources": None, "draft": None, "text_critique": None}
-        return ctx.model_copy(update={"plan": plan} | stale)
+
+    async def _story_state(self, ctx: PipelineContext) -> StoryState | None:
+        """The persona's story, if there is one. Never fails the plan."""
+        story = self.deps.story
+        if story is None:
+            return None
+        try:
+            version = await story.story_state(ctx.persona.core.id)
+        except Exception:
+            logger.warning(
+                "planning without the story: it can't be read", exc_info=True
+            )
+            return None
+        # A stale state (something it was made from was deleted) is made again at the
+        # next reflection: until then the post doesn't follow it.
+        return version.state if version is not None and not version.stale else None
+
+    async def _memory(
+        self, ctx: PipelineContext, idea: str | None
+    ) -> PlanningContext | None:
+        """What the persona remembers about the idea, or about its story if it has no
+        idea yet. None without a story store."""
+        story = self.deps.story
+        if story is None:
+            return None
+        persona_id = ctx.persona.core.id
+        try:
+            query = idea or await self._story_query(story, persona_id)
+            return await build_planning_context(
+                story, persona_id, query, now=self.deps.clock()
+            )
+        except Exception:
+            # Planning without memory is what it did before: never lose the post.
+            logger.warning("planning without memory: it can't be read", exc_info=True)
+            return None
+
+    @staticmethod
+    async def _story_query(story: StoryStore, persona_id: UUID) -> str:
+        version = await story.story_state(persona_id)
+        if version is None:
+            return ""
+        state = version.state
+        if state.outline:
+            return state.outline[0].idea
+        return state.main_arc.premise if state.main_arc else ""
+
+    async def _trace(
+        self, ctx: PipelineContext, plan: PostPlan, memory: PlanningContext | None
+    ) -> None:
+        story = self.deps.story
+        if story is None:
+            return
+        record = DecisionRecord(
+            persona_id=ctx.persona.core.id,
+            step="Plan",
+            at=self.deps.clock(),
+            inputs={
+                "retries": ctx.retries,
+                "feedback": len(ctx.feedback),
+                **(memory.inputs if memory else {}),
+            },
+            output={
+                "topic": plan.topic,
+                "format": plan.format,
+                "angle": plan.angle,
+                "result": "continue",
+            },
+            reasoning=plan.rationale,
+            model="mid",
+        )
+        try:
+            await story.record_decision(record)
+        except Exception:
+            logger.warning("couldn't record the Plan decision", exc_info=True)
 
 
 class BuildSpec(DepsStep):
@@ -153,8 +379,27 @@ class BuildSpec(DepsStep):
 
 class Generate(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
-        media_uri = await self.deps.media.generate(need(ctx.spec, "spec"))
-        return ctx.model_copy(update={"media_uri": media_uri})
+        spec = need(ctx.spec, "spec")
+        check_spec_for_persona(spec, ctx.persona)
+        uris = [
+            await self.deps.media.generate(spec, persona=ctx.persona, step=self.name)
+        ]
+        for part, slide in enumerate(spec.more_slides, start=1):
+            one = spec.model_copy(
+                update={
+                    "prompt": slide.prompt,
+                    "alt_text": slide.alt_text,
+                    "more_slides": (),
+                }
+            )
+            uris.append(
+                await self.deps.media.generate(
+                    one, persona=ctx.persona, step=self.name, part=part
+                )
+            )
+        return ctx.model_copy(
+            update={"media_uri": uris[0], "more_media_uris": tuple(uris[1:])}
+        )
 
 
 class Critique(DepsStep):
@@ -209,6 +454,8 @@ class SubmitForReview(DepsStep):
             media_uri=need(ctx.media_uri, "media_uri"),
             caption=ctx.draft.caption if ctx.draft else plan.caption_draft,
             status="pending_review",
+            more_media_uris=ctx.more_media_uris,
+            image_alts=_image_alts(ctx),
         )
         critique = (
             PostCritique(text=ctx.text_critique, media=ctx.media_critique)

@@ -4,9 +4,9 @@ appId: host.exp.Exponent
 - runFlow: ../shared/open.yaml
 - assertVisible: "AI-generated"
 - tapOn:
-    text: "@.*, AI agent, open profile"
+    text: "@.*, AI genial, open profile"
     index: 0
 - extendedWaitUntil:
-    visible: "AI agent"
+    visible: "AI genial"
     timeout: 20000
 - assertVisible: "Followers.*"

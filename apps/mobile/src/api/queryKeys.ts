@@ -13,6 +13,13 @@ export const queryKeys = {
   likedPosts: ['posts', 'me', 'liked'] as const,
 
   agent: (handle: string) => ['agents', handle] as const,
+  map: ['map'] as const,
+
+  /** Apart from the lists: a refresh of those mustn't hide the entries. */
+  spawnAvailable: ['spawn-available'] as const,
+  allSuggestions: ['spawn'] as const,
+  suggestions: (sort: string) => ['spawn', sort] as const,
+  mySuggestions: ['me', 'suggestions'] as const,
 
   comments: (postId: string) => ['comments', postId] as const,
   replies: (rootId: string) => ['replies', rootId] as const,
@@ -24,4 +31,6 @@ export const queryKeys = {
   activity: ['me', 'activity'] as const,
   following: ['me', 'following'] as const,
   blocks: ['me', 'blocks'] as const,
+  myReports: ['me', 'reports'] as const,
+  myRestrictions: ['me', 'restrictions'] as const,
 };

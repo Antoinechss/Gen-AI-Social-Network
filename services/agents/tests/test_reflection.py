@@ -18,7 +18,7 @@ from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from tests.fakes import FakeDeps
 from tests.helpers import (
     EMBODIED,
-    FACELESS,
+    OTHER_CHARACTER,
     human_comment,
     in_temporal,
     reply_record,
@@ -27,6 +27,7 @@ from tests.helpers import (
 )
 
 DAILY = DailyReflection(
+    life_timeline_summary="Hosted a picnic.",
     insights=("short budget recipes get saved the most",),
     what_worked=("price in the hook",),
     what_failed=("long ingredient lists",),
@@ -70,11 +71,12 @@ def reflect_or_skip(persona: Persona, fakes: FakeDeps) -> DailyReflection | None
 
 
 def test_reflection_gathers_last_24h_and_is_stored() -> None:
-    fakes = setup(FACELESS, DAILY)
+    fakes = setup(OTHER_CHARACTER, DAILY)
+    wanted = human_comment("more soups please", minutes_ago=60)
     fakes.platform.observation = Observation(
         recent_posts=(post("lentil soup", hours_ago=3), post("old news", hours_ago=72)),
         top_comments=(
-            human_comment("more soups please", minutes_ago=60),
+            wanted,
             human_comment("ancient comment", minutes_ago=60 * 48),
         ),
         trending_topics=(),
@@ -83,11 +85,13 @@ def test_reflection_gathers_last_24h_and_is_stored() -> None:
     fakes.memory.replies.append(reply_record("Glad you liked it!", hours_ago=2))
     fakes.memory.feedback_log.append((datetime.now(UTC), "too salesy"))
 
-    result = reflect(FACELESS, fakes)
+    result = reflect(OTHER_CHARACTER, fakes)
 
-    assert result == DAILY
+    # It keeps the ids of the comments it was made from, to be erased with them.
+    expected = DAILY.model_copy(update={"comment_ids": (wanted.comment_id,)})
+    assert result == expected
     [(_, stored)] = fakes.memory.reflections
-    assert stored == DAILY
+    assert stored == expected
     assert fakes.llm.tiers(DailyReflection) == {"mid"}
     [prompt] = fakes.llm.prompts(DailyReflection)
     for included in (
@@ -106,12 +110,6 @@ def test_reflection_gathers_last_24h_and_is_stored() -> None:
     )
 
 
-def test_non_embodied_life_timeline_is_discarded() -> None:
-    fakes = setup(FACELESS, DAILY.model_copy(update={"life_timeline_summary": "x"}))
-
-    assert reflect(FACELESS, fakes).life_timeline_summary is None
-
-
 def test_embodied_reflection_includes_life_timeline() -> None:
     daily = DAILY.model_copy(update={"life_timeline_summary": "Hosted a picnic."})
     fakes = setup(EMBODIED, daily)
@@ -121,17 +119,22 @@ def test_embodied_reflection_includes_life_timeline() -> None:
     assert "three sandwiches" in fakes.llm.prompts(DailyReflection)[0]
 
 
+NO_TIMELINE = DAILY.model_copy(update={"life_timeline_summary": None})
+
+
 def test_embodied_rule_is_a_validation_error_only_with_context() -> None:
-    data = DAILY.model_dump()
-    assert DailyReflection.model_validate(data) == DAILY  # no context: no rule
-    assert DailyReflection.model_validate(data, context={"embodied": False}) == DAILY
+    data = NO_TIMELINE.model_dump()
+    assert DailyReflection.model_validate(data) == NO_TIMELINE  # no context: no rule
+    assert (
+        DailyReflection.model_validate(data, context={"embodied": False}) == NO_TIMELINE
+    )
     with pytest.raises(ValidationError, match="life_timeline_summary is required"):
         DailyReflection.model_validate(data, context={"embodied": True})
 
 
 def test_missing_timeline_is_fed_back_to_the_model_and_retried() -> None:
     fixed = DAILY.model_copy(update={"life_timeline_summary": "Hosted a picnic."})
-    fakes = setup(EMBODIED, DAILY, fixed)  # first answer invalid, second valid
+    fakes = setup(EMBODIED, NO_TIMELINE, fixed)  # first answer invalid, second valid
 
     assert reflect(EMBODIED, fakes) == fixed
     first, second = fakes.llm.prompts(DailyReflection)
@@ -143,7 +146,7 @@ def test_missing_timeline_is_fed_back_to_the_model_and_retried() -> None:
 
 
 def test_embodied_reflection_fails_non_retryably_after_model_retries() -> None:
-    fakes = setup(EMBODIED, DAILY)  # every answer lacks the timeline
+    fakes = setup(EMBODIED, NO_TIMELINE)  # every answer lacks the timeline
 
     with pytest.raises(WorkflowFailureError) as failure:
         reflect(EMBODIED, fakes)
@@ -159,10 +162,10 @@ def test_embodied_reflection_fails_non_retryably_after_model_retries() -> None:
 
 
 def test_next_post_reflect_step_reads_latest_daily_reflection() -> None:
-    fakes = setup(FACELESS, DAILY)
-    reflect(FACELESS, fakes)
+    fakes = setup(OTHER_CHARACTER, DAILY)
+    reflect(OTHER_CHARACTER, fakes)
 
-    run(FACELESS, fakes)  # posting pipeline with the same memory
+    run(OTHER_CHARACTER, fakes)  # posting pipeline with the same memory
 
     [reflect_prompt] = fakes.llm.prompts(Reflection)
     assert "short budget recipes get saved the most" in reflect_prompt
@@ -170,9 +173,34 @@ def test_next_post_reflect_step_reads_latest_daily_reflection() -> None:
 
 
 def test_budget_exceeded_skips_the_daily_reflection() -> None:
-    fakes = setup(FACELESS, DAILY)
+    fakes = setup(OTHER_CHARACTER, DAILY)
     fakes.llm.errors[DailyReflection] = BudgetExceeded("global daily budget: used up")
 
-    assert reflect_or_skip(FACELESS, fakes) is None
+    assert reflect_or_skip(OTHER_CHARACTER, fakes) is None
     assert fakes.llm.count(DailyReflection) == 1  # not retried
     assert fakes.memory.reflections == []
+
+
+def test_a_day_that_cannot_be_remembered_is_retried_then_the_run_goes_on() -> None:
+    from dataclasses import replace
+
+    from genai_social.fakes.story import InMemoryStoryStore
+
+    fakes = setup(OTHER_CHARACTER, DAILY)
+    store = InMemoryStoryStore()
+    attempts: list[int] = []
+
+    async def fail(*_: object, **__: object) -> None:
+        attempts.append(1)
+        raise ConnectionError("database unavailable")
+
+    store.signals_since = fail  # type: ignore[method-assign, assignment]
+    fakes.deps = replace(fakes.deps, story=store)
+
+    result = reflect(OTHER_CHARACTER, fakes)
+
+    assert result is not None  # the reflection is stored and returned anyway
+    assert len(fakes.memory.reflections) == 1
+    # Retried by the policy, not swallowed: 3 attempts for the day, 3 more for the
+    # story update, which reads signals too (and also goes on without it).
+    assert len(attempts) == 6

@@ -6,8 +6,9 @@ services:
       POSTGRES_PASSWORD: genai
       POSTGRES_DB: genai
     ports:
-      # 5433 on the host by default so it doesn't clash with a local Postgres.
-      - "${GENAI_DB_PORT:-5433}:5432"
+      # 5433 on the host by default so it doesn't clash with a local Postgres. On this
+      # machine only: the password is public, so nobody on the network may reach it.
+      - "127.0.0.1:${GENAI_DB_PORT:-5433}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -16,6 +17,28 @@ services:
       timeout: 5s
       retries: 10
 
+  # S3-compatible storage for generated media, like Cloudflare R2 on a server. The keys
+  # are for local development only. Anyone can read genai-public, which only holds
+  # published posts' files; genai-private needs the keys.
+  s3:
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -master.volumeSizeLimitMB=1024
+    ports:
+      - "127.0.0.1:${GENAI_S3_PORT:-8333}:8333" # this machine only: the keys are public
+    volumes:
+      - s3-data:/data
+      - ./scripts/s3/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   # Fixed local addresses (scripts/Caddyfile). Only dev-up.sh starts it: the profile
   # keeps it out of a plain `docker compose up`.
   proxy:
@@ -23,8 +46,12 @@ services:
     profiles: ["dev"]
     ports:
       - "127.0.0.1:80:80" # this machine only
+      # Published media, read-only. GENAI_MEDIA_BIND=0.0.0.0 lets a phone on your
+      # Wi-Fi load it.
+      - "${GENAI_MEDIA_BIND:-127.0.0.1}:8334:8334"
     volumes:
       - ./scripts/Caddyfile:/etc/caddy/Caddyfile:ro
 
 volumes:
   postgres-data:
+  s3-data:

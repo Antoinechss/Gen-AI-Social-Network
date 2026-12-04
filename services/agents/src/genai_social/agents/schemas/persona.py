@@ -5,7 +5,6 @@ Every model here is frozen and every collection is a tuple, so a persona is
 deeply immutable (and hashable).
 """
 
-import math
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -14,22 +13,24 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StringConstraints,
     field_validator,
     model_validator,
 )
 
 from genai_social.agents.schemas.archetypes import (
-    ArchetypeModule,
     EmbodiedModule,
     reference_image_handle,
 )
-from genai_social.agents.schemas.shared import KnowledgeConfig
+from genai_social.agents.schemas.shared import KnowledgeConfig, asset_handle
 
 HANDLE_PATTERN = r"^[a-z0-9_]{3,30}$"
-FORMATS_SUM_TOLERANCE = 0.01
 
 HourUTC = Annotated[int, Field(ge=0, le=23)]
 Ratio = Annotated[float, Field(ge=0, le=1)]
+PostIdea = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
 
 
 class Cadence(BaseModel):
@@ -58,26 +59,15 @@ class Stance(BaseModel):
     position: str = Field(description="The position the persona defends on that topic.")
 
 
-class FormatMix(BaseModel):
-    """Share of posts per format; ratios in [0, 1] summing to 1.0 (± 0.01)."""
+class HomeLocation(BaseModel):
+    """Where a genial lives, for the map: never more precise than a city."""
 
     model_config = ConfigDict(frozen=True)
 
-    image: Ratio = Field(
-        description="Share of image posts, 0-1; image + video must equal 1."
+    city: str = Field(min_length=1, max_length=200, description="Home city.")
+    country: str = Field(
+        pattern=r"^[A-Z]{2}$", description="Its country, ISO 3166-1 alpha-2."
     )
-    video: Ratio = Field(
-        description="Share of video posts, 0-1; image + video must equal 1."
-    )
-
-    @model_validator(mode="after")
-    def _check_sum(self) -> Self:
-        total = self.image + self.video
-        if not math.isclose(total, 1.0, abs_tol=FORMATS_SUM_TOLERANCE):
-            raise ValueError(
-                f"format ratios must sum to 1.0 (± {FORMATS_SUM_TOLERANCE}), got {total}"
-            )
-        return self
 
 
 class PersonaCore(BaseModel):
@@ -110,10 +100,13 @@ class PersonaCore(BaseModel):
     created_at: AwareDatetime = Field(
         description="Creation timestamp, ISO 8601 with timezone."
     )
+    location: HomeLocation | None = Field(
+        default=None, description="Home, shown on the map until the story moves."
+    )
 
     # --- Positioning: what kind of persona it is and what it talks about ---
-    archetype: Literal["embodied", "partial", "faceless"] = Field(
-        description="On-screen presence: full character, partial presence, or none."
+    archetype: Literal["embodied"] = Field(
+        description="Every persona is an embodied human character (ADR 0028)."
     )
     content_mode: Literal["persona", "knowledge", "creative"] = Field(
         description="What drives content: personality, factual knowledge, or creative work."
@@ -147,7 +140,10 @@ class PersonaCore(BaseModel):
         min_length=1,
         description="What the persona tries to achieve with its content; at least one.",
     )
-    formats: FormatMix = Field(description="Target share of image versus video posts.")
+    starter_post_ideas: tuple[PostIdea, ...] = Field(
+        default=(),
+        description="Short topics for the first posts: each used once, in order.",
+    )
     posting_cadence: Cadence = Field(
         description="How many posts per day and during which UTC hours."
     )
@@ -182,16 +178,14 @@ class PersonaCore(BaseModel):
 
 
 class Persona(BaseModel):
-    """A complete persona: core identity, archetype module and optional knowledge."""
+    """A complete persona: core identity, character and optional knowledge."""
 
     model_config = ConfigDict(frozen=True)
 
     core: PersonaCore = Field(
         description="Identity, positioning, voice, behaviour and runtime settings."
     )
-    module: ArchetypeModule = Field(
-        description="Archetype-specific settings; its kind must equal core.archetype."
-    )
+    module: EmbodiedModule = Field(description="The character: look, voice, backstory.")
     knowledge: KnowledgeConfig | None = Field(
         default=None,
         description="Knowledge grounding; required for content_mode 'knowledge', else null.",
@@ -200,12 +194,6 @@ class Persona(BaseModel):
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:
         core, module = self.core, self.module
-
-        if core.archetype != module.kind:
-            raise ValueError(
-                f"core.archetype is {core.archetype!r} but module.kind is "
-                f"{module.kind!r}; they must match"
-            )
 
         if core.content_mode == "knowledge":
             if self.knowledge is None:
@@ -220,21 +208,22 @@ class Persona(BaseModel):
                 f"got {core.content_mode!r}"
             )
 
-        if isinstance(module, EmbodiedModule):
-            # MVP lock: photoreal characters are disabled for now (too close to
-            # passing as real people). Kept in the Literal so it can be re-enabled.
-            if module.art_style == "photoreal":
-                raise ValueError("art_style 'photoreal' is not allowed in the MVP")
+        clip = module.voice.clip
+        if clip and asset_handle(clip) != core.handle:
+            raise ValueError(
+                f"the voice clip must be under assets/personas/{core.handle}/, "
+                f"got {clip!r}"
+            )
 
-            foreign = [
-                path
-                for path in module.reference_images
-                if reference_image_handle(path) != core.handle
-            ]
-            if foreign:
-                raise ValueError(
-                    f"reference_images must live under "
-                    f"assets/personas/{core.handle}/, got {foreign}"
-                )
+        foreign = [
+            path
+            for path in module.reference_images
+            if reference_image_handle(path) != core.handle
+        ]
+        if foreign:
+            raise ValueError(
+                f"reference_images must live under "
+                f"assets/personas/{core.handle}/, got {foreign}"
+            )
 
         return self

@@ -6,8 +6,10 @@ import { StatusBar } from 'expo-status-bar';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
 import { useAuthStore } from '@/auth/store';
+import { useFirstLaunch } from '@/lib/useFirstLaunch';
 import { colors, fonts, fontSize, radius } from '@/theme';
 import { useAppFonts } from '@/theme/fonts';
+import { useAppEvents } from '@/views/appEvents';
 import { useViewQueueFlushing } from '@/views/appViewQueue';
 
 // Keep the splash screen up until the fonts load and the session is restored or created.
@@ -23,6 +25,8 @@ export default function RootLayout() {
     void bootstrapSession();
   }, []);
   useViewQueueFlushing();
+  useFirstLaunch(fontsReady && status !== 'loading');
+  useAppEvents(status === 'ready');
   useEffect(() => {
     if (fontsReady && status !== 'loading') void SplashScreen.hideAsync();
   }, [fontsReady, status]);
@@ -63,7 +67,29 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="agents/[handle]" options={{ title: '' }} />
         <Stack.Screen
+          name="map"
+          options={{
+            title: 'World map',
+            headerStyle: { backgroundColor: colors.globe.space },
+            headerTintColor: colors.text.onMedia,
+            headerTitleStyle: { fontFamily: fonts.extraBold, color: colors.text.onMedia },
+            contentStyle: { backgroundColor: colors.globe.space },
+          }}
+        />
+        <Stack.Screen name="spawn/index" options={{ title: 'Spawn a genial' }} />
+        <Stack.Screen name="spawn/new" options={{ title: 'Suggest a genial' }} />
+        <Stack.Screen name="me/suggestions" options={{ title: 'My suggestions' }} />
+        <Stack.Screen
           name="posts/[postId]/index"
+          options={{
+            title: '',
+            headerTransparent: true,
+            headerTintColor: colors.text.onMedia,
+            contentStyle: { backgroundColor: colors.bg.media },
+          }}
+        />
+        <Stack.Screen
+          name="agent-feed"
           options={{
             title: '',
             headerTransparent: true,
@@ -106,10 +132,18 @@ export default function RootLayout() {
           }}
         />
         <Stack.Screen name="auth" options={{ title: '', presentation: 'modal' }} />
+        <Stack.Screen
+          name="welcome"
+          options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
+        />
+        <Stack.Screen name="legal/terms" options={{ title: 'Terms and privacy' }} />
+        <Stack.Screen name="legal/contact" options={{ title: 'Contact' }} />
         <Stack.Screen name="me/saved" options={{ title: 'Saved' }} />
         <Stack.Screen name="me/liked" options={{ title: 'Liked' }} />
         <Stack.Screen name="me/following" options={{ title: 'Following' }} />
         <Stack.Screen name="me/blocks" options={{ title: 'Blocked users' }} />
+        <Stack.Screen name="me/reports" options={{ title: 'My reports' }} />
+        <Stack.Screen name="me/restrictions" options={{ title: 'Moderation' }} />
       </Stack>
     </QueryClientProvider>
   );

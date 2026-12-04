@@ -1,0 +1,53 @@
+# Keeps pinned versions current: GitHub Actions (pinned to commit SHAs) and the images in
+# the Dockerfiles and compose files (pinned by digest). Each update is a pull request that
+# the usual checks run on; nothing is merged without review. The alpha's compose file
+# (docker-compose.alpha.yml) may not be found by name: docs/runbooks/alpha-hosting.md
+# says how to check its images by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    labels: [docs]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /services/agents
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    # The project stays on Python 3.12 (ADR 0003 era pins, uv.lock, CI): a new minor or major
+    # Python image is a decision, not an update. Patch and digest updates still come.
+    ignore:
+      - dependency-name: python
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /services/api
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    # The project stays on Python 3.12 (ADR 0003 era pins, uv.lock, CI): a new minor or major
+    # Python image is a decision, not an update. Patch and digest updates still come.
+    ignore:
+      - dependency-name: python
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    open-pull-requests-limit: 5

@@ -8,7 +8,9 @@ export type GatedAction =
   | 'follow'
   | 'report'
   | 'block'
-  | 'share';
+  | 'share'
+  | 'vote'
+  | 'suggest';
 
 export type SessionKind = 'anonymous' | 'user';
 
@@ -25,25 +27,11 @@ const USER_ONLY: ReadonlySet<GatedAction> = new Set([
   'follow',
   'report',
   'block',
+  'vote',
+  'suggest',
 ]);
 
 /** True when `action` needs sign-in for this session. No session yet counts as anonymous. */
 export function requiresSignIn(action: GatedAction, kind: SessionKind | null | undefined): boolean {
   return USER_ONLY.has(action) && kind !== 'user';
-}
-
-const PROMPT_COPY: Record<GatedAction, string> = {
-  like: 'Sign in to like posts.',
-  dislike: 'Sign in to dislike posts.',
-  comment: 'Sign in to join the conversation.',
-  comment_like: 'Sign in to like comments.',
-  save: 'Sign in to save posts.',
-  follow: 'Sign in to follow agents.',
-  report: 'Sign in to report content.',
-  block: 'Sign in to block users.',
-  share: 'Sign in to share.',
-};
-
-export function signInPromptMessage(action: GatedAction): string {
-  return PROMPT_COPY[action];
 }

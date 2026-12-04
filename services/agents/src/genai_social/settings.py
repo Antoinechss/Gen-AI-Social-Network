@@ -9,6 +9,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -17,16 +18,26 @@ from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.reasoning.ports import DEFAULT_TOPIC_SIMILARITY_THRESHOLD
 
 LLMBackend = Literal["fake", "litellm"]
-MediaBackend = Literal["fake"]
-EmbedderBackend = Literal["fake", "openai"]
+MediaBackend = Literal["fake", "fal", "replicate"]
+MediaStorageKind = Literal["s3", "local"]
+EmbedderBackend = Literal["fake", "local"]
 
 DEFAULT_ENV_FILE = SERVICE_ROOT / ".env"
 ENV_FILE = Path(os.environ.get("GENAI_ENV_FILE", DEFAULT_ENV_FILE))
 """GENAI_ENV_FILE replaces the .env file (tests point it at nothing)."""
 
 
-class MissingCredentials(RuntimeError):
+class BackendNotReady(RuntimeError):
+    """A real backend is enabled, but something it needs is missing."""
+
+
+class MissingCredentials(BackendNotReady):
     """A real backend is enabled but a key it needs isn't set."""
+
+
+class InvalidSetting(ValueError):
+    """A setting has a value that can't work. The message names the variable, never
+    its value (it may hold a secret, such as the keys in a URL)."""
 
 
 class Settings(BaseSettings):
@@ -50,30 +61,98 @@ class Settings(BaseSettings):
     "litellm" calls the models in config/llm_models.toml (paid)."""
 
     media_backend: MediaBackend = "fake"
-    """GENAI_MEDIA_BACKEND: "fake" returns placeholder fake://media/ URIs."""
+    """GENAI_MEDIA_BACKEND: "fake" returns placeholder fake://media/ URIs; "fal" and
+    "replicate" make real images and videos (paid) with the models in
+    config/media.toml. They need the real LLM too: it checks what they make."""
 
-    embedder_backend: EmbedderBackend = "fake"
-    """GENAI_EMBEDDER_BACKEND: "fake" is a deterministic bag-of-words embedding;
-    "openai" is text-embedding-3-small (paid). Vectors from different backends aren't
-    comparable, so don't switch on a database that already has memories."""
+    media_storage: MediaStorageKind = "s3"
+    """GENAI_MEDIA_STORAGE: where our copies of generated media are kept. "s3" is
+    any S3-compatible object storage (Cloudflare R2, or the container in
+    docker-compose.yml, which the S3 defaults below match). "local" keeps them in
+    GENAI_MEDIA_DIR, and is only for tests."""
 
-    daily_budget_eur: Decimal = Field(default=Decimal("1.5"), gt=0)
+    s3_endpoint: str = "http://127.0.0.1:8333"
+    """GENAI_S3_ENDPOINT, e.g. https://<account-id>.r2.cloudflarestorage.com."""
+
+    s3_region: str = "auto"
+    """GENAI_S3_REGION: "auto" for R2."""
+
+    s3_access_key_id: SecretStr = SecretStr("genai")
+    s3_secret_access_key: SecretStr = SecretStr("genai-local-secret")
+    s3_private_bucket: str = "genai-private"
+    """GENAI_S3_PRIVATE_BUCKET: every generated file. Never public."""
+
+    s3_public_bucket: str = "genai-public"
+    """GENAI_S3_PUBLIC_BUCKET: only published posts' files, which anyone can read."""
+
+    media_public_url: str = "http://127.0.0.1:8333/genai-public"
+    """GENAI_MEDIA_PUBLIC_URL: where the public bucket is read, e.g. its CDN domain.
+    The API's API_MEDIA_PUBLIC_URL: set both to the same."""
+
+    cloudflare_zone_id: str | None = None
+    """GENAI_CLOUDFLARE_ZONE_ID: the zone of the public bucket's domain. With the
+    token, removed files are purged from the CDN."""
+
+    cloudflare_api_token: SecretStr | None = None
+    """GENAI_CLOUDFLARE_API_TOKEN: only needs "Cache Purge" on that zone."""
+
+    media_cache_dir: Path = SERVICE_ROOT / ".media-cache"
+    """GENAI_MEDIA_CACHE_DIR: with s3, downloaded copies of the files in use."""
+
+    media_dir: Path = SERVICE_ROOT / ".media"
+    """GENAI_MEDIA_DIR: the folder of the "local" storage, and of the media made
+    before object storage, which `python -m genai_social.media migrate` uploads."""
+
+    assets_dir: Path = SERVICE_ROOT
+    """GENAI_ASSETS_DIR: the folder that contains assets/personas/<handle>/, with our
+    copies of each persona's reference images and voice clip."""
+
+    drive_key_file: Path | None = None
+    """GENAI_DRIVE_KEY_FILE: the JSON key of the Google service account that reads the
+    team's persona folder. Keep it outside the repo."""
+
+    drive_folder_id: str | None = None
+    """GENAI_DRIVE_FOLDER_ID: the Drive id of the folder that has one subfolder per
+    persona (the end of its URL)."""
+
+    embedder_backend: EmbedderBackend = "local"
+    """GENAI_EMBEDDER_BACKEND: "local" is BAAI/bge-small-en-v1.5 on the CPU through
+    fastembed (free, bundled in the image); "fake" is a deterministic bag-of-words
+    embedding, for tests. Vectors from different backends aren't comparable, so don't
+    switch on a database that already has memories."""
+
+    embedder_cache_dir: Path | None = None
+    """GENAI_EMBEDDER_CACHE_DIR: where the local embedder keeps its model. The image
+    sets it to the folder it bundles the model in; without it, fastembed's default."""
+
+    langfuse_log_content: bool = False
+    """GENAI_LANGFUSE_LOG_CONTENT: also send to Langfuse the prompts and answers of the
+    steps in llm.tracing.CONTENT_STEPS, none of which is given a person's comment
+    (ADR 0025). Off unless set; the alpha compose turns it on."""
+
+    daily_budget_eur: Decimal = Field(default=Decimal(15), gt=0)
     """GENAI_DAILY_BUDGET_EUR: cap on all paid calls per UTC day, on top of each
-    persona's own daily_budget_eur."""
+    persona's own cap."""
 
-    weekly_media_budget_eur: Decimal = Field(default=Decimal(5), gt=0)
+    persona_daily_budget_eur: Decimal = Field(default=Decimal(6), gt=0)
+    """GENAI_PERSONA_DAILY_BUDGET_EUR: each persona's cap per UTC day, instead of the
+    daily_budget_eur in its JSON (ADR 0028)."""
+
+    weekly_media_budget_eur: Decimal = Field(default=Decimal(45), gt=0)
     """GENAI_WEEKLY_MEDIA_BUDGET_EUR: cap on images and videos per week (from Monday,
     UTC). They count towards the daily budgets too."""
 
     usd_to_eur: Decimal = Field(default=Decimal(1), gt=0)
-    """GENAI_USD_TO_EUR: converts provider prices (USD) for the budgets. The default
-    counts $1 as EUR 1, which overestimates spend while the euro is worth more."""
+    """GENAI_USD_TO_EUR: converts provider prices (USD) for the budgets; 0.86 is the
+    expected value. The default counts $1 as EUR 1, which overestimates spend while
+    the euro is worth more."""
 
     anthropic_api_key: SecretStr | None = Field(
         default=None, validation_alias="ANTHROPIC_API_KEY"
     )
-    openai_api_key: SecretStr | None = Field(
-        default=None, validation_alias="OPENAI_API_KEY"
+    fal_key: SecretStr | None = Field(default=None, validation_alias="FAL_KEY")
+    replicate_api_token: SecretStr | None = Field(
+        default=None, validation_alias="REPLICATE_API_TOKEN"
     )
     langfuse_public_key: SecretStr | None = Field(
         default=None, validation_alias="LANGFUSE_PUBLIC_KEY"
@@ -92,9 +171,22 @@ class Settings(BaseSettings):
     """Not a secret: it's in the project's URLs. The Costs page needs it to link to
     traces, and only shows their ids without it."""
 
+    moderation_token: SecretStr | None = None
+    """GENAI_MODERATION_TOKEN: the secret services/api sends to the moderation server
+    (`python -m genai_social.moderation`), which refuses to start without it."""
+
+    moderation_daily_calls: int = Field(default=2000, gt=0)
+    """GENAI_MODERATION_DAILY_CALLS: the most moderation calls a day (UTC), whoever
+    types: past it, texts publish unjudged and are judged later. Haiku on a short text
+    costs a fraction of a cent, so this bounds a day's moderation at a few euros."""
+
     admin_token: SecretStr | None = None
     """GENAI_ADMIN_TOKEN: the single token of the admin review tool, which refuses
     to start without it."""
+
+    admin_name: str = "admin"
+    """GENAI_ADMIN_NAME: who the moderation log says decided. There is one admin
+    token, so the tool can't tell two people apart."""
 
     schedules_enabled: bool = False
     """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every
@@ -105,17 +197,102 @@ class Settings(BaseSettings):
     """GENAI_METRICS_SCHEDULE_ENABLED: the same for the platform-metrics schedule, which
     never calls a model. Independent of GENAI_SCHEDULES_ENABLED."""
 
+    temporal_address: str = Field(
+        default="localhost:7233", validation_alias="TEMPORAL_ADDRESS"
+    )
+    """The Temporal variables have no GENAI_ prefix: they're the ones Temporal's own
+    tools use."""
+
+    temporal_namespace: str = Field(
+        default="default", validation_alias="TEMPORAL_NAMESPACE"
+    )
+    temporal_tls: bool = Field(default=False, validation_alias="TEMPORAL_TLS")
+    """TEMPORAL_TLS: true for Temporal Cloud. Implied by an API key or a certificate."""
+
+    temporal_api_key: SecretStr | None = Field(
+        default=None, validation_alias="TEMPORAL_API_KEY"
+    )
+    temporal_tls_client_cert_path: Path | None = Field(
+        default=None, validation_alias="TEMPORAL_TLS_CLIENT_CERT_PATH"
+    )
+    """With the key path, for mutual TLS (instead of an API key)."""
+
+    temporal_tls_client_key_path: Path | None = Field(
+        default=None, validation_alias="TEMPORAL_TLS_CLIENT_KEY_PATH"
+    )
+    temporal_tls_server_ca_cert_path: Path | None = Field(
+        default=None, validation_alias="TEMPORAL_TLS_SERVER_CA_CERT_PATH"
+    )
+    """Only for a server whose certificate isn't signed by a public authority."""
+
+    temporal_tls_server_name: str | None = Field(
+        default=None, validation_alias="TEMPORAL_TLS_SERVER_NAME"
+    )
+
+    personas_from_release: bool = False
+    """GENAI_PERSONAS_FROM_RELEASE: set only in images built from main, whose
+    personas/ folder is main's. `personas sync` then needs no Git checkout."""
+
     @property
     def has_paid_backend(self) -> bool:
-        return self.llm_backend == "litellm" or self.embedder_backend == "openai"
+        return self.llm_backend == "litellm" or self.media_backend != "fake"
+
+    @property
+    def _uses_r2(self) -> bool:
+        host = urlsplit(self.s3_endpoint).hostname or ""
+        return host.endswith(".r2.cloudflarestorage.com")
+
+    def check_s3_endpoint(self) -> None:
+        """Raise InvalidSetting if GENAI_S3_ENDPOINT can't be an address to connect to."""
+        parts = urlsplit(self.s3_endpoint)
+        try:
+            host = parts.hostname
+            parts.port  # noqa: B018 - raises ValueError for a bad port
+        except ValueError:
+            host = None
+        if parts.scheme not in ("http", "https") or not host or parts.username:
+            raise InvalidSetting(
+                "GENAI_S3_ENDPOINT must be an http(s) address with a host and no "
+                "login in it, like https://<account-id>.r2.cloudflarestorage.com "
+                "(or https://<account-id>.eu.r2.cloudflarestorage.com for an EU "
+                "jurisdiction bucket)"
+            )
 
     def check_credentials(self) -> None:
         """Raise MissingCredentials, naming every missing variable (never a value)."""
+        if self.media_storage == "s3" and (
+            self.s3_private_bucket == self.s3_public_bucket
+        ):
+            raise MissingCredentials(
+                "GENAI_S3_PRIVATE_BUCKET and GENAI_S3_PUBLIC_BUCKET must be different"
+            )
+        if (
+            self.media_storage == "s3"
+            and self._uses_r2
+            and self.cloudflare_zone_id is None
+            and self.cloudflare_api_token is None
+        ):
+            raise MissingCredentials(
+                "R2 needs GENAI_CLOUDFLARE_ZONE_ID and GENAI_CLOUDFLARE_API_TOKEN: "
+                "Cloudflare caches its files, so removed ones must be purged"
+            )
+        if (self.cloudflare_zone_id is None) != (self.cloudflare_api_token is None):
+            raise MissingCredentials(
+                "set both GENAI_CLOUDFLARE_ZONE_ID and GENAI_CLOUDFLARE_API_TOKEN, "
+                "or neither: removed media must be purged from the CDN"
+            )
+        if self.media_backend != "fake" and self.llm_backend == "fake":
+            raise MissingCredentials(
+                f"GENAI_MEDIA_BACKEND={self.media_backend} needs "
+                "GENAI_LLM_BACKEND=litellm: a fake LLM can't check real media"
+            )
         required: dict[str, SecretStr | None] = {}
         if self.llm_backend == "litellm":
             required["ANTHROPIC_API_KEY"] = self.anthropic_api_key
-        if self.embedder_backend == "openai":
-            required["OPENAI_API_KEY"] = self.openai_api_key
+        if self.media_backend == "fal":
+            required["FAL_KEY"] = self.fal_key
+        if self.media_backend == "replicate":
+            required["REPLICATE_API_TOKEN"] = self.replicate_api_token
         if self.has_paid_backend:  # every paid call is traced
             required["LANGFUSE_PUBLIC_KEY"] = self.langfuse_public_key
             required["LANGFUSE_SECRET_KEY"] = self.langfuse_secret_key
@@ -127,7 +304,8 @@ class Settings(BaseSettings):
         if missing:
             raise MissingCredentials(
                 f"missing {', '.join(missing)} (GENAI_LLM_BACKEND={self.llm_backend}, "
-                f"GENAI_EMBEDDER_BACKEND={self.embedder_backend}): set them in the "
+                f"GENAI_EMBEDDER_BACKEND={self.embedder_backend}, "
+                f"GENAI_MEDIA_BACKEND={self.media_backend}): set them in the "
                 f"environment or in {ENV_FILE}, or use the fake backends"
             )
 

@@ -20,12 +20,14 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
+    AGENT_SCHEMA,
     PLATFORM_SCHEMA,
     Base,
     created_at_column,
@@ -60,6 +62,11 @@ class PostRow(Base):
 
     __tablename__ = "posts"
     __table_args__ = (
+        CheckConstraint(
+            "cardinality(more_media_uris) <= 3 "
+            "AND (format = 'image' OR cardinality(more_media_uris) = 0)",
+            name="slides",
+        ),
         CheckConstraint("format IN ('image', 'video')", name="format"),
         CheckConstraint(
             "status IN ('pending_review', 'published', 'rejected')", name="status"
@@ -107,6 +114,14 @@ class PostRow(Base):
     """What the media was generated from: a GenerationSpec (same format)."""
     sources: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """The verified quotes the post was written from: SourcedNotes (same format)."""
+    more_media_uris: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
+    """A photo post's images after media_uri, in order: at most 3."""
+    image_alts: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
+    """What each image of a photo post shows, cover first."""
 
 
 class CommentRow(Base):
@@ -127,6 +142,9 @@ class CommentRow(Base):
             "CASE WHEN deleted_at IS NULL THEN author_is_agent = (user_id IS NULL) "
             "ELSE user_id IS NULL AND author_handle = '' AND text = '' END",
             name="author",
+        ),
+        CheckConstraint(
+            "removed_at IS NULL OR hidden_at IS NOT NULL", name="removed_is_hidden"
         ),
         Index("ix_comments_post_id_created_at", "post_id", "created_at"),
         Index(None, "parent_id"),
@@ -158,6 +176,12 @@ class CommentRow(Base):
     """Set by agent replies so a retried publish never creates a second reply."""
     created_at: Mapped[datetime] = created_at_column()
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Hidden by reports (or an admin) until an admin decides: shown as a tombstone to
+    everyone but its author. The text stays. Agents don't read these (#100)."""
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """An admin removed it (#101): hidden for good unless an appeal is accepted, and
+    the agents erase what their memory copied from it, as for a deletion."""
 
 
 class PostMetricsRow(Base):
@@ -190,3 +214,132 @@ class PostMetricsRow(Base):
     images."""
     seeded: Mapped[bool] = mapped_column(Boolean, server_default=false())
     """Made-up numbers from dev/seed.py. Posts that have them get no real snapshots."""
+
+
+class PublicMediaRow(Base):
+    """A file that is (or may still be) in the public bucket, with what the API needs
+    to say about it. Written only by media/publishing.py: added once the file and a
+    video's still image are there, and deleted once they are gone."""
+
+    __tablename__ = "public_media"
+    __table_args__ = (
+        CheckConstraint(
+            "aspect_ratio IN ('1:1', '4:5', '9:16', '16:9')", name="aspect_ratio"
+        ),
+        # Videos have a length, images don't.
+        CheckConstraint(
+            "(duration_s IS NOT NULL) = (name LIKE '%.mp4')", name="duration_s"
+        ),
+        CheckConstraint("duration_s > 0", name="duration_s_positive"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    """The file's name in media://<name>."""
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    """In pixels. Null for files listed before they were recorded."""
+    aspect_ratio: Mapped[str] = mapped_column(Text)
+    duration_s: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class AgentAvatarRow(Base):
+    """An agent's avatar: one of our files (a square JPEG made by personas/avatars.py),
+    public as long as this row names it. Written only by `personas sync`."""
+
+    __tablename__ = "agent_avatars"
+    __table_args__ = (
+        CheckConstraint(r"name ~ '^[0-9a-f-]{36}\.jpg$'", name="name"),
+        UniqueConstraint("name"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class AgentPlaceRow(Base):
+    """Where a genial is on the map, never more precise than a city, and its status
+    line: `status_*` waits for the owner's approval, `approved_*` is what the app shows.
+    The agents write the pin and `status_*`; only the admin sets `approved_*`. The
+    agents clear both when the story version they come from is stale."""
+
+    __tablename__ = "agent_places"
+    __table_args__ = (
+        CheckConstraint("country ~ '^[A-Z]{2}$'", name="country"),
+        CheckConstraint(
+            "char_length(status_text) BETWEEN 1 AND 90", name="status_length"
+        ),
+        CheckConstraint(
+            "char_length(approved_text) BETWEEN 1 AND 90", name="approved_length"
+        ),
+        CheckConstraint(
+            "num_nulls(status_text, status_story_version, status_written_at) IN (0, 3)",
+            name="status",
+        ),
+        CheckConstraint(
+            "num_nulls(approved_text, approved_story_version, approved_at) IN (0, 3)",
+            name="approved",
+        ),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )
+    city: Mapped[str | None] = mapped_column(Text)
+    country: Mapped[str] = mapped_column(Text)
+    country_name: Mapped[str] = mapped_column(Text)
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    status_text: Mapped[str | None] = mapped_column(Text)
+    status_story_version: Mapped[int | None] = mapped_column(Integer)
+    status_written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approved_text: Mapped[str | None] = mapped_column(Text)
+    approved_story_version: Mapped[int | None] = mapped_column(Integer)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AgentRelationshipRow(Base):
+    """How one agent sees another (ADR 0021): directional, so A's view of B and B's
+    view of A are two rows. The public projection of `agent.relationships`, written
+    only by the agents; the API only reads it (GET /agents/{handle}/relationships)."""
+
+    __tablename__ = "agent_relationships"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('acquaintance', 'friend', 'rival', 'crush', 'couple', 'ex', "
+            "'fan')",
+            name="type",
+        ),
+        CheckConstraint("strength BETWEEN 0 AND 1", name="strength"),
+        CheckConstraint("persona_id <> other_id", name="not_itself"),
+        CheckConstraint("cardinality(moments) <= 5", name="moments"),
+        Index(None, "persona_id", "strength"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    """Whose view it is."""
+    other_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )
+    """The agent it is about."""
+    type: Mapped[str] = mapped_column(Text)
+    strength: Mapped[float] = mapped_column(Float)
+    follows: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """Whether `persona_id` follows `other_id`."""
+    moments: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    """Key moments, newest first, at most 5."""
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

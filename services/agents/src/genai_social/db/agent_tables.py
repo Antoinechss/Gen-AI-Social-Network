@@ -19,11 +19,12 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    Uuid,
     false,
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.agents.reasoning.ports import EMBEDDING_DIMENSIONS
@@ -70,6 +71,23 @@ class PersonaRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class PersonaPauseRow(Base):
+    """An agent the admin paused (#167). Its own table, so that `personas sync`, which
+    replaces a persona, never undoes it. Schedule sync keeps these agents' schedules
+    paused."""
+
+    __tablename__ = "persona_pauses"
+    __table_args__ = (
+        CheckConstraint(r"reason ~ '\S'", name="reason"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    reason: Mapped[str] = mapped_column(Text)
+    paused_by: Mapped[str] = mapped_column(Text)
+    paused_at: Mapped[datetime] = created_at_column()
 
 
 class PostMemoryRow(Base):
@@ -195,14 +213,14 @@ class CostEventRow(Base):
     run_id: Mapped[str | None] = mapped_column(Text)
     step: Mapped[str] = mapped_column(Text)
     units: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
-    """tokens_in, tokens_out, seconds, images: those used. Empty until settled."""
+    """The fields of prices.Units that were used. Empty until settled."""
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(16, 10))
-    """What counts: reported_usd if there is one, otherwise computed_usd. The worst
-    case until settled."""
+    """What counts: reported_usd if there is one, otherwise computed_usd (the highest of
+    the two for media). The worst case until settled."""
     computed_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
     """From config/prices.toml."""
     reported_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
-    """From the provider's client (LiteLLM)."""
+    """From LiteLLM, or worked out from the media provider's billing units."""
     price_date: Mapped[date | None] = mapped_column(Date)
     """effective_from of the price behind computed_usd."""
     mismatch: Mapped[bool] = mapped_column(Boolean, server_default=false())
@@ -214,3 +232,290 @@ class CostEventRow(Base):
     langfuse_trace_id: Mapped[str | None] = mapped_column(Text)
     demo: Mapped[bool] = mapped_column(Boolean, server_default=false())
     """Made up by dev/seed_costs.py: never counted in budgets or real totals."""
+
+
+class MediaJobRow(Base):
+    """A paid job sent to a media provider, saved before it's sent so that a retry
+    never pays twice. Its cost is the event with the same id in cost_events. Failed and
+    moderated jobs are kept. See genai_social.media.jobs.MediaJob."""
+
+    __tablename__ = "media_jobs"
+    __table_args__ = (
+        CheckConstraint("kind IN ('image', 'video', 'voice', 'speech')", name="kind"),
+        CheckConstraint(
+            "status IN ('sending', 'sent', 'generated', 'stored', 'failed', "
+            "'moderated')",
+            name="status",
+        ),
+        Index(None, "key", "started_at"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    call_id: Mapped[UUID] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(Text)
+    persona_id: Mapped[UUID] = persona_id_column()
+    provider: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(8))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16))
+    ref: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
+    output: Mapped[str | None] = mapped_column(Text)
+    """The provider's temporary URL, or the voice id: never stored with a post."""
+    reported_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
+    media_uri: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    can_retry: Mapped[bool] = mapped_column(Boolean, server_default=false())
+
+
+class VoiceApprovalRow(Base):
+    """The owner's approvals to create a persona's voice (a paid call), kept as a log.
+    One approval pays for one voice job."""
+
+    __tablename__ = "voice_approvals"
+    __table_args__ = (
+        CheckConstraint("approved_by <> ''", name="approved_by"),
+        # At most one unused approval for the same voice.
+        Index(
+            "uq_voice_approvals_unused",
+            "persona_id",
+            "provider",
+            "clip_sha256",
+            unique=True,
+            postgresql_where=text("call_id IS NULL"),
+        ),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    provider: Mapped[str] = mapped_column(Text)
+    clip_sha256: Mapped[str] = mapped_column(String(64))
+    approved_by: Mapped[str] = mapped_column(Text)
+    approved_at: Mapped[datetime] = created_at_column()
+    call_id: Mapped[UUID | None]
+    """The voice job that used it (agent.media_jobs and the cost ledger)."""
+
+
+class MediaVoiceRow(Base):
+    """A provider's id for a voice made from one of our clips. Only a cache: deleting a
+    row makes the voice again (paid) the next time it's needed."""
+
+    __tablename__ = "media_voices"
+    __table_args__ = ({"schema": AGENT_SCHEMA},)
+
+    provider: Mapped[str] = mapped_column(Text, primary_key=True)
+    clip_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    voice_id: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+# --- Layered memory (ADR 0019) ---
+
+EMPTY_ARRAY = text("'{}'")
+"""A module constant: inside these classes, `text` is a column."""
+
+
+class CanonFactRow(Base):
+    """A fact that must never be contradicted. Edits keep their versions in
+    memory_history; a deletion by the admin removes the row."""
+
+    __tablename__ = "canon_facts"
+    __table_args__ = (
+        Index(None, "persona_id", "identity"),
+        _hnsw("canon_facts", "embedding"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    kind: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    identity: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    entities: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=EMPTY_ARRAY)
+    source_post_id: Mapped[UUID | None]
+    embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    """Null when a daily budget stopped the embedding call."""
+    version: Mapped[int]
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class MemoryEventRow(Base):
+    """What happened. Raw for a week, then covered by summaries (`archived`)."""
+
+    __tablename__ = "memory_events"
+    __table_args__ = (
+        UniqueConstraint("persona_id", "key"),
+        Index(None, "persona_id", "at"),
+        _hnsw("memory_events", "embedding"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    kind: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    refs: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=EMPTY_ARRAY)
+    key: Mapped[str | None] = mapped_column(Text)
+    """Makes a write idempotent. Nulls never conflict."""
+    embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    archived: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    deleted: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """A tombstone: the words, refs and embedding are gone, the `key` stays so that a
+    late retry of the write is recognised and skipped. Never read as memory."""
+
+
+class DaySummaryRow(Base):
+    __tablename__ = "day_summaries"
+    __table_args__ = ({"schema": AGENT_SCHEMA},)
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
+    sources: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=EMPTY_ARRAY)
+    comment_ids: Mapped[list[UUID]] = mapped_column(
+        ARRAY(Uuid), server_default=EMPTY_ARRAY
+    )
+    stale: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class ChapterSummaryRow(Base):
+    __tablename__ = "chapter_summaries"
+    __table_args__ = (
+        _hnsw("chapter_summaries", "embedding"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
+    sources: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=EMPTY_ARRAY)
+    comment_ids: Mapped[list[UUID]] = mapped_column(
+        ARRAY(Uuid), server_default=EMPTY_ARRAY
+    )
+    stale: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class AudienceSignalRow(Base):
+    __tablename__ = "audience_signals"
+    __table_args__ = (Index(None, "persona_id", "day"), {"schema": AGENT_SCHEMA})
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    day: Mapped[date] = mapped_column(Date)
+    theme: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    comment_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid))
+    sources: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=EMPTY_ARRAY)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class StoryStateRow(Base):
+    """Every version of a persona's story state is kept."""
+
+    __tablename__ = "story_states"
+    __table_args__ = (
+        UniqueConstraint("persona_id", "version"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    version: Mapped[int]
+    state: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    by: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    sources: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=EMPTY_ARRAY)
+    stale: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class RelationshipRow(Base):
+    """A regular human, a side character or another agent, unique per kind and key
+    (whatever its case)."""
+
+    __tablename__ = "relationships"
+    __table_args__ = (
+        CheckConstraint("kind IN ('human', 'side_character', 'agent')", name="kind"),
+        UniqueConstraint("persona_id", "kind", "key_lower"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    kind: Mapped[str] = mapped_column(Text)
+    key: Mapped[str] = mapped_column(Text)
+    key_lower: Mapped[str] = mapped_column(Text)
+    """`key` in lower case: what makes a key unique and searchable whatever its case."""
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    """The rest of NewRelationship."""
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class MemoryHistoryRow(Base):
+    """Every version of a canon fact, event, relationship or signal. A deletion
+    erases `data` from all of an item's rows."""
+
+    __tablename__ = "memory_history"
+    __table_args__ = (
+        Index(None, "persona_id", "entity_type", "entity_id", "version"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    entity_type: Mapped[str] = mapped_column(Text)
+    entity_id: Mapped[UUID]
+    version: Mapped[int]
+    change: Mapped[str] = mapped_column(Text)
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    by: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = created_at_column()
+
+
+class DecisionTraceRow(Base):
+    """One record per step of an agent, and per admin action."""
+
+    __tablename__ = "decision_trace"
+    __table_args__ = (
+        Index(None, "persona_id", "at"),
+        Index(None, "persona_id", "step", "at"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    run_id: Mapped[str | None] = mapped_column(Text)
+    step: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    inputs: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    output: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    reasoning: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
+    actor: Mapped[str | None] = mapped_column(Text)
+
+
+class VideoDayRow(Base):
+    """A persona's video day (ADR 0028). The caps (two a day in all, two days a week
+    each) are checked under a lock by db/video_days.py."""
+
+    __tablename__ = "video_days"
+    __table_args__ = ({"schema": AGENT_SCHEMA},)
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )

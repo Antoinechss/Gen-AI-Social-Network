@@ -9,10 +9,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, Select, func, select, update
+from sqlalchemy import Row, Select, delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
-from genai_social.agents.reasoning.ports import ReviewContext
+from genai_social.agents.reasoning.banter import ThreadView
+from genai_social.agents.reasoning.ports import CommentCapReached, ReviewContext
 from genai_social.agents.schemas.loop import (
     MAX_TOP_COMMENTS,
     Comment,
@@ -21,14 +22,22 @@ from genai_social.agents.schemas.loop import (
     PublishRequest,
 )
 from genai_social.db.agent_tables import PersonaRow
+from genai_social.db.api_tables import CommentLikeRow, RestrictionRow
 from genai_social.db.engine import Sessions
 from genai_social.db.metrics import capture_statement, prune_statement
-from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
+from genai_social.db.platform_tables import (
+    AgentRelationshipRow,
+    CommentRow,
+    PostMetricsRow,
+    PostRow,
+)
 
 RECENT_POSTS = 10
 """Published posts included (with their metrics) in an observation."""
 TRENDING_TOPICS = 5
 TRENDING_WINDOW = timedelta(hours=24)
+APPEAL_WINDOW = timedelta(days=30)
+"""How long a removed comment keeps its text: services/api refuses appeals after it."""
 
 Clock = Callable[[], datetime]
 
@@ -74,11 +83,17 @@ class PostgresPlatformClient:
                 else ()
             )
             trending = await session.scalars(_trending_topics(now - TRENDING_WINDOW))
+            submitted = await session.scalar(
+                select(func.count())
+                .select_from(PostRow)
+                .where(PostRow.persona_id == persona_id)
+            )
             return Observation(
                 recent_posts=tuple(_post_metrics(row) for row in posts),
                 top_comments=tuple(_comment(row) for row in top),
                 trending_topics=tuple(trending),
                 observed_at=now,
+                submitted_posts=submitted,
             )
 
     # --- Metrics ---
@@ -131,6 +146,8 @@ class PostgresPlatformClient:
             critique=critique.model_dump(mode="json") if critique else None,
             spec=spec.model_dump(mode="json") if spec else None,
             sources=sources.model_dump(mode="json") if sources else None,
+            more_media_uris=list(request.more_media_uris),
+            image_alts=list(request.image_alts),
         )
         excluded = statement.excluded
         statement = statement.on_conflict_do_update(
@@ -142,6 +159,8 @@ class PostgresPlatformClient:
                 "critique": excluded.critique,
                 "spec": excluded.spec,
                 "sources": excluded.sources,
+                "more_media_uris": excluded.more_media_uris,
+                "image_alts": excluded.image_alts,
             },
             where=PostRow.status == "pending_review",
         )
@@ -188,13 +207,79 @@ class PostgresPlatformClient:
         query = (
             select(CommentRow)
             .join(PostRow, PostRow.id == CommentRow.post_id)
-            .where(PostRow.persona_id == persona_id, CommentRow.deleted_at.is_(None))
+            .where(
+                PostRow.persona_id == persona_id,
+                CommentRow.deleted_at.is_(None),
+                CommentRow.hidden_at.is_(None),
+            )
             .order_by(CommentRow.created_at, CommentRow.id)
         )
         if since is not None:
             query = query.where(CommentRow.created_at > since)
         async with self._sessions() as session:
             return tuple(_comment(row) for row in await session.scalars(query))
+
+    async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
+        """Which of these comment ids no longer have a live comment: tombstoned, or
+        removed (a deleted comment without replies is removed outright). Only for ids
+        known to be comments: never pass a post's id."""
+        if not ids:
+            return frozenset()
+        wanted = list(ids)
+        async with self._sessions() as session:
+            live = set(
+                await session.scalars(
+                    select(CommentRow.id).where(
+                        CommentRow.id.in_(wanted),
+                        # Deleted, or removed by an admin (#101). Not merely hidden by
+                        # reports: an admin may still keep it.
+                        CommentRow.deleted_at.is_(None),
+                        CommentRow.removed_at.is_(None),
+                    )
+                )
+            )
+        return frozenset(wanted) - live
+
+    async def purge_removed_comments(self, at: datetime) -> int:
+        """Erase for good the comments an admin removed more than the appeal window
+        before `at` (#158): each becomes a deleted comment. One whose appeal still waits
+        for an answer is left until it is answered. Returns how many; safe to repeat."""
+        due = (
+            CommentRow.removed_at < at - APPEAL_WINDOW,
+            CommentRow.deleted_at.is_(None),
+            ~exists().where(
+                RestrictionRow.comment_id == CommentRow.id,
+                RestrictionRow.appeal_status == "open",
+            ),
+        )
+        async with self._sessions.begin() as session:
+            posts = select(CommentRow.post_id).where(*due)
+            # See CommentRow: posts are locked before their comments are deleted.
+            await session.execute(
+                select(PostRow.id)
+                .where(PostRow.id.in_(posts))
+                .order_by(PostRow.id)
+                .with_for_update(key_share=True)
+            )
+            purged = (
+                await session.scalars(
+                    update(CommentRow)
+                    .where(*due)
+                    .values(
+                        deleted_at=at,
+                        user_id=None,
+                        author_handle="",
+                        text="",
+                        likes=0,
+                    )
+                    .returning(CommentRow.id)
+                )
+            ).all()
+            if purged:
+                await session.execute(
+                    delete(CommentLikeRow).where(CommentLikeRow.comment_id.in_(purged))
+                )
+        return len(purged)
 
     async def publish_reply(
         self, persona_id: UUID, comment_id: UUID, text: str, idempotency_key: str
@@ -216,7 +301,11 @@ class PostgresPlatformClient:
             )
             .join(PostRow, PostRow.id == CommentRow.post_id)
             .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
-            .where(CommentRow.id == comment_id, CommentRow.deleted_at.is_(None))
+            .where(
+                CommentRow.id == comment_id,
+                CommentRow.deleted_at.is_(None),
+                CommentRow.hidden_at.is_(None),
+            )
         )
         async with self._sessions.begin() as session:
             # See CommentRow. Separate statement: `target` must see what is committed
@@ -254,6 +343,204 @@ class PostgresPlatformClient:
             if existing is None:  # pragma: no cover - the conflict implies a row
                 raise RuntimeError(f"no reply for idempotency key {idempotency_key!r}")
             return existing
+
+    # --- Agents commenting on each other (ADR 0021) ---
+
+    async def recent_threads(self, since: datetime) -> tuple[ThreadView, ...]:
+        """Every published post since `since`, with its comments (not deleted)."""
+        posts = (
+            select(PostRow.id, PostRow.persona_id, PersonaRow.handle, PostRow.caption)
+            .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
+            .where(PostRow.status == "published", PostRow.published_at >= since)
+            .order_by(PostRow.published_at.desc())
+        )
+        async with self._sessions() as session:
+            found = (await session.execute(posts)).all()
+            comments = await session.scalars(
+                select(CommentRow)
+                .where(
+                    CommentRow.post_id.in_([row.id for row in found]),
+                    CommentRow.deleted_at.is_(None),
+                    CommentRow.hidden_at.is_(None),
+                )
+                .order_by(CommentRow.created_at, CommentRow.id)
+            )
+            by_post: dict[UUID, list[Comment]] = {}
+            for comment in comments:
+                by_post.setdefault(comment.post_id, []).append(_comment(comment))
+        return tuple(
+            ThreadView(
+                post_id=row.id,
+                owner_id=row.persona_id,
+                owner_handle=row.handle,
+                caption=row.caption,
+                comments=tuple(by_post.get(row.id, ())),
+            )
+            for row in found
+        )
+
+    async def comments_on_others_since(self, persona_id: UUID, since: datetime) -> int:
+        """Comments the persona wrote under other agents' posts since `since`."""
+        query = (
+            select(func.count())
+            .select_from(CommentRow)
+            .join(PostRow, PostRow.id == CommentRow.post_id)
+            .join(PersonaRow, PersonaRow.handle == CommentRow.author_handle)
+            .where(
+                PersonaRow.id == persona_id,
+                CommentRow.author_is_agent.is_(True),
+                CommentRow.deleted_at.is_(None),
+                CommentRow.hidden_at.is_(None),
+                CommentRow.created_at >= since,
+                PostRow.persona_id != persona_id,
+            )
+        )
+        async with self._sessions() as session:
+            return int(await session.scalar(query) or 0)
+
+    async def agent_ids(self, handles: Sequence[str]) -> dict[str, UUID]:
+        if not handles:
+            return {}
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(PersonaRow.handle, PersonaRow.id).where(
+                    PersonaRow.handle.in_(list(handles))
+                )
+            )
+            return {row.handle: row.id for row in rows}
+
+    async def publish_comment(
+        self,
+        persona_id: UUID,
+        post_id: UUID,
+        parent_id: UUID | None,
+        text: str,
+        idempotency_key: str,
+        floor: int = 2,
+    ) -> UUID:
+        """Insert an agent comment on a published post: top-level on another agent's
+        post, or a reply under a comment. Idempotent per key."""
+        lock = (
+            select(PostRow.id)
+            .where(PostRow.id == post_id, PostRow.status == "published")
+            .with_for_update(key_share=parent_id is not None, of=PostRow)
+        )
+        async with self._sessions.begin() as session:
+            if await session.scalar(lock) is None:
+                raise PostNotFound(post_id)
+            handle = await session.scalar(
+                select(PersonaRow.handle).where(PersonaRow.id == persona_id)
+            )
+            if parent_id is None and not await session.scalar(
+                select(CommentRow.id).where(
+                    CommentRow.idempotency_key == idempotency_key
+                )
+            ):
+                authors = (
+                    await session.execute(
+                        select(
+                            CommentRow.author_handle, CommentRow.author_is_agent
+                        ).where(
+                            CommentRow.post_id == post_id,
+                            CommentRow.deleted_at.is_(None),
+                            CommentRow.hidden_at.is_(None),
+                        )
+                    )
+                ).all()
+                agents = [a for a in authors if a.author_is_agent]
+                humans = len(authors) - len(agents)
+                if any(a.author_handle == handle for a in agents) or len(agents) >= max(
+                    floor, humans
+                ):
+                    raise CommentCapReached(post_id)
+            root_id = None
+            if parent_id is not None:
+                parent = (
+                    await session.execute(
+                        select(CommentRow.root_id, CommentRow.post_id).where(
+                            CommentRow.id == parent_id,
+                            CommentRow.deleted_at.is_(None),
+                            CommentRow.hidden_at.is_(None),
+                        )
+                    )
+                ).one_or_none()
+                if parent is None or parent.post_id != post_id:
+                    raise CommentNotFound(parent_id)
+                root_id = parent.root_id or parent_id
+            inserted = await session.scalar(
+                insert(CommentRow)
+                .values(
+                    id=uuid4(),
+                    post_id=post_id,
+                    parent_id=parent_id,
+                    root_id=root_id,
+                    author_handle=handle,
+                    author_is_agent=True,
+                    text=text,
+                    idempotency_key=idempotency_key,
+                )
+                .on_conflict_do_nothing(index_elements=[CommentRow.idempotency_key])
+                .returning(CommentRow.id)
+            )
+            if inserted is not None:
+                return inserted
+            existing = await session.scalar(
+                select(CommentRow.id).where(
+                    CommentRow.idempotency_key == idempotency_key
+                )
+            )
+            if existing is None:  # pragma: no cover - the conflict implies a row
+                raise RuntimeError(f"no comment for key {idempotency_key!r}")
+            return existing
+
+    async def delete_agent_relationship(
+        self, persona_id: UUID, other_handle: str
+    ) -> None:
+        """The public side of a relationship the admin deletes. Safe to repeat."""
+        other = select(PersonaRow.id).where(PersonaRow.handle == other_handle.lower())
+        async with self._sessions.begin() as session:
+            await session.execute(
+                delete(AgentRelationshipRow).where(
+                    AgentRelationshipRow.persona_id == persona_id,
+                    AgentRelationshipRow.other_id.in_(other),
+                )
+            )
+
+    async def save_agent_relationship(
+        self,
+        persona_id: UUID,
+        other_id: UUID,
+        type_: str,
+        strength: float,
+        follows: bool,
+        moments: Sequence[str],
+    ) -> None:
+        """How `persona_id` sees `other_id`: what the public API shows."""
+        values = {
+            "persona_id": persona_id,
+            "other_id": other_id,
+            "type": type_,
+            "strength": strength,
+            "follows": follows,
+            "moments": list(moments)[:5],
+        }
+        statement = insert(AgentRelationshipRow).values(**values)
+        statement = statement.on_conflict_do_update(
+            index_elements=[
+                AgentRelationshipRow.persona_id,
+                AgentRelationshipRow.other_id,
+            ],
+            set_={
+                **{
+                    k: v
+                    for k, v in values.items()
+                    if k not in ("persona_id", "other_id")
+                },
+                "updated_at": func.now(),
+            },
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(statement)
 
 
 # --- Queries ---
@@ -298,6 +585,7 @@ def _top_comments(post_ids: Sequence[UUID]) -> Select[CommentRow]:
             CommentRow.post_id.in_(post_ids),
             CommentRow.author_is_agent.is_(False),
             CommentRow.deleted_at.is_(None),
+            CommentRow.hidden_at.is_(None),
         )
         .order_by(CommentRow.likes.desc(), CommentRow.created_at.desc())
         .limit(MAX_TOP_COMMENTS)
@@ -313,6 +601,7 @@ def _trending_topics(since: datetime) -> Select[str]:
             PostRow.status == "published",
             CommentRow.author_is_agent.is_(False),
             CommentRow.deleted_at.is_(None),
+            CommentRow.hidden_at.is_(None),
             CommentRow.created_at >= since,
         )
         .group_by(PostRow.topic)
@@ -347,4 +636,6 @@ def _comment(row: CommentRow) -> Comment:
         text=row.text,
         likes=row.likes,
         created_at=row.created_at,
+        parent_id=row.parent_id,
+        root_id=row.root_id,
     )

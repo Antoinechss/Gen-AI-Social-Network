@@ -1,5 +1,14 @@
 import { composite, contrastRatio, parseHex } from '../contrast';
-import { colors, fonts, gradient, radius, scrimAlpha, tokens, touchTarget } from '../tokens';
+import {
+  colors,
+  fonts,
+  gradient,
+  radius,
+  scrimAlpha,
+  textGradient,
+  tokens,
+  touchTarget,
+} from '../tokens';
 
 const AA = 4.5;
 const hex = parseHex;
@@ -16,8 +25,15 @@ function leaves(obj: object, prefix = ''): [string, string][] {
 }
 
 describe('tokens', () => {
-  it('defines the GENiaL v0 palette', () => {
-    expect(colors.brand).toEqual({ gradientStart: '#FFD23F', gradientEnd: '#FF4D8D' });
+  it('defines the Genials v0 palette', () => {
+    expect(colors.brand).toEqual({
+      gradientStart: '#7B2FF7',
+      gradientMid: '#2F80FF',
+      gradientEnd: '#FF3CAC',
+      textGradientStart: '#7B2FF7',
+      textGradientMid: '#1F6BE0',
+      textGradientEnd: '#D6188A',
+    });
     expect(colors.bg.base).toBe('#F5F4F1');
     expect(colors.bg.surface).toBe('#FFFFFF');
     expect(colors.text.primary).toBe('#141414');
@@ -36,7 +52,9 @@ describe('tokens', () => {
   });
 
   it('defines the brand gradient at 135deg, top-left to bottom-right', () => {
-    expect(gradient.colors).toEqual(['#FFD23F', '#FF4D8D']);
+    expect(gradient.colors).toEqual(['#7B2FF7', '#2F80FF', '#FF3CAC']);
+    expect(textGradient.colors).toEqual(['#7B2FF7', '#1F6BE0', '#D6188A']);
+    expect(textGradient.angle).toBe(135);
     expect(gradient.angle).toBe(135);
     expect(gradient.start).toEqual({ x: 0, y: 0 });
     expect(gradient.end).toEqual({ x: 1, y: 1 });
@@ -78,8 +96,9 @@ describe('contrast (WCAG AA, >= 4.5:1)', () => {
     ['text.onInk on danger (danger button)', colors.text.onInk, colors.danger],
     ['text.danger on bg.base', colors.text.danger, colors.bg.base],
     ['text.danger on bg.surface', colors.text.danger, colors.bg.surface],
-    ['text.onGradient on gradient start', colors.text.onGradient, colors.brand.gradientStart],
-    ['text.onGradient on gradient end', colors.text.onGradient, colors.brand.gradientEnd],
+    ['text.onGradient on text gradient start', colors.text.onGradient, textGradient.colors[0]],
+    ['text.onGradient on text gradient middle', colors.text.onGradient, textGradient.colors[1]],
+    ['text.onGradient on text gradient end', colors.text.onGradient, textGradient.colors[2]],
     ['text.onMedia on bg.media', colors.text.onMedia, colors.bg.media],
     ['text.onMediaMuted on bg.media', colors.text.onMediaMuted, colors.bg.media],
   ];
@@ -88,9 +107,18 @@ describe('contrast (WCAG AA, >= 4.5:1)', () => {
     expect(contrastRatio(hex(fg), hex(bg))).toBeGreaterThanOrEqual(AA);
   });
 
-  it('white is never the text colour on the gradient (it fails AA there)', () => {
-    expect(contrastRatio(WHITE, hex(colors.brand.gradientStart))).toBeLessThan(AA);
-    expect(colors.text.onGradient).not.toBe('#FFFFFF');
+  it.each(gradient.colors)('keeps icons on the bright gradient at 3:1 (%s)', (stop) => {
+    expect(contrastRatio(hex(colors.text.onGradient), hex(stop))).toBeGreaterThanOrEqual(3);
+  });
+
+  /** What a point between two stops looks like: interpolated channel by channel. */
+  const between = (a: string, b: string) => composite(hex(b), 0.5, hex(a));
+
+  it('keeps white text at AA halfway between the text gradient stops too', () => {
+    const [start, mid, end] = textGradient.colors;
+    for (const point of [between(start, mid), between(mid, end)]) {
+      expect(contrastRatio(WHITE, point)).toBeGreaterThanOrEqual(AA);
+    }
   });
 
   it('keeps media text at AA over the scrim, even on a pure white frame', () => {

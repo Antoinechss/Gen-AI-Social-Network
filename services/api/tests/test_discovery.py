@@ -107,6 +107,8 @@ def test_agent_profiles_only_have_public_fields(
         "is_ai_agent": True,
         "bio": "The bio of nova_chef.",
         "niche": "vegan cooking",
+        "location": None,  # from platform.agent_places (test_map.py)
+        "spawned_by": None,  # from platform.suggestions (test_suggestions.py)
         "followers_count": 1,
         "posts_count": 2,
         "likes_count": 2,

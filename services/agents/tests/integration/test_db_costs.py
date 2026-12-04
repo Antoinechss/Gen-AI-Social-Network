@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from genai_social.admin.step_costs import step_costs
 from genai_social.agents.reasoning.ports import (
     BudgetExceeded,
     TopicMatch,
@@ -22,6 +23,7 @@ from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.video_days import PostgresVideoDays
 from genai_social.fakes.embedder import FakeEmbedder
 from genai_social.llm.budget import (
     NOT_BILLED,
@@ -31,15 +33,14 @@ from genai_social.llm.budget import (
     Settlement,
 )
 from genai_social.llm.prices import Units
-from tests.helpers import FACELESS, PARTIAL, plan
+from tests.factories import renamed
+from tests.helpers import OTHER_CHARACTER, THIRD_CHARACTER, plan
 from tests.integration.db import run_db, sql
 
 pytestmark = pytest.mark.integration
 
-PID = FACELESS.core.id
-OTHER = PARTIAL.model_copy(
-    update={"core": PARTIAL.core.model_copy(update={"id": uuid4(), "handle": "other"})}
-)
+PID = OTHER_CHARACTER.core.id
+OTHER = renamed(THIRD_CHARACTER, "other", id=uuid4())
 OID = OTHER.core.id
 MONDAY = datetime(2026, 11, 30, 12, tzinfo=UTC)
 RUN = WorkflowRef("post-nova_chef-1", "run-1")
@@ -49,6 +50,29 @@ LIMITS = BudgetLimits(
     media_weekly_eur=Decimal(2),
     usd_to_eur=Decimal(1),
 )
+
+
+def test_the_video_calendar_is_shared_and_capped(db: str) -> None:
+    async def scenario(sessions: Sessions) -> None:
+        repo = PostgresPersonaRepository(sessions)
+        third = renamed(THIRD_CHARACTER, "third", id=uuid4())
+        for persona in (OTHER_CHARACTER, OTHER, third):
+            await repo.upsert(persona)
+        calendar, day = PostgresVideoDays(sessions), MONDAY.date()
+        first, second = await asyncio.gather(
+            calendar.claim(PID, day), calendar.claim(OID, day)
+        )
+        assert first and second and await calendar.claim(PID, day)  # still mine
+        assert not await calendar.claim(third.core.id, day)  # two a day in all
+        assert await calendar.claim(PID, day + timedelta(days=1))
+        assert not await calendar.claim(PID, day + timedelta(days=2))  # two a week
+        assert await calendar.claim(PID, day + timedelta(days=7))
+        assert await calendar.this_week(PID, day + timedelta(days=3)) == (
+            day,
+            day + timedelta(days=1),
+        )
+
+    run_db(db, scenario)
 
 
 def call(
@@ -90,7 +114,7 @@ def settled(cost: str, **changes: Any) -> Settlement:
 
 
 async def add_personas(sessions: Sessions) -> PostgresCostLedger:
-    for persona in (FACELESS, OTHER):
+    for persona in (OTHER_CHARACTER, OTHER):
         await PostgresPersonaRepository(sessions).upsert(persona)
     return PostgresCostLedger(sessions)
 
@@ -323,6 +347,37 @@ def test_deleting_a_persona_keeps_its_spend_in_the_global_total(db: str) -> None
     run_db(db, scenario)
 
 
+# --- Calls per day ---
+
+
+def test_calls_on_day_counts_one_persona_one_step_one_utc_day(db: str) -> None:
+    async def scenario(sessions: Sessions) -> None:
+        ledger = await add_personas(sessions)
+        replies = call("0.01")
+        reservations = [
+            replace(replies, call_id=uuid4(), step="DraftReplies"),  # unsettled counts
+            replace(replies, call_id=uuid4(), step="DraftReplies"),
+            replace(replies, call_id=uuid4(), step="Plan"),  # another step
+            replace(replies, call_id=uuid4(), step="DraftReplies", persona_id=OID),
+            replace(
+                replies,
+                call_id=uuid4(),
+                step="DraftReplies",
+                ts=MONDAY + timedelta(days=1),
+            ),
+        ]
+        for reservation in reservations:
+            await ledger.reserve(reservation)
+        assert await ledger.calls_on_day(PID, "DraftReplies", MONDAY) == 2
+        assert await ledger.calls_on_day(OID, "DraftReplies", MONDAY) == 1
+        assert (
+            await ledger.calls_on_day(PID, "DraftReplies", MONDAY + timedelta(days=2))
+            == 0
+        )
+
+    run_db(db, scenario)
+
+
 # --- Outcomes ---
 
 
@@ -427,3 +482,56 @@ def test_approved_memories_survive_an_empty_budget_without_embeddings(db: str) -
     assert topics == ("weekly meal prep",)
     assert events == ("Cooked all day",)
     assert similar == ()  # unembedded posts are skipped, not an error
+
+
+# --- Cost per step ---
+
+
+def test_a_days_costs_are_split_by_run_and_step(db: str) -> None:
+    other_run = WorkflowRef("engage-other-1", "run-2")
+    plan_call = call("0.5", run=RUN)
+    retry = call("0.25", run=RUN, ts=MONDAY + timedelta(seconds=1))
+    elsewhere = call(
+        "0.1", persona_id=OID, run=other_run, ts=MONDAY - timedelta(hours=1)
+    )
+    yesterday = call("0.3", run=RUN, ts=MONDAY - timedelta(days=1))
+
+    async def scenario(sessions: Sessions) -> None:
+        ledger = await add_personas(sessions)
+        for reservation in (yesterday, elsewhere, plan_call, retry):
+            await ledger.reserve(reservation)
+        await ledger.settle(plan_call.call_id, settled("0.2"))
+        rows = await step_costs(sessions, MONDAY.date(), demo=False)
+        assert [
+            (r.persona, r.step, r.calls, r.unsettled, r.cost_usd) for r in rows
+        ] == [
+            ("other", "Plan", 1, 1, Decimal("0.1")),
+            (OTHER_CHARACTER.core.handle, "Plan", 2, 1, Decimal("0.45")),
+        ]
+        assert await step_costs(sessions, MONDAY.date(), demo=True) == []
+
+    run_db(db, scenario)
+
+
+def test_a_runs_steps_are_split_by_model_in_the_order_first_called(db: str) -> None:
+    second = replace(
+        call("0.2", run=RUN, ts=MONDAY + timedelta(seconds=5)), step="DraftText"
+    )
+    other_model = replace(
+        call("0.1", run=RUN, ts=MONDAY + timedelta(seconds=2)), model="n"
+    )
+    first = call("0.3", run=RUN)
+
+    async def scenario(sessions: Sessions) -> None:
+        ledger = await add_personas(sessions)
+        for reservation in (second, other_model, first):
+            await ledger.reserve(reservation)
+        await ledger.tag_outcome(RUN, "published")
+        rows = await step_costs(sessions, MONDAY.date(), demo=False)
+        assert [(r.step, r.model, r.outcome) for r in rows] == [
+            ("Plan", "m", "published"),
+            ("Plan", "n", "published"),
+            ("DraftText", "m", "published"),
+        ]
+
+    run_db(db, scenario)

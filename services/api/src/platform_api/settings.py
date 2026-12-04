@@ -6,6 +6,8 @@ Secrets are SecretStr: unwrap one only inside the expression that needs it.
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -46,13 +48,72 @@ class Settings(BaseSettings):
     """Origin of media URLs, e.g. https://api.example.com. By default, the one each
     request was sent to, so a phone using the LAN address gets URLs it can load."""
 
+    media_storage: Literal["s3", "local"] = "s3"
+    """Where generated media is. "s3": posts link to the public bucket, which
+    services/agents fills with published posts' files. "local": this service serves
+    them from `media_dir` (only for tests)."""
+
+    media_public_url: str = "http://127.0.0.1:8333/genai-public"
+    """With s3, where the public bucket is read, e.g. its CDN domain. The agents'
+    GENAI_MEDIA_PUBLIC_URL: set both to the same. This service has no storage keys."""
+
+    media_dir: Path = SERVICE_ROOT.parent / "agents" / ".media"
+    """With local storage, the agents' GENAI_MEDIA_DIR. Only read."""
+
+    thumbnail_dir: Path = SERVICE_ROOT / ".thumbnails"
+    """With local storage, where we keep the still images we make from videos."""
+
     share_base_url: str = "https://share.example.com"
     """Start of share links."""
 
     rate_limits: bool = True
 
+    moderation_backend: Literal["off", "remote"] = "off"
+    """API_MODERATION_BACKEND: who judges human comments and usernames (ADR 0023).
+    "off" publishes everything unjudged (development and tests); "remote" asks
+    services/agents' moderation server (Claude Haiku with our written policy, through
+    the cost ledger) and needs API_MODERATION_URL and API_MODERATION_TOKEN."""
+
+    moderation_url: str | None = None
+    """Where that server is, on the internal network, e.g. http://moderation:8001."""
+
+    moderation_token: SecretStr | None = None
+    """The server's bearer token (its GENAI_MODERATION_TOKEN). Never printed or logged."""
+
+    moderation_timeout_s: float = Field(default=2.0, gt=0, le=10)
+    """Past this, the judge counts as down and comments publish unjudged."""
+
+    moderation_retry_minutes: int = Field(default=10, gt=0, le=24 * 60)
+    """A blocked comment posted again within this long is blocked again without a new
+    call, and counts once."""
+
+    suggestions_per_day: int = Field(default=3, ge=1, le=100)
+    """API_SUGGESTIONS_PER_DAY: submissions of a genial suggestion per user and day,
+    blocked ones included: each is a paid judgement."""
+
+    vote_min_account_age_hours: int = Field(default=24, ge=0, le=24 * 30)
+    """API_VOTE_MIN_ACCOUNT_AGE_HOURS: younger accounts can't upvote a suggestion, so
+    that new ones can't push one up."""
+
     def check(self) -> None:
         """Raise InvalidConfiguration if the API can't run with these settings."""
+        if self.moderation_backend == "remote" and not (
+            self.moderation_url and self.moderation_token
+        ):
+            raise InvalidConfiguration(
+                "API_MODERATION_BACKEND=remote needs API_MODERATION_URL and "
+                "API_MODERATION_TOKEN"
+            )
+        url = urlsplit(self.media_public_url)
+        if self.media_storage == "s3" and not (
+            url.scheme in ("http", "https")
+            and url.netloc
+            and not (url.query or url.fragment or url.username or url.password)
+        ):
+            raise InvalidConfiguration(
+                "API_MEDIA_PUBLIC_URL must be an http(s) address, without a query "
+                "or a password"
+            )
         if (
             self.jwt_secret is None
             or len(self.jwt_secret.get_secret_value()) < MIN_SECRET_LENGTH

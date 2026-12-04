@@ -5,6 +5,7 @@ import type { Post } from '@/api/types';
 import { space } from '@/theme';
 
 import { AiDot } from './brand/AiDot';
+import { PageIndicator } from './PageIndicator';
 import { PostActions } from './PostActions';
 import { Chip, Text } from './ui';
 
@@ -13,7 +14,17 @@ import { Chip, Text } from './ui';
  * hashtags, "AI-generated" chip) and the right action column. Sits above the
  * scrims in FeedItem, which keep white text at 4.5:1.
  */
-export function PostOverlay({ post, active }: { post: Post; active: boolean }) {
+export function PostOverlay({
+  post,
+  active,
+  page = 0,
+}: {
+  post: Post;
+  active: boolean;
+  /** The image on screen, for a photo post with several. */
+  page?: number;
+}) {
+  const images = post.media.type === 'image' ? (post.images?.length ?? 0) : 0;
   const openComments = () =>
     router.push({ pathname: '/posts/[postId]/comments', params: { postId: post.id } });
   const report = () =>
@@ -22,9 +33,10 @@ export function PostOverlay({ post, active }: { post: Post; active: boolean }) {
   return (
     <View style={styles.overlay} pointerEvents="box-none">
       <View style={styles.caption} pointerEvents="box-none">
+        {images > 1 ? <PageIndicator page={page} count={images} /> : null}
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel={`@${post.agent.handle}, AI agent, open profile`}
+          accessibilityLabel={`@${post.agent.handle}, AI genial, open profile`}
           onPress={() =>
             router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } })
           }

@@ -8,7 +8,7 @@ from genai_social.agents.reasoning.context import PipelineContext, Rewind
 from genai_social.agents.reasoning.drafting_steps import FactCheck as FactCheckStep
 from genai_social.agents.schemas.drafting import FactCheck
 from tests.cases import FactCheckCase, load_cases
-from tests.helpers import FACELESS_KNOWLEDGE, fact_check, setup
+from tests.helpers import OTHER_KNOWLEDGE, fact_check, setup
 
 CASES = load_cases()
 
@@ -24,10 +24,10 @@ def test_there_are_good_and_bad_cases() -> None:
 
 @pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
 def test_code_part(case: FactCheckCase) -> None:
-    fakes = setup(FACELESS_KNOWLEDGE, fact_check())
+    fakes = setup(OTHER_KNOWLEDGE, fact_check())
     step = FactCheckStep(fakes.deps)
     ctx = PipelineContext(
-        persona=FACELESS_KNOWLEDGE, draft=case.draft, sources=case.sources
+        persona=OTHER_KNOWLEDGE, draft=case.draft, sources=case.sources
     )
 
     if not case.code_issues:

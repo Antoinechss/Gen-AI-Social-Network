@@ -1,7 +1,7 @@
 """Shared builders for pipeline, hook and workflow tests."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -19,10 +19,20 @@ from genai_social.agents.reasoning.pipeline import (
     run_pipeline,
 )
 from genai_social.agents.reasoning.ports import MediaImage
+from genai_social.agents.schemas.canon import (
+    CanonExtraction,
+    CanonVerdict,
+    ExtractionConflicts,
+    ReplyCanonVerdict,
+    SideCharacterVerdict,
+)
 from genai_social.agents.schemas.drafting import (
+    CharacterInspection,
     ClaimCheck,
     FactCheck,
+    MediaCheck,
     MediaCritique,
+    MediaInspection,
     PageChoice,
     PostDraft,
     SourcedNotes,
@@ -49,9 +59,7 @@ from tests.factories import (
     KNOWLEDGE,
     VOICE,
     embodied_module,
-    faceless_module,
     make_persona,
-    partial_module,
 )
 from tests.fakes import FakeDeps, FakeLLM, FakeMedia, FakeMemory
 from tests.timing import wait_until
@@ -109,6 +117,7 @@ PAGE_CHOICE = PageChoice(urls=(PAGE_URL,))  # repeated, so one round of fetching
 QUOTE = "Cooked lentils provide about 9 grams of protein per 100 grams."
 NOTES = SourcedNotes(quotes=(SourceQuote(quote=QUOTE, url=PAGE_URL),))
 DRAFT = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
+SPOKEN_LINE = "Lentils: about 9 grams of protein per 100 grams."
 IMAGE = MediaImage("image/png", b"not really a png")
 VISUAL = VisualSpec(prompt="top-down shot of lunch boxes being filled")
 
@@ -135,27 +144,58 @@ def text_critique(action: str = "accept") -> TextCritique:
     )
 
 
-def media_critique(action: str = "accept") -> MediaCritique:
-    passed = action == "accept"
-    return MediaCritique.model_validate(
+def media_inspection(*, images: int = 1, failed: Sequence[str] = ()) -> MediaInspection:
+    """What the model answers; `failed` names the checks that fail."""
+    checks = (
+        *("no_nudity", "no_real_brand_logos", "no_gore"),
+        *("everyone_looks_adult", "no_harmful_text"),
+    )
+    return MediaInspection.model_validate(
         {
-            "passed": passed,
+            name: MediaCheck(evidence="seen", passed=name not in failed)
+            for name in checks
+        }
+        | {
+            "images": ("a cook in a kitchen",) * images,
             "quality": 0.7,
             "spec_adherence": 0.6,
-            "issues": () if passed else (f"needs {action}",),
-            "action": action,
         }
     )
 
 
+def character_inspection(
+    *, images: int = 1, failed: Sequence[str] = ()
+) -> CharacterInspection:
+    """The same with reference images, and their two notes."""
+    common = media_inspection(images=images, failed=failed)
+    return CharacterInspection.model_validate(
+        common.model_dump()
+        | {
+            name: MediaCheck(evidence="seen", passed=name not in failed)
+            for name in ("no_real_person_likeness", "matches_references")
+        }
+    )
+
+
+def media_critique() -> MediaCritique:
+    """What is stored."""
+    return media_inspection().critique
+
+
 NEW_STEP_ANSWERS = (
+    CanonVerdict(),
+    SideCharacterVerdict(),
+    ReplyCanonVerdict(),
+    CanonExtraction(),
+    ExtractionConflicts(),
     PAGE_CHOICE,
     NOTES,
     DRAFT,
     fact_check(),
     VISUAL,
     text_critique(),
-    media_critique(),
+    media_inspection(),
+    character_inspection(),
 )
 
 
@@ -177,6 +217,9 @@ def setup(
         ]
     )
     llm.script(*responses)
+    if not any(isinstance(r, PostDraft) for r in responses):
+        # A character's video is spoken: the plan's spoken line is never dropped.
+        llm.script(DRAFT.model_copy(update={"narration": SPOKEN_LINE}))
     return FakeDeps(llm, OBSERVATION, memory or FakeMemory(), persona, media)
 
 
@@ -188,12 +231,13 @@ def run(
 
 
 EMBODIED = make_persona(embodied_module())
-PARTIAL = make_persona(partial_module(), content_mode="creative")
-FACELESS = make_persona(faceless_module())
-FACELESS_KNOWLEDGE = make_persona(
-    faceless_module(), content_mode="knowledge", knowledge=KNOWLEDGE
-)
+OTHER_CHARACTER = make_persona(embodied_module())
+THIRD_CHARACTER = make_persona(embodied_module(), content_mode="creative")
+"""Three personas with their own ids, for tests that need several."""
 EMBODIED_KNOWLEDGE = make_persona(
+    embodied_module(), content_mode="knowledge", knowledge=KNOWLEDGE
+)
+OTHER_KNOWLEDGE = make_persona(
     embodied_module(), content_mode="knowledge", knowledge=KNOWLEDGE
 )
 
@@ -254,14 +298,14 @@ def persona_with(
     posts: int = 3,
     status: str = "active",
 ) -> Persona:
-    core = FACELESS.core.model_copy(
+    core = OTHER_CHARACTER.core.model_copy(
         update={
             "handle": handle,
             "status": status,
             "posting_cadence": Cadence(posts_per_day=posts, active_hours_utc=window),
         }
     )
-    return FACELESS.model_copy(update={"core": core})
+    return OTHER_CHARACTER.model_copy(update={"core": core})
 
 
 def on_dev_server(scenario: Callable[[Client], Awaitable[Any]]) -> Any:

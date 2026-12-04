@@ -9,9 +9,9 @@ from sqlalchemy.orm import aliased
 from platform_api import schemas
 from platform_api.context import UserContext
 from platform_api.pagination import PageParams, page_by_time
+from platform_api.queries.blocks import not_blocked
 from platform_api.queries.comments import (
     load_comments,
-    not_blocked,
     public_user,
     visible,
 )

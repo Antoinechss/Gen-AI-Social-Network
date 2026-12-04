@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its running checks. Pushes to main are never
+# cancelled (their group is the commit): they publish the images. The workflows this one
+# calls (ci, api, contracts, mobile, images) have no group of their own: one with the
+# caller's name would cancel itself.
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -22,7 +26,7 @@ jobs:
     outputs:
       areas: ${{ steps.areas.outputs.areas }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -42,33 +46,46 @@ jobs:
           echo "areas: ${areas:-none}"
           echo "areas=$(echo "$areas" | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
 
+  # The checks run on pull requests only. A pull request must be up to date with main to
+  # merge (branch protection), so a push to main has nothing new to test: it only goes
+  # through `gate` to `publish`. nightly.yml still runs everything on main.
   repo:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'repo')
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'repo')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: scripts/check-repo.sh
 
   agents:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'agents')
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'agents')
     uses: ./.github/workflows/ci.yml
 
   api:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'api')
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'api')
     uses: ./.github/workflows/api.yml
 
   contracts:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'contracts')
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'contracts')
     uses: ./.github/workflows/contracts.yml
 
   mobile:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.areas), 'mobile')
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON(needs.changes.outputs.areas), 'mobile')
     uses: ./.github/workflows/mobile.yml
 
   gate:
@@ -85,3 +102,19 @@ jobs:
           # If `changes` fails, the others are skipped: it must succeed.
           echo "$NEEDS" | jq -e '.changes.result == "success"
             and all(.[]; .result == "success" or .result == "skipped")' > /dev/null
+
+  # Every commit on main that passed gets images (amd64), tagged with its id: what
+  # scripts/alpha/deploy.sh deploys.
+  publish:
+    needs: gate
+    # `!cancelled()`: gate's own dependencies include skipped jobs, which would
+    # otherwise skip this one too.
+    if: >-
+      !cancelled() && needs.gate.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yml
+    with:
+      push: true

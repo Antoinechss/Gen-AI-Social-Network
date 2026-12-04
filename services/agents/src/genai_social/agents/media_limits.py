@@ -15,6 +15,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 DEFAULT_LIMITS_PATH = Path(__file__).resolve().parents[3] / "config" / "media.toml"
 
 
+PROVIDER_CHARS = 200
+"""Room for what media clients add (references, "Avoid:"...) and the audio line."""
+NARRATION_CHARS = 500
+"""Room for the narration when checking a persona, before it's written."""
+
+
 class VideoLimits(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -23,6 +29,12 @@ class VideoLimits(BaseModel):
     max_duration_s: float = Field(gt=0)
     default_duration_s: float = Field(gt=0)
     words_per_second: float = Field(gt=0)
+    max_visual_chars: int = Field(default=1200, gt=0)
+    """For the visual prompts of images too. Less if code adds a lot of text."""
+    min_visual_chars: int = Field(default=500, gt=0)
+    """Too little to describe the media below this."""
+    max_prompt_chars: int = Field(default=2500, gt=0)
+    """For the whole prompt: the lowest limit of all providers."""
 
     @model_validator(mode="after")
     def _check_order(self) -> Self:
@@ -32,6 +44,17 @@ class VideoLimits(BaseModel):
 
     def allows(self, duration_s: float) -> bool:
         return self.min_duration_s <= duration_s <= self.max_duration_s
+
+    @property
+    def max_added_chars(self) -> int:
+        """The most text a persona's look can add to its prompts."""
+        reserved = PROVIDER_CHARS + NARRATION_CHARS + self.min_visual_chars
+        return self.max_prompt_chars - reserved
+
+    def visual_chars(self, added: int, narration: int) -> int:
+        """What's left for the visuals, once the rest of the prompt is counted."""
+        left = self.max_prompt_chars - PROVIDER_CHARS - added - narration
+        return min(self.max_visual_chars, left)
 
     def max_words(self, duration_s: float) -> int:
         """How many spoken words fit in a video of this length."""

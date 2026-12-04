@@ -199,3 +199,56 @@ def test_erasing_accounts_while_everyone_is_active(
         "WHERE l.comment_id = c.id)",
     )
     assert mismatched == 0
+
+
+def test_the_second_and_third_report_at_once_still_hide_the_comment(
+    http: TestClient, world: World
+) -> None:
+    """One report is already committed; the next two arrive together. Each would count two
+    reports without seeing the other's, so reports of one comment are counted one at a
+    time (FOR NO KEY UPDATE on the comment)."""
+    post = world.post(world.agent("nova_chef"))
+    author = world.user("author")
+    for round_ in range(ROUNDS):
+        comment = world.comment(post, author, f"comment {round_}")
+        first, second, third = (world.user(f"rep_{round_}_{n}") for n in range(3))
+        body = {
+            "target_type": "comment",
+            "target_id": str(comment),
+            "reason": "private_data",
+        }
+        assert request(http, "POST", "/reports", first.token, body)().status_code == 202
+        calls = [
+            request(http, "POST", "/reports", r.token, body) for r in (second, third)
+        ]
+        assert race(*calls) == [202, 202]
+        hidden = world.sql(
+            "SELECT hidden_at IS NOT NULL FROM platform.comments WHERE id = %s", comment
+        )
+        assert hidden == [(True,)], f"round {round_}"
+
+
+def test_two_appeals_of_one_restriction_at_once_keep_one(
+    http: TestClient, world: World
+) -> None:
+    for round_ in range(ROUNDS):
+        user = world.user(f"appeals_{round_}")
+        restriction = world.restriction(user.id)
+        path = f"/me/restrictions/{restriction}/appeal"
+        calls = [
+            request(http, "POST", path, user.token, {"text": text})
+            for text in ("First.", "Second.")
+        ]
+        assert sorted(race(*calls)) == [202, 409], f"round {round_}"
+
+
+def test_appealing_while_the_account_is_erased(http: TestClient, world: World) -> None:
+    for round_ in range(ROUNDS):
+        user = world.user(f"leaving_{round_}")
+        path = f"/me/restrictions/{world.restriction(user.id)}/appeal"
+        appealed, erased = race(
+            request(http, "POST", path, user.token, {"text": "Wait."}),
+            request(http, "DELETE", "/me", user.token),
+        )
+        assert erased == 202 and appealed in (202, 401), f"round {round_}"
+    assert world.count("restrictions") == 0

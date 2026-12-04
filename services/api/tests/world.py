@@ -68,12 +68,24 @@ class World:
         }
         self.sql(
             "INSERT INTO agent.personas (id, handle, status, archetype, data, "
-            "schema_version) VALUES (%s, %s, 'active', 'faceless', %s, 1)",
+            "schema_version) VALUES (%s, %s, 'active', 'embodied', %s, 1)",
             agent_id,
             handle,
             Jsonb({"core": core}),
         )
         return Agent(agent_id, handle)
+
+    def suggestion(self, author: UUID, status: str = "listed") -> UUID:
+        suggestion_id = uuid4()
+        self.sql(
+            "INSERT INTO platform.suggestions (id, user_id, name, concept, niche, "
+            "status) VALUES (%s, %s, 'Sol', 'A lighthouse keeper who bakes bread.', "
+            "'coast', %s)",
+            suggestion_id,
+            author,
+            status,
+        )
+        return suggestion_id
 
     def post(
         self,
@@ -81,22 +93,35 @@ class World:
         hours_ago: float = 1,
         status: Literal["published", "pending_review", "rejected"] = "published",
         format: Literal["image", "video"] = "image",
+        media_uri: str | None = None,
+        caption: str = "A caption",
     ) -> UUID:
         post_id = uuid4()
         published_at = ago(hours=hours_ago) if status == "published" else None
         self.sql(
             "INSERT INTO platform.posts (id, persona_id, format, topic, caption, "
             "media_uri, hashtags, status, published_at) "
-            "VALUES (%s, %s, %s, 'topic', 'A caption', %s, %s, %s, %s)",
+            "VALUES (%s, %s, %s, 'topic', %s, %s, %s, %s, %s)",
             post_id,
             agent.id,
             format,
-            f"fake://media/{post_id}",
+            caption,
+            media_uri or f"fake://media/{post_id}",
             ["#hello"],
             status,
             published_at,
         )
         return post_id
+
+    def restriction(self, user_id: UUID) -> UUID:
+        restriction = uuid4()
+        self.sql(
+            "INSERT INTO platform.restrictions (id, user_id, kind, reason) VALUES "
+            "(%s, %s, 'banned', 'A reason.')",
+            restriction,
+            user_id,
+        )
+        return restriction
 
     def comment(
         self,

@@ -1,33 +1,33 @@
-"""LiteLLM client and OpenAI embedder: the real LiteLLM code on a fake transport, so
+"""LiteLLM client: the real LiteLLM code on a fake transport, so
 these check the requests actually built. No network, dummy keys."""
 
 import asyncio
 import json
 import logging
 from base64 import b64decode
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from typing import Any
 
 import httpx
 import pytest
 from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
-from openai import AsyncOpenAI
 from pydantic import BaseModel, SecretStr
 
 from genai_social.agents.llm_models import load_llm_model_map
 from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.drafting_steps import inspect_media
 from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.reasoning.ports import (
-    EMBEDDING_DIMENSIONS,
     BudgetExceeded,
     LLMTier,
     MediaImage,
     TransientError,
 )
 from genai_social.agents.schemas.drafting import (
+    CharacterInspection,
     FactCheck,
-    MediaCritique,
+    MediaInspection,
     PageChoice,
     PostDraft,
     SourcedNotes,
@@ -44,13 +44,20 @@ from genai_social.agents.schemas.loop import (
     Verdict,
 )
 from genai_social.agents.schemas.persona import Persona
-from genai_social.llm.client import LiteLLMClient, output_schema
-from genai_social.llm.embedder import OpenAIEmbedder
+from genai_social.llm.client import LiteLLMClient, max_image_tokens, output_schema
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units, load_price_book
 from genai_social.llm.tracing import Usage
+from genai_social.media.client import REFERENCE_SIDE
+from genai_social.media.frames import MAX_SIDE
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
-from tests.helpers import FACELESS, plan
+from tests.helpers import (
+    EMBODIED,
+    OTHER_CHARACTER,
+    character_inspection,
+    media_inspection,
+    plan,
+)
 
 KEY = "test-key-that-must-never-leak-1234567890"
 OUTPUT_TYPES: list[type[BaseModel]] = [
@@ -68,7 +75,8 @@ OUTPUT_TYPES: list[type[BaseModel]] = [
     FactCheck,
     VisualSpec,
     TextCritique,
-    MediaCritique,
+    MediaInspection,
+    CharacterInspection,
 ]
 Responder = Callable[[httpx.Request], httpx.Response]
 
@@ -105,12 +113,14 @@ class Backend:
     def __init__(
         self,
         *responses: httpx.Response | Exception,
-        persona: Persona = FACELESS,
+        persona: Persona = OTHER_CHARACTER,
         budget: str = "1.5",
         usd_to_eur: str = "1",
         deadline_s: float = 30,
         respond: Responder | None = None,
+        trace_content: bool = False,
     ) -> None:
+        self.trace_content = trace_content
         self.requests: list[httpx.Request] = []
         self.ledger = FakeLedger()
         self.tracer = FakeTracer()
@@ -147,7 +157,21 @@ class Backend:
         output_type: type[T],
         tier: LLMTier = "frontier",
         images: tuple[MediaImage, ...] = (),
+        step: str = "Plan",
     ) -> T:
+        return self.run(
+            lambda client: client.generate(
+                persona=self.persona,
+                step=step,
+                tier=tier,
+                system="You are Nova.",
+                prompt="Plan a post.",
+                output_type=output_type,
+                images=images,
+            )
+        )
+
+    def run[T](self, call: Callable[[LiteLLMClient], Awaitable[T]]) -> T:
         async def main() -> T:
             http = AsyncHTTPHandler()
             http.client = httpx.AsyncClient(transport=self.transport)
@@ -157,39 +181,16 @@ class Backend:
                 calls=self.calls,
                 deadline_s=self.deadline_s,
                 http_client=http,
+                trace_content=self.trace_content,
             )
-            return await client.generate(
-                persona=self.persona,
-                step="Plan",
-                tier=tier,
-                system="You are Nova.",
-                prompt="Plan a post.",
-                output_type=output_type,
-                images=images,
-            )
-
-        return asyncio.run(main())
-
-    def embed(self, *texts: str) -> list[list[float]]:
-        async def main() -> list[list[float]]:
-            # The OpenAI SDK is typed for httpx2 but also takes an httpx client.
-            http: Any = httpx.AsyncClient(transport=self.transport)
-            client = AsyncOpenAI(
-                api_key=KEY,
-                max_retries=0,
-                http_client=http,
-            )
-            embedder = OpenAIEmbedder(
-                api_key=SecretStr(KEY), calls=self.calls, http_client=client
-            )
-            return await embedder.embed(texts, persona_id=self.persona.core.id)
+            return await call(client)
 
         return asyncio.run(main())
 
 
 def with_limit(limit: float) -> Persona:
-    core = FACELESS.core.model_copy(update={"daily_budget_eur": limit})
-    return FACELESS.model_copy(update={"core": core})
+    core = OTHER_CHARACTER.core.model_copy(update={"daily_budget_eur": limit})
+    return OTHER_CHARACTER.model_copy(update={"core": core})
 
 
 # --- Requests ---
@@ -283,6 +284,49 @@ def test_images_are_sent_before_the_prompt_and_counted_in_the_worst_case() -> No
     ]
 
 
+def test_a_known_image_size_lowers_its_worst_case() -> None:
+    def tokens(max_side: int | None) -> int:
+        return max_image_tokens(MediaImage("image/jpeg", b"x", max_side))
+
+    # The examples in Claude's documentation are 1,296 and 1,521.
+    assert (tokens(1000), tokens(1092)) == (1296, 1521)
+    assert tokens(1024) == 1369
+    assert tokens(None) == tokens(9999) == 5000
+
+
+VIDEO = GenerationSpec(
+    media_type="video", prompt="a hike", duration_s=5, audio="ambient"
+)
+
+
+def test_the_media_critique_fits_what_an_8_second_video_leaves_of_one_euro() -> None:
+    """It runs after the video is paid for: if it doesn't fit, the post is lost."""
+    images = (MediaImage("image/jpeg", b"frame", MAX_SIDE),) * 5
+    answer = media_inspection(images=len(images))
+    backend = Backend(message(answer.model_dump(mode="json")))
+    result = backend.run(lambda c: inspect_media(c, OTHER_CHARACTER, VIDEO, images))
+    assert result == answer
+    assert backend.bodies[0]["max_tokens"] == 4000
+    [reservation] = backend.ledger.reservations.values()
+    assert reservation.worst_case_usd < Decimal("0.07")
+
+
+def test_comparing_a_character_with_5_references_stays_affordable() -> None:
+    frames = (MediaImage("image/jpeg", b"frame", MAX_SIDE),) * 5
+    references = (MediaImage("image/jpeg", b"reference", REFERENCE_SIDE),) * 5
+    answer = character_inspection(images=len(frames))
+    backend = Backend(message(answer.model_dump(mode="json")), persona=EMBODIED)
+    result = backend.run(
+        lambda c: inspect_media(c, EMBODIED, VIDEO, frames, references)
+    )
+    assert result == answer
+    content = backend.bodies[0]["messages"][0]["content"]
+    images = [part["source"]["data"] for part in content if part["type"] == "image"]
+    assert [b64decode(data) for data in images[:5]] == [b"reference"] * 5
+    [reservation] = backend.ledger.reservations.values()
+    assert reservation.worst_case_usd < Decimal("0.08")
+
+
 # --- Answers ---
 
 
@@ -340,7 +384,7 @@ def test_real_cost_replaces_the_reservation_and_is_traced() -> None:
 
 @pytest.mark.parametrize(
     ("budget", "persona", "scope"),
-    [("0.05", FACELESS, "global"), ("1.5", with_limit(0.05), "persona")],
+    [("0.05", OTHER_CHARACTER, "global"), ("1.5", with_limit(0.05), "persona")],
 )
 def test_nothing_is_sent_when_a_call_could_pass_a_budget(
     budget: str, persona: Persona, scope: str, caplog: pytest.LogCaptureFixture
@@ -369,10 +413,10 @@ def test_validation_retries_also_need_budget() -> None:
     assert len(backend.requests) == 1
 
 
-def test_embeddings_are_budgeted_too() -> None:
+def test_a_persona_over_its_own_budget_sends_nothing() -> None:
     backend = Backend(persona=with_limit(1e-9))
     with pytest.raises(BudgetExceeded, match="persona daily budget"):
-        backend.embed("weekly meal prep")
+        backend.generate(Verdict)
     assert backend.requests == []
 
 
@@ -430,7 +474,7 @@ def test_keys_never_reach_errors_logs_or_traces(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     echo = f"Incorrect API key provided: {KEY}"
-    for use in (lambda b: b.generate(Verdict), lambda b: b.embed("hi")):
+    for use in (lambda b: b.generate(Verdict),):
         backend = Backend(respond=lambda _: api_error(status, echo))
         with pytest.raises(StepFailed) as failure:
             use(backend)
@@ -466,7 +510,8 @@ def test_keys_never_reach_the_most_detailed_pytest_report(kind: str, use: str) -
         return message({"passed": True})
 
     backend = Backend(
-        respond=respond, persona=with_limit(1e-9) if kind == "over budget" else FACELESS
+        respond=respond,
+        persona=with_limit(1e-9) if kind == "over budget" else OTHER_CHARACTER,
     )
     if kind == "bug":  # an unexpected error raised from inside run()
 
@@ -477,10 +522,7 @@ def test_keys_never_reach_the_most_detailed_pytest_report(kind: str, use: str) -
         backend.calls._tracer = Broken()
 
     with pytest.raises(Exception) as failure:
-        if use == "generate":
-            backend.generate(Verdict)
-        else:
-            backend.embed("hi")
+        backend.generate(Verdict)
 
     leaked = KEY in most_detailed_report(failure)
     assert not leaked, "a key is visible in pytest's failure report"
@@ -491,44 +533,65 @@ def test_keys_never_reach_the_most_detailed_pytest_report(kind: str, use: str) -
         assert is_detached, "the provider's exception is still attached"
 
 
-# --- Embedder ---
+# --- Langfuse content (ADR 0025) ---
 
 
-def test_embedder_requests_1536_dimensions_and_keeps_the_input_order() -> None:
-    def vectors(request: httpx.Request) -> httpx.Response:
-        rows = [
-            {"object": "embedding", "index": i, "embedding": [float(i)] * 1536}
-            for i in (1, 0)
-        ]
-        usage = {"prompt_tokens": 1000, "total_tokens": 1000}
-        return httpx.Response(
-            200,
-            json={
-                "object": "list",
-                "model": "text-embedding-3-small",
-                "data": rows,
-                "usage": usage,
-            },
+def test_prompts_and_answers_are_sent_to_the_tracer_only_when_asked() -> None:
+    off = Backend(message({"passed": True}))
+    off.generate(Verdict, step="DraftText")
+    [(info, _)] = off.tracer.calls
+    assert info.input is None and off.tracer.outputs == [None]  # metadata only
+
+    on = Backend(message({"passed": True}), trace_content=True)
+    on.generate(Verdict, step="DraftText")
+    [(info, _)] = on.tracer.calls
+    assert info.input == [
+        {"role": "system", "content": "You are Nova."},
+        {"role": "user", "content": "Plan a post."},
+    ]
+    [output] = on.tracer.outputs
+    assert output is not None and "passed" in str(output)
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        *("Plan", "Reflect", "ContinuityCheck", "GroundedResearch", "FindPages1"),
+        *("DraftReplies", "DraftReply", "DraftBanter", "DailyReflection"),
+        *("StoryUpdate", "DaySummary", "ChapterSummary", "ANewStep"),
+    ],
+)
+def test_other_steps_send_metadata_only_even_with_content_on(step: str) -> None:
+    backend = Backend(message({"passed": True}), trace_content=True)
+    backend.generate(Verdict, step=step)
+    [(info, _)] = backend.tracer.calls
+    assert info.input is None and backend.tracer.outputs == [None]
+
+
+def test_a_call_about_people_never_sends_its_content() -> None:
+    """Moderation has no persona: even with content on, nothing leaves."""
+    backend = Backend(message({"passed": True}), trace_content=True)
+
+    async def main() -> None:
+        http = AsyncHTTPHandler()
+        http.client = httpx.AsyncClient(transport=backend.transport)
+        client = LiteLLMClient(
+            models=load_llm_model_map(),
+            api_key=SecretStr(KEY),
+            calls=backend.calls,
+            http_client=http,
+            trace_content=True,
+        )
+        await client.generate_for(
+            persona_id=None,
+            profile="default",
+            step="DraftText",  # even under a step that agents' calls may send
+            tier="cheap",
+            system="judge",
+            prompt="a person's comment",
+            output_type=Verdict,
         )
 
-    backend = Backend(respond=vectors)
-    first, second = backend.embed("weekly meal prep", "air fryer snacks")
-
-    assert (first[0], second[0]) == (0.0, 1.0)
-    assert len(first) == len(second) == EMBEDDING_DIMENSIONS
-    [body] = backend.bodies
-    assert body["model"] == "text-embedding-3-small"
-    assert body["dimensions"] == EMBEDDING_DIMENSIONS
-    assert backend.ledger.total == Decimal("0.00002")  # 1000 tokens at $0.02/M
+    asyncio.run(main())
     [(info, _)] = backend.tracer.calls
-    [reservation] = backend.ledger.reservations.values()
-    assert reservation.category == "embedding"
-    assert (info.kind, info.tier, info.persona) == (
-        "embedding",
-        "embedding",
-        "nova_chef",
-    )
-
-
-def test_embedding_nothing_is_free() -> None:
-    assert Backend().embed() == []
+    assert info.input is None and backend.tracer.outputs == [None]

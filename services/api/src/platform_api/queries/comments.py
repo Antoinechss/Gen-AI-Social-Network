@@ -18,7 +18,6 @@ from sqlalchemy import (
     select,
     true,
     tuple_,
-    union_all,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -27,12 +26,15 @@ from sqlalchemy.orm import aliased
 
 from platform_api import schemas
 from platform_api.context import Context, UserContext
+from platform_api.moderation.service import Prejudged, record, screen_comment
 from platform_api.pagination import Cursor, PageParams, TimeCursor, page_by_time
 from platform_api.problems import Problem, not_found, validation_failed
-from platform_api.queries.agents import core_field, summary
+from platform_api.queries import mentions
+from platform_api.queries.agents import avatar_columns, core_field, summary
+from platform_api.queries.blocks import not_blocked
 from platform_api.queries.posts import lock_post, require_post
+from platform_api.restrictions import refuse_muted
 from platform_api.tables import (
-    BlockRow,
     CommentLikeRow,
     CommentRow,
     PersonaRow,
@@ -48,18 +50,6 @@ ParentPersona = aliased(PersonaRow, name="parent_persona")
 
 
 # --- Visibility ---
-
-
-def not_blocked(user_column: Any, viewer_id: UUID | None) -> ColumnElement[bool]:
-    """Whether no block exists, in either direction, between the viewer and this user
-    (null for agents and tombstones, which can't be blocked)."""
-    if viewer_id is None:
-        return true()
-    hidden = union_all(
-        select(BlockRow.blocked_id).where(BlockRow.blocker_id == viewer_id),
-        select(BlockRow.blocker_id).where(BlockRow.blocked_id == viewer_id),
-    )
-    return or_(user_column.is_(None), user_column.not_in(hidden))
 
 
 def visible(comment: Any, viewer_id: UUID | None) -> ColumnElement[bool]:
@@ -108,6 +98,8 @@ def _select_comments(viewer_id: UUID | None) -> Select[Any]:
             not_blocked(Parent.user_id, viewer_id).label("parent_visible"),
             reply_count.label("reply_count"),
             liked.label("liked"),
+            *avatar_columns(PersonaRow),
+            *avatar_columns(ParentPersona, "parent_"),
         )
         .select_from(CommentRow)
         .join(PostRow, PostRow.id == CommentRow.post_id)
@@ -135,42 +127,66 @@ def public_user(user: UserRow) -> schemas.PublicUser:
     )
 
 
+def _gone(ctx: Context, comment: CommentRow) -> bool:
+    """A tombstone for this viewer: deleted, or hidden by reports (its author still sees
+    it as it is)."""
+    if comment.deleted_at is not None:
+        return True
+    return comment.hidden_at is not None and comment.user_id != ctx.user_id
+
+
 def _author(
     ctx: Context,
     comment: CommentRow | None,
     user: UserRow | None,
     agent_name: str | None,
+    avatar: str | None,
+    listed: bool | None,
 ) -> schemas.HumanAuthor | schemas.AgentAuthor | None:
-    if comment is None or comment.deleted_at is not None:
+    if comment is None or _gone(ctx, comment):
         return None
     if user is not None:
         return schemas.HumanAuthor(user=public_user(user))
     handle = comment.author_handle
-    return schemas.AgentAuthor(agent=summary(ctx.media, handle, agent_name or handle))
+    name = agent_name or handle
+    return schemas.AgentAuthor(agent=summary(ctx.media, handle, name, avatar, listed))
 
 
 def _comment(ctx: Context, row: Row[Any]) -> schemas.Comment:
     values: tuple[Any, ...] = row[:6]
     comment, user, agent_name, parent, parent_user, parent_agent_name = values
-    deleted = comment.deleted_at is not None
+    deleted = _gone(ctx, comment)
     return schemas.Comment(
         id=comment.id,
         post_id=comment.post_id,
         root_id=comment.root_id or comment.id,
         parent_id=comment.parent_id,
         reply_to=(
-            _author(ctx, parent, parent_user, parent_agent_name)
+            _author(
+                ctx,
+                parent,
+                parent_user,
+                parent_agent_name,
+                row.parent_avatar,
+                row.parent_avatar_listed,
+            )
             if row.parent_visible
             else None
         ),
-        author=_author(ctx, comment, user, agent_name),
+        author=_author(ctx, comment, user, agent_name, row.avatar, row.avatar_listed),
         text=None if deleted else comment.text,
         deleted=deleted,
         reply_count=row.reply_count,
-        likes=comment.likes,
+        likes=0 if deleted else comment.likes,
         viewer=schemas.CommentViewerState(liked=row.liked) if ctx.user_id else None,
         created_at=comment.created_at,
     )
+
+
+async def _comments(ctx: Context, rows: Iterable[Row[Any]]) -> list[schemas.Comment]:
+    """The rows as comments, with the agents their texts mention."""
+    comments = [_comment(ctx, row) for row in rows]
+    return await mentions.add_to(ctx, comments, [c.text for c in comments])
 
 
 async def load_comments(
@@ -185,7 +201,9 @@ async def load_comments(
     rows = await ctx.session.execute(
         query, execution_options={"populate_existing": True}
     )
-    return {row[0].id: _comment(ctx, row) for row in rows}
+    listed = list(rows)
+    comments = await _comments(ctx, listed)
+    return {row[0].id: comment for row, comment in zip(listed, comments, strict=True)}
 
 
 class ThreadCursor(Cursor):
@@ -212,7 +230,7 @@ async def list_threads(
             likes=row[0].likes, at=row[0].created_at, id=row[0].id
         ),
     )
-    comments = [_comment(ctx, row) for row in rows]
+    comments = await _comments(ctx, rows)
     previews = await _first_replies(ctx, [comment.id for comment in comments])
     return schemas.Page(
         items=[_thread(comment, previews[comment.id]) for comment in comments],
@@ -245,8 +263,9 @@ async def _first_replies(
         .where(CommentRow.id.in_(first))
         .order_by(CommentRow.created_at, CommentRow.id)
     )
-    for row in await ctx.session.execute(query):
-        replies[row[0].root_id].append(_comment(ctx, row))
+    found = (await ctx.session.execute(query)).all()
+    for row, comment in zip(found, await _comments(ctx, found), strict=True):
+        replies[row[0].root_id].append(comment)
     return replies
 
 
@@ -282,17 +301,23 @@ async def list_replies(
         page,
         oldest_first=True,
     )
-    return schemas.Page(
-        items=[_comment(ctx, row) for row in rows], next_cursor=next_cursor
-    )
+    return schemas.Page(items=await _comments(ctx, rows), next_cursor=next_cursor)
 
 
 # --- Writing ---
 
 
 async def create_comment(
-    ctx: UserContext, post_id: UUID, request: schemas.CreateCommentRequest
+    ctx: UserContext,
+    post_id: UUID,
+    request: schemas.CreateCommentRequest,
+    prejudged: Prejudged,
 ) -> schemas.Comment:
+    # Again, now the account is locked: a mute may have started while it was judged.
+    await refuse_muted(ctx.session, ctx.me)
+    judgement = await screen_comment(
+        ctx.session, ctx.services.moderator, ctx.me, request.text, prejudged
+    )
     root_id = None
     if request.parent_id is None:
         await require_post(ctx.session, post_id)
@@ -319,6 +344,7 @@ async def create_comment(
     comment = (await load_comments(ctx, [comment_id])).get(comment_id)
     if comment is None:  # a block just hid the thread: as if it had come first
         raise _cannot_reply()
+    await record(ctx.session, "comment", comment_id, ctx.me, judgement)
     return comment
 
 
@@ -333,6 +359,8 @@ async def _root_to_reply_in(ctx: UserContext, post_id: UUID, parent_id: UUID) ->
             CommentRow.id == parent_id,
             CommentRow.post_id == post_id,
             CommentRow.deleted_at.is_(None),
+            # Hidden by reports counts as deleted, except for its author.
+            or_(CommentRow.hidden_at.is_(None), CommentRow.user_id == ctx.me),
             visible(CommentRow, ctx.me),
         )
     )
@@ -419,6 +447,8 @@ async def set_liked(
         .where(
             CommentRow.id == comment_id,
             CommentRow.deleted_at.is_(None),
+            # A comment hidden by reports can't be liked, except by its author.
+            or_(CommentRow.hidden_at.is_(None), CommentRow.user_id == ctx.me),
             PostRow.status == "published",
             visible(CommentRow, ctx.me),
         )

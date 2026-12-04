@@ -8,25 +8,54 @@ Forms work without JavaScript; HTMX (pinned with an integrity hash) swaps the
 post's card in place instead of reloading the page.
 """
 
+import asyncio
 import secrets
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Form, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from genai_social.admin import agents as agent_pages
+from genai_social.admin.agents import AgentError, AgentStore, Deletable, NoSuchAgent
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
-from genai_social.admin.signals import ReviewSignaller, SignalFailed
+from genai_social.admin.graph import DASHES, GraphStore
+from genai_social.admin.moderation import (
+    LABELS,
+    MAX_REASON_CHARS,
+    Action,
+    ModerationError,
+    ModerationStore,
+    ReasonRequired,
+    TargetType,
+)
+from genai_social.admin.places import PlaceReview, StatusChanged
+from genai_social.admin.signals import ReviewSignaller, ScheduleSwitch, SignalFailed
+from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
+from genai_social.admin.suggestions import (
+    CHECKLIST,
+    SuggestionAction,
+    SuggestionStore,
+)
+from genai_social.admin.takedown import Takedowns
+from genai_social.admin.today import TodayStore, alerts
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.llm.budget import CATEGORIES
+from genai_social.media.s3 import StorageUnavailable
+from genai_social.media.storage import (
+    MEDIA_TYPES,
+    SCHEME,
+    MediaStorage,
+    NotOurMedia,
+)
 
 COOKIE = "genai_admin_token"
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -43,6 +72,7 @@ SECURITY_HEADERS = {
         "form-action 'self'; frame-ancestors 'none'"
     ),
     "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
 }
@@ -117,14 +147,26 @@ def create_app(
     signaller: ReviewSignaller,
     costs: CostStore,
     caps: Caps,
+    today: TodayStore | None = None,
+    places: PlaceReview | None = None,
+    suggestions: SuggestionStore | None = None,
+    stats: StatsStore | None = None,
+    moderation: ModerationStore | None = None,
+    agents: AgentStore | None = None,
+    schedules: ScheduleSwitch | None = None,
+    graphs: GraphStore | None = None,
+    takedowns: Takedowns | None = None,
+    admin_name: str = "admin",
     langfuse_project_url: str | None = None,
+    media: MediaStorage | None = None,
     clock: Clock = _utcnow,
 ) -> FastAPI:
-    """Without `langfuse_project_url`, the Costs page shows trace ids, not links."""
+    """Without `langfuse_project_url`, the Costs page shows trace ids, not links.
+    Without `media`, generated media can't be previewed."""
     if not token.strip():
         raise ValueError("an admin token is required (GENAI_ADMIN_TOKEN)")
     expected = token.encode()
-    app = FastAPI(title="GenAI admin review", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Genials admin review", docs_url=None, redoc_url=None)
 
     def authorised(request: Request) -> bool:
         supplied = request.cookies.get(COOKIE)
@@ -160,7 +202,16 @@ def create_app(
     def render(
         request: Request, name: str, status_code: int = 200, **context: Any
     ) -> Response:
-        context |= {"htmx_url": HTMX_URL, "htmx_integrity": HTMX_INTEGRITY}
+        context |= {
+            "htmx_url": HTMX_URL,
+            "htmx_integrity": HTMX_INTEGRITY,
+            "has_today": today is not None,
+            "has_suggestions": suggestions is not None,
+            "has_stats": stats is not None,
+            "has_moderation": moderation is not None,
+            "has_agents": agents is not None,
+            "has_graph": graphs is not None,
+        }
         return TEMPLATES.TemplateResponse(
             request, name, context, status_code=status_code
         )
@@ -181,7 +232,9 @@ def create_app(
     async def login(request: Request, token: Annotated[str, Form()] = "") -> Response:
         if not secrets.compare_digest(token.encode(), expected):
             return render(request, "login.html", 401, error="Wrong token.")
-        response = RedirectResponse("/", status_code=303)
+        response = RedirectResponse(
+            "/today" if today is not None else "/", status_code=303
+        )
         response.set_cookie(COOKIE, token, httponly=True, samesite="strict")
         return response
 
@@ -201,9 +254,498 @@ def create_app(
         items = await store.queue()
         return render(request, "queue.html", items=items, now=clock())
 
+    async def today_view(
+        request: Request, status_code: int = 200, error: str | None = None
+    ) -> Response:
+        if today is None:
+            return Response("not available", status_code=404)
+        now = clock()
+        counts = await today.today(now)
+        report = await costs.report(now, demo=False)
+        daily = spending(report, caps, now)[0]
+        return render(
+            request,
+            "today.html",
+            status_code,
+            today=counts,
+            alert_list=alerts(counts, daily, now),
+            spending=daily,
+            rate=caps.usd_to_eur,
+            statuses=await places.waiting() if places is not None else None,
+            error=error,
+        )
+
+    @app.get("/today", dependencies=[Depends(page_auth)])
+    async def today_page(request: Request) -> Response:
+        """What needs a look, and what happened since midnight UTC (issue #103)."""
+        return await today_view(request)
+
+    @app.post("/statuses/{handle}", dependencies=[Depends(action_auth)])
+    async def decide_status(
+        request: Request,
+        handle: str,
+        decision: Annotated[Literal["approve", "reject"], Form()],
+        version: Annotated[int, Form()],
+        text: Annotated[str, Form()],
+    ) -> Response:
+        """Publish a genial's map line, or drop it."""
+        if places is None:
+            return Response("not available", status_code=404)
+        try:
+            await places.decide(handle, version, text, decision == "approve", clock())
+        except StatusChanged as exc:
+            return await today_view(request, 409, str(exc))
+        # A redirect, so that reloading the page never sends the decision again.
+        return RedirectResponse("/today", status_code=303)
+
+    async def suggestions_view(
+        request: Request, status_code: int = 200, error: str | None = None
+    ) -> Response:
+        if suggestions is None:
+            return Response("not available", status_code=404)
+        return render(
+            request,
+            "suggestions.html",
+            status_code,
+            ideas=await suggestions.ideas(),
+            genials=await suggestions.genials(),
+            checklist=CHECKLIST,
+            max_reason=MAX_REASON_CHARS,
+            error=error,
+        )
+
+    @app.get("/suggestions", dependencies=[Depends(page_auth)])
+    async def suggestions_page(request: Request) -> Response:
+        """Genials people suggested (docs/plans/spawn-a-genial.md)."""
+        return await suggestions_view(request)
+
+    @app.post("/suggestions/{suggestion_id}", dependencies=[Depends(action_auth)])
+    async def decide_suggestion(
+        request: Request,
+        suggestion_id: UUID,
+        action: Annotated[SuggestionAction, Form()],
+        reason: Annotated[str, Form()] = "",
+        handle: Annotated[str, Form()] = "",
+        checked: Annotated[list[str] | None, Form()] = None,
+    ) -> Response:
+        if suggestions is None:
+            return Response("not available", status_code=404)
+        try:
+            await suggestions.decide(
+                suggestion_id,
+                action,
+                reason,
+                handle,
+                len(set(checked or [])),
+                admin_name,
+                clock(),
+            )
+        except ReasonRequired as exc:
+            return await suggestions_view(request, 422, str(exc))
+        except ModerationError as exc:
+            return await suggestions_view(request, 409, str(exc))
+        return RedirectResponse("/suggestions", status_code=303)
+
+    @app.get("/stats", dependencies=[Depends(page_auth)])
+    async def stats_page(request: Request) -> Response:
+        """Activity, engagement per agent and the alpha's pass criteria (issue #104)."""
+        if stats is None:
+            return Response("not available", status_code=404)
+        found = await stats.stats(clock())
+        most = max([1, *(a.likes + a.comments for a in found.agents)])
+        return render(
+            request,
+            "stats.html",
+            stats=found,
+            chart=line_chart(found.days),
+            most=most,
+            rate=caps.usd_to_eur,
+        )
+
+    async def history_view(
+        request: Request,
+        status_code: int = 200,
+        error: str | None = None,
+        failed: UUID | None = None,
+    ) -> Response:
+        decisions = await store.history()
+        taken = (
+            await takedowns.statuses([d.post_id for d in decisions])
+            if takedowns is not None
+            else {}
+        )
+        return render(
+            request,
+            "history.html",
+            status_code,
+            decisions=decisions,
+            can_take_down=takedowns is not None,
+            taken=taken,
+            max_reason=MAX_REASON_CHARS,
+            error=error,
+            failed=failed,
+        )
+
     @app.get("/history", dependencies=[Depends(page_auth)])
     async def history(request: Request) -> Response:
-        return render(request, "history.html", decisions=await store.history())
+        return await history_view(request)
+
+    @app.post("/posts/{post_id}/takedown", dependencies=[Depends(action_auth)])
+    async def take_down(
+        request: Request, post_id: UUID, reason: Annotated[str, Form()] = ""
+    ) -> Response:
+        """Unpublish a post, or run the clean-up of one taken down again."""
+        if takedowns is None:
+            return Response("not available", status_code=404)
+        try:
+            await takedowns.take_down(post_id, reason, admin_name)
+        except ReasonRequired as exc:
+            return await history_view(request, 422, str(exc), post_id)
+        except ModerationError as exc:
+            return await history_view(request, 409, str(exc), post_id)
+        # The history says how far the clean-up got.
+        return RedirectResponse("/history", status_code=303)
+
+    @app.get("/media/{name}", dependencies=[Depends(page_auth)])
+    async def media_file(name: str) -> Response:
+        """Our copy of a post's media, which nobody can see before it's reviewed."""
+        try:
+            if media is None:
+                raise NotOurMedia(name)
+            path = await asyncio.to_thread(media.path, f"{SCHEME}{name}")
+        except NotOurMedia:
+            return Response("not found", status_code=404)
+        except StorageUnavailable:
+            return Response("media storage is unavailable", status_code=503)
+        # Range requests work, which browsers need for videos.
+        return FileResponse(path, media_type=MEDIA_TYPES[path.suffix[1:]])
+
+    # --- Agents (admin/agents.py) ---
+
+    def _agents() -> AgentStore:
+        if agents is None:
+            raise HTTPException(404, "not available")
+        return agents
+
+    async def agent_view(
+        request: Request,
+        handle: str,
+        status_code: int = 200,
+        error: str | None = None,
+        failed: str | None = None,
+        kept: str = "",
+    ) -> Response:
+        try:
+            memory = await _agents().memory(handle)
+        except NoSuchAgent:
+            return Response("no such agent", status_code=404)
+        return render(
+            request,
+            "agent.html",
+            status_code,
+            m=memory,
+            error=error,
+            failed=failed,
+            kept=kept,
+            max_reason=agent_pages.MAX_REASON_CHARS,
+            max_nudge=agent_pages.MAX_NUDGE_CHARS,
+            max_fact=agent_pages.MAX_FACT_CHARS,
+        )
+
+    async def change(
+        request: Request,
+        handle: str,
+        run: Callable[[AgentStore], Awaitable[None]],
+        failed: str | None = None,
+        kept: str = "",
+    ) -> Response:
+        try:
+            await run(_agents())
+        except NoSuchAgent:
+            return Response("no such agent", status_code=404)
+        except AgentError as exc:
+            return await agent_view(request, handle, 422, str(exc), failed, kept)
+        return RedirectResponse(f"/agents/{quote(handle)}", status_code=303)
+
+    @app.get("/agents", dependencies=[Depends(page_auth)])
+    async def agents_page(request: Request) -> Response:
+        return render(request, "agents.html", agents=await _agents().agents())
+
+    @app.get("/agents/{handle}", dependencies=[Depends(page_auth)])
+    async def agent_page(request: Request, handle: str) -> Response:
+        return await agent_view(request, handle)
+
+    @app.get("/timeline", dependencies=[Depends(page_auth)])
+    async def timeline_page(
+        request: Request, agent: str = "", step: str = "", day: str = ""
+    ) -> Response:
+        store_ = _agents()
+        try:
+            on = date.fromisoformat(day) if day else None
+        except ValueError:
+            on = None
+        return render(
+            request,
+            "timeline.html",
+            steps=await store_.timeline(agent or None, step or None, on),
+            agents=await store_.agents(),
+            names=await store_.step_names(),
+            agent=agent,
+            step=step,
+            day=on,
+            rate=caps.usd_to_eur,
+        )
+
+    @app.post("/agents/{handle}/canon/{fact_id}", dependencies=[Depends(action_auth)])
+    async def edit_canon(
+        request: Request,
+        handle: str,
+        fact_id: UUID,
+        text: Annotated[str, Form()] = "",
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.edit_canon(handle, fact_id, text, reason, admin_name),
+        )
+
+    @app.post(
+        "/agents/{handle}/delete/{layer}/{item_id}",
+        dependencies=[Depends(action_auth)],
+    )
+    async def delete_item(
+        request: Request,
+        handle: str,
+        layer: Deletable,
+        item_id: UUID,
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.delete(handle, layer, item_id, reason, admin_name),
+        )
+
+    @app.post("/agents/{handle}/story", dependencies=[Depends(action_auth)])
+    async def rewrite_story(
+        request: Request,
+        handle: str,
+        base: Annotated[int, Form()],
+        state: Annotated[str, Form()] = "",
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.rewrite_story(handle, state, base, reason, admin_name),
+            "story",
+            state,
+        )
+
+    @app.post("/agents/{handle}/story/restore", dependencies=[Depends(action_auth)])
+    async def restore_story(
+        request: Request,
+        handle: str,
+        version: Annotated[int, Form()],
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.restore_story(handle, version, reason, admin_name),
+        )
+
+    @app.post("/agents/{handle}/pause", dependencies=[Depends(action_auth)])
+    async def pause(
+        request: Request, handle: str, reason: Annotated[str, Form()] = ""
+    ) -> Response:
+        async def run(store_: AgentStore) -> None:
+            await store_.pause(handle, reason, admin_name)
+            if schedules is None:
+                return
+            try:
+                await schedules.pause(handle)
+            except SignalFailed:
+                # Recorded: schedule sync keeps it paused whatever happens here.
+                raise AgentError(
+                    "The pause is recorded, but the schedules couldn't be paused now: "
+                    "press it again once Temporal answers."
+                ) from None
+
+        return await change(request, handle, run)
+
+    @app.post("/agents/{handle}/resume", dependencies=[Depends(action_auth)])
+    async def resume(
+        request: Request, handle: str, reason: Annotated[str, Form()] = ""
+    ) -> Response:
+        async def run(store_: AgentStore) -> None:
+            status = await store_.resume(handle, reason, admin_name)
+            if schedules is None:
+                return
+            try:
+                await schedules.resume(handle, status)
+            except SignalFailed:
+                raise AgentError(
+                    "The pause is lifted, but the schedules couldn't be resumed: run "
+                    "sync_schedules --apply once Temporal answers."
+                ) from None
+
+        return await change(request, handle, run)
+
+    @app.post("/agents/{handle}/nudge", dependencies=[Depends(action_auth)])
+    async def nudge(
+        request: Request,
+        handle: str,
+        text: Annotated[str, Form()] = "",
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.nudge(handle, text, reason, admin_name),
+            "nudge",
+            text,
+        )
+
+    # --- Relationships and influence (admin/graph.py): read-only ---
+
+    def _graphs() -> GraphStore:
+        if graphs is None:
+            raise HTTPException(404, "not available")
+        return graphs
+
+    @app.get("/graph", dependencies=[Depends(page_auth)])
+    async def graph_page(request: Request) -> Response:
+        return render(
+            request, "graph.html", graph=await _graphs().graph(), dashes=DASHES
+        )
+
+    @app.get("/graph/{relationship_id}", dependencies=[Depends(page_auth)])
+    async def relation_page(request: Request, relationship_id: UUID) -> Response:
+        found = await _graphs().relation(relationship_id)
+        if found is None:
+            return Response("no such relationship", status_code=404)
+        return render(request, "relation.html", r=found)
+
+    @app.get("/influence", dependencies=[Depends(page_auth)])
+    async def influence_page(request: Request, agent: str = "") -> Response:
+        return render(
+            request,
+            "influence.html",
+            signals=await _graphs().influence(agent or None),
+            agent=agent,
+        )
+
+    # --- Moderation (admin/moderation.py) ---
+
+    async def moderation_view(
+        request: Request,
+        status_code: int = 200,
+        error: str | None = None,
+        failed: UUID | None = None,
+        reason: str = "",
+    ) -> Response:
+        assert moderation is not None
+        now = clock()
+        return render(
+            request,
+            "moderation.html",
+            status_code,
+            entries=await moderation.queue(now),
+            labels=LABELS,
+            max_reason=MAX_REASON_CHARS,
+            now=now,
+            error=error,
+            failed=failed,
+            kept_reason=reason,
+        )
+
+    @app.get("/moderation", dependencies=[Depends(page_auth)])
+    async def moderation_page(request: Request) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        return await moderation_view(request)
+
+    @app.get("/moderation/log", dependencies=[Depends(page_auth)])
+    async def moderation_log(request: Request) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        return render(
+            request,
+            "moderation_log.html",
+            decisions=await moderation.log(),
+            labels=LABELS,
+        )
+
+    async def moderate(
+        request: Request,
+        target: UUID,
+        reason: str,
+        run: Callable[[], Awaitable[None]],
+    ) -> Response:
+        try:
+            await run()
+        except ReasonRequired as exc:
+            return await moderation_view(request, 422, str(exc), target, reason)
+        except ModerationError as exc:
+            return await moderation_view(request, 409, str(exc), target, reason)
+        # A redirect, so that reloading the page never sends the decision again.
+        return RedirectResponse("/moderation", status_code=303)
+
+    @app.post(
+        "/moderation/appeals/{restriction_id}", dependencies=[Depends(action_auth)]
+    )
+    async def answer_appeal(
+        request: Request,
+        restriction_id: UUID,
+        decision: Annotated[Literal["accept", "reject"], Form()],
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        store_ = moderation
+        return await moderate(
+            request,
+            restriction_id,
+            reason,
+            lambda: store_.decide_appeal(
+                restriction_id, decision == "accept", reason, admin_name, clock()
+            ),
+        )
+
+    @app.post(
+        "/moderation/{target_type}/{target_id}", dependencies=[Depends(action_auth)]
+    )
+    async def decide_content(
+        request: Request,
+        target_type: TargetType,
+        target_id: UUID,
+        action: Annotated[Action, Form()],
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        if moderation is None:
+            return Response("not available", status_code=404)
+        store_ = moderation
+        if target_type == "post" and action == "remove" and takedowns is not None:
+            try:
+                cleanup = await takedowns.take_down(target_id, reason, admin_name)
+            except ReasonRequired as exc:
+                return await moderation_view(request, 422, str(exc), target_id, reason)
+            except ModerationError as exc:
+                return await moderation_view(request, 409, str(exc), target_id, reason)
+            # An unfinished clean-up is shown, and retried, in the history.
+            return RedirectResponse(
+                "/moderation" if cleanup.done else "/history", status_code=303
+            )
+        return await moderate(
+            request,
+            target_id,
+            reason,
+            lambda: store_.decide(
+                target_type, target_id, action, reason, admin_name, clock()
+            ),
+        )
 
     # --- Costs ---
 

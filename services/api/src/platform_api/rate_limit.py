@@ -21,10 +21,15 @@ LIMITS = {
     "login": 10,
     # By user or device:
     "comment": 20,
+    "username": 5,  # each change is judged: a paid call
     "share": 30,
     "search": 60,
     "views": 60,
+    "app_events": 60,
     "report": 20,
+    "appeal": 5,
+    "suggestion": 5,  # each is judged: a paid call
+    "vote": 60,
 }
 
 

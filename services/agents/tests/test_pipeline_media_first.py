@@ -23,18 +23,14 @@ from genai_social.agents.schemas.persona import Persona
 from tests import helpers
 from tests.factories import (
     HANDLE,
-    VOICE,
-    embodied_module,
-    partial_module,
 )
-from tests.fakes import FakeMemory
 from tests.helpers import (
     EMBODIED,
     EMBODIED_KNOWLEDGE,
-    FACELESS,
-    FACELESS_KNOWLEDGE,
-    PARTIAL,
+    OTHER_CHARACTER,
+    OTHER_KNOWLEDGE,
     PASS,
+    THIRD_CHARACTER,
     critique,
     fail,
     plan,
@@ -64,20 +60,6 @@ TAIL = ["Generate", "Critique"]
                 "SubmitForReview",
             ],
         ),
-        (PARTIAL, [*HEAD, "BuildSpec", "SignatureInjection", *TAIL, "SubmitForReview"]),
-        (FACELESS, [*HEAD, "TopicDedup", "BuildSpec", *TAIL, "SubmitForReview"]),
-        (
-            FACELESS_KNOWLEDGE,
-            [
-                *HEAD,
-                "TopicDedup",
-                "KnowledgeResearch",
-                "BuildSpec",
-                *TAIL,
-                "FactCheckGate",
-                "SubmitForReview",
-            ],
-        ),
         (
             EMBODIED_KNOWLEDGE,
             [
@@ -92,7 +74,7 @@ TAIL = ["Generate", "Critique"]
             ],
         ),
     ],
-    ids=["embodied", "partial", "faceless", "faceless-knowledge", "embodied-knowledge"],
+    ids=["character", "knowledge"],
 )
 def test_build_pipeline(persona: Persona, expected: list[str]) -> None:
     steps = build_pipeline(persona, setup(persona).deps, checks_before_media=False)
@@ -103,7 +85,8 @@ def test_build_pipeline(persona: Persona, expected: list[str]) -> None:
 
 
 @pytest.mark.parametrize(
-    "persona", [EMBODIED, PARTIAL, FACELESS, FACELESS_KNOWLEDGE, EMBODIED_KNOWLEDGE]
+    "persona",
+    [EMBODIED, THIRD_CHARACTER, OTHER_CHARACTER, OTHER_KNOWLEDGE, EMBODIED_KNOWLEDGE],
 )
 def test_submits_pending_review_request(persona: Persona) -> None:
     fakes = setup(persona)
@@ -120,42 +103,21 @@ def test_submits_pending_review_request(persona: Persona) -> None:
 
 
 def test_each_submission_gets_its_own_request_id() -> None:
-    fakes = setup(FACELESS)
-    run(FACELESS, fakes)
-    run(FACELESS, fakes)
+    fakes = setup(OTHER_CHARACTER)
+    run(OTHER_CHARACTER, fakes)
+    run(OTHER_CHARACTER, fakes)
 
     first, second = fakes.platform.submitted
     assert first.request_id is not None and second.request_id is not None
     assert first.request_id != second.request_id
 
 
-def test_embodied_identity_injected_and_no_life_event_before_approval() -> None:
-    fakes = setup(EMBODIED)
-    run(EMBODIED, fakes)
-
-    [generated] = fakes.media.specs
-    module = embodied_module()
-    assert generated.reference_images == tuple(module["reference_images"])
-    assert generated.voice is not None and generated.voice.voice_id == VOICE["voice_id"]
-    assert module["character_description"] in generated.prompt
-    assert fakes.memory.events == []  # logged by on_post_approved, not the pipeline
-
-
-def test_partial_signature_injected() -> None:
-    fakes = setup(PARTIAL)
-    run(PARTIAL, fakes)
-
-    [generated] = fakes.media.specs
-    assert partial_module()["visual_signature"] in generated.prompt
-    assert generated.voice is not None and generated.voice.voice_id == VOICE["voice_id"]
-
-
 # --- Retry paths ---
 
 
 def test_regenerate_reruns_generate_only() -> None:
-    fakes = setup(FACELESS, critique("regenerate"), critique("publish"))
-    result = run(FACELESS, fakes)
+    fakes = setup(OTHER_CHARACTER, critique("regenerate"), critique("publish"))
+    result = run(OTHER_CHARACTER, fakes)
 
     assert result.status == "submitted"
     assert result.context.retries == 1
@@ -166,8 +128,8 @@ def test_regenerate_reruns_generate_only() -> None:
 
 
 def test_replan_reruns_from_plan_with_feedback() -> None:
-    fakes = setup(FACELESS, critique("replan"), critique("publish"))
-    result = run(FACELESS, fakes)
+    fakes = setup(OTHER_CHARACTER, critique("replan"), critique("publish"))
+    result = run(OTHER_CHARACTER, fakes)
 
     assert result.status == "submitted"
     assert result.context.retries == 1
@@ -180,10 +142,13 @@ def test_replan_reruns_from_plan_with_feedback() -> None:
 
 def test_drop_after_max_retries(caplog: pytest.LogCaptureFixture) -> None:
     fakes = setup(
-        FACELESS, critique("regenerate"), critique("replan"), critique("regenerate")
+        OTHER_CHARACTER,
+        critique("regenerate"),
+        critique("replan"),
+        critique("regenerate"),
     )
     with caplog.at_level(logging.WARNING):
-        result = run(FACELESS, fakes)
+        result = run(OTHER_CHARACTER, fakes)
 
     assert result.status == "dropped"
     assert result.context.retries == MAX_RETRIES
@@ -194,9 +159,9 @@ def test_drop_after_max_retries(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def test_critique_drop_stops_immediately(caplog: pytest.LogCaptureFixture) -> None:
-    fakes = setup(FACELESS, critique("drop"))
+    fakes = setup(OTHER_CHARACTER, critique("drop"))
     with caplog.at_level(logging.WARNING):
-        result = run(FACELESS, fakes)
+        result = run(OTHER_CHARACTER, fakes)
 
     assert result.status == "dropped"
     assert result.context.retries == 0
@@ -205,27 +170,12 @@ def test_critique_drop_stops_immediately(caplog: pytest.LogCaptureFixture) -> No
 
 
 def test_gates_and_critique_share_the_retry_budget() -> None:
-    memory = FakeMemory(topics=["meal prep"])  # every plan is a duplicate
-    fakes = setup(FACELESS, memory=memory)
-    result = run(FACELESS, fakes)
+    fakes = setup(OTHER_CHARACTER, fail("never owned a car"))  # every plan fails
+    result = run(OTHER_CHARACTER, fakes)
 
     assert result.status == "dropped"
     assert fakes.llm.count(PostPlan) == MAX_RETRIES + 1
     assert fakes.media.specs == []
-
-
-# --- Archetype gates ---
-
-
-def test_topic_dedup_replans_duplicate_topic() -> None:
-    fakes = setup(
-        FACELESS, plan("meal prep"), plan("air fryer"), memory=FakeMemory(["meal prep"])
-    )
-    result = run(FACELESS, fakes)
-
-    assert result.status == "submitted"
-    assert result.context.retries == 1
-    assert fakes.platform.submitted[0].plan.topic == "air fryer"
 
 
 def test_continuity_failure_replans() -> None:
@@ -238,8 +188,9 @@ def test_continuity_failure_replans() -> None:
 
 
 def test_fact_check_failure_replans() -> None:
-    fakes = setup(FACELESS_KNOWLEDGE, fail("protein figure unsupported"), PASS)
-    result = run(FACELESS_KNOWLEDGE, fakes)
+    # The verdicts: continuity, then the fact check gate.
+    fakes = setup(OTHER_KNOWLEDGE, PASS, fail("protein figure unsupported"), PASS)
+    result = run(OTHER_KNOWLEDGE, fakes)
 
     assert result.status == "submitted"
     assert result.context.retries == 1
@@ -248,15 +199,6 @@ def test_fact_check_failure_replans() -> None:
 
 
 # --- BuildSpec validation ---
-
-
-def test_build_spec_fails_on_reference_images_for_non_embodied() -> None:
-    images = (f"assets/personas/{HANDLE}/front.png",)
-    fakes = setup(FACELESS, spec(reference_images=images))
-
-    with pytest.raises(StepFailed, match="only allowed for embodied personas"):
-        run(FACELESS, fakes)
-    assert fakes.media.specs == []
 
 
 def test_build_spec_fails_on_unregistered_reference_image() -> None:
@@ -269,9 +211,9 @@ def test_build_spec_fails_on_unregistered_reference_image() -> None:
 
 def test_build_spec_fails_on_media_type_mismatch() -> None:
     fakes = setup(
-        FACELESS,
+        OTHER_CHARACTER,
         spec(media_type="image", duration_s=None, voice=None, narration_script=None),
     )
 
     with pytest.raises(StepFailed, match="does not match plan format"):
-        run(FACELESS, fakes)
+        run(OTHER_CHARACTER, fakes)

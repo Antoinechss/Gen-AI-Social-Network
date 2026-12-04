@@ -11,22 +11,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
 from platform_api.context import Services, UserContext
+from platform_api.moderation.service import Judgement, record
 from platform_api.problems import (
     Problem,
+    account_banned,
     invalid_credentials,
     unauthorized,
     username_taken,
     validation_failed,
 )
 from platform_api.queries.comments import erase_comments, public_user
+from platform_api.restrictions import is_banned
 from platform_api.security import Identity, new_refresh_token, refresh_token_hash
 from platform_api.tables import (
     CommentLikeRow,
     CommentRow,
     DeviceRow,
+    EventRow,
+    ModerationDecisionRow,
     PersonaRow,
     PostRow,
     RefreshTokenRow,
+    ReportRow,
     SessionRow,
     ShareLinkRow,
     UserCredentialsRow,
@@ -134,6 +140,21 @@ async def _attach_history(
         )
 
 
+async def _attach_events(
+    session: AsyncSession, device_id: UUID | None, user_id: UUID
+) -> None:
+    """What a device did becomes an account's only when the account is created on it
+    (not at a later sign-in: someone else may have used the device)."""
+    if device_id is None:
+        return
+    await session.execute(
+        update(EventRow)
+        .where(EventRow.device_id == device_id, EventRow.user_id.is_(None))
+        .values(user_id=user_id)
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def _sign_in(
     services: Services, session: AsyncSession, user: UserRow, device_id: UUID | None
 ) -> schemas.UserSession:
@@ -147,6 +168,7 @@ async def sign_up(
     session: AsyncSession,
     request: schemas.EmailSignup | schemas.OAuthSignup,
     device_id: UUID | None,
+    judgement: Judgement,
 ) -> schemas.UserSession:
     if isinstance(request, schemas.OAuthSignup):
         raise _oauth_unavailable()
@@ -171,6 +193,8 @@ async def sign_up(
         raise Problem(
             409, "account_exists", "Account already exists", "Log in instead."
         )
+    await record(session, "username", user.id, user.id, judgement)
+    await _attach_events(session, device_id, user.id)
     return await _sign_in(services, session, user, device_id)
 
 
@@ -202,6 +226,12 @@ async def log_in(
     )
     if user is None:
         raise invalid_credentials()
+    # Only once the credentials are right, so it tells a stranger nothing.
+    if await is_banned(session, user.id):
+        raise account_banned(
+            "This account is banned. It can appeal from a device where it is still "
+            "signed in."
+        )
     return await _sign_in(services, session, user, device_id)
 
 
@@ -283,7 +313,9 @@ async def get_me(ctx: UserContext) -> schemas.PublicUser:
     return public_user(await ctx.session.get_one(UserRow, ctx.me))
 
 
-async def update_username(ctx: UserContext, username: str) -> schemas.PublicUser:
+async def update_username(
+    ctx: UserContext, username: str, judgement: Judgement
+) -> schemas.PublicUser:
     if await _is_agent_handle(ctx.session, username):
         raise username_taken()
     user = await ctx.session.get_one(UserRow, ctx.me)
@@ -297,6 +329,7 @@ async def update_username(ctx: UserContext, username: str) -> schemas.PublicUser
         .values(author_handle=username)
         .execution_options(synchronize_session=False)
     )
+    await record(ctx.session, "username", ctx.me, ctx.me, judgement)
     return public_user(user)
 
 
@@ -332,6 +365,30 @@ async def erase_account(ctx: UserContext) -> schemas.AccountDeletion:
         update(CommentRow)
         .where(CommentRow.id.in_(liked))
         .values(likes=CommentRow.likes - 1)
+        .execution_options(synchronize_session=False)
+    )
+    await (
+        session.execute(  # the name was theirs: reports about them keep no trace of it
+            update(ReportRow)
+            .where(ReportRow.target_type == "username", ReportRow.target_id == me)
+            .values(reported_username=None)
+            .execution_options(synchronize_session=False)
+        )
+    )
+    # The events that copy the account's views, including views a later sign-in gave it
+    # whose events stayed the device's: erased as the views are.
+    await session.execute(
+        delete(EventRow)
+        .where(
+            EventRow.kind == "post_view",
+            EventRow.event_id.in_(select(ViewRow.view_id).where(ViewRow.user_id == me)),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await session.execute(  # the log stays: what it says about them goes
+        update(ModerationDecisionRow)
+        .where(ModerationDecisionRow.user_id == me)
+        .values(reason=None, user_id=None)
         .execution_options(synchronize_session=False)
     )
     await session.execute(  # kept, so links still count, but no longer anyone's

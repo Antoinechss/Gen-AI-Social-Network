@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from genai_social.admin.__main__ import EXIT_NO_TOKEN, main
+from genai_social.admin.__main__ import EXIT_BAD_SETTING, EXIT_NO_TOKEN, main
 from genai_social.admin.app import COOKIE, SECURITY_HEADERS, create_app
 from genai_social.admin.costs import Caps, CostReport
 from genai_social.admin.signals import SignalFailed
@@ -24,6 +24,8 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import CritiqueResult
 from genai_social.agents.workflows.models import ReviewDecision
+from genai_social.media.s3 import StorageUnavailable
+from genai_social.media.storage import LocalMediaStorage
 from tests.factories import VOICE
 from tests.helpers import NOTES, PAGE_URL, QUOTE, media_critique, spec, text_critique
 
@@ -37,7 +39,6 @@ def item(**overrides: Any) -> QueueItem:
     base = QueueItem(
         post_id=uuid4(),
         handle="mira_moss",
-        archetype="embodied",
         format="image",
         media_uri="https://media.example/1.png",
         caption="Tiny ferns <script>alert(1)</script>",
@@ -137,6 +138,63 @@ def test_app_and_cli_refuse_to_start_without_a_token(
     assert "refusing to start: GENAI_ADMIN_TOKEN is not set" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "r2.cloudflarestorage.com",  # no scheme
+        "https://",
+        "ftp://files.example.com",
+        "https://key:secret@abc.r2.cloudflarestorage.com",
+        "http://host:99999",
+        "not a url",
+    ],
+)
+def test_a_bad_s3_endpoint_is_named_and_is_not_blamed_on_the_token(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    endpoint: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)  # no stray .env
+    monkeypatch.setenv("GENAI_ADMIN_TOKEN", "a" * 40)  # the token is fine
+    monkeypatch.setenv("GENAI_MEDIA_STORAGE", "s3")
+    monkeypatch.setenv("GENAI_S3_ENDPOINT", endpoint)
+    assert main([]) == EXIT_BAD_SETTING
+    err = capsys.readouterr().err
+    assert "refusing to start: GENAI_S3_ENDPOINT must be an http(s) address" in err
+    assert "GENAI_ADMIN_TOKEN" not in err
+    assert "secret" not in err and "99999" not in err  # never the value
+
+
+def test_another_bad_value_is_not_blamed_on_the_token_either(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import genai_social.admin.__main__ as admin_main
+
+    def broken(settings: object) -> None:
+        raise ValueError("Invalid endpoint: https://key:hunter2@host")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(admin_main, "build_app", broken)
+    assert main([]) == EXIT_BAD_SETTING
+    err = capsys.readouterr().err
+    assert "ValueError" in err and "GENAI_ADMIN_TOKEN" not in err
+    assert "hunter2" not in err  # only the type of the error is printed
+
+
+def test_a_good_s3_endpoint_passes_the_check() -> None:
+    from genai_social.settings import Settings
+
+    for endpoint in (
+        "http://127.0.0.1:8333",
+        "https://abc123.r2.cloudflarestorage.com",
+        "https://abc123.eu.r2.cloudflarestorage.com",
+    ):
+        Settings(s3_endpoint=endpoint).check_s3_endpoint()
+
+
 def test_pages_redirect_to_login_and_actions_need_the_token() -> None:
     target = item()
     signaller = FakeSignaller()
@@ -187,7 +245,6 @@ def test_queue_shows_everything_needed_to_decide() -> None:
     assert "3 pending" in html
     for expected in (
         "@mira_moss",
-        "embodied",
         "#ferns",
         "Propagation posts get saved the most.",
         "quality 0.81",
@@ -204,6 +261,7 @@ def test_queue_shows_everything_needed_to_decide() -> None:
     assert html.index("fake://media/3.png") < html.index(
         "media.example/1.png"
     )  # oldest first
+    assert "embodied" not in html  # every persona is a human character (ADR 0028)
     assert "<script>alert(1)</script>" not in html  # LLM text is escaped
     assert "&lt;script&gt;" in html
     for header, value in SECURITY_HEADERS.items():
@@ -410,3 +468,64 @@ def test_the_queue_address_needs_the_token() -> None:
     anonymous = client(FakeStore(item()), FakeSignaller(), logged_in=False)
     response = anonymous.get("/queue")
     assert (response.status_code, response.headers["location"]) == (303, "/login")
+
+
+# --- Our own media ---
+
+
+def test_our_media_is_shown_in_the_card_and_needs_the_token(tmp_path: Path) -> None:
+    storage = LocalMediaStorage(tmp_path / "media")
+    with storage.incoming() as path:
+        path.write_bytes(b"0123456789")
+        uri = storage.save(path, f"{uuid4()}.mp4")
+    url = f"/media/{uri.removeprefix('media://')}"
+    assert f'<video src="{url}"' in card(format="video", media_uri=uri)
+
+    app = create_app(
+        token=TOKEN,
+        store=FakeStore(),
+        signaller=FakeSignaller(),
+        costs=NoCosts(),
+        caps=CAPS,
+        media=storage,
+    )
+    http = TestClient(app, follow_redirects=False)
+    assert http.get(url).status_code == 303
+    auth = {"Authorization": f"Bearer {TOKEN}"}
+    whole = http.get(url, headers=auth)
+    assert (whole.status_code, whole.content) == (200, b"0123456789")
+    assert whole.headers["content-type"] == "video/mp4"
+    assert whole.headers["x-content-type-options"] == "nosniff"
+    part = http.get(url, headers=auth | {"Range": "bytes=2-4"})
+    assert (part.status_code, part.content) == (206, b"234")
+    for other in (f"{uuid4()}.mp4", "..%2Fsecret.mp4", "secret.mp4"):
+        assert http.get(f"/media/{other}", headers=auth).status_code == 404
+    without = client(FakeStore(), FakeSignaller())
+    assert without.get(url).status_code == 404
+
+
+def test_storage_that_is_down_is_not_a_missing_file(tmp_path: Path) -> None:
+    class Down(LocalMediaStorage):
+        def path(self, uri: str) -> Path:
+            raise StorageUnavailable("object storage failed")
+
+    app = create_app(
+        token=TOKEN,
+        store=FakeStore(),
+        signaller=FakeSignaller(),
+        costs=NoCosts(),
+        caps=CAPS,
+        media=Down(tmp_path),
+    )
+    auth = {"Authorization": f"Bearer {TOKEN}"}
+    response = TestClient(app).get(f"/media/{uuid4()}.mp4", headers=auth)
+    assert response.status_code == 503
+
+
+def test_the_card_shows_the_alt_texts_that_would_be_published() -> None:
+    html = " ".join(
+        card(format="image", image_alts=("A cup of coffee.", "<b>A stall</b>")).split()
+    )
+    assert "published as alt text" in html and "1. A cup of coffee." in html
+    assert "2. &lt;b&gt;A stall&lt;/b&gt;" in html
+    assert "published as alt text" not in card()

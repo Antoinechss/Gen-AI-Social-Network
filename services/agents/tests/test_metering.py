@@ -13,13 +13,14 @@ from temporalio.testing import ActivityEnvironment
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.llm.budget import Category
+from genai_social.llm.gateway import FailedCall
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Price, PriceBook, Units
 from genai_social.llm.tracing import Usage
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
-from tests.helpers import FACELESS
+from tests.helpers import OTHER_CHARACTER
 
-PID = FACELESS.core.id
+PID = OTHER_CHARACTER.core.id
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
 PRICES = [
     Price(
@@ -40,7 +41,12 @@ PRICES = [
 class Media:
     """Stands in for a future media client: it calls PaidCalls the same way."""
 
-    def __init__(self, media_budget: str = "5", now: datetime = NOW) -> None:
+    def __init__(
+        self,
+        media_budget: str = "5",
+        now: datetime = NOW,
+        persona_budget: str | None = None,
+    ) -> None:
         self.now = now
         self.ledger = FakeLedger()
         self.tracer = FakeTracer()
@@ -48,11 +54,14 @@ class Media:
         self.calls = PaidCalls(
             ledger=self.ledger,
             prices=PriceBook(PRICES),
-            personas=FakePersonas(FACELESS),
+            personas=FakePersonas(OTHER_CHARACTER),
             tracer=self.tracer,
             daily_budget_eur=Decimal(100),
             weekly_media_budget_eur=Decimal(media_budget),
             usd_to_eur=Decimal(1),
+            persona_daily_budget_eur=(
+                Decimal(persona_budget) if persona_budget else None
+            ),
             clock=lambda: self.now,
         )
 
@@ -207,3 +216,56 @@ def test_calls_made_in_an_activity_are_linked_to_its_run() -> None:
         env.info.workflow_run_id,
     )
     assert outside.workflow_id is outside.run_id is None
+
+
+# --- Failures that the client classified ---
+
+
+@pytest.mark.parametrize(
+    ("billed", "cost", "settled", "counted"),
+    [
+        (False, None, True, "0"),
+        (True, None, False, "0.25"),  # unknown: the worst case
+        (True, "0.10", True, "0.10"),
+        (False, "0", True, "0"),
+    ],
+)
+def test_a_failed_call_is_recorded_with_its_cost(
+    billed: bool, cost: str | None, settled: bool, counted: str
+) -> None:
+    media = Media()
+    failure = FailedCall(
+        StepFailed("moderated"),
+        billed=billed,
+        cost_usd=None if cost is None else Decimal(cost),
+    )
+
+    async def send() -> str:
+        raise failure
+
+    run = media.calls.run(
+        category="video",
+        persona_id=PID,
+        tier=None,
+        step="Generate",
+        model="acme/video",
+        worst_case=Units(seconds=Decimal(5)),
+        send=send,
+        usage_of=lambda _: Usage(Units(), None),
+    )
+    with pytest.raises(StepFailed, match="moderated") as raised:
+        asyncio.run(run)
+    assert raised.value.__context__ is None
+    assert bool(media.ledger.settlements) is settled
+    assert media.ledger.total == Decimal(counted)
+
+
+@pytest.mark.parametrize(("override", "cap"), [(None, "1.5"), ("6", "6")])
+def test_the_persona_cap_setting_overrides_the_personas_own(
+    override: str | None, cap: str
+) -> None:
+    media = Media(persona_budget=override)
+    asyncio.run(media.generate())
+    [reservation] = media.ledger.reservations.values()
+    assert reservation.limits.persona_daily_eur == Decimal(cap)
+    assert OTHER_CHARACTER.core.daily_budget_eur == 1.5

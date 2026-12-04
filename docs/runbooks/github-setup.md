@@ -18,6 +18,13 @@ gh api -X PUT repos/{owner}/{repo}/branches/main/protection \
 
 PRs opened before that don't have the `gate` check. Update them with `gh pr update-branch N`.
 
+A branch must also be **up to date with `main`** before it merges (`strict`): CI then always
+tests the result of the merge. Two PRs that are green alone can still break `main` together
+(#50 and #62 did). This is also why pushes to `main` don't run the tests again: they only
+build and publish the images (nightly.yml still runs everything). Without `strict`, turn
+those tests back on in checks.yml. After another PR merges, update yours with `gh pr update-branch N` (or
+merge `main` into it) and wait for `gate` again.
+
 `gate` is the only required check because the others only run when their area changes. If a
 required check doesn't run, GitHub blocks the PR forever. `gate` always runs, and fails if
 any check that ran failed or was cancelled.
@@ -53,7 +60,6 @@ this, and a spending limit where the provider allows one:
 
 ```sh
 gh secret set LIVE_ANTHROPIC_API_KEY
-gh secret set LIVE_OPENAI_API_KEY
 gh secret set LIVE_LANGFUSE_PUBLIC_KEY
 gh secret set LIVE_LANGFUSE_SECRET_KEY
 ```

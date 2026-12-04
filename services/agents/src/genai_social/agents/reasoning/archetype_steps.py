@@ -1,11 +1,11 @@
-"""Steps that only run for some archetypes or content modes."""
+"""The character's own steps, and those that only run for some content modes."""
 
 from typing import Any
 
+from genai_social.agents.reasoning.added_prompt import identity_prompt
 from genai_social.agents.reasoning.context import (
     PipelineContext,
     Rewind,
-    StepFailed,
     need,
 )
 from genai_social.agents.reasoning.ports import RECENT_TOPICS_WINDOW
@@ -13,26 +13,9 @@ from genai_social.agents.reasoning.steps import (
     DepsStep,
     LocalStep,
     persona_system_prompt,
+    record_failure,
 )
-from genai_social.agents.schemas.archetypes import EmbodiedModule, PartialModule
 from genai_social.agents.schemas.loop import GenerationSpec, ResearchNotes, Verdict
-from genai_social.agents.schemas.persona import Persona
-
-
-def _embodied(persona: Persona) -> EmbodiedModule:
-    if not isinstance(persona.module, EmbodiedModule):
-        raise StepFailed(
-            f"step requires an embodied persona, got {persona.module.kind!r}"
-        )
-    return persona.module
-
-
-def _partial(persona: Persona) -> PartialModule:
-    if not isinstance(persona.module, PartialModule):
-        raise StepFailed(
-            f"step requires a partial persona, got {persona.module.kind!r}"
-        )
-    return persona.module
 
 
 def _revalidated(spec: GenerationSpec, **updates: Any) -> GenerationSpec:
@@ -40,14 +23,14 @@ def _revalidated(spec: GenerationSpec, **updates: Any) -> GenerationSpec:
     return GenerationSpec.model_validate(spec.model_dump() | updates)
 
 
-# --- Embodied ---
+# --- The character ---
 
 
 class ContinuityCheck(DepsStep):
     """Reject plans that contradict the character's backstory or past life events."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
-        module = _embodied(ctx.persona)
+        module = ctx.persona.module
         plan = need(ctx.plan, "plan")
         events = await self.deps.memory.life_events(ctx.persona.core.id)
         verdict = await self.deps.llm.generate(
@@ -65,6 +48,9 @@ class ContinuityCheck(DepsStep):
         )
         if not verdict.passed:
             reason = "; ".join(verdict.issues)
+            await record_failure(
+                self.deps, ctx.persona.core.id, "continuity_check", reason, model="mid"
+            )
             raise Rewind("Plan", f"continuity check failed: {reason}", ctx)
         return ctx
 
@@ -73,15 +59,15 @@ class IdentityInjection(LocalStep):
     """Pin the character's look and voice onto the spec, whatever the LLM wrote."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
-        module = _embodied(ctx.persona)
+        module = ctx.persona.module
         spec = need(ctx.spec, "spec")
-        identity = (
-            f"Character: {module.character_description}. "
-            f"Signature elements: {', '.join(module.signature_elements)}."
-        )
         spec = _revalidated(
             spec,
-            prompt=f"{spec.prompt}\n{identity}",
+            prompt=f"{spec.prompt}\n{identity_prompt(module)}",
+            more_slides=tuple(
+                s.model_dump() | {"prompt": f"{s.prompt}\n{identity_prompt(module)}"}
+                for s in spec.more_slides
+            ),
             reference_images=module.reference_images,
             voice=module.voice.model_dump() if spec.narration_script else None,
         )
@@ -106,31 +92,15 @@ class LogLifeEvent(DepsStep):
         return ctx
 
 
-# --- Partial ---
-
-
-class SignatureInjection(LocalStep):
-    """Pin the persona's visual signature and voice onto the spec."""
-
-    async def run(self, ctx: PipelineContext) -> PipelineContext:
-        module = _partial(ctx.persona)
-        spec = need(ctx.spec, "spec")
-        spec = _revalidated(
-            spec,
-            prompt=f"{spec.prompt}\nVisual signature: {module.visual_signature}.",
-            voice=module.voice.model_dump() if spec.narration_script else None,
-        )
-        return ctx.model_copy(update={"spec": spec})
-
-
-# --- Faceless ---
+# --- Repetition ---
 
 
 class TopicDedup(DepsStep):
     """Replan if the topic is too similar to a recently covered one.
 
     Similarity comes from MemoryStore.similar_topics (pgvector cosine in Postgres);
-    the threshold is PipelineDeps.topic_similarity_threshold (default 0.85).
+    the threshold is PipelineDeps.topic_similarity_threshold (default
+    0.82, ADR 0026).
     """
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
@@ -143,12 +113,14 @@ class TopicDedup(DepsStep):
         )
         if matches:
             best = matches[0]
-            raise Rewind(
-                "Plan",
+            reason = (
                 f"topic {plan.topic!r} was covered recently "
-                f"(similar to {best.topic!r}, {best.similarity:.2f})",
-                ctx,
+                f"(similar to {best.topic!r}, {best.similarity:.2f})"
             )
+            await record_failure(
+                self.deps, ctx.persona.core.id, "repetition_check", reason
+            )
+            raise Rewind("Plan", reason, ctx)
         return ctx
 
 

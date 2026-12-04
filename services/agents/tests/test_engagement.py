@@ -17,7 +17,13 @@ from genai_social.agents.schemas.loop import Comment, EngagementConfig
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
 from genai_social.agents.workflows.models import EngagementResult
 from tests.fakes import FakeDeps, FakeMemory
-from tests.helpers import FACELESS, human_comment, in_temporal, reply_record, setup
+from tests.helpers import (
+    OTHER_CHARACTER,
+    human_comment,
+    in_temporal,
+    reply_record,
+    setup,
+)
 
 
 def drafts_for(comments: list[Comment], prefix: str = "Thanks") -> ReplyBatch:
@@ -38,7 +44,7 @@ def engage(
         return [
             await client.execute_workflow(
                 EngagementWorkflow.run,
-                args=[FACELESS.core.id, config or EngagementConfig()],
+                args=[OTHER_CHARACTER.core.id, config or EngagementConfig()],
                 id=f"engage-{uuid4()}",
                 task_queue=task_queue,
             )
@@ -51,7 +57,7 @@ def engage(
 def setup_comments(
     comments: list[Comment], batch: ReplyBatch, memory: FakeMemory | None = None
 ) -> FakeDeps:
-    fakes = setup(FACELESS, batch, memory=memory)
+    fakes = setup(OTHER_CHARACTER, batch, memory=memory)
     fakes.platform.comments = comments
     return fakes
 
@@ -134,23 +140,23 @@ def test_daily_cap_counts_replies_from_memory() -> None:
     comments = [human_comment(f"comment {i}") for i in range(5)]
     fakes = setup_comments(comments, drafts_for(comments), memory=memory)
 
-    [result] = engage(fakes)
+    [result] = engage(fakes, config=EngagementConfig(max_replies_per_post_per_day=100))
 
     assert result.budget == 2
     assert len(fakes.platform.published_replies) == 2
 
 
-def test_daily_cap_reached_skips_llm_but_advances_cursor() -> None:
+def test_daily_cap_reached_skips_llm_and_leaves_the_comment_for_later() -> None:
     memory = FakeMemory(replies=[reply_record(f"r{i}", hours_ago=2) for i in range(50)])
     comments = [human_comment("hi")]
     fakes = setup_comments(comments, drafts_for(comments), memory=memory)
 
-    [result] = engage(fakes)
+    [result] = engage(fakes, config=EngagementConfig(max_replies_per_post_per_day=100))
 
     assert result.budget == 0
     assert fakes.llm.count(ReplyBatch) == 0
     assert fakes.platform.published_replies == []
-    assert fakes.memory.cursor == comments[0].created_at
+    assert fakes.memory.cursor is None  # nothing is skipped for good: no cursor
 
 
 def test_replies_older_than_24h_do_not_count_toward_daily_cap() -> None:
@@ -223,24 +229,26 @@ def test_failed_checks_are_dropped_not_retried() -> None:
     assert fakes.llm.count(ReplyBatch) == 1
     [published] = fakes.platform.published_replies
     assert published.text == "Add chili flakes!"
-    assert published.idempotency_key == f"{FACELESS.core.id}:{comments[3].comment_id}"
+    assert (
+        published.idempotency_key
+        == f"{OTHER_CHARACTER.core.id}:{comments[3].comment_id}"
+    )
 
 
-def test_cursor_advances_and_next_tick_only_fetches_newer_comments() -> None:
-    comments = [
-        human_comment("old", minutes_ago=30),
-        human_comment("new", minutes_ago=5),
-    ]
+def test_comments_over_the_cap_are_read_again_at_the_next_tick() -> None:
+    comments = [human_comment(f"c{i}", likes=i) for i in range(8)]
     fakes = setup_comments(comments, drafts_for(comments))
 
-    first, second = engage(fakes, runs=2)
+    # (the test server skips time between runs: a window long enough to span it)
+    config = EngagementConfig(unanswered_window_hours=24 * 365 * 30)
+    first, second = engage(fakes, runs=2, config=config)
 
-    newest = comments[1].created_at
-    assert first.cursor == newest
-    assert fakes.memory.cursor == newest
-    assert fakes.platform.comment_queries == [None, newest]
-    assert second.read == 0
-    assert fakes.llm.count(ReplyBatch) == 1
+    assert len(first.replied_to) == 5
+    # The three left over are still unanswered: they are read again, not lost.
+    assert second.read == 3
+    assert len(second.replied_to) == 3
+    assert len(fakes.platform.published_replies) == 8
+    assert fakes.memory.cursor is None
 
 
 def test_published_replies_are_recorded_in_memory() -> None:
@@ -262,7 +270,7 @@ def test_published_replies_are_recorded_in_memory() -> None:
     assert before - skew <= record.replied_at <= after + skew
 
 
-def test_budget_exceeded_skips_replies_and_keeps_the_cursor_for_a_later_tick() -> None:
+def test_budget_exceeded_skips_replies_and_answers_them_at_a_later_tick() -> None:
     comments = [human_comment("Can I freeze it?")]
     fakes = setup_comments(comments, drafts_for(comments))
     fakes.llm.errors[ReplyBatch] = BudgetExceeded("persona daily budget: used up")
@@ -271,9 +279,7 @@ def test_budget_exceeded_skips_replies_and_keeps_the_cursor_for_a_later_tick() -
     assert skipped.skipped == "persona daily budget: used up"
     assert fakes.llm.count(ReplyBatch) == 1  # not retried
     assert fakes.platform.published_replies == []
-    assert fakes.memory.cursor is None
 
     fakes.llm.errors.clear()  # a new day
     [later] = engage(fakes)
     assert later.replied_to == (comments[0].comment_id,)
-    assert fakes.memory.cursor == comments[0].created_at

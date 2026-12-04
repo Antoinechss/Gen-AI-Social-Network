@@ -1,7 +1,7 @@
 # Night runner: Claude on GitHub issues
 
-When the owner comments `@claude` on an open issue labelled `claude-ready`, Claude works on
-it on GitHub ([claude.yml](../../.github/workflows/claude.yml)) and can open a PR. It
+When the owner comments `@claude` on an open issue that the owner wrote, labelled
+`claude-ready`, Claude works on it on GitHub ([claude.yml](../../.github/workflows/claude.yml)) and can open a PR. It
 handles one issue at a time, for up to 90 minutes or 80 turns. It only starts when you
 comment, not on a schedule. To use it overnight, comment before you stop for the day.
 

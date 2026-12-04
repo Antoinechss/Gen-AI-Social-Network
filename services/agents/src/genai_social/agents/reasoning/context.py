@@ -34,12 +34,16 @@ class PipelineContext(BaseModel):
     research: ResearchNotes | None = None
     spec: GenerationSpec | None = None
     media_uri: str | None = None
+    more_media_uris: tuple[str, ...] = ()
+    """A photo post's images after the cover."""
     critique: CritiqueResult | None = None
     sources: SourcedNotes | None = None
     draft: PostDraft | None = None
     text_critique: TextCritique | None = None
     media_critique: MediaCritique | None = None
     publish_request: PublishRequest | None = None
+    canon_redrafted: bool = False
+    """The words of this plan were already written again for contradicting canon."""
     retries: int = 0
     feedback: tuple[str, ...] = ()
     """Issues from rejected attempts, fed back into planning."""
@@ -54,7 +58,6 @@ StepName = Literal[
     "KnowledgeResearch",
     "BuildSpec",
     "IdentityInjection",
-    "SignatureInjection",
     "Generate",
     "Critique",
     "FactCheckGate",
@@ -65,6 +68,8 @@ StepName = Literal[
     "WriteSpec",
     "TextCritique",
     "MediaCritique",
+    "CanonCheck",
+    "SideCharacterCheck",
 ]
 """Steps the posting pipeline can contain; also the targets a Rewind can name."""
 

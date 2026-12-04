@@ -47,7 +47,7 @@
           "type": "string"
         },
         "art_style": {
-          "description": "Rendering style of the character; 'photoreal' is currently rejected.",
+          "description": "Rendering style of the character; 'photoreal' is for fictional adults only.",
           "enum": [
             "stylised_3d",
             "anime",
@@ -108,73 +108,28 @@
       "title": "EmbodiedModule",
       "type": "object"
     },
-    "FacelessModule": {
-      "description": "A persona with no on-screen presence; content is carried by templates.",
+    "HomeLocation": {
+      "description": "Where a genial lives, for the map: never more precise than a city.",
       "properties": {
-        "kind": {
-          "const": "faceless",
-          "description": "Archetype discriminator; must equal core.archetype.",
-          "title": "Kind",
+        "city": {
+          "description": "Home city.",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "City",
           "type": "string"
         },
-        "visual_style": {
-          "description": "Consistent visual style for all posts, e.g. palette and composition.",
-          "title": "Visual Style",
+        "country": {
+          "description": "Its country, ISO 3166-1 alpha-2.",
+          "pattern": "^[A-Z]{2}$",
+          "title": "Country",
           "type": "string"
-        },
-        "format_templates": {
-          "description": "Reusable post formats, e.g. 'recipe card carousel'; at least one.",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "title": "Format Templates",
-          "type": "array"
-        },
-        "voice": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/VoiceProfile"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional voice-over; null for text or music-only content."
         }
       },
       "required": [
-        "kind",
-        "visual_style",
-        "format_templates"
+        "city",
+        "country"
       ],
-      "title": "FacelessModule",
-      "type": "object"
-    },
-    "FormatMix": {
-      "description": "Share of posts per format; ratios in [0, 1] summing to 1.0 (\u00b1 0.01).",
-      "properties": {
-        "image": {
-          "description": "Share of image posts, 0-1; image + video must equal 1.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Image",
-          "type": "number"
-        },
-        "video": {
-          "description": "Share of video posts, 0-1; image + video must equal 1.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Video",
-          "type": "number"
-        }
-      },
-      "required": [
-        "image",
-        "video"
-      ],
-      "title": "FormatMix",
+      "title": "HomeLocation",
       "type": "object"
     },
     "KnowledgeConfig": {
@@ -200,51 +155,6 @@
         "knowledge_sources"
       ],
       "title": "KnowledgeConfig",
-      "type": "object"
-    },
-    "PartialModule": {
-      "description": "A persona present through a voice, hands, POV or mascot, never a full face.",
-      "properties": {
-        "kind": {
-          "const": "partial",
-          "description": "Archetype discriminator; must equal core.archetype.",
-          "title": "Kind",
-          "type": "string"
-        },
-        "presence_type": {
-          "description": "How the persona appears: voice only, hands, first-person view, or mascot.",
-          "enum": [
-            "voice_only",
-            "hands",
-            "pov",
-            "mascot"
-          ],
-          "title": "Presence Type",
-          "type": "string"
-        },
-        "visual_signature": {
-          "description": "Recurring visual cue that makes posts instantly recognisable.",
-          "title": "Visual Signature",
-          "type": "string"
-        },
-        "narration_style": {
-          "description": "How the voice-over narrates content.",
-          "title": "Narration Style",
-          "type": "string"
-        },
-        "voice": {
-          "$ref": "#/$defs/VoiceProfile",
-          "description": "Voice used for narration."
-        }
-      },
-      "required": [
-        "kind",
-        "presence_type",
-        "visual_signature",
-        "narration_style",
-        "voice"
-      ],
-      "title": "PartialModule",
       "type": "object"
     },
     "PersonaCore": {
@@ -286,13 +196,21 @@
           "title": "Created At",
           "type": "string"
         },
-        "archetype": {
-          "description": "On-screen presence: full character, partial presence, or none.",
-          "enum": [
-            "embodied",
-            "partial",
-            "faceless"
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HomeLocation"
+            },
+            {
+              "type": "null"
+            }
           ],
+          "default": null,
+          "description": "Home, shown on the map until the story moves."
+        },
+        "archetype": {
+          "const": "embodied",
+          "description": "Every persona is an embodied human character (ADR 0028).",
           "title": "Archetype",
           "type": "string"
         },
@@ -369,9 +287,16 @@
           "title": "Goals",
           "type": "array"
         },
-        "formats": {
-          "$ref": "#/$defs/FormatMix",
-          "description": "Target share of image versus video posts."
+        "starter_post_ideas": {
+          "default": [],
+          "description": "Short topics for the first posts: each used once, in order.",
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Starter Post Ideas",
+          "type": "array"
         },
         "posting_cadence": {
           "$ref": "#/$defs/Cadence",
@@ -417,7 +342,6 @@
         "tone",
         "personality_traits",
         "goals",
-        "formats",
         "posting_cadence",
         "engagement_style",
         "llm_profile",
@@ -469,6 +393,19 @@
           ],
           "title": "Speaking Pace",
           "type": "string"
+        },
+        "clip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Our 5-30 s mp3 or wav of the voice, under assets/personas/<handle>/.",
+          "title": "Clip"
         }
       },
       "required": [
@@ -480,34 +417,15 @@
       "type": "object"
     }
   },
-  "description": "A complete persona: core identity, archetype module and optional knowledge.",
+  "description": "A complete persona: core identity, character and optional knowledge.",
   "properties": {
     "core": {
       "$ref": "#/$defs/PersonaCore",
       "description": "Identity, positioning, voice, behaviour and runtime settings."
     },
     "module": {
-      "description": "Archetype-specific settings; its kind must equal core.archetype.",
-      "discriminator": {
-        "mapping": {
-          "embodied": "#/$defs/EmbodiedModule",
-          "faceless": "#/$defs/FacelessModule",
-          "partial": "#/$defs/PartialModule"
-        },
-        "propertyName": "kind"
-      },
-      "oneOf": [
-        {
-          "$ref": "#/$defs/EmbodiedModule"
-        },
-        {
-          "$ref": "#/$defs/PartialModule"
-        },
-        {
-          "$ref": "#/$defs/FacelessModule"
-        }
-      ],
-      "title": "Module"
+      "$ref": "#/$defs/EmbodiedModule",
+      "description": "The character: look, voice, backstory."
     },
     "knowledge": {
       "anyOf": [

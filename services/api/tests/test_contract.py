@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 import pytest
@@ -25,7 +25,7 @@ from tests.contract import (
 )
 from tests.world import World
 
-IDS = {"post_id", "comment_id", "user_id"}
+IDS = {"post_id", "comment_id", "user_id", "restriction_id"}
 
 SECURED = [op for op in OPERATIONS if definition(*op).get("security") != []]
 TOKEN_OPTIONAL = [op for op in SECURED if {} in definition(*op).get("security", [])]
@@ -40,16 +40,27 @@ def url_for(path: str) -> str:
     )
 
 
-def test_routes_are_exactly_the_contracts_operations() -> None:
+@pytest.mark.parametrize("storage", ["s3", "local"])
+def test_routes_are_exactly_the_contracts_operations(
+    storage: Literal["s3", "local"],
+) -> None:
     """So, among other things, there is no way for a human to create a post."""
-    app = create_app(Settings(jwt_secret=SecretStr("x" * 32)))
+    settings = Settings(jwt_secret=SecretStr("x" * 32), media_storage=storage)
+    app = create_app(settings)
     implemented = {
         (method, route.path)
         for route in api_routes(app)
         for method in route.methods or ()
     }
     expected = {(method, PREFIX + path) for method, path in OPERATIONS}
-    assert implemented == expected
+    # Besides the contract, only local storage serves files, and they only read.
+    files = {
+        (method, path)
+        for path in ("/media/{name}", "/media/{name}/thumbnail.jpg")
+        for method in ("GET", "HEAD")
+        if storage == "local"
+    }
+    assert implemented == expected | files
     assert ("POST", f"{PREFIX}/posts") not in implemented
 
 
@@ -135,6 +146,8 @@ def test_generated_requests_get_documented_responses(
         "post_id": str(post),
         "comment_id": str(comment),
         "user_id": str(author.id),
+        "restriction_id": str(world.restriction(author.id)),
+        "suggestion_id": str(world.suggestion(author.id)),
     }
     operation = schema[path][method]
     options: dict[str, Any] = {"generation_mode": mode}

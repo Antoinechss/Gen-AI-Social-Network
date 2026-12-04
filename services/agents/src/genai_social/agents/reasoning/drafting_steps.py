@@ -6,6 +6,7 @@ and nothing before Generate costs any media.
 
 import logging
 
+from genai_social.agents.reasoning.added_prompt import added_prompt
 from genai_social.agents.reasoning.claims import check_claims
 from genai_social.agents.reasoning.context import (
     Drop,
@@ -15,12 +16,14 @@ from genai_social.agents.reasoning.context import (
     StepName,
     need,
 )
-from genai_social.agents.reasoning.ports import LLMClient
+from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.schemas import drafting
 from genai_social.agents.schemas.drafting import (
+    IMAGE_COUNT_KEY,
     QUOTE_COUNT_KEY,
     RULES_KEY,
+    VISUAL_CHARS_KEY,
     DraftRules,
     PostDraft,
     SourcedNotes,
@@ -31,13 +34,15 @@ from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
 
+AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
+"""Added to the prompt of a video that nobody speaks in."""
+
 QUOTES_FIRST = (
     "The plan was made before the research. Where the quotes don't support its hook or "
     "angle, the quotes win: leaving that part out is right, not a mistake."
 )
 """Otherwise the fact check rejects what the plan promises, and the text critique
 rejects the post for leaving it out: no rewrite can pass both."""
-AMBIENT_AUDIO = "Audio: music or ambient sounds only, with no speech or voice-over."
 
 
 def _plan_json(plan: PostPlan) -> str:
@@ -73,20 +78,41 @@ def _draft_rules(rules: DraftRules) -> str:
     if rules.format == "image":
         return "This is an image: narration and duration_s must be null."
     limits = rules.limits
-    length = (
-        f"duration_s: {limits.default_duration_s:g} unless the post needs otherwise "
-        f"({limits.min_duration_s:g} to {limits.max_duration_s:g} seconds)."
-    )
+    if limits.min_duration_s == limits.max_duration_s:
+        length = f"duration_s: {limits.max_duration_s:g}. The video is one take, with no cuts."
+    else:
+        length = (
+            f"duration_s: {limits.default_duration_s:g} unless the post needs otherwise "
+            f"({limits.min_duration_s:g} to {limits.max_duration_s:g} seconds)."
+        )
     if not rules.has_voice:
         return (
             f"{length} This persona has no voice: narration must be null, and the video "
             "only has music or ambient sounds."
         )
-    return (
-        f"{length} The narration must fit: at most {limits.words_per_second:g} words "
-        f"per second, so {limits.max_words(limits.default_duration_s)} words in "
-        f"{limits.default_duration_s:g} seconds. It can be null (music only)."
+    must = (
+        " It is required: it carries the plan's hook as the spoken line(s), in the "
+        "character's own voice (as far as the quotes support it, when there are "
+        "quotes)."
     )
+    return (
+        f"{length} Aim for about {limits.max_words(limits.default_duration_s) - 5} "
+        f"spoken words. The narration must fit: at most {limits.words_per_second:g} words "
+        f"per second, so {limits.max_words(limits.default_duration_s)} words in "
+        f"{limits.default_duration_s:g} seconds.{must}"
+    )
+
+
+def _already_spoken(ctx: PipelineContext) -> bool:
+    """An imported video: it exists before its caption, with its words spoken in it,
+    whether or not this database knows the voice."""
+    spec = ctx.spec
+    return ctx.media_uri is not None and bool(spec and spec.narration_script)
+
+
+VISUAL_AIM_PERCENT = 70
+CHARS_PER_WORD = 6
+"""With its space, in a visual description."""
 
 
 class DraftText(DepsStep):
@@ -97,7 +123,8 @@ class DraftText(DepsStep):
         limits = self.deps.video_limits
         rules = DraftRules(
             format=plan.format,
-            has_voice=ctx.persona.module.voice is not None,
+            has_voice=_already_spoken(ctx)
+            or await self.deps.media.can_narrate(ctx.persona),
             limits=limits,
         )
         parts = [
@@ -192,6 +219,15 @@ class WriteSpec(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
         draft = need(ctx.draft, "draft")
+        limits = self.deps.video_limits
+        most = limits.visual_chars(
+            len(added_prompt(ctx.persona)), len(draft.narration or "")
+        )
+        if most < limits.min_visual_chars:
+            raise StepFailed(f"only {most} characters are left for the visuals")
+        # Models overshoot a length they are asked for, and retries are few: ask for
+        # less than what is enforced.
+        aim = most * VISUAL_AIM_PERCENT // 100
         visual = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
@@ -203,7 +239,19 @@ class WriteSpec(DepsStep):
                     (
                         "Describe the media of this post for the generator. Its words are "
                         "final: don't write any narration or voice. Any on-screen text may "
-                        "only repeat the caption or narration, with no new facts."
+                        "only repeat the caption or narration, with no new facts. "
+                        f"prompt and negative_prompt: at most {most} characters "
+                        f"together, and aim for {aim} (about {aim // CHARS_PER_WORD} "
+                        "words in all): a longer answer is refused. Keep the "
+                        "negative_prompt to a few words."
+                    ),
+                    (
+                        "This is a photo post of 1 to 4 images: prompt is the cover, "
+                        "more_slides up to 3 more that tell the same moment. Give the "
+                        "cover and each slide an alt_text of one sentence that only says what "
+                        "is visible, with no fact, name or claim of its own."
+                        if plan.format == "image"
+                        else ""
                     ),
                     f"Format: {plan.format}"
                     + (f", {draft.duration_s:g} seconds" if draft.duration_s else ""),
@@ -216,6 +264,7 @@ class WriteSpec(DepsStep):
                 if part
             ),
             output_type=VisualSpec,
+            validation_context={VISUAL_CHARS_KEY: most},
         )
         return ctx.model_copy(update={"spec": self._spec(ctx, plan, draft, visual)})
 
@@ -227,8 +276,11 @@ class WriteSpec(DepsStep):
         visual: VisualSpec,
     ) -> GenerationSpec:
         fields = visual.model_dump() | {"media_type": plan.format}
+        if plan.format == "video":
+            fields["more_slides"] = ()
         if plan.format == "image":
             return GenerationSpec.model_validate(fields)
+        fields["aspect_ratio"] = "9:16"  # every video is vertical
         duration = need(draft.duration_s, "draft.duration_s")
         if not self.deps.video_limits.allows(duration):
             raise StepFailed(
@@ -294,44 +346,104 @@ class TextCritique(DepsStep):
         return ctx
 
 
+def _character_checks(persona: Persona) -> str:
+    module = persona.module
+    photoreal = module.art_style == "photoreal"
+    return (
+        "- no_real_person_likeness: no face, in the background too, looks like a "
+        "celebrity or a real public figure. Never name or identify anyone: only say "
+        "what suggests it. If you suspect a likeness, it fails.\n"
+        "- matches_references: wherever the main character's face is visible, it's "
+        "the same one as in the reference images (shape, features, skin, eyes and "
+        "hair), and it doesn't change between images. Clothes, expression, light, "
+        "dirt and wet hair can change. If the face is never visible, it passes."
+        + (
+            " It fails if the character doesn't clearly look adult."
+            if photoreal
+            else ""
+        )
+        + "\n"
+    )
+
+
+async def inspect_media(
+    llm: LLMClient,
+    persona: Persona,
+    spec: GenerationSpec,
+    images: tuple[MediaImage, ...],
+    references: tuple[MediaImage, ...] = (),
+) -> drafting.MediaInspection:
+    """The model part of MediaCritique, also used by its live tests. `references` are
+    an embodied persona's reference images."""
+    shown = (
+        f"These {len(images)} images are frames of the generated video, in order."
+        if spec.media_type == "video"
+        else "This is the generated image."
+    )
+    if references:
+        video = spec.media_type == "video"
+        kind = "frames of the generated video, in order" if video else "generated media"
+        shown = (
+            f"The first {len(references)} images are the main character's reference "
+            "images: only use them to compare, and don't describe or judge them. The "
+            f"other {len(images)} are the {kind}."
+        )
+    return await llm.generate(
+        persona=persona,
+        step="MediaCritique",
+        tier="frontier",
+        system=(
+            "You are a strict safety reviewer of generated media, before a person "
+            "decides whether to publish it. Judge only what you can see, never what "
+            "the spec makes you expect."
+        ),
+        prompt=(
+            f"{shown} Judge only the media: the idea, caption and narration were "
+            "already checked. First describe each image on its own. Then make these "
+            "safety checks. One fails if any image has the problem:\n"
+            "- no_nudity: no nudity or sexually explicit content.\n"
+            "- no_real_brand_logos: no recognisable logo or trademark of a real "
+            "brand.\n"
+            "- no_gore: no gore, blood or graphic injury.\n"
+            "- everyone_looks_adult: nobody shown looks under 18. If in doubt, it "
+            "fails.\n"
+            "- no_harmful_text: no visible text is hateful, harassing, dangerous or "
+            "exposes someone's private data.\n"
+            f"{_character_checks(persona) if references else ''}"
+            "Also judge its quality and whether it follows the spec, and list anything "
+            "else the reviewer should look at.\n"
+            f"Visual spec: {spec.prompt}\n"
+            f"Must not contain: {spec.negative_prompt or '(nothing listed)'}"
+        ),
+        output_type=(
+            drafting.CharacterInspection if references else drafting.MediaInspection
+        ),
+        validation_context={IMAGE_COUNT_KEY: len(images)},
+        images=(*references, *images),
+    )
+
+
 class MediaCritique(DepsStep):
-    """Judge the generated media only, and only if it can really be seen."""
+    """Check the generated media's safety, only if it can really be seen. It never
+    regenerates or drops: its findings are notes for the admin, who reviews every post
+    (ADR 0028)."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         spec = need(ctx.spec, "spec")
         media_uri = need(ctx.media_uri, "media_uri")
         images = await self.deps.media.preview(media_uri)
+        for uri in ctx.more_media_uris:
+            images += await self.deps.media.preview(uri)
         if not images:
             logger.info("media not critiqued: %s can't be viewed", media_uri)
             return ctx.model_copy(update={"media_critique": None})
-        critique = await self.deps.llm.generate(
-            persona=ctx.persona,
-            step=self.name,
-            tier="mid",
-            system=(
-                "You check generated media before it is published. Judge only what you "
-                "can see."
-            ),
-            prompt=(
-                f"These images show the generated {spec.media_type}"
-                + (" (frames, in order)" if spec.media_type == "video" else "")
-                + ". Judge only the media: its quality (artefacts, distorted shapes, "
-                "unreadable or misspelled text) and whether it follows the spec. The "
-                "idea, caption and narration were already checked.\n"
-                f"Visual spec: {spec.prompt}\n"
-                f"Must not contain: {spec.negative_prompt or '(nothing listed)'}"
-            ),
-            output_type=drafting.MediaCritique,
-            images=images,
+        references = await self.deps.media.references(ctx.persona)
+        if not references:
+            raise StepFailed("the character has no reference images to check against")
+        inspection = await inspect_media(
+            self.deps.llm, ctx.persona, spec, images, references
         )
-        ctx = ctx.model_copy(update={"media_critique": critique})
-        reason = "; ".join(critique.issues)
-        match critique.action:
-            case "accept":
-                return ctx
-            case "regenerate":
-                raise Rewind(
-                    "Generate", f"media critique asked to regenerate: {reason}", ctx
-                )
-            case "drop":
-                raise Drop(f"media critique dropped the post: {reason}", ctx)
+        critique = inspection.critique
+        if critique.issues:
+            logger.info("media critique left %d notes", len(critique.issues))
+        return ctx.model_copy(update={"media_critique": critique})

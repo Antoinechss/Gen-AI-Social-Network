@@ -12,14 +12,16 @@ on:
       tests:
         description: Which tests
         type: choice
-        options: [fact_check, smoke, all]
+        options: [fact_check, media_critique, smoke, all]
         default: fact_check
 
 permissions:
   contents: read
 
+# Never cancelled: it makes paid calls, and a cancelled run would leave them half done.
 concurrency:
   group: live-tests
+  cancel-in-progress: false
 
 jobs:
   live:
@@ -41,8 +43,8 @@ jobs:
           if not re.fullmatch(r"\d(\.\d{1,2})?", budget) or not 0.01 <= float(budget) <= 2:
               sys.exit("budget_eur must be between 0.01 and 2, such as 0.20")
           PY
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           working-directory: services/agents
           python-version: "3.12"
@@ -55,14 +57,15 @@ jobs:
           GENAI_LIVE_BUDGET_EUR: ${{ inputs.budget_eur }}
           TESTS: ${{ inputs.tests }}
           ANTHROPIC_API_KEY: ${{ secrets.LIVE_ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.LIVE_OPENAI_API_KEY }}
           LANGFUSE_PUBLIC_KEY: ${{ secrets.LIVE_LANGFUSE_PUBLIC_KEY }}
           LANGFUSE_SECRET_KEY: ${{ secrets.LIVE_LANGFUSE_SECRET_KEY }}
           LANGFUSE_HOST: ${{ vars.LIVE_LANGFUSE_HOST || 'https://cloud.langfuse.com' }}
         run: |
           case "$TESTS" in
             fact_check) filter=fact_check ;;
+            media_critique) filter=media_critique ;;
             smoke) filter=one_call_per_tier ;;
-            all) filter=test_ ;;
+            # Real media is only tested on the owner's machine, to keep the files.
+            all) filter="fact_check or media_critique or one_call_per_tier" ;;
           esac
           uv run --frozen pytest -x -rf -s -m live -k "$filter"

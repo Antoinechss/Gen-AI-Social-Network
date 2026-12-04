@@ -4,6 +4,7 @@ Usage: uv run python -m genai_social.agents.workflows.sync_schedules [--apply] [
 
 Personas are read from Postgres (GENAI_DATABASE_URL). Unless
 GENAI_SCHEDULES_ENABLED=true, every persona's schedules are created or updated paused.
+An agent the admin paused stays paused.
 The metrics schedule runs unless GENAI_METRICS_SCHEDULE_ENABLED=false.
 
 Dry run by default: prints the planned creates/updates/pauses/deletes and changes
@@ -16,7 +17,8 @@ import argparse
 import asyncio
 import logging
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
+from uuid import UUID
 
 from temporalio.client import Client
 
@@ -29,9 +31,11 @@ from genai_social.agents.workflows.schedules import (
     check_prune,
     plan_sync,
 )
-from genai_social.agents.workflows.worker import connect
 from genai_social.container import open_deps
+from genai_social.db.engine import create_engine, create_sessions
+from genai_social.db.pauses import paused_personas
 from genai_social.settings import get_settings
+from genai_social.temporal_client import connect
 
 EXIT_REFUSED = 2
 
@@ -54,6 +58,7 @@ async def run(
     *,
     enabled: bool = True,
     metrics_enabled: bool = True,
+    admin_paused: Collection[UUID] = (),
 ) -> int:
     """Plan, print, guard and (with --apply) execute. Returns the exit code.
 
@@ -75,7 +80,10 @@ async def run(
         prune=args.prune,
         enabled=enabled,
         metrics_enabled=metrics_enabled,
+        admin_paused=admin_paused,
     )
+    if admin_paused:
+        out(f"{len(admin_paused)} agent(s) paused by the admin stay paused")
     for action in plan.actions:
         out(str(action))
     if plan.orphans and not args.prune:
@@ -103,12 +111,18 @@ async def main() -> int:
     async with open_deps() as deps:
         personas = await deps.personas.all()
     settings = get_settings()
+    engine = create_engine(settings.database_url)
+    try:
+        admin_paused = await paused_personas(create_sessions(engine))
+    finally:
+        await engine.dispose()
     return await run(
         client,
         personas,
         sys.argv[1:],
         enabled=settings.schedules_enabled,
         metrics_enabled=settings.metrics_schedule_enabled,
+        admin_paused=admin_paused,
     )
 
 

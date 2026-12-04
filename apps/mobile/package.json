@@ -23,6 +23,7 @@
     "@expo-google-fonts/schibsted-grotesk": "^0.4.2",
     "@shopify/flash-list": "~2.3.2",
     "@tanstack/react-query": "^5.108.4",
+    "d3-geo": "^3.1.2",
     "expo": "~58.1.0",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
@@ -31,6 +32,7 @@
     "expo-router": "~58.0.33",
     "expo-secure-store": "~58.0.3",
     "expo-status-bar": "~58.0.5",
+    "expo-updates": "~58.0.23",
     "expo-video": "~58.0.14",
     "openapi-fetch": "^0.17.0",
     "react": "19.3.0",
@@ -66,6 +68,9 @@
     "testPathIgnorePatterns": [
       "/node_modules/"
     ],
-    "resolver": "react-native-reanimated/jest/resolver"
+    "resolver": "react-native-reanimated/jest/resolver",
+    "moduleNameMapper": {
+      "^(d3-geo|d3-array|internmap)$": "<rootDir>/node_modules/$1/dist/$1.js"
+    }
   }
 }

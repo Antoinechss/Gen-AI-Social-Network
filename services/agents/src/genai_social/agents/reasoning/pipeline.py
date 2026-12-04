@@ -14,9 +14,9 @@ from genai_social.agents.reasoning.archetype_steps import (
     FactCheckGate,
     IdentityInjection,
     KnowledgeResearch,
-    SignatureInjection,
     TopicDedup,
 )
+from genai_social.agents.reasoning.canon import CanonCheck, SideCharacterCheck
 from genai_social.agents.reasoning.context import (
     Drop,
     PipelineContext,
@@ -44,11 +44,6 @@ from genai_social.agents.reasoning.steps import (
     Reflect,
     SubmitForReview,
 )
-from genai_social.agents.schemas.archetypes import (
-    EmbodiedModule,
-    FacelessModule,
-    PartialModule,
-)
 from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
@@ -57,7 +52,6 @@ MAX_RETRIES = 2
 
 LOCAL_STEPS: dict[StepName, Callable[[], Step]] = {
     "IdentityInjection": IdentityInjection,
-    "SignatureInjection": SignatureInjection,
 }
 """Steps without I/O: run in-process (and inside the workflow, not as activities)."""
 
@@ -79,60 +73,54 @@ IO_STEPS: dict[StepName, Callable[[PipelineDeps], Step]] = {
     "WriteSpec": WriteSpec,
     "TextCritique": TextCritique,
     "MediaCritique": MediaCritique,
+    "CanonCheck": CanonCheck,
+    "SideCharacterCheck": SideCharacterCheck,
 }
 
 
-def step_names(persona: Persona, *, checks_before_media: bool = True) -> list[StepName]:
-    """Shared steps with archetype and knowledge steps slotted in where they apply.
+def step_names(
+    persona: Persona, *, checks_before_media: bool = True, canon_checks: bool = True
+) -> list[StepName]:
+    """Shared steps with the character's and knowledge steps slotted in where they apply.
 
     Everything that can be checked without the media is checked before paying for it:
-    words first, then the spec. `checks_before_media=False` is the order of runs that
-    started before that (workflow.patched): keep it until none are left.
+    words first, then the spec. `checks_before_media=False` and `canon_checks=False`
+    are the orders of runs that started before them (workflow.patched): keep them until
+    none are left.
     """
     if not checks_before_media:
         return _media_first_step_names(persona)
-    module = persona.module
     knowledge = persona.core.content_mode == "knowledge"
 
     names: list[StepName] = ["Observe", "Reflect", "Plan"]
-    if isinstance(module, EmbodiedModule):
-        names.append("ContinuityCheck")
-    if isinstance(module, FacelessModule):
-        names.append("TopicDedup")
+    if canon_checks:
+        names.append("TopicDedup")  # repetition: local and free
+    names.append("ContinuityCheck")
     if knowledge:
         names.append("GroundedResearch")
     names.append("DraftText")
     if knowledge:
         names.append("FactCheck")
+    if canon_checks:
+        names.append("CanonCheck")
     # The words are final from here: the (frontier) spec is only written for them.
-    names.append("WriteSpec")
-    if isinstance(module, EmbodiedModule):
-        names.append("IdentityInjection")
-    if isinstance(module, PartialModule):
-        names.append("SignatureInjection")
+    names += ["WriteSpec", "IdentityInjection"]
+    if canon_checks:
+        names.append("SideCharacterCheck")
     names += ["TextCritique", "Generate", "MediaCritique", "SubmitForReview"]
     return names
 
 
 def _media_first_step_names(persona: Persona) -> list[StepName]:
-    module = persona.module
     knowledge = persona.core.content_mode == "knowledge"
 
-    names: list[StepName] = ["Observe", "Reflect", "Plan"]
-    # Plan gates: reject a plan before spending anything on generation.
-    if isinstance(module, EmbodiedModule):
-        names.append("ContinuityCheck")
-    if isinstance(module, FacelessModule):
-        names.append("TopicDedup")
+    # ContinuityCheck is a plan gate: reject a plan before spending on generation.
+    names: list[StepName] = ["Observe", "Reflect", "Plan", "ContinuityCheck"]
     if knowledge:
         names.append("KnowledgeResearch")
 
-    names.append("BuildSpec")
     # Spec injection: enforce identity after the LLM wrote the spec.
-    if isinstance(module, EmbodiedModule):
-        names.append("IdentityInjection")
-    if isinstance(module, PartialModule):
-        names.append("SignatureInjection")
+    names += ["BuildSpec", "IdentityInjection"]
 
     names += ["Generate", "Critique"]
     if knowledge:
@@ -142,9 +130,15 @@ def _media_first_step_names(persona: Persona) -> list[StepName]:
 
 
 def build_pipeline(
-    persona: Persona, deps: PipelineDeps, *, checks_before_media: bool = True
+    persona: Persona,
+    deps: PipelineDeps,
+    *,
+    checks_before_media: bool = True,
+    canon_checks: bool = True,
 ) -> list[Step]:
-    names = step_names(persona, checks_before_media=checks_before_media)
+    names = step_names(
+        persona, checks_before_media=checks_before_media, canon_checks=canon_checks
+    )
     return [
         LOCAL_STEPS[name]() if name in LOCAL_STEPS else IO_STEPS[name](deps)
         for name in names

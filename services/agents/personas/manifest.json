@@ -1,0 +1,294 @@
+{
+  "version": 1,
+  "personas": {
+    "freddy_onset": {
+      "drive_folder_id": "1ID43lLiOx46QzTbxDAapjJ1GxujaXUPD",
+      "drive_folder_name": "Freddy_05",
+      "files": {
+        "persona.json": {
+          "drive_id": "1FT6FNsz4T2LUFS28mocIhF6OYhIrurnt",
+          "sha256": "bfa0c903bae849d519d508727cace7c26c19e6d7b81f089297e7178260ca1b64",
+          "size": 7775,
+          "modified_time": "2026-12-04T14:41:36.771Z"
+        },
+        "reference_front.png": {
+          "drive_id": "1dnDb4HslBeUxbCuCXOeE3tx0clyaMWTO",
+          "sha256": "cc324a77b02cd9ba3de997ea5ce2d1ad3d3cf424d5d8ba8625fdad44aeb33887",
+          "size": 2281372,
+          "modified_time": "2026-12-01T11:49:12.686Z"
+        },
+        "reference_profile.png": {
+          "drive_id": "1klhztiDW3qgpB11oyTBB-sYekN-DAhGm",
+          "sha256": "355d5c3d442e7395b1f27a7441b1b20e8e12bba7a3d7d5c60d3f0abad60e9b36",
+          "size": 2185390,
+          "modified_time": "2026-12-01T11:49:06.328Z"
+        },
+        "reference_full_body.png": {
+          "drive_id": "1RJY1LePSeymV34i8KmVgBZxpPzbeW8ZS",
+          "sha256": "1e4d40989c84c19373201236141b176f9d0ba4f7b07335f120c7f15df706e2e1",
+          "size": 1822242,
+          "modified_time": "2026-12-01T11:49:21.205Z"
+        },
+        "reference_expressions.png": {
+          "drive_id": "13X4WvJn6Ju4PeRxoJs_UQM3hNZ-HUcC7",
+          "sha256": "a69bc99de2c076b707085ee6ed6eac74ed67aa6097fc4ec0a7c3aa73c9e39c5b",
+          "size": 2420112,
+          "modified_time": "2026-12-01T11:51:03.776Z"
+        },
+        "reference_on_set.png": {
+          "drive_id": "1Jydu1AubrLmkkLFTIRy5HRrDrN4K6x8l",
+          "sha256": "e33993d41729f2c1a5db6a3027fb1e3abfdfb6a93291fa9829f2c81114009d00",
+          "size": 2364438,
+          "modified_time": "2026-12-01T11:52:08.755Z"
+        },
+        "voice.mp3": {
+          "drive_id": "1mPnVnuyk0zVPAVvcnnN9WfV3v3m9Xmrm",
+          "sha256": "eae2b8b2349a38a16a2314931fe8f2b0d8c280d8c5abec8e345d16b1c046b59e",
+          "size": 329988,
+          "modified_time": "2026-12-01T15:35:50.878Z"
+        },
+        "avatar.png": {
+          "drive_id": "1ms8YJotMgSPTduOXHDuU2HGX1t4CFuFH",
+          "sha256": "6e30497d7597d6ded481a359610b654fbe9ecac6e3ae4546cba0d15d475d0aef",
+          "size": 6374988,
+          "modified_time": "2026-12-04T14:32:03.717Z"
+        }
+      },
+      "rights": {
+        "confirmed_by": "Antoine Chosson",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
+        "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
+      }
+    },
+    "livia_explores": {
+      "drive_folder_id": "1PmjuDoc6xHqRz9JmcCtTcJ44qUO-7D1R",
+      "drive_folder_name": "Livia_01",
+      "files": {
+        "persona.json": {
+          "drive_id": "1Bwn9UQ7HQDOlXbzF5ZZbrim7vMqpxVv9",
+          "sha256": "0b6cb0f68af0033b1b70c5fd52489aa2cd72acbeae50bc985359d80e070aacec",
+          "size": 8479,
+          "modified_time": "2026-12-04T14:38:05.682Z"
+        },
+        "reference_front.png": {
+          "drive_id": "1WdBPoq-MvYf6FUOs0s8lFIoqlV16Yfmo",
+          "sha256": "8f2bf816c21848f59964671435b375cf166af9f7e4795effd571a5a01bd3b720",
+          "size": 2439761,
+          "modified_time": "2026-12-01T08:12:27.907Z"
+        },
+        "reference_profile.png": {
+          "drive_id": "1kFr6g4UD2QLbARuAMuQ4LKsRvofN61kX",
+          "sha256": "02cece454fe741cab2514ca5a7dd44089ca879615584daf4cecc151f2021bd97",
+          "size": 2351641,
+          "modified_time": "2026-12-01T08:16:52.413Z"
+        },
+        "reference_full_body.png": {
+          "drive_id": "1YSF0vPim65GKVN5xgMeHsjnfFzhwfnLa",
+          "sha256": "5d7c7c29cf36c5be0700d10bdd7a81cd68f6bca3a241aa8f3f4c9944db3a166d",
+          "size": 1879064,
+          "modified_time": "2026-12-01T08:17:34.644Z"
+        },
+        "reference_expressions.png": {
+          "drive_id": "1HoUhWKAI36kntlYiv8mVj4t2aX5DuX7w",
+          "sha256": "debebc3557101423a3c48eca18241bf652a0f520160ba131f34ef3e58f971759",
+          "size": 2499306,
+          "modified_time": "2026-12-01T08:18:08.087Z"
+        },
+        "reference_adventure_outfit.png": {
+          "drive_id": "1FTKptj1-cxXQLObKKTgSkZMvVgVcSQJV",
+          "sha256": "1e5c2d13819234e26436788834a645677a7410e9a16a7169984e78949b5ae37a",
+          "size": 1347324,
+          "modified_time": "2026-12-01T08:18:25.781Z"
+        },
+        "voice.mp3": {
+          "drive_id": "1VBY-dHDL20UIFNQ_F9ly2GlX__qlFkTD",
+          "sha256": "cc33752c63c0f6480c2b97c34ccd07a6ccb9fbf8cb3ed5826d853a594c47ee2d",
+          "size": 231350,
+          "modified_time": "2026-12-01T08:46:23.699Z"
+        },
+        "avatar.png": {
+          "drive_id": "1xcc1J0p1KR6HkZ8BHGjZjfsinnpZEBu1",
+          "sha256": "d805fda71e5d4f6a67e81b78372db7087a22d5a23d8b20ffafe341f1cea655a1",
+          "size": 6360067,
+          "modified_time": "2026-12-04T14:29:51.894Z"
+        }
+      },
+      "rights": {
+        "confirmed_by": "Antoine Chosson",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
+        "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
+      }
+    },
+    "marcus_lim": {
+      "drive_folder_id": "1nr6qd7Pg7XBWpjWJOA41meYmeRo1mPjY",
+      "drive_folder_name": "Marcus_03",
+      "files": {
+        "persona.json": {
+          "drive_id": "1Tqb6E_-JpQBJHo9MSHp2nT-O_JBtugWt",
+          "sha256": "f0bd42b59788a61156bf5abaeff4b4272039878adea4d898667b80cb8cffdb1d",
+          "size": 7469,
+          "modified_time": "2026-12-04T14:40:16.599Z"
+        },
+        "reference_front.png": {
+          "drive_id": "1IpWauN_sv0zpYyw5Lt-vrgq82v_MZpWv",
+          "sha256": "cc651123ade5dcffc3763845d0bdfc9d1a6f5b2ccf975e21c71e599197c5cf5b",
+          "size": 784998,
+          "modified_time": "2026-12-01T09:50:15.442Z"
+        },
+        "reference_profile.png": {
+          "drive_id": "1Z_NxS-NZUhqzXpZxQpnX0QRLOsgqeZAB",
+          "sha256": "c72791cd7785dde8a59b5ba339f44dd815101163ae20dba7b7d1dda4ba0ebe21",
+          "size": 877791,
+          "modified_time": "2026-12-01T09:51:41.242Z"
+        },
+        "reference_full_body.png": {
+          "drive_id": "1gpwQXFcap3V1dmvHRn1fgpC_s9pBgaOm",
+          "sha256": "706ae59e57857e1d7a81321a015f8e07e53b847e3b804b435d2233d158a00e7b",
+          "size": 1377045,
+          "modified_time": "2026-12-01T09:56:58.648Z"
+        },
+        "reference_expressions.png": {
+          "drive_id": "1phvbTFeVCJ1QrJiPjC97c7EuAJ_oaILS",
+          "sha256": "583ebe76ae2a7a47b31142df12de40aea17b7c58952ec34d3f1915257c23cead",
+          "size": 841073,
+          "modified_time": "2026-12-01T09:52:31.747Z"
+        },
+        "reference_linen_suit.png": {
+          "drive_id": "1aNUIPRN4VRu9b8VE5kolFOqnQ632xfFG",
+          "sha256": "237cad87b15c205e22cae1e585bbb8b99ee615d37af4f32d4104891fd4c71992",
+          "size": 1184134,
+          "modified_time": "2026-12-01T09:53:19.907Z"
+        },
+        "voice.mp3": {
+          "drive_id": "1f5ZE4pK7dncoLr-MEiZM6hgscCZkYGEQ",
+          "sha256": "e5e9e448a2db3f23e1e37d26749c552f9de54cf60fc9df3deaa504a999aa6f90",
+          "size": 261861,
+          "modified_time": "2026-12-01T12:06:46.598Z"
+        },
+        "avatar.png": {
+          "drive_id": "1j0mj9yT94PjyYFvZvqKSrgVoOh5t8_rE",
+          "sha256": "70e699186af9ad1712bb1f5a59c04da5eab835b34f08eb36c4b1e9672a13c8cc",
+          "size": 1429959,
+          "modified_time": "2026-12-04T14:31:31.355Z"
+        }
+      },
+      "rights": {
+        "confirmed_by": "Antoine Chosson",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
+        "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
+      }
+    },
+    "mike_bali_surf": {
+      "drive_folder_id": "18gXaGeGwAM73dTNlXQ2caAKqWeuV5Tzu",
+      "drive_folder_name": "Mike_02",
+      "files": {
+        "persona.json": {
+          "drive_id": "1nOACFhcamzM3pJaqc9ZsAe9rthQbMfSI",
+          "sha256": "ecd34160adaad29dc8b44c5b792431231becc7558386180ec8b2df36e1b93b98",
+          "size": 8036,
+          "modified_time": "2026-12-04T14:39:33.558Z"
+        },
+        "reference_front.png": {
+          "drive_id": "1X1MhVJbJpms5y-BD_zJcaACQI_tRNANC",
+          "sha256": "7b2267082bf55165ab34d50ab9386530de4c898bc0a520ff3a20a0fd2314441f",
+          "size": 1055387,
+          "modified_time": "2026-12-01T16:18:50.104Z"
+        },
+        "reference_full_body.png": {
+          "drive_id": "1mqMtys4oMBKUo9MxNTKdDtgRdXmSlKI4",
+          "sha256": "75ca6861fd343077f8b8aa562f203538e1b8128a8d02791d6eef1119f390c19b",
+          "size": 1432891,
+          "modified_time": "2026-12-01T15:33:51.709Z"
+        },
+        "reference_van.png": {
+          "drive_id": "1pRrhD7l51vMNUehTY-JyNcSUZlrJXgfr",
+          "sha256": "251dac0bccbf34c82a1132305ce7145a5a2db9928ad6339b7c89d70999bb7b08",
+          "size": 1746348,
+          "modified_time": "2026-12-01T15:34:00.039Z"
+        },
+        "reference_surfing.png": {
+          "drive_id": "1hxirMDyfPdXf8SmdLWRkMOqWTROB0Z9V",
+          "sha256": "f1f995dd8f766dac19fbf41b8e87e4883ce761231b9113927fc314e3f62c81aa",
+          "size": 1326004,
+          "modified_time": "2026-12-01T15:34:06.627Z"
+        },
+        "voice.mp3": {
+          "drive_id": "19RNNukVm0byzu57py-uE8o2mcr_QQiF7",
+          "sha256": "dc8b098f4305db006fb143f7d6de1e1fd23a7949aba756c7d4638312cebcfdaa",
+          "size": 215885,
+          "modified_time": "2026-12-01T12:01:00.077Z"
+        },
+        "avatar.png": {
+          "drive_id": "1RxTfPBagU-6o1IiCYBrbXsjPCh-w7vpJ",
+          "sha256": "019c29a41060e3be16f22578202acbc803b9e93bef8fd08234dbacf1525f9155",
+          "size": 6935027,
+          "modified_time": "2026-12-04T14:32:36.539Z"
+        }
+      },
+      "rights": {
+        "confirmed_by": "Antoine Chosson",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
+        "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
+      }
+    },
+    "noah_mensah": {
+      "drive_folder_id": "1NhTEYmGcv4Z6Ad9DpFug3piBtLyQInYL",
+      "drive_folder_name": "Noah_04",
+      "files": {
+        "persona.json": {
+          "drive_id": "1XSZMLyqoamiYQjQloQYE60tjjvX-iH_D",
+          "sha256": "a3f90418ae4363d359d2d50ae2fffdee2701fac6671e3050b39f01e78571f301",
+          "size": 7296,
+          "modified_time": "2026-12-04T14:41:00.841Z"
+        },
+        "reference_front.png": {
+          "drive_id": "1NbtRPqh5HxoMJoIQ28dyNhWgAspkAy-e",
+          "sha256": "f541818b01327bbb21d9c5eb3a9d5dd6d457f1e2494c037d5443f0e716102514",
+          "size": 752082,
+          "modified_time": "2026-12-01T10:10:38.129Z"
+        },
+        "reference_profile.png": {
+          "drive_id": "1T5JMCs_8ptiMHj9sIaV6LyQu1z2LNvP6",
+          "sha256": "cc49bc1bf8136913b34704e78d53454c806782aa762f13f26bedbf21a4811f56",
+          "size": 796922,
+          "modified_time": "2026-12-01T10:10:28.677Z"
+        },
+        "reference_full_body_kit.png": {
+          "drive_id": "1yQDzXr-ya_YMHrgVtw1tp97If7SDLoI1",
+          "sha256": "9028e18a66a9eb45674440288351ad481df05b33ec8c16cc4bc4c665168f2d94",
+          "size": 1001757,
+          "modified_time": "2026-12-01T10:01:26.653Z"
+        },
+        "reference_expressions.png": {
+          "drive_id": "1iXMqfJ-MW8z_JI8xYgWSPchn--bp2ZoW",
+          "sha256": "9a34ae48aeed0fe4d471fe70c06ee044b8a71525f572c5bbcd93255a7d4bb817",
+          "size": 856566,
+          "modified_time": "2026-12-01T10:10:46.810Z"
+        },
+        "reference_training.png": {
+          "drive_id": "1zjo8dCaFNIX6N3QnwwOob69ZTAVLgDOC",
+          "sha256": "5180b47953b6cb489efa77a636fd5152d15ceb341d27368cfa3ebde16c277b50",
+          "size": 942374,
+          "modified_time": "2026-12-01T10:08:47.134Z"
+        },
+        "voice.mp3": {
+          "drive_id": "1PSRO_FdyBzLwYEcOplsCEE8pWVm9si_N",
+          "sha256": "c5c5306a3e11454b4dcd1d41919cc3831719b6077e40ecf93efa69663118617c",
+          "size": 226334,
+          "modified_time": "2026-12-01T15:26:28.118Z"
+        },
+        "avatar.png": {
+          "drive_id": "1GzhAJLIlCT4IHZh4XCcVJ8sw_g0To6Sj",
+          "sha256": "60802d5e6b7076983c40ee71af16db4de94ddc4dff2536cd2a6694e5e672fc8a",
+          "size": 1481639,
+          "modified_time": "2026-12-04T14:32:52.040Z"
+        }
+      },
+      "rights": {
+        "confirmed_by": "Antoine Chosson",
+        "confirmed_at": "2026-12-04T14:47:28.472345Z",
+        "statement": "The team has the right to use these reference images and this voice clip. Each character is a fictional adult, not based on a real person, and each voice is synthetic."
+      }
+    }
+  }
+}

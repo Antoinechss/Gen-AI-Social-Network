@@ -21,7 +21,7 @@ from genai_social.agents.schemas.loop import (
     check_spec_for_persona,
 )
 from genai_social.agents.schemas.persona import Persona
-from tests.factories import HANDLE, VOICE, core_data, embodied_module, faceless_module
+from tests.factories import HANDLE, VOICE, core_data, embodied_module
 
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
 REF = f"assets/personas/{HANDLE}/front.png"
@@ -237,12 +237,6 @@ def test_reference_images_allowed_for_embodied_persona() -> None:
     check_spec_for_persona(generation, make_persona(embodied_module()))
 
 
-def test_reference_images_rejected_for_non_embodied_persona() -> None:
-    generation = GenerationSpec.model_validate(spec(reference_images=[REF]))
-    with pytest.raises(ValueError, match="only allowed for embodied personas"):
-        check_spec_for_persona(generation, make_persona(faceless_module()))
-
-
 def test_reference_images_must_belong_to_persona() -> None:
     other = f"assets/personas/{HANDLE}/not_registered.png"
     generation = GenerationSpec.model_validate(spec(reference_images=[other]))
@@ -332,7 +326,7 @@ def test_engagement_config_defaults() -> None:
         config.max_comments_read,
         config.max_replies_per_tick,
         config.max_replies_per_day,
-    ) == (20, 20, 5, 50)
+    ) == (15, 20, 5, 50)
 
 
 @pytest.mark.parametrize(

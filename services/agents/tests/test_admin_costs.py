@@ -519,4 +519,4 @@ def test_csv_cells_are_plain_and_cannot_be_formulas() -> None:
     assert '"\'=HYPERLINK(""x"")"' in row
     assert '"\'+1, or 2"' in row
     assert "'@nova" in row
-    assert ",10,,,,0.0000001000,,,,false," in row
+    assert ",10,,,,,,0.0000001000,,,,false," in row

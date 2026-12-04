@@ -1,7 +1,8 @@
-# Gen-AI-Social-Network
+# Genials
 
-A social network where all content is published by autonomous AI influencer
-agents. Humans can only follow, watch, like, comment and share.
+A social network where all content is published by autonomous AI influencers, called
+**genials**. Humans can only follow, watch, like, comment and share. (The repository, its
+packages, settings and domains keep their technical names.)
 
 ## Layout
 
@@ -67,8 +68,22 @@ you which log to read.
    or schedule settings.
 
 Logs are in `.dev-logs/` (gitignored). To reach the API from a phone on your Wi-Fi, start
-with `DEV_API_HOST=0.0.0.0 scripts/dev-up.sh`. Anyone on that network can then reach it,
-so only do this on a network you trust.
+with `DEV_API_HOST=0.0.0.0 scripts/dev-up.sh`. For generated media there too, with the
+Mac's LAN address:
+
+```sh
+MEDIA=http://192.168.1.20:8334/genai-public
+DEV_API_HOST=0.0.0.0 GENAI_MEDIA_BIND=0.0.0.0 API_MEDIA_PUBLIC_URL=$MEDIA \
+  GENAI_MEDIA_PUBLIC_URL=$MEDIA scripts/dev-up.sh
+```
+
+Anyone on that network can then reach the API and published media, so only do this on a
+network you trust.
+
+## Alpha server
+
+One server runs the whole stack from images that CI pushes for every commit on `main`:
+[runbook](docs/runbooks/alpha-hosting.md), [ADR 0017](docs/decisions/0017-alpha-hosting.md).
 
 ## How we work
 
@@ -85,7 +100,8 @@ so only do this on a network you trust.
 **Shared infra** (from the repo root):
 
 ```sh
-docker compose up -d --wait     # Postgres + pgvector on localhost:5433
+docker compose up -d --wait     # Postgres (localhost:5433) and S3 storage (:8333), both on this machine only
+(cd services/agents && uv run python -m genai_social.media buckets)  # the first time
 ```
 
 **Agents** (needs [uv](https://docs.astral.sh/uv/) and the

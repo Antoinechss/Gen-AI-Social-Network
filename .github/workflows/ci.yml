@@ -1,7 +1,7 @@
 name: CI
 
 on:
-  # Called by checks.yml (pull requests and main) and nightly.yml.
+  # Called by checks.yml (pull requests) and nightly.yml.
   workflow_call:
     inputs:
       all_failures:
@@ -15,6 +15,7 @@ permissions:
 jobs:
   agents:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: services/agents
@@ -36,10 +37,12 @@ jobs:
       GENAI_DATABASE_URL: postgresql+psycopg://genai:genai@localhost:5432/genai
       # Integration tests fail (instead of skipping) if Postgres is unreachable.
       GENAI_REQUIRE_DB: "1"
+      # Likewise for the S3 tests.
+      GENAI_REQUIRE_S3: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           working-directory: services/agents
           python-version: "3.12"
@@ -51,7 +54,7 @@ jobs:
       # Temporal CLI dev server used by schedule tests (~120 MB) into the system
       # temp dir on first use; file names include the SDK version.
       - name: Cache Temporal test binaries
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             /tmp/temporal-test-server-sdk-python-*
@@ -59,8 +62,31 @@ jobs:
           key: temporal-binaries-${{ runner.os }}-${{ hashFiles('services/agents/uv.lock') }}
           restore-keys: temporal-binaries-${{ runner.os }}-
 
+      # The media tests (frames, avatars, storage) use the real ffmpeg, with libx264.
+      - name: Look up the ffmpeg version
+        id: ffmpeg
+        run: |
+          sudo apt-get update
+          echo "version=$(apt-cache policy ffmpeg | awk '/Candidate:/ {print $2}')" >> "$GITHUB_OUTPUT"
+
+      # Saved by the first run that misses. nightly.yml runs on main, which is where
+      # every pull request can restore from.
+      - name: Cache the ffmpeg packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/ffmpeg-debs/*.deb
+          key: ffmpeg-debs-${{ runner.os }}-${{ steps.ffmpeg.outputs.version }}
+          restore-keys: ffmpeg-debs-${{ runner.os }}-
+
+      - name: Install ffmpeg
+        run: ../../scripts/ci-install-ffmpeg.sh "$HOME/ffmpeg-debs"
+
       - name: Install dependencies
         run: uv sync --frozen
+
+      # The service from docker-compose.yml: a job service can't take its command.
+      - name: Start the S3 server
+        run: docker compose -f ../../docker-compose.yml up -d --wait s3
 
       - name: Ruff lint
         run: uv run --frozen ruff check src tests scripts migrations

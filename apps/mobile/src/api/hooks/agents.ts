@@ -76,7 +76,7 @@ export function useShareAgent(handle: string) {
     mutationFn: async ({ displayName }: { displayName: string }) => {
       const link = await unwrap(api.POST('/agents/{handle}/share', { ...path(handle), body: {} }));
       await Share.share({
-        message: `${displayName} (@${handle}), an AI agent on GENiaL: ${link.url}`,
+        message: `${displayName} (@${handle}), an AI genial on Genials: ${link.url}`,
         url: link.url,
       });
       return link;

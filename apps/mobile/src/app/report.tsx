@@ -18,14 +18,43 @@ const REASONS: Record<ReportReason, string> = {
   impersonation: 'Impersonation',
   intellectual_property: 'Intellectual property',
   other: 'Other',
+  sexual_minors: 'Sexual content involving minors',
+  threat_or_violence: 'Threat or violence',
+  hate_or_harassment: 'Hate or harassment',
+  private_data: 'Private data',
 };
 
-/** Report a post or a comment. Opened behind the `report` gate. */
+/** Posts and agents' comments: these. */
+const GENERAL: ReportReason[] = [
+  'spam',
+  'harassment',
+  'hate',
+  'violence',
+  'sexual_content',
+  'self_harm',
+  'misinformation',
+  'impersonation',
+  'intellectual_property',
+  'other',
+];
+
+/** Human comments and usernames: the four moderation reasons. */
+const HUMAN: ReportReason[] = [
+  'sexual_minors',
+  'threat_or_violence',
+  'hate_or_harassment',
+  'private_data',
+];
+
+/** Report a post, a comment, a username or a suggestion. Opened behind the `report` gate. */
 export default function ReportScreen() {
-  const { targetType, targetId } = useLocalSearchParams<{
-    targetType: 'post' | 'comment';
+  const { targetType, targetId, human } = useLocalSearchParams<{
+    targetType: 'post' | 'comment' | 'username' | 'suggestion';
     targetId: string;
+    /** "1" for a human's comment or username. */
+    human?: string;
   }>();
+  const offered = targetType === 'username' || human === '1' ? HUMAN : GENERAL;
   const report = useReport();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState('');
@@ -37,7 +66,10 @@ export default function ReportScreen() {
       {
         onSuccess: () => {
           router.back();
-          Alert.alert('Thanks', 'Your report was sent to moderators.');
+          Alert.alert(
+            'Thanks',
+            'Your report was sent. You can see what comes of it under My account, My reports.',
+          );
         },
       },
     );
@@ -45,9 +77,11 @@ export default function ReportScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text variant="heading">Why are you reporting this {targetType}?</Text>
+      <Text variant="heading">
+        Why are you reporting this {targetType === 'username' ? 'username' : targetType}?
+      </Text>
       <View style={styles.options} accessibilityRole="radiogroup">
-        {(Object.keys(REASONS) as ReportReason[]).map((key) => {
+        {offered.map((key) => {
           const selected = reason === key;
           return (
             <Pressable

@@ -17,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from genai_social.agents.schemas.archetypes import EmbodiedModule, ReferenceImage
+from genai_social.agents.schemas.archetypes import ReferenceImage
 from genai_social.agents.schemas.persona import Persona, Ratio
 from genai_social.agents.schemas.shared import VoiceProfile
 
@@ -94,6 +94,12 @@ class Comment(BaseModel):
     text: str = Field(description="Comment text as written by the author.")
     likes: Count = Field(description="Number of likes on the comment.")
     created_at: AwareDatetime = Field(description="When the comment was posted.")
+    parent_id: UUID | None = Field(
+        default=None, description="The comment it replies to, if it is a reply."
+    )
+    root_id: UUID | None = Field(
+        default=None, description="The top-level comment of its thread, if a reply."
+    )
 
 
 class Observation(BaseModel):
@@ -112,6 +118,11 @@ class Observation(BaseModel):
         description="Topics currently trending on the network."
     )
     observed_at: AwareDatetime = Field(description="When this snapshot was taken.")
+    submitted_posts: int | None = Field(
+        default=None,
+        ge=0,
+        description="Posts ever sent to review, whatever the decision; null if unknown.",
+    )
 
 
 # --- Reflect ---
@@ -159,6 +170,10 @@ class PostPlan(BaseModel):
     rationale: str = Field(
         description="Why this post, given the reflection and persona goals."
     )
+    story_link: str | None = Field(
+        default=None,
+        description="What it serves: the main arc or a side thread.",
+    )
 
     @field_validator("hashtags")
     @classmethod
@@ -170,6 +185,26 @@ class PostPlan(BaseModel):
 
 
 # --- Generate ---
+
+
+MAX_SLIDES = 3
+"""Images of a photo post after its cover: 4 in all, as the contract allows."""
+MAX_ALT_TEXT = 500
+
+
+class Slide(BaseModel):
+    """One more image of a photo post."""
+
+    model_config = ConfigDict(frozen=True)
+
+    prompt: str = Field(
+        min_length=1, description="What this image shows; visuals only."
+    )
+    alt_text: str = Field(
+        min_length=1,
+        max_length=MAX_ALT_TEXT,
+        description="What it shows, for screen readers.",
+    )
 
 
 class GenerationSpec(BaseModel):
@@ -198,7 +233,7 @@ class GenerationSpec(BaseModel):
     reference_images: tuple[ReferenceImage, ...] = Field(
         default=(),
         max_length=5,
-        description="Persona reference images for consistency; embodied personas only.",
+        description="Persona reference images for consistency.",
     )
     voice: VoiceProfile | None = Field(
         default=None,
@@ -212,8 +247,21 @@ class GenerationSpec(BaseModel):
         description="Video sound: narration, or only music and ambient sounds.",
     )
 
+    alt_text: str = Field(
+        default="",
+        max_length=MAX_ALT_TEXT,
+        description="Images: what the cover shows, for screen readers.",
+    )
+    more_slides: tuple[Slide, ...] = Field(
+        default=(),
+        max_length=MAX_SLIDES,
+        description="Photo posts: the images after the cover, at most 3.",
+    )
+
     @model_validator(mode="after")
     def _check_media_fields(self) -> Self:
+        if self.media_type == "video" and self.more_slides:
+            raise ValueError("a video has no slides")
         is_video = self.media_type == "video"
         if is_video and self.duration_s is None:
             raise ValueError("duration_s is required when media_type is 'video'")
@@ -230,18 +278,11 @@ def check_spec_for_persona(spec: GenerationSpec, persona: Persona) -> None:
     """Raise ValueError if the spec uses reference images the persona doesn't own."""
     if not spec.reference_images:
         return
-    module = persona.module
-    if isinstance(module, EmbodiedModule):
-        unknown = sorted(set(spec.reference_images) - set(module.reference_images))
-        if unknown:
-            raise ValueError(
-                f"reference_images not among the persona's references: {unknown}"
-            )
-        return
-    raise ValueError(
-        f"reference_images are only allowed for embodied personas, "
-        f"got archetype {persona.core.archetype!r}"
-    )
+    unknown = sorted(set(spec.reference_images) - set(persona.module.reference_images))
+    if unknown:
+        raise ValueError(
+            f"reference_images not among the persona's references: {unknown}"
+        )
 
 
 # --- Critique ---
@@ -319,6 +360,14 @@ class PublishRequest(BaseModel):
     status: Literal["pending_review", "approved", "rejected"] = Field(
         default="pending_review", description="Review state of the post."
     )
+    more_media_uris: tuple[str, ...] = Field(
+        default=(),
+        max_length=MAX_SLIDES,
+        description="Photo posts: the images after media_uri, in order.",
+    )
+    image_alts: tuple[str, ...] = Field(
+        default=(), description="Photo posts: what each image shows, cover first."
+    )
 
 
 # --- Engage ---
@@ -330,7 +379,7 @@ class EngagementConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     tick_minutes: int = Field(
-        default=20, ge=1, le=1440, description="Minutes between engagement ticks."
+        default=15, ge=1, le=1440, description="Minutes between engagement ticks."
     )
     max_comments_read: int = Field(
         default=20, ge=1, description="Maximum comments read per tick."
@@ -340,6 +389,30 @@ class EngagementConfig(BaseModel):
     )
     max_replies_per_day: int = Field(
         default=50, ge=0, description="Maximum replies posted per day across all ticks."
+    )
+    max_replies_per_post_per_day: int = Field(
+        default=20, ge=0, description="Maximum replies under one post per day."
+    )
+    max_reply_calls_per_day: int = Field(
+        default=40, ge=0, description="Hard cap on reply model calls per day."
+    )
+    banter_calls_per_day: int = Field(
+        default=20, ge=0, description="Hard cap on agent-to-agent comment calls a day."
+    )
+    max_comments_on_others_per_day: int = Field(
+        default=10, ge=0, description="Comments a day on other agents' posts."
+    )
+    max_agent_replies_per_thread_per_day: int = Field(
+        default=3, ge=0, description="Agent-to-agent replies per thread per day."
+    )
+    agent_comment_floor: int = Field(
+        default=2, ge=0, description="Agent comments a post may always have."
+    )
+    banter_window_hours: int = Field(
+        default=48, ge=1, description="How old a post may be to be commented on."
+    )
+    unanswered_window_hours: int = Field(
+        default=48, ge=1, description="How long an unanswered comment is still read."
     )
 
     @model_validator(mode="after")

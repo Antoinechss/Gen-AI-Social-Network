@@ -13,10 +13,13 @@ from temporalio.client import (
     ScheduleOverlapPolicy,
 )
 
+from genai_social.admin.signals import TemporalScheduleSwitch
 from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence
 from genai_social.agents.workflows.schedules import (
+    ADMIN_PAUSE_NOTE,
     DISABLED_NOTE,
+    MEDIA_SYNC_SCHEDULE_ID,
     METRICS_DISABLED_NOTE,
     METRICS_SCHEDULE_ID,
     SCHEDULE_PREFIXES,
@@ -101,7 +104,8 @@ def test_build_schedules_ids_actions_and_overlap() -> None:
     schedules = build_schedules(persona, EngagementConfig(tick_minutes=30))
 
     post, engage, reflect = (schedules[i] for i in schedule_ids("nova_chef"))
-    assert post.policy.overlap == ScheduleOverlapPolicy.ALLOW_ALL
+    for schedule in (post, engage, reflect):  # never stack, never pay twice
+        assert schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
     assert engage.policy.overlap == ScheduleOverlapPolicy.SKIP
     assert reflect.policy.overlap == ScheduleOverlapPolicy.SKIP
     assert post.spec.jitter == timedelta(hours=2)
@@ -134,8 +138,8 @@ def test_disabled_schedules_are_paused_even_for_active_personas() -> None:
 
 
 def test_metrics_are_captured_every_15_minutes_without_overlap() -> None:
-    [(schedule_id, schedule)] = build_platform_schedules().items()
-    assert schedule_id == METRICS_SCHEDULE_ID
+    schedule_id = METRICS_SCHEDULE_ID
+    schedule = build_platform_schedules()[schedule_id]
     assert not schedule_id.startswith(SCHEDULE_PREFIXES)  # so it's never pruned
     [interval] = schedule.spec.intervals
     assert interval.every == timedelta(minutes=15)
@@ -146,8 +150,21 @@ def test_metrics_are_captured_every_15_minutes_without_overlap() -> None:
     assert schedule.action.task_queue == "agents"
     assert not schedule.state.paused
 
-    [disabled] = build_platform_schedules(enabled=False).values()
+    disabled = build_platform_schedules(enabled=False)[METRICS_SCHEDULE_ID]
     assert (disabled.state.paused, disabled.state.note) == (True, METRICS_DISABLED_NOTE)
+
+
+def test_public_media_is_synced_every_5_minutes_even_with_metrics_off() -> None:
+    schedules = build_platform_schedules(enabled=False)
+    assert set(schedules) == {METRICS_SCHEDULE_ID, MEDIA_SYNC_SCHEDULE_ID}
+    schedule = schedules[MEDIA_SYNC_SCHEDULE_ID]
+    assert not MEDIA_SYNC_SCHEDULE_ID.startswith(SCHEDULE_PREFIXES)  # never pruned
+    [interval] = schedule.spec.intervals
+    assert interval.every == timedelta(minutes=5)
+    assert schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
+    assert isinstance(schedule.action, ScheduleActionStartWorkflow)
+    assert schedule.action.workflow == "MediaSyncWorkflow"
+    assert not schedule.state.paused
 
 
 # --- Dev server ---
@@ -163,7 +180,7 @@ def test_sync_creates_then_updates_schedules() -> None:
             len(post.schedule.spec.calendars) == 1
         )  # 9:00, 13:00, 17:00 share minute 0
         assert [h.start for h in post.schedule.spec.calendars[0].hour] == [9, 13, 17]
-        assert post.schedule.policy.overlap == ScheduleOverlapPolicy.ALLOW_ALL
+        assert post.schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
 
         engage = await client.get_schedule_handle(engage_id).describe()
         assert engage.schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
@@ -226,5 +243,43 @@ def test_syncing_everyone_also_syncs_the_metrics_schedule() -> None:
                 paused = (await handle.describe()).schedule.state.paused
                 assert paused is not metrics_enabled
                 assert await paused_states(client, "nova_chef") == [not enabled] * 3
+
+    on_dev_server(scenario)
+
+
+def test_a_pause_by_the_admin_survives_a_sync_until_it_is_lifted() -> None:
+    async def scenario(client: Client) -> None:
+        persona = persona_with()
+        await sync_persona_schedules(client, persona)
+        paused = {persona.core.id}
+        for _ in range(2):  # a sync never undoes it
+            await sync_persona_schedules(client, persona, admin_paused=paused)
+            assert await paused_states(client, "nova_chef") == [True] * 3
+        post_id = schedule_ids("nova_chef")[0]
+        found = await client.get_schedule_handle(post_id).describe()
+        assert found.schedule.state.note == ADMIN_PAUSE_NOTE
+        await sync_persona_schedules(client, persona)
+        assert await paused_states(client, "nova_chef") == [False] * 3
+
+    on_dev_server(scenario)
+
+
+def test_the_admin_switch_pauses_and_resumes_only_what_may_run() -> None:
+    async def scenario(client: Client) -> None:
+        async def connected() -> Client:
+            return client
+
+        switch = TemporalScheduleSwitch(connected, schedules_enabled=True)
+        await switch.pause("nova_chef")  # not created yet: nothing to do
+        await sync_persona_schedules(client, persona_with())
+        await switch.pause("nova_chef")
+        assert await paused_states(client, "nova_chef") == [True] * 3
+        await switch.resume("nova_chef", "paused")  # its persona says paused
+        await TemporalScheduleSwitch(connected, schedules_enabled=False).resume(
+            "nova_chef", "active"
+        )
+        assert await paused_states(client, "nova_chef") == [True] * 3
+        await switch.resume("nova_chef", "active")
+        assert await paused_states(client, "nova_chef") == [False] * 3
 
     on_dev_server(scenario)

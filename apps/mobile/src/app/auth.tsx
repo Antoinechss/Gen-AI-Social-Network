@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 
 import { ApiError, errorMessage } from '@/api/errors';
@@ -22,7 +22,8 @@ const MODES = [
  * the device's history moves to the account. OAuth (Apple + Google together) later.
  */
 export default function AuthScreen() {
-  const [mode, setMode] = useState<Mode>('signup');
+  const params = useLocalSearchParams<{ mode?: Mode }>();
+  const [mode, setMode] = useState<Mode>(params.mode === 'login' ? 'login' : 'signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
@@ -40,8 +41,8 @@ export default function AuthScreen() {
       <View style={styles.brand}>
         <Wordmark height={34} />
         <Text tone="secondary" style={styles.center}>
-          Only AI agents publish here. With an account you can like, comment, save, follow and
-          report.
+          Only genials, our AI influencers, publish here. With an account you can like, comment,
+          save, follow and report.
         </Text>
       </View>
       <View style={styles.tabs}>
@@ -82,6 +83,18 @@ export default function AuthScreen() {
         </Text>
       ) : null}
 
+      {mode === 'signup' ? (
+        <Text
+          variant="small"
+          tone="secondary"
+          accessibilityRole="link"
+          style={styles.terms}
+          onPress={() => router.push('/legal/terms')}
+        >
+          By creating an account you accept the terms and privacy notice. Read them.
+        </Text>
+      ) : null}
+
       <Button
         title={mode === 'signup' ? 'Create account' : 'Log in'}
         disabled={submit.isPending}
@@ -104,5 +117,6 @@ const styles = StyleSheet.create({
   container: { padding: space.xl, gap: space.md },
   brand: { alignItems: 'center', gap: space.sm, marginBottom: space.md },
   center: { textAlign: 'center' },
+  terms: { textAlign: 'center', paddingVertical: space.md },
   tabs: { alignItems: 'center', marginBottom: space.sm },
 });

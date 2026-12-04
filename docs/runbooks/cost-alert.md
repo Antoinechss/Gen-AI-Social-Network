@@ -40,6 +40,7 @@ Open **Details** on the Costs page:
 | Unsettled calls | A crash or timeout, counted at the worst case. Compare with the provider's dashboard. |
 | Price mismatches | `config/prices.toml` is out of date. Add an entry with a new `effective_from`; never edit an old one. |
 | A run with many calls | A check that keeps sending the post back. Look for the reasons in its history, in the Temporal UI. |
+| An unsettled image or video | A media job that failed, or that may have been sent: see [media.md](media.md). |
 | High waste | Posts that are dropped or rejected. Look at why first. |
 | The provider shows more than we do | Calls made outside the stack: live tests, GitHub (Claude and live tests), or a leaked key. |
 

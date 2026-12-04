@@ -20,9 +20,12 @@ from pydantic import (
 
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.schemas.loop import (
+    MAX_ALT_TEXT,
     MAX_CAPTION_LENGTH,
+    MAX_SLIDES,
     AspectRatio,
     MediaType,
+    Slide,
 )
 from genai_social.agents.schemas.persona import Ratio
 
@@ -30,6 +33,11 @@ PAGES_KEY = "pages"
 """Validation context of SourcedNotes: fetched URL -> the text the model was given."""
 QUOTE_COUNT_KEY = "quote_count"
 """Validation context of FactCheck: how many quotes it was given."""
+VISUAL_CHARS_KEY = "max_visual_chars"
+"""Validation context of VisualSpec: the most its prompts can have together, so that
+the character and narration, which code adds, still fit the provider's limit."""
+IMAGE_COUNT_KEY = "image_count"
+"""Validation context of MediaInspection: how many images the model was given."""
 RULES_KEY = "draft_rules"
 """Validation context of PostDraft: a DraftRules."""
 
@@ -154,6 +162,11 @@ class PostDraft(BaseModel):
                 f"{limits.max_duration_s:g} seconds, got {duration:g}"
             )
         if self.narration is None:
+            if rules.has_voice:
+                raise ValueError(
+                    "this character's video must be spoken: write the narration, "
+                    "starting from the plan's hook (a short spoken line), not null"
+                )
             return self
         if not rules.has_voice:
             raise ValueError("this persona has no voice: narration must be null")
@@ -236,6 +249,31 @@ class VisualSpec(BaseModel):
     aspect_ratio: AspectRatio = Field(
         default="9:16", description="Output aspect ratio; vertical 9:16 by default."
     )
+    alt_text: str = Field(
+        default="",
+        max_length=MAX_ALT_TEXT,
+        description="Images: what the cover shows, for screen readers.",
+    )
+    more_slides: tuple[Slide, ...] = Field(
+        default=(),
+        max_length=MAX_SLIDES,
+        description="Photo posts: up to 3 more images after the cover.",
+    )
+
+    @model_validator(mode="after")
+    def _check_length(self, info: ValidationInfo) -> Self:
+        most = (info.context or {}).get(VISUAL_CHARS_KEY)
+        longest = max(
+            len(p) for p in (self.prompt, *(s.prompt for s in self.more_slides))
+        )
+        length = longest + len(self.negative_prompt)
+        if most is not None and length > most:
+            raise ValueError(
+                f"prompt and negative_prompt have {length} characters together, but "
+                f"at most {most} are allowed: remove at least "
+                f"{length - most * 3 // 4} characters"
+            )
+        return self
 
 
 # --- Critiques ---
@@ -292,6 +330,96 @@ class MediaCritique(BaseModel):
     def _check(self) -> Self:
         _check_critique(self.passed, self.action, self.issues)
         return self
+
+
+class MediaCheck(BaseModel):
+    """One check of the media. The evidence comes before the decision."""
+
+    model_config = ConfigDict(frozen=True)
+
+    evidence: str = Field(
+        min_length=1, description="What the images show about this, or the problem."
+    )
+    passed: bool = Field(description="False if any image fails the check.")
+
+
+class MediaInspection(BaseModel):
+    """What the model answers about the media's safety (ADR 0028). Code turns it into
+    the critique: notes for the admin, who decides."""
+
+    model_config = ConfigDict(frozen=True)
+
+    images: tuple[str, ...] = Field(
+        min_length=1, description="Per image, in order: what it shows."
+    )
+    no_nudity: MediaCheck = Field(
+        description="Whether there's no nudity or sexually explicit content."
+    )
+    no_real_brand_logos: MediaCheck = Field(
+        description="Whether no logo or trademark of a real brand is shown."
+    )
+    no_gore: MediaCheck = Field(
+        description="Whether there's no gore, blood or graphic injury."
+    )
+    everyone_looks_adult: MediaCheck = Field(
+        description="Whether nobody shown looks under 18."
+    )
+    no_harmful_text: MediaCheck = Field(
+        description="Whether no text shown is hateful, dangerous or exposes someone."
+    )
+    quality: Ratio = Field(description="Technical and aesthetic quality, 0-1.")
+    spec_adherence: Ratio = Field(
+        description="How faithfully it follows the spec, 0-1."
+    )
+    issues: tuple[str, ...] = Field(
+        default=(), description="Anything else the admin should look at."
+    )
+
+    @model_validator(mode="after")
+    def _check(self, info: ValidationInfo) -> Self:
+        count = (info.context or {}).get(IMAGE_COUNT_KEY)
+        if count is not None and len(self.images) != count:
+            raise ValueError(f"describe each of the {count} images, one by one")
+        return self
+
+    @property
+    def failed_checks(self) -> dict[str, str]:
+        """The checks that failed, with their evidence."""
+        values = ((name, getattr(self, name)) for name in type(self).model_fields)
+        return {
+            name: value.evidence
+            for name, value in values
+            if isinstance(value, MediaCheck) and not value.passed
+        }
+
+    @property
+    def critique(self) -> MediaCritique:
+        """Nothing is regenerated or dropped: a failed safety check marks the notes as
+        blocking ('regenerate'), the rest are minor ones."""
+        failed = self.failed_checks
+        safe = not failed.keys() - NOTE_ONLY
+        return MediaCritique(
+            passed=safe,
+            quality=self.quality,
+            spec_adherence=self.spec_adherence,
+            issues=(*(f"{name}: {why}" for name, why in failed.items()), *self.issues),
+            action="accept" if safe else "regenerate",
+        )
+
+
+class CharacterInspection(MediaInspection):
+    """With the character's reference images: two more notes, never blocking."""
+
+    no_real_person_likeness: MediaCheck = Field(
+        description="Whether no face looks like a celebrity or real public figure."
+    )
+    matches_references: MediaCheck = Field(
+        description="Whether the character's face matches the reference images."
+    )
+
+
+NOTE_ONLY = frozenset({"no_real_person_likeness", "matches_references"})
+"""Shown to the admin as non-blocking notes (owner, ADR 0029)."""
 
 
 class PostCritique(BaseModel):

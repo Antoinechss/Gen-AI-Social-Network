@@ -19,6 +19,7 @@ from genai_social.agents.workflows.post_workflow import REVIEW_TIMEOUT
 from genai_social.db.agent_tables import PersonaRow
 from genai_social.db.engine import Sessions
 from genai_social.db.platform_tables import PostRow
+from genai_social.media.storage import media_name
 
 HISTORY_LIMIT = 50
 PREVIEWABLE_SCHEMES = ("http://", "https://")
@@ -28,7 +29,6 @@ PREVIEWABLE_SCHEMES = ("http://", "https://")
 class QueueItem:
     post_id: UUID
     handle: str
-    archetype: str
     format: MediaType
     media_uri: str
     caption: str
@@ -44,6 +44,51 @@ class QueueItem:
     sources: SourcedNotes | None = None
     """None if the post wasn't written from fetched pages, or like `spec`."""
 
+    more_media_uris: tuple[str, ...] = ()
+    image_alts: tuple[str, ...] = ()
+    """A photo post's alt texts, cover first: published, so reviewed."""
+
+    @property
+    def voice_missing(self) -> bool:
+        """A video that went out with only ambient sound: the character's voice isn't
+        approved (or it has none), so it can't speak the plan's lines."""
+        return (
+            self.format == "video"
+            and self.spec is not None
+            and self.spec.audio == "ambient"
+        )
+
+    @property
+    def notes(self) -> tuple[tuple[str, str], ...]:
+        """What the critiques found, as (severity, text): blocking when a safety check
+        failed, else minor. Nothing is regenerated: these are what the admin decides
+        on."""
+        found: list[tuple[str, str]] = []
+        if self.voice_missing:
+            found.append(
+                (
+                    "blocking",
+                    (
+                        "voice not approved or unusable: this character's video has no "
+                        "narration, only ambient sound (check its voice clip and approval: "
+                        "personas approve-voice)"
+                    ),
+                )
+            )
+        critique = self.critique
+        if critique is None:
+            return tuple(found)
+        if isinstance(critique, PostCritique):
+            media = critique.media
+            if media is not None:
+                severity = "minor" if media.action == "accept" else "blocking"
+                found += [(severity, f"media: {issue}") for issue in media.issues]
+            text_issues = critique.text.issues
+        else:
+            text_issues = critique.issues
+        found += [("minor", f"text: {issue}") for issue in text_issues]
+        return tuple(found)
+
     @property
     def expires_at(self) -> datetime:
         """When PostWorkflow stops waiting and rejects the post as "expired"."""
@@ -54,10 +99,20 @@ class QueueItem:
 
     @property
     def preview_url(self) -> str | None:
-        """The media URI if a browser can load it (fake:// and s3:// can't)."""
-        return (
-            self.media_uri if self.media_uri.startswith(PREVIEWABLE_SCHEMES) else None
-        )
+        """Where a browser can load the media, if it can (fake:// can't). Our own media
+        is served by the admin tool, only once logged in."""
+        return _preview(self.media_uri)
+
+    @property
+    def more_preview_urls(self) -> list[str]:
+        """A photo post's other images."""
+        return [url for uri in self.more_media_uris if (url := _preview(uri))]
+
+
+def _preview(uri: str) -> str | None:
+    if name := media_name(uri):
+        return f"/media/{name}"
+    return uri if uri.startswith(PREVIEWABLE_SCHEMES) else None
 
 
 @dataclass(frozen=True)
@@ -128,15 +183,15 @@ def _critique(data: dict[str, Any]) -> CritiqueResult | PostCritique:
     return kind.model_validate(data)
 
 
-def _pending() -> Select[PostRow, str, str]:
+def _pending() -> Select[PostRow, str]:
     return (
-        select(PostRow, PersonaRow.handle, PersonaRow.archetype)
+        select(PostRow, PersonaRow.handle)
         .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
         .where(PostRow.status == "pending_review")
     )
 
 
-def _item(post: PostRow, handle: str, archetype: str) -> QueueItem:
+def _item(post: PostRow, handle: str) -> QueueItem:
     workflow = (
         WorkflowRef(post.workflow_id, post.workflow_run_id)
         if post.workflow_id and post.workflow_run_id
@@ -145,9 +200,10 @@ def _item(post: PostRow, handle: str, archetype: str) -> QueueItem:
     return QueueItem(
         post_id=post.id,
         handle=handle,
-        archetype=archetype,
         format="video" if post.format == "video" else "image",
         media_uri=post.media_uri,
+        more_media_uris=tuple(post.more_media_uris),
+        image_alts=tuple(post.image_alts),
         caption=post.caption,
         hashtags=tuple(post.hashtags),
         rationale=post.rationale,

@@ -1,0 +1,13 @@
+{
+  "identities": [
+    {
+      "name": "genai",
+      "credentials": [{ "accessKey": "genai", "secretKey": "genai-local-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    },
+    {
+      "name": "anonymous",
+      "actions": ["Read:genai-public", "Read:genai-test-public"]
+    }
+  ]
+}

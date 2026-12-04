@@ -1,15 +1,16 @@
 """Temporal Schedules: post-{handle}, engage-{handle} and reflect-{handle} for each
-persona, plus one that captures post metrics for the whole platform.
+persona, plus two for the whole platform: post metrics and the public media sync.
 
 All times are UTC. The active window is [start, end) of `active_hours_utc`; when
 start > end it runs overnight, and start == end means the whole day.
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Literal
+from uuid import UUID
 
 from temporalio.client import (
     Client,
@@ -32,6 +33,7 @@ from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence, Persona
 from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.media_sync_workflow import MediaSyncWorkflow
 from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
@@ -41,6 +43,9 @@ SCHEDULE_PREFIXES = ("post-", "engage-", "reflect-")
 METRICS_SCHEDULE_ID = "platform-metrics"
 """Not a persona's (no such prefix), so it's never an orphan and never pruned."""
 METRICS_EVERY = timedelta(minutes=15)
+MEDIA_SYNC_SCHEDULE_ID = "platform-media"
+MEDIA_SYNC_EVERY = timedelta(minutes=5)
+"""The longest a post removed outside `genai_social.media remove` stays loadable."""
 
 HourMinute = tuple[int, int]
 
@@ -106,6 +111,7 @@ def calendars(times: Iterable[HourMinute]) -> list[ScheduleCalendarSpec]:
 
 
 DISABLED_NOTE = "agent schedules disabled (GENAI_SCHEDULES_ENABLED=false)"
+ADMIN_PAUSE_NOTE = "paused by the admin"
 METRICS_DISABLED_NOTE = (
     "metrics schedule disabled (GENAI_METRICS_SCHEDULE_ENABLED=false)"
 )
@@ -116,14 +122,16 @@ def build_schedules(
     engagement: EngagementConfig | None = None,
     *,
     enabled: bool = True,
+    admin_paused: bool = False,
 ) -> dict[str, Schedule]:
     """The persona's three schedules; paused if the persona is, or if not `enabled`."""
     engagement = engagement or EngagementConfig()
     core = persona.core
     cadence = core.posting_cadence
+    note = f"persona status: {core.status}" if enabled else DISABLED_NOTE
     state = ScheduleState(
-        paused=core.status == "paused" or not enabled,
-        note=f"persona status: {core.status}" if enabled else DISABLED_NOTE,
+        paused=core.status == "paused" or not enabled or admin_paused,
+        note=ADMIN_PAUSE_NOTE if admin_paused else note,
     )
     post_id, engage_id, reflect_id = schedule_ids(core.handle)
     post_times, jitter = posting_times(cadence)
@@ -134,8 +142,9 @@ def build_schedules(
                 PostWorkflow.run, core.id, id=post_id, task_queue=TASK_QUEUE
             ),
             spec=ScheduleSpec(calendars=calendars(post_times), jitter=jitter),
-            # Posts may wait up to 72h for review, so runs must be allowed to overlap.
-            policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.ALLOW_ALL),
+            # Runs of one agent never stack and pay twice (owner's order, 2026-12-02): a
+            # post run still waiting for review (up to 72h) makes the next tick skip.
+            policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
             state=state,
         ),
         engage_id: Schedule(
@@ -163,7 +172,8 @@ def build_schedules(
 
 
 def build_platform_schedules(*, enabled: bool = True) -> dict[str, Schedule]:
-    """The schedules that don't belong to a persona; paused if not `enabled`."""
+    """The schedules that don't belong to a persona. `enabled` is the metrics one's:
+    the media sync always runs, as removing media from public view depends on it."""
     return {
         METRICS_SCHEDULE_ID: Schedule(
             action=ScheduleActionStartWorkflow(
@@ -180,7 +190,18 @@ def build_platform_schedules(*, enabled: bool = True) -> dict[str, Schedule]:
                 paused=not enabled,
                 note="platform metrics" if enabled else METRICS_DISABLED_NOTE,
             ),
-        )
+        ),
+        MEDIA_SYNC_SCHEDULE_ID: Schedule(
+            action=ScheduleActionStartWorkflow(
+                MediaSyncWorkflow.run, id=MEDIA_SYNC_SCHEDULE_ID, task_queue=TASK_QUEUE
+            ),
+            spec=ScheduleSpec(intervals=[ScheduleIntervalSpec(every=MEDIA_SYNC_EVERY)]),
+            policy=SchedulePolicy(
+                overlap=ScheduleOverlapPolicy.SKIP,
+                catchup_window=MEDIA_SYNC_EVERY,
+            ),
+            state=ScheduleState(note="public media sync"),
+        ),
     }
 
 
@@ -254,6 +275,7 @@ async def plan_sync(
     enabled: bool = True,
     metrics_enabled: bool = True,
     platform: bool = True,
+    admin_paused: Collection[UUID] = (),
 ) -> SyncPlan:
     """Compute the changes needed; touches nothing. With enabled=False every
     persona's schedules are created, updated or paused into the paused state, and
@@ -262,7 +284,14 @@ async def plan_sync(
     personas = list(personas)
     desired = build_platform_schedules(enabled=metrics_enabled) if platform else {}
     for persona in personas:
-        desired.update(build_schedules(persona, engagement, enabled=enabled))
+        desired.update(
+            build_schedules(
+                persona,
+                engagement,
+                enabled=enabled,
+                admin_paused=persona.core.id in admin_paused,
+            )
+        )
 
     actions: list[SyncAction] = []
     found: set[str] = set()
@@ -319,10 +348,16 @@ async def sync_persona_schedules(
     engagement: EngagementConfig | None = None,
     *,
     enabled: bool = True,
+    admin_paused: Collection[UUID] = (),
 ) -> SyncPlan:
     """Create or update one persona's schedules and match its paused status."""
     plan = await plan_sync(
-        client, [persona], engagement=engagement, enabled=enabled, platform=False
+        client,
+        [persona],
+        engagement=engagement,
+        enabled=enabled,
+        platform=False,
+        admin_paused=admin_paused,
     )
     await apply_sync(client, plan)
     return plan
@@ -337,6 +372,7 @@ async def sync_all_personas(
     engagement: EngagementConfig | None = None,
     enabled: bool = True,
     metrics_enabled: bool = True,
+    admin_paused: Collection[UUID] = (),
 ) -> SyncPlan:
     """Sync every persona and the platform schedules; with prune, also delete orphans
     (guarded by check_prune)."""
@@ -347,6 +383,7 @@ async def sync_all_personas(
         engagement=engagement,
         enabled=enabled,
         metrics_enabled=metrics_enabled,
+        admin_paused=admin_paused,
     )
     check_prune(plan, force=force)
     await apply_sync(client, plan)

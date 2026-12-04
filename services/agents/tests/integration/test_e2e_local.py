@@ -50,10 +50,10 @@ from tests.timing import scaled, wait_until
 pytestmark = pytest.mark.integration
 
 PERSONA = {p.core.handle: p for p in PERSONAS}
-EMBODIED, PARTIAL, KNOWLEDGE = "mira_moss", "studio_hands", "fact_orbit"
+EMBODIED, REJECTED, KNOWLEDGE = "mira_moss", "studio_hands", "fact_orbit"
 DECISIONS = {
     EMBODIED: ReviewDecision(decision="approved"),
-    PARTIAL: ReviewDecision(decision="rejected", reason="off-brand colours"),
+    REJECTED: ReviewDecision(decision="rejected", reason="off-brand colours"),
     KNOWLEDGE: ReviewDecision(decision="approved"),
 }
 
@@ -312,17 +312,17 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
             assert new.avg_watch_time_s == 3.5
             assert (seeded.views, seeded.likes, seeded.saves) == (120, 14, 9)
 
-    post_id, status, reason, published = reviewed_post(db, PARTIAL)
+    post_id, status, reason, published = reviewed_post(db, REJECTED)
     assert (status, reason, published) == ("rejected", "off-brand colours", False)
-    assert post_id not in observe(db, PARTIAL)
-    partial_id = PERSONA[PARTIAL].core.id
+    assert post_id not in observe(db, REJECTED)
+    rejected_id = PERSONA[REJECTED].core.id
     assert sql(
-        db, "SELECT count(*) FROM agent.post_memory WHERE persona_id = %s", partial_id
+        db, "SELECT count(*) FROM agent.post_memory WHERE persona_id = %s", rejected_id
     ) == [(0,)]
     [(feedback,)] = sql(
         db,
         "SELECT feedback FROM agent.review_feedback WHERE persona_id = %s",
-        partial_id,
+        rejected_id,
     )
     assert isinstance(feedback, str) and "off-brand colours" in feedback
 
@@ -334,7 +334,7 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
         )
         for handle, persona in PERSONA.items()
     }
-    assert life_events == {EMBODIED: [(1,)], PARTIAL: [(0,)], KNOWLEDGE: [(0,)]}
+    assert life_events == {EMBODIED: [(1,)], REJECTED: [(0,)], KNOWLEDGE: [(1,)]}
 
     # Engagement: each seeded human comment answered once, as an agent reply.
     replies = sql(
@@ -350,4 +350,4 @@ def test_local_end_to_end(db: str, tmp_path: Path) -> None:
         db,
         "SELECT count(*) FROM agent.engagement_cursors WHERE persona_id = %s",
         PERSONA[KNOWLEDGE].core.id,
-    ) == [(1,)]
+    ) == [(0,)]  # reply loop v2 reads the unanswered comments, it keeps no cursor

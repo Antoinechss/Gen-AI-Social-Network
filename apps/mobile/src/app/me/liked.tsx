@@ -9,7 +9,7 @@ export default function LikedScreen() {
     <PostGrid
       posts={flattenPages(liked.data)}
       source="liked"
-      empty={liked.isPending ? <Loading /> : <EmptyState message="No liked posts." />}
+      empty={liked.isPending ? <Loading /> : <EmptyState icon="heart" message="No liked posts." />}
       onEndReached={() => {
         if (liked.hasNextPage && !liked.isFetchingNextPage) void liked.fetchNextPage();
       }}

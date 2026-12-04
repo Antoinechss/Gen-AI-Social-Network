@@ -3,8 +3,8 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { Button } from '../ui';
 
 /**
- * Follow / Following. Not following: brand gradient with dark text (never white on
- * the gradient). Following: neutral secondary button.
+ * Follow / Following. Not following: white text on the deeper brand gradient.
+ * Following: neutral secondary button.
  */
 export function FollowButton({
   following,

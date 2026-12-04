@@ -8,6 +8,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import SecretStr
@@ -23,7 +24,7 @@ from genai_social.llm.budget import (
     CostReservation,
     Settlement,
 )
-from genai_social.llm.gateway import ProviderFailure, provider_failure
+from genai_social.llm.gateway import FailedCall, ProviderFailure, provider_failure
 from genai_social.llm.prices import (
     ComputedCost,
     PriceBook,
@@ -35,6 +36,9 @@ from genai_social.llm.prices import (
 from genai_social.llm.tracing import CallInfo, Tracer, Usage
 
 logger = logging.getLogger(__name__)
+
+NO_PERSONA = "moderation"
+"""Where a persona's handle goes, for a call that is no agent's."""
 
 
 def _utcnow() -> datetime:
@@ -60,6 +64,7 @@ class PaidCalls:
         daily_budget_eur: Decimal,
         weekly_media_budget_eur: Decimal,
         usd_to_eur: Decimal,
+        persona_daily_budget_eur: Decimal | None = None,
         clock: Callable[[], datetime] = _utcnow,
     ) -> None:
         self._ledger = ledger
@@ -69,6 +74,8 @@ class PaidCalls:
         self._daily_budget_eur = daily_budget_eur
         self._weekly_media_budget_eur = weekly_media_budget_eur
         self._usd_to_eur = usd_to_eur
+        self._persona_daily = persona_daily_budget_eur
+        """Every persona's daily cap, instead of its own daily_budget_eur."""
         self._clock = clock
 
     def check_price(self, model: str, units: Units) -> None:
@@ -76,11 +83,34 @@ class PaidCalls:
         price these units of a model today."""
         self._prices.cost(model, units, self._clock())
 
+    async def affords(
+        self, persona_id: UUID, model: str, units: Units, *, margin_eur: Decimal
+    ) -> bool:
+        """Whether a media call of these units, and `margin_eur` of other calls after
+        it, would fit every limit now. A forecast: the call itself still reserves."""
+        ts = self._clock()
+        core = (await self._personas.get(persona_id)).core
+        cost = self._worst_case(model, units, ts) * self._usd_to_eur
+        spent = await self._ledger.spent(persona_id, ts)
+        persona = self._persona_daily or Decimal(str(core.daily_budget_eur))
+        daily = (
+            (spent.global_today, self._daily_budget_eur),
+            (spent.persona_today, persona),
+        )
+        return (
+            all(
+                used * self._usd_to_eur + cost + margin_eur <= cap
+                for used, cap in daily
+            )
+            and spent.media_this_week * self._usd_to_eur + cost
+            <= self._weekly_media_budget_eur
+        )
+
     async def run[R](
         self,
         *,
         category: Category,
-        persona_id: UUID,
+        persona_id: UUID | None,
         tier: str | None,
         step: str,
         model: str,
@@ -90,6 +120,9 @@ class PaidCalls:
         worst_case_usd: Decimal = Decimal(0),
         secrets: tuple[SecretStr, ...] = (),
         call_id: UUID | None = None,
+        count_highest: bool = False,
+        trace_input: Any | None = None,
+        trace_output_of: Callable[[R], Any] | None = None,
     ) -> R:
         """Raises BudgetExceeded before sending anything if a limit would be passed,
         TransientError for failures worth retrying, StepFailed for the others.
@@ -99,9 +132,20 @@ class PaidCalls:
         Each attempt is normally a new call, because it's billed again. A client whose
         provider deduplicates retries (e.g. a video job resumed by another attempt)
         passes the same `call_id` every time, so it's only counted once.
+        `count_highest` counts the highest of our cost and the reported one, for
+        providers whose reported cost isn't sure: an error there can't loosen a budget.
+        `trace_input` and `trace_output_of` (the prompts, and the answer from the response)
+        are sent to the tracer only when the caller gives them: never for a call about
+        people (moderation).
+        A failed call costs what `send` says (FailedCall); if it doesn't know, its worst
+        case stays reserved, unless it definitely wasn't billed.
         """
-        # Current limits, not the snapshot a running workflow may carry.
-        core = (await self._personas.get(persona_id)).core
+        # Current limits, not the snapshot a running workflow may carry. A call that is no
+        # agent's has only the global limits.
+        core = (
+            None if persona_id is None else (await self._personas.get(persona_id)).core
+        )
+        handle = core.handle if core else NO_PERSONA
         call_id = call_id or uuid4()
         ts = self._clock()
         estimate = self._worst_case(model, worst_case, ts)
@@ -123,7 +167,11 @@ class PaidCalls:
             langfuse_trace_id=trace_id,
             limits=BudgetLimits(
                 global_daily_eur=self._daily_budget_eur,
-                persona_daily_eur=Decimal(str(core.daily_budget_eur)),
+                persona_daily_eur=(
+                    self._persona_daily or Decimal(str(core.daily_budget_eur))
+                    if core
+                    else self._daily_budget_eur
+                ),
                 media_weekly_eur=self._weekly_media_budget_eur,
                 usd_to_eur=self._usd_to_eur,
             ),
@@ -132,7 +180,7 @@ class PaidCalls:
             await self._ledger.reserve(reservation)
         except BudgetExceeded as exc:
             logger.warning(
-                "@%s %s (%s) not sent: %s", core.handle, step, tier or category, exc
+                "@%s %s (%s) not sent: %s", handle, step, tier or category, exc
             )
             raise
 
@@ -140,32 +188,42 @@ class PaidCalls:
             CallInfo(
                 kind="embedding" if category == "embedding" else "generation",
                 persona_id=persona_id,
-                persona=core.handle,
+                persona=handle,
                 tier=tier or category,
                 step=step,
                 model=model,
                 trace_id=trace_id,
+                input=trace_input,
             )
         )
         failure: ProviderFailure | None = None
+        failure_cost: Decimal | None = None
         try:
             response = await send()
         except Exception as exc:  # noqa: BLE001 - every failure is translated below
             failure = provider_failure(exc, model, *secrets)
+            failure_cost = exc.cost_usd if isinstance(exc, FailedCall) else None
             trace.fail(type(exc).__name__)
         except BaseException as exc:  # cancelled: may be billed, keep the reservation
             trace.fail(type(exc).__name__)
             raise
         if failure is not None:
-            if not failure.billed:
+            if failure_cost is not None:
+                known = self._price(model, Usage(Units(), failure_cost), ts)
+                if known is not None:
+                    await self._settle(call_id, known)
+            elif not failure.billed:
                 await self._settle(call_id, NOT_BILLED)
             # Raised outside the except block, so the provider's exception isn't even
             # attached as __context__: its message and frames can contain the key.
             raise failure.error
 
         usage = usage_of(response)
-        settlement = self._price(model, usage, ts)
-        trace.succeed(Usage(usage.units, settlement.cost_usd if settlement else None))
+        settlement = self._price(model, usage, ts, count_highest)
+        trace.succeed(
+            Usage(usage.units, settlement.cost_usd if settlement else None),
+            _safe_output(trace_output_of, response),
+        )
         if settlement is None:
             logger.warning("no price for %s; keeping its worst case as spent", model)
         else:
@@ -179,7 +237,9 @@ class PaidCalls:
             problem = str(exc)
         raise StepFailed(f"not sent: {problem}")
 
-    def _price(self, model: str, usage: Usage, at: datetime) -> Settlement | None:
+    def _price(
+        self, model: str, usage: Usage, at: datetime, count_highest: bool = False
+    ) -> Settlement | None:
         """None if the call can't be priced at all."""
         reported = usage.cost_usd
         computed: ComputedCost | None = None
@@ -205,6 +265,8 @@ class PaidCalls:
             )
         cost = reported if reported is not None else computed.usd if computed else None
         assert cost is not None  # one of them is set, checked above
+        if count_highest and computed is not None:
+            cost = max(cost, computed.usd)
         return Settlement(
             units=usage.units,
             cost_usd=cost,
@@ -220,3 +282,13 @@ class PaidCalls:
         except Exception as exc:  # noqa: BLE001
             # Don't lose a paid answer: the worst case simply stays reserved.
             logger.warning("could not settle a call's cost: %s", type(exc).__name__)
+
+
+def _safe_output[R](output_of: Callable[[R], Any] | None, response: R) -> Any | None:
+    """What is sent as the call's output, if asked: a failure here never breaks a call."""
+    if output_of is None:
+        return None
+    try:
+        return output_of(response)
+    except Exception:  # noqa: BLE001 - tracing is best effort
+        return None

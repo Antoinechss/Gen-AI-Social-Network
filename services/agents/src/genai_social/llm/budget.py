@@ -40,7 +40,9 @@ class CostReservation:
     provider: str
     model: str
     tier: str | None
-    persona_id: UUID
+    persona_id: UUID | None
+    """None for a call that is not an agent's (moderation of what humans post): only the
+    global limits apply to it."""
     workflow_id: str | None
     run_id: str | None
     step: str
@@ -79,6 +81,10 @@ class CostLedger(Protocol):
         """Atomically check every limit and record the call's event. Raises
         BudgetExceeded (recording nothing) if one would be exceeded. Idempotent per
         call id: a call that already has its event is already counted."""
+        ...
+
+    async def spent(self, persona_id: UUID | None, at: datetime) -> "Spent":
+        """What counts against the limits at that time. Nothing is reserved."""
         ...
 
     async def settle(self, call_id: UUID, settlement: Settlement) -> None:

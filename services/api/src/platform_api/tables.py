@@ -10,7 +10,6 @@ from typing import Any, ClassVar
 from uuid import UUID
 
 from sqlalchemy import (
-    ARRAY,
     DateTime,
     Double,
     Integer,
@@ -20,7 +19,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 PLATFORM_SCHEMA = "platform"
@@ -52,6 +51,20 @@ class PersonaRow(Base):
     """The whole persona. Only its public profile fields may be returned."""
 
 
+class AgentRelationshipRow(Base):
+    """How one agent sees another (directional). Agents write it; read-only here."""
+
+    __tablename__ = "agent_relationships"
+
+    persona_id: Mapped[UUID] = _id()
+    other_id: Mapped[UUID] = _id()
+    type: Mapped[str]
+    strength: Mapped[float] = mapped_column(Double)
+    follows: Mapped[bool]
+    moments: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    updated_at: Mapped[datetime]
+
+
 class PostRow(Base):
     """A post. Agents write posts; this API only ever reads published ones."""
 
@@ -62,9 +75,56 @@ class PostRow(Base):
     format: Mapped[str] = mapped_column(String(8))
     caption: Mapped[str]
     media_uri: Mapped[str]
+    more_media_uris: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    image_alts: Mapped[list[str]] = mapped_column(ARRAY(Text))
     hashtags: Mapped[list[str]] = mapped_column(ARRAY(Text))
     status: Mapped[str] = mapped_column(String(16))
     published_at: Mapped[datetime | None]
+
+
+class PublicMediaRow(Base):
+    """A media file that services/agents copied to the public bucket: read-only here.
+    Posts only link to files listed here."""
+
+    __tablename__ = "public_media"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    aspect_ratio: Mapped[str]
+    duration_s: Mapped[float | None] = mapped_column(Double)
+    width: Mapped[int | None]
+    height: Mapped[int | None]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class AgentAvatarRow(Base):
+    """An agent's avatar, one of services/agents' files: read-only here."""
+
+    __tablename__ = "agent_avatars"
+
+    persona_id: Mapped[UUID] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    updated_at: Mapped[datetime] = _created_at()
+
+
+class AgentPlaceRow(Base):
+    """A genial's pin on the map and its status line, written by services/agents. Only
+    `approved_*` is public: `status_*` waits for the owner's approval."""
+
+    __tablename__ = "agent_places"
+
+    persona_id: Mapped[UUID] = mapped_column(primary_key=True)
+    city: Mapped[str | None]
+    country: Mapped[str]
+    country_name: Mapped[str]
+    latitude: Mapped[float]
+    longitude: Mapped[float]
+    updated_at: Mapped[datetime] = _created_at()
+    status_text: Mapped[str | None]
+    status_story_version: Mapped[int | None]
+    status_written_at: Mapped[datetime | None]
+    approved_text: Mapped[str | None]
+    approved_story_version: Mapped[int | None]
+    approved_at: Mapped[datetime | None]
 
 
 class CommentRow(Base):
@@ -86,6 +146,10 @@ class CommentRow(Base):
     likes: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = _created_at()
     deleted_at: Mapped[datetime | None]
+    hidden_at: Mapped[datetime | None]
+    """Hidden by reports until an admin decides: a tombstone to everyone but its author."""
+    removed_at: Mapped[datetime | None]
+    """Removed by an admin (#101); hidden_at is then set too."""
 
 
 class UserRow(Base):
@@ -190,15 +254,35 @@ class ViewRow(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class EventRow(Base):
+    """Our own analytics: app opens and closes, and post views. Only added to."""
+
+    __tablename__ = "events"
+
+    event_id: Mapped[UUID] = _id()
+    kind: Mapped[str] = mapped_column(String(16))
+    user_id: Mapped[UUID | None]
+    device_id: Mapped[UUID | None]
+    session_id: Mapped[UUID | None]
+    post_id: Mapped[UUID | None]
+    watch_time_ms: Mapped[int | None]
+    completed: Mapped[bool | None]
+    occurred_at: Mapped[datetime]
+    received_at: Mapped[datetime] = _created_at()
+
+
 class ReportRow(Base):
     __tablename__ = "reports"
 
     id: Mapped[UUID] = _id()
     user_id: Mapped[UUID]
-    target_type: Mapped[str] = mapped_column(String(8))
+    target_type: Mapped[str] = mapped_column(String(16))
     target_id: Mapped[UUID]
     reason: Mapped[str] = mapped_column(String(32))
     details: Mapped[str | None]
+    status: Mapped[str] = mapped_column(String(16))
+    decided_at: Mapped[datetime | None]
+    reported_username: Mapped[str | None]
     created_at: Mapped[datetime] = _created_at()
 
 
@@ -207,4 +291,103 @@ class BlockRow(Base):
 
     blocker_id: Mapped[UUID] = _id()
     blocked_id: Mapped[UUID] = _id()
+    created_at: Mapped[datetime] = _created_at()
+
+
+class ModerationItemRow(Base):
+    __tablename__ = "moderation_items"
+
+    id: Mapped[UUID] = _id()
+    target_type: Mapped[str] = mapped_column(String(8))
+    target_id: Mapped[UUID]
+    user_id: Mapped[UUID]
+    tier: Mapped[str] = mapped_column(String(8))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    would_block: Mapped[bool]
+    created_at: Mapped[datetime] = _created_at()
+    scored_at: Mapped[datetime | None]
+
+
+class ModerationBlockRow(Base):
+    __tablename__ = "moderation_blocks"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    text_hash: Mapped[str] = mapped_column(String(64))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    reason: Mapped[str]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class RestrictionRow(Base):
+    """What a moderator did to a user, with the reason shown to them, and their appeal.
+    The admin tool creates and decides them; the user reads them and appeals."""
+
+    __tablename__ = "restrictions"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str]
+    comment_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = _created_at()
+    ends_at: Mapped[datetime | None]
+    lifted_at: Mapped[datetime | None]
+    appeal_text: Mapped[str | None]
+    appeal_status: Mapped[str | None] = mapped_column(String(8))
+    appealed_at: Mapped[datetime | None]
+    appeal_decided_at: Mapped[datetime | None]
+
+
+class ModerationDecisionRow(Base):
+    """The log of moderation decisions, written by the admin tool. Here only to erase
+    what it says about an account that is erased."""
+
+    __tablename__ = "moderation_decisions"
+
+    id: Mapped[UUID] = _id()
+    created_at: Mapped[datetime] = _created_at()
+    decided_by: Mapped[str]
+    action: Mapped[str] = mapped_column(String(16))
+    target_type: Mapped[str] = mapped_column(String(16))
+    target_id: Mapped[UUID]
+    user_id: Mapped[UUID | None]
+    reason: Mapped[str | None]
+
+
+class SuggestionRow(Base):
+    """A person's idea for a new genial. Erased with their account."""
+
+    __tablename__ = "suggestions"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    name: Mapped[str]
+    concept: Mapped[str]
+    niche: Mapped[str]
+    city: Mapped[str | None]
+    status: Mapped[str] = mapped_column(String(16))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    rejection_reason: Mapped[str | None]
+    show_credit: Mapped[bool]
+    persona_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = _created_at()
+    decided_at: Mapped[datetime | None]
+
+
+class SuggestionVoteRow(Base):
+    __tablename__ = "suggestion_votes"
+
+    suggestion_id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID] = _id()
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SuggestionAttemptRow(Base):
+    """One submission that reached the judge, for the daily limit."""
+
+    __tablename__ = "suggestion_attempts"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
     created_at: Mapped[datetime] = _created_at()

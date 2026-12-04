@@ -11,12 +11,14 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 
 from genai_social.agents.media_limits import VideoLimits, load_video_limits
+from genai_social.agents.reasoning.banter import ThreadView
 from genai_social.agents.reasoning.llm_output import validate_with_retries
 from genai_social.agents.reasoning.ports import (
     RECENT_TOPICS_WINDOW,
     CostOutcome,
     LLMTier,
     MediaImage,
+    MediaSyncResult,
     PipelineDeps,
     ReviewContext,
     TopicMatch,
@@ -129,12 +131,23 @@ class FakeMedia:
         self, gate: asyncio.Event | None = None, errors: Iterable[Exception] = ()
     ) -> None:
         self.specs: list[GenerationSpec] = []
+        self.paid_by: list[tuple[UUID, str]] = []
         self.gate = gate
         self.errors = list(errors)
         self.previews: tuple[MediaImage, ...] = ()
+        self.affordable = True
+        self.reference_images: tuple[MediaImage, ...] = (
+            MediaImage("image/png", b"reference"),
+        )
 
-    async def generate(self, spec: GenerationSpec) -> str:
+    async def video_affordable(self, persona: Persona, seconds: float) -> bool:
+        return self.affordable
+
+    async def generate(
+        self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
+    ) -> str:
         self.specs.append(spec)
+        self.paid_by.append((persona.core.id, step))
         if self.gate is not None:
             await self.gate.wait()
         if self.errors:
@@ -142,8 +155,14 @@ class FakeMedia:
         extension = "mp4" if spec.media_type == "video" else "png"
         return f"fake://media/{len(self.specs)}.{extension}"
 
+    async def can_narrate(self, persona: Persona) -> bool:
+        return persona.module.voice is not None
+
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
         return self.previews
+
+    async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
+        return self.reference_images if persona.module.kind == "embodied" else ()
 
 
 PAGE_TEXT = (
@@ -266,10 +285,32 @@ class FakeMemory:
     ) -> None:
         self.reflections.append((at, reflection))
 
+    async def reflection_comment_ids(self, persona_id: UUID) -> tuple[UUID, ...]:
+        return tuple(i for _, r in self.reflections for i in r.comment_ids)
+
+    async def erase_reflections(
+        self, persona_id: UUID, comment_ids: Sequence[UUID]
+    ) -> int:
+        gone = set(comment_ids)
+        kept = [(at, r) for at, r in self.reflections if not gone & set(r.comment_ids)]
+        erased = len(self.reflections) - len(kept)
+        self.reflections = kept
+        return erased
+
     async def latest_daily_reflection(self, persona_id: UUID) -> DailyReflection | None:
         return (
             max(self.reflections, key=lambda r: r[0])[1] if self.reflections else None
         )
+
+
+@dataclass(frozen=True)
+class PublishedAgentComment:
+    comment_id: UUID
+    persona_id: UUID
+    post_id: UUID
+    parent_id: UUID | None
+    text: str
+    idempotency_key: str
 
 
 @dataclass(frozen=True)
@@ -292,6 +333,15 @@ class FakePlatform:
         """Set once a post is submitted for review (wait on it instead of sleeping)."""
         self.published_replies: list[PublishedReply] = []
         self.comment_queries: list[datetime | None] = []
+        self.threads: list[ThreadView] = []
+        self.comments_on_others_today = 0
+        self.agents: dict[str, UUID] = {}
+        self.agent_comments: list[PublishedAgentComment] = []
+        self.relationships: dict[
+            tuple[UUID, UUID], tuple[str, float, bool, tuple[str, ...]]
+        ] = {}
+        self.erased: set[UUID] = set()
+        """Ids of comments that a person deleted."""
         self.published_posts: list[UUID] = []
         self.rejected_posts: list[tuple[UUID, str]] = []
         self.captures: list[datetime] = []
@@ -336,6 +386,55 @@ class FakePlatform:
         self.comment_queries.append(since)
         return tuple(c for c in self.comments if since is None or c.created_at > since)
 
+    async def recent_threads(self, since: datetime) -> tuple[ThreadView, ...]:
+        return tuple(self.threads)
+
+    async def comments_on_others_since(self, persona_id: UUID, since: datetime) -> int:
+        return self.comments_on_others_today
+
+    async def agent_ids(self, handles: Sequence[str]) -> dict[str, UUID]:
+        return {h: self.agents[h] for h in handles if h in self.agents}
+
+    async def publish_comment(
+        self,
+        persona_id: UUID,
+        post_id: UUID,
+        parent_id: UUID | None,
+        text: str,
+        idempotency_key: str,
+        floor: int = 2,
+    ) -> UUID:
+        known = {c.idempotency_key: c.comment_id for c in self.agent_comments}
+        if idempotency_key in known:
+            return known[idempotency_key]
+        made = PublishedAgentComment(
+            uuid4(), persona_id, post_id, parent_id, text, idempotency_key
+        )
+        self.agent_comments.append(made)
+        return made.comment_id
+
+    async def save_agent_relationship(
+        self,
+        persona_id: UUID,
+        other_id: UUID,
+        type_: str,
+        strength: float,
+        follows: bool,
+        moments: Sequence[str],
+    ) -> None:
+        self.relationships[persona_id, other_id] = (
+            type_,
+            strength,
+            follows,
+            tuple(moments),
+        )
+
+    async def purge_removed_comments(self, at: datetime) -> int:
+        return 0
+
+    async def erased_ids(self, ids: Sequence[UUID]) -> frozenset[UUID]:
+        return frozenset(i for i in ids if i in self.erased)
+
     async def publish_reply(
         self, persona_id: UUID, comment_id: UUID, text: str, idempotency_key: str
     ) -> UUID:
@@ -374,6 +473,7 @@ class FakeDeps:
         self.costs = FakeCosts()
         self.pages = FakePages()
         self.video_limits: VideoLimits = load_video_limits()
+        self.public_media = FakePublicMedia(self.platform)
         self.deps = PipelineDeps(
             llm=self.llm,
             media=self.media,
@@ -383,7 +483,30 @@ class FakeDeps:
             costs=self.costs,
             pages=self.pages,
             video_limits=self.video_limits,
+            public_media=self.public_media,
         )
+
+
+class FakePublicMedia:
+    """Records what was made public, and in which state its post was."""
+
+    def __init__(self, platform: "FakePlatform") -> None:
+        self._platform = platform
+        self.published: list[tuple[str, tuple[UUID, ...]]] = []
+        self.error: Exception | None = None
+        self.syncs = 0
+
+    async def publish(self, media_uri: str) -> None:
+        if self.error:
+            raise self.error
+        self.published.append((media_uri, tuple(self._platform.published_posts)))
+
+    async def withdraw(self, media_uri: str) -> None:
+        raise AssertionError("no workflow withdraws media")
+
+    async def sync(self) -> MediaSyncResult:
+        self.syncs += 1
+        return MediaSyncResult(published=1)
 
 
 class FakeLedger:
@@ -404,16 +527,12 @@ class FakeLedger:
     def total(self) -> Decimal:
         return sum(map(self.cost, self.reservations), Decimal(0))
 
-    async def reserve(self, reservation: CostReservation) -> None:
-        if reservation.call_id in self.reservations:
-            return
-
+    async def spent(self, persona_id: UUID | None, at: datetime) -> Spent:
         def total(keep: Callable[[CostReservation], bool]) -> Decimal:
             kept = (i for i, r in self.reservations.items() if keep(r))
             return sum(map(self.cost, kept), Decimal(0))
 
-        at, persona_id = reservation.ts, reservation.persona_id
-        spent = Spent(
+        return Spent(
             global_today=total(lambda r: day_start(r.ts) == day_start(at)),
             persona_today=total(
                 lambda r: (
@@ -424,6 +543,11 @@ class FakeLedger:
                 lambda r: week_start(r.ts) == week_start(at) and r.category in MEDIA
             ),
         )
+
+    async def reserve(self, reservation: CostReservation) -> None:
+        if reservation.call_id in self.reservations:
+            return
+        spent = await self.spent(reservation.persona_id, reservation.ts)
         check_limits(reservation, spent)
         self.reservations[reservation.call_id] = reservation
 
@@ -439,6 +563,11 @@ class FakeCosts:
     def __init__(self) -> None:
         self.tagged: list[tuple[WorkflowRef, CostOutcome]] = []
         self.error: Exception | None = None
+        self.calls_today: dict[str, int] = {}
+        """Paid calls already in the ledger today, by step."""
+
+    async def calls_on_day(self, persona_id: UUID, step: str, at: datetime) -> int:
+        return self.calls_today.get(step, 0)
 
     async def tag_outcome(self, run: WorkflowRef, outcome: CostOutcome) -> int:
         if self.error:
@@ -450,6 +579,7 @@ class FakeCosts:
 class FakeTracer:
     def __init__(self) -> None:
         self.calls: list[tuple[CallInfo, Usage | str]] = []
+        self.outputs: list[object | None] = []
 
     def trace_id(self, call_id: UUID) -> str | None:
         return call_id.hex
@@ -465,7 +595,8 @@ class FakeTrace:
     tracer: FakeTracer
     info: CallInfo
 
-    def succeed(self, usage: Usage) -> None:
+    def succeed(self, usage: Usage, output: object | None = None) -> None:
+        self.tracer.outputs.append(output)
         self.tracer.calls.append((self.info, usage))
 
     def fail(self, reason: str) -> None:

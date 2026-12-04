@@ -1,7 +1,7 @@
 name: API
 
 on:
-  # Called by checks.yml (pull requests and main) and nightly.yml.
+  # Called by checks.yml (pull requests) and nightly.yml.
   workflow_call:
     inputs:
       all_failures:
@@ -15,6 +15,7 @@ permissions:
 jobs:
   api:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: services/api
@@ -37,9 +38,9 @@ jobs:
       # Integration tests fail (instead of skipping) if Postgres is unreachable.
       API_REQUIRE_DB: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.12"
           enable-cache: true
@@ -54,6 +55,25 @@ jobs:
       - name: Install services/agents
         working-directory: services/agents
         run: uv sync --frozen
+
+      # The API reads our media with them.
+      - name: Look up the ffmpeg version
+        id: ffmpeg
+        run: |
+          sudo apt-get update
+          echo "version=$(apt-cache policy ffmpeg | awk '/Candidate:/ {print $2}')" >> "$GITHUB_OUTPUT"
+
+      # Saved by the first run that misses. nightly.yml runs on main, which is where
+      # every pull request can restore from.
+      - name: Cache the ffmpeg packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/ffmpeg-debs/*.deb
+          key: ffmpeg-debs-${{ runner.os }}-${{ steps.ffmpeg.outputs.version }}
+          restore-keys: ffmpeg-debs-${{ runner.os }}-
+
+      - name: Install ffmpeg
+        run: ../../scripts/ci-install-ffmpeg.sh "$HOME/ffmpeg-debs"
 
       - name: Ruff lint
         run: uv run --frozen ruff check src tests

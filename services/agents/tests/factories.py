@@ -1,5 +1,6 @@
 """Valid input data for persona models; override fields per test."""
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -16,7 +17,7 @@ def core_data(**overrides: Any) -> dict[str, Any]:
         "display_name": "Nova",
         "bio": "Plant-based cooking for busy people.",
         "created_at": datetime(2026, 1, 1, tzinfo=UTC),
-        "archetype": "faceless",
+        "archetype": "embodied",
         "content_mode": "knowledge",
         "niche": "vegan cooking",
         "sub_topics": ["meal prep", "budget recipes"],
@@ -24,7 +25,6 @@ def core_data(**overrides: Any) -> dict[str, Any]:
         "personality_traits": ["curious", "upbeat"],
         "stances": [{"topic": "seed oils", "position": "fine in moderation"}],
         "goals": ["teach 10-minute recipes"],
-        "formats": {"image": 0.6, "video": 0.4},
         "posting_cadence": {"posts_per_day": 3, "active_hours_utc": (8, 20)},
         "engagement_style": "replies to questions, ignores trolls",
         "llm_profile": "default",
@@ -62,28 +62,6 @@ def embodied_module(**overrides: Any) -> dict[str, Any]:
     return data
 
 
-def partial_module(**overrides: Any) -> dict[str, Any]:
-    data: dict[str, Any] = {
-        "kind": "partial",
-        "presence_type": "hands",
-        "visual_signature": "tattooed hands, marble countertop",
-        "narration_style": "calm step-by-step voice-over",
-        "voice": VOICE,
-    }
-    data.update(overrides)
-    return data
-
-
-def faceless_module(**overrides: Any) -> dict[str, Any]:
-    data: dict[str, Any] = {
-        "kind": "faceless",
-        "visual_style": "flat-lay top-down shots, pastel palette",
-        "format_templates": ["recipe card carousel", "60s ingredient swap reel"],
-    }
-    data.update(overrides)
-    return data
-
-
 def make_persona(
     module: dict[str, Any],
     content_mode: str = "persona",
@@ -93,3 +71,13 @@ def make_persona(
     return Persona.model_validate(
         {"core": core, "module": module, "knowledge": knowledge}
     )
+
+
+def renamed(persona: Persona, handle: str, **core: Any) -> Persona:
+    """The persona under another handle: its files move with it."""
+    data = persona.model_dump(mode="json")
+    old = f"assets/personas/{persona.core.handle}/"
+    module = json.dumps(data["module"]).replace(old, f"assets/personas/{handle}/")
+    data["module"] = json.loads(module)
+    data["core"] |= {"handle": handle} | core
+    return Persona.model_validate(data)
