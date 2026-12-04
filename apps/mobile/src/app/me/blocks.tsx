@@ -12,7 +12,7 @@ export default function BlocksScreen() {
     <FlatList
       data={flattenPages(blocks.data)}
       keyExtractor={(user) => user.id}
-      ListEmptyComponent={<EmptyState message="You haven’t blocked anyone." />}
+      ListEmptyComponent={<EmptyState icon="user" message="You haven’t blocked anyone." />}
       onEndReached={() => {
         if (blocks.hasNextPage && !blocks.isFetchingNextPage) void blocks.fetchNextPage();
       }}

@@ -9,8 +9,14 @@ const white = '#FFFFFF';
 
 export const colors = {
   brand: {
-    gradientStart: '#FFD23F',
-    gradientEnd: '#FF4D8D',
+    /** Violet, electric blue, hot pink: decoration, and behind white icons (3:1). */
+    gradientStart: '#7B2FF7',
+    gradientMid: '#2F80FF',
+    gradientEnd: '#FF3CAC',
+    /** The same hues, deeper where needed, behind white text (4.5:1). */
+    textGradientStart: '#7B2FF7',
+    textGradientMid: '#1F6BE0',
+    textGradientEnd: '#D6188A',
   },
   bg: {
     /** Non-video screens. */
@@ -23,8 +29,8 @@ export const colors = {
   text: {
     primary: ink,
     secondary: '#6A6A6A',
-    /** On the brand gradient: always dark, never white. */
-    onGradient: ink,
+    /** Text and icons on a brand gradient. Text only on `textGradient`. */
+    onGradient: white,
     /** On the primary (ink) button. */
     onInk: white,
     /** Over media, always above a scrim (see `scrim`). */
@@ -58,12 +64,22 @@ export const colors = {
 
 export const scrimAlpha = 0.6;
 
+const diagonal = { start: { x: 0, y: 0 }, end: { x: 1, y: 1 }, angle: 135 } as const;
+
 /** Brand gradient, 135deg (top-left to bottom-right), for expo-linear-gradient and SVG. */
 export const gradient = {
-  colors: [colors.brand.gradientStart, colors.brand.gradientEnd] as const,
-  start: { x: 0, y: 0 },
-  end: { x: 1, y: 1 },
-  angle: 135,
+  colors: [colors.brand.gradientStart, colors.brand.gradientMid, colors.brand.gradientEnd] as const,
+  ...diagonal,
+} as const;
+
+/** The brand gradient behind text (buttons with a label). */
+export const textGradient = {
+  colors: [
+    colors.brand.textGradientStart,
+    colors.brand.textGradientMid,
+    colors.brand.textGradientEnd,
+  ] as const,
+  ...diagonal,
 } as const;
 
 /** Soft squares everywhere; the AI dot is the only circle. */
@@ -105,9 +121,13 @@ export const touchTarget = 44;
 
 export const aiDotSize = 8;
 
+/** The gradient tile behind the icon of an empty or error state. */
+export const stateIconSize = 56;
+
 export const tokens = {
   colors,
   gradient,
+  textGradient,
   radius,
   space,
   fonts,

@@ -5,7 +5,7 @@ import { colors, radius, touchTarget } from '@/theme';
 import { Icon, type IconName } from '../icons/Icon';
 import { GradientView } from './GradientView';
 
-/** 44x44 soft-square gradient button with a dark icon (e.g. the comment send button). */
+/** 44x44 soft-square gradient button with a white icon (e.g. the comment send button). */
 export function GradientIconButton({
   icon,
   label,

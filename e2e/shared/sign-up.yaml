@@ -3,7 +3,7 @@
 appId: host.exp.Exponent
 ---
 - runFlow: open.yaml
-- tapOn: "Me"
+- tapOn: "My account"
 - runFlow:
     when:
       visible: "Log out"

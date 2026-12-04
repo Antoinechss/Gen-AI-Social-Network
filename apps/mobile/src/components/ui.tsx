@@ -19,7 +19,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors, fonts, fontSize, radius, space, touchTarget } from '@/theme';
+import { describeError } from '@/api/errors';
+import { colors, fonts, fontSize, radius, space, stateIconSize, touchTarget } from '@/theme';
 
 import { GradientView } from './brand/GradientView';
 import { Icon, type IconName } from './icons/Icon';
@@ -112,6 +113,7 @@ export function Button({
       {variant === 'gradient' ? (
         <GradientView
           testID="button-gradient"
+          behindText
           style={[StyleSheet.absoluteFill, styles.gradientFill]}
         />
       ) : null}
@@ -224,37 +226,65 @@ export function Loading({ tone = 'primary' }: { tone?: 'primary' | 'onMedia' }) 
   );
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return (
-    <Centered>
-      <Text tone="secondary" style={styles.centerText}>
-        {message}
-      </Text>
-      {onRetry ? <Button title="Retry" variant="secondary" onPress={onRetry} /> : null}
-    </Centered>
-  );
-}
-
-export function EmptyState({
+/**
+ * The look shared by empty and error states: a small icon on a gradient tile, one
+ * short line, then any actions. `onMedia` over the dark feed. `fill` centres it in
+ * the space available; turn it off where the parent sizes itself to its content.
+ */
+export function StateView({
+  icon,
   message,
-  tone = 'secondary',
+  onMedia = false,
+  fill = true,
   children,
 }: {
+  icon: IconName;
   message: string;
-  tone?: TextTone;
+  onMedia?: boolean;
+  fill?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <Centered>
-      <Text tone={tone} style={styles.centerText}>
+    <View style={[styles.centered, !fill && styles.unfilled]}>
+      <GradientView testID={`state-icon-${icon}`} style={styles.stateIcon}>
+        <Icon name={icon} size={28} color={colors.text.onGradient} />
+      </GradientView>
+      <Text tone={onMedia ? 'onMedia' : 'primary'} style={styles.centerText}>
         {message}
       </Text>
       {children}
-    </Centered>
+    </View>
   );
 }
 
-/** A tappable list row (settings, lists in Me). */
+/** A failed load: says whether the connection, our server or the request is at fault. */
+export function ErrorState({
+  error,
+  onRetry,
+  onMedia,
+}: {
+  error: unknown;
+  onRetry?: () => void;
+  onMedia?: boolean;
+}) {
+  const { icon, message } = describeError(error);
+  return (
+    <StateView icon={icon} message={message} onMedia={onMedia}>
+      {onRetry ? <Button title="Retry" variant="secondary" onPress={onRetry} /> : null}
+    </StateView>
+  );
+}
+
+export function EmptyState(props: {
+  icon: IconName;
+  message: string;
+  onMedia?: boolean;
+  children?: ReactNode;
+}) {
+  return <StateView {...props} />;
+}
+
+/** A tappable list row (settings, lists in My account). */
 export function ListRow({
   title,
   subtitle,
@@ -346,6 +376,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.chip.bg,
   },
+  stateIcon: {
+    width: stateIconSize,
+    height: stateIconSize,
+    borderRadius: radius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   centered: {
     flex: 1,
     alignItems: 'center',
@@ -353,6 +390,7 @@ const styles = StyleSheet.create({
     gap: space.md,
     padding: space.xl,
   },
+  unfilled: { flex: 0 },
   centerText: { textAlign: 'center' },
   row: {
     minHeight: touchTarget + space.md,

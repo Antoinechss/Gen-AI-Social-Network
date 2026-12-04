@@ -68,7 +68,7 @@ export default function ReportScreen() {
           router.back();
           Alert.alert(
             'Thanks',
-            'Your report was sent. You can see what comes of it under Me, My reports.',
+            'Your report was sent. You can see what comes of it under My account, My reports.',
           );
         },
       },
