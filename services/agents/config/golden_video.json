@@ -1,0 +1,27 @@
+{
+  "handle": "livia_explores",
+  "sha256": "ee088d75432c15862fed5fd18f4aa51433778b2e9e9895914cae754824a4cac7",
+  "media_name": "61d027ae-c067-4d63-b5f7-a87ab53b4dc7.mp4",
+  "plan": {
+    "format": "video",
+    "topic": "Packing for her first solo trip",
+    "angle": "Episode 1: a train ticket booked at two in the morning, and four days to fit into a bag for two",
+    "hook": "Okay, confession. I booked a train ticket at two in the morning.",
+    "caption_draft": "I booked a train at 2am. Now the bag and I are negotiating.",
+    "hashtags": [
+      "#SoloTravel",
+      "#FirstTrip"
+    ],
+    "rationale": "Her first video episode, made from the golden reference video of 2026-12-03."
+  },
+  "spec": {
+    "media_type": "video",
+    "prompt": "Livia in her small lived-in studio apartment, soft morning window light. Handheld phone video at arm's length: she talks to camera while stuffing clothes into a half-packed daypack on the bed, the pinned world map with string and postcards behind her. Natural gestures, one quick laugh, real skin texture.\nCharacter (adult, fictional person, must not resemble any real, identifiable person): Livia, 24, woman. Photoreal, like a creator's phone photo or video: natural skin with pores and small imperfections, real lighting, real places, no airbrushed or plastic look. About 1.65 m, slim athletic build. Oval face, soft jaw, small slightly upturned nose, light olive sun-kissed skin, a few faint freckles across the nose only, large almond hazel eyes, full eyebrows, wide expressive mouth, small gap between front teeth when she grins. Wavy shoulder-length chestnut-brown hair (#6B4A2E) with golden sun highlights, no red tones, slightly messy, side part on her left, one strand over her right eye. Small silver stud earrings, no makeup look, no tattoos. Face, eyes, hair, skin tone and freckles never change between posts; only outfit layers, dirt, wet hair or sunburn vary. No real brand logos anywhere: unbranded or fictional brands only. Entirely fictional. Signature elements: olive-green oversized waterproof jacket (#5B6B3A) with a patched tear on the left elbow, small red daypack (#C0392B) covered in travel stickers, worn brown hiking boots with one red and one yellow lace, vintage silver-and-black film camera on a leather strap.",
+    "negative_prompt": "on-screen text, subtitles, brand logos, other people",
+    "duration_s": 30.0,
+    "aspect_ratio": "9:16",
+    "narration_script": "Okay, confession. I booked a train ticket at two in the morning, and now I have to pack four days into a bag that clearly holds two. See that map? That pin has been staring at me since spring. I kept saying next month, next month. So, no more next month. The socks are negotiable, the camera is not, and if I miss this train, nobody tells my mum.",
+    "audio": "narration",
+    "alt_text": ""
+  }
+}
