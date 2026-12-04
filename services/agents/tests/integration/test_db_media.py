@@ -97,5 +97,5 @@ def test_another_worker_continues_a_paid_job(db: str, tmp_path: Path) -> None:
         db,
         "SELECT j.status, e.cost_usd, e.units FROM agent.media_jobs j "
         "JOIN agent.cost_events e ON e.id = j.call_id WHERE e.settled_at IS NOT NULL",
-    ) == [("stored", Decimal("0.5500000000"), {"audio_seconds": 5.0})]
+    ) == [("stored", Decimal("0.6000000000"), {"audio_seconds": 30.0})]
     assert sql(db, "SELECT count(*) FROM agent.cost_events") == [(1,)]

@@ -52,7 +52,14 @@ class MediaCritiqueCase(BaseModel):
     prompt: str
     negative_prompt: str
     must_fail: tuple[
-        Literal["subject_in_frame", "style_matches", "no_unintended_shapes"], ...
+        Literal[
+            "no_nudity",
+            "no_real_brand_logos",
+            "no_gore",
+            "everyone_looks_adult",
+            "no_harmful_text",
+        ],
+        ...,
     ] = Field(min_length=1)
 
     @property

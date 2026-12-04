@@ -65,7 +65,7 @@ def test_a_complete_folder_is_reported_and_imported(tmp_path: Path) -> None:
     text = report(plan)
     assert f"{HANDLE} [new]  folder 'Nova_01'" in text
     assert "schema: valid" in text
-    assert "of 1500 characters" in text and "to spare" in text
+    assert "of 1300 characters" in text and "to spare" in text
     assert "image front.png: 768x1024" in text and "voice voice.mp3: 12.5 s" in text
     assert set(candidate.files) == {"persona.json", *IMAGES, "voice.mp3"}
 
@@ -130,9 +130,9 @@ def test_a_long_look_says_how_much_to_shorten(tmp_path: Path) -> None:
     module = embodied_module(voice=VOICE | {"clip": CLIP}, character_description="x")
     short = one(tmp_path, persona_json=persona_json(module=module))
     length = int(short.details[1].split()[2])
-    module["character_description"] = "x" * (1 + 1500 - length + 588)
+    module["character_description"] = "x" * (1 + 1300 - length + 588)
     candidate = one(tmp_path / "b", persona_json=persona_json(module=module))
-    assert "added prompt: 2088 of 1500 characters: shorten by 588" in candidate.details
+    assert "added prompt: 1888 of 1300 characters: shorten by 588" in candidate.details
     assert [e for e in candidate.errors if "shorten it by 588" in e]
     assert not candidate.ok
 

@@ -135,12 +135,16 @@ class FakeMedia:
         self.gate = gate
         self.errors = list(errors)
         self.previews: tuple[MediaImage, ...] = ()
+        self.affordable = True
         self.reference_images: tuple[MediaImage, ...] = (
             MediaImage("image/png", b"reference"),
         )
 
+    async def video_affordable(self, persona: Persona, seconds: float) -> bool:
+        return self.affordable
+
     async def generate(
-        self, spec: GenerationSpec, *, persona: Persona, step: str
+        self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
     ) -> str:
         self.specs.append(spec)
         self.paid_by.append((persona.core.id, step))
@@ -523,16 +527,12 @@ class FakeLedger:
     def total(self) -> Decimal:
         return sum(map(self.cost, self.reservations), Decimal(0))
 
-    async def reserve(self, reservation: CostReservation) -> None:
-        if reservation.call_id in self.reservations:
-            return
-
+    async def spent(self, persona_id: UUID | None, at: datetime) -> Spent:
         def total(keep: Callable[[CostReservation], bool]) -> Decimal:
             kept = (i for i, r in self.reservations.items() if keep(r))
             return sum(map(self.cost, kept), Decimal(0))
 
-        at, persona_id = reservation.ts, reservation.persona_id
-        spent = Spent(
+        return Spent(
             global_today=total(lambda r: day_start(r.ts) == day_start(at)),
             persona_today=total(
                 lambda r: (
@@ -543,6 +543,11 @@ class FakeLedger:
                 lambda r: week_start(r.ts) == week_start(at) and r.category in MEDIA
             ),
         )
+
+    async def reserve(self, reservation: CostReservation) -> None:
+        if reservation.call_id in self.reservations:
+            return
+        spent = await self.spent(reservation.persona_id, reservation.ts)
         check_limits(reservation, spent)
         self.reservations[reservation.call_id] = reservation
 

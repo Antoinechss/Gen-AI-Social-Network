@@ -30,6 +30,7 @@ from tests.media_fakes import (
     KEY,
     MP4,
     PNG,
+    REFERENCES,
     FakeProvider,
     MediaLab,
     answer,
@@ -53,8 +54,9 @@ def video(**changes: Any) -> GenerationSpec:
     data = {
         "media_type": "video",
         "prompt": CHARACTER,
-        "duration_s": 5,
+        "duration_s": 30,
         "audio": "ambient",
+        "reference_images": REFERENCES,
     }
     return GenerationSpec.model_validate(data | changes)
 
@@ -100,9 +102,9 @@ def test_a_video_is_paid_once_and_saved_as_our_own(
     [(call_id, reservation)] = lab.ledger.reservations.items()
     assert (reservation.category, reservation.worst_case_usd) == (
         "video",
-        Decimal("0.55"),  # 5 s with sound
+        Decimal("0.60"),  # 30 s with sound
     )
-    assert lab.ledger.settlements[call_id].cost_usd == Decimal("0.55")
+    assert lab.ledger.settlements[call_id].cost_usd == Decimal("0.60")
     [job] = lab.jobs.jobs.values()
     assert (job.call_id, job.media_uri) == (call_id, uri)
 
@@ -213,7 +215,7 @@ def test_a_request_that_was_not_sent_is_free_and_can_be_retried(
             attempt(lab, video())
     assert attempt(lab, video())
     costs = [s.cost_usd for s in lab.ledger.settlements.values()]
-    assert costs == [0, 0, Decimal("0.55")]  # a new call id each time
+    assert costs == [0, 0, Decimal("0.60")]  # a new call id each time
 
 
 def test_another_provider_never_takes_over_a_job(tmp_path: Path) -> None:
@@ -251,19 +253,19 @@ def test_the_weekly_media_budget_stops_a_video_before_it_is_sent(
 @pytest.mark.parametrize(
     ("units", "cost", "mismatch"),
     [
-        ("5", "0.55", False),  # 5 x $0.11, like ours
-        ("5.2", "0.572", False),  # 4% more: the highest counts
-        ("6", "0.66", True),
-        ("1", "0.55", True),  # fal says less: ours still counts
-        ("0", "0.55", True),
-        ("NaN", "0.55", False),  # unusable, so it isn't a report
+        ("30", "0.60", False),  # 30 x $0.02, like ours
+        ("31.2", "0.624", False),  # 4% more: the highest counts
+        ("36", "0.72", True),
+        ("1", "0.60", True),  # fal says less: ours still counts
+        ("0", "0.60", True),
+        ("NaN", "0.60", False),  # unusable, so it isn't a report
     ],
 )
 def test_fals_own_cost_is_checked_and_the_highest_counts(
     units: str, cost: str, mismatch: bool, tmp_path: Path
 ) -> None:
     model = load_media_config("fal").provider.video
-    price = {"endpoint_id": model, "unit_price": 0.11, "currency": "USD"}
+    price = {"endpoint_id": model, "unit_price": 0.02, "currency": "USD"}
     done = {"video": {"url": "https://v3.fal.media/out.mp4"}}
     provider = fal_provider(
         result=[answer(200, done, x_fal_billable_units=units)],
@@ -285,16 +287,6 @@ def test_a_backend_without_confirmed_prices_does_not_start(
     models = load_media_config(name).provider
     for model in (models.video, models.video_with_references, models.image):
         assert model is None or model in str(missing.value)
-
-
-def test_sound_has_its_own_price(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
-    attempt(lab, video(audio=None, duration_s=4.2))  # rounded up to 5 s
-    [settlement] = lab.ledger.settlements.values()
-    assert settlement.units.as_json() == {"seconds": 5.0}
-    assert settlement.cost_usd == Decimal("0.40")
-    body = lab.provider.submits[0].body or {}
-    assert (body["duration"], body["generate_audio"]) == ("5", False)
 
 
 # --- Failed jobs ---
@@ -320,16 +312,16 @@ def test_a_moderated_video_is_recorded_and_not_retried(tmp_path: Path) -> None:
     [job] = lab.jobs.jobs.values()
     assert (job.status, job.can_retry) == ("moderated", False)
     assert len(lab.provider.submits) == 1
-    assert lab.ledger.total == Decimal("0.55")  # fal may bill it: the worst case
+    assert lab.ledger.total == Decimal("0.60")  # fal may bill it: the worst case
 
 
-@pytest.mark.parametrize(("units", "cost"), [("0", "0"), ("2", "0.22")])
+@pytest.mark.parametrize(("units", "cost"), [("0", "0"), ("2", "0.04")])
 def test_a_failed_job_costs_what_fal_says_it_billed(
     units: str, cost: str, tmp_path: Path
 ) -> None:
     provider = failed_job(422, "value_error", x_fal_billable_units=units)
     model = load_media_config("fal").provider.video
-    price = {"endpoint_id": model, "unit_price": 0.11, "currency": "USD"}
+    price = {"endpoint_id": model, "unit_price": 0.02, "currency": "USD"}
     provider.prices = answer(200, {"prices": [price]})
     lab = MediaLab(tmp_path, OTHER_CHARACTER, provider)
     with pytest.raises(StepFailed):
@@ -350,7 +342,7 @@ def test_a_server_error_is_free_and_retried_as_a_new_job(tmp_path: Path) -> None
     lab.provider.status, lab.provider.result = works.status, works.result
     assert attempt(lab, video())
     assert len(lab.provider.submits) == 2
-    assert lab.ledger.total == Decimal("0.55")
+    assert lab.ledger.total == Decimal("0.60")
     assert [job.status for job in lab.jobs.jobs.values()] == ["failed", "stored"]
 
 
@@ -376,7 +368,7 @@ def test_a_job_that_takes_too_long_is_cancelled_and_its_worst_case_counts(
         with pytest.raises(StepFailed, match="not finished after 40 minutes"):
             attempt(lab, video())
     assert (len(lab.provider.submits), lab.provider.cancels) == (1, 1)
-    assert lab.ledger.total == Decimal("0.55")
+    assert lab.ledger.total == Decimal("0.60")
 
 
 @pytest.mark.parametrize(
@@ -385,8 +377,8 @@ def test_a_job_that_takes_too_long_is_cancelled_and_its_worst_case_counts(
         ({"status": "failed", "error": "E1000: x"}, TransientError, "0"),
         ({"status": "failed", "error": "bad prompt"}, StepFailed, "0"),
         ({"status": "aborted"}, StepFailed, "0"),
-        ({"status": "canceled"}, StepFailed, "0.55"),
-        ({"status": "succeeded", "output": None}, StepFailed, "0.55"),
+        ({"status": "canceled"}, StepFailed, "0.60"),
+        ({"status": "succeeded", "output": None}, StepFailed, "0.60"),
     ],
 )
 def test_replicates_final_states(
@@ -497,7 +489,7 @@ def test_narration_uses_the_personas_own_clip_and_images(tmp_path: Path) -> None
     assert '@Element1 says: "Look at this fern."' in body["prompt"]
     assert "picked-by-a-model" not in str(body)
     costs = sorted(s.cost_usd for s in lab.ledger.settlements.values())
-    assert costs == [Decimal("0.01"), Decimal("0.55")]
+    assert costs == [Decimal("0.01"), Decimal("0.60")]
     assert {r.step for r in lab.ledger.reservations.values()} == {
         "CreateVoice",
         "Generate",
@@ -642,18 +634,50 @@ def test_images_follow_the_spec_and_show_the_character(tmp_path: Path) -> None:
     assert (settlement.units.images, settlement.cost_usd) == (1, Decimal("0.03"))
 
 
-def test_videos_without_a_character_need_no_references(tmp_path: Path) -> None:
-    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
-    attempt(lab, video())
-    [sent] = lab.provider.submits
-    assert sent.url.endswith(load_media_config("fal").provider.video)
-    assert sent.body == {
-        "prompt": CHARACTER,
-        "duration": "5",
-        "aspect_ratio": "9:16",
-        "generate_audio": True,
-        "enable_safety_checker": True,
+def test_every_video_request_pins_what_kling_4_would_otherwise_choose(
+    tmp_path: Path,
+) -> None:
+    """Left out, fal makes 1080p (a higher price) and 16:9: every field is sent, even
+    when the spec asks for something else, and never a multi-shot or a video input."""
+    lab, spec = narration_lab(tmp_path)
+
+    attempt(lab, spec.model_copy(update={"aspect_ratio": "16:9"}))
+
+    sent = lab.provider.submits[-1]
+    assert sent.url == "https://queue.fal.run/kling/v4/reference-to-video"
+    body = sent.body or {}
+    assert set(body) == {
+        *("prompt", "duration", "resolution", "aspect_ratio"),
+        *("hdr", "keep_audio", "elements"),
     }
+    assert (body["duration"], body["resolution"], body["aspect_ratio"]) == (
+        30,
+        "720p",
+        "9:16",
+    )
+    assert body["hdr"] is False and body["keep_audio"] is False
+    [element] = body["elements"]
+    assert element["frontal_image_url"].startswith("data:image/png;base64,")
+    assert 1 <= len(element["reference_image_urls"]) <= 3
+    assert element["voice_id"] == "v-123"
+    assert body["prompt"].startswith("@Element1 is the main character. One continuous")
+    assert '@Element1 says: "Look at this fern."' in body["prompt"]
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        video(duration_s=15),
+        video(reference_images=()),
+        video(reference_images=REFERENCES[:1]),
+    ],
+    ids=["another length", "no references", "one reference"],
+)
+def test_kling_4_refuses_before_paying(spec: GenerationSpec, tmp_path: Path) -> None:
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, FakeProvider())
+    with pytest.raises(StepFailed):
+        attempt(lab, spec)
+    assert lab.provider.sent == [] and lab.ledger.reservations == {}
 
 
 def test_replicate_makes_720p_videos_with_references(tmp_path: Path) -> None:
@@ -664,7 +688,7 @@ def test_replicate_makes_720p_videos_with_references(tmp_path: Path) -> None:
     body = (lab.provider.submits[0].body or {})["input"]
     assert (body["mode"], body["duration"], body["aspect_ratio"]) == (
         "standard",
-        5,
+        30,
         "9:16",
     )
     assert "<<<image_1>>>" in body["prompt"] and len(body["reference_images"]) == 1
@@ -673,7 +697,7 @@ def test_replicate_makes_720p_videos_with_references(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("name", "spec"),
     [
-        ("fal", video(aspect_ratio="4:5")),
+        ("fal", video(duration_s=8)),
         ("fal", video(prompt="x" * 2501)),
         ("replicate", image()),
         ("replicate", video(aspect_ratio="4:5")),
@@ -722,19 +746,20 @@ def test_the_key_only_goes_to_the_providers_api(
 
 
 def test_only_providers_the_owner_confirmed_have_real_prices() -> None:
-    book, at = load_price_book(), datetime(2026, 12, 1, tzinfo=UTC)
+    book, at = load_price_book(), datetime(2026, 12, 3, tzinfo=UTC)
     fal = load_media_config("fal").provider
+    assert fal.video == fal.video_with_references == "kling/v4/reference-to-video"
     second = Decimal(1)
     for model, units, price in (
-        (fal.video, Units(seconds=second), "0.084"),
-        (fal.video, Units(audio_seconds=second), "0.112"),
-        (fal.video_with_references, Units(seconds=second), "0.084"),
-        (fal.video_with_references, Units(audio_seconds=second), "0.112"),
+        (fal.video, Units(seconds=second), "0.157"),
+        (fal.video, Units(audio_seconds=second), "0.157"),
         (fal.image, Units(images=1), "0.028"),
         (fal.image_with_references, Units(images=1), "0.028"),
         (fal.voice, Units(requests=1), "0.007"),
     ):
         assert book.cost(f"fal/{model}", units, at).usd == Decimal(price)
+    thirty = book.cost(f"fal/{fal.video}", Units(audio_seconds=30 * second), at)
+    assert thirty.usd == Decimal("4.710")
 
     replicate = load_media_config("replicate").provider
     with pytest.raises(UnknownPrice):

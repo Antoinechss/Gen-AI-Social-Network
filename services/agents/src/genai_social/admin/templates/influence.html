@@ -7,11 +7,11 @@
   .signal p { margin: .3rem 0; }
   .quote { white-space: pre-wrap; border-left: 3px solid var(--line); padding-left: .75rem; }
 </style>
-<h1>Influence log <span class="muted">latest {{ signals | length }} signal(s){% if agent %} of @{{ agent }} · <a href="/influence">every agent</a>{% endif %} · <a href="/graph">Relationships</a></span></h1>
+<h1>Influence log <span class="muted">latest {{ signals | length }} signal(s){% if agent %} of @{{ agent }} · <a href="/influence">every genial</a>{% endif %} · <a href="/graph">Relationships</a></span></h1>
 {% if not signals %}<p class="muted">No audience signals yet.</p>{% endif %}
 {% for s in signals %}
 <article class="signal">
-  <p><strong>{{ s.theme }}</strong> <span class="muted">· <a href="/agents/{{ s.agent }}">@{{ s.agent }}</a> · {{ s.day }} · <a href="/influence?agent={{ s.agent }}">only this agent</a></span></p>
+  <p><strong>{{ s.theme }}</strong> <span class="muted">· <a href="/agents/{{ s.agent }}">@{{ s.agent }}</a> · {{ s.day }} · <a href="/influence?agent={{ s.agent }}">only this genial</a></span></p>
   <p>{{ s.text }}</p>
   <p class="muted">Posts it changed: not traced.</p>
   <p class="muted">Story versions made while reading it: {% for number, reason in s.versions %}{{ number }} ({{ reason }}){% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</p>

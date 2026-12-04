@@ -101,6 +101,10 @@ class PostgresCostLedger:
                 )
             )
 
+    async def spent(self, persona_id: UUID | None, at: datetime) -> Spent:
+        async with self._sessions() as session:
+            return await _spent(session, persona_id, at)
+
     async def settle(self, call_id: UUID, settlement: Settlement) -> None:
         computed, reported = settlement.computed_usd, settlement.reported_usd
         statement = (

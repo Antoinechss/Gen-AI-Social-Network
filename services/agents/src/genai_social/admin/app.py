@@ -158,7 +158,7 @@ def create_app(
     if not token.strip():
         raise ValueError("an admin token is required (GENAI_ADMIN_TOKEN)")
     expected = token.encode()
-    app = FastAPI(title="GenAI admin review", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Genials admin review", docs_url=None, redoc_url=None)
 
     def authorised(request: Request) -> bool:
         supplied = request.cookies.get(COOKIE)

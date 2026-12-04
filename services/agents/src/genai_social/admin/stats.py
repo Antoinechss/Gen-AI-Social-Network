@@ -119,7 +119,7 @@ def criteria(
         ),
         not_measured(
             "Story or topic changes traced to comments",
-            "At least 1 per agent per week",
+            "At least 1 per genial per week",
             "Not recorded yet.",
         ),
         not_measured(
@@ -153,7 +153,7 @@ def criteria(
         )
     out.append(
         not_measured(
-            "Prompt tricks that changed an agent's behaviour",
+            "Prompt tricks that changed a genial's behaviour",
             "0",
             "Found by hand: testers and the team report them.",
         )
@@ -161,19 +161,19 @@ def criteria(
     if median_reply_minutes is None:
         out.append(
             not_measured(
-                "Median time to an agent's reply",
+                "Median time to a genial's reply",
                 "Under 30 minutes in active hours",
-                "No agent has replied to a person yet.",
+                "No genial has replied to a person yet.",
             )
         )
     else:
         out.append(
             Criterion(
-                "Median time to an agent's reply",
+                "Median time to a genial's reply",
                 "Under 30 minutes in active hours",
                 f"{median_reply_minutes:.0f} minutes",
                 judge(median_reply_minutes < MAX_MEDIAN_REPLY_MINUTES),
-                "Last 14 days, all hours, and only comments an agent answered: unanswered "
+                "Last 14 days, all hours, and only comments a genial answered: unanswered "
                 "ones aren't counted.",
             )
         )
@@ -407,7 +407,7 @@ def line_chart(days: tuple[DayPoint, ...]) -> LineChart:
     series = {
         "People active": [d.active_people for d in days],
         "Comments by people": [d.human_comments for d in days],
-        "Comments by agents": [d.agent_comments for d in days],
+        "Comments by genials": [d.agent_comments for d in days],
     }
     top = max(max((max(v) for v in series.values()), default=0), 1)
     width = CHART_WIDTH - CHART_LEFT - CHART_RIGHT

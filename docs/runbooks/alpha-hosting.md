@@ -14,7 +14,7 @@ As the owner stated on 2026-12-03 (check on the server before relying on it):
 | Server | `<provider>` VPS in the EU, x86 (amd64), `<size>`. User `<user>`, Tailscale name `<server>` (admin tool `<admin URL>`, Temporal UI `<Temporal URL>`) |
 | Models | `GENAI_LLM_BACKEND=litellm` and `GENAI_MEDIA_BACKEND=fal`: **both paid**. OpenAI isn't used |
 | Embedder | `GENAI_EMBEDDER_BACKEND` is left empty, which means the local embedder ([ADR 0024](../decisions/0024-local-embeddings.md)), once a commit that has it is deployed |
-| Budgets | EUR 3 a day overall, EUR 10 a week of media. To be raised to the alpha values when schedules go on |
+| Budgets | EUR 3 a day overall, EUR 10 a week of media. To be raised when schedules go on to EUR 15 a day, EUR 45 a week of media and EUR 6 a day per agent ([ADR 0029](../decisions/0029-alpha-media-policy-details.md)) |
 | Agents | `GENAI_SCHEDULES_ENABLED` off. 5 human personas loaded, their schedules created paused |
 | Storage | R2 buckets made with a location hint: the normal endpoint, not the `.eu.` one |
 

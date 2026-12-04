@@ -64,6 +64,10 @@ class IdentityInjection(LocalStep):
         spec = _revalidated(
             spec,
             prompt=f"{spec.prompt}\n{identity_prompt(module)}",
+            more_slides=tuple(
+                s.model_dump() | {"prompt": f"{s.prompt}\n{identity_prompt(module)}"}
+                for s in spec.more_slides
+            ),
             reference_images=module.reference_images,
             voice=module.voice.model_dump() if spec.narration_script else None,
         )

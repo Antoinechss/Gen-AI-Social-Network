@@ -64,6 +64,7 @@ class PaidCalls:
         daily_budget_eur: Decimal,
         weekly_media_budget_eur: Decimal,
         usd_to_eur: Decimal,
+        persona_daily_budget_eur: Decimal | None = None,
         clock: Callable[[], datetime] = _utcnow,
     ) -> None:
         self._ledger = ledger
@@ -73,12 +74,37 @@ class PaidCalls:
         self._daily_budget_eur = daily_budget_eur
         self._weekly_media_budget_eur = weekly_media_budget_eur
         self._usd_to_eur = usd_to_eur
+        self._persona_daily = persona_daily_budget_eur
+        """Every persona's daily cap, instead of its own daily_budget_eur."""
         self._clock = clock
 
     def check_price(self, model: str, units: Units) -> None:
         """For clients to fail at startup: raises UnknownPrice if prices.toml can't
         price these units of a model today."""
         self._prices.cost(model, units, self._clock())
+
+    async def affords(
+        self, persona_id: UUID, model: str, units: Units, *, margin_eur: Decimal
+    ) -> bool:
+        """Whether a media call of these units, and `margin_eur` of other calls after
+        it, would fit every limit now. A forecast: the call itself still reserves."""
+        ts = self._clock()
+        core = (await self._personas.get(persona_id)).core
+        cost = self._worst_case(model, units, ts) * self._usd_to_eur
+        spent = await self._ledger.spent(persona_id, ts)
+        persona = self._persona_daily or Decimal(str(core.daily_budget_eur))
+        daily = (
+            (spent.global_today, self._daily_budget_eur),
+            (spent.persona_today, persona),
+        )
+        return (
+            all(
+                used * self._usd_to_eur + cost + margin_eur <= cap
+                for used, cap in daily
+            )
+            and spent.media_this_week * self._usd_to_eur + cost
+            <= self._weekly_media_budget_eur
+        )
 
     async def run[R](
         self,
@@ -142,7 +168,7 @@ class PaidCalls:
             limits=BudgetLimits(
                 global_daily_eur=self._daily_budget_eur,
                 persona_daily_eur=(
-                    Decimal(str(core.daily_budget_eur))
+                    self._persona_daily or Decimal(str(core.daily_budget_eur))
                     if core
                     else self._daily_budget_eur
                 ),

@@ -36,7 +36,7 @@ export function PostOverlay({
         {images > 1 ? <PageIndicator page={page} count={images} /> : null}
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel={`@${post.agent.handle}, AI agent, open profile`}
+          accessibilityLabel={`@${post.agent.handle}, AI genial, open profile`}
           onPress={() =>
             router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } })
           }

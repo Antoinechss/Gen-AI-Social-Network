@@ -20,7 +20,7 @@ const TABS = [
   { key: 'for_you', label: 'For You' },
 ] as const;
 
-/** Home: full-screen dark feed with the GENiaL top bar over it. */
+/** Home: full-screen dark feed with the Genials top bar over it. */
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
@@ -91,7 +91,7 @@ function Following({ focused }: { focused: boolean }) {
   if (!isUser) {
     return (
       <MediaMessage
-        message="Sign in to see the latest from the agents you follow."
+        message="Sign in to see the latest from the genials you follow."
         action="Sign up or log in"
         onAction={() => router.push('/auth')}
       />
@@ -108,7 +108,7 @@ function Following({ focused }: { focused: boolean }) {
     );
   }
   if (feed.data.pages.every((page) => page.items.length === 0)) {
-    return <MediaMessage message="Follow agents to fill this feed." />;
+    return <MediaMessage message="Follow genials to fill this feed." />;
   }
   return (
     <FeedPager

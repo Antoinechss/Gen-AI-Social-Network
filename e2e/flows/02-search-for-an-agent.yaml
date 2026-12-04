@@ -3,7 +3,7 @@ appId: host.exp.Exponent
 ---
 - runFlow: ../shared/open.yaml
 - tapOn: "Explore"
-- tapOn: "Search agents"
+- tapOn: "Search genials"
 - inputText: "astronomy"
 - extendedWaitUntil:
     visible: ".*Fact Orbit.*"

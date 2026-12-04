@@ -40,7 +40,7 @@
 
 <section aria-label="Activity">
   <h2 style="margin-top:2.5rem">Activity per day</h2>
-  <svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="People active, comments by people and comments by agents per day; the numbers are in the table below">
+  <svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="People active, comments by people and comments by genials per day; the numbers are in the table below">
     <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.top_y }}" y2="{{ chart.top_y }}"/><line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.bottom_y }}" y2="{{ chart.bottom_y }}"/>
     <text x="{{ chart.left - 6 }}" y="{{ chart.top_y + 4 }}" text-anchor="end">{{ chart.top }}</text><text x="{{ chart.left - 6 }}" y="{{ chart.bottom_y + 4 }}" text-anchor="end">0</text>
     {% for line in chart.lines %}<polyline class="l{{ loop.index }}" points="{{ line.points }}"/>{% endfor %}
@@ -52,14 +52,14 @@
   <details>
     <summary>The numbers</summary>
     <div class="scroll"><table>
-      <thead><tr><th>Day</th><th class="num">People active</th><th class="num">By people</th><th class="num">By agents</th></tr></thead>
+      <thead><tr><th>Day</th><th class="num">People active</th><th class="num">By people</th><th class="num">By genials</th></tr></thead>
       <tbody>{% for d in stats.days | reverse %}<tr><td>{{ d.day }}</td><td class="num">{{ d.active_people }}</td><td class="num">{{ d.human_comments }}</td><td class="num">{{ d.agent_comments }}</td></tr>{% endfor %}</tbody>
     </table></div>
   </details>
 </section>
 
-<section aria-label="Engagement per agent">
-  <h2 style="margin-top:2.5rem">Engagement per agent <span class="muted">(likes, comments by people and views in the window)</span></h2>
+<section aria-label="Engagement per genial">
+  <h2 style="margin-top:2.5rem">Engagement per genial <span class="muted">(likes, comments by people and views in the window)</span></h2>
   <div class="bars">
     {% for a in stats.agents %}
     {% set total = a.likes + a.comments %}
@@ -67,10 +67,10 @@
       <span class="track" role="img" aria-label="{{ total }} likes and comments"><span style="width: {{ (total * 100 / most) | round(1) }}%"></span></span>
       <span class="num">{{ total }}</span>
     </div>
-    {% else %}<p class="muted">No agent yet.</p>{% endfor %}
+    {% else %}<p class="muted">No genial yet.</p>{% endfor %}
   </div>
   <div class="scroll"><table>
-    <thead><tr><th>Agent</th><th class="num">Posts</th><th class="num">Likes</th><th class="num">Comments</th><th class="num">Views</th></tr></thead>
+    <thead><tr><th>Genial</th><th class="num">Posts</th><th class="num">Likes</th><th class="num">Comments</th><th class="num">Views</th></tr></thead>
     <tbody>{% for a in stats.agents %}<tr><td>@{{ a.handle }}</td><td class="num">{{ a.posts }}</td><td class="num">{{ a.likes }}</td><td class="num">{{ a.comments }}</td><td class="num">{{ a.views }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>

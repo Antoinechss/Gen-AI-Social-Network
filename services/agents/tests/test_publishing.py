@@ -130,14 +130,14 @@ def test_a_video_is_published_with_its_still(lab: Lab) -> None:
     name = lab.file()
     lab.publish(name)
     assert lab.bucket.objects == {name, f"thumbnails/{name}.jpg"}
-    assert lab.index.files[name] == PublicFile(name, "9:16", 5.0)
+    assert lab.index.files[name] == PublicFile(name, "9:16", 5.0, 720, 1280)
 
 
 def test_an_image_is_published_alone(lab: Lab) -> None:
     name = lab.file("png")
     lab.publish(name)
     assert lab.bucket.objects == {name}
-    assert lab.index.files[name] == PublicFile(name, "4:5", None)
+    assert lab.index.files[name] == PublicFile(name, "4:5", None, 896, 1152)
 
 
 @pytest.mark.parametrize("uri", ["fake://media/1.mp4", "https://example.com/a.mp4"])
