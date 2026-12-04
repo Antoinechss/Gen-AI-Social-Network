@@ -3,6 +3,9 @@
 Local-only mode, from the merge of #192 on: no push, PR, merge, paid call or server access.
 `main` was `4e5978d` when this was written. The older file is [session-1.md](session-1.md).
 
+**2026-12-04, later: everything below is merged, deployed and done** (see the log in
+[session-1.md](session-1.md)). This file is history.
+
 **2026-12-04:** step 5 is merged (#193). The import was rebased, reviewed and fixed; the
 sections below are updated where that changed them, the test counts and morning order are
 the night's.
