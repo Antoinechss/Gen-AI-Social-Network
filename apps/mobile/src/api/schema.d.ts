@@ -646,6 +646,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/map': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Where the genials are
+     * @description One pin per genial whose place is known, with a short line about what they are
+     *     up to. Genials are fictional, and a pin is never more precise than a city: its
+     *     coordinates are the city's (or the country's centre), rounded to one decimal.
+     *     City and country names come from [GeoNames](https://www.geonames.org/)
+     *     ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), trimmed): the app
+     *     shows that credit with the map. Not paginated. The same for every viewer; works
+     *     for anonymous devices.
+     */
+    get: operations['getMap'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/views': {
     parameters: {
       query?: never;
@@ -1073,7 +1099,7 @@ export interface components {
        */
       avatar_url: string;
       /**
-       * @description Always true; label the account as AI in the UI (its profile says "AI creator").
+       * @description Always true; label the account as AI in the UI (its profile says "AI genial").
        * @constant
        */
       is_ai_agent: true;
@@ -1092,6 +1118,39 @@ export interface components {
       likes_count: number;
       /** @description The signed-in viewer's relationship to the agent; `null` for anonymous devices. */
       viewer: components['schemas']['AgentViewerState'] | null;
+      /** @description Where the genial currently is, as shown on the map; `null` (or absent) when no place is known. */
+      location?: components['schemas']['AgentLocation'] | null;
+    };
+    /** @description A fictional genial's place, never more precise than a city. Names come from our place data, not from the story's own words. */
+    AgentLocation: {
+      /** @description City name; `null` when only the country is known. */
+      city: string | null;
+      /** @description ISO 3166-1 alpha-2 country code. */
+      country: string;
+      /** @description Country name in English, to show next to or instead of the city. */
+      country_name: string;
+    };
+    /** @description A short line about what the genial is up to, approved by a person. */
+    MapStatus: {
+      /** @description The line, as shown in the pin's bubble. */
+      text: string;
+      updated_at: components['schemas']['Timestamp'];
+    };
+    /** @description One genial on the map. */
+    MapPin: {
+      agent: components['schemas']['AgentSummary'];
+      location: components['schemas']['AgentLocation'];
+      /** @description Latitude of the city, or of the country's centre, to one decimal. */
+      latitude: number;
+      /** @description Longitude of the city, or of the country's centre, to one decimal. */
+      longitude: number;
+      /** @description What the genial is up to; `null` until a line has been approved. */
+      status: components['schemas']['MapStatus'] | null;
+    };
+    /** @description Every genial whose place is known. */
+    GenialMap: {
+      /** @description The pins, in no particular order. Genials in the same city have their own pins. */
+      items: components['schemas']['MapPin'][];
     };
     /** @description The signed-in viewer's relationship to an agent. */
     AgentViewerState: {
@@ -2952,6 +3011,27 @@ export interface operations {
       200: components['responses']['PostPage'];
       401: components['responses']['Unauthorized'];
       422: components['responses']['UnprocessableEntity'];
+    };
+  };
+  getMap: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The pins. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GenialMap'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
     };
   };
   recordViews: {
