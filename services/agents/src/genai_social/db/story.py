@@ -47,6 +47,7 @@ from genai_social.db.agent_tables import (
     StoryStateRow,
 )
 from genai_social.db.engine import Sessions
+from genai_social.db.platform_tables import AgentPlaceRow
 
 logger = logging.getLogger(__name__)
 
@@ -833,6 +834,7 @@ class PostgresStoryStore:
                 )
                 .values(stale=True)
             )
+        await _clear_stale_statuses(session, persona_id)
         last = await session.scalar(
             select(func.max(MemoryHistoryRow.version)).where(
                 MemoryHistoryRow.persona_id == persona_id,
@@ -923,6 +925,29 @@ class PostgresStoryStore:
 
 
 # --- Rows to models ---
+
+
+async def _clear_stale_statuses(session: AsyncSession, persona_id: UUID) -> None:
+    """A status line goes with the story version it comes from, like every text derived
+    from what was deleted."""
+    stale = select(StoryStateRow.version).where(
+        StoryStateRow.persona_id == persona_id, StoryStateRow.stale
+    )
+    for version, columns in (
+        (
+            AgentPlaceRow.status_story_version,
+            ("status_text", "status_story_version", "status_written_at"),
+        ),
+        (
+            AgentPlaceRow.approved_story_version,
+            ("approved_text", "approved_story_version", "approved_at"),
+        ),
+    ):
+        await session.execute(
+            update(AgentPlaceRow)
+            .where(AgentPlaceRow.persona_id == persona_id, version.in_(stale))
+            .values(dict.fromkeys(columns))
+        )
 
 
 def _similarity(stored: Any, query: Vector) -> float:

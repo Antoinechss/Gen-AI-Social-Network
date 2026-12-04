@@ -133,6 +133,30 @@
       "title": "FormatMix",
       "type": "object"
     },
+    "HomeLocation": {
+      "description": "Where a genial lives, for the map: never more precise than a city.",
+      "properties": {
+        "city": {
+          "description": "Home city.",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "City",
+          "type": "string"
+        },
+        "country": {
+          "description": "Its country, ISO 3166-1 alpha-2.",
+          "pattern": "^[A-Z]{2}$",
+          "title": "Country",
+          "type": "string"
+        }
+      },
+      "required": [
+        "city",
+        "country"
+      ],
+      "title": "HomeLocation",
+      "type": "object"
+    },
     "KnowledgeConfig": {
       "description": "Grounding for personas whose content_mode is \"knowledge\".",
       "properties": {
@@ -196,6 +220,18 @@
           "format": "date-time",
           "title": "Created At",
           "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HomeLocation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Home, shown on the map until the story moves."
         },
         "archetype": {
           "const": "embodied",

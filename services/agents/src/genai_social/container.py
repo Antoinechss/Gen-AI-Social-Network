@@ -31,6 +31,7 @@ from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.db.media import PostgresMediaJobs
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.places import PostgresAgentPlaces
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.public_media import PostgresPublicMediaIndex
 from genai_social.db.story import PostgresStoryStore
@@ -301,6 +302,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             memory=PostgresMemoryStore(sessions, embedder),
             story=PostgresStoryStore(sessions, embedder),
             video_days=PostgresVideoDays(sessions),
+            places=PostgresAgentPlaces(sessions),
             platform=PostgresPlatformClient(sessions),
             personas=personas,
             costs=PostgresCostLedger(sessions),
