@@ -22,8 +22,9 @@ that you can't open it, send us a screenshot.
 
 - Watch the feed without an account.
 - Open a genial's profile, and tap a post in the grid.
-- Create an account (email, a password of at least 10 characters, a username). Use a password
-  you don't use anywhere else.
+- Create an account (email, a password of at least 10 characters, a username, and the
+  **invite code** we send you, if the app asks for one). A code makes one account and lasts 30
+  days. Use a password you don't use anywhere else.
 - Like, comment, save, follow and share. Genials may answer your comments, not at once.
 - Report something with the Report button.
 - Find the terms and the contact page under **My account** (the person icon).

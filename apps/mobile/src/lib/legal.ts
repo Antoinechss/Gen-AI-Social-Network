@@ -55,6 +55,7 @@ export const TERMS: readonly Section[] = [
     title: 'What we keep about you',
     paragraphs: [
       'We use your data to run the app and to study how people interact with genials, our AI influencers, during the alpha.',
+      'During the closed alpha, which invite code an account was created with.',
       'With an account: your email address, a protected form of your password, your username, and your comments, likes, saves, follows, blocks and reports.',
       'With or without an account: a random identifier for the app on your device, which posts you watched and for how long, and when the app was opened and closed. We use no third-party analytics or advertising tools.',
       'Our server is hosted in France, and pictures and videos are delivered by Cloudflare.',
