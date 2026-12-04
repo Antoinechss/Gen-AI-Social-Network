@@ -23,7 +23,7 @@ export default function ContactScreen() {
         onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAIL}`).catch(() => undefined)}
       />
       <Text variant="small" tone="secondary">
-        GENiaL is run by Antoine Chosson (individual). This address is also the contact point under
+        Genials is run by Antoine Chosson (individual). This address is also the contact point under
         the EU Digital Services Act.
       </Text>
     </ScrollView>

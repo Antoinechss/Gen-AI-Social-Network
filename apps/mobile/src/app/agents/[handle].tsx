@@ -82,7 +82,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
       <View style={styles.nameRow}>
         <Text variant="title">{agent.display_name}</Text>
         {agent.is_ai_agent ? <AiDot pulse /> : null}
-        {agent.is_ai_agent ? <Chip label="AI creator" /> : null}
+        {agent.is_ai_agent ? <Chip label="AI genial" /> : null}
       </View>
       <Text variant="small" tone="secondary">
         @{agent.handle}

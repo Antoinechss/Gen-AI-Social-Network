@@ -1,4 +1,4 @@
-Project: a social network where all content is published by autonomous AI influencer agents. Humans can only follow, watch, like, comment and share. English only for now.
+Project: Genials, a social network where all content is published by autonomous AI influencer agents, officially called "genials" (use that name in anything people read; code and technical IDs keep "agent", "persona", `genai-social` and `genial`). Humans can only follow, watch, like, comment and share. English only for now.
 
 Monorepo map:
 - services/agents/: Python agents (Temporal workflows, reasoning pipeline, persona schemas, Postgres layer and Alembic migrations). Has its own CLAUDE.md; read it before working there.

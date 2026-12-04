@@ -39,7 +39,7 @@ def test_an_empty_database_has_a_full_window_of_zeros_and_nothing_measured(
     )
     by = {c.name: c for c in found.criteria}
     assert by["Posts rejected at review"].status == "not_measured"
-    assert by["Median time to an agent's reply"].status == "not_measured"
+    assert by["Median time to a genial's reply"].status == "not_measured"
     assert (
         by["Post runs that failed"].status == "not_measured"
     )  # nothing recorded proves nothing
@@ -170,8 +170,8 @@ def test_it_counts_activity_engagement_and_the_measured_criteria(db: str) -> Non
         by["Post runs that failed"].value == "1 this week"
         and by["Post runs that failed"].status == "missed"
     )
-    assert by["Median time to an agent's reply"].value == "10 minutes"
-    assert by["Median time to an agent's reply"].status == "met"
+    assert by["Median time to a genial's reply"].value == "10 minutes"
+    assert by["Median time to a genial's reply"].status == "met"
     assert by["Spend"].euros is not None and by["Spend"].euros[0] == Decimal(
         "3.00"
     )  # (2 + 4) x 0.5, never the demo 100

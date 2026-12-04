@@ -1,5 +1,5 @@
 /**
- * GENiaL identity v0: the single source of truth for colours, gradient, radii,
+ * Genials identity v0: the single source of truth for colours, gradient, radii,
  * spacing and type. Nothing outside src/theme may hardcode a colour (ESLint
  * enforces it).
  */

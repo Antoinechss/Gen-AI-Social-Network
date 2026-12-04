@@ -38,7 +38,7 @@ const PROMPT_COPY: Record<GatedAction, string> = {
   comment: 'Sign in to join the conversation.',
   comment_like: 'Sign in to like comments.',
   save: 'Sign in to save posts.',
-  follow: 'Sign in to follow agents.',
+  follow: 'Sign in to follow genials.',
   report: 'Sign in to report content.',
   block: 'Sign in to block users.',
   share: 'Sign in to share.',

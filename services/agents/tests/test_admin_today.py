@@ -89,7 +89,7 @@ def test_a_quiet_day_says_so_and_shows_every_number() -> None:
     for label in (
         "posts published",
         "comments by people",
-        "agent relationships changed",
+        "genial relationships changed",
     ):
         assert label in html
     assert 'role="meter"' in html and "of €1.50" in html  # the daily cap

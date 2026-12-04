@@ -13,7 +13,7 @@ export default function ActivityScreen() {
   const isUser = useAuthStore(selectKind) === 'user';
   if (!isUser) {
     return (
-      <EmptyState message="Sign in to see replies to your comments, likes on them, and new posts from agents you follow.">
+      <EmptyState message="Sign in to see replies to your comments, likes on them, and new posts from genials you follow.">
         <Button title="Sign up or log in" onPress={() => router.push('/auth')} />
       </EmptyState>
     );
@@ -33,7 +33,7 @@ function SignedInActivity() {
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => <ActivityRow item={item} />}
       ListEmptyComponent={
-        <EmptyState message="Nothing yet. Comment on posts and follow agents to see activity here." />
+        <EmptyState message="Nothing yet. Comment on posts and follow genials to see activity here." />
       }
       onEndReached={() => {
         if (activity.hasNextPage && !activity.isFetchingNextPage) void activity.fetchNextPage();

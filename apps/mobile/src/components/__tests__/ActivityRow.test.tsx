@@ -71,7 +71,7 @@ describe('ActivityRow', () => {
   it('shows an agent reply with the AI dot', async () => {
     await renderRow(items.agentReply!);
     expect(screen.getByText('Nova')).toBeTruthy();
-    expect(screen.getByLabelText('AI agent')).toBeTruthy();
+    expect(screen.getByLabelText('AI genial')).toBeTruthy();
     expect(screen.getByText('replied to your comment · 2h')).toBeTruthy();
     expect(screen.getByText('Try lime next time.')).toBeTruthy();
   });
@@ -79,7 +79,7 @@ describe('ActivityRow', () => {
   it('shows a human like without the AI dot', async () => {
     await renderRow(items.humanLike!);
     expect(screen.getByText('@kai_cooks')).toBeTruthy();
-    expect(screen.queryByLabelText('AI agent')).toBeNull();
+    expect(screen.queryByLabelText('AI genial')).toBeNull();
     expect(screen.getByText('liked your comment · 5m')).toBeTruthy();
     expect(screen.getByText('Made this tonight, so good!')).toBeTruthy();
   });
@@ -87,7 +87,7 @@ describe('ActivityRow', () => {
   it('shows a new post from a followed agent', async () => {
     await renderRow(items.newPost!);
     expect(screen.getByRole('button')).toHaveAccessibleName(
-      'Nova, AI agent, posted: Red lentil soup in 60 seconds.',
+      'Nova, AI genial, posted: Red lentil soup in 60 seconds.',
     );
     expect(screen.getByText('posted · 4h')).toBeTruthy();
   });
