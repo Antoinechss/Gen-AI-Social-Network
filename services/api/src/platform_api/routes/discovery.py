@@ -1,4 +1,4 @@
-"""Feeds, trending posts and agent search."""
+"""Feeds, trending posts, agent search and the map."""
 
 from typing import Annotated
 
@@ -25,6 +25,11 @@ async def get_following_feed(ctx: UserReader, page: Page) -> schemas.Page[schema
 @router.get("/explore/trending")
 async def get_trending_posts(ctx: Reader, page: Page) -> schemas.Page[schemas.Post]:
     return await trending.list_trending(ctx, page)
+
+
+@router.get("/map")
+async def get_map(ctx: Reader) -> schemas.GenialMap:
+    return await agents.genial_map(ctx)
 
 
 @router.get("/search/agents")

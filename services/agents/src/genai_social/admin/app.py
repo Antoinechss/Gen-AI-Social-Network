@@ -36,6 +36,7 @@ from genai_social.admin.moderation import (
     ReasonRequired,
     TargetType,
 )
+from genai_social.admin.places import PlaceReview, StatusChanged
 from genai_social.admin.signals import ReviewSignaller, ScheduleSwitch, SignalFailed
 from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
@@ -142,6 +143,7 @@ def create_app(
     costs: CostStore,
     caps: Caps,
     today: TodayStore | None = None,
+    places: PlaceReview | None = None,
     stats: StatsStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
@@ -245,9 +247,9 @@ def create_app(
         items = await store.queue()
         return render(request, "queue.html", items=items, now=clock())
 
-    @app.get("/today", dependencies=[Depends(page_auth)])
-    async def today_page(request: Request) -> Response:
-        """What needs a look, and what happened since midnight UTC (issue #103)."""
+    async def today_view(
+        request: Request, status_code: int = 200, error: str | None = None
+    ) -> Response:
         if today is None:
             return Response("not available", status_code=404)
         now = clock()
@@ -257,11 +259,37 @@ def create_app(
         return render(
             request,
             "today.html",
+            status_code,
             today=counts,
             alert_list=alerts(counts, daily, now),
             spending=daily,
             rate=caps.usd_to_eur,
+            statuses=await places.waiting() if places is not None else None,
+            error=error,
         )
+
+    @app.get("/today", dependencies=[Depends(page_auth)])
+    async def today_page(request: Request) -> Response:
+        """What needs a look, and what happened since midnight UTC (issue #103)."""
+        return await today_view(request)
+
+    @app.post("/statuses/{handle}", dependencies=[Depends(action_auth)])
+    async def decide_status(
+        request: Request,
+        handle: str,
+        decision: Annotated[Literal["approve", "reject"], Form()],
+        version: Annotated[int, Form()],
+        text: Annotated[str, Form()],
+    ) -> Response:
+        """Publish a genial's map line, or drop it."""
+        if places is None:
+            return Response("not available", status_code=404)
+        try:
+            await places.decide(handle, version, text, decision == "approve", clock())
+        except StatusChanged as exc:
+            return await today_view(request, 409, str(exc))
+        # A redirect, so that reloading the page never sends the decision again.
+        return RedirectResponse("/today", status_code=303)
 
     @app.get("/stats", dependencies=[Depends(page_auth)])
     async def stats_page(request: Request) -> Response:

@@ -29,6 +29,7 @@ from platform_api.pagination import Cursor, PageParams, page_by_time
 from platform_api.problems import not_found
 from platform_api.tables import (
     AgentAvatarRow,
+    AgentPlaceRow,
     AgentRelationshipRow,
     FollowRow,
     PersonaRow,
@@ -115,6 +116,18 @@ def _select_profiles(user_id: UUID | None) -> Select[Any]:
         LIKES.label("likes_count"),
         following.label("following"),
         *avatar_columns(PersonaRow),
+        *(
+            select(column)
+            .where(AgentPlaceRow.persona_id == PersonaRow.id)
+            .correlate(PersonaRow)
+            .scalar_subquery()
+            .label(column.key)
+            for column in (
+                AgentPlaceRow.city,
+                AgentPlaceRow.country,
+                AgentPlaceRow.country_name,
+            )
+        ),
     )
 
 
@@ -131,7 +144,16 @@ def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
         viewer=(
             schemas.AgentViewerState(following=row.following) if ctx.user_id else None
         ),
+        location=_location(row.city, row.country, row.country_name),
     )
+
+
+def _location(
+    city: str | None, country: str | None, country_name: str | None
+) -> schemas.AgentLocation | None:
+    if country is None or country_name is None:
+        return None
+    return schemas.AgentLocation(city=city, country=country, country_name=country_name)
 
 
 async def persona_id(session: AsyncSession, handle: str) -> UUID:
@@ -189,6 +211,64 @@ async def set_following(
     )
     return schemas.FollowState(
         handle=handle, following=following, followers_count=followers or 0
+    )
+
+
+# --- The map ---
+
+MAX_PINS = 200
+"""The contract's limit: the map isn't paginated."""
+
+
+async def genial_map(ctx: Context) -> schemas.GenialMap:
+    """Every genial whose place is known, with its approved status line. A line that
+    waits for the owner's approval (`status_*`) is never read here."""
+    place = AgentPlaceRow
+    query = (
+        select(
+            PersonaRow.handle,
+            core_field(PersonaRow, "display_name").label("display_name"),
+            *avatar_columns(PersonaRow),
+            place.city,
+            place.country,
+            place.country_name,
+            place.latitude,
+            place.longitude,
+            place.approved_text,
+            place.approved_at,
+        )
+        .join(place, place.persona_id == PersonaRow.id)
+        .order_by(PersonaRow.handle)
+        .limit(MAX_PINS)
+    )
+    rows = (await ctx.session.execute(query)).all()
+    return schemas.GenialMap(
+        items=[
+            schemas.MapPin(
+                agent=summary(
+                    ctx.media,
+                    row.handle,
+                    row.display_name,
+                    row.avatar,
+                    row.avatar_listed,
+                ),
+                location=schemas.AgentLocation(
+                    city=row.city,
+                    country=row.country,
+                    country_name=row.country_name,
+                ),
+                latitude=round(row.latitude, 1),
+                longitude=round(row.longitude, 1),
+                status=(
+                    schemas.MapStatus(
+                        text=row.approved_text, updated_at=row.approved_at
+                    )
+                    if row.approved_text is not None
+                    else None
+                ),
+            )
+            for row in rows
+        ]
     )
 
 

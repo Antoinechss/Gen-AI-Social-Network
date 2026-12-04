@@ -20,7 +20,6 @@ METHODS = ("get", "post", "put", "patch", "delete")
 schema = schemathesis.openapi.from_path(SPEC)
 paths: dict[str, dict[str, Any]] = schema.raw_schema["paths"]
 NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {
-    ("GET", "/map"),
     ("GET", "/spawn/suggestions"),
     ("POST", "/spawn/suggestions"),
     ("DELETE", "/spawn/suggestions/{suggestion_id}"),
