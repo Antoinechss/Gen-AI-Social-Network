@@ -68,6 +68,8 @@ class NoSuchAgent(LookupError):
 
 
 FAILURE_WINDOW = timedelta(days=30)
+RETIRED_STORY_FIELDS = frozenset({"mode", "topic_queue", "ingested_signals"})
+"""Removed with story and topic modes (#179), but still in stories saved before."""
 
 
 @dataclass(frozen=True)
@@ -112,7 +114,8 @@ class Memory:
     def story_json(self) -> str:
         if self.story is None:
             return ""
-        return json.dumps(self.story.state, indent=2, ensure_ascii=False)
+        state = _without_retired(self.story.state)
+        return json.dumps(state, indent=2, ensure_ascii=False)
 
 
 @dataclass(frozen=True)
@@ -176,6 +179,13 @@ def checked(value: str, what: str, limit: int) -> str:
     return value
 
 
+def _without_retired(story: Any) -> Any:
+    """The story without its retired fields. Only the top level had any."""
+    if not isinstance(story, dict):
+        return story
+    return {k: v for k, v in story.items() if k not in RETIRED_STORY_FIELDS}
+
+
 def _unknown_keys(given: Any, known: Any, at: str = "") -> list[str]:
     """Keys the schema would silently drop, such as a misspelt one."""
     if isinstance(given, dict) and isinstance(known, dict):
@@ -202,7 +212,8 @@ def parse_story(text: str) -> StoryState:
             for e in exc.errors(include_input=False, include_url=False)[:5]
         )
         raise AgentError(f"The story doesn't fit its schema: {problems}") from None
-    if unknown := _unknown_keys(json.loads(text), state.model_dump(mode="json")):
+    given = _without_retired(json.loads(text))
+    if unknown := _unknown_keys(given, state.model_dump(mode="json")):
         raise AgentError(f"The story has no such field: {', '.join(unknown[:5])}")
     return state
 
