@@ -19,7 +19,16 @@ METHODS = ("get", "post", "put", "patch", "delete")
 
 schema = schemathesis.openapi.from_path(SPEC)
 paths: dict[str, dict[str, Any]] = schema.raw_schema["paths"]
-NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {("GET", "/map")}
+NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {
+    ("GET", "/map"),
+    ("GET", "/spawn/suggestions"),
+    ("POST", "/spawn/suggestions"),
+    ("DELETE", "/spawn/suggestions/{suggestion_id}"),
+    ("PUT", "/spawn/suggestions/{suggestion_id}/vote"),
+    ("DELETE", "/spawn/suggestions/{suggestion_id}/vote"),
+    ("GET", "/me/suggestions"),
+    ("PATCH", "/me/suggestions/{suggestion_id}"),
+}
 """In the contract (contract-first, ADR 0010) and not served yet: the API PR for it
 removes the entry. Every test over the operations leaves these out."""
 OPERATIONS = [
