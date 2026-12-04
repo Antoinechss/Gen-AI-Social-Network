@@ -50,10 +50,14 @@ export const colors = {
   },
   ink,
   danger: '#B3261E',
-  /** The world map: water and land, under pins. */
-  map: {
-    sea: '#E8EBFA',
-    land: '#C6C1E6',
+  /** The globe in space. Its land takes the brand gradient. */
+  globe: {
+    space: '#04030C',
+    ocean: '#0D0B26',
+    border: 'rgba(255,255,255,0.55)',
+    /** One layer of the night's shadow; three overlap towards midnight. */
+    night: 'rgba(0,0,8,0.23)',
+    star: '#FFFFFF',
   },
   /** Grid tiles and avatars while their image loads. */
   placeholder: '#D9D7D2',
