@@ -8,6 +8,9 @@
 set -euo pipefail
 set -m # each service gets its own process group, so that all of it can be stopped
 
+# shellcheck source=scripts/simulator-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/simulator-lib.sh"
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXPO_GO=host.exp.Exponent
 DATABASE=genai_e2e
@@ -126,7 +129,7 @@ xcrun simctl bootstatus "$device" -b >/dev/null || fail "the simulator didn't st
 xcrun simctl get_app_container "$device" "$EXPO_GO" >/dev/null 2>&1 ||
   fail "Expo Go isn't installed in the simulator: run scripts/app-sim.sh once"
 # Only to watch: the flows run without its window.
-open "$(xcode-select -p)/Applications/Simulator.app" 2>/dev/null || true
+show_simulator "$device" || true
 wait_for "Expo Go" xcrun simctl launch "$device" "$EXPO_GO"
 # The first bundle can take a while: build it before the flows' own time limits start.
 wait_for "opening the app" xcrun simctl openurl "$device" "$APP_URL"
