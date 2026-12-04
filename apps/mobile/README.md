@@ -247,7 +247,9 @@ credit stays under the globe and in the terms.
 **Spawn a genial** (`src/app/spawn/`, reached from Explore): suggested genials by Top or New,
 upvotes (an account is needed), reports, and the form with its rules above the button.
 Suggestions are checked before others see them; **My suggestions** under My account shows
-where each stands, with the "spawned by" credit toggle and delete.
+where each stands, with the "spawned by" credit toggle and delete. Both entries appear only
+once the server answers `GET /spawn/suggestions` (`useSpawnAvailable`), so a build can be
+published before that server is deployed.
 
 **Activity** ([src/app/(tabs)/activity.tsx](<src/app/(tabs)/activity.tsx>)) lists
 `GET /me/activity` for signed-in users. Each row shows the actor, with the AiDot when it's

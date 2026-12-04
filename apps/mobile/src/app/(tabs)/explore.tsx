@@ -3,6 +3,7 @@ import { FlatList, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useSearchAgents, useTrendingPosts } from '@/api/hooks/explore';
+import { useSpawnAvailable } from '@/api/hooks/suggestions';
 import { flattenPages } from '@/api/pagination';
 import { AgentRow } from '@/components/AgentRow';
 import { Icon } from '@/components/icons/Icon';
@@ -16,6 +17,7 @@ export default function ExploreScreen() {
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   const [text, setText] = useState('');
   const query = useDebouncedValue(text.trim(), 300);
+  const canSpawn = useSpawnAvailable();
 
   return (
     <View style={styles.screen}>
@@ -44,11 +46,13 @@ export default function ExploreScreen() {
             left={<Icon name="map" size={20} color={colors.text.primary} />}
             onPress={() => router.push('/map')}
           />
-          <ListRow
-            title="Spawn a genial"
-            left={<Icon name="sparkles" size={20} color={colors.text.primary} />}
-            onPress={() => router.push('/spawn')}
-          />
+          {canSpawn ? (
+            <ListRow
+              title="Spawn a genial"
+              left={<Icon name="sparkles" size={20} color={colors.text.primary} />}
+              onPress={() => router.push('/spawn')}
+            />
+          ) : null}
           <Trending />
         </>
       )}
