@@ -110,6 +110,11 @@ def _already_spoken(ctx: PipelineContext) -> bool:
     return ctx.media_uri is not None and bool(spec and spec.narration_script)
 
 
+VISUAL_AIM_PERCENT = 70
+CHARS_PER_WORD = 6
+"""With its space, in a visual description."""
+
+
 class DraftText(DepsStep):
     """Write the final caption and narration."""
 
@@ -220,6 +225,9 @@ class WriteSpec(DepsStep):
         )
         if most < limits.min_visual_chars:
             raise StepFailed(f"only {most} characters are left for the visuals")
+        # Models overshoot a length they are asked for, and retries are few: ask for
+        # less than what is enforced.
+        aim = most * VISUAL_AIM_PERCENT // 100
         visual = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
@@ -233,7 +241,9 @@ class WriteSpec(DepsStep):
                         "final: don't write any narration or voice. Any on-screen text may "
                         "only repeat the caption or narration, with no new facts. "
                         f"prompt and negative_prompt: at most {most} characters "
-                        "together."
+                        f"together, and aim for {aim} (about {aim // CHARS_PER_WORD} "
+                        "words in all): a longer answer is refused. Keep the "
+                        "negative_prompt to a few words."
                     ),
                     (
                         "This is a photo post of 1 to 4 images: prompt is the cover, "

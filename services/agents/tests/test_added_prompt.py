@@ -71,6 +71,7 @@ def test_a_persona_at_the_limit_can_post_and_the_model_is_told_its_limit() -> No
     most = LIMITS.visual_chars(LIMITS.max_added_chars, narration)
     [prompt] = fakes.llm.prompts(VisualSpec)
     assert f"at most {most} characters together" in prompt
+    assert f"aim for {most * 70 // 100} " in prompt  # models overshoot
 
 
 def test_visuals_over_their_limit_are_sent_back() -> None:
