@@ -46,7 +46,6 @@ def _core(handle: str, **fields: Any) -> dict[str, Any]:
         "created_at": datetime(2026, 11, 1, tzinfo=UTC),
         "personality_traits": ["curious", "kind"],
         "goals": ["make people's day a little better"],
-        "formats": {"image": 0.7, "video": 0.3},
         "posting_cadence": {"posts_per_day": 2, "active_hours_utc": (8, 22)},
         "engagement_style": "answers questions warmly, ignores trolls",
         "llm_profile": "default",

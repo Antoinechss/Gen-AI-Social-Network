@@ -80,10 +80,6 @@
       "His routine on the morning of a match.",
       "Answering followers' questions about becoming a pro."
     ],
-    "formats": {
-      "image": 0.2,
-      "video": 0.8
-    },
     "posting_cadence": {
       "posts_per_day": 1,
       "active_hours_utc": [

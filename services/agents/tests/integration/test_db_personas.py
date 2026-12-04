@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
-from genai_social.agents.schemas.persona import FormatMix, Persona
+from genai_social.agents.schemas.persona import Cadence, Persona
 from genai_social.db.agent_tables import PersonaRow
 from genai_social.db.engine import Sessions
 from genai_social.db.persona_upgrades import PERSONA_UPGRADES
@@ -193,18 +193,18 @@ def test_upgrade_producing_invalid_data_is_not_written_back(
 
 
 def test_upsert_validates_before_writing(db: str) -> None:
-    # model_copy skips validation, so this persona's formats don't sum to 1.
-    bad_formats = FormatMix.model_construct(image=0.9, video=0.9)
+    # model_copy skips validation, so this persona posts too often.
+    bad = Cadence.model_construct(posts_per_day=99, active_hours_utc=(8, 20))
     invalid = OTHER_CHARACTER.model_copy(
         update={
-            "core": OTHER_CHARACTER.core.model_copy(update={"formats": bad_formats})
+            "core": OTHER_CHARACTER.core.model_copy(update={"posting_cadence": bad})
         }
     )
 
     async def scenario(sessions: Sessions) -> None:
         await PostgresPersonaRepository(sessions).upsert(invalid)
 
-    with pytest.raises(ValidationError, match="sum to 1.0"):
+    with pytest.raises(ValidationError, match="posts_per_day"):
         run_db(db, scenario)
     assert sql(db, "SELECT count(*) FROM agent.personas") == [(0,)]
 

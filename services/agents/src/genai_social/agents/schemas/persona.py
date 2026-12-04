@@ -5,7 +5,6 @@ Every model here is frozen and every collection is a tuple, so a persona is
 deeply immutable (and hashable).
 """
 
-import math
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -26,7 +25,6 @@ from genai_social.agents.schemas.archetypes import (
 from genai_social.agents.schemas.shared import KnowledgeConfig, asset_handle
 
 HANDLE_PATTERN = r"^[a-z0-9_]{3,30}$"
-FORMATS_SUM_TOLERANCE = 0.01
 
 HourUTC = Annotated[int, Field(ge=0, le=23)]
 Ratio = Annotated[float, Field(ge=0, le=1)]
@@ -59,28 +57,6 @@ class Stance(BaseModel):
 
     topic: str = Field(description="Subject of the stance, e.g. 'seed oils'.")
     position: str = Field(description="The position the persona defends on that topic.")
-
-
-class FormatMix(BaseModel):
-    """Share of posts per format; ratios in [0, 1] summing to 1.0 (± 0.01)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    image: Ratio = Field(
-        description="Share of image posts, 0-1; image + video must equal 1."
-    )
-    video: Ratio = Field(
-        description="Share of video posts, 0-1; image + video must equal 1."
-    )
-
-    @model_validator(mode="after")
-    def _check_sum(self) -> Self:
-        total = self.image + self.video
-        if not math.isclose(total, 1.0, abs_tol=FORMATS_SUM_TOLERANCE):
-            raise ValueError(
-                f"format ratios must sum to 1.0 (± {FORMATS_SUM_TOLERANCE}), got {total}"
-            )
-        return self
 
 
 class PersonaCore(BaseModel):
@@ -154,7 +130,6 @@ class PersonaCore(BaseModel):
         default=(),
         description="Short topics for the first posts: each used once, in order.",
     )
-    formats: FormatMix = Field(description="Target share of image versus video posts.")
     posting_cadence: Cadence = Field(
         description="How many posts per day and during which UTC hours."
     )

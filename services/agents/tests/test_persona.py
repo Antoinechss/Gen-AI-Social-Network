@@ -5,7 +5,6 @@ from pydantic import ValidationError
 
 from genai_social.agents.schemas.persona import (
     Cadence,
-    FormatMix,
     PersonaCore,
     Stance,
 )
@@ -24,7 +23,6 @@ def test_valid_persona() -> None:
     assert persona.stances == (
         Stance(topic="seed oils", position="fine in moderation"),
     )
-    assert persona.formats == FormatMix(image=0.6, video=0.4)
     assert persona.posting_cadence == Cadence(posts_per_day=3, active_hours_utc=(8, 20))
 
 
@@ -37,22 +35,11 @@ def test_invalid_handle(handle: str) -> None:
         PersonaCore(**core_data(handle=handle))
 
 
-@pytest.mark.parametrize(
-    "formats",
-    [
-        {"image": 0.5, "video": 0.4},
-        {"image": 0.7, "video": 0.7},
-        {"image": 1.5, "video": -0.5},
-    ],
-)
-def test_formats_must_be_valid_ratios_summing_to_one(formats: dict[str, float]) -> None:
-    with pytest.raises(ValidationError, match="formats"):
-        PersonaCore(**core_data(formats=formats))
+def test_a_persona_saved_with_a_format_mix_still_loads_without_it() -> None:
+    """Rows, recorded workflow inputs and Drive files from before it was removed."""
+    persona = PersonaCore(**core_data(formats={"image": 0.1, "video": 0.9}))
 
-
-def test_formats_sum_within_tolerance() -> None:
-    persona = PersonaCore(**core_data(formats={"image": 0.705, "video": 0.3}))
-    assert persona.formats == FormatMix(image=0.705, video=0.3)
+    assert "formats" not in persona.model_dump()
 
 
 @pytest.mark.parametrize("second_topic", ["seed oils", " Seed Oils "])
@@ -85,7 +72,7 @@ def test_persona_is_deeply_immutable() -> None:
     with pytest.raises(ValidationError):
         persona.posting_cadence.posts_per_day = 5  # type: ignore[misc]
     with pytest.raises(ValidationError):
-        persona.formats.image = 1.0  # type: ignore[misc]
+        persona.posting_cadence.posts_per_day = 1  # type: ignore[misc]
     with pytest.raises(ValidationError):
         persona.stances[0].position = "changed"  # type: ignore[misc]
     assert isinstance(persona.goals, tuple)
