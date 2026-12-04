@@ -147,6 +147,7 @@ def test_generated_requests_get_documented_responses(
         "comment_id": str(comment),
         "user_id": str(author.id),
         "restriction_id": str(world.restriction(author.id)),
+        "suggestion_id": str(world.suggestion(author.id)),
     }
     operation = schema[path][method]
     options: dict[str, Any] = {"generation_mode": mode}

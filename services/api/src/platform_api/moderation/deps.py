@@ -19,12 +19,16 @@ from platform_api.context import Credentials, Services, ServicesDep
 from platform_api.moderation.service import (
     Judgement,
     Prejudged,
+    SuggestionVerdict,
+    check_suggestion_text,
+    judge_suggestion,
     judge_username,
     prejudge_comment,
 )
 from platform_api.moderation.verdict import Verdict
 from platform_api.problems import Problem
 from platform_api.queries.posts import require_post
+from platform_api.queries.suggestions import reserve_attempt
 from platform_api.restrictions import refuse_banned, refuse_muted
 from platform_api.tables import UserRow
 
@@ -124,6 +128,43 @@ async def judge_signup(
     return JudgedSignup(body, await judge_username(services.moderator, body.username))
 
 
+@dataclass(frozen=True)
+class JudgedSuggestion:
+    request: schemas.CreateSuggestionRequest
+    verdict: SuggestionVerdict
+
+
+async def judge_new_suggestion(
+    services: ServicesDep,
+    credentials: Credentials,
+    body: schemas.CreateSuggestionRequest,
+) -> JudgedSuggestion:
+    user = _user_id(services, credentials)
+    if user is None:  # the caller dependency that follows refuses them
+        return JudgedSuggestion(body, SuggestionVerdict("in_review"))
+    services.limiter.hit("suggestion", str(user))
+    async with services.sessions() as session:
+        if await session.scalar(select(UserRow.id).where(UserRow.id == user)) is None:
+            return JudgedSuggestion(body, SuggestionVerdict("in_review"))
+        await refuse_banned(session, user)
+        await refuse_muted(session, user)
+    fields = {"name": body.name, "niche": body.niche, "concept": body.concept}
+    if body.city:
+        fields["city"] = body.city
+    check_suggestion_text(fields)  # free, before anything is counted or sent
+    await reserve_attempt(
+        services.sessions, user, services.settings.suggestions_per_day
+    )
+    lines = [f"Name: {body.name}", f"Niche: {body.niche}"]
+    if body.city:
+        lines.append(f"City: {body.city}")
+    lines.append(f"Concept: {body.concept}")
+    return JudgedSuggestion(
+        body, await judge_suggestion(services.moderator, "\n".join(lines))
+    )
+
+
+JudgedSuggestionDep = Annotated[JudgedSuggestion, Depends(judge_new_suggestion)]
 JudgedCommentDep = Annotated[JudgedComment, Depends(judge_comment)]
 JudgedUsernameDep = Annotated[JudgedUsername, Depends(judge_new_username)]
 JudgedSignupDep = Annotated[JudgedSignup, Depends(judge_signup)]

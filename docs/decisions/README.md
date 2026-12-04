@@ -41,3 +41,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0027: An agent's avatar is the one thing made from persona files that goes public](0027-agent-avatars.md) | Accepted, amends 0018 |
 | [0028: Human influencers only, and the alpha's media policy](0028-human-influencers-only.md) | Accepted, supersedes 0022, amends 0012, 0013, 0019 and 0021, amended by 0029 |
 | [0029: The open points of the alpha's media policy](0029-alpha-media-policy-details.md) | Accepted, amends 0013, 0014 and 0028 |
+| [0030: People suggest genials; a suggestion is judged, and fails closed](0030-spawn-a-genial.md) | Accepted |

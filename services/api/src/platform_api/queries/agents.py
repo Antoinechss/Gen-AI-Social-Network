@@ -27,6 +27,7 @@ from platform_api.context import Context, UserContext
 from platform_api.media import MediaUrls
 from platform_api.pagination import Cursor, PageParams, page_by_time
 from platform_api.problems import not_found
+from platform_api.queries.blocks import not_blocked
 from platform_api.tables import (
     AgentAvatarRow,
     AgentPlaceRow,
@@ -36,6 +37,8 @@ from platform_api.tables import (
     PostRow,
     PublicMediaRow,
     ReactionRow,
+    SuggestionRow,
+    UserRow,
 )
 
 
@@ -128,6 +131,27 @@ def _select_profiles(user_id: UUID | None) -> Select[Any]:
                 AgentPlaceRow.country_name,
             )
         ),
+        *_spawner(user_id),
+    )
+
+
+def _spawner(user_id: UUID | None) -> tuple[Label[Any], ...]:
+    """Whose suggestion the genial was made from, if they want it said and neither
+    side blocked the other."""
+    return tuple(
+        select(column)
+        .select_from(SuggestionRow)
+        .join(UserRow, UserRow.id == SuggestionRow.user_id)
+        .where(
+            SuggestionRow.persona_id == PersonaRow.id,
+            SuggestionRow.status == "spawned",
+            SuggestionRow.show_credit,
+            not_blocked(SuggestionRow.user_id, user_id),
+        )
+        .correlate(PersonaRow)
+        .scalar_subquery()
+        .label(f"spawner_{column.key}")
+        for column in (UserRow.id, UserRow.username, UserRow.created_at)
     )
 
 
@@ -145,6 +169,15 @@ def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
             schemas.AgentViewerState(following=row.following) if ctx.user_id else None
         ),
         location=_location(row.city, row.country, row.country_name),
+        spawned_by=(
+            schemas.PublicUser(
+                id=row.spawner_id,
+                username=row.spawner_username,
+                created_at=row.spawner_created_at,
+            )
+            if row.spawner_id is not None
+            else None
+        ),
     )
 
 

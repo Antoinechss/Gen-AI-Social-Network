@@ -11,6 +11,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -21,11 +22,14 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
+    AGENT_SCHEMA,
     PLATFORM_SCHEMA,
     Base,
     created_at_column,
@@ -280,7 +284,7 @@ class ReportRow(Base):
     __tablename__ = "reports"
     __table_args__ = (
         UniqueConstraint("user_id", "target_type", "target_id"),
-        _one_of("target_type", "post", "comment", "username"),
+        _one_of("target_type", "post", "comment", "username", "suggestion"),
         _one_of("status", "received", "action_taken", "no_action"),
         _one_of(
             "reason",
@@ -306,7 +310,7 @@ class ReportRow(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
-    target_type: Mapped[str] = mapped_column(String(8))
+    target_type: Mapped[str] = mapped_column(String(16))
     target_id: Mapped[UUID]
     reason: Mapped[str] = mapped_column(String(32))
     details: Mapped[str | None] = mapped_column(Text)
@@ -431,8 +435,12 @@ class ModerationDecisionRow(Base):
             "ban",
             "appeal_accepted",
             "appeal_rejected",
+            "list",
+            "approve",
+            "reject",
+            "spawn",
         ),
-        _one_of("target_type", "post", "comment", "username"),
+        _one_of("target_type", "post", "comment", "username", "suggestion"),
         CheckConstraint(r"decided_by ~ '\S'", name="decided_by"),
         CheckConstraint(r"reason IS NULL OR reason ~ '\S'", name="reason"),
         Index(None, "created_at"),
@@ -444,7 +452,74 @@ class ModerationDecisionRow(Base):
     created_at: Mapped[datetime] = created_at_column()
     decided_by: Mapped[str] = mapped_column(Text)
     action: Mapped[str] = mapped_column(String(16))
-    target_type: Mapped[str] = mapped_column(String(8))
+    target_type: Mapped[str] = mapped_column(String(16))
     target_id: Mapped[UUID]
     user_id: Mapped[UUID | None] = mapped_column(_fk("users.id", "SET NULL"))
     reason: Mapped[str | None] = mapped_column(Text)
+
+
+# --- Spawning a genial (docs/plans/spawn-a-genial.md) ---
+
+
+class SuggestionRow(Base):
+    """A person's idea for a new genial. Erased with their account; a genial already
+    made from it stays, without the credit."""
+
+    __tablename__ = "suggestions"
+    __table_args__ = (
+        _one_of("status", "listed", "in_review", "approved", "rejected", "spawned"),
+        CheckConstraint(
+            "char_length(name) BETWEEN 1 AND 50 AND "
+            "char_length(concept) BETWEEN 20 AND 500 AND "
+            "char_length(niche) BETWEEN 1 AND 60 AND char_length(city) <= 100",
+            name="lengths",
+        ),
+        CheckConstraint(
+            "(status = 'rejected') = (rejection_reason IS NOT NULL)", name="rejection"
+        ),
+        UniqueConstraint("persona_id"),
+        Index(None, "status", "created_at"),
+        Index(None, "user_id", "created_at"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    name: Mapped[str] = mapped_column(Text)
+    concept: Mapped[str] = mapped_column(Text)
+    niche: Mapped[str] = mapped_column(Text)
+    city: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16))
+    categories: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
+    """What the judge flagged, for the admin. Never the model's own words."""
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    show_credit: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    persona_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="SET NULL")
+    )
+    """The genial made from it, once spawned."""
+    created_at: Mapped[datetime] = created_at_column()
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SuggestionVoteRow(Base):
+    __tablename__ = "suggestion_votes"
+    __table_args__ = (Index(None, "user_id"), SCHEMA)
+
+    suggestion_id: Mapped[UUID] = mapped_column(_fk("suggestions.id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class SuggestionAttemptRow(Base):
+    """One submission that reached the judge, kept for a day to hold the daily limit:
+    a blocked text itself is never stored."""
+
+    __tablename__ = "suggestion_attempts"
+    __table_args__ = (Index(None, "user_id", "created_at"), SCHEMA)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    created_at: Mapped[datetime] = created_at_column()

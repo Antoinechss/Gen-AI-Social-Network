@@ -831,6 +831,12 @@ words, with **approve** and **reject**. Nothing the agents write shows in the ap
 approved; the previous approved line stays until then. A line that changed since the page was
 loaded isn't decided (409). The pin itself needs no approval.
 
+The **Suggestions** page (`/suggestions`, `admin/suggestions.py`, ADR 0030) lists the genials
+people suggested: reported ones first, then those waiting for a check. **List** (after a
+check), **approve** (with a three-line checklist), **reject** (the author reads the reason)
+and **mark as spawned** (pick the genial). Every decision is logged like a moderation
+decision. Approving spends and creates nothing.
+
 The **Moderation** page (`/moderation`, usable on a phone; `admin/moderation.py`, ADR 0023) is one
 queue of what the judge queued, what was published unjudged, what people reported and the appeals:
 what the judge would have blocked first, then by severity, then the oldest. Each entry shows the

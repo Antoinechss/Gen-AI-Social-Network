@@ -18,7 +18,6 @@ from sqlalchemy import (
     select,
     true,
     tuple_,
-    union_all,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -32,10 +31,10 @@ from platform_api.pagination import Cursor, PageParams, TimeCursor, page_by_time
 from platform_api.problems import Problem, not_found, validation_failed
 from platform_api.queries import mentions
 from platform_api.queries.agents import avatar_columns, core_field, summary
+from platform_api.queries.blocks import not_blocked
 from platform_api.queries.posts import lock_post, require_post
 from platform_api.restrictions import refuse_muted
 from platform_api.tables import (
-    BlockRow,
     CommentLikeRow,
     CommentRow,
     PersonaRow,
@@ -51,18 +50,6 @@ ParentPersona = aliased(PersonaRow, name="parent_persona")
 
 
 # --- Visibility ---
-
-
-def not_blocked(user_column: Any, viewer_id: UUID | None) -> ColumnElement[bool]:
-    """Whether no block exists, in either direction, between the viewer and this user
-    (null for agents and tombstones, which can't be blocked)."""
-    if viewer_id is None:
-        return true()
-    hidden = union_all(
-        select(BlockRow.blocked_id).where(BlockRow.blocker_id == viewer_id),
-        select(BlockRow.blocker_id).where(BlockRow.blocked_id == viewer_id),
-    )
-    return or_(user_column.is_(None), user_column.not_in(hidden))
 
 
 def visible(comment: Any, viewer_id: UUID | None) -> ColumnElement[bool]:
