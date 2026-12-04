@@ -40,6 +40,11 @@ from genai_social.admin.places import PlaceReview, StatusChanged
 from genai_social.admin.signals import ReviewSignaller, ScheduleSwitch, SignalFailed
 from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
+from genai_social.admin.suggestions import (
+    CHECKLIST,
+    SuggestionAction,
+    SuggestionStore,
+)
 from genai_social.admin.takedown import Takedowns
 from genai_social.admin.today import TodayStore, alerts
 from genai_social.agents.workflows.models import ReviewDecision
@@ -144,6 +149,7 @@ def create_app(
     caps: Caps,
     today: TodayStore | None = None,
     places: PlaceReview | None = None,
+    suggestions: SuggestionStore | None = None,
     stats: StatsStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
@@ -200,6 +206,7 @@ def create_app(
             "htmx_url": HTMX_URL,
             "htmx_integrity": HTMX_INTEGRITY,
             "has_today": today is not None,
+            "has_suggestions": suggestions is not None,
             "has_stats": stats is not None,
             "has_moderation": moderation is not None,
             "has_agents": agents is not None,
@@ -290,6 +297,54 @@ def create_app(
             return await today_view(request, 409, str(exc))
         # A redirect, so that reloading the page never sends the decision again.
         return RedirectResponse("/today", status_code=303)
+
+    async def suggestions_view(
+        request: Request, status_code: int = 200, error: str | None = None
+    ) -> Response:
+        if suggestions is None:
+            return Response("not available", status_code=404)
+        return render(
+            request,
+            "suggestions.html",
+            status_code,
+            ideas=await suggestions.ideas(),
+            genials=await suggestions.genials(),
+            checklist=CHECKLIST,
+            max_reason=MAX_REASON_CHARS,
+            error=error,
+        )
+
+    @app.get("/suggestions", dependencies=[Depends(page_auth)])
+    async def suggestions_page(request: Request) -> Response:
+        """Genials people suggested (docs/plans/spawn-a-genial.md)."""
+        return await suggestions_view(request)
+
+    @app.post("/suggestions/{suggestion_id}", dependencies=[Depends(action_auth)])
+    async def decide_suggestion(
+        request: Request,
+        suggestion_id: UUID,
+        action: Annotated[SuggestionAction, Form()],
+        reason: Annotated[str, Form()] = "",
+        handle: Annotated[str, Form()] = "",
+        checked: Annotated[list[str] | None, Form()] = None,
+    ) -> Response:
+        if suggestions is None:
+            return Response("not available", status_code=404)
+        try:
+            await suggestions.decide(
+                suggestion_id,
+                action,
+                reason,
+                handle,
+                len(set(checked or [])),
+                admin_name,
+                clock(),
+            )
+        except ReasonRequired as exc:
+            return await suggestions_view(request, 422, str(exc))
+        except ModerationError as exc:
+            return await suggestions_view(request, 409, str(exc))
+        return RedirectResponse("/suggestions", status_code=303)
 
     @app.get("/stats", dependencies=[Depends(page_auth)])
     async def stats_page(request: Request) -> Response:

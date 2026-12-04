@@ -12,6 +12,11 @@ REASONS = {
     "private_data": "Don't share someone's private data, such as a phone number or an address.",
     "hate": "Hate aimed at people for who they are isn't allowed.",
     "harassment": "Harassing a person isn't allowed.",
+    # Suggested genials only (docs/plans/spawn-a-genial.md).
+    "real_person": "A genial can't be, or be based on, a real person.",
+    "brand": "A genial can't use a real brand or trademark.",
+    "minor": "Genials are adults: nobody under 18, or looking it.",
+    "sexual": "Sexual content isn't allowed in a suggestion.",
 }
 """What a person is told, by category. Fixed text: the model's own reason is never shown
 or kept, since a steered model could fill it with the text it was asked to judge."""

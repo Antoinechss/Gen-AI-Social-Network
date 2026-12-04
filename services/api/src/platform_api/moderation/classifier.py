@@ -22,6 +22,7 @@ from platform_api.moderation.verdict import (
 )
 
 MAX_ANSWER_BYTES = 10_000
+Kind = Literal["comment", "username", "suggestion"]
 
 
 class ClassifierDown(Exception):
@@ -30,7 +31,7 @@ class ClassifierDown(Exception):
 
 
 class Classifier(Protocol):
-    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Verdict:
+    async def judge(self, text: str, kind: Kind) -> Verdict:
         """Raises ClassifierDown."""
         ...
 
@@ -72,7 +73,7 @@ class RemoteClassifier:
         # default executor.
         self._threads = ThreadPoolExecutor(4, thread_name_prefix="moderation")
 
-    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Verdict:
+    async def judge(self, text: str, kind: Kind) -> Verdict:
         body: dict[str, object] = {"text": text, "kind": kind}
         try:
             return await asyncio.wait_for(

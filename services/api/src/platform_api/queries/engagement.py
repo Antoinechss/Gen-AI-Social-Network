@@ -15,6 +15,7 @@ from platform_api.problems import Problem, not_found, validation_failed
 from platform_api.queries.agents import persona_id
 from platform_api.queries.comments import public_user
 from platform_api.queries.posts import require_post
+from platform_api.queries.suggestions import require_reportable
 from platform_api.tables import (
     BlockRow,
     CommentRow,
@@ -205,6 +206,9 @@ async def create_report(
         username = await _username_target(ctx, request.target_id)
     elif request.target_type == "post":
         await require_post(ctx.session, request.target_id)
+    elif request.target_type == "suggestion":
+        if await require_reportable(ctx, request.target_id) == ctx.me:
+            raise _cannot_report_yourself("suggestion")
     else:
         await _comment_target(ctx, request.target_id)
         # Reports of one comment are counted one at a time. FOR NO KEY UPDATE conflicts
