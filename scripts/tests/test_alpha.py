@@ -271,6 +271,58 @@ class Scripts(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("isn't a commit of main", done.stderr)
 
+    def test_deploy_run_from_the_folder_it_replaces_moves_out_first(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            top = Path(folder).resolve()
+            repo, home, tools = top / "repo", top / "home", top / "bin"
+            for path in ("deploy/alpha", "scripts/alpha"):
+                (repo / path).mkdir(parents=True)
+                (repo / path / "file").write_text("x")
+            (repo / "docker-compose.alpha.yml").write_text("services: {}")
+            author = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t"}
+            author |= {"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+            for words in (["init", "-q", "-b", "main"], ["add", "."]):
+                subprocess.run(["git", "-C", str(repo), *words], check=True)
+            subprocess.run(
+                ["git", "-C", str(repo), "commit", "-q", "--no-verify", "-m", "a"],
+                env=os.environ | author,
+                check=True,
+            )
+            commit = subprocess.run(
+                ["git", "-C", str(repo), "rev-parse", "HEAD"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            inside = home / "live" / "scripts" / "alpha"
+            inside.mkdir(parents=True)
+            tools.mkdir()
+            seen = top / "seen"
+            # A Docker that notes where it was run from, then fails.
+            (tools / "docker").write_text(f'#!/bin/sh\npwd -P >"{seen}"\nexit 1\n')
+            (tools / "docker").chmod(0o755)
+            settings = top / "settings"
+            settings.write_text("")
+            settings.chmod(0o600)
+            env = os.environ | {
+                "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+                "GENIAL_HOME": str(home),
+                "GENIAL_SETTINGS_FILE": str(settings),
+                "GENIAL_REPO": str(repo),
+                "GENIAL_SKIP_FETCH": "1",
+                "GENIAL_MAIN_REF": "main",
+            }
+            done = subprocess.run(
+                ["bash", str(ROOT / "scripts" / "alpha" / "deploy.sh"), commit],
+                cwd=inside,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(seen.read_text().strip(), str(home), done.stderr)
+        self.assertIn("run cd ~", done.stderr)
+
     def test_a_lock_left_by_a_dead_run_is_taken_over(self) -> None:
         with tempfile.TemporaryDirectory() as home:
             lock = Path(home) / "state" / "lock"

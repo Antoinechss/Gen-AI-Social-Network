@@ -39,6 +39,18 @@ done
 
 check_settings_file
 
+# A deploy replaces $LIVE/scripts. A shell inside it, or in a folder an earlier deploy
+# replaced, would leave Docker Compose without a working directory ("getwd").
+moved=""
+here="$(pwd -P 2>/dev/null)" || here=""
+live="$(cd "$LIVE" 2>/dev/null && pwd -P)" || live="$LIVE"
+case "$here/" in
+  / | "$live"/*)
+    cd "$GENIAL_HOME"
+    moved=yes
+    ;;
+esac
+
 # This script's own copy of the port check, which the release being installed can't
 # change under it.
 checker="$(mktemp -d)"
@@ -113,6 +125,9 @@ restore_files() {
     install_files "$GENIAL_HOME/releases/$old"
   fi
   rm -rf "${STATE:?}/lock" "${checker:?}"
+  # The script can't move the shell it was started from.
+  [ -z "$moved" ] ||
+    echo "deploy.sh: your shell is in a folder that was replaced: run cd ~" >&2
   exit "$status"
 }
 trap restore_files EXIT
