@@ -3,8 +3,9 @@
 # (docs/runbooks/alpha-testers.md). It runs as long as this window does: Ctrl-C stops it.
 #
 #   scripts/app-alpha.sh            for phones on this machine's Wi-Fi
-#   scripts/app-alpha.sh --tunnel   for phones elsewhere, through Expo's tunnel
-#                                   (needs `npx expo login`)
+#   scripts/app-alpha.sh --tunnel   for phones elsewhere, or on a Wi-Fi that blocks them,
+#                                   through an ngrok tunnel (needs @expo/ngrok, once:
+#                                   `npm install -g @expo/ngrok@4.1.3`)
 set -euo pipefail
 
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../apps/mobile" && pwd)"
@@ -18,7 +19,8 @@ fail() {
 tunnel=""
 case "$*" in
   "") ;;
-  --tunnel) tunnel=--tunnel ;;
+  # Named: a bare --tunnel starts Expo's own tunnel instead.
+  --tunnel) tunnel="--tunnel ngrok" ;;
   *) fail "unknown arguments: $* (usage: scripts/app-alpha.sh [--tunnel])" ;;
 esac
 
@@ -33,6 +35,6 @@ export EXPO_PUBLIC_API_TARGET=api EXPO_PUBLIC_API_URL="$API" EXPO_PUBLIC_MOCK_HO
 
 cd "$APP"
 # --clear: Expo puts these values in the bundle, so an older one mustn't be reused.
-# $tunnel is empty or one word: left unquoted on purpose.
+# $tunnel is empty or two words: left unquoted on purpose.
 # shellcheck disable=SC2086
 exec npx --no-install expo start --clear $tunnel
