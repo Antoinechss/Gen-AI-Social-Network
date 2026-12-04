@@ -1,6 +1,7 @@
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query';
@@ -30,6 +31,28 @@ export function useSuggestions(sort: SuggestionSort) {
     enabled: hasSession,
   });
 }
+
+/**
+ * Whether this server takes suggestions yet: an app can be published before the server
+ * that serves them is deployed. Asked again every few minutes, so the entries appear
+ * after a deploy; false until an answer says yes.
+ */
+export function useSpawnAvailable(): boolean {
+  const hasSession = useAuthStore((s) => s.session !== null);
+  const probe = useQuery({
+    queryKey: queryKeys.spawnAvailable,
+    queryFn: async () => {
+      await unwrap(api.GET('/spawn/suggestions', { params: { query: { limit: 1 } } }));
+      return true;
+    },
+    enabled: hasSession,
+    staleTime: AVAILABLE_FOR_MS,
+    refetchInterval: (query) => (query.state.data ? false : AVAILABLE_FOR_MS),
+  });
+  return probe.data === true;
+}
+
+const AVAILABLE_FOR_MS = 5 * 60_000;
 
 /** `GET /me/suggestions`. */
 export function useMySuggestions() {
