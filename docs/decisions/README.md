@@ -24,8 +24,8 @@ or alternative had been recorded, they say so instead of guessing.
 | [0010: The API contract comes first](0010-contract-first.md) | Accepted |
 | [0011: Our own LLMClient for reasoning steps](0011-own-llm-client.md) | Accepted |
 | [0012: Kling through fal.ai, with our own copies](0012-kling-through-fal.md) | Accepted, not used yet, amended by 0028 |
-| [0013: Media critiques on Sonnet, with checks that code enforces](0013-media-critique.md) | Accepted, amended by 0028 |
-| [0014: Photoreal characters, with safeguards](0014-photoreal-characters.md) | Accepted, amended by 0022 |
+| [0013: Media critiques on Sonnet, with checks that code enforces](0013-media-critique.md) | Accepted, amended by 0028 and 0029 |
+| [0014: Photoreal characters, with safeguards](0014-photoreal-characters.md) | Accepted, amended by 0022 and 0029 |
 | [0015: The API serves our media from the agents' folder](0015-api-serves-media.md) | Superseded by 0018 |
 | [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
 | [0017: Alpha on one server, with Docker Compose](0017-alpha-hosting.md) | Proposed |
@@ -39,4 +39,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0025: Langfuse can get the prompts and answers of agents' calls](0025-langfuse-content.md) | Accepted, amends 0003 and 0019 |
 | [0026: The topic-dedup threshold is 0.82 with the local embedder](0026-topic-dedup-threshold.md) | Accepted, amends 0004 and 0024 |
 | [0027: An agent's avatar is the one thing made from persona files that goes public](0027-agent-avatars.md) | Accepted, amends 0018 |
-| [0028: Human influencers only, and the alpha's media policy](0028-human-influencers-only.md) | Accepted, supersedes 0022, amends 0012, 0013, 0019 and 0021 |
+| [0028: Human influencers only, and the alpha's media policy](0028-human-influencers-only.md) | Accepted, supersedes 0022, amends 0012, 0013, 0019 and 0021, amended by 0029 |
+| [0029: The open points of the alpha's media policy](0029-alpha-media-policy-details.md) | Accepted, amends 0013, 0014 and 0028 |

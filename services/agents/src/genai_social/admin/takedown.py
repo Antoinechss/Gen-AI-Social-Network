@@ -29,6 +29,7 @@ from genai_social.db.api_tables import (
 from genai_social.db.engine import Sessions
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.platform_tables import PostRow, PublicMediaRow
+from genai_social.db.public_media import shows
 from genai_social.db.story import PostgresStoryStore
 from genai_social.media.storage import media_name
 
@@ -64,7 +65,7 @@ class _Removed:
     persona_id: UUID
     topic: str
     caption: str
-    media_uri: str
+    media_uris: tuple[str, ...]
     reason: str
     by: str
 
@@ -118,7 +119,8 @@ class PostgresTakedowns:
     async def take_down(self, post_id: UUID, reason: str, by: str) -> Cleanup:
         removed = await self._unpublish(post_id, checked_reason(reason), by)
         try:
-            await self._public.withdraw(removed.media_uri)
+            for uri in removed.media_uris:
+                await self._public.withdraw(uri)
         except Exception as exc:  # noqa: BLE001  (shown as unfinished, and retried)
             # The class only: a storage message could quote a setting.
             logger.error("post %s: files not removed: %s", post_id, type(exc).__name__)
@@ -185,7 +187,7 @@ class PostgresTakedowns:
                 persona_id=post.persona_id,
                 topic=post.topic,
                 caption=post.caption,
-                media_uri=post.media_uri,
+                media_uris=(post.media_uri, *post.more_media_uris),
                 reason=(first.reason if first else None) or reason,
                 by=first.decided_by if first else by,
             )
@@ -222,7 +224,12 @@ class PostgresTakedowns:
         if not post_ids:
             return {}
         taken = (
-            select(PostRow.id, PostRow.persona_id, PostRow.media_uri)
+            select(
+                PostRow.id,
+                PostRow.persona_id,
+                PostRow.media_uri,
+                PostRow.more_media_uris,
+            )
             .join(
                 ModerationDecisionRow,
                 (ModerationDecisionRow.target_id == PostRow.id)
@@ -230,20 +237,22 @@ class PostgresTakedowns:
                 & (ModerationDecisionRow.action == "remove"),
             )
             .where(PostRow.id.in_(list(post_ids)))
-            .distinct()
         )
         found: dict[UUID, Cleanup] = {}
         async with self._sessions() as session:
-            for post_id, persona_id, media_uri in await session.execute(taken):
-                name = media_name(media_uri)
-                shown = exists().where(
-                    PostRow.status == "published", PostRow.media_uri == media_uri
-                )
-                left = name is not None and await session.scalar(
-                    select(PublicMediaRow.name).where(
-                        PublicMediaRow.name == name, ~shown
+            for post_id, persona_id, cover, more in await session.execute(taken):
+                left = False
+                for uri in (cover, *more):
+                    name = media_name(uri)
+                    shown = exists().where(PostRow.status == "published", shows(uri))
+                    left = left or bool(
+                        name is not None
+                        and await session.scalar(
+                            select(PublicMediaRow.name).where(
+                                PublicMediaRow.name == name, ~shown
+                            )
+                        )
                     )
-                )
                 remembered = await session.scalar(
                     select(MemoryEventRow.id).where(
                         MemoryEventRow.persona_id == persona_id,

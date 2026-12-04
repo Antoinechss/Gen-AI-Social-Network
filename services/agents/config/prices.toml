@@ -89,3 +89,13 @@ provider = "fal"
 model = "heygen/heygen-voice/turbo"
 effective_from = 2026-12-02
 characters = 0.004
+
+# https://fal.ai/models/kling/v4/reference-to-video (read 2026-12-03, approved by the owner):
+# USD 0.157 per output second at 720p without video input. The page states no separate
+# price for audio, which the model generates by default.
+[[prices]]
+provider = "fal"
+model = "kling/v4/reference-to-video"
+effective_from = 2026-12-03
+seconds = 0.157
+audio_seconds = 0.157

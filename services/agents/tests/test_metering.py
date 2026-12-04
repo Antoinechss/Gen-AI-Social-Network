@@ -41,7 +41,12 @@ PRICES = [
 class Media:
     """Stands in for a future media client: it calls PaidCalls the same way."""
 
-    def __init__(self, media_budget: str = "5", now: datetime = NOW) -> None:
+    def __init__(
+        self,
+        media_budget: str = "5",
+        now: datetime = NOW,
+        persona_budget: str | None = None,
+    ) -> None:
         self.now = now
         self.ledger = FakeLedger()
         self.tracer = FakeTracer()
@@ -54,6 +59,9 @@ class Media:
             daily_budget_eur=Decimal(100),
             weekly_media_budget_eur=Decimal(media_budget),
             usd_to_eur=Decimal(1),
+            persona_daily_budget_eur=(
+                Decimal(persona_budget) if persona_budget else None
+            ),
             clock=lambda: self.now,
         )
 
@@ -250,3 +258,14 @@ def test_a_failed_call_is_recorded_with_its_cost(
     assert raised.value.__context__ is None
     assert bool(media.ledger.settlements) is settled
     assert media.ledger.total == Decimal(counted)
+
+
+@pytest.mark.parametrize(("override", "cap"), [(None, "1.5"), ("6", "6")])
+def test_the_persona_cap_setting_overrides_the_personas_own(
+    override: str | None, cap: str
+) -> None:
+    media = Media(persona_budget=override)
+    asyncio.run(media.generate())
+    [reservation] = media.ledger.reservations.values()
+    assert reservation.limits.persona_daily_eur == Decimal(cap)
+    assert OTHER_CHARACTER.core.daily_budget_eur == 1.5

@@ -506,3 +506,16 @@ class DecisionTraceRow(Base):
     model: Mapped[str | None] = mapped_column(Text)
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 10))
     actor: Mapped[str | None] = mapped_column(Text)
+
+
+class VideoDayRow(Base):
+    """A persona's video day (ADR 0028). The caps (two a day in all, two days a week
+    each) are checked under a lock by db/video_days.py."""
+
+    __tablename__ = "video_days"
+    __table_args__ = ({"schema": AGENT_SCHEMA},)
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )

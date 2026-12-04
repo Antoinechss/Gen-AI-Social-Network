@@ -217,3 +217,27 @@ def test_a_reported_post_can_be_taken_down_from_the_queue(db: str) -> None:
     assert sql(db, "SELECT DISTINCT status FROM platform.reports") == [
         ("action_taken",)
     ]
+
+
+def test_every_image_of_a_photo_post_is_public_and_taken_down(db: str) -> None:
+    world = World(db)
+    names = [f"{uuid4()}.png" for _ in range(3)]
+    sql(
+        db,
+        "UPDATE platform.posts SET format = 'image', media_uri = %s, "
+        "more_media_uris = %s",
+        f"media://{names[0]}",
+        [f"media://{name}" for name in names[1:]],
+    )
+    media = BrokenMedia()
+    media.broken = False
+
+    async def scenario(sessions: Sessions) -> None:
+        index = PostgresPublicMediaIndex(sessions)
+        assert await index.published() >= set(names)
+        assert await index.is_published(names[2])
+        await takedowns(sessions, media).take_down(world.post, "Spam.", "antoine")
+        assert not set(names) & await index.published()
+
+    run_db(db, scenario)
+    assert media.withdrawn == [f"media://{name}" for name in names]
