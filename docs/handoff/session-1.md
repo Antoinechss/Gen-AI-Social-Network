@@ -18,10 +18,9 @@ The older sections below are history: where they disagree with this one, this on
 | 2. Faceless and partial personas removed | merged (#186, `46d2393`) | |
 | 3. Text to speech removed | merged (#189, `2d442f7`) | |
 | 4. #56: canon extraction, consistency checks, repetition check for characters | merged (#192, `4e5978d`); #56 reopened until a real-model simulation runs | |
-| 5. Budgets, safety-only critique, Kling 4.0 video days, photo posts | rebased on main, tested, **local only** | `feat/alpha-media-policy` |
+| 5. Budgets, safety-only critique, Kling 4.0 video days, photo posts | up for review | `feat/alpha-media-policy` |
 
-Step 5 exists only in the checkout `Gen-AI-Social-Network` on the owner's machine: don't
-delete its branch before it is merged. Its old tip, from before the rebase, is
+Step 5's old tip, from before the rebase, is
 `backup/alpha-media-policy-pre-rebase`. Each step was reviewed by the reviewer subagent and its
 findings fixed; the merges and rebases done after a review weren't reviewed again.
 
