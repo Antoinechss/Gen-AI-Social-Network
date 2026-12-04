@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 
 import { ApiError, errorMessage } from '@/api/errors';
@@ -22,7 +22,8 @@ const MODES = [
  * the device's history moves to the account. OAuth (Apple + Google together) later.
  */
 export default function AuthScreen() {
-  const [mode, setMode] = useState<Mode>('signup');
+  const params = useLocalSearchParams<{ mode?: Mode }>();
+  const [mode, setMode] = useState<Mode>(params.mode === 'login' ? 'login' : 'signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');

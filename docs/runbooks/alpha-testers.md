@@ -53,6 +53,16 @@ If it doesn't work on a platform, the other way is test builds (TestFlight, whic
 Apple Developer Program, and an Android APK).
 
 ## A quick test from your own Mac
-`scripts/app-alpha.sh` serves the app straight from your Mac to a phone on the same Wi-Fi
-(`--tunnel`: elsewhere). It only works while it runs: use it for your own checks, not for
-testers.
+`scripts/app-alpha.sh` serves the app straight from your Mac to a phone on the same Wi-Fi:
+open `exp://<the Mac's Wi-Fi address>:8081` in Expo Go. It only works while it runs: use it
+for your own checks, not for testers.
+
+If the phone can't reach the Mac (another network, or a Wi-Fi that blocks devices from each
+other), use `scripts/app-alpha.sh --tunnel`, which goes through ngrok:
+
+1. Once: `npm install -g @expo/ngrok@4.1.3`.
+2. Run it. In a terminal, Expo shows the address and a QR code. It ends in `.exp.direct`;
+   `exps://<that name>` opens it in Expo Go. If nothing shows it, ngrok does, on this Mac:
+   `curl -s http://127.0.0.1:4040/api/tunnels`.
+3. **Stop it (Ctrl-C) when you're done.** While it runs, anyone with the address can load
+   the app, and it talks to the alpha server.

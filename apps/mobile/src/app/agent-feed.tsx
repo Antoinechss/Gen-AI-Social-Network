@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 
-import { errorMessage } from '@/api/errors';
 import { useAgentPosts } from '@/api/hooks/agents';
 import { FeedPager } from '@/components/FeedPager';
 import { ErrorState, Loading } from '@/components/ui';
@@ -28,7 +27,7 @@ export default function AgentFeedScreen() {
 
   if (feed.isPending) return <Loading />;
   if (feed.isError) {
-    return <ErrorState message={errorMessage(feed.error)} onRetry={() => feed.refetch()} />;
+    return <ErrorState error={feed.error} onRetry={() => feed.refetch()} />;
   }
 
   return (

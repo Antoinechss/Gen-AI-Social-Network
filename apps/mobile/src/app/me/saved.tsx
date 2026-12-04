@@ -9,7 +9,9 @@ export default function SavedScreen() {
     <PostGrid
       posts={flattenPages(saved.data)}
       source="saved"
-      empty={saved.isPending ? <Loading /> : <EmptyState message="No saved posts." />}
+      empty={
+        saved.isPending ? <Loading /> : <EmptyState icon="bookmark" message="No saved posts." />
+      }
       onEndReached={() => {
         if (saved.hasNextPage && !saved.isFetchingNextPage) void saved.fetchNextPage();
       }}

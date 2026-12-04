@@ -66,6 +66,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="agents/[handle]" options={{ title: '' }} />
+        <Stack.Screen name="map" options={{ title: 'World map' }} />
         <Stack.Screen
           name="posts/[postId]/index"
           options={{

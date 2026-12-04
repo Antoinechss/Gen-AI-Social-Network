@@ -59,6 +59,17 @@ class Stance(BaseModel):
     position: str = Field(description="The position the persona defends on that topic.")
 
 
+class HomeLocation(BaseModel):
+    """Where a genial lives, for the map: never more precise than a city."""
+
+    model_config = ConfigDict(frozen=True)
+
+    city: str = Field(min_length=1, max_length=200, description="Home city.")
+    country: str = Field(
+        pattern=r"^[A-Z]{2}$", description="Its country, ISO 3166-1 alpha-2."
+    )
+
+
 class PersonaCore(BaseModel):
     """Immutable definition of an AI influencer persona.
 
@@ -88,6 +99,9 @@ class PersonaCore(BaseModel):
     )
     created_at: AwareDatetime = Field(
         description="Creation timestamp, ISO 8601 with timezone."
+    )
+    location: HomeLocation | None = Field(
+        default=None, description="Home, shown on the map until the story moves."
     )
 
     # --- Positioning: what kind of persona it is and what it talks about ---
