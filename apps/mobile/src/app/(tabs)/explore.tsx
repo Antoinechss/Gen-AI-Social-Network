@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import { useSearchAgents, useTrendingPosts } from '@/api/hooks/explore';
 import { flattenPages } from '@/api/pagination';
 import { AgentRow } from '@/components/AgentRow';
 import { Icon } from '@/components/icons/Icon';
 import { PostGrid } from '@/components/PostGrid';
-import { EmptyState, ErrorState, IconButton, Loading, TextField } from '@/components/ui';
+import { EmptyState, ErrorState, IconButton, ListRow, Loading, TextField } from '@/components/ui';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { colors, space } from '@/theme';
 
@@ -35,7 +35,18 @@ export default function ExploreScreen() {
         />
         {text ? <IconButton icon="close" label="Clear search" onPress={() => setText('')} /> : null}
       </View>
-      {query ? <AgentResults query={query} /> : <Trending />}
+      {query ? (
+        <AgentResults query={query} />
+      ) : (
+        <>
+          <ListRow
+            title="Where the genials are"
+            left={<Icon name="map" size={20} color={colors.text.primary} />}
+            onPress={() => router.push('/map')}
+          />
+          <Trending />
+        </>
+      )}
     </View>
   );
 }

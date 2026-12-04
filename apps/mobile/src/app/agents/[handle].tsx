@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useAgent, useAgentPosts, useSetFollowing, useShareAgent } from '@/api/hooks/agents';
@@ -9,11 +9,13 @@ import { useGate } from '@/auth/useGate';
 import { AiDot } from '@/components/brand/AiDot';
 import { FollowButton } from '@/components/brand/FollowButton';
 import { TopTabs } from '@/components/brand/TopTabs';
+import { Icon } from '@/components/icons/Icon';
 import { formatCount } from '@/components/PostActions';
 import { PostGrid } from '@/components/PostGrid';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, Loading, Text } from '@/components/ui';
 import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
-import { colors, radius, space } from '@/theme';
+import { placeName } from '@/lib/map/place';
+import { colors, radius, space, touchTarget } from '@/theme';
 
 export default function AgentProfileScreen() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
@@ -98,6 +100,20 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
         </View>
       ) : null}
 
+      {agent.location ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${placeName(agent.location)}, open the map`}
+          onPress={() => router.push('/map')}
+          style={styles.place}
+        >
+          <Icon name="map-pin" size={16} color={colors.text.secondary} />
+          <Text variant="small" tone="secondary">
+            {placeName(agent.location)}
+          </Text>
+        </Pressable>
+      ) : null}
+
       <View style={styles.actions}>
         <FollowButton
           following={following}
@@ -129,6 +145,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
+  place: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', gap: space.xs },
   header: { padding: space.lg, gap: space.sm, backgroundColor: colors.bg.base },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginBottom: space.xs },
   stats: { flex: 1, flexDirection: 'row', justifyContent: 'space-around' },
