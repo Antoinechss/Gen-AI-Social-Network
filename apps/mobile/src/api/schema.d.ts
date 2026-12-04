@@ -25,6 +25,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/auth/signup-options': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What creating an account needs
+     * @description Whether the server asks for an invite code, as during the closed alpha. Needs no
+     *     token. Watching and sharing never need a code.
+     */
+    get: operations['getSignupOptions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/signup': {
     parameters: {
       query?: never;
@@ -42,6 +63,11 @@ export interface paths {
      *     identity is stored privately and never returned. A username that moderation
      *     refuses (hateful, harassing or abusive names) is a `422` on `/username` with a short
      *     reason.
+     *
+     *     While `GET /auth/signup-options` says `invite_required`, an `invite_code` is needed.
+     *     A code that is missing, unknown, already used, expired or revoked is a `422` with
+     *     code `invite_invalid` on `/invite_code`: the same answer for all of them. A code
+     *     works for one account, and a sign-up that fails leaves it unused.
      */
     post: operations['signUp'];
     delete?: never;
@@ -1135,6 +1161,16 @@ export interface components {
     Email: string;
     /** @description ID token issued by the OAuth provider to the app; verified server-side, never returned. */
     IdToken: string;
+    /**
+     * @description An invite code, written `XXXXX-XXXXX`; case, spaces and dashes are ignored. Ignored when no code is required.
+     * @example 7KQ2M-X9D4R
+     */
+    InviteCode: string;
+    /** @description What creating an account needs. */
+    SignupOptions: {
+      /** @description Whether sign-up needs an invite code. */
+      invite_required: boolean;
+    };
     /** @description Sign up with email and password. */
     EmailSignup: {
       /**
@@ -1145,6 +1181,7 @@ export interface components {
       email: components['schemas']['Email'];
       password: components['schemas']['EmailPassword'];
       username: components['schemas']['Username'];
+      invite_code?: components['schemas']['InviteCode'];
     };
     /** @description Sign up with an OAuth provider. */
     OAuthSignup: {
@@ -1156,6 +1193,7 @@ export interface components {
       provider: components['schemas']['OAuthProvider'];
       id_token: components['schemas']['IdToken'];
       username: components['schemas']['Username'];
+      invite_code?: components['schemas']['InviteCode'];
     };
     /** @description Sign-up by email or OAuth, told apart by `method`. */
     SignupRequest: components['schemas']['EmailSignup'] | components['schemas']['OAuthSignup'];
@@ -2108,6 +2146,32 @@ export interface operations {
         };
       };
       422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  getSignupOptions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The options. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "invite_required": true
+           *     }
+           */
+          'application/json': components['schemas']['SignupOptions'];
+        };
+      };
       429: components['responses']['TooManyRequests'];
     };
   };
