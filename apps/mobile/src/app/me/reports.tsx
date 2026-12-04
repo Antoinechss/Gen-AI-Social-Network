@@ -9,6 +9,7 @@ const WHAT: Record<ReportReceipt['target_type'], string> = {
   post: 'a post',
   comment: 'a comment',
   username: 'a username',
+  suggestion: 'a suggested genial',
 };
 
 const OUTCOME: Record<ReportReceipt['status'], string> = {

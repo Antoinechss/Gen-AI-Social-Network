@@ -50,6 +50,11 @@ export const colors = {
   },
   ink,
   danger: '#B3261E',
+  /** The world map: water and land, under pins. */
+  map: {
+    sea: '#E8EBFA',
+    land: '#C6C1E6',
+  },
   /** Grid tiles and avatars while their image loads. */
   placeholder: '#D9D7D2',
   /**
