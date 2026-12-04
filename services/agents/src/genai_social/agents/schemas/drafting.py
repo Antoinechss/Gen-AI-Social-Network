@@ -270,7 +270,8 @@ class VisualSpec(BaseModel):
         if most is not None and length > most:
             raise ValueError(
                 f"prompt and negative_prompt have {length} characters together, but "
-                f"at most {most} are allowed"
+                f"at most {most} are allowed: remove at least "
+                f"{length - most * 3 // 4} characters"
             )
         return self
 

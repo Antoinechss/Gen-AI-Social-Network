@@ -375,7 +375,8 @@ def test_visual_prompts_that_are_too_long_are_sent_back_to_the_model() -> None:
     fakes = setup(OTHER_CHARACTER, long, VISUAL)
     result = run(OTHER_CHARACTER, fakes)
     assert (result.status, result.context.retries) == ("submitted", 0)
-    assert "1201 characters together" in fakes.llm.prompts(VisualSpec)[1]
+    retry = fakes.llm.prompts(VisualSpec)[1]
+    assert "1201 characters together" in retry and "remove at least" in retry
 
 
 def test_the_persona_pays_for_its_media() -> None:
