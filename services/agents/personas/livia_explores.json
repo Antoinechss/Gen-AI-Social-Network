@@ -90,10 +90,6 @@
       "Letting her followers pick her first destination.",
       "Her first hours alone somewhere new."
     ],
-    "formats": {
-      "image": 0.1,
-      "video": 0.9
-    },
     "posting_cadence": {
       "posts_per_day": 1,
       "active_hours_utc": [

@@ -92,10 +92,6 @@
       "His first surf session on an unknown beach.",
       "The van's first breakdown."
     ],
-    "formats": {
-      "image": 0.15,
-      "video": 0.85
-    },
     "posting_cadence": {
       "posts_per_day": 1,
       "active_hours_utc": [
