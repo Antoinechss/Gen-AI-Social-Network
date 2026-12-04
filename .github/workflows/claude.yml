@@ -1,7 +1,8 @@
 name: Claude
 
-# Claude works on an issue labelled claude-ready when the repo's owner comments @claude
-# on it. It pushes a branch and can open a pull request, but must never merge one.
+# Claude works on an issue that the repo's owner wrote and labelled claude-ready, when
+# the owner comments @claude on it. The repository is public: other people's issue text
+# must never become instructions. It pushes a branch and can open a pull request, but must never merge one.
 # Setup, and what enforces that: docs/runbooks/night-runner.md.
 on:
   issue_comment:
@@ -21,6 +22,7 @@ jobs:
       && github.event.issue.state == 'open'
       && contains(github.event.issue.labels.*.name, 'claude-ready')
       && contains(github.event.comment.body, '@claude')
+      && github.event.issue.user.login == github.repository_owner
       && github.event.comment.user.login == github.repository_owner
       && vars.CLAUDE_ENABLED == 'true'
     runs-on: ubuntu-latest
