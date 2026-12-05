@@ -16,6 +16,8 @@
   .alerts { list-style: none; padding: 0; margin: 0 0 2.5rem; }
   .alerts li { display: flex; gap: .75rem; align-items: baseline; padding: .75rem 0; border-bottom: 1px solid var(--line); }
   .alerts .state { flex: none; }
+  .upcoming { min-width: 40rem; }
+  .upcoming td { vertical-align: top; }
 </style>
 <h1>Today <span class="muted">since {{ today.since | utc }} UTC · refreshes every 5 minutes</span></h1>
 
@@ -62,6 +64,33 @@
   </ul>
   {% else %}
   <p class="muted">No line waits for approval.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if upcoming is not none %}
+<section aria-label="Coming up">
+  <h2>Coming up</h2>
+  {% if upcoming %}
+  <div class="scroll">
+    <table class="upcoming">
+      <thead><tr><th>Genial</th><th>Next post (Paris)</th><th>Format</th><th>Next idea</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for line in upcoming %}
+        <tr>
+          <td><strong>{{ line.display_name }}</strong><br><span class="muted">@{{ line.handle }}</span></td>
+          <td class="when">{% if line.next_at %}{{ line.next_at.strftime("%a %-d %b, %H:%M") }}{% else %}<span class="muted">–</span>{% endif %}</td>
+          <td>{% if line.format %}{{ line.format }}{% else %}<span class="muted">–</span>{% endif %}</td>
+          <td>{% if line.idea %}{{ line.idea }}<br>{% endif %}<span class="muted">{{ line.idea_source }}</span></td>
+          <td>{{ state(line.level, line.status) }}{% if line.detail %}<br><span class="muted">{{ line.detail }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">As things stand now: the daily reflection can change an idea, and a video the budgets can't pay for becomes a photo post.</p>
+  {% else %}
+  <p class="muted">No genial yet.</p>
   {% endif %}
 </section>
 {% endif %}

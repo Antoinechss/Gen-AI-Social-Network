@@ -831,6 +831,14 @@ words, with **approve** and **reject**. Nothing the agents write shows in the ap
 approved; the previous approved line stays until then. A line that changed since the page was
 loaded isn't decided (409). The pin itself needs no approval.
 
+Its **Coming up** block (`admin/upcoming.py`, read-only) lists each genial's next post run,
+the next to run first: the time in Europe/Paris (from its Temporal post schedule, jitter
+applied), the expected format (photo or video, by the storyline and video-calendar rules for
+that date; the budgets can still turn a video into a photo post), the idea Plan would take (the
+next outline item, else a starter idea) and whether it is scheduled, paused (and why), without
+a schedule, or may be skipped because a post run is still open. If Temporal can't be read
+within 5 seconds, times and formats show as not measured.
+
 The **Suggestions** page (`/suggestions`, `admin/suggestions.py`, ADR 0030) lists the genials
 people suggested: reported ones first, then those waiting for a check. **List** (after a
 check), **approve** (with a three-line checklist), **reject** (the author reads the reason)

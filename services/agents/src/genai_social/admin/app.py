@@ -9,6 +9,7 @@ post's card in place instead of reloading the page.
 """
 
 import asyncio
+import logging
 import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
@@ -48,6 +49,13 @@ from genai_social.admin.suggestions import (
 )
 from genai_social.admin.takedown import Takedowns
 from genai_social.admin.today import TodayStore, alerts
+from genai_social.admin.upcoming import (
+    ComingUp,
+    PostSchedules,
+    SchedulesUnavailable,
+    UpcomingStore,
+    coming_up,
+)
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.llm.budget import CATEGORIES
 from genai_social.media.s3 import StorageUnavailable
@@ -127,6 +135,9 @@ def percent(share: Decimal | None) -> str:
     return "–" if share is None else f"{share:.1%}"
 
 
+logger = logging.getLogger(__name__)
+
+
 def utc(at: datetime) -> str:
     return f"{at.astimezone(UTC):%Y-%m-%d %H:%M}"
 
@@ -150,6 +161,8 @@ def create_app(
     caps: Caps,
     today: TodayStore | None = None,
     places: PlaceReview | None = None,
+    upcoming: UpcomingStore | None = None,
+    post_schedules: PostSchedules | None = None,
     suggestions: SuggestionStore | None = None,
     invites: InviteStore | None = None,
     stats: StatsStore | None = None,
@@ -257,6 +270,17 @@ def create_app(
         items = await store.queue()
         return render(request, "queue.html", items=items, now=clock())
 
+    async def upcoming_lines(now: datetime) -> list[ComingUp] | None:
+        if upcoming is None or post_schedules is None:
+            return None
+        genials, video_days = await upcoming.planning(now)
+        try:
+            runs = await post_schedules.read([g.handle for g in genials])
+        except SchedulesUnavailable:
+            logger.warning("can't read the post schedules", exc_info=True)
+            runs = None
+        return coming_up(genials, runs, video_days)
+
     async def today_view(
         request: Request, status_code: int = 200, error: str | None = None
     ) -> Response:
@@ -275,6 +299,7 @@ def create_app(
             spending=daily,
             rate=caps.usd_to_eur,
             statuses=await places.waiting() if places is not None else None,
+            upcoming=await upcoming_lines(now),
             error=error,
         )
 
