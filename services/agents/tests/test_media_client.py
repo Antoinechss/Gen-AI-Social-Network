@@ -277,6 +277,36 @@ def test_fals_own_cost_is_checked_and_the_highest_counts(
     assert (settlement.cost_usd, settlement.mismatch) == (Decimal(cost), mismatch)
 
 
+@pytest.mark.parametrize(
+    ("prices", "problem"),
+    [
+        (
+            answer(403, {"error": {"type": "authorization_error", "message": KEY}}),
+            "HTTP 403 (authorization_error)",
+        ),
+        (answer(429, {"error": {"type": "rate_limited"}}), "HTTP 429 (rate_limited)"),
+        (answer(502, {}), "HTTP 502"),
+        (answer(200, {}), "KeyError"),
+        (NoAnswer("timeout"), "NoAnswer"),
+    ],
+)
+def test_without_fals_price_ours_counts_and_the_log_says_why(
+    prices: Any, problem: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    done = {"video": {"url": "https://v3.fal.media/out.mp4"}}
+    provider = fal_provider(
+        result=[answer(200, done, x_fal_billable_units="30")], prices=prices
+    )
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, provider)
+    with caplog.at_level(logging.WARNING):
+        attempt(lab, video())
+    [settlement] = lab.ledger.settlements.values()
+    assert (settlement.cost_usd, settlement.reported_usd) == (Decimal("0.60"), None)
+    assert f"(30 billable units): price lookup: {problem}" in caplog.text
+    leaked = KEY in caplog.text
+    assert not leaked
+
+
 @pytest.mark.parametrize("name", ["fal", "replicate"])
 def test_a_backend_without_confirmed_prices_does_not_start(
     name: ProviderName, tmp_path: Path
