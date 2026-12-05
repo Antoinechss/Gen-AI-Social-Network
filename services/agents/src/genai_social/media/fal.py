@@ -68,6 +68,8 @@ def error_types(answer: Answer) -> list[str]:
         if isinstance(detail, list)
         else []
     )
+    if isinstance(error := data.get("error"), dict):  # the platform API's errors
+        found.append(error.get("type"))
     found += [data.get("error_type"), answer.headers.get("x-fal-error-type")]
     return list(dict.fromkeys(t[:60] for t in found if isinstance(t, str)))
 
@@ -258,17 +260,23 @@ class FalMediaClient(PaidMediaClient):
 
     async def _reported_usd(self, job: MediaJob, result: Answer) -> Decimal | None:
         """What fal says it billed: its units at its current price. None if it doesn't
-        say. Used to check prices.toml, so it never uses our own price."""
+        say, or if the price can't be read: the ledger then counts our own price. Used
+        to check prices.toml, so it never uses ours."""
         header = result.headers.get("x-fal-billable-units")
         if header is None:
             return None
+        units: Decimal | None = None
         try:
             units = Decimal(header)
             if units == 0:
                 return Decimal(0)
             query = urlencode({"endpoint_id": job.model})
-            prices = (await self._get(f"{PRICING_URL}?{query}")).json()["prices"]
-            [price] = [p for p in prices if p["endpoint_id"] == job.model]
+            answer = await self._get(f"{PRICING_URL}?{query}")
+            if answer.status != 200:
+                return self._no_cost(job, units, self._describe(answer))
+            [price] = [
+                p for p in answer.json()["prices"] if p["endpoint_id"] == job.model
+            ]
             if price["currency"] != "USD":
                 raise ValueError(price["currency"])
             cost = units * Decimal(str(price["unit_price"]))
@@ -280,6 +288,15 @@ class FalMediaClient(PaidMediaClient):
             KeyError,
             TypeError,
         ) as exc:
-            logger.warning("couldn't work out fal's cost: %s", type(exc).__name__)
-            return None
+            return self._no_cost(job, units, type(exc).__name__)
         return cost if cost.is_finite() and cost >= 0 else None
+
+    @staticmethod
+    def _no_cost(job: MediaJob, units: Decimal | None, problem: str) -> None:
+        """The units are logged, to compare with fal's dashboard."""
+        logger.warning(
+            "couldn't work out fal's cost for %s (%s billable units): price lookup: %s",
+            job.model,
+            "unreadable" if units is None else units,
+            problem,
+        )
