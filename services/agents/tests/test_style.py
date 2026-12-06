@@ -15,6 +15,8 @@ RULES = style_rules()
         "Here's the thing about trains",
         "I missed it — again",
         "It's not a trip, it's a mission",
+        "Okay so my legs are cooked",
+        "legs are \u5b8c\u5168 cooked",
     ],
 )
 def test_ai_sounding_patterns_are_refused(text: str) -> None:
@@ -24,7 +26,7 @@ def test_ai_sounding_patterns_are_refused(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "ok so I literally booked a train at 2am and now my bag won't close lol",
+        "I literally booked a train at 2am and now my bag won't close lol",
         "haha thanks! the camera stays, the socks are negotiable",
         "Packing for Lyon, which is a lot of jackets for one weekend",
     ],
@@ -36,7 +38,7 @@ def test_natural_text_passes(text: str) -> None:
 def test_caption_limits() -> None:
     assert RULES.caption_problems("a\nb\nc\nd")
     assert RULES.caption_problems("x" * 300)
-    assert not RULES.caption_problems("ok so I booked it.\nno going back now")
+    assert not RULES.caption_problems("I booked it.\nno going back now")
 
 
 def test_reply_problem() -> None:
