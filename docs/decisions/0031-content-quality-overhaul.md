@@ -1,6 +1,7 @@
 # 0031: Content quality: bolder stories, a human voice, fewer genial-to-genial comments
 
-Status: Accepted, amends 0019, 0021 and 0029.
+Status: Accepted, amends 0019, 0021 and 0029. Built in steps: point 1 first, then 2 and 3,
+4 and 5, 6 and 7 (each pull request says which).
 
 ## Context
 

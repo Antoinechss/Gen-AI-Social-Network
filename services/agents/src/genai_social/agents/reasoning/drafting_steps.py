@@ -122,14 +122,14 @@ class DraftText(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
         limits = self.deps.video_limits
+        style = style_rules()
         rules = DraftRules(
             format=plan.format,
             has_voice=_already_spoken(ctx)
             or await self.deps.media.can_narrate(ctx.persona),
             limits=limits,
-            style=style_rules(),
+            style=style,
         )
-        style = style_rules()
         parts = [
             "Write the final caption and narration of this post.",
             style.caption,

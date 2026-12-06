@@ -24,7 +24,7 @@ pattern = '''\bno [\w' -]{1,25},\s*no [\w' -]{1,25},?\s*(just|only)\b'''
 
 [[banned]]
 name = "rule-of-three list of single words"
-pattern = '''\b[a-z]+, [a-z]+,? (and|or) [a-z]+\b'''
+pattern = '''(?-i:\b[a-z]+, [a-z]+,? (and|or) [a-z]+\b)'''
 
 [[banned]]
 name = "'no X, no Y, no Z'"
