@@ -3,12 +3,17 @@
 
 [video]
 provider = "kling-v4"
-# A video is a single take of 30 s (ADR 0028): about 70 spoken words.
+# A video is 30 s of 3 to 5 shots with cuts (ADR 0031, Kling's multi_prompt, the same
+# price as one take).
 min_duration_s = 30
 max_duration_s = 30
 default_duration_s = 30
 # Narration must fit the video at this speaking speed.
-words_per_second = 2.5
+words_per_second = 3.2
+min_shots = 3
+max_shots = 5
+min_shot_s = 3
+max_shot_s = 12
 # The most characters a model can write in an image or video's prompts (what it shows and
 # what it must not contain, together). Code then adds the character and narration. If they
 # leave less room than this, the model gets less, but never under min_visual_chars.

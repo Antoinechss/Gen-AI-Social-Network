@@ -42,3 +42,5 @@ Kling 4.0 could be used as read on its pages. It also set budgets the owner then
   posts.
 - fal's page states no separate price for audio. If a bill shows one, `prices.toml` gets a
   new entry.
+
+Amended by [0031](0031-content-quality-overhaul.md): a video is now 30 s of 3 to 5 shots sent as `multi_prompt` (same duration and price), not a single take.

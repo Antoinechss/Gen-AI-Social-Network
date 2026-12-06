@@ -33,7 +33,15 @@ from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.fakes.story import InMemoryStoryStore
 from tests.fakes import FakeDeps, FakeMemory
-from tests.helpers import EMBODIED, human_comment, in_temporal, plan, run, setup
+from tests.helpers import (
+    EMBODIED,
+    VISUAL,
+    human_comment,
+    in_temporal,
+    plan,
+    run,
+    setup,
+)
 from tests.timing import wait_for_event
 
 PID = EMBODIED.core.id
@@ -101,7 +109,7 @@ def test_a_side_characters_look_is_kept_and_only_the_visuals_are_made_again() ->
         )
     )
     fakes, store = with_canon(
-        VisualSpec(prompt="Bo, clean shaven, at the market"),
+        VisualSpec(prompt="Bo, clean shaven, at the market", shots=VISUAL.shots),
         changed,
         SideCharacterVerdict(),
     )

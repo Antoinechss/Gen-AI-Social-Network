@@ -30,6 +30,7 @@ from genai_social.agents.schemas.drafting import (
     MediaInspection,
     PageChoice,
     PostDraft,
+    ShotDraft,
     SourcedNotes,
     SourceQuote,
     TextCritique,
@@ -82,6 +83,26 @@ def _daily_reflection(prompt: str) -> DailyReflection:
             )
             if ids
             else ()
+        ),
+    )
+
+
+VIDEO_FORMAT = re.compile(r"Format: video, (\d+) seconds")
+
+
+def _visual(prompt: str) -> VisualSpec:
+    """An image, or a video in three shots."""
+    video = VIDEO_FORMAT.search(prompt)
+    if video is None:
+        return VisualSpec(prompt="a placeholder image")
+    total = int(video.group(1))
+    first = total // 3
+    lengths = (first, first, total - 2 * first)
+    return VisualSpec(
+        prompt="a placeholder video",
+        shots=tuple(
+            ShotDraft(prompt=f"placeholder shot {n}", duration_s=s)
+            for n, s in enumerate(lengths, start=1)
         ),
     )
 
@@ -206,7 +227,7 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
             ClaimCheck(claim="A canned claim.", supported=True, quote_numbers=(1,)),
         )
     ),
-    VisualSpec: lambda _: VisualSpec(prompt="a placeholder image"),
+    VisualSpec: lambda prompt: _visual(prompt),
     TextCritique: lambda _: TextCritique(
         passed=True, persona_fit=1, plan_adherence=1, action="accept"
     ),

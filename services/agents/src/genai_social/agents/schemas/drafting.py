@@ -23,6 +23,7 @@ from genai_social.agents.reasoning.style import StyleRules
 from genai_social.agents.schemas.loop import (
     MAX_ALT_TEXT,
     MAX_CAPTION_LENGTH,
+    MAX_SHOTS,
     MAX_SLIDES,
     AspectRatio,
     MediaType,
@@ -39,6 +40,8 @@ VISUAL_CHARS_KEY = "max_visual_chars"
 the character and narration, which code adds, still fit the provider's limit."""
 IMAGE_COUNT_KEY = "image_count"
 """Validation context of MediaInspection: how many images the model was given."""
+SHOTS_KEY = "shot_rules"
+"""Validation context of VisualSpec: a ShotRules, for a video."""
 RULES_KEY = "draft_rules"
 """Validation context of PostDraft: a DraftRules."""
 
@@ -250,6 +253,21 @@ class FactCheck(BaseModel):
 # --- Spec ---
 
 
+@dataclass(frozen=True)
+class ShotRules:
+    limits: VideoLimits
+    duration_s: int
+
+
+class ShotDraft(BaseModel):
+    """One shot as the model writes it. Code splits the narration between the shots."""
+
+    model_config = ConfigDict(frozen=True)
+
+    prompt: str = Field(min_length=1, description="What this shot shows; visuals only.")
+    duration_s: int = Field(ge=1, le=30, description="Length of the shot in seconds.")
+
+
 class VisualSpec(BaseModel):
     """What the model decides about the media. The rest of the generation spec (words,
     voice, duration, reference images) comes from the draft and the persona."""
@@ -273,6 +291,11 @@ class VisualSpec(BaseModel):
         max_length=MAX_SLIDES,
         description="Photo posts: up to 3 more images after the cover.",
     )
+    shots: tuple[ShotDraft, ...] = Field(
+        default=(),
+        max_length=MAX_SHOTS,
+        description="Videos: 3 to 5 shots with cuts; prompt is what they share.",
+    )
 
     @model_validator(mode="after")
     def _check_length(self, info: ValidationInfo) -> Self:
@@ -280,12 +303,38 @@ class VisualSpec(BaseModel):
         longest = max(
             len(p) for p in (self.prompt, *(s.prompt for s in self.more_slides))
         )
+        longest += sum(len(s.prompt) for s in self.shots)
         length = longest + len(self.negative_prompt)
         if most is not None and length > most:
             raise ValueError(
                 f"prompt and negative_prompt have {length} characters together, but "
                 f"at most {most} are allowed: remove at least "
                 f"{length - most * 3 // 4} characters"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _check_shots(self, info: ValidationInfo) -> Self:
+        rules = (info.context or {}).get(SHOTS_KEY)
+        if not isinstance(rules, ShotRules):
+            return self
+        limits, shots = rules.limits, self.shots
+        if not limits.min_shots <= len(shots) <= limits.max_shots:
+            raise ValueError(
+                f"a video has {limits.min_shots} to {limits.max_shots} shots, with "
+                f"cuts between them: got {len(shots)}"
+            )
+        for number, shot in enumerate(shots, start=1):
+            if not limits.min_shot_s <= shot.duration_s <= limits.max_shot_s:
+                raise ValueError(
+                    f"shot {number} lasts {shot.duration_s} s: each shot lasts "
+                    f"{limits.min_shot_s} to {limits.max_shot_s} s"
+                )
+        total = sum(s.duration_s for s in shots)
+        if total != rules.duration_s:
+            raise ValueError(
+                f"the shots last {total} s together: they must add up to "
+                f"{rules.duration_s} s"
             )
         return self
 

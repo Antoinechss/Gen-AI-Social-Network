@@ -89,3 +89,21 @@ def test_replies_and_comments_that_sound_like_an_ai_are_dropped() -> None:
     )
     kept = EngagementActivities._in_style(ReplyBatch(replies=(good, bad)), "x")
     assert kept.replies == (good,)
+
+
+def test_the_narration_is_split_between_the_shots_at_sentence_ends() -> None:
+    from genai_social.agents.reasoning.drafting_steps import (
+        framings,
+        split_narration,
+    )
+    from genai_social.agents.schemas.drafting import ShotDraft
+
+    shots = tuple(ShotDraft(prompt="p", duration_s=d) for d in (10, 10, 10))
+    narration = " ".join(["one two three four."] * 9)  # 36 words
+    parts = [str(s["says"]) for s in split_narration(shots, narration)]
+    assert " ".join(parts) == narration
+    assert all(p.endswith(".") for p in parts) and len(parts) == 3
+    assert [s["says"] for s in split_narration(shots, None)] == ["", "", ""]
+    # Four images of a photo post never share a framing; other topics start elsewhere.
+    assert len(set(framings("a", 4))) == 4
+    assert len({framings(t, 1)[0] for t in "abcdefgh"}) > 1

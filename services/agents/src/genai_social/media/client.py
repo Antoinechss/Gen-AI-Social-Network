@@ -314,7 +314,10 @@ class PaidMediaClient(ABC):
         return job.output
 
     def _check(self, request: Request) -> None:
-        prompt = str(request.body.get("prompt", ""))
+        shots = request.body.get("multi_prompt") or []
+        prompt = str(request.body.get("prompt", "")) + "".join(
+            str(s.get("prompt", "")) for s in shots
+        )
         most = self._config.max_prompt_chars
         if len(prompt) > most:
             raise StepFailed(

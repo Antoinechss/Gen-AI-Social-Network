@@ -95,11 +95,10 @@ class FalMediaClient(PaidMediaClient):
     def _video(
         self, spec: GenerationSpec, references: list[Asset], voice_id: str | None
     ) -> Request:
-        """Kling 4.0: one 30 s take at 720p and 9:16, with the character bound to
+        """Kling 4.0: 30 s at 720p and 9:16, in shots (`multi_prompt`, ADR 0031) or one take, with the character bound to
         @Element1 and its reference images sent on every call. Every setting that
         changes the price or the shape is sent, so none falls back to the provider's
-        default (1080p, 16:9). The model makes its own audio. Never `multi_prompt` or
-        `video_urls`."""
+        default (1080p, 16:9). The model makes its own audio. Never `video_urls`."""
         if len(references) < 2:
             raise StepFailed("fal needs the character's reference images for a video")
         if spec.narration_script and not voice_id:
@@ -113,11 +112,7 @@ class FalMediaClient(PaidMediaClient):
         }
         if voice_id:
             element["voice_id"] = voice_id
-        prompt = f"@Element1 is the main character. {SINGLE_TAKE} {spec.prompt}"
-        if spec.narration_script:
-            prompt += f'\n@Element1 says: "{spec.narration_script}"'
         body: dict[str, Any] = {
-            "prompt": self._with_negative(prompt, spec),
             "duration": VIDEO_SECONDS,
             "resolution": VIDEO_RESOLUTION,
             "aspect_ratio": VIDEO_ASPECT_RATIO,
@@ -125,8 +120,33 @@ class FalMediaClient(PaidMediaClient):
             "keep_audio": False,
             "elements": [element],
         }
+        if spec.shots:
+            body["multi_prompt"] = self._shots(spec)
+        else:
+            prompt = f"@Element1 is the main character. {SINGLE_TAKE} {spec.prompt}"
+            if spec.narration_script:
+                prompt += f'\n@Element1 says: "{spec.narration_script}"'
+            body["prompt"] = self._with_negative(prompt, spec)
         units = Units(audio_seconds=Decimal(VIDEO_SECONDS))
         return Request("video", self._config.video_with_references, body, units)
+
+    def _shots(self, spec: GenerationSpec) -> list[dict[str, Any]]:
+        """Kling's `multi_prompt`: one entry per shot, whose lengths add up to the video's.
+        The first carries the setting and the character's look, and every shot says who
+        speaks and what, as a single take would."""
+        shots = []
+        for number, shot in enumerate(spec.shots, start=1):
+            text = (
+                f"@Element1 is the main character. {spec.prompt}\n{shot.prompt}"
+                if number == 1
+                else f"Same character, setting and look. {shot.prompt}"
+            )
+            if shot.says.strip():
+                text += f'\n@Element1 says: "{shot.says.strip()}"'
+            if number == len(spec.shots):
+                text = self._with_negative(text, spec)
+            shots.append({"prompt": text, "duration": shot.duration_s})
+        return shots
 
     def _image(self, spec: GenerationSpec, references: list[Asset]) -> Request:
         model = self._config.image_with_references if references else self._config.image
