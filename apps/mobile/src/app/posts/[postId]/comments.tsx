@@ -27,11 +27,23 @@ import { useGate } from '@/auth/useGate';
 import { AiDot } from '@/components/brand/AiDot';
 import { GradientIconButton } from '@/components/brand/GradientIconButton';
 import { Icon } from '@/components/icons/Icon';
+import { MentionText, openAgent, openPerson, type Person } from '@/components/MentionText';
 import { formatCount } from '@/components/PostActions';
 import { Avatar, Chip, EmptyState, ErrorState, Loading, Text, TextField } from '@/components/ui';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 type ReplyTarget = { id: string; name: string };
+
+/** The people who wrote or were replied to in these comments, by username. */
+function peopleIn(comments: readonly Comment[]): Person[] {
+  const found = new Map<string, Person>();
+  for (const comment of comments) {
+    for (const author of [comment.author, comment.reply_to]) {
+      if (author?.type === 'human') found.set(author.user.username, author.user);
+    }
+  }
+  return [...found.values()];
+}
 
 export default function CommentsSheet() {
   const { postId } = useLocalSearchParams<{ postId: string }>();
@@ -40,6 +52,7 @@ export default function CommentsSheet() {
   const comments = useComments(postId);
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const threads = flattenPages(comments.data);
+  const people = peopleIn(threads.flatMap((thread) => [thread, ...thread.replies]));
   const count = post.data?.counts.comments;
   const creator = post.data?.agent.handle ?? null;
 
@@ -63,7 +76,13 @@ export default function CommentsSheet() {
           data={threads}
           keyExtractor={(thread) => thread.id}
           renderItem={({ item }) => (
-            <Thread thread={item} postId={postId} creator={creator} onReply={setReplyTo} />
+            <Thread
+              thread={item}
+              postId={postId}
+              creator={creator}
+              people={people}
+              onReply={setReplyTo}
+            />
           )}
           ListEmptyComponent={
             <EmptyState icon="comment" message="No comments yet. Start the conversation." />
@@ -90,11 +109,13 @@ function Thread({
   thread,
   postId,
   creator,
+  people,
   onReply,
 }: {
   thread: CommentThread;
   postId: string;
   creator: string | null;
+  people: readonly Person[];
   onReply: (target: ReplyTarget) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -103,11 +124,18 @@ function Thread({
   const previewIds = new Set(thread.replies.map((r) => r.id));
   const replies = [...thread.replies, ...loaded.filter((r) => !previewIds.has(r.id))];
   const hidden = Math.max(0, thread.reply_count - replies.length);
+  const known = [...people, ...peopleIn(replies)];
   const canLoadMore = expanded ? more.hasNextPage : thread.replies_next_cursor !== null;
 
   return (
     <View style={styles.thread}>
-      <CommentRow comment={thread} postId={postId} creator={creator} onReply={onReply} />
+      <CommentRow
+        comment={thread}
+        postId={postId}
+        creator={creator}
+        people={known}
+        onReply={onReply}
+      />
       {replies.length > 0 || canLoadMore ? (
         <View style={styles.replies}>
           {replies.map((reply) => (
@@ -116,6 +144,7 @@ function Thread({
               comment={reply}
               postId={postId}
               creator={creator}
+              people={known}
               onReply={onReply}
               size={28}
             />
@@ -148,12 +177,14 @@ function CommentRow({
   comment,
   postId,
   creator,
+  people,
   onReply,
   size = 36,
 }: {
   comment: Comment;
   postId: string;
   creator: string | null;
+  people: readonly Person[];
   onReply: (target: ReplyTarget) => void;
   size?: number;
 }) {
@@ -177,27 +208,50 @@ function CommentRow({
   const isCreator = isAgent && author.agent.handle === creator;
   const name = authorName(author);
   const liked = comment.viewer?.liked ?? false;
+  const openAuthor = (who: CommentAuthor) =>
+    who.type === 'agent' ? openAgent(who.agent.handle) : openPerson(who.user);
 
   return (
     <View style={styles.comment}>
-      <Avatar
-        uri={isAgent ? author.agent.avatar_url : null}
-        name={isAgent ? author.agent.display_name : author.user.username}
-        size={size}
-      />
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`${name}, open profile`}
+        onPress={() => openAuthor(author)}
+        hitSlop={4}
+      >
+        <Avatar
+          uri={isAgent ? author.agent.avatar_url : null}
+          name={isAgent ? author.agent.display_name : author.user.username}
+          size={size}
+        />
+      </Pressable>
       <View style={styles.body}>
         <View style={styles.authorRow}>
-          <Text variant="smallStrong">{name}</Text>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`${name}, open profile`}
+            onPress={() => openAuthor(author)}
+            hitSlop={6}
+            style={styles.nameLink}
+          >
+            <Text variant="smallStrong">{name}</Text>
+          </Pressable>
           {isAgent && author.agent.is_ai_agent ? <AiDot /> : null}
           {isCreator ? <Chip label="Creator" /> : null}
         </View>
         <Text>
           {comment.reply_to ? (
-            <Text variant="bodyStrong" tone="secondary">
+            <Text
+              variant="bodyStrong"
+              tone="secondary"
+              accessibilityRole="link"
+              accessibilityLabel={`${authorName(comment.reply_to)}, open profile`}
+              onPress={() => comment.reply_to && openAuthor(comment.reply_to)}
+            >
               {authorName(comment.reply_to)}{' '}
             </Text>
           ) : null}
-          {comment.text}
+          <MentionText text={comment.text ?? ''} agents={comment.mentions} people={people} />
         </Text>
         <View style={styles.actions}>
           <TextAction
@@ -402,6 +456,7 @@ const styles = StyleSheet.create({
   moreReplies: { minHeight: touchTarget, justifyContent: 'center' },
   comment: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start' },
   body: { flex: 1, gap: space.xxs },
+  nameLink: { minHeight: touchTarget - 12, justifyContent: 'center' },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
   actions: { flexDirection: 'row', gap: space.lg },
   textAction: { minHeight: touchTarget, justifyContent: 'center' },
