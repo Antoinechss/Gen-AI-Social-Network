@@ -87,6 +87,25 @@ def framings(topic: str, count: int) -> tuple[str, ...]:
     return tuple(FRAMINGS[(start + n * 3) % len(FRAMINGS)] for n in range(count))
 
 
+def fit_durations(
+    shots: tuple[ShotDraft, ...], total: int, low: int, high: int
+) -> tuple[ShotDraft, ...]:
+    """The shots with their lengths evened out to add up to `total`, one second at a
+    time on the shot with the most room, each staying within low..high."""
+    lengths = [s.duration_s for s in shots]
+    while (gap := total - sum(lengths)) != 0:
+        step = 1 if gap > 0 else -1
+        room = [(high - n if step > 0 else n - low, i) for i, n in enumerate(lengths)]
+        spare, index = max(room)
+        if spare <= 0:
+            break
+        lengths[index] += step
+    return tuple(
+        s.model_copy(update={"duration_s": n})
+        for s, n in zip(shots, lengths, strict=True)
+    )
+
+
 def split_narration(
     shots: tuple[ShotDraft, ...], narration: str | None
 ) -> tuple[dict[str, object], ...]:
@@ -323,10 +342,10 @@ class WriteSpec(DepsStep):
                         "Describe the media of this post for the generator. Its words are "
                         "final: don't write any narration or voice. Any on-screen text may "
                         "only repeat the caption or narration, with no new facts. "
-                        f"prompt and negative_prompt: at most {most} characters "
-                        f"together, and aim for {aim} (about {aim // CHARS_PER_WORD} "
-                        "words in all): a longer answer is refused. Keep the "
-                        "negative_prompt to a few words."
+                        f"prompt, negative_prompt and every shot's prompt: at most {most} "
+                        f"characters together, and aim for {aim} (about "
+                        f"{aim // CHARS_PER_WORD} words in all): a longer answer is "
+                        "refused. Keep the negative_prompt to a few words."
                     ),
                     (
                         PHOTO_STYLE
@@ -387,8 +406,9 @@ class WriteSpec(DepsStep):
             "prompt is the setting and the look all shots share; each shot's prompt "
             f"says only what is new in it. Shot lengths are whole seconds, "
             f"{limits.min_shot_s} to {limits.max_shot_s} each, adding up to "
-            f"{draft.duration_s:g}. {spoken}Keep the energy up: no long static "
-            "moments."
+            f"{draft.duration_s:g}. {spoken}Keep every shot's prompt to one or two "
+            "short sentences: all the prompts together share one small character "
+            "budget. Keep the energy up: no long static moments."
         )
 
     def _spec(
@@ -412,7 +432,11 @@ class WriteSpec(DepsStep):
                 f"{duration:g} s is outside {self.deps.video_limits.provider}'s limits"
             )
         fields["duration_s"] = duration
-        fields["shots"] = split_narration(visual.shots, draft.narration)
+        limits = self.deps.video_limits
+        shots = fit_durations(
+            visual.shots, round(duration), limits.min_shot_s, limits.max_shot_s
+        )
+        fields["shots"] = split_narration(shots, draft.narration)
         if draft.narration is None:
             fields |= {
                 "audio": "ambient",

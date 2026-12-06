@@ -109,3 +109,34 @@ def test_the_narration_is_split_between_the_shots_at_sentence_ends() -> None:
     # Four images of a photo post never share a framing; other topics start elsewhere.
     assert len(set(framings("a", 4))) == 4
     assert len({framings(t, 1)[0] for t in "abcdefgh"}) > 1
+
+
+def test_shot_lengths_that_miss_the_total_by_a_little_are_evened_out() -> None:
+    from genai_social.agents.reasoning.drafting_steps import fit_durations
+    from genai_social.agents.schemas.drafting import ShotDraft
+
+    def lengths(*ds: int) -> tuple[ShotDraft, ...]:
+        return tuple(ShotDraft(prompt="p", duration_s=d) for d in ds)
+
+    for given in ((8, 8, 8, 8), (10, 10, 10, 10, 3), (12, 12, 12), (3, 3, 3, 3, 3)):
+        fitted = fit_durations(lengths(*given), 30, 3, 12)
+        assert sum(s.duration_s for s in fitted) == 30
+        assert all(3 <= s.duration_s <= 12 for s in fitted)
+
+
+def test_the_validator_allows_a_small_gap_in_the_shots_and_refuses_a_big_one() -> None:
+    from pydantic import ValidationError
+
+    from genai_social.agents.media_limits import load_video_limits
+    from genai_social.agents.schemas.drafting import SHOTS_KEY, ShotRules, VisualSpec
+
+    def spec(*ds: int) -> dict[str, object]:
+        return {
+            "prompt": "p",
+            "shots": [{"prompt": "s", "duration_s": d} for d in ds],
+        }
+
+    context = {SHOTS_KEY: ShotRules(load_video_limits(), 30)}
+    VisualSpec.model_validate(spec(8, 8, 8, 8), context=context)  # 32 s, not 30
+    with pytest.raises(ValidationError, match="add up to about 30"):
+        VisualSpec.model_validate(spec(3, 3, 3), context=context)
