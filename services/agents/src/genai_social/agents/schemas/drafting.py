@@ -253,6 +253,10 @@ class FactCheck(BaseModel):
 # --- Spec ---
 
 
+SHOT_SUM_SLACK_S = 6
+"""How far the shots' lengths may be from the video's, before the model is asked again."""
+
+
 @dataclass(frozen=True)
 class ShotRules:
     limits: VideoLimits
@@ -331,9 +335,10 @@ class VisualSpec(BaseModel):
                     f"{limits.min_shot_s} to {limits.max_shot_s} s"
                 )
         total = sum(s.duration_s for s in shots)
-        if total != rules.duration_s:
+        # Models miscount: code evens out a small gap (`fit_durations`).
+        if abs(total - rules.duration_s) > SHOT_SUM_SLACK_S:
             raise ValueError(
-                f"the shots last {total} s together: they must add up to "
+                f"the shots last {total} s together: they must add up to about "
                 f"{rules.duration_s} s"
             )
         return self
