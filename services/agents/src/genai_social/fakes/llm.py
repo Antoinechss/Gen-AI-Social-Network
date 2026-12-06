@@ -70,7 +70,7 @@ REPLY_LIMIT = re.compile(r"at most (\d+)")
 
 
 def _daily_reflection(prompt: str) -> DailyReflection:
-    ids = tuple(dict.fromkeys(UUID(i) for i in COMMENT_ID.findall(prompt)))[:2]
+    ids = tuple(dict.fromkeys(UUID(i) for i in COMMENT_ID.findall(prompt)))[:6]
     return DailyReflection(
         insights=("offline mode: a quiet day",),
         life_timeline_summary="Nothing happened; the offline LLM is in charge.",
@@ -126,7 +126,7 @@ def _story_update(prompt: str) -> StoryUpdate:
             ArcDraft(
                 title=f"Offline arc {tag}",
                 premise="A canned premise.",
-                stakes="A canned stake.",
+                stakes="The offline persona loses its canned deadline unless this works.",
                 target_days=7,
             )
             if wants_arc
@@ -140,11 +140,50 @@ def _story_update(prompt: str) -> StoryUpdate:
     )
 
 
+SYLLABLES = [
+    "ba",
+    "be",
+    "bi",
+    "bo",
+    "bu",
+    "ka",
+    "ke",
+    "ki",
+    "ko",
+    "ku",
+    "ma",
+    "me",
+    "mi",
+    "mo",
+    "mu",
+    "ra",
+    "re",
+    "ri",
+    "ro",
+    "ru",
+    "ta",
+    "te",
+    "ti",
+    "to",
+    "tu",
+]
+
+
+def _made_up_words(token: str) -> str:
+    """Three words no earlier topic shares: a repeat check must not fire on fakes."""
+    n = int(token, 16)
+    words = []
+    for _ in range(3):
+        words.append("".join(SYLLABLES[(n >> s) % len(SYLLABLES)] for s in (0, 5, 10)))
+        n //= 7919
+    return " ".join(words)
+
+
 def _plan(prompt: str) -> PostPlan:
     token = uuid4().hex[:8]
     return PostPlan(
         format="image",
-        topic=f"offline topic {token}",
+        topic=_made_up_words(token),
         angle="a canned angle from the offline LLM",
         hook="Offline mode: no model was called.",
         caption_draft=f"Canned caption {token}.",

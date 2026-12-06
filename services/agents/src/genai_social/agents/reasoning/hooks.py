@@ -12,6 +12,7 @@ from uuid import UUID
 
 from genai_social.agents.reasoning.archetype_steps import LogLifeEvent
 from genai_social.agents.reasoning.context import PipelineContext
+from genai_social.agents.reasoning.novelty import BEAT_KEY
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.reasoning.storyline import consume
 from genai_social.agents.schemas.loop import PostPlan, PublishRequest
@@ -104,7 +105,10 @@ async def on_post_approved(
         persona,
         NewEvent(
             kind="post_published",
-            text=f"Published a post about {plan.topic}: {plan.angle}",
+            text=(
+                f"Published a post about {plan.topic}: {plan.angle} "
+                f"{BEAT_KEY}{plan.beat}]"
+            ),
             at=at or datetime.now(UTC),
             refs=(request.request_id,) if request.request_id else (),
             key=f"published:{request.request_id}" if request.request_id else None,

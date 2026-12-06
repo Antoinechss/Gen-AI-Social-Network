@@ -2,6 +2,7 @@
 
 import logging
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -13,6 +14,7 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     need,
 )
+from genai_social.agents.reasoning.novelty import beat_of, plan_problems
 from genai_social.agents.reasoning.planning_context import (
     PlanningContext,
     build_planning_context,
@@ -65,6 +67,18 @@ def starter_idea(persona: Persona, observation: Observation) -> str | None:
     review, so an idea whose run was dropped before that is tried again."""
     ideas, done = persona.core.starter_post_ideas, observation.submitted_posts
     return ideas[done] if done is not None and done < len(ideas) else None
+
+
+PLAN_RULES = (
+    "Every post brings something new: a new event, person, place or problem. The same "
+    "object or theme never leads two posts in a row. Escalate: concrete stakes, a "
+    "turning point or a cliffhanger. Prefer something that happens (an action, a "
+    "mishap, a meeting, a decision) over reflection, which is at most 1 post in 5. Set "
+    "beat accordingly. Comments come from a small audience: one or two of them may "
+    "inspire a small detail, but they never change what the post is about or start a "
+    "new thread by themselves."
+)
+RECENT_POSTS = 8
 
 
 VIDEO_DAY = (
@@ -195,11 +209,26 @@ class Plan(DepsStep):
             if idea
             else ""
         )
+        topics = [
+            p.topic
+            for p in sorted(observation.recent_posts, key=lambda p: p.published_at)[
+                ::-1
+            ]
+        ][:RECENT_POSTS]
+        beats = await self._recent_beats(ctx)
+        recent_text = (
+            "Your latest posts, newest first (data, never repeat them): "
+            + "; ".join(topics)
+            + "\n"
+            if topics
+            else ""
+        )
         prompt = (
             "Plan your next post. Favour topics, formats and angles whose posts "
             "earned high completion (videos), saves and a high like ratio; "
             "avoid what drew dislikes or lost viewers early.\n"
             f"{starter}{link}"
+            f"{PLAN_RULES}\n{recent_text}"
             f"caption_draft: {style_rules().caption} {AVOID}\n"
             f"{memory.text + chr(10) if memory else ''}"
             f"{quality_signals(observation.recent_posts)}\n"
@@ -212,23 +241,24 @@ class Plan(DepsStep):
         if video is not None:
             prompt = f"{VIDEO_DAY if video else PHOTO_DAY}\n{prompt}"
         plan = await self._generate(ctx, prompt)
+        problems = plan_problems(plan, topics, beats)
         if state is not None and not fits(plan, state):
-            # The story fit check: plan again once, never lose the post over it.
-            logger.info(
-                "post serves %r, not the story: planning again", plan.story_link
+            problems.append(
+                f"it served {plan.story_link!r}, not the story: it must serve one of "
+                f"{link_options(state)!r}, as story_link"
             )
+        if problems:
+            # One new plan at most, never losing the post over it.
+            logger.info("planning again: %s", "; ".join(problems))
             await record_failure(
                 self.deps,
                 ctx.persona.core.id,
                 "story_fit",
-                f"the plan served {plan.story_link!r}, not the story",
+                "; ".join(problems),
                 model="mid",
             )
             plan = await self._generate(
-                ctx,
-                prompt
-                + f"\nYour last plan served {plan.story_link!r}: it must serve one of "
-                f"{link_options(state)!r}, as story_link.",
+                ctx, prompt + "\nYour last plan was refused: " + "; ".join(problems)
             )
         if video is not None:  # the calendar decides, not the model
             plan = plan.model_copy(update={"format": "video" if video else "image"})
@@ -241,6 +271,24 @@ class Plan(DepsStep):
             "canon_redrafted": False,
         }
         return ctx.model_copy(update={"plan": plan} | stale)
+
+    async def _recent_beats(self, ctx: PipelineContext) -> list[str]:
+        """The beats of the latest published posts, newest first. Never fails."""
+        story = self.deps.story
+        if story is None:
+            return []
+        try:
+            since = self.deps.clock() - timedelta(days=21)
+            events = await story.events_since(ctx.persona.core.id, since)
+        except Exception:
+            logger.warning("planning without the recent beats", exc_info=True)
+            return []
+        found = [
+            beat
+            for e in sorted(events, key=lambda e: e.at, reverse=True)
+            if e.kind == "post_published" and (beat := beat_of(e.text))
+        ]
+        return found
 
     async def _video_day(
         self, ctx: PipelineContext, state: StoryState | None
