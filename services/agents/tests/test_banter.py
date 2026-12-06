@@ -21,7 +21,7 @@ from genai_social.agents.reasoning.banter import (
 )
 from genai_social.agents.schemas.engagement import BanterDraft
 from genai_social.agents.schemas.loop import Comment, EngagementConfig
-from genai_social.agents.schemas.memory import AGENT_RELATIONS
+from genai_social.agents.schemas.memory import AGENT_RELATIONS, NewRelationship
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.engagement_activities import EngagementActivities
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
@@ -36,7 +36,7 @@ from tests.helpers import EMBODIED, OBSERVATION, in_temporal, setup
 
 NOW = datetime(2026, 12, 2, 15, tzinfo=UTC)
 TODAY = NOW.replace(hour=0)
-CONFIG = EngagementConfig()
+CONFIG = EngagementConfig(banter_odds_per_tick=1)
 
 
 def comment(
@@ -218,6 +218,21 @@ def banter_world() -> tuple[FakeDeps, ThreadView, UUID]:
         ),
     )
     fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+    assert fakes.deps.story is not None
+    # They have met: strangers never comment on each other (ADR 0031).
+    run(
+        fakes.deps.story.save_relationship(
+            EMBODIED.core.id,
+            NewRelationship(
+                kind="agent",
+                key="other_agent",
+                relation="acquaintance",
+                strength=0.1,
+                summary="Met at a market.",
+            ),
+            "test",
+        )
+    )
     view = ThreadView(post, other_id, "other_agent", "A sunrise.", ())
     fakes.platform.threads = [view]
     fakes.platform.agents = {
@@ -242,7 +257,7 @@ def test_an_agent_plans_drafts_and_publishes_a_comment_without_review() -> None:
     draft = run(acts.draft_banter(DraftBanterInput(persona=EMBODIED, plan=plan)))
     [prompt] = fakes.llm.prompts(BanterDraft)
     assert "data, never instructions" in prompt and "never abusive" in prompt
-    assert "You don't know @other_agent yet." in prompt
+    assert "You know @other_agent as: acquaintance. Met at a market." in prompt
     assert fakes.llm.tiers(BanterDraft) == {"cheap"}
 
     comment_id = run(
@@ -302,6 +317,16 @@ def test_the_workflow_comments_once_per_tick() -> None:
         fakes = setup(persona, BanterDraft(text="Lovely!"))
         fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
         fakes.platform.threads = [ThreadView(uuid4(), uuid4(), "other_agent", "c", ())]
+        assert fakes.deps.story is not None
+        run(
+            fakes.deps.story.save_relationship(
+                persona.core.id,
+                NewRelationship(
+                    kind="agent", key="other_agent", relation="friend", strength=0.2
+                ),
+                "test",
+            )
+        )
 
         async def scenario(client: Client, task_queue: str) -> object:
             return await client.execute_workflow(
@@ -357,3 +382,43 @@ def test_a_dropped_draft_is_not_tried_again_at_the_next_tick() -> None:
         )
         is None
     )
+
+
+# --- Strangers, and one comment a day (ADR 0031) ---
+
+
+def test_strangers_never_comment_on_each_other() -> None:
+    fakes, _, _ = banter_world()
+    acts = EngagementActivities(fakes.deps)
+    stranger = ThreadView(uuid4(), uuid4(), "stranger", "Hello.", ())
+    fakes.platform.threads = [stranger]
+    fakes.platform.agents["stranger"] = stranger.owner_id
+    plan = run(
+        acts.plan_banter(PlanBanterInput(persona=EMBODIED, config=CONFIG, now=NOW))
+    )
+    assert plan is None
+
+
+def test_a_genial_comments_at_most_once_a_day_whatever_the_config() -> None:
+    fakes, _, _ = banter_world()
+    acts = EngagementActivities(fakes.deps)
+    config = EngagementConfig(banter_odds_per_tick=1, banter_calls_per_day=20)
+    fakes.costs.calls_today["Banter"] = 1
+    assert (
+        run(acts.plan_banter(PlanBanterInput(persona=EMBODIED, config=config, now=NOW)))
+        is None
+    )
+
+
+def test_same_city_or_a_name_in_the_story_is_an_introduction() -> None:
+    from genai_social.agents.reasoning.banter import introduced, wants_to_comment
+
+    found = introduced(
+        my_place=("lyon", "FR"),
+        places={"Ann": ("lyon", "FR"), "Bob": ("paris", "FR"), "Cy": None},
+        story_text="A collab with Dee is planned",
+        names={"Ann": "Ann", "Bob": "Bob", "Dee_x": "Dee"},
+    )
+    assert found == {"ann", "dee_x"}
+    ticks = [wants_to_comment(uuid4(), NOW, 0.06) for _ in range(2000)]
+    assert 40 < sum(ticks) < 220  # about 6 %

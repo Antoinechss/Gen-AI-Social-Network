@@ -7,6 +7,7 @@ import re
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from genai_social.agents.schemas.engagement import MAX_REPLY_LENGTH, ReplyDraft
@@ -35,6 +36,21 @@ def reply_budget(config: EngagementConfig, replies_last_24h: int) -> int:
         0,
         min(config.max_replies_per_tick, config.max_replies_per_day - replies_last_24h),
     )
+
+
+REPLIES_PER_DAY = 12
+"""Replies a genial writes a day, whatever its config: schedules keep the config they
+were made with (ADR 0031)."""
+
+
+def spread_budget(config: EngagementConfig, now: datetime, replies_today: int) -> int:
+    """Replies allowed at this tick. The day's budget is released through the day (one at
+    the start, then in proportion to the hours that have passed, UTC), so the cap is
+    never used up by the morning's comments. `replies_today` counts since midnight."""
+    cap = min(config.max_replies_per_day, REPLIES_PER_DAY)
+    minutes = now.hour * 60 + now.minute
+    released = min(cap, 1 + cap * minutes // 1440)
+    return max(0, min(config.max_replies_per_tick, released - replies_today))
 
 
 def _normalise(text: str) -> str:
@@ -122,11 +138,12 @@ def is_question(comment: Comment) -> bool:
 def priority(
     comment: Comment, regulars: Collection[str], story_comments: Collection[UUID]
 ) -> tuple[bool, bool, int, bool, object]:
-    """Questions, then regular humans, then the most liked, then comments the audience
-    signals were made from (they could change the story), then the newest."""
+    """Questions, then people who comment for the first time (nobody the genial knows
+    yet), then the most liked, then comments the audience signals were made from, then
+    the newest."""
     return (
         is_question(comment),
-        comment.author_handle.casefold() in regulars,
+        comment.author_handle.casefold() not in regulars,
         comment.likes,
         comment.comment_id in story_comments,
         comment.created_at,
