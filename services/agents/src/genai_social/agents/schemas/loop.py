@@ -412,6 +412,12 @@ class EngagementConfig(BaseModel):
     agent_comment_floor: int = Field(
         default=2, ge=0, description="Agent comments a post may always have."
     )
+    banter_odds_per_tick: float = Field(
+        default=0.06,
+        ge=0,
+        le=1,
+        description="Chance, at each tick, that a genial looks for a genial to comment on.",
+    )
     banter_window_hours: int = Field(
         default=48, ge=1, description="How old a post may be to be commented on."
     )

@@ -10,17 +10,26 @@ from uuid import UUID
 from temporalio import activity
 
 from genai_social.agents.reasoning.agent_relationships import record_interaction
-from genai_social.agents.reasoning.banter import choose_target
+from genai_social.agents.reasoning.banter import (
+    MAX_AGENT_COMMENTS_PER_DAY,
+    choose_target,
+    introduced,
+    wants_to_comment,
+)
 from genai_social.agents.reasoning.canon import check_replies
 from genai_social.agents.reasoning.engagement import (
     DroppedReply,
     check_drafts,
     plan_batches,
-    reply_budget,
     select_candidates,
+    spread_budget,
 )
 from genai_social.agents.reasoning.erasure import erase_deleted_comments
-from genai_social.agents.reasoning.ports import CommentCapReached, PipelineDeps
+from genai_social.agents.reasoning.ports import (
+    CommentCapReached,
+    PipelineDeps,
+    StoryStore,
+)
 from genai_social.agents.reasoning.steps import persona_system_prompt
 from genai_social.agents.reasoning.style import AVOID, style_rules
 from genai_social.agents.schemas.engagement import (
@@ -31,6 +40,7 @@ from genai_social.agents.schemas.engagement import (
     ReplyRecord,
 )
 from genai_social.agents.schemas.memory import NewEvent
+from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.common import step_failed_is_non_retryable
 from genai_social.agents.workflows.models import (
     BanterPlan,
@@ -103,9 +113,11 @@ class EngagementActivities:
         if story is None:
             return None
         today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if not wants_to_comment(pid, now, config.banter_odds_per_tick):
+            return None
         with step_failed_is_non_retryable():
             used = await self._deps.costs.calls_on_day(pid, BANTER_STEP, now)
-            if used >= config.banter_calls_per_day:
+            if used >= min(config.banter_calls_per_day, MAX_AGENT_COMMENTS_PER_DAY):
                 logger.warning(
                     "@%s banter skipped: call cap reached (%s/day)",
                     handle,
@@ -128,6 +140,7 @@ class EngagementActivities:
                     known[r.key.casefold()] = r
         except Exception:
             logger.warning("couldn't read relationships for banter", exc_info=True)
+        strangers_out = known.keys() | await self._introduced(persona, story, names)
         dropped: set[tuple[UUID, UUID | None]] = set()
         try:
             since = now - timedelta(hours=config.banter_window_hours)
@@ -146,6 +159,7 @@ class EngagementActivities:
             config=config,
             strength={k: r.strength for k, r in known.items()},
             skip=dropped,
+            known=strangers_out,
         )
         if target is None:
             return None
@@ -163,6 +177,49 @@ class EngagementActivities:
             relation=view.relation if view else None,
             summary=view.summary if view else "",
         )
+
+    async def _introduced(
+        self, persona: Persona, story: StoryStore, names: set[str]
+    ) -> set[str]:
+        """Genials the persona may know without a relationship yet: same city, or named
+        by its story. Never fails the tick (then only known relationships count)."""
+        try:
+            handle = persona.core.handle.casefold()
+            others = {
+                p.core.handle: p
+                for p in await self._deps.personas.all()
+                if p.core.handle.casefold() != handle and p.core.handle in names
+            }
+            version = await story.story_state(persona.core.id)
+            state = version.state if version else None
+            parts: list[str] = []
+            if state is not None:
+                if state.main_arc is not None:
+                    parts += [state.main_arc.title, state.main_arc.premise]
+                parts += [f"{t.title} {t.note}" for t in state.side_threads]
+                parts += [i.idea for i in state.outline]
+            places: dict[str, tuple[str, str] | None] = {}
+            mine = None
+            if self._deps.places is not None:
+                mine = await self._place(persona.core.id)
+                for h, other in others.items():
+                    places[h] = await self._place(other.core.id)
+            return introduced(
+                my_place=mine,
+                places=places,
+                story_text=" ".join(parts),
+                names={h: p.core.display_name for h, p in others.items()},
+            )
+        except Exception:
+            logger.warning("couldn't work out whom the genial knows", exc_info=True)
+            return set()
+
+    async def _place(self, persona_id: UUID) -> tuple[str, str] | None:
+        assert self._deps.places is not None
+        place = await self._deps.places.get(persona_id)
+        if place is None or not place.city:
+            return None
+        return place.city.casefold(), place.country
 
     @activity.defn(name="engagement_draft_banter")
     async def draft_banter(self, request: DraftBanterInput) -> BanterDraft:
@@ -346,6 +403,10 @@ class EngagementActivities:
                 }
             except Exception:
                 logger.warning("couldn't read memory for replies", exc_info=True)
+        midnight = request.now.replace(hour=0, minute=0, second=0, microsecond=0)
+        budget = spread_budget(
+            config, request.now, sum(1 for r in recent if r.replied_at >= midnight)
+        )
         batches = plan_batches(
             comments,
             replied=replied,
@@ -353,7 +414,7 @@ class EngagementActivities:
             regulars=[r.username for r in regulars],
             story_comments=story_comments,
             replies_by_post=Counter(r.post_id for r in recent),
-            budget=reply_budget(config, len(recent)),
+            budget=budget,
             per_post_cap=config.max_replies_per_post_per_day,
             read_per_post=config.max_comments_read,
         )
@@ -366,7 +427,7 @@ class EngagementActivities:
             regulars=tuple(r for r in regulars if r.username.casefold() in names),
             recent_reply_texts=tuple(r.text for r in recent),
             replies_last_24h=len(recent),
-            budget=reply_budget(config, len(recent)),
+            budget=budget,
             calls_left=max(0, config.max_reply_calls_per_day - calls_today),
         )
 
@@ -392,9 +453,13 @@ class EngagementActivities:
                 tier="cheap",
                 system=persona_system_prompt(persona),
                 prompt=(
-                    f"Humans commented under one of your posts. Pick at most "
-                    f"{batch.budget} worth answering and draft one reply each, in your "
-                    f"voice. Engagement style: {persona.core.engagement_style}. Replies: "
+                    f"Humans commented under one of your posts. You can't answer "
+                    f"everyone, and a real creator doesn't: pick at most {batch.budget}, "
+                    "and usually fewer. Questions and people writing for the first "
+                    "time come first; plain praise or a lone emoji can go unanswered "
+                    "(a like is enough). Spread your answers: don't reply to "
+                    f"several comments that say the same thing. Draft one reply each, "
+                    f"in your voice. Engagement style: {persona.core.engagement_style}. Replies: "
                     f"at most {MAX_REPLY_LENGTH} characters, no links, never repeat "
                     f"yourself, never contradict your facts. {style_rules().reply} "
                     f"{AVOID}\n"

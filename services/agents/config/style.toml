@@ -41,3 +41,11 @@ pattern = '''—'''
 [[banned]]
 name = "'Not X, but Y' reveal"
 pattern = '''\bit'?s not (just )?[\w' -]{1,25}[,;] it'?s\b'''
+
+[[banned]]
+name = "'Okay so' opener (it became every genial's tic)"
+pattern = '''^\s*(okay|ok),? so\b'''
+
+[[banned]]
+name = "non-English characters"
+pattern = '''[぀-ヿ㐀-鿿가-힯Ѐ-ӿ]'''

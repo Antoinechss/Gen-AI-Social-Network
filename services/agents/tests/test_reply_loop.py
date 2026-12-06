@@ -61,7 +61,7 @@ def plan(comments, **overrides):  # type: ignore[no-untyped-def]
 # --- Priority and caps ---
 
 
-def test_priority_is_questions_regulars_most_liked_story_then_newest() -> None:
+def test_priority_is_questions_first_timers_most_liked_story_then_newest() -> None:
     post = uuid4()
     question = comment("How long do I bake it?", post=post)
     regular = comment("Great", post=post, author="Ann")
@@ -77,11 +77,11 @@ def test_priority_is_questions_regulars_most_liked_story_then_newest() -> None:
     )
     assert [c.comment_id for c in batch.comments] == [
         question.comment_id,
-        regular.comment_id,
-        liked.comment_id,
+        liked.comment_id,  # first-time commenters come before the regulars
         story.comment_id,
         plain.comment_id,
         older.comment_id,
+        regular.comment_id,
     ]
     assert priority(question, [], []) > priority(liked, [], [])
 

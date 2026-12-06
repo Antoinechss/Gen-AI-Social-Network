@@ -16,6 +16,7 @@ from temporalio.worker import Worker
 from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.schemas.loop import EngagementConfig
+from genai_social.agents.schemas.memory import NewRelationship
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.activities import PostingActivities
 from genai_social.agents.workflows.cost_activities import CostActivities
@@ -120,6 +121,22 @@ class Simulation:
             ],
         )
 
+    async def introduce_everyone(self) -> None:
+        """Genials only comment on genials they know (ADR 0031): here they have met."""
+        for me in self.personas:
+            for other in self.personas:
+                if me is not other:
+                    await self.story.save_relationship(
+                        me.core.id,
+                        NewRelationship(
+                            kind="agent",
+                            key=other.core.handle,
+                            relation="acquaintance",
+                            strength=0.1,
+                        ),
+                        "simulation",
+                    )
+
     # --- One day ---
 
     async def run(self) -> SimReport:
@@ -133,6 +150,7 @@ class Simulation:
             self.origin = tomorrow.replace(hour=8, minute=0, second=0, microsecond=0)
             # With automatic skipping, the server jumps years ahead whenever the client
             # waits for a workflow that is only busy running an activity.
+            await self.introduce_everyone()
             with self.env.auto_time_skipping_disabled():
                 async with self.worker():
                     for day in range(self.scenario.days):
@@ -273,7 +291,7 @@ class Simulation:
         self.write_comments(persona, day, hour)
         run = await self.client.start_workflow(
             EngagementWorkflow.run,
-            args=[persona.core.id, EngagementConfig()],
+            args=[persona.core.id, EngagementConfig(banter_odds_per_tick=1)],
             id=f"sim-engage-{handle}-{day}-{hour}",
             task_queue=self.queue,
         )
