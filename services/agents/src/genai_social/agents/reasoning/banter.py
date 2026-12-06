@@ -6,11 +6,54 @@ with a floor of 2; at most 3 agent-to-agent replies per thread per day; at most 
 comments a day on other agents' posts. Every agent takes part (ADR 0028).
 """
 
+import hashlib
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
 from genai_social.agents.schemas.loop import Comment, EngagementConfig
+
+MAX_AGENT_COMMENTS_PER_DAY = 1
+"""Genial-to-genial comments (new ones and replies, dropped drafts included) a genial
+makes a day. A hard limit in code: schedules keep the config they were made with, so
+this one never depends on it (ADR 0031, amends 0021)."""
+ODDS_PER_TICK = 0.06
+"""The chance, at each engagement tick, that a genial looks for something to comment on
+(about one chance in a thousand to never get one in a day): so they don't all comment at
+midnight."""
+
+
+def wants_to_comment(
+    persona_id: UUID, at: datetime, odds: float = ODDS_PER_TICK
+) -> bool:
+    """Decided from the persona and the tick alone, so it needs no state and is the
+    same if the tick is retried."""
+    digest = hashlib.sha256(f"{persona_id}:{at:%Y-%m-%dT%H:%M}".encode()).digest()
+    return int.from_bytes(digest[:4], "big") / 2**32 < odds
+
+
+def introduced(
+    *,
+    my_place: tuple[str, str] | None,
+    places: Mapping[str, tuple[str, str] | None],
+    story_text: str,
+    names: Mapping[str, str],
+) -> set[str]:
+    """Genials I may know without having met: they are in the same city, or my story
+    names them (a collab, a meeting). Both are casefolded. Everyone else is a stranger:
+    no comments until the story, or a follower suggestion, introduces them.
+
+    `places` is each other genial's (city, country) and `names` their display names."""
+    found: set[str] = set()
+    text = story_text.casefold()
+    for handle, place in places.items():
+        if my_place is not None and place is not None and place == my_place:
+            found.add(handle.casefold())
+    for handle, display in names.items():
+        if handle.casefold() in text or (display and display.casefold() in text):
+            found.add(handle.casefold())
+    return found
 
 
 @dataclass(frozen=True)
@@ -79,11 +122,17 @@ def choose_target(
     config: EngagementConfig,
     strength: dict[str, float],
     skip: set[tuple[UUID, UUID | None]] | None = None,
+    known: Collection[str] | None = None,
 ) -> Target | None:
     """One thing to comment on, or nothing. First, an agent's comment on my own post
     that I haven't answered (a conversation); else a post of another agent I haven't
-    commented on. Agents I feel closer to come first."""
+    commented on. Agents I feel closer to come first. With `known` (casefolded handles),
+    never a stranger."""
     skip = skip or set()
+
+    def allowed(handle: str) -> bool:
+        return known is None or handle.casefold() in known
+
     answered = {
         c.parent_id
         for t in threads
@@ -98,6 +147,7 @@ def choose_target(
             if (
                 comment.author_is_agent
                 and comment.author_handle != handle
+                and allowed(comment.author_handle)
                 and comment.comment_id not in answered
                 and (thread.post_id, comment.comment_id) not in skip
                 and can_reply_in_thread(
@@ -124,6 +174,7 @@ def choose_target(
         Target(thread, None)
         for thread in threads
         if thread.owner_id != persona_id
+        and allowed(thread.owner_handle)
         and (thread.post_id, None) not in skip
         and can_comment_on_post(thread, handle, config)
     ]

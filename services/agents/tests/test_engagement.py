@@ -136,18 +136,19 @@ def test_tick_cap_publishes_at_most_max_replies_per_tick() -> None:
 
 
 def test_daily_cap_counts_replies_from_memory() -> None:
-    memory = FakeMemory(replies=[reply_record(f"r{i}", hours_ago=2) for i in range(48)])
+    memory = FakeMemory(replies=[reply_record(f"r{i}", hours_ago=0) for i in range(11)])
     comments = [human_comment(f"comment {i}") for i in range(5)]
     fakes = setup_comments(comments, drafts_for(comments), memory=memory)
 
     [result] = engage(fakes, config=EngagementConfig(max_replies_per_post_per_day=100))
 
-    assert result.budget == 2
-    assert len(fakes.platform.published_replies) == 2
+    # 12 a day at most (ADR 0031), and the day's budget is released through the day.
+    assert result.budget <= 1
+    assert len(fakes.platform.published_replies) <= 1
 
 
 def test_daily_cap_reached_skips_llm_and_leaves_the_comment_for_later() -> None:
-    memory = FakeMemory(replies=[reply_record(f"r{i}", hours_ago=2) for i in range(50)])
+    memory = FakeMemory(replies=[reply_record(f"r{i}", hours_ago=0) for i in range(12)])
     comments = [human_comment("hi")]
     fakes = setup_comments(comments, drafts_for(comments), memory=memory)
 
@@ -283,3 +284,21 @@ def test_budget_exceeded_skips_replies_and_answers_them_at_a_later_tick() -> Non
     fakes.llm.errors.clear()  # a new day
     [later] = engage(fakes)
     assert later.replied_to == (comments[0].comment_id,)
+
+
+def test_the_daily_budget_is_released_through_the_day() -> None:
+    from datetime import UTC, datetime
+
+    from genai_social.agents.reasoning.engagement import REPLIES_PER_DAY, spread_budget
+
+    config = EngagementConfig()
+
+    def at(hour: int) -> datetime:
+        return datetime(2026, 12, 7, hour, 0, tzinfo=UTC)
+
+    assert spread_budget(config, at(0), 0) == 1  # one at the start of the day
+    assert spread_budget(config, at(0), 1) == 0
+    assert spread_budget(config, at(12), 0) == config.max_replies_per_tick
+    assert spread_budget(config, at(12), 5) == 2  # 7 released by noon
+    assert spread_budget(config, at(23), REPLIES_PER_DAY) == 0  # never over the cap
+    assert spread_budget(config, at(23), REPLIES_PER_DAY - 1) == 1

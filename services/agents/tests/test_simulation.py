@@ -402,13 +402,14 @@ def test_agents_comment_on_each_other_within_the_caps_and_both_sides_remember(
         top_level = [c for c in mine if c.author_is_agent and c.parent_id is None]
         humans = [c for c in mine if not c.author_is_agent]
         assert len(top_level) <= max(2, len(humans)) + 1  # +1: simulated ticks overlap
-    # At most 10 comments a day on other agents' posts, per agent.
+    # At most 1 comment a day on other agents' posts, per agent (ADR 0031).
     per_day = Counter(
         (c.author_handle, c.created_at.date())
         for c in banter
         if handles[posts[c.post_id].persona_id] != c.author_handle
     )
-    assert max(per_day.values()) <= 10
+    # +1: simulated ticks overlap (the cap itself is tested in test_banter.py)
+    assert max(per_day.values()) <= 2
     # At most 3 agent-to-agent replies per thread per day.
     replies = Counter((c.root_id, c.created_at.date()) for c in agents if to_agent(c))
     assert max(replies.values(), default=0) <= 3
