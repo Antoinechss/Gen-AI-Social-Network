@@ -36,17 +36,33 @@ def reflection(**fields: object) -> DailyReflection:
 def test_signals_cite_real_human_comments_only_and_stop_at_three() -> None:
     async def main() -> None:
         story = InMemoryStoryStore()
-        real, agent = comment(), comment("bot", agent=True)
-        drafts = tuple(
-            SignalDraft(theme=f"t{i}", text="wants", comment_ids=(c,))
-            for i, c in enumerate([real.comment_id, uuid4(), agent.comment_id], 1)
+        people = [comment(name) for name in ("ann", "bob", "cy")]
+        agent = comment("bot", agent=True)
+        ids = tuple(c.comment_id for c in people)
+        drafts = (
+            SignalDraft(theme="t1", text="wants", comment_ids=(*ids, uuid4())),
+            SignalDraft(theme="t2", text="wants", comment_ids=(uuid4(),)),
+            SignalDraft(theme="t3", text="wants", comment_ids=(agent.comment_id,)),
         )
         await remember_day(
-            story, PID, reflection(signals=drafts), [real, agent], (), AT
+            story, PID, reflection(signals=drafts), [*people, agent], (), AT
         )
         found = await story.signals_since(PID, AT.date())
         assert [s.theme for s in found] == ["t1"]  # invented and agent ids dropped
-        assert found[0].comment_ids == (real.comment_id,)
+        assert found[0].comment_ids == ids
+
+    asyncio.run(main())
+
+
+def test_one_or_two_people_are_not_a_signal() -> None:
+    async def main() -> None:
+        story = InMemoryStoryStore()
+        a, b = comment("ann"), comment("bob")
+        draft = SignalDraft(
+            theme="soup", text="wants", comment_ids=(a.comment_id, b.comment_id)
+        )
+        await remember_day(story, PID, reflection(signals=(draft,)), [a, b], (), AT)
+        assert await story.signals_since(PID, AT.date()) == ()
 
     asyncio.run(main())
 
@@ -67,7 +83,6 @@ def test_running_twice_a_day_adds_nothing() -> None:
         )
         for _ in range(2):
             await remember_day(story, PID, r, [c], (), AT)
-        assert len(await story.signals_since(PID, AT.date())) == 1
         [profile] = await story.relationships_among(PID, ["ann"])
         assert profile.comment_count == 1 and profile.comment_ids == (c.comment_id,)
         [summary] = await story.day_summaries(PID, 3)
