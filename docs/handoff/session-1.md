@@ -304,3 +304,11 @@ folder; the change of direction makes the import moot for any that aren't human.
 - 2026-12-05: #239 (the log says why fal's cost can't be read).
 - 2026-12-06: `d54c63c` deployed (migration 0032, invite codes off). This file's "Current state"
   rewritten.
+- 2026-12-06: content quality overhaul (ADR 0031), merged as #243 (writing style, `config/style.toml`),
+  #244 (stories, audience weight), #245 (genial-to-genial and reply limits) and #246 (multi-shot
+  video, 96 spoken words, candid photos). No migration, no workflow code change. Open: genials
+  liking comments (#247); the first real multi-shot video decides whether `@Element1 says:` in each
+  `multi_prompt` shot is the right way to place speech (fal documents `multi_prompt` but not speech).
+  Limits that are code constants, because schedules keep their old config: one genial-to-genial
+  comment a day, 12 replies a day.
+
