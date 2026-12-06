@@ -58,6 +58,12 @@ export const colors = {
     /** One layer of the night's shadow; three overlap towards midnight. */
     night: 'rgba(0,0,8,0.23)',
     star: '#FFFFFF',
+    /** The faint grid over the oceans. */
+    graticule: 'rgba(110,160,255,0.2)',
+    /** The glowing line where day turns to night. */
+    terminator: 'rgba(255,120,220,0.75)',
+    /** The wide, soft stroke under borders and coastlines. */
+    glow: 'rgba(150,120,255,0.4)',
   },
   /** Grid tiles and avatars while their image loads. */
   placeholder: '#D9D7D2',

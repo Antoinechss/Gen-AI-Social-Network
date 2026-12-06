@@ -8,6 +8,8 @@ import { createTestQueryClient, mockFetch, resetAuth, userSession, wrapperFor } 
 import { SUN_EVERY_MS } from '../map/Globe';
 import { NO_STATUS } from '../map/PlaceRow';
 
+let mockReduceMotion = true;
+jest.mock('@/theme/motion', () => ({ usePrefersReducedMotion: () => mockReduceMotion }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -50,7 +52,10 @@ async function layOut() {
   await fireEvent(globe, 'layout', { nativeEvent: { layout: { width: 390, height: 640 } } });
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockReduceMotion = true;
+});
 
 const LIVIA = 'Livia, Lisbon, Portugal: Chasing the night tram.';
 
@@ -128,4 +133,100 @@ it('moves the shadow as time passes', async () => {
 it('says when nobody is on the map', async () => {
   await open([]);
   await waitFor(() => screen.getByText('No genial is on the map yet.'));
+});
+
+describe('with motion', () => {
+  beforeEach(() => {
+    mockReduceMotion = false;
+    jest.useFakeTimers({ now: new Date('2026-12-04T06:00:00Z') });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const advance = (ms: number) =>
+    act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+  const grid = () => screen.getByTestId('globe-graticule').props.d as string;
+
+  it('turns to a tapped pin, then opens its bubble', async () => {
+    await open([pin('livia', 'Livia'), mike]);
+    await layOut();
+    const before = grid();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Mike, Indonesia, on the far side' }));
+    expect(screen.queryByTestId('pin-bubble')).toBeNull(); // still turning
+
+    await advance(2000);
+    expect(grid()).not.toBe(before);
+    expect(screen.getByTestId('pin-bubble')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mike, Indonesia' })).toBeTruthy();
+  });
+
+  it('turns by itself after a while, and stops while a bubble is open', async () => {
+    await open([pin('livia', 'Livia')]);
+    await layOut();
+    const start = grid();
+
+    await advance(1500);
+    expect(grid()).toBe(start); // nobody touched it, but not yet
+    await advance(5000);
+    const turning = grid();
+    expect(turning).not.toBe(start);
+    expect(screen.getByTestId('globe-borders')).toBeTruthy(); // the glide still has borders
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Livia, Lisbon/ }));
+    await advance(1000);
+    const shown = grid();
+    await advance(10_000);
+    expect(grid()).toBe(shown); // it stays put while you read
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await advance(2000);
+    expect(grid()).toBe(shown); // and waits a few seconds after you close it
+    await advance(6000);
+    expect(grid()).not.toBe(shown);
+  });
+
+  it('pulses each pin, and shows a dot until zoomed in, then the face', async () => {
+    await open([pin('livia', 'Livia')]);
+    await layOut();
+    expect(screen.getByTestId('pin-pulse')).toBeTruthy();
+    // Zoomed out the pin is a dot; zoomed in, the face is drawn.
+    expect(screen.queryByTestId('pin-face')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(screen.queryByTestId('pin-face')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(screen.getByTestId('pin-face')).toBeTruthy();
+  });
+
+  it('draws the sky, the halo, the grid and the line between day and night', async () => {
+    await open([pin('livia', 'Livia')]);
+    await layOut();
+    expect(screen.getByTestId('globe-halo')).toBeTruthy();
+    expect(screen.getByTestId('globe-terminator')).toBeTruthy();
+    expect(grid().length).toBeGreaterThan(100);
+  });
+});
+
+describe('with reduced motion', () => {
+  it('keeps still: no pulse, and it never turns by itself', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-04T06:00:00Z') });
+    await open([pin('livia', 'Livia')]);
+    await layOut();
+    const start = screen.getByTestId('globe-graticule').props.d;
+    expect(screen.queryByTestId('pin-pulse')).toBeNull();
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(screen.getByTestId('globe-graticule').props.d).toBe(start);
+    jest.useRealTimers();
+  });
+});
+
+it('has a sky of 150 to 250 stars, a few of which twinkle', () => {
+  const { STARS, TWINKLE_EVERY } = jest.requireActual('../map/Starfield');
+  expect(STARS).toBeGreaterThanOrEqual(150);
+  expect(STARS).toBeLessThanOrEqual(250);
+  expect(Math.floor(STARS / TWINKLE_EVERY)).toBeGreaterThan(5);
+  expect(Math.floor(STARS / TWINKLE_EVERY)).toBeLessThan(25);
 });
