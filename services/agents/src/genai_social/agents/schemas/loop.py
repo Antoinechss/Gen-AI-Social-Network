@@ -174,6 +174,10 @@ class PostPlan(BaseModel):
         default=None,
         description="What it serves: the main arc or a side thread.",
     )
+    beat: Literal["action", "mishap", "encounter", "reveal", "reflection"] = Field(
+        default="action",
+        description="Kind of moment: action, mishap, encounter, reveal or reflection.",
+    )
 
     @field_validator("hashtags")
     @classmethod

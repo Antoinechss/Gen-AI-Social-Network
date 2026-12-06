@@ -16,7 +16,9 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    ValidationInfo,
     field_validator,
+    model_validator,
 )
 
 from genai_social.agents.schemas.persona import Ratio
@@ -293,6 +295,10 @@ ARC_MAX_DAYS = 14
 """An arc lasts one to two weeks (the spec)."""
 
 
+SPECIFIC_ARCS_KEY = "specific_arcs"
+"""Validation context of StoryUpdate: arcs must have a specific title and stakes."""
+
+
 class ArcDraft(BaseModel):
     """A new main arc, as the model proposes it."""
 
@@ -319,6 +325,11 @@ class StoryUpdate(BaseModel):
     )
     new_arc: ArcDraft | None = Field(
         default=None, description="A new main arc, only if there is none."
+    )
+    arc_rewrite: ArcDraft | None = Field(
+        default=None,
+        description="Only if you are asked to: the current main arc with a specific "
+        "title and concrete stakes. Its target_days are ignored.",
     )
     side_threads: tuple[Thread, ...] = Field(
         default=(),
@@ -348,6 +359,18 @@ class StoryUpdate(BaseModel):
         description="One line of at most 90 characters on what you're up to, saying "
         "only what your latest published post shows. Null without such a post.",
     )
+
+    @model_validator(mode="after")
+    def _specific_arcs(self, info: ValidationInfo) -> "StoryUpdate":
+        """Only when the step asks (validation context): recorded updates always decode."""
+        if not (info.context or {}).get(SPECIFIC_ARCS_KEY):
+            return self
+        from genai_social.agents.reasoning.storyline import vague_problem
+
+        for arc in (self.new_arc, self.arc_rewrite):
+            if arc is not None and (problem := vague_problem(arc.title, arc.stakes)):
+                raise ValueError(problem)
+        return self
 
 
 class StoryVersion(BaseModel):

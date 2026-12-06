@@ -20,6 +20,9 @@ from genai_social.agents.schemas.memory import (
 )
 
 STRENGTH_PER_COMMENT = 0.05
+MIN_SIGNAL_PEOPLE = 3
+"""A signal needs this many different people: with a tiny audience, one or two
+comments are never what the audience wants (ADR 0031)."""
 
 
 async def remember_day(
@@ -42,6 +45,9 @@ async def remember_day(
         if len(taken) >= MAX_SIGNALS:
             break
         ids = tuple(i for i in dict.fromkeys(draft.comment_ids) if i in human)
+        people = {human[i].author_handle.casefold() for i in ids}
+        if len(people) < MIN_SIGNAL_PEOPLE:
+            continue
         if not ids or any(set(ids) <= set(s.comment_ids) for s in taken):
             continue
         made = await story.add_signal(

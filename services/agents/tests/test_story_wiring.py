@@ -384,8 +384,8 @@ def test_reflecting_writes_summaries_signals_and_the_comments_are_data() -> None
             )
         )
     )
-    [signal] = asyncio.run(store.signals_since(pid, NOW.date()))
-    assert signal.comment_ids == (spam.comment_id,)
+    # One commenter is never a signal (ADR 0031), however loud.
+    assert not asyncio.run(store.signals_since(pid, NOW.date()))
     assert asyncio.run(store.day_summaries(pid, 1))[0].text == "They asked for soup."
 
 

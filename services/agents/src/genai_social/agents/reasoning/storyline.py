@@ -10,6 +10,7 @@ is canon once published); a rejected post only leaves its "not published" event.
 from collections.abc import Sequence
 from datetime import date, timedelta
 
+from genai_social.agents.reasoning.novelty import repeats
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import (
     ARC_MAX_DAYS,
@@ -25,7 +26,54 @@ from genai_social.agents.schemas.memory import (
 from genai_social.agents.schemas.persona import Persona
 
 MAIN_ARC = "main arc"
+VAGUE = (
+    "whether it works out",
+    "whether it works",
+    "whether or not it works",
+    "what happens next",
+    "will it work",
+    "see what happens",
+    "how it goes",
+    "it comes to a close",
+)
+"""Stakes that say nothing: an arc's stakes must name what is won or lost."""
+MIN_STAKES_WORDS = 8
+MIN_TITLE_WORDS = 2
+
+
+def vague_problem(title: str, stakes: str) -> str | None:
+    """Why an arc's title or stakes are too vague, or None. Concrete stakes name what
+    is won or lost, and who or what stands in the way."""
+    lowered = stakes.casefold()
+    if any(v in lowered for v in VAGUE) or len(stakes.split()) < MIN_STAKES_WORDS:
+        return (
+            "the stakes are vague: say exactly what is won or lost (money, a person, a "
+            "place, a deadline, a reputation) and what stands in the way"
+        )
+    if len(title.split()) < MIN_TITLE_WORDS or title.casefold().startswith(
+        "working towards"
+    ):
+        return "the title is generic: name the specific thing this arc is about"
+    return None
+
+
+def arc_is_vague(arc: Arc | None) -> bool:
+    return arc is not None and vague_problem(arc.title, arc.stakes) is not None
+
+
+def drop_published(
+    outline: Sequence[OutlineItem], published: Sequence[str]
+) -> tuple[OutlineItem, ...]:
+    """The outline without the beats that were already published. Never empties it: if
+    every item is a repeat the model's own outline stays, and the post planner checks
+    each post again."""
+    fresh = tuple(i for i in outline if repeats(i.idea, published, REPEAT_BEAT) is None)
+    return fresh or tuple(outline)
+
+
 DEFAULT_ARC_DAYS = 10
+REPEAT_BEAT = 0.5
+"""Word overlap from which an outline idea is a beat that was already published."""
 
 
 def seed_state(persona: Persona, today: date) -> StoryState:
@@ -38,7 +86,10 @@ def seed_state(persona: Persona, today: date) -> StoryState:
         main_arc=Arc(
             title=goal[:80],
             premise=f"Working towards: {goal}",
-            stakes="Whether it works out.",
+            stakes=(
+                f"Getting there costs something real, and the first thing in the way "
+                f"shows up early: {goal[:100]}"
+            ),
             target_days=DEFAULT_ARC_DAYS,
             stage="setup",
             started_on=today,
@@ -90,6 +141,15 @@ def apply_update(state: StoryState, update: StoryUpdate, today: date) -> StorySt
         arc = None
     elif arc is not None:
         arc = arc.model_copy(update={"stage": stage_for(arc, today)})
+        if arc_is_vague(arc) and update.arc_rewrite is not None:
+            # Same dates and stage: only what the arc says about itself is rewritten.
+            arc = arc.model_copy(
+                update={
+                    "title": update.arc_rewrite.title,
+                    "premise": update.arc_rewrite.premise,
+                    "stakes": update.arc_rewrite.stakes,
+                }
+            )
     closed = history[-1].closed_on if history else None
     if arc is None and update.new_arc is not None and closed != today:
         draft = update.new_arc
