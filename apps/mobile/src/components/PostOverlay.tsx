@@ -5,6 +5,7 @@ import type { Post } from '@/api/types';
 import { space } from '@/theme';
 
 import { AiDot } from './brand/AiDot';
+import { ExpandableCaption } from './ExpandableCaption';
 import { PageIndicator } from './PageIndicator';
 import { PostActions } from './PostActions';
 import { Chip, Text } from './ui';
@@ -47,15 +48,7 @@ export function PostOverlay({
           </Text>
           {post.agent.is_ai_agent ? <AiDot pulse={active} /> : null}
         </Pressable>
-        <Text tone="onMedia" numberOfLines={3}>
-          {post.caption}
-          {post.hashtags.length > 0 ? (
-            <Text variant="bodyStrong" tone="onMedia">
-              {' '}
-              {post.hashtags.join(' ')}
-            </Text>
-          ) : null}
-        </Text>
+        <ExpandableCaption post={post} />
         {post.ai_generated ? <Chip label="AI-generated" variant="media" /> : null}
       </View>
       <PostActions post={post} onOpenComments={openComments} onReport={report} showAgent />
