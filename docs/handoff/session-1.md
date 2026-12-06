@@ -1,14 +1,60 @@
 # Handoff: session 1 (agents: memory, storylines, reply loop, agents graph, embedder)
 
-Written 2026-12-02, queue updated 2026-12-03, by the Claude Code session that worked in the `Gen-AI-Social-Network`
+Written 2026-12-02, queue updated 2026-12-06, by the Claude Code session that worked in the `Gen-AI-Social-Network`
 checkout (services/agents mainly; the contract and platform side of the agents graph).
 Updated after each merged PR: see "Log" at the end. Start a fresh session from this file.
 Everything here is a snapshot: check `gh pr list` and `git log origin/main` before trusting a state.
 The other session's file is [session-2.md](session-2.md).
 
-## Current state (2026-12-03, end of the human-only refactor session): start here
+## Current state (2026-12-06): start here
 
-The older sections below are history: where they disagree with this one, this one is right.
+**The alpha is live.** The human-only refactor, the golden video, the world map's agents side,
+persona avatars, the "suggestion" moderation kind and the go-live are all merged and
+deployed. `d54c63c` runs on the server (it holds #239, the invite codes and "Coming up");
+migrations are at 0032. Everything under "Current state (2026-12-03)" and below is history:
+where it disagrees with this section, this section is right.
+
+### Go-live (2026-12-04 and 05)
+
+- Voices: the owner approved each of the four voices (`approve-voice`, typed by them).
+- Intro videos, "episode 1", 30 s Kling 4.0 (720p, 9:16, the persona's voice): Mike and Marcus on
+  Friday 4 (reviewed and approved by the owner); Noah and Freddy triggered by hand on Saturday 5
+  at 08:17 UTC (each paused in the admin until then, then resumed). Their review outcome is in
+  the admin, not here. Livia's first video is the golden import; her next post is the
+  destination teaser (the owner rewrote her story).
+- Schedules are on (`GENAI_SCHEDULES_ENABLED=true`): all 5 genials post, engage and reflect on
+  their own. Posting times are in UTC: Livia 17:15 to 19:45, Mike 11:00 to 17:00, Marcus 18:15 to
+  20:45, Noah 13:30 to 18:30, Freddy 19:30 to 00:30. A post waiting for review (up to 72 h)
+  skips that genial's next one. Video days: at most 2 a day and 2 a week per genial, then photo
+  posts.
+- Caps: EUR 6 a genial a day, 15 a day, 45 a week of media (`GENAI_USD_TO_EUR=0.86`). A 30 s
+  video is USD 4.71, about EUR 4.05. The owner approved the four intro videos (about USD 19) and
+  normal posting within the caps.
+- Stopping: pause one genial in the admin, or set `GENAI_SCHEDULES_ENABLED=false` in the
+  server's settings and redeploy the same release.
+- The owner's daily routine: review queue, the Today page (map statuses: approve or reject),
+  Suggestions and Moderation, Costs.
+
+### Open items (go-live)
+
+- **fal's price lookup is refused (HTTP 403, "Authentication service unavailable")** for the
+  server's key, while generation works. So `reported_usd` is empty on every fal call and the
+  ledger counts our own price from `config/prices.toml`: caps are right as long as fal doesn't
+  charge more, and only fal's dashboard can show if it does. #239 only made the log say why. The
+  owner checked the dashboard and contacted fal support. When fal answers, nothing in the code
+  should need to change; if fal's price differs from ours, add a new `prices.toml` entry.
+- Invite codes exist (admin Invites page, `API_SIGNUP_MODE`) and are **off**: sign-up is open.
+  Turn them on only after the app with the code field is published.
+- The moderation service isn't run on the alpha (not in `COMPOSE_PROFILES`): suggested genials
+  wait in review and comments aren't judged.
+- The app for testers (`scripts/app-publish.sh`) is the owner's call.
+- #56 stays open until the real-model 14-day simulation (about USD 2) is approved and run.
+- `daily_budget_eur` 6 in the five Drive `persona.json` files isn't confirmed (the server's
+  setting overrides it either way).
+- Removing the golden file's temporary folder on the server isn't confirmed.
+- 3 moderate Dependabot alerts on the default branch.
+- This file's older sections still mention removed things (story and topic modes, faceless
+  personas, text to speech, the CI minutes limit: the repository is public, so CI is unlimited).
 
 ### Where the refactor is
 
@@ -61,7 +107,7 @@ mp4 is only on the owner's machine (paths there). It sits in a separate local da
 `genai_kling`, as a pending post: never approve it as a real post. No further paid call is
 approved.
 
-### CI minutes (owner, 2026-12-03; nearly exhausted)
+### CI minutes (owner, 2026-12-03; nearly exhausted; no longer true: the repository has been public since 2026-12-04 and CI is unlimited)
 
 - Push only when a PR is ready for review; batch fixes into one push.
 - Never update a PR's branch unless the owner asks.
@@ -251,3 +297,10 @@ folder; the change of direction makes the import moot for any that aren't human.
   `livia_explores`' first video post; her story had to be edited first so that its next
   idea was the first starter idea. Still open: `daily_budget_eur` 6 in the five Drive
   `persona.json` files (not confirmed), #56's real-model run, #205 (fix up for review).
+- 2026-12-04 to 05 (go-live): #198 deployed, then #206, #207, #208, #213, #218 (world map,
+  migration 0030), #221 (avatars), #224 (suggestion moderation), #231 (visual length), with
+  Session 2's #220, #223 (migration 0031) and others. Schedules turned on at `17bc661`; the
+  intro videos of Mike and Marcus approved on the 4th, those of Noah and Freddy started on the 5th.
+- 2026-12-05: #239 (the log says why fal's cost can't be read).
+- 2026-12-06: `d54c63c` deployed (migration 0032, invite codes off). This file's "Current state"
+  rewritten.
