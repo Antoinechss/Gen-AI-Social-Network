@@ -1,0 +1,43 @@
+# Writing style of every genial: what captions, narration, replies and comments must
+# sound like, and the AI-sounding patterns that are refused. Extend the lists freely:
+# a draft that matches a pattern is sent back to the model with the pattern's name
+# (captions and narration) or dropped (replies and comments). Patterns are Python regular
+# expressions, matched case-insensitively. Test a new one with
+# `uv run pytest tests/test_style.py`.
+
+[limits]
+caption_max_chars = 260
+caption_max_lines = 3
+reply_max_chars = 220
+
+[[banned]]
+name = "'one X at a time, one Y' rhythm"
+pattern = '''\bone [\w' -]{1,20} at a time\b'''
+
+[[banned]]
+name = "'Soo... X' opener"
+pattern = '''\bso{2,}\s*(\.{2,}|…)'''
+
+[[banned]]
+name = "'No X, no Y, just me and...'"
+pattern = '''\bno [\w' -]{1,25},\s*no [\w' -]{1,25},?\s*(just|only)\b'''
+
+[[banned]]
+name = "rule-of-three list of single words"
+pattern = '''\b[a-z]+, [a-z]+,? (and|or) [a-z]+\b'''
+
+[[banned]]
+name = "'no X, no Y, no Z'"
+pattern = '''\bno [\w' -]{1,20},\s*no [\w' -]{1,20},\s*(and )?no\b'''
+
+[[banned]]
+name = "rhetorical 'Here's the thing'"
+pattern = '''\bhere'?s the (thing|kicker|truth|catch)\b|\bthe (truth|thing) is[,:]'''
+
+[[banned]]
+name = "em dash"
+pattern = '''—'''
+
+[[banned]]
+name = "'Not X, but Y' reveal"
+pattern = '''\bit'?s not (just )?[\w' -]{1,25}[,;] it'?s\b'''

@@ -30,6 +30,7 @@ from genai_social.agents.reasoning.storyline import (
     next_idea,
     wants_video,
 )
+from genai_social.agents.reasoning.style import AVOID, style_rules
 from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import (
     CritiqueResult,
@@ -196,6 +197,7 @@ class Plan(DepsStep):
             "earned high completion (videos), saves and a high like ratio; "
             "avoid what drew dislikes or lost viewers early.\n"
             f"{starter}{link}"
+            f"caption_draft: {style_rules().caption} {AVOID}\n"
             f"{memory.text + chr(10) if memory else ''}"
             f"{quality_signals(observation.recent_posts)}\n"
             f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
