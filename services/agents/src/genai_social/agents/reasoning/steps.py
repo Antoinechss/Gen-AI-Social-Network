@@ -81,7 +81,10 @@ PLAN_RULES = (
 RECENT_POSTS = 8
 
 
-VIDEO_DAY = "Today's post is a video: format 'video', a single take of one moment of your story."
+VIDEO_DAY = (
+    "Today's post is a video: format 'video', 30 seconds in 3 to 5 shots with dynamic "
+    "cuts, one moment of your story that has something happening in it."
+)
 PHOTO_DAY = "Today's post is a photo post: format 'image'."
 
 

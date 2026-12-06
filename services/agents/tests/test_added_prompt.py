@@ -21,6 +21,7 @@ from tests.factories import VOICE, embodied_module, make_persona
 from tests.helpers import (
     EMBODIED,
     SPOKEN_LINE,
+    VISUAL,
     run,
     setup,
 )
@@ -77,7 +78,9 @@ def test_a_persona_at_the_limit_can_post_and_the_model_is_told_its_limit() -> No
 def test_visuals_over_their_limit_are_sent_back() -> None:
     persona = embodied(LIMITS.max_added_chars)
     most = LIMITS.visual_chars(LIMITS.max_added_chars, len(SPOKEN_LINE))
-    long, fits = VisualSpec(prompt="v" * (most + 1)), VisualSpec(prompt="v" * most)
+    shots = sum(len(s.prompt) for s in VISUAL.shots)  # the shots count too
+    long = VisualSpec(prompt="v" * (most - shots + 1), shots=VISUAL.shots)
+    fits = VisualSpec(prompt="v" * (most - shots), shots=VISUAL.shots)
     fakes = setup(persona, long, fits)
     assert run(persona, fakes).status == "submitted"
     assert fakes.media.specs[0].prompt.startswith(fits.prompt + "\n")

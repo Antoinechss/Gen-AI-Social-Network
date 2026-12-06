@@ -61,7 +61,7 @@ def test_the_calendar_and_the_budgets_decide_the_format_not_the_model(
     assert result.context.plan is not None and result.context.plan.format == expected
     assert fakes.media.specs[0].media_type == expected
     prompt = fakes.llm.prompts(PostPlan)[0]
-    assert ("single take" in prompt) == (expected == "video")
+    assert ("dynamic cuts" in prompt) == (expected == "video")
     assert len(calendar.days) == taken + (expected == "video")
 
 

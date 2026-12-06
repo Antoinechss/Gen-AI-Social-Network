@@ -194,6 +194,8 @@ class PostPlan(BaseModel):
 MAX_SLIDES = 3
 """Images of a photo post after its cover: 4 in all, as the contract allows."""
 MAX_ALT_TEXT = 500
+MAX_SHOTS = 8
+"""The most shots a recorded spec can have; new ones follow media.toml."""
 
 
 class Slide(BaseModel):
@@ -208,6 +210,18 @@ class Slide(BaseModel):
         min_length=1,
         max_length=MAX_ALT_TEXT,
         description="What it shows, for screen readers.",
+    )
+
+
+class Shot(BaseModel):
+    """One shot of a video: what it shows, how long, and the words spoken in it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    prompt: str = Field(min_length=1, description="What this shot shows; visuals only.")
+    duration_s: int = Field(ge=1, le=30, description="Length of the shot in seconds.")
+    says: str = Field(
+        default="", description="The part of the narration spoken in this shot."
     )
 
 
@@ -261,9 +275,22 @@ class GenerationSpec(BaseModel):
         max_length=MAX_SLIDES,
         description="Photo posts: the images after the cover, at most 3.",
     )
+    shots: tuple[Shot, ...] = Field(
+        default=(),
+        max_length=MAX_SHOTS,
+        description="Videos: the shots, in order. Empty: one take, from `prompt` alone.",
+    )
 
     @model_validator(mode="after")
     def _check_media_fields(self) -> Self:
+        if self.shots and self.media_type != "video":
+            raise ValueError("only a video has shots")
+        if (
+            self.shots
+            and self.duration_s is not None
+            and sum(s.duration_s for s in self.shots) != self.duration_s
+        ):
+            raise ValueError("the shots' lengths must add up to duration_s")
         if self.media_type == "video" and self.more_slides:
             raise ValueError("a video has no slides")
         is_video = self.media_type == "video"

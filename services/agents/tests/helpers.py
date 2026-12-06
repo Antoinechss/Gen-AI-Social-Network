@@ -35,6 +35,7 @@ from genai_social.agents.schemas.drafting import (
     MediaInspection,
     PageChoice,
     PostDraft,
+    ShotDraft,
     SourcedNotes,
     SourceQuote,
     TextCritique,
@@ -119,7 +120,11 @@ NOTES = SourcedNotes(quotes=(SourceQuote(quote=QUOTE, url=PAGE_URL),))
 DRAFT = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
 SPOKEN_LINE = "Lentils: about 9 grams of protein per 100 grams."
 IMAGE = MediaImage("image/png", b"not really a png")
-VISUAL = VisualSpec(prompt="top-down shot of lunch boxes being filled")
+VISUAL = VisualSpec(
+    prompt="top-down shot of lunch boxes being filled",
+    shots=tuple(ShotDraft(prompt=f"shot {n}", duration_s=10) for n in (1, 2, 3)),
+)
+"""Images ignore the shots."""
 
 
 def fact_check(problem: str | None = None) -> FactCheck:

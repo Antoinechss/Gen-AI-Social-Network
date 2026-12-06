@@ -6,7 +6,16 @@ from pydantic import ValidationError
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
 from genai_social.agents.schemas.drafting import VisualSpec
 from genai_social.agents.schemas.loop import GenerationSpec, Slide
-from tests.helpers import DRAFT, EMBODIED, IMAGE, character_inspection, plan, run, setup
+from tests.helpers import (
+    DRAFT,
+    EMBODIED,
+    IMAGE,
+    VISUAL,
+    character_inspection,
+    plan,
+    run,
+    setup,
+)
 
 SLIDES = (
     Slide(prompt="the market stall", alt_text="A stall full of fruit."),
@@ -42,7 +51,7 @@ def test_every_image_of_a_photo_post_is_made_checked_and_submitted() -> None:
 
 
 def test_a_video_never_has_slides() -> None:
-    fakes = setup(EMBODIED, PHOTOS)
+    fakes = setup(EMBODIED, PHOTOS.model_copy(update={"shots": VISUAL.shots}))
     assert run(EMBODIED, fakes).status == "submitted"
     assert len(fakes.media.specs) == 1 and fakes.media.specs[0].more_slides == ()
     with pytest.raises(ValidationError, match="a video has no slides"):

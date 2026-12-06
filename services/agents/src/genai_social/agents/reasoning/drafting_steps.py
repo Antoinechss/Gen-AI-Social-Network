@@ -4,6 +4,7 @@ A failed check only goes back as far as needed: a wrong word doesn't cost a new 
 and nothing before Generate costs any media.
 """
 
+import hashlib
 import logging
 
 from genai_social.agents.reasoning.added_prompt import added_prompt
@@ -24,9 +25,12 @@ from genai_social.agents.schemas.drafting import (
     IMAGE_COUNT_KEY,
     QUOTE_COUNT_KEY,
     RULES_KEY,
+    SHOTS_KEY,
     VISUAL_CHARS_KEY,
     DraftRules,
     PostDraft,
+    ShotDraft,
+    ShotRules,
     SourcedNotes,
     VisualSpec,
 )
@@ -44,6 +48,71 @@ QUOTES_FIRST = (
 )
 """Otherwise the fact check rejects what the plan promises, and the text critique
 rejects the post for leaving it out: no rewrite can pass both."""
+
+
+FRAMINGS = (
+    "a POV shot of what the character is looking at or holding, hands in frame, no face",
+    "a close-up detail of an object from the story, no face",
+    "a candid mid shot caught mid-action, looking away from the camera",
+    (
+        "a wide shot where the character is small in the scene and other people go "
+        "about their day in the background"
+    ),
+    (
+        "a selfie at arm's length with a real, unposed expression (laughing, "
+        "squinting, mid-sentence), not a smile for the camera"
+    ),
+    "an over-the-shoulder or from-behind shot",
+    "a quick low-angle or high-angle snap, slightly tilted",
+    "a reflection in a window, mirror or puddle",
+)
+PHOTO_STYLE = (
+    "Style: candid phone photos, as taken by the creator or a friend, never a "
+    "photoshoot: natural light, slightly imperfect framing, real places, no posed look "
+    "and no studio lighting. The character's face, hair and build stay exactly as in "
+    "the references; the angle, distance, expression, pose and clothes' wear change "
+    "from image to image and from post to post. Don't show the same pose twice."
+)
+VIDEO_STYLE = (
+    "Style: an edited phone video from a real creator's day, never a staged shoot. "
+    "Not every shot shows the face: use POV and detail shots too, and let other "
+    "people pass in the background."
+)
+
+
+def framings(topic: str, count: int) -> tuple[str, ...]:
+    """A different framing for each image, chosen from the topic so that posts differ
+    from each other (code, not the model, so the variety is guaranteed)."""
+    start = int.from_bytes(hashlib.sha256(topic.encode()).digest()[:2], "big")
+    return tuple(FRAMINGS[(start + n * 3) % len(FRAMINGS)] for n in range(count))
+
+
+def split_narration(
+    shots: tuple[ShotDraft, ...], narration: str | None
+) -> tuple[dict[str, object], ...]:
+    """The shots with the narration split between them in order, in proportion to their
+    lengths and, where it can, at the end of a sentence."""
+    words = (narration or "").split()
+    total = sum(s.duration_s for s in shots)
+    parts: list[list[str]] = []
+    start, elapsed = 0, 0
+    for index, shot in enumerate(shots):
+        elapsed += shot.duration_s
+        last = index == len(shots) - 1
+        end = len(words) if last else round(len(words) * elapsed / total)
+        # Move the cut to a sentence end within a few words, if there is one.
+        for step in () if last else (0, 1, -1, 2, -2, 3, -3):
+            cut = end + step
+            if start < cut < len(words) and words[cut - 1].endswith((".", "!", "?")):
+                end = cut
+                break
+        end = max(end, start)
+        parts.append(words[start:end])
+        start = end
+    return tuple(
+        {"prompt": s.prompt, "duration_s": s.duration_s, "says": " ".join(p)}
+        for s, p in zip(shots, parts, strict=True)
+    )
 
 
 def _plan_json(plan: PostPlan) -> str:
@@ -80,7 +149,10 @@ def _draft_rules(rules: DraftRules) -> str:
         return "This is an image: narration and duration_s must be null."
     limits = rules.limits
     if limits.min_duration_s == limits.max_duration_s:
-        length = f"duration_s: {limits.max_duration_s:g}. The video is one take, with no cuts."
+        length = (
+            f"duration_s: {limits.max_duration_s:g}. The video is cut into "
+            f"{limits.min_shots} to {limits.max_shots} shots."
+        )
     else:
         length = (
             f"duration_s: {limits.default_duration_s:g} unless the post needs otherwise "
@@ -225,6 +297,12 @@ class WriteSpec(DepsStep):
         plan = need(ctx.plan, "plan")
         draft = need(ctx.draft, "draft")
         limits = self.deps.video_limits
+        if plan.format == "video":  # before any model is asked
+            duration = need(draft.duration_s, "draft.duration_s")
+            if not limits.allows(duration):
+                raise StepFailed(
+                    f"{duration:g} s is outside {limits.provider}'s limits"
+                )
         most = limits.visual_chars(
             len(added_prompt(ctx.persona)), len(draft.narration or "")
         )
@@ -251,6 +329,16 @@ class WriteSpec(DepsStep):
                         "negative_prompt to a few words."
                     ),
                     (
+                        PHOTO_STYLE
+                        + " Frame the cover as "
+                        + framings(plan.topic, 4)[0]
+                        + ", and the others as "
+                        + ", then ".join(framings(plan.topic, 4)[1:])
+                        + " (as many as you use, in this order). "
+                        if plan.format == "image"
+                        else ""
+                    ),
+                    (
                         "This is a photo post of 1 to 4 images: prompt is the cover, "
                         "more_slides up to 3 more that tell the same moment. Give the "
                         "cover and each slide an alt_text of one sentence that only says what "
@@ -258,6 +346,7 @@ class WriteSpec(DepsStep):
                         if plan.format == "image"
                         else ""
                     ),
+                    self._shots_prompt(draft) if plan.format == "video" else "",
                     f"Format: {plan.format}"
                     + (f", {draft.duration_s:g} seconds" if draft.duration_s else ""),
                     f"Plan (JSON):\n{_plan_json(plan)}",
@@ -269,9 +358,38 @@ class WriteSpec(DepsStep):
                 if part
             ),
             output_type=VisualSpec,
-            validation_context={VISUAL_CHARS_KEY: most},
+            validation_context={VISUAL_CHARS_KEY: most}
+            | (
+                {
+                    SHOTS_KEY: ShotRules(
+                        limits, round(need(draft.duration_s, "duration"))
+                    )
+                }
+                if plan.format == "video"
+                else {}
+            ),
         )
         return ctx.model_copy(update={"spec": self._spec(ctx, plan, draft, visual)})
+
+    def _shots_prompt(self, draft: PostDraft) -> str:
+        limits = self.deps.video_limits
+        spoken = (
+            "The narration is spread over the shots in order, so what a shot shows "
+            "should fit the words said during it. "
+            if draft.narration
+            else ""
+        )
+        return (
+            f"This video has {limits.min_shots} to {limits.max_shots} shots with "
+            f"dynamic cuts: {VIDEO_STYLE} Change the angle, "
+            "distance and place of the camera from one shot to the next (close-up on "
+            "the face, a detail, a wide shot, over the shoulder, moving handheld). "
+            "prompt is the setting and the look all shots share; each shot's prompt "
+            f"says only what is new in it. Shot lengths are whole seconds, "
+            f"{limits.min_shot_s} to {limits.max_shot_s} each, adding up to "
+            f"{draft.duration_s:g}. {spoken}Keep the energy up: no long static "
+            "moments."
+        )
 
     def _spec(
         self,
@@ -283,6 +401,8 @@ class WriteSpec(DepsStep):
         fields = visual.model_dump() | {"media_type": plan.format}
         if plan.format == "video":
             fields["more_slides"] = ()
+        else:
+            fields["shots"] = ()
         if plan.format == "image":
             return GenerationSpec.model_validate(fields)
         fields["aspect_ratio"] = "9:16"  # every video is vertical
@@ -292,6 +412,7 @@ class WriteSpec(DepsStep):
                 f"{duration:g} s is outside {self.deps.video_limits.provider}'s limits"
             )
         fields["duration_s"] = duration
+        fields["shots"] = split_narration(visual.shots, draft.narration)
         if draft.narration is None:
             fields |= {
                 "audio": "ambient",

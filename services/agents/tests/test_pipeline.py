@@ -56,7 +56,7 @@ from tests.helpers import (
     text_critique,
 )
 
-MOST_WORDS = " ".join(["word"] * 75)
+MOST_WORDS = " ".join(["word"] * 96)
 
 # --- Order ---
 
@@ -398,7 +398,7 @@ def test_narration_that_is_too_long_is_sent_back_to_the_model() -> None:
     result = run(EMBODIED, fakes)
     assert (result.status, result.context.retries) == ("submitted", 0)
     assert (
-        "narration has 76 words, but at most 75 fit in 30 seconds"
+        "narration has 97 words, but at most 96 fit in 30 seconds"
         in (fakes.llm.prompts(PostDraft)[1])
     )
     [spec] = fakes.media.specs
@@ -420,7 +420,14 @@ def test_the_voice_always_comes_from_the_persona() -> None:
 
 
 def test_no_model_output_can_set_a_voice_duration_or_reference_image() -> None:
-    visuals = {"prompt", "negative_prompt", "aspect_ratio", "alt_text", "more_slides"}
+    visuals = {
+        "prompt",
+        "negative_prompt",
+        "aspect_ratio",
+        "alt_text",
+        "more_slides",
+        "shots",
+    }
     assert set(VisualSpec.model_fields) == visuals
     assert "voice" not in str(PostDraft.model_json_schema()["properties"].keys())
 

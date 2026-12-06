@@ -35,6 +35,11 @@ class VideoLimits(BaseModel):
     """Too little to describe the media below this."""
     max_prompt_chars: int = Field(default=2500, gt=0)
     """For the whole prompt: the lowest limit of all providers."""
+    min_shots: int = Field(default=3, ge=1)
+    max_shots: int = Field(default=5, ge=1)
+    min_shot_s: int = Field(default=3, ge=1)
+    """A video is cut into shots (Kling's multi_prompt): this many, each this long."""
+    max_shot_s: int = Field(default=12, ge=1)
 
     @model_validator(mode="after")
     def _check_order(self) -> Self:

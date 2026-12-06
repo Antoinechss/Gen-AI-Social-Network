@@ -244,11 +244,14 @@ def test_comments_over_the_cap_are_read_again_at_the_next_tick() -> None:
     config = EngagementConfig(unanswered_window_hours=24 * 365 * 30)
     first, second = engage(fakes, runs=2, config=config)
 
-    assert len(first.replied_to) == 5
-    # The three left over are still unanswered: they are read again, not lost.
-    assert second.read == 3
-    assert len(second.replied_to) == 3
-    assert len(fakes.platform.published_replies) == 8
+    # How many a tick may answer depends on the time of day (the budget is released
+    # through the day, ADR 0031): never more than 5, and always at least one.
+    assert 1 <= len(first.replied_to) <= 5
+    # The rest are still unanswered: they are read again, not lost.
+    assert second.read == 8 - len(first.replied_to)
+    assert len(fakes.platform.published_replies) == len(first.replied_to) + len(
+        second.replied_to
+    )
     assert fakes.memory.cursor is None
 
 
@@ -302,3 +305,16 @@ def test_the_daily_budget_is_released_through_the_day() -> None:
     assert spread_budget(config, at(12), 5) == 2  # 7 released by noon
     assert spread_budget(config, at(23), REPLIES_PER_DAY) == 0  # never over the cap
     assert spread_budget(config, at(23), REPLIES_PER_DAY - 1) == 1
+
+
+@pytest.fixture(autouse=True)
+def _always_midday(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The day's reply budget is released through the day (ADR 0031): these tests run
+    at noon UTC whatever time it really is."""
+    from genai_social.agents.reasoning import engagement
+    from genai_social.agents.workflows import engagement_activities
+
+    def at_noon(config: EngagementConfig, now: datetime, today: int) -> int:
+        return engagement.spread_budget(config, now.replace(hour=12, minute=0), today)
+
+    monkeypatch.setattr(engagement_activities, "spread_budget", at_noon)

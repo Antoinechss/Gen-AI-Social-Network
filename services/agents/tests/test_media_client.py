@@ -16,7 +16,10 @@ from temporalio.testing import ActivityEnvironment
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import BudgetExceeded, TransientError
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, EmbodiedModule
-from genai_social.agents.schemas.loop import GenerationSpec
+from genai_social.agents.schemas.loop import (
+    GenerationSpec,
+    Shot,
+)
 from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.prices import Units, UnknownPrice, load_price_book
 from genai_social.media.client import REFERENCE_SIDE, PaidMediaClient
@@ -668,7 +671,7 @@ def test_every_video_request_pins_what_kling_4_would_otherwise_choose(
     tmp_path: Path,
 ) -> None:
     """Left out, fal makes 1080p (a higher price) and 16:9: every field is sent, even
-    when the spec asks for something else, and never a multi-shot or a video input."""
+    when the spec asks for something else, and never a video input."""
     lab, spec = narration_lab(tmp_path)
 
     attempt(lab, spec.model_copy(update={"aspect_ratio": "16:9"}))
@@ -692,6 +695,27 @@ def test_every_video_request_pins_what_kling_4_would_otherwise_choose(
     assert element["voice_id"] == "v-123"
     assert body["prompt"].startswith("@Element1 is the main character. One continuous")
     assert '@Element1 says: "Look at this fern."' in body["prompt"]
+
+
+def test_a_video_with_shots_is_sent_as_multi_prompt_at_the_same_length(
+    tmp_path: Path,
+) -> None:
+    lab, spec = narration_lab(tmp_path)
+    shots = (
+        Shot(prompt="close on her face", duration_s=10, says="Look at this."),
+        Shot(prompt="a fern, wide", duration_s=12, says="A fern."),
+        Shot(prompt="she walks away", duration_s=8, says=""),
+    )
+
+    attempt(lab, spec.model_copy(update={"shots": shots}))
+
+    body = lab.provider.submits[-1].body or {}
+    assert "prompt" not in body and body["duration"] == 30
+    sent = body["multi_prompt"]
+    assert [s["duration"] for s in sent] == [10, 12, 8]
+    assert sent[0]["prompt"].startswith("@Element1 is the main character.")
+    assert '@Element1 says: "Look at this."' in sent[0]["prompt"]
+    assert "says" not in sent[2]["prompt"] and "Same character" in sent[1]["prompt"]
 
 
 @pytest.mark.parametrize(
