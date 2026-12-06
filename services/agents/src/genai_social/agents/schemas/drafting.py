@@ -19,6 +19,7 @@ from pydantic import (
 )
 
 from genai_social.agents.media_limits import VideoLimits
+from genai_social.agents.reasoning.style import StyleRules
 from genai_social.agents.schemas.loop import (
     MAX_ALT_TEXT,
     MAX_CAPTION_LENGTH,
@@ -123,6 +124,8 @@ class DraftRules:
     format: MediaType
     has_voice: bool
     limits: VideoLimits
+    style: StyleRules | None = None
+    """The writing style to enforce; None for runs recorded before it existed."""
 
 
 class PostDraft(BaseModel):
@@ -150,7 +153,9 @@ class PostDraft(BaseModel):
         if rules.format == "image":
             if self.narration is not None or self.duration_s is not None:
                 raise ValueError("an image has no narration and no duration_s")
+            self._check_style(rules)
             return self
+        self._check_style(rules)
 
         limits = rules.limits
         duration = (
@@ -181,6 +186,15 @@ class PostDraft(BaseModel):
                 f"{limits.max_words(limits.max_duration_s)} words)"
             )
         return self
+
+    def _check_style(self, rules: DraftRules) -> None:
+        if rules.style is None:
+            return
+        problems = rules.style.caption_problems(self.caption)
+        if self.narration:
+            problems += rules.style.spoken_problems(self.narration)
+        if problems:
+            raise ValueError("; ".join(problems) + ": rewrite it more naturally")
 
 
 # --- Fact check ---

@@ -18,6 +18,7 @@ from genai_social.agents.reasoning.context import (
 )
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
+from genai_social.agents.reasoning.style import AVOID, SPOKEN_STYLE, style_rules
 from genai_social.agents.schemas import drafting
 from genai_social.agents.schemas.drafting import (
     IMAGE_COUNT_KEY,
@@ -121,14 +122,18 @@ class DraftText(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
         limits = self.deps.video_limits
+        style = style_rules()
         rules = DraftRules(
             format=plan.format,
             has_voice=_already_spoken(ctx)
             or await self.deps.media.can_narrate(ctx.persona),
             limits=limits,
+            style=style,
         )
         parts = [
             "Write the final caption and narration of this post.",
+            style.caption,
+            f"{SPOKEN_STYLE} {AVOID}" if rules.has_voice else AVOID,
             f"Plan (JSON):\n{_plan_json(plan)}",
             f"Rough caption, to improve: {plan.caption_draft}",
             _draft_rules(rules),
