@@ -39,3 +39,14 @@ face and pose.
 
 More prompt text and some more drafts sent back to the model (a few cents a day). No new
 paid call type. Workflow code changes are guarded with `workflow.patched`.
+
+## Amendment: a shot's prompt is at most 512 characters
+
+fal's `multi_prompt` takes at most 512 characters in each shot's prompt (KlingV4Shot), not
+the 26,000 of the whole prompt. The first multi-shot request put the setting and the
+persona's whole look (1,100 characters for Mike) in the first shot, and fal refused it
+(HTTP 422, `string_too_long`) before queueing it. Now the identity comes from the element
+(reference images and voice) only. A shot has a tag, what it shows (at most 120 characters,
+`config/media.toml`) and its spoken line; the shared setting is at most 100 characters and goes in
+a shot only if it fits. Code checks every shot against 480 (512 less a margin) before
+sending, and cuts what a shot shows, never its words, to fit. Shots last 3 to 10 s.

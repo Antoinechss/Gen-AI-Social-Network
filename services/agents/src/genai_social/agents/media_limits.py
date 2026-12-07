@@ -39,7 +39,11 @@ class VideoLimits(BaseModel):
     max_shots: int = Field(default=5, ge=1)
     min_shot_s: int = Field(default=3, ge=1)
     """A video is cut into shots (Kling's multi_prompt): this many, each this long."""
-    max_shot_s: int = Field(default=12, ge=1)
+    max_shot_s: int = Field(default=10, ge=1)
+    max_shot_prompt_chars: int = Field(default=120, gt=0)
+    """What one shot shows, as a model writes it: its whole prompt is at most 512."""
+    max_shared_chars: int = Field(default=100, gt=0)
+    """The setting every shot shares, for a video."""
 
     @model_validator(mode="after")
     def _check_order(self) -> Self:

@@ -13,7 +13,12 @@ words_per_second = 3.2
 min_shots = 3
 max_shots = 5
 min_shot_s = 3
-max_shot_s = 12
+max_shot_s = 10
+# Kling takes 512 characters in each shot's prompt (fal's KlingV4Shot): the identity is in
+# the element (reference images and voice), so a shot only has a tag, what it shows and
+# what is said. A model writes at most these; code sends what fits in 480.
+max_shot_prompt_chars = 120
+max_shared_chars = 100
 # The most characters a model can write in an image or video's prompts (what it shows and
 # what it must not contain, together). Code then adds the character and narration. If they
 # leave less room than this, the model gets less, but never under min_visual_chars.

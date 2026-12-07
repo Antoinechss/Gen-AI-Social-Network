@@ -15,6 +15,15 @@ def identity_prompt(module: EmbodiedModule) -> str:
     )
 
 
+IDENTITY_START = "\nCharacter ("
+"""Where IdentityInjection starts adding `identity_prompt` to a prompt."""
+
+
+def without_identity(prompt: str) -> str:
+    """What a model wrote, before code added the character's look to it."""
+    return prompt.partition(IDENTITY_START)[0].strip()
+
+
 def added_prompt(persona: Persona) -> str:
     return identity_prompt(persona.module)
 

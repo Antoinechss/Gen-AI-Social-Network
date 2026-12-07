@@ -19,7 +19,9 @@ from urllib.parse import urlencode
 
 from pydantic import SecretStr
 
+from genai_social.agents.reasoning.added_prompt import without_identity
 from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.llm.prices import Units
 from genai_social.media.client import (
@@ -45,6 +47,11 @@ VIDEO_SECONDS = 30
 VIDEO_RESOLUTION = "720p"
 """The provider's default is 1080p, which costs more."""
 VIDEO_ASPECT_RATIO = "9:16"
+SHOT_PROMPT_CHARS = 512
+"""What fal accepts in the prompt of one `multi_prompt` shot (KlingV4Shot)."""
+SHOT_PROMPT_MARGIN = 32
+MIN_ACTION_CHARS = 40
+"""Below this, a shot is refused, not cut short."""
 SINGLE_TAKE = "One continuous take, with no cuts."
 KEEP_OUTPUT_S = 24 * 3600
 """How long fal keeps the file: we download it at once."""
@@ -132,19 +139,33 @@ class FalMediaClient(PaidMediaClient):
 
     def _shots(self, spec: GenerationSpec) -> list[dict[str, Any]]:
         """Kling's `multi_prompt`: one entry per shot, whose lengths add up to the video's.
-        The first carries the setting and the character's look, and every shot says who
-        speaks and what, as a single take would."""
+        Who the character is comes from the element (reference images and voice), so a
+        shot has a tag, what it shows and what is said, as a single take would. Each
+        one is at most SHOT_PROMPT_CHARS, fal's limit, with a margin: what's optional
+        (the shared setting, what to avoid) goes in only if it fits."""
+        room = SHOT_PROMPT_CHARS - SHOT_PROMPT_MARGIN
+        setting = without_identity(spec.prompt)
         shots = []
         for number, shot in enumerate(spec.shots, start=1):
-            text = (
-                f"@Element1 is the main character. {spec.prompt}\n{shot.prompt}"
-                if number == 1
-                else f"Same character, setting and look. {shot.prompt}"
-            )
-            if shot.says.strip():
-                text += f'\n@Element1 says: "{shot.says.strip()}"'
-            if number == len(spec.shots):
-                text = self._with_negative(text, spec)
+            tag = f"@Element1 ({FICTIONAL_PERSON}):" if number == 1 else "@Element1:"
+            says = shot.says.strip()
+            spoken = f'\n@Element1 says: "{says}"' if says else ""
+            action = shot.prompt.strip()
+            spare = room - len(f"{tag} {spoken}")
+            if len(action) > spare >= MIN_ACTION_CHARS:  # the words matter more
+                action = action[:spare].rsplit(" ", 1)[0].rstrip(",;:- ")
+            text = f"{tag} {action}{spoken}"
+            if setting and len(f"{tag} {setting}. {action}{spoken}") <= room:
+                text = f"{tag} {setting}. {action}{spoken}"
+            avoid = f"\nAvoid: {spec.negative_prompt}"
+            if number == len(spec.shots) and spec.negative_prompt:
+                text += avoid if len(text + avoid) <= room else ""
+            if len(text) > room:
+                raise StepFailed(
+                    f"shot {number}'s prompt has {len(text)} characters, but "
+                    f"{self.provider} accepts {SHOT_PROMPT_CHARS} (and "
+                    f"{SHOT_PROMPT_MARGIN} are kept spare)"
+                )
             shots.append({"prompt": text, "duration": shot.duration_s})
         return shots
 
