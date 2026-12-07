@@ -17,7 +17,11 @@ declare module 'd3-geo' {
     type: 'MultiLineString';
     coordinates: Position[][];
   }
-  export type Shape = Polygon | MultiPolygon | MultiLineString;
+  export interface LineString {
+    type: 'LineString';
+    coordinates: Position[];
+  }
+  export type Shape = Polygon | MultiPolygon | MultiLineString | LineString;
 
   export interface Projection {
     (point: [number, number]): [number, number] | null;
@@ -38,6 +42,11 @@ declare module 'd3-geo' {
     precision(degrees: number): GeoCircle;
   }
 
+  export interface GeoGraticule {
+    (): MultiLineString;
+    step(degrees: [number, number]): GeoGraticule;
+  }
+  export function geoGraticule(): GeoGraticule;
   export function geoOrthographic(): Projection;
   export function geoPath(projection: Projection): GeoPath;
   export function geoCircle(): GeoCircle;

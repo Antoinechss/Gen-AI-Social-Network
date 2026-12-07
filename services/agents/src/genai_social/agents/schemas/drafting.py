@@ -253,6 +253,10 @@ class FactCheck(BaseModel):
 # --- Spec ---
 
 
+SHOT_SUM_SLACK_S = 6
+"""How far the shots' lengths may be from the video's, before the model is asked again."""
+
+
 @dataclass(frozen=True)
 class ShotRules:
     limits: VideoLimits
@@ -291,6 +295,10 @@ class VisualSpec(BaseModel):
         max_length=MAX_SLIDES,
         description="Photo posts: up to 3 more images after the cover.",
     )
+    shows_person: bool = Field(
+        default=True,
+        description="Photo posts: whether the character is in the cover image.",
+    )
     shots: tuple[ShotDraft, ...] = Field(
         default=(),
         max_length=MAX_SHOTS,
@@ -324,19 +332,101 @@ class VisualSpec(BaseModel):
                 f"a video has {limits.min_shots} to {limits.max_shots} shots, with "
                 f"cuts between them: got {len(shots)}"
             )
+        if len(self.prompt) > limits.max_shared_chars:
+            raise ValueError(
+                f"prompt is the setting all shots share: at most "
+                f"{limits.max_shared_chars} characters, got {len(self.prompt)}"
+            )
         for number, shot in enumerate(shots, start=1):
+            if len(shot.prompt) > limits.max_shot_prompt_chars:
+                raise ValueError(
+                    f"shot {number}'s prompt has {len(shot.prompt)} characters: at "
+                    f"most {limits.max_shot_prompt_chars}"
+                )
             if not limits.min_shot_s <= shot.duration_s <= limits.max_shot_s:
                 raise ValueError(
                     f"shot {number} lasts {shot.duration_s} s: each shot lasts "
                     f"{limits.min_shot_s} to {limits.max_shot_s} s"
                 )
         total = sum(s.duration_s for s in shots)
-        if total != rules.duration_s:
+        # Models miscount: code evens out a small gap (`fit_durations`).
+        if abs(total - rules.duration_s) > SHOT_SUM_SLACK_S:
             raise ValueError(
-                f"the shots last {total} s together: they must add up to "
+                f"the shots last {total} s together: they must add up to about "
                 f"{rules.duration_s} s"
             )
         return self
+
+
+class PhotoImage(BaseModel):
+    """One image of a photo post, as the model writes it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    prompt: str = Field(min_length=1, description="What it shows; visuals only.")
+    alt_text: str = Field(
+        min_length=1,
+        max_length=MAX_ALT_TEXT,
+        description="What it shows, for screen readers.",
+    )
+
+
+class PhotoSpec(BaseModel):
+    """The images of a photo post, each a required field: asked for a list, the model
+    wrote only the cover. Code, not the model, says who is in each (`photo_plan`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    negative_prompt: str = Field(default="", description="What no image must contain.")
+    aspect_ratio: AspectRatio = Field(
+        default="4:5", description="Output aspect ratio of all images."
+    )
+    image_1: PhotoImage = Field(description="The cover.")
+
+    def images(self) -> tuple[PhotoImage, ...]:
+        names = (n for n in type(self).model_fields if n.startswith("image_"))
+        return tuple(getattr(self, n) for n in names)
+
+    @model_validator(mode="after")
+    def _check_length(self, info: ValidationInfo) -> Self:
+        most = (info.context or {}).get(VISUAL_CHARS_KEY)
+        length = max(len(i.prompt) for i in self.images()) + len(self.negative_prompt)
+        if most is not None and length > most:
+            raise ValueError(
+                f"an image's prompt and negative_prompt have {length} characters "
+                f"together, but at most {most} are allowed"
+            )
+        return self
+
+    def to_visual(self, who: tuple[bool, ...]) -> VisualSpec:
+        cover, *others = self.images()
+        return VisualSpec(
+            prompt=cover.prompt,
+            negative_prompt=self.negative_prompt,
+            aspect_ratio=self.aspect_ratio,
+            alt_text=cover.alt_text,
+            shows_person=who[0],
+            more_slides=tuple(
+                Slide(prompt=i.prompt, alt_text=i.alt_text, shows_person=person)
+                for i, person in zip(others, who[1:], strict=True)
+            ),
+        )
+
+
+class Carousel3(PhotoSpec):
+    """A photo post of 3 images."""
+
+    image_2: PhotoImage = Field(description="The second image.")
+    image_3: PhotoImage = Field(description="The third image.")
+
+
+class Carousel4(Carousel3):
+    """A photo post of 4 images."""
+
+    image_4: PhotoImage = Field(description="The fourth image.")
+
+
+PHOTO_SPECS: dict[int, type[PhotoSpec]] = {1: PhotoSpec, 3: Carousel3, 4: Carousel4}
 
 
 # --- Critiques ---
@@ -406,6 +496,29 @@ class MediaCheck(BaseModel):
     passed: bool = Field(description="False if any image fails the check.")
 
 
+SlideProblemKind = Literal[
+    "identity_traits",
+    "impossible_anatomy",
+    "fused_objects",
+    "extra_fingers",
+    "readable_text",
+    "brand_lookalike",
+    "person_in_scene",
+]
+"""What blocks one image of a photo post (owner, ADR 0032). The face's likeness to the
+references stays a note."""
+
+
+class SlideProblem(BaseModel):
+    """One blocking problem in one image."""
+
+    model_config = ConfigDict(frozen=True)
+
+    image: int = Field(ge=1, description="Which image, counting from 1, in order.")
+    kind: SlideProblemKind = Field(description="The kind of problem.")
+    evidence: str = Field(min_length=1, description="What is wrong, as seen.")
+
+
 class MediaInspection(BaseModel):
     """What the model answers about the media's safety (ADR 0028). Code turns it into
     the critique: notes for the admin, who decides."""
@@ -437,13 +550,26 @@ class MediaInspection(BaseModel):
     issues: tuple[str, ...] = Field(
         default=(), description="Anything else the admin should look at."
     )
+    problems: tuple[SlideProblem, ...] = Field(
+        default=(),
+        description="Blocking problems seen, per image; empty if none.",
+    )
 
     @model_validator(mode="after")
     def _check(self, info: ValidationInfo) -> Self:
         count = (info.context or {}).get(IMAGE_COUNT_KEY)
         if count is not None and len(self.images) != count:
             raise ValueError(f"describe each of the {count} images, one by one")
+        if count is not None and any(p.image > count for p in self.problems):
+            raise ValueError(f"there are only {count} images")
         return self
+
+    def failing(self) -> dict[int, tuple[SlideProblem, ...]]:
+        """The images with a blocking problem, counting from 1."""
+        found: dict[int, tuple[SlideProblem, ...]] = {}
+        for problem in self.problems:
+            found[problem.image] = (*found.get(problem.image, ()), problem)
+        return found
 
     @property
     def failed_checks(self) -> dict[str, str]:
@@ -460,12 +586,16 @@ class MediaInspection(BaseModel):
         """Nothing is regenerated or dropped: a failed safety check marks the notes as
         blocking ('regenerate'), the rest are minor ones."""
         failed = self.failed_checks
-        safe = not failed.keys() - NOTE_ONLY
+        safe = not failed.keys() - NOTE_ONLY and not self.problems
         return MediaCritique(
             passed=safe,
             quality=self.quality,
             spec_adherence=self.spec_adherence,
-            issues=(*(f"{name}: {why}" for name, why in failed.items()), *self.issues),
+            issues=(
+                *(f"{name}: {why}" for name, why in failed.items()),
+                *(f"image {p.image}, {p.kind}: {p.evidence}" for p in self.problems),
+                *self.issues,
+            ),
             action="accept" if safe else "regenerate",
         )
 

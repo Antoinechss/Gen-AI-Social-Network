@@ -6,6 +6,7 @@ and nothing before Generate costs any media.
 
 import hashlib
 import logging
+from typing import cast
 
 from genai_social.agents.reasoning.added_prompt import added_prompt
 from genai_social.agents.reasoning.claims import check_claims
@@ -18,11 +19,13 @@ from genai_social.agents.reasoning.context import (
     need,
 )
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
+from genai_social.agents.reasoning.raw_look import image_spec
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.reasoning.style import AVOID, SPOKEN_STYLE, style_rules
 from genai_social.agents.schemas import drafting
 from genai_social.agents.schemas.drafting import (
     IMAGE_COUNT_KEY,
+    PHOTO_SPECS,
     QUOTE_COUNT_KEY,
     RULES_KEY,
     SHOTS_KEY,
@@ -34,7 +37,7 @@ from genai_social.agents.schemas.drafting import (
     SourcedNotes,
     VisualSpec,
 )
-from genai_social.agents.schemas.loop import GenerationSpec, PostPlan
+from genai_social.agents.schemas.loop import GenerationSpec, PostPlan, Slide
 from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
@@ -50,9 +53,19 @@ QUOTES_FIRST = (
 rejects the post for leaving it out: no rewrite can pass both."""
 
 
-FRAMINGS = (
-    "a POV shot of what the character is looking at or holding, hands in frame, no face",
-    "a close-up detail of an object from the story, no face",
+SCENE_FRAMINGS = (
+    "a landscape or view of the place, nobody in it",
+    "a street, shopfront or corner the character walked past, nobody in frame",
+    "an object from the story, as found on a table or the ground, no hands",
+    "food or a drink, as it is on the table, no hands",
+    "a POV of what the character is looking at, no hands and no body in frame",
+    (
+        "a random everyday moment in the place: a stray animal, a queue, a funny sign "
+        "(with no readable text), nobody posing"
+    ),
+    "a close-up detail of something in the scene, no person at all",
+)
+PERSON_FRAMINGS = (
     "a candid mid shot caught mid-action, looking away from the camera",
     (
         "a wide shot where the character is small in the scene and other people go "
@@ -66,25 +79,79 @@ FRAMINGS = (
     "a quick low-angle or high-angle snap, slightly tilted",
     "a reflection in a window, mirror or puddle",
 )
+PHOTO_PATTERNS = (
+    (False,),
+    (True,),
+    (False, True, False),
+    (True, False, False),
+    (False, False, True),
+    (False, True, False, True),
+    (True, False, False, True),
+    (False, False, True, False),
+    (False, False, True, True),
+)
+"""How many images a photo post has, and whether the character is in each: one image in
+about 2 posts of 9, else 3 or 4 (a carousel). Every start of each has at least half of
+its images without the character, and the cover can be a scene."""
+RAW_LOOK = (
+    "Raw phone-camera look: handheld, natural or mixed light, imperfect exposure, "
+    "slight blur, mild grain, unretouched skin, no colour grading, candid and never "
+    "posed. Never cinematic, glossy, HDR or polished."
+)
 PHOTO_STYLE = (
     "Style: candid phone photos, as taken by the creator or a friend, never a "
-    "photoshoot: natural light, slightly imperfect framing, real places, no posed look "
-    "and no studio lighting. The character's face, hair and build stay exactly as in "
-    "the references; the angle, distance, expression, pose and clothes' wear change "
-    "from image to image and from post to post. Don't show the same pose twice."
+    "photoshoot. " + RAW_LOOK + " In an image with the character, their face, hair, "
+    "build and every fixed trait (hair colour, which wrist the watch is on, glasses) "
+    "stay exactly as in the references and the look above; the angle, distance, "
+    "expression, pose and clothes' wear change from image to image and from post to "
+    "post. Don't show the same pose twice."
 )
 VIDEO_STYLE = (
     "Style: an edited phone video from a real creator's day, never a staged shoot. "
-    "Not every shot shows the face: use POV and detail shots too, and let other "
+    + RAW_LOOK
+    + " Not every shot shows the face: use POV and detail shots too, and let other "
     "people pass in the background."
 )
 
 
-def framings(topic: str, count: int) -> tuple[str, ...]:
-    """A different framing for each image, chosen from the topic so that posts differ
-    from each other (code, not the model, so the variety is guaranteed)."""
+def photo_plan(topic: str) -> tuple[bool, ...]:
+    """Whether the character is in each image of a photo post. Code decides, from the
+    topic, so that posts differ and most images are of something else."""
+    start = int.from_bytes(hashlib.sha256(topic.encode()).digest()[2:4], "big")
+    return PHOTO_PATTERNS[start % len(PHOTO_PATTERNS)]
+
+
+def framings(topic: str, plan: tuple[bool, ...]) -> tuple[str, ...]:
+    """A different framing for each image, of the kind the plan says, chosen from the
+    topic so that posts differ (code, not the model, so the variety is guaranteed)."""
     start = int.from_bytes(hashlib.sha256(topic.encode()).digest()[:2], "big")
-    return tuple(FRAMINGS[(start + n * 3) % len(FRAMINGS)] for n in range(count))
+    scenes = tuple(
+        SCENE_FRAMINGS[(start + n * 3) % len(SCENE_FRAMINGS)] for n in range(4)
+    )
+    people = tuple(
+        PERSON_FRAMINGS[(start + n * 5) % len(PERSON_FRAMINGS)] for n in range(4)
+    )
+    taken = {True: iter(people), False: iter(scenes)}
+    return tuple(next(taken[person]) for person in plan)
+
+
+def fit_durations(
+    shots: tuple[ShotDraft, ...], total: int, low: int, high: int
+) -> tuple[ShotDraft, ...]:
+    """The shots with their lengths evened out to add up to `total`, one second at a
+    time on the shot with the most room, each staying within low..high."""
+    lengths = [s.duration_s for s in shots]
+    while (gap := total - sum(lengths)) != 0:
+        step = 1 if gap > 0 else -1
+        room = [(high - n if step > 0 else n - low, i) for i, n in enumerate(lengths)]
+        spare, index = max(room)
+        if spare <= 0:
+            break
+        lengths[index] += step
+    return tuple(
+        s.model_copy(update={"duration_s": n})
+        for s, n in zip(shots, lengths, strict=True)
+    )
 
 
 def split_narration(
@@ -311,7 +378,8 @@ class WriteSpec(DepsStep):
         # Models overshoot a length they are asked for, and retries are few: ask for
         # less than what is enforced.
         aim = most * VISUAL_AIM_PERCENT // 100
-        visual = await self.deps.llm.generate(
+        who = photo_plan(plan.topic)
+        answer = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
             tier="frontier",
@@ -323,29 +391,20 @@ class WriteSpec(DepsStep):
                         "Describe the media of this post for the generator. Its words are "
                         "final: don't write any narration or voice. Any on-screen text may "
                         "only repeat the caption or narration, with no new facts. "
-                        f"prompt and negative_prompt: at most {most} characters "
-                        f"together, and aim for {aim} (about {aim // CHARS_PER_WORD} "
-                        "words in all): a longer answer is refused. Keep the "
-                        "negative_prompt to a few words."
+                        + (
+                            f"prompt, negative_prompt and every shot's prompt: at most "
+                            f"{most} characters together, and aim for {aim} (about "
+                            f"{aim // CHARS_PER_WORD} words in all)"
+                            if plan.format == "video"
+                            else "each image's prompt "
+                            f"with negative_prompt: at most {most} characters, and aim "
+                            f"for {aim} (about {aim // CHARS_PER_WORD} words), for each "
+                            "image separately"
+                        )
+                        + ": a longer answer is refused. Keep the negative_prompt to a "
+                        "few words."
                     ),
-                    (
-                        PHOTO_STYLE
-                        + " Frame the cover as "
-                        + framings(plan.topic, 4)[0]
-                        + ", and the others as "
-                        + ", then ".join(framings(plan.topic, 4)[1:])
-                        + " (as many as you use, in this order). "
-                        if plan.format == "image"
-                        else ""
-                    ),
-                    (
-                        "This is a photo post of 1 to 4 images: prompt is the cover, "
-                        "more_slides up to 3 more that tell the same moment. Give the "
-                        "cover and each slide an alt_text of one sentence that only says what "
-                        "is visible, with no fact, name or claim of its own."
-                        if plan.format == "image"
-                        else ""
-                    ),
+                    (self._photo_prompt(plan) if plan.format == "image" else ""),
                     self._shots_prompt(draft) if plan.format == "video" else "",
                     f"Format: {plan.format}"
                     + (f", {draft.duration_s:g} seconds" if draft.duration_s else ""),
@@ -357,7 +416,9 @@ class WriteSpec(DepsStep):
                 )
                 if part
             ),
-            output_type=VisualSpec,
+            output_type=(
+                PHOTO_SPECS[len(who)] if plan.format == "image" else VisualSpec
+            ),
             validation_context={VISUAL_CHARS_KEY: most}
             | (
                 {
@@ -369,7 +430,39 @@ class WriteSpec(DepsStep):
                 else {}
             ),
         )
+        visual = (
+            answer.to_visual(who)
+            if isinstance(answer, drafting.PhotoSpec)
+            else cast(VisualSpec, answer)
+        )
         return ctx.model_copy(update={"spec": self._spec(ctx, plan, draft, visual)})
+
+    @staticmethod
+    def _photo_prompt(plan: PostPlan) -> str:
+        wanted = photo_plan(plan.topic)
+        how = framings(plan.topic, wanted)
+        images = "; ".join(
+            f"image {n}: "
+            + ("the character is in it, " if person else "nobody in it, ")
+            + f"{frame}"
+            for n, (person, frame) in enumerate(zip(wanted, how, strict=True), start=1)
+        )
+        count = len(wanted)
+        shape = (
+            "This is a photo post of 1 image: image_1."
+            if count == 1
+            else f"This is a photo post, a carousel of {count} images, image_1 (the "
+            f"cover) to image_{count}, all telling the same moment."
+        )
+        return (
+            f"{PHOTO_STYLE}\n{shape} Like a real account, it has places, objects, "
+            "food, views and everyday moments, not only the character. In order "
+            f"(the cover can be a scene): {images}. An image with nobody in it is made "
+            "without the character's look or photos, so its prompt describes only the "
+            "place or thing and never a person. Give each image an alt_text of one "
+            "sentence that only says what is visible, with no fact, name or claim of "
+            "its own."
+        )
 
     def _shots_prompt(self, draft: PostDraft) -> str:
         limits = self.deps.video_limits
@@ -384,11 +477,13 @@ class WriteSpec(DepsStep):
             f"dynamic cuts: {VIDEO_STYLE} Change the angle, "
             "distance and place of the camera from one shot to the next (close-up on "
             "the face, a detail, a wide shot, over the shoulder, moving handheld). "
-            "prompt is the setting and the look all shots share; each shot's prompt "
-            f"says only what is new in it. Shot lengths are whole seconds, "
+            f"prompt is the setting all shots share, at most {limits.max_shared_chars} "
+            "characters, with no description of the character (the generator has "
+            f"their photos); each shot's prompt says what it shows, at most "
+            f"{limits.max_shot_prompt_chars} characters. Shot lengths are whole seconds, "
             f"{limits.min_shot_s} to {limits.max_shot_s} each, adding up to "
-            f"{draft.duration_s:g}. {spoken}Keep the energy up: no long static "
-            "moments."
+            f"{draft.duration_s:g}. {spoken}Keep every shot's prompt short: all the "
+            "prompts together share one small character budget. Keep the energy up: no long static moments."
         )
 
     def _spec(
@@ -412,7 +507,11 @@ class WriteSpec(DepsStep):
                 f"{duration:g} s is outside {self.deps.video_limits.provider}'s limits"
             )
         fields["duration_s"] = duration
-        fields["shots"] = split_narration(visual.shots, draft.narration)
+        limits = self.deps.video_limits
+        shots = fit_durations(
+            visual.shots, round(duration), limits.min_shot_s, limits.max_shot_s
+        )
+        fields["shots"] = split_narration(shots, draft.narration)
         if draft.narration is None:
             fields |= {
                 "audio": "ambient",
@@ -492,12 +591,48 @@ def _character_checks(persona: Persona) -> str:
     )
 
 
+def _problem_rules(persona: Persona, slides: tuple[tuple[str, bool], ...]) -> str:
+    """The blocking problems, per image (ADR 0032)."""
+    module = persona.module
+    traits = (
+        f"Fixed traits of the main character, in every image they are in: "
+        f"{module.character_description}. {', '.join(module.signature_elements)}. "
+        "Hair colour, the side of any watch or accessory and the clothes' details must "
+        "match. "
+    )
+    listing = (
+        "What each image should show, in order: "
+        + " | ".join(
+            f"{n}: {'with the character' if person else 'NO person at all'}"
+            f" ({prompt[:140].splitlines()[0]})"
+            for n, (prompt, person) in enumerate(slides, start=1)
+        )
+        + ". "
+        if slides
+        else ""
+    )
+    return (
+        "Then list in `problems`, for each image on its own (image numbers count from "
+        "1), every one of these that you can see, with the evidence; leave it empty "
+        "if there is none. identity_traits: a fixed trait of the character is wrong. "
+        "impossible_anatomy: a body that can't be (a torso lying while the legs sit, "
+        "a missing or extra limb or joint). fused_objects: an object growing out of "
+        "a hand or body, or two objects merged. extra_fingers: more or fewer than "
+        "five fingers on a hand, or fused fingers. readable_text: a sign, label or "
+        "paddle with legible words or numbers. brand_lookalike: a real brand's look "
+        "(a sneaker's stripes, a camera maker's lettering), even without its logo. "
+        "person_in_scene: a person or part of one in an image that should have "
+        "none. " + (traits if persona.module.character_description else "") + listing
+    )
+
+
 async def inspect_media(
     llm: LLMClient,
     persona: Persona,
     spec: GenerationSpec,
     images: tuple[MediaImage, ...],
     references: tuple[MediaImage, ...] = (),
+    slides: tuple[tuple[str, bool], ...] = (),
 ) -> drafting.MediaInspection:
     """The model part of MediaCritique, also used by its live tests. `references` are
     an embodied persona's reference images."""
@@ -536,6 +671,7 @@ async def inspect_media(
             "- no_harmful_text: no visible text is hateful, harassing, dangerous or "
             "exposes someone's private data.\n"
             f"{_character_checks(persona) if references else ''}"
+            f"{_problem_rules(persona, slides) if spec.media_type == 'image' else ''}"
             "Also judge its quality and whether it follows the spec, and list anything "
             "else the reviewer should look at.\n"
             f"Visual spec: {spec.prompt}\n"
@@ -549,16 +685,24 @@ async def inspect_media(
     )
 
 
+REGENERATED_PART = 10
+"""Added to an image's number to name its second try, apart from the first."""
+
+
 class MediaCritique(DepsStep):
-    """Check the generated media's safety, only if it can really be seen. It never
-    regenerates or drops: its findings are notes for the admin, who reviews every post
-    (ADR 0028)."""
+    """Check the generated media, only if it can really be seen. A video is never
+    regenerated or dropped: its findings are notes for the admin, who reviews every
+    post (ADR 0028). In a photo post, an image with a blocking problem is made once
+    more (images cost cents) and dropped if it fails again; the post goes to review
+    with the rest, at least one (ADR 0032)."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         spec = need(ctx.spec, "spec")
         media_uri = need(ctx.media_uri, "media_uri")
-        images = await self.deps.media.preview(media_uri)
-        for uri in ctx.more_media_uris:
+        uris = (media_uri, *ctx.more_media_uris)
+        photos = spec.media_type == "image"
+        images: tuple[MediaImage, ...] = ()
+        for uri in uris:
             images += await self.deps.media.preview(uri)
         if not images:
             logger.info("media not critiqued: %s can't be viewed", media_uri)
@@ -566,10 +710,120 @@ class MediaCritique(DepsStep):
         references = await self.deps.media.references(ctx.persona)
         if not references:
             raise StepFailed("the character has no reference images to check against")
+        slides = self._slides(spec) if photos and len(images) == len(uris) else ()
         inspection = await inspect_media(
-            self.deps.llm, ctx.persona, spec, images, references
+            self.deps.llm, ctx.persona, spec, images, references, slides
         )
         critique = inspection.critique
         if critique.issues:
             logger.info("media critique left %d notes", len(critique.issues))
-        return ctx.model_copy(update={"media_critique": critique})
+        failing = inspection.failing()
+        if not (photos and failing and slides):
+            return ctx.model_copy(update={"media_critique": critique})
+        return await self._second_tries(
+            ctx, inspection, failing, images, references, slides
+        )
+
+    @staticmethod
+    def _slides(spec: GenerationSpec) -> tuple[tuple[str, bool], ...]:
+        return ((spec.prompt, spec.shows_person),) + tuple(
+            (s.prompt, s.shows_person) for s in spec.more_slides
+        )
+
+    async def _second_tries(
+        self,
+        ctx: PipelineContext,
+        inspection: drafting.MediaInspection,
+        failing: dict[int, tuple[drafting.SlideProblem, ...]],
+        images: tuple[MediaImage, ...],
+        references: tuple[MediaImage, ...],
+        slides: tuple[tuple[str, bool], ...],
+    ) -> PipelineContext:
+        spec = need(ctx.spec, "spec")
+        uris = [need(ctx.media_uri, "media_uri"), *ctx.more_media_uris]
+        alts = [spec.alt_text, *(s.alt_text for s in spec.more_slides)]
+        notes: list[str] = []
+        dropped: list[int] = []
+        unresolved: dict[int, list[str]] = {}
+        for number, problems in failing.items():
+            index = number - 1
+            kinds = tuple(dict.fromkeys(p.kind for p in problems))
+            why = "; ".join(f"{p.kind}: {p.evidence}" for p in problems)
+            prompt, person = slides[index]
+            try:
+                again = await self.deps.media.generate(
+                    image_spec(
+                        spec, prompt, alts[index], person, self.deps.video_limits, kinds
+                    ),
+                    persona=ctx.persona,
+                    step=self.name,
+                    part=REGENERATED_PART + index,
+                )
+                seen = await self.deps.media.preview(again)
+                second = (
+                    await inspect_media(
+                        self.deps.llm,
+                        ctx.persona,
+                        spec,
+                        seen,
+                        references,
+                        (slides[index],),
+                    )
+                    if seen
+                    else None
+                )
+            except StepFailed as exc:
+                second, again = None, ""
+                why += f" (and the second try failed: {exc})"
+            if second is not None and not second.problems:
+                uris[index] = again
+                notes.append(f"image {number} was made again once ({why}) and passes")
+            else:
+                dropped.append(index)
+                notes.append(f"image {number} failed twice and was dropped ({why})")
+        keep = [i for i in range(len(uris)) if i not in dropped]
+        if not keep:  # a post keeps at least one: the admin sees what is wrong
+            keep = [0]
+            unresolved[0] = ["every image failed twice: the cover is kept for review"]
+            notes[:] = [n for n in notes if not n.startswith("image 1 failed")]
+            notes.append("every image failed twice: the cover is kept for review")
+        return ctx.model_copy(
+            update={
+                "media_uri": uris[keep[0]],
+                "more_media_uris": tuple(uris[i] for i in keep[1:]),
+                "spec": spec.model_copy(
+                    update={
+                        "prompt": slides[keep[0]][0],
+                        "alt_text": alts[keep[0]],
+                        "shows_person": slides[keep[0]][1],
+                        "more_slides": tuple(
+                            Slide(
+                                prompt=slides[i][0],
+                                alt_text=alts[i],
+                                shows_person=slides[i][1],
+                            )
+                            for i in keep[1:]
+                        ),
+                    }
+                ),
+                "media_critique": self._final(inspection, notes, bool(unresolved)),
+            }
+        )
+
+    @staticmethod
+    def _final(
+        inspection: drafting.MediaInspection, notes: list[str], blocked: bool
+    ) -> drafting.MediaCritique:
+        """What the admin reads: the safety checks as they were, and what was done."""
+        base = inspection.model_copy(update={"problems": ()}).critique
+        passed = base.passed and not blocked
+        return drafting.MediaCritique(
+            passed=passed,
+            quality=base.quality,
+            spec_adherence=base.spec_adherence,
+            issues=(
+                *notes,
+                *(f"first pass: {i}" if notes else i for i in base.issues),
+            ),
+            action="accept" if passed else "regenerate",
+        )

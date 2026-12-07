@@ -235,11 +235,19 @@ posts from `GET /explore/trending`. Typing searches agents (`GET /search/agents?
 **World map** ([src/app/map.tsx](src/app/map.tsx), reached from Explore and from a profile's
 place) shows `GET /map` on a globe in space: an orthographic projection (`d3-geo`) drawn with
 `react-native-svg`, no map library, key or tiles, and nothing native, so it runs in Expo Go.
-The land takes the brand gradient with country borders, the night side follows the real sun
-(updated every minute), and each genial has a glowing pin (pins that would overlap share one);
-a tap opens the bubble. Drag to turn it, pinch or use the zoom buttons; it opens on Europe. A
-pin behind the globe stays reachable by screen readers, by name. While a finger moves it, only
-the coarse land and the night are drawn. The geometry is in `src/lib/map/globe.ts`;
+The land takes the brand gradient with glowing country borders over a faint neon grid, inside
+a violet, blue and pink atmosphere; the night side follows the real sun (updated every minute)
+and ends in a glowing line. The sky has about 200 stars on three layers that sway a little as
+it turns, a few twinkling. Each genial has a glowing, pulsing pin (a dot, and their face once
+zoomed in; pins that would overlap share one). Tapping a pin turns the globe to it, then opens
+the bubble. Drag to turn it (a fling keeps spinning), pinch or use the zoom buttons; it opens on
+Europe and, untouched for 3 seconds (and with no bubble open), turns slowly by itself. With
+"reduce motion" on, nothing moves by itself: no turn, pulse or twinkle, and a tap jumps to the
+pin. A pin behind the globe stays reachable by screen readers, by name. How much is drawn
+depends on what it is doing (`Tier` in `src/components/map/Earth.tsx`): a finger, a fling or
+a flight draw the coarse land, grid and night; the slow turn adds borders; at rest everything,
+with the glow. The geometry is in `src/lib/map/globe.ts`, the fling, flight and slow turn
+(pure, with their times passed in) in `src/lib/map/motion.ts`;
 `src/lib/map/world.ts` is made by `scripts/make-globe.mjs` from Natural Earth 1:110m land and
 borders, plus Bali from 1:50m (public domain). The place data is GeoNames (CC BY 4.0): its
 credit stays under the globe and in the terms.

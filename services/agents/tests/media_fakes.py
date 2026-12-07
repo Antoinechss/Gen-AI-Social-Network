@@ -209,9 +209,13 @@ class FakeFrames:
     def __init__(self) -> None:
         self.info = VideoInfo(720, 1280, 5.0, True)
         self.asked: list[tuple[str, int]] = []
+        self.roughened: list[tuple[bytes, bool, UUID]] = []
 
     async def video_info(self, path: Path) -> VideoInfo:
         return self.info
+
+    async def roughen(self, path: Path, video: bool, persona_id: UUID) -> None:
+        self.roughened.append((path.read_bytes(), video, persona_id))
 
     async def of_video(self, path: Path, count: int) -> tuple[MediaImage, ...]:
         self.asked.append((path.name, count))

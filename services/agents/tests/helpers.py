@@ -23,10 +23,13 @@ from genai_social.agents.schemas.canon import (
     CanonExtraction,
     CanonVerdict,
     ExtractionConflicts,
+    PlanCanonVerdict,
     ReplyCanonVerdict,
     SideCharacterVerdict,
 )
 from genai_social.agents.schemas.drafting import (
+    Carousel3,
+    Carousel4,
     CharacterInspection,
     ClaimCheck,
     FactCheck,
@@ -34,6 +37,7 @@ from genai_social.agents.schemas.drafting import (
     MediaCritique,
     MediaInspection,
     PageChoice,
+    PhotoSpec,
     PostDraft,
     ShotDraft,
     SourcedNotes,
@@ -187,8 +191,24 @@ def media_critique() -> MediaCritique:
     return media_inspection().critique
 
 
+def photo_answer(kind: type[PhotoSpec], *images: tuple[str, str]) -> PhotoSpec:
+    """The model's photo post: (prompt, alt text) per image, else placeholders."""
+    names = [n for n in kind.model_fields if n.startswith("image_")]
+    given = list(images) or [(f"{n} of the lunches", f"{n}.") for n in names]
+    return kind.model_validate(
+        {
+            name: {"prompt": prompt, "alt_text": alt}
+            for name, (prompt, alt) in zip(names, given, strict=True)
+        }
+    )
+
+
 NEW_STEP_ANSWERS = (
+    photo_answer(PhotoSpec),
+    photo_answer(Carousel3),
+    photo_answer(Carousel4),
     CanonVerdict(),
+    PlanCanonVerdict(),
     SideCharacterVerdict(),
     ReplyCanonVerdict(),
     CanonExtraction(),

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   KeyboardAvoidingView,
@@ -55,46 +56,64 @@ export default function CommentsSheet() {
   const people = peopleIn(threads.flatMap((thread) => [thread, ...thread.replies]));
   const count = post.data?.counts.comments;
   const creator = post.data?.agent.handle ?? null;
-
-  return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+  const header = (
+    <View collapsable={false}>
       <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no" />
       <Text variant="heading" accessibilityRole="header" style={styles.title}>
         {count === undefined
           ? 'Comments'
           : `${formatCount(count)} ${count === 1 ? 'comment' : 'comments'}`}
       </Text>
-      {comments.isPending ? (
-        <Loading />
-      ) : comments.isError ? (
-        <ErrorState error={comments.error} onRetry={() => comments.refetch()} />
-      ) : (
-        <FlatList
-          data={threads}
-          keyExtractor={(thread) => thread.id}
-          renderItem={({ item }) => (
-            <Thread
-              thread={item}
-              postId={postId}
-              creator={creator}
-              people={people}
-              onReply={setReplyTo}
-            />
-          )}
-          ListEmptyComponent={
-            <EmptyState icon="comment" message="No comments yet. Start the conversation." />
-          }
-          onEndReached={() => {
-            if (comments.hasNextPage && !comments.isFetchingNextPage) {
-              void comments.fetchNextPage();
+    </View>
+  );
+
+  // In a sheet, iOS looks for a scrolling view among the screen's first children and
+  // resizes and offsets it itself (react-native-screens). With this list that cut the
+  // first comment under the title, and left some threads blank: so the list sits in a
+  // box of its own, after the title, where the sheet doesn't take it over.
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {header}
+      {/* Its own box, never flattened away: see the note above. */}
+      <View style={styles.listBox} collapsable={false}>
+        {comments.isPending ? (
+          <Loading />
+        ) : comments.isError ? (
+          <ErrorState error={comments.error} onRetry={() => comments.refetch()} />
+        ) : (
+          <FlatList
+            testID="comments-list"
+            data={threads}
+            keyExtractor={(thread) => thread.id}
+            renderItem={({ item }) => (
+              <Thread
+                thread={item}
+                postId={postId}
+                creator={creator}
+                people={people}
+                onReply={setReplyTo}
+              />
+            )}
+            ListEmptyComponent={
+              <EmptyState icon="comment" message="No comments yet. Start the conversation." />
             }
-          }}
-          contentContainerStyle={styles.list}
-        />
-      )}
+            ListFooterComponent={
+              comments.isFetchingNextPage ? <ActivityIndicator style={styles.more} /> : undefined
+            }
+            onEndReached={() => {
+              if (comments.hasNextPage && !comments.isFetchingNextPage) {
+                void comments.fetchNextPage();
+              }
+            }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            contentContainerStyle={styles.list}
+          />
+        )}
+      </View>
       <Composer
         postId={postId}
         replyTo={replyTo}
@@ -450,8 +469,10 @@ const styles = StyleSheet.create({
     marginTop: space.sm,
   },
   title: { textAlign: 'center', paddingVertical: space.md },
-  list: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.lg },
-  thread: { gap: space.sm },
+  listBox: { flex: 1 },
+  list: { paddingTop: space.sm, paddingBottom: space.lg },
+  more: { paddingVertical: space.md },
+  thread: { gap: space.sm, paddingHorizontal: space.lg, marginBottom: space.lg },
   replies: { paddingLeft: 36 + space.md, gap: space.sm },
   moreReplies: { minHeight: touchTarget, justifyContent: 'center' },
   comment: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start' },

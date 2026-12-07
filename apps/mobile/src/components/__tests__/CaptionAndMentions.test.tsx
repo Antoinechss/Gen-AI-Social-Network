@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -59,6 +60,38 @@ describe('a long caption', () => {
 
     await fireEvent.press(screen.getByLabelText('Caption, show less'));
     expect(screen.getByText(LONG, { exact: false }).props.numberOfLines).toBe(3);
+  });
+
+  it('scrolls inside a limited height once open, and the text is not inside a button', async () => {
+    await renderOverlay({ caption: 'Slow morning in Lisbon. '.repeat(60) });
+    expect(screen.queryByTestId('caption-scroll')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Caption, show more'));
+    const scroll = screen.getByTestId('caption-scroll');
+    const { maxHeight } = StyleSheet.flatten(scroll.props.style);
+    expect(maxHeight).toBeGreaterThanOrEqual(120);
+    expect(maxHeight).toBeLessThanOrEqual(280);
+    // A button around it would take the touches that scroll it.
+    expect(screen.getAllByRole('button', { name: 'Caption, show less' })).toHaveLength(1);
+    expect(
+      within(screen.getByLabelText('Caption, show less')).queryByTestId('caption-scroll'),
+    ).toBeNull();
+    await fireEvent.press(screen.getByText('less'));
+    expect(screen.queryByTestId('caption-scroll')).toBeNull();
+    expect(screen.getByText('more')).toBeTruthy();
+  });
+
+  it('keeps many hashtags, line breaks and emoji in the text', async () => {
+    const hashtags = Array.from({ length: 25 }, (_, i) => `#tag${i}`);
+    await renderOverlay({ caption: 'One 🍋\n\nTwo 👩🏽‍🍳\nThree', hashtags });
+    await fireEvent.press(screen.getByLabelText('Caption, show more'));
+    expect(screen.getByText('One 🍋', { exact: false })).toBeTruthy();
+    expect(screen.getByText('#tag24', { exact: false })).toBeTruthy();
+  });
+
+  it('is also opened by tapping the text itself', async () => {
+    await renderOverlay();
+    await fireEvent.press(screen.getByText(LONG, { exact: false }));
+    expect(screen.getByText('less')).toBeTruthy();
   });
 
   it('is also opened when the text reports it was cut', async () => {
@@ -181,4 +214,42 @@ describe('comments', () => {
       params: { handle: 'nova_chef' },
     });
   });
+});
+
+describe('the comments sheet', () => {
+  it('shows the title and the empty state when there are no comments', async () => {
+    await renderComments([]);
+    expect(await screen.findByText('No comments yet. Start the conversation.')).toBeTruthy();
+    expect(screen.getByRole('header')).toBeTruthy();
+  });
+
+  // react-native-screens takes over a scrolling view it finds among a sheet's first
+  // children: it cut the first comment and blanked some threads.
+  it('keeps the list in a box of its own, so the sheet cannot take it over', async () => {
+    await renderComments([thread(comment('c1', {}))]);
+    const list = await screen.findByTestId('comments-list');
+    let box = list.parent;
+    while (box && box.props.collapsable !== false) box = box.parent;
+    expect(box).toBeTruthy();
+    expect(StyleSheet.flatten(box!.props.style)).toEqual({ flex: 1 });
+  });
+
+  it('keeps a deleted comment’s place and its replies', async () => {
+    const root = comment('c1', { deleted: true, author: null, text: null, reply_count: 1 });
+    const reply = comment('c2', { root_id: 'c1', parent_id: 'c1', text: 'still here' });
+    await renderComments([thread(root, [reply])]);
+    expect(await screen.findByText('Comment deleted')).toBeTruthy();
+    expect(screen.getByText('still here')).toBeTruthy();
+  });
+});
+
+it('leaves room for the home indicator where there is no tab bar', async () => {
+  const Wrapper = wrapperFor(createTestQueryClient());
+  await render(
+    <Wrapper>
+      <PostOverlay post={makePost()} active bottomInset={34} />
+    </Wrapper>,
+  );
+  const overlay = screen.getByTestId('post-overlay');
+  expect(StyleSheet.flatten(overlay.props.style).paddingBottom).toBe(16 + 34);
 });

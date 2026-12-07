@@ -79,11 +79,17 @@ def test_visuals_over_their_limit_are_sent_back() -> None:
     persona = embodied(LIMITS.max_added_chars)
     most = LIMITS.visual_chars(LIMITS.max_added_chars, len(SPOKEN_LINE))
     shots = sum(len(s.prompt) for s in VISUAL.shots)  # the shots count too
-    long = VisualSpec(prompt="v" * (most - shots + 1), shots=VISUAL.shots)
-    fits = VisualSpec(prompt="v" * (most - shots), shots=VISUAL.shots)
+    # A video's setting is short now: it's the negative prompt that uses the room.
+    room = most - shots - len(VISUAL.prompt)
+    long = VisualSpec(
+        prompt=VISUAL.prompt, negative_prompt="n" * (room + 1), shots=VISUAL.shots
+    )
+    fits = VisualSpec(
+        prompt=VISUAL.prompt, negative_prompt="n" * room, shots=VISUAL.shots
+    )
     fakes = setup(persona, long, fits)
     assert run(persona, fakes).status == "submitted"
-    assert fakes.media.specs[0].prompt.startswith(fits.prompt + "\n")
+    assert fakes.media.specs[0].negative_prompt == fits.negative_prompt
     assert fakes.llm.count(VisualSpec) == 2
 
 

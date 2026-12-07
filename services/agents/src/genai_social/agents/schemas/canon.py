@@ -30,6 +30,10 @@ class CanonVerdict(BaseModel):
     )
 
 
+class PlanCanonVerdict(CanonVerdict):
+    """What a planned post's idea contradicts, before anything is drafted."""
+
+
 class SideCharacterVerdict(CanonVerdict):
     """What a draft changes about a side character: name, look or traits."""
 

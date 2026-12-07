@@ -60,6 +60,29 @@ export function turn(view: View, dx: number, dy: number, size: Size): View {
   };
 }
 
+/** What a motion step asks of the view (see motion.ts). */
+export interface Move {
+  dx: number;
+  dy: number;
+  longitude: number;
+  latitude: number;
+  zoom: number;
+}
+
+/** The view after a step: a finger's travel, degrees to add and a zoom factor. */
+export function move(view: View, by: Move & { at?: View | null }, size: Size): View {
+  if (by.at) return by.at;
+  const turned = turn(view, by.dx, by.dy, size);
+  return zoomBy(
+    {
+      ...turned,
+      longitude: wrap(turned.longitude + by.longitude),
+      latitude: between(turned.latitude + by.latitude, -MAX_LATITUDE, MAX_LATITUDE),
+    },
+    by.zoom,
+  );
+}
+
 export function zoomBy(view: View, factor: number): View {
   return { ...view, zoom: between(view.zoom * factor, MIN_ZOOM, MAX_ZOOM) };
 }

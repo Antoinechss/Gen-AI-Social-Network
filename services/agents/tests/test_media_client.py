@@ -713,9 +713,11 @@ def test_a_video_with_shots_is_sent_as_multi_prompt_at_the_same_length(
     assert "prompt" not in body and body["duration"] == 30
     sent = body["multi_prompt"]
     assert [s["duration"] for s in sent] == [10, 12, 8]
-    assert sent[0]["prompt"].startswith("@Element1 is the main character.")
+    assert sent[0]["prompt"].startswith("@Element1 (fictional person")
     assert '@Element1 says: "Look at this."' in sent[0]["prompt"]
-    assert "says" not in sent[2]["prompt"] and "Same character" in sent[1]["prompt"]
+    assert "says" not in sent[2]["prompt"] and sent[1]["prompt"].startswith(
+        "@Element1:"
+    )
 
 
 @pytest.mark.parametrize(
@@ -829,3 +831,44 @@ def test_a_stored_copy_can_replace_another(tmp_path: Path) -> None:
     assert attempt(lab, video()) == job.media_uri
     assert len(list((tmp_path / "media").iterdir())) == 1
     assert len(lab.provider.submits) == 1
+
+
+def test_every_shot_prompt_fits_fals_512_characters_even_for_the_longest_look() -> None:
+    """The 422 (string_too_long) of Mike's first multi-shot video: his look is 1,100
+    characters, and was in the first shot. Now it's in the element only."""
+    import json
+
+    from genai_social.agents.reasoning.added_prompt import identity_prompt
+    from genai_social.agents.schemas.persona import Persona
+    from genai_social.media.fal import SHOT_PROMPT_CHARS, FalMediaClient
+
+    data = json.loads(Path("personas/mike_bali_surf.json").read_text())
+    look = identity_prompt(Persona.model_validate(data).module)  # type: ignore[arg-type]
+    assert len(look) > 900
+    # The most a model may write, and the most words a 10 s shot says.
+    says = " ".join(["surfing"] * 35)
+    shots = tuple(Shot(prompt="x" * 120, duration_s=10, says=says) for _ in range(3))
+    spec = video(
+        prompt=f"{'s' * 100}\n{look}", shots=shots, negative_prompt="no logos, no text"
+    )
+
+    sent = FalMediaClient.__new__(FalMediaClient)._shots(spec)
+
+    assert [len(s["prompt"]) for s in sent] and all(
+        len(s["prompt"]) <= SHOT_PROMPT_CHARS - 32 for s in sent
+    )
+    assert all(look[:40] not in s["prompt"] for s in sent)
+    assert "@Element1 says" in sent[0]["prompt"] and says in sent[0]["prompt"]
+    # What can't fit is refused here, before anything is sent or paid.
+    too_long = spec.model_copy(
+        update={"shots": (Shot(prompt="x y", duration_s=30, says="word " * 120),)}
+    )
+    with pytest.raises(StepFailed, match="512"):
+        FalMediaClient.__new__(FalMediaClient)._shots(too_long)
+
+
+def test_generated_media_gets_the_raw_look_before_it_is_saved(tmp_path: Path) -> None:
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
+    attempt(lab, video())
+    [(_, is_video, persona_id)] = lab.frames.roughened
+    assert is_video and persona_id == OTHER_CHARACTER.core.id

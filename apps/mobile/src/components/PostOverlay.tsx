@@ -19,11 +19,14 @@ export function PostOverlay({
   post,
   active,
   page = 0,
+  bottomInset = 0,
 }: {
   post: Post;
   active: boolean;
   /** The image on screen, for a photo post with several. */
   page?: number;
+  /** Room under the overlay for the home indicator, where no tab bar sits there. */
+  bottomInset?: number;
 }) {
   const images = post.media.type === 'image' ? (post.images?.length ?? 0) : 0;
   const openComments = () =>
@@ -32,7 +35,11 @@ export function PostOverlay({
     router.push({ pathname: '/report', params: { targetType: 'post', targetId: post.id } });
 
   return (
-    <View style={styles.overlay} pointerEvents="box-none">
+    <View
+      testID="post-overlay"
+      style={[styles.overlay, { paddingBottom: space.lg + bottomInset }]}
+      pointerEvents="box-none"
+    >
       <View style={styles.caption} pointerEvents="box-none">
         {images > 1 ? <PageIndicator page={page} count={images} /> : null}
         <Pressable
@@ -62,7 +69,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     paddingHorizontal: space.md,
-    paddingBottom: space.lg,
     gap: space.md,
   },
   caption: { flex: 1, gap: space.sm, paddingBottom: space.xs },
