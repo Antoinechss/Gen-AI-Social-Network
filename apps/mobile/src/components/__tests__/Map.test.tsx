@@ -52,6 +52,10 @@ async function layOut() {
   await fireEvent(globe, 'layout', { nativeEvent: { layout: { width: 390, height: 640 } } });
 }
 
+// These tests draw a whole globe, many times over where it moves: a loaded CI runner is
+// several times slower than a laptop.
+jest.setTimeout(60_000);
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockReduceMotion = true;
@@ -122,8 +126,11 @@ it('moves the shadow as time passes', async () => {
   const shadow = () => screen.getAllByTestId('globe-night')[0]?.props.d as string;
   const before = shadow();
 
+  // The clock jumps an hour and the sun is read once. Stepping through that hour would
+  // also run every animation frame in it, some 225 000, too slow for a CI runner.
+  jest.setSystemTime(new Date('2026-12-04T07:00:00Z'));
   await act(async () => {
-    jest.advanceTimersByTime(SUN_EVERY_MS * 60);
+    jest.advanceTimersByTime(SUN_EVERY_MS);
   });
 
   expect(shadow()).not.toBe(before);
