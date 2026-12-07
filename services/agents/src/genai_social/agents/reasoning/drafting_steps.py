@@ -6,6 +6,7 @@ and nothing before Generate costs any media.
 
 import hashlib
 import logging
+from typing import cast
 
 from genai_social.agents.reasoning.added_prompt import added_prompt
 from genai_social.agents.reasoning.claims import check_claims
@@ -24,7 +25,7 @@ from genai_social.agents.reasoning.style import AVOID, SPOKEN_STYLE, style_rules
 from genai_social.agents.schemas import drafting
 from genai_social.agents.schemas.drafting import (
     IMAGE_COUNT_KEY,
-    PHOTO_PLAN_KEY,
+    PHOTO_SPECS,
     QUOTE_COUNT_KEY,
     RULES_KEY,
     SHOTS_KEY,
@@ -377,7 +378,8 @@ class WriteSpec(DepsStep):
         # Models overshoot a length they are asked for, and retries are few: ask for
         # less than what is enforced.
         aim = most * VISUAL_AIM_PERCENT // 100
-        visual = await self.deps.llm.generate(
+        who = photo_plan(plan.topic)
+        answer = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
             tier="frontier",
@@ -394,7 +396,7 @@ class WriteSpec(DepsStep):
                             f"{most} characters together, and aim for {aim} (about "
                             f"{aim // CHARS_PER_WORD} words in all)"
                             if plan.format == "video"
-                            else "each image's prompt (the cover's and every slide's) "
+                            else "each image's prompt "
                             f"with negative_prompt: at most {most} characters, and aim "
                             f"for {aim} (about {aim // CHARS_PER_WORD} words), for each "
                             "image separately"
@@ -414,13 +416,10 @@ class WriteSpec(DepsStep):
                 )
                 if part
             ),
-            output_type=VisualSpec,
+            output_type=(
+                PHOTO_SPECS[len(who)] if plan.format == "image" else VisualSpec
+            ),
             validation_context={VISUAL_CHARS_KEY: most}
-            | (
-                {PHOTO_PLAN_KEY: photo_plan(plan.topic)}
-                if plan.format == "image"
-                else {}
-            )
             | (
                 {
                     SHOTS_KEY: ShotRules(
@@ -430,6 +429,11 @@ class WriteSpec(DepsStep):
                 if plan.format == "video"
                 else {}
             ),
+        )
+        visual = (
+            answer.to_visual(who)
+            if isinstance(answer, drafting.PhotoSpec)
+            else cast(VisualSpec, answer)
         )
         return ctx.model_copy(update={"spec": self._spec(ctx, plan, draft, visual)})
 
@@ -445,19 +449,17 @@ class WriteSpec(DepsStep):
         )
         count = len(wanted)
         shape = (
-            "This is a photo post of 1 image: prompt is the cover, with no more_slides."
+            "This is a photo post of 1 image: image_1."
             if count == 1
-            else f"This is a photo post, a carousel of exactly {count} images: prompt "
-            f"is the cover and more_slides are the other {count - 1}, all telling the "
-            "same moment."
+            else f"This is a photo post, a carousel of {count} images, image_1 (the "
+            f"cover) to image_{count}, all telling the same moment."
         )
         return (
             f"{PHOTO_STYLE}\n{shape} Like a real account, it has places, objects, "
             "food, views and everyday moments, not only the character. In order "
-            f"(the cover can be a scene): {images}. Set shows_person on the cover and "
-            "on each slide to match: an image without the character is made without "
-            "their look or photos, so its prompt describes only the place or thing and "
-            "never a person. Give the cover and each slide an alt_text of one "
+            f"(the cover can be a scene): {images}. An image with nobody in it is made "
+            "without the character's look or photos, so its prompt describes only the "
+            "place or thing and never a person. Give each image an alt_text of one "
             "sentence that only says what is visible, with no fact, name or claim of "
             "its own."
         )

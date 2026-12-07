@@ -42,9 +42,6 @@ IMAGE_COUNT_KEY = "image_count"
 """Validation context of MediaInspection: how many images the model was given."""
 SHOTS_KEY = "shot_rules"
 """Validation context of VisualSpec: a ShotRules, for a video."""
-PHOTO_PLAN_KEY = "photo_plan"
-"""Validation context of VisualSpec, for a photo post: for each image in order, whether
-the character is in it (code decides, so that most images are of something else)."""
 RULES_KEY = "draft_rules"
 """Validation context of PostDraft: a DraftRules."""
 
@@ -325,29 +322,6 @@ class VisualSpec(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _check_who_is_in_it(self, info: ValidationInfo) -> Self:
-        plan = (info.context or {}).get(PHOTO_PLAN_KEY)
-        if plan is None:
-            return self
-        given = (self.shows_person, *(s.shows_person for s in self.more_slides))
-        if len(given) != len(plan):
-            raise ValueError(
-                f"this photo post has exactly {len(plan)} images (the cover and "
-                f"{len(plan) - 1} more_slides): got {len(given)}"
-            )
-        for number, (said, wanted) in enumerate(zip(given, plan, strict=False), 1):
-            if said != wanted:
-                raise ValueError(
-                    f"image {number} must have shows_person={str(wanted).lower()}: "
-                    + (
-                        "the character is in it"
-                        if wanted
-                        else "it shows no person at all, only the place or thing"
-                    )
-                )
-        return self
-
-    @model_validator(mode="after")
     def _check_shots(self, info: ValidationInfo) -> Self:
         rules = (info.context or {}).get(SHOTS_KEY)
         if not isinstance(rules, ShotRules):
@@ -382,6 +356,77 @@ class VisualSpec(BaseModel):
                 f"{rules.duration_s} s"
             )
         return self
+
+
+class PhotoImage(BaseModel):
+    """One image of a photo post, as the model writes it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    prompt: str = Field(min_length=1, description="What it shows; visuals only.")
+    alt_text: str = Field(
+        min_length=1,
+        max_length=MAX_ALT_TEXT,
+        description="What it shows, for screen readers.",
+    )
+
+
+class PhotoSpec(BaseModel):
+    """The images of a photo post, each a required field: asked for a list, the model
+    wrote only the cover. Code, not the model, says who is in each (`photo_plan`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    negative_prompt: str = Field(default="", description="What no image must contain.")
+    aspect_ratio: AspectRatio = Field(
+        default="4:5", description="Output aspect ratio of all images."
+    )
+    image_1: PhotoImage = Field(description="The cover.")
+
+    def images(self) -> tuple[PhotoImage, ...]:
+        names = (n for n in type(self).model_fields if n.startswith("image_"))
+        return tuple(getattr(self, n) for n in names)
+
+    @model_validator(mode="after")
+    def _check_length(self, info: ValidationInfo) -> Self:
+        most = (info.context or {}).get(VISUAL_CHARS_KEY)
+        length = max(len(i.prompt) for i in self.images()) + len(self.negative_prompt)
+        if most is not None and length > most:
+            raise ValueError(
+                f"an image's prompt and negative_prompt have {length} characters "
+                f"together, but at most {most} are allowed"
+            )
+        return self
+
+    def to_visual(self, who: tuple[bool, ...]) -> VisualSpec:
+        cover, *others = self.images()
+        return VisualSpec(
+            prompt=cover.prompt,
+            negative_prompt=self.negative_prompt,
+            aspect_ratio=self.aspect_ratio,
+            alt_text=cover.alt_text,
+            shows_person=who[0],
+            more_slides=tuple(
+                Slide(prompt=i.prompt, alt_text=i.alt_text, shows_person=person)
+                for i, person in zip(others, who[1:], strict=True)
+            ),
+        )
+
+
+class Carousel3(PhotoSpec):
+    """A photo post of 3 images."""
+
+    image_2: PhotoImage = Field(description="The second image.")
+    image_3: PhotoImage = Field(description="The third image.")
+
+
+class Carousel4(Carousel3):
+    """A photo post of 4 images."""
+
+    image_4: PhotoImage = Field(description="The fourth image.")
+
+
+PHOTO_SPECS: dict[int, type[PhotoSpec]] = {1: PhotoSpec, 3: Carousel3, 4: Carousel4}
 
 
 # --- Critiques ---

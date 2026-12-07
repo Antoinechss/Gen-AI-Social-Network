@@ -24,11 +24,14 @@ from genai_social.agents.schemas.canon import (
     SideCharacterVerdict,
 )
 from genai_social.agents.schemas.drafting import (
+    Carousel3,
+    Carousel4,
     ClaimCheck,
     FactCheck,
     MediaCheck,
     MediaInspection,
     PageChoice,
+    PhotoSpec,
     PostDraft,
     ShotDraft,
     SourcedNotes,
@@ -51,7 +54,6 @@ from genai_social.agents.schemas.loop import (
     PostPlan,
     Reflection,
     ResearchNotes,
-    Slide,
     Verdict,
 )
 from genai_social.agents.schemas.memory import (
@@ -91,28 +93,24 @@ def _daily_reflection(prompt: str) -> DailyReflection:
 VIDEO_FORMAT = re.compile(r"Format: video, (\d+) seconds")
 
 
+def _photos(kind: type[PhotoSpec], prompt: str) -> PhotoSpec:
+    return kind.model_validate(
+        {
+            name: {
+                "prompt": f"a placeholder {name}",
+                "alt_text": f"Placeholder {name}.",
+            }
+            for name in kind.model_fields
+            if name.startswith("image_")
+        }
+    )
+
+
 def _visual(prompt: str) -> VisualSpec:
-    """An image, or a video in three shots."""
+    """An image (older runs), or a video in three shots."""
     video = VIDEO_FORMAT.search(prompt)
     if video is None:
-        who = [
-            kind != "nobody in it"
-            for kind in re.findall(
-                r"image \d: (the character is in it|nobody in it)", prompt
-            )
-        ] or [True]
-        return VisualSpec(
-            prompt="a placeholder image",
-            shows_person=who[0],
-            more_slides=tuple(
-                Slide(
-                    prompt=f"a placeholder image {n}",
-                    alt_text=f"Placeholder image {n}.",
-                    shows_person=person,
-                )
-                for n, person in enumerate(who[1:], start=2)
-            ),
-        )
+        return VisualSpec(prompt="a placeholder image")
     total = int(video.group(1))
     first = total // 3
     lengths = (first, first, total - 2 * first)
@@ -285,6 +283,9 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
         )
     ),
     VisualSpec: lambda prompt: _visual(prompt),
+    PhotoSpec: lambda prompt: _photos(PhotoSpec, prompt),
+    Carousel3: lambda prompt: _photos(Carousel3, prompt),
+    Carousel4: lambda prompt: _photos(Carousel4, prompt),
     TextCritique: lambda _: TextCritique(
         passed=True, persona_fit=1, plan_adherence=1, action="accept"
     ),
