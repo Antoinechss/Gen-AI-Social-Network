@@ -60,3 +60,11 @@ canon kept passing states ("has no idea which road to take").
   an everyday moment.
 - No migration, no workflow code and no settings change. The limits (at most 1 second try per
   image) are code.
+
+## Amendment: each image is a required field
+
+With the images as an optional list, the real model wrote only the cover, even when told twice to
+write three, so a carousel failed at WriteSpec. A photo post's answer is now `PhotoSpec`,
+`Carousel3` or `Carousel4`: one required field per image (`image_1` and so on), which structured
+output can't skip. Code builds the spec from it and sets who is in each image from `photo_plan`;
+the model no longer says it. Videos still answer `VisualSpec`.
