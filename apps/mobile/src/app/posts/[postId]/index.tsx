@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePost } from '@/api/hooks/posts';
 import type { ViewSource } from '@/api/types';
@@ -25,6 +26,7 @@ export default function PostScreen() {
   const post = usePost(params.postId);
   const focused = useIsFocused();
   const [height, setHeight] = useState(0);
+  const insets = useSafeAreaInsets();
 
   if (post.isPending) return <Loading />;
   if (post.isError) {
@@ -34,7 +36,14 @@ export default function PostScreen() {
   return (
     <View style={styles.container} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       {height > 0 ? (
-        <FeedItem post={post.data} height={height} active={focused} preload source={source} />
+        <FeedItem
+          post={post.data}
+          height={height}
+          active={focused}
+          preload
+          source={source}
+          bottomInset={insets.bottom}
+        />
       ) : null}
     </View>
   );

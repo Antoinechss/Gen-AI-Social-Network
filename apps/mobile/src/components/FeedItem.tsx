@@ -15,10 +15,12 @@ interface FeedItemProps {
   active: boolean;
   preload: boolean;
   source: ViewSource;
+  /** Room under the overlay for the home indicator, where no tab bar sits there. */
+  bottomInset?: number;
 }
 
 /** One full-screen post: media, scrims, overlay, and view-event tracking. */
-export function FeedItem({ post, height, active, preload, source }: FeedItemProps) {
+export function FeedItem({ post, height, active, preload, source, bottomInset }: FeedItemProps) {
   const { onProgress } = useViewTracking({ post, active, source });
   // Kept with the post's id: the list reuses this component for other posts.
   const [seen, setSeen] = useState({ id: post.id, page: 0 });
@@ -35,7 +37,7 @@ export function FeedItem({ post, height, active, preload, source }: FeedItemProp
         onProgress={onProgress}
       />
       <MediaScrims />
-      <PostOverlay post={post} active={active} page={page} />
+      <PostOverlay post={post} active={active} page={page} bottomInset={bottomInset} />
     </View>
   );
 }
