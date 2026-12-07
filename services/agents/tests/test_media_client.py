@@ -865,3 +865,10 @@ def test_every_shot_prompt_fits_fals_512_characters_even_for_the_longest_look() 
     )
     with pytest.raises(StepFailed, match="512"):
         FalMediaClient.__new__(FalMediaClient)._shots(too_long)
+
+
+def test_generated_media_gets_the_raw_look_before_it_is_saved(tmp_path: Path) -> None:
+    lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
+    attempt(lab, video())
+    [(_, is_video, persona_id)] = lab.frames.roughened
+    assert is_video and persona_id == OTHER_CHARACTER.core.id
