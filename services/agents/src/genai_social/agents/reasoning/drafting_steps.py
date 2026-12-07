@@ -79,15 +79,19 @@ PERSON_FRAMINGS = (
     "a reflection in a window, mirror or puddle",
 )
 PHOTO_PATTERNS = (
+    (False,),
+    (True,),
+    (False, True, False),
+    (True, False, False),
+    (False, False, True),
     (False, True, False, True),
     (True, False, False, True),
     (False, False, True, False),
     (False, False, True, True),
-    (False, True, False, False),
-    (True, False, False, False),
 )
-"""Whether the character is in image 1, 2, 3 and 4. Every start of each has at least
-half of its images without the character, and the cover can be a scene."""
+"""How many images a photo post has, and whether the character is in each: one image in
+about 2 posts of 9, else 3 or 4 (a carousel). Every start of each has at least half of
+its images without the character, and the cover can be a scene."""
 RAW_LOOK = (
     "Raw phone-camera look: handheld, natural or mixed light, imperfect exposure, "
     "slight blur, mild grain, unretouched skin, no colour grading, candid and never "
@@ -385,10 +389,18 @@ class WriteSpec(DepsStep):
                         "Describe the media of this post for the generator. Its words are "
                         "final: don't write any narration or voice. Any on-screen text may "
                         "only repeat the caption or narration, with no new facts. "
-                        f"prompt, negative_prompt and every shot's prompt: at most {most} "
-                        f"characters together, and aim for {aim} (about "
-                        f"{aim // CHARS_PER_WORD} words in all): a longer answer is "
-                        "refused. Keep the negative_prompt to a few words."
+                        + (
+                            f"prompt, negative_prompt and every shot's prompt: at most "
+                            f"{most} characters together, and aim for {aim} (about "
+                            f"{aim // CHARS_PER_WORD} words in all)"
+                            if plan.format == "video"
+                            else "each image's prompt (the cover's and every slide's) "
+                            f"with negative_prompt: at most {most} characters, and aim "
+                            f"for {aim} (about {aim // CHARS_PER_WORD} words), for each "
+                            "image separately"
+                        )
+                        + ": a longer answer is refused. Keep the negative_prompt to a "
+                        "few words."
                     ),
                     (self._photo_prompt(plan) if plan.format == "image" else ""),
                     self._shots_prompt(draft) if plan.format == "video" else "",
@@ -431,16 +443,23 @@ class WriteSpec(DepsStep):
             + f"{frame}"
             for n, (person, frame) in enumerate(zip(wanted, how, strict=True), start=1)
         )
+        count = len(wanted)
+        shape = (
+            "This is a photo post of 1 image: prompt is the cover, with no more_slides."
+            if count == 1
+            else f"This is a photo post, a carousel of exactly {count} images: prompt "
+            f"is the cover and more_slides are the other {count - 1}, all telling the "
+            "same moment."
+        )
         return (
-            f"{PHOTO_STYLE}\nThis is a photo post of 1 to 4 images: prompt is the "
-            "cover, more_slides up to 3 more that tell the same moment, like a real "
-            "account: places, objects, food, views and everyday moments, not only the "
-            "character. Use these in order, as many as you write (the cover can be a "
-            f"scene): {images}. Set shows_person on the cover and on each slide to "
-            "match: an image without the character is made without their look or "
-            "photos, so its prompt describes only the place or thing and never a "
-            "person. Give the cover and each slide an alt_text of one sentence that "
-            "only says what is visible, with no fact, name or claim of its own."
+            f"{PHOTO_STYLE}\n{shape} Like a real account, it has places, objects, "
+            "food, views and everyday moments, not only the character. In order "
+            f"(the cover can be a scene): {images}. Set shows_person on the cover and "
+            "on each slide to match: an image without the character is made without "
+            "their look or photos, so its prompt describes only the place or thing and "
+            "never a person. Give the cover and each slide an alt_text of one "
+            "sentence that only says what is visible, with no fact, name or claim of "
+            "its own."
         )
 
     def _shots_prompt(self, draft: PostDraft) -> str:
@@ -800,6 +819,9 @@ class MediaCritique(DepsStep):
             passed=passed,
             quality=base.quality,
             spec_adherence=base.spec_adherence,
-            issues=(*notes, *base.issues) if (notes or base.issues) else (),
+            issues=(
+                *notes,
+                *(f"first pass: {i}" if notes else i for i in base.issues),
+            ),
             action="accept" if passed else "regenerate",
         )

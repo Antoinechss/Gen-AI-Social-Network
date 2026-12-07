@@ -14,8 +14,9 @@ canon kept passing states ("has no idea which road to take").
 
 ## Decision
 
-1. **Who is in each image is decided by code.** For a photo post, `photo_plan` (from the
-   topic) says for each of up to 4 images whether the character is in it; every start of it has
+1. **How many images, and who is in each, is decided by code.** For a photo post,
+   `photo_plan` (from the topic) says how many images it has (1, or a carousel of 3 or 4: left to
+   itself, the model wrote one image) and whether the character is in each; every start of it has
    at least half of its images without the character, and the cover can be a scene. The
    model gets a framing of that kind for each image and sets `shows_person`; a different
    answer is sent back. Only an image with the character gets the character block

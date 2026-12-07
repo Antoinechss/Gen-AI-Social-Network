@@ -8,7 +8,11 @@ from pydantic import ValidationError
 from genai_social.agents.reasoning.drafting_steps import photo_plan
 from genai_social.agents.reasoning.raw_look import NO_PERSON, RAW_LOOK_AVOID
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
-from genai_social.agents.schemas.drafting import SlideProblem, VisualSpec
+from genai_social.agents.schemas.drafting import (
+    PHOTO_PLAN_KEY,
+    SlideProblem,
+    VisualSpec,
+)
 from genai_social.agents.schemas.loop import GenerationSpec, Slide
 from tests.helpers import (
     DRAFT,
@@ -21,8 +25,11 @@ from tests.helpers import (
     setup,
 )
 
-IMAGE_POST = plan().model_copy(update={"format": "image"})
-WHO = photo_plan(IMAGE_POST.topic)  # whether the character is in each image
+TOPIC = next(
+    t for t in (f"meal prep {n}" for n in range(99)) if len(photo_plan(t)) == 3
+)
+IMAGE_POST = plan().model_copy(update={"format": "image", "topic": TOPIC})
+WHO = photo_plan(TOPIC)  # whether the character is in each image
 SLIDES = (
     Slide(
         prompt="the market stall",
@@ -60,7 +67,7 @@ def test_every_image_of_a_photo_post_is_made_checked_and_submitted() -> None:
         assert spec.shows_person is person
         assert (NO_PERSON in spec.negative_prompt) is not person
         assert RAW_LOOK_AVOID.split(",")[0] in spec.negative_prompt
-    assert sum(WHO[:3]) <= 1  # at least half of the images show something else
+    assert sum(WHO) <= 1  # at least half of the images show something else
     [request] = fakes.platform.submitted
     assert len(request.more_media_uris) == 2
     assert len({request.media_uri, *request.more_media_uris}) == 3
@@ -156,3 +163,18 @@ def test_when_every_image_fails_twice_the_cover_is_kept_for_the_admin() -> None:
     [request] = fakes.platform.submitted
     assert request.more_media_uris == () and request.image_alts == ("Coffee.",)
     assert not media_critique_of(fakes).passed
+
+
+def test_how_many_images_and_who_is_in_them_comes_from_code() -> None:
+    sizes = {len(photo_plan(f"topic {n}")) for n in range(200)}
+    assert sizes == {1, 3, 4}
+    short = IMAGE_POST.model_copy(update={"topic": "meal prep 1"})
+    wrong = (
+        PHOTOS.model_copy(update={"more_slides": ()})
+        if len(photo_plan(short.topic)) > 1
+        else PHOTOS
+    )
+    with pytest.raises(ValidationError, match="exactly"):
+        VisualSpec.model_validate(
+            wrong.model_dump(), context={PHOTO_PLAN_KEY: (False, True, False, True)}
+        )

@@ -109,7 +109,7 @@ def test_the_narration_is_split_between_the_shots_at_sentence_ends() -> None:
     assert [s["says"] for s in split_narration(shots, None)] == ["", "", ""]
     # Four images of a photo post never share a framing; other topics start elsewhere.
     plan = photo_plan("a")
-    assert len(set(framings("a", plan))) == 4
+    assert len(set(framings("a", plan))) == len(plan)
     assert len({framings(t, (True,))[0] for t in "abcdefgh"}) > 1
     # Every start of the plan has at least half of its images without the character.
     for topic in "abcdefghijklmnop":

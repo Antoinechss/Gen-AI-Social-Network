@@ -330,8 +330,11 @@ class VisualSpec(BaseModel):
         if plan is None:
             return self
         given = (self.shows_person, *(s.shows_person for s in self.more_slides))
-        if len(given) > len(plan):
-            raise ValueError(f"a photo post has at most {len(plan)} images")
+        if len(given) != len(plan):
+            raise ValueError(
+                f"this photo post has exactly {len(plan)} images (the cover and "
+                f"{len(plan) - 1} more_slides): got {len(given)}"
+            )
         for number, (said, wanted) in enumerate(zip(given, plan, strict=False), 1):
             if said != wanted:
                 raise ValueError(
