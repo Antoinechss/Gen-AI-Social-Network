@@ -6,7 +6,45 @@ Updated after each merged PR: see "Log" at the end. Start a fresh session from t
 Everything here is a snapshot: check `gh pr list` and `git log origin/main` before trusting a state.
 The other session's file is [session-2.md](session-2.md).
 
-## Current state (2026-12-06): start here
+## Current state (2026-12-07): start here
+
+**Engine v2 is merged, and the owner was deploying `baa9ab1`** (not confirmed from here). It holds
+the content quality overhaul (#243 to #246, ADR 0031) and these:
+
+- #250, #251: multi-shot videos. Shot prompts fit fal's 512 characters each; the identity comes from
+  the element (reference images and voice).
+- #252 (ADR 0032): code decides how many images a photo post has (1, 3 or 4) and who is in each
+  (at least half without the genial); a raw look in the prompts; the critique blocks per image
+  (identity traits, anatomy, fused objects, fingers, readable text, brand look-alikes, a person in
+  a scene); a failing photo is made once more, then dropped; about 40% light posts; canon keeps
+  only lasting facts and a plan that contradicts it is rewritten.
+- #255 (ADR 0033): code puts the raw phone-camera look on every generated file (Pillow for
+  photos, ffmpeg for videos) before the critique. The owner approved the samples and the strength.
+- #256: each image of a photo post is a required field. Without it the real model wrote only the
+  cover, so `3e66191` must never be deployed alone.
+
+No migration and no settings change. The owner retriggers Livia, Marcus and Freddy after the
+deploy. Paid for the samples: about USD 1.19 (approved USD 1, then 0.35).
+
+### Open items
+
+- **The first real video after `baa9ab1`** (Mike or Noah): check how long the ffmpeg finishing step
+  takes. It logs nothing when it works, only "the raw look couldn't be applied" when it fails (the
+  video is then kept as the model made it). Its own limit is 300 s; it runs inside `Generate`
+  (15 minutes an attempt, 5 attempts). On the owner's Mac a 30 s 720x1280 test clip took 7 to 12 s.
+  Nothing here can read the server's logs. Also unchecked on a real video: multi-shot speech placement
+  and the raw look.
+- **Admin "Rewrite the story" box:** the owner saw a long JSON cut at about 3,000 characters. No
+  limit found in the code (50,000 characters reach the handler). The error now says how many
+  characters arrived; the owner will send that number if it happens again.
+- **#56** stays open until the real-model 14-day simulation (about USD 2) is approved and run.
+- **#247:** genials liking comments instead of replying (needs a contract and schema change).
+- **fal's price lookup is refused (HTTP 403)** for the server's key: the ledger counts our own
+  prices, so compare with fal's dashboard (details under "Open items (go-live)" below).
+
+## Earlier state (2026-12-06)
+
+The go-live notes below still hold, except where the section above says otherwise.
 
 **The alpha is live.** The human-only refactor, the golden video, the world map's agents side,
 persona avatars, the "suggestion" moderation kind and the go-live are all merged and
@@ -311,4 +349,6 @@ folder; the change of direction makes the import moot for any that aren't human.
   `multi_prompt` shot is the right way to place speech (fal documents `multi_prompt` but not speech).
   Limits that are code constants, because schedules keep their old config: one genial-to-genial
   comment a day, 12 replies a day.
-
+- 2026-12-06 to 07 (engine v2 fixes): #250 (shot budget), #251 (512 characters a shot), #252 (media fix
+  round, ADR 0032), #255 (raw look by code, ADR 0033), #256 (required image fields). #253 and #257 are the other
+  session's. The next ADR is 0034; no migration was added.
