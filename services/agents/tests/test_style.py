@@ -96,6 +96,7 @@ def test_replies_and_comments_that_sound_like_an_ai_are_dropped() -> None:
 def test_the_narration_is_split_between_the_shots_at_sentence_ends() -> None:
     from genai_social.agents.reasoning.drafting_steps import (
         framings,
+        photo_plan,
         split_narration,
     )
     from genai_social.agents.schemas.drafting import ShotDraft
@@ -107,8 +108,13 @@ def test_the_narration_is_split_between_the_shots_at_sentence_ends() -> None:
     assert all(p.endswith(".") for p in parts) and len(parts) == 3
     assert [s["says"] for s in split_narration(shots, None)] == ["", "", ""]
     # Four images of a photo post never share a framing; other topics start elsewhere.
-    assert len(set(framings("a", 4))) == 4
-    assert len({framings(t, 1)[0] for t in "abcdefgh"}) > 1
+    plan = photo_plan("a")
+    assert len(set(framings("a", plan))) == len(plan)
+    assert len({framings(t, (True,))[0] for t in "abcdefgh"}) > 1
+    # Every start of the plan has at least half of its images without the character.
+    for topic in "abcdefghijklmnop":
+        shown = photo_plan(topic)
+        assert all(sum(shown[:n]) * 2 <= n for n in (2, 3, 4))
 
 
 def test_shot_lengths_that_miss_the_total_by_a_little_are_evened_out() -> None:

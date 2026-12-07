@@ -42,6 +42,9 @@ IMAGE_COUNT_KEY = "image_count"
 """Validation context of MediaInspection: how many images the model was given."""
 SHOTS_KEY = "shot_rules"
 """Validation context of VisualSpec: a ShotRules, for a video."""
+PHOTO_PLAN_KEY = "photo_plan"
+"""Validation context of VisualSpec, for a photo post: for each image in order, whether
+the character is in it (code decides, so that most images are of something else)."""
 RULES_KEY = "draft_rules"
 """Validation context of PostDraft: a DraftRules."""
 
@@ -295,6 +298,10 @@ class VisualSpec(BaseModel):
         max_length=MAX_SLIDES,
         description="Photo posts: up to 3 more images after the cover.",
     )
+    shows_person: bool = Field(
+        default=True,
+        description="Photo posts: whether the character is in the cover image.",
+    )
     shots: tuple[ShotDraft, ...] = Field(
         default=(),
         max_length=MAX_SHOTS,
@@ -315,6 +322,29 @@ class VisualSpec(BaseModel):
                 f"at most {most} are allowed: remove at least "
                 f"{length - most * 3 // 4} characters"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _check_who_is_in_it(self, info: ValidationInfo) -> Self:
+        plan = (info.context or {}).get(PHOTO_PLAN_KEY)
+        if plan is None:
+            return self
+        given = (self.shows_person, *(s.shows_person for s in self.more_slides))
+        if len(given) != len(plan):
+            raise ValueError(
+                f"this photo post has exactly {len(plan)} images (the cover and "
+                f"{len(plan) - 1} more_slides): got {len(given)}"
+            )
+        for number, (said, wanted) in enumerate(zip(given, plan, strict=False), 1):
+            if said != wanted:
+                raise ValueError(
+                    f"image {number} must have shows_person={str(wanted).lower()}: "
+                    + (
+                        "the character is in it"
+                        if wanted
+                        else "it shows no person at all, only the place or thing"
+                    )
+                )
         return self
 
     @model_validator(mode="after")
@@ -421,6 +451,29 @@ class MediaCheck(BaseModel):
     passed: bool = Field(description="False if any image fails the check.")
 
 
+SlideProblemKind = Literal[
+    "identity_traits",
+    "impossible_anatomy",
+    "fused_objects",
+    "extra_fingers",
+    "readable_text",
+    "brand_lookalike",
+    "person_in_scene",
+]
+"""What blocks one image of a photo post (owner, ADR 0032). The face's likeness to the
+references stays a note."""
+
+
+class SlideProblem(BaseModel):
+    """One blocking problem in one image."""
+
+    model_config = ConfigDict(frozen=True)
+
+    image: int = Field(ge=1, description="Which image, counting from 1, in order.")
+    kind: SlideProblemKind = Field(description="The kind of problem.")
+    evidence: str = Field(min_length=1, description="What is wrong, as seen.")
+
+
 class MediaInspection(BaseModel):
     """What the model answers about the media's safety (ADR 0028). Code turns it into
     the critique: notes for the admin, who decides."""
@@ -452,13 +505,26 @@ class MediaInspection(BaseModel):
     issues: tuple[str, ...] = Field(
         default=(), description="Anything else the admin should look at."
     )
+    problems: tuple[SlideProblem, ...] = Field(
+        default=(),
+        description="Blocking problems seen, per image; empty if none.",
+    )
 
     @model_validator(mode="after")
     def _check(self, info: ValidationInfo) -> Self:
         count = (info.context or {}).get(IMAGE_COUNT_KEY)
         if count is not None and len(self.images) != count:
             raise ValueError(f"describe each of the {count} images, one by one")
+        if count is not None and any(p.image > count for p in self.problems):
+            raise ValueError(f"there are only {count} images")
         return self
+
+    def failing(self) -> dict[int, tuple[SlideProblem, ...]]:
+        """The images with a blocking problem, counting from 1."""
+        found: dict[int, tuple[SlideProblem, ...]] = {}
+        for problem in self.problems:
+            found[problem.image] = (*found.get(problem.image, ()), problem)
+        return found
 
     @property
     def failed_checks(self) -> dict[str, str]:
@@ -475,12 +541,16 @@ class MediaInspection(BaseModel):
         """Nothing is regenerated or dropped: a failed safety check marks the notes as
         blocking ('regenerate'), the rest are minor ones."""
         failed = self.failed_checks
-        safe = not failed.keys() - NOTE_ONLY
+        safe = not failed.keys() - NOTE_ONLY and not self.problems
         return MediaCritique(
             passed=safe,
             quality=self.quality,
             spec_adherence=self.spec_adherence,
-            issues=(*(f"{name}: {why}" for name, why in failed.items()), *self.issues),
+            issues=(
+                *(f"{name}: {why}" for name, why in failed.items()),
+                *(f"image {p.image}, {p.kind}: {p.evidence}" for p in self.problems),
+                *self.issues,
+            ),
             action="accept" if safe else "regenerate",
         )
 

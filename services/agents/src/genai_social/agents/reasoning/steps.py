@@ -1,5 +1,6 @@
 """Steps every persona runs, whatever its archetype."""
 
+import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
@@ -25,6 +26,7 @@ from genai_social.agents.reasoning.ports import (
     StoryStore,
     WorkflowRef,
 )
+from genai_social.agents.reasoning.raw_look import image_spec
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
 from genai_social.agents.reasoning.storyline import (
     fits,
@@ -76,9 +78,23 @@ PLAN_RULES = (
     "mishap, a meeting, a decision) over reflection, which is at most 1 post in 5. Set "
     "beat accordingly. Comments come from a small audience: one or two of them may "
     "inspire a small detail, but they never change what the post is about or start a "
-    "new thread by themselves."
+    "new thread by themselves. Be fun, never serious or introspective by default: "
+    "humour, mishaps, absurd situations and light everyday randomness are welcome, as "
+    "moments caught mid-action, never posed portraits."
 )
+LIGHT_DAY = (
+    "Today's post is a light slice-of-life moment: something funny, absurd or "
+    "random that happened, still part of your story, with no big thoughts."
+)
+LIGHT_SHARE = 40
+"""About this many posts in 100 are light ones (owner, ADR 0032): code picks them from
+the persona and how many posts it has made, never the model."""
 RECENT_POSTS = 8
+
+
+def is_light_day(persona_id: UUID, posts: int) -> bool:
+    digest = hashlib.sha256(f"{persona_id}:{posts}:light".encode()).digest()
+    return int.from_bytes(digest[:2], "big") % 100 < LIGHT_SHARE
 
 
 VIDEO_DAY = (
@@ -240,8 +256,14 @@ class Plan(DepsStep):
         video = await self._video_day(ctx, state)
         if video is not None:
             prompt = f"{VIDEO_DAY if video else PHOTO_DAY}\n{prompt}"
+        if is_light_day(ctx.persona.core.id, len(observation.recent_posts)):
+            prompt = f"{LIGHT_DAY}\n{prompt}"
         plan = await self._generate(ctx, prompt)
         problems = plan_problems(plan, topics, beats)
+        # A beat that contradicts canon is rewritten now, not failed after drafting.
+        from genai_social.agents.reasoning.canon import plan_canon_problems
+
+        problems += await plan_canon_problems(self.deps, ctx.persona, plan)
         if state is not None and not fits(plan, state):
             problems.append(
                 f"it served {plan.story_link!r}, not the story: it must serve one of "
@@ -434,20 +456,19 @@ class Generate(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         spec = need(ctx.spec, "spec")
         check_spec_for_persona(spec, ctx.persona)
-        uris = [
-            await self.deps.media.generate(spec, persona=ctx.persona, step=self.name)
+        images = [(spec.prompt, spec.alt_text, spec.shows_person)] + [
+            (s.prompt, s.alt_text, s.shows_person) for s in spec.more_slides
         ]
-        for part, slide in enumerate(spec.more_slides, start=1):
-            one = spec.model_copy(
-                update={
-                    "prompt": slide.prompt,
-                    "alt_text": slide.alt_text,
-                    "more_slides": (),
-                }
-            )
+        uris = []
+        for part, (prompt, alt, person) in enumerate(images):
             uris.append(
                 await self.deps.media.generate(
-                    one, persona=ctx.persona, step=self.name, part=part
+                    spec
+                    if spec.media_type != "image"
+                    else image_spec(spec, prompt, alt, person, self.deps.video_limits),
+                    persona=ctx.persona,
+                    step=self.name,
+                    part=part,
                 )
             )
         return ctx.model_copy(

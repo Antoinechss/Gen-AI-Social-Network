@@ -61,11 +61,15 @@ class IdentityInjection(LocalStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         module = ctx.persona.module
         spec = need(ctx.spec, "spec")
+        # Only an image the character is in gets their look: a scene, object or view
+        # is made without it, and without their photos (ADR 0032).
+        look = identity_prompt(module)
         spec = _revalidated(
             spec,
-            prompt=f"{spec.prompt}\n{identity_prompt(module)}",
+            prompt=f"{spec.prompt}\n{look}" if spec.shows_person else spec.prompt,
             more_slides=tuple(
-                s.model_dump() | {"prompt": f"{s.prompt}\n{identity_prompt(module)}"}
+                s.model_dump()
+                | ({"prompt": f"{s.prompt}\n{look}"} if s.shows_person else {})
                 for s in spec.more_slides
             ),
             reference_images=module.reference_images,

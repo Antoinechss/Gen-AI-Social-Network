@@ -23,6 +23,7 @@ from genai_social.agents.schemas.canon import (
     CanonExtraction,
     CanonVerdict,
     ExtractionConflicts,
+    PlanCanonVerdict,
     ReplyCanonVerdict,
     SideCharacterVerdict,
 )
@@ -189,6 +190,7 @@ def media_critique() -> MediaCritique:
 
 NEW_STEP_ANSWERS = (
     CanonVerdict(),
+    PlanCanonVerdict(),
     SideCharacterVerdict(),
     ReplyCanonVerdict(),
     CanonExtraction(),

@@ -13,6 +13,7 @@ from genai_social.agents.reasoning.drafting_steps import (
     AMBIENT_AUDIO,
     QUOTES_FIRST,
     WriteSpec,
+    photo_plan,
 )
 from genai_social.agents.reasoning.pipeline import MAX_RETRIES, build_pipeline
 from genai_social.agents.reasoning.ports import ReviewContext
@@ -426,6 +427,7 @@ def test_no_model_output_can_set_a_voice_duration_or_reference_image() -> None:
         "aspect_ratio",
         "alt_text",
         "more_slides",
+        "shows_person",
         "shots",
     }
     assert set(VisualSpec.model_fields) == visuals
@@ -448,7 +450,8 @@ def test_a_characters_video_must_be_spoken_and_the_prompt_says_so() -> None:
 
 
 def test_images_have_no_sound_or_duration() -> None:
-    image = plan().model_copy(update={"format": "image"})
+    one = next(t for t in (f"topic {n}" for n in range(99)) if len(photo_plan(t)) == 1)
+    image = plan().model_copy(update={"format": "image", "topic": one})
     fakes = setup(OTHER_CHARACTER, image, DRAFT)
     run(OTHER_CHARACTER, fakes)
     [spec] = fakes.media.specs
