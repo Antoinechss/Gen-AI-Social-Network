@@ -426,6 +426,7 @@ def test_no_model_output_can_set_a_voice_duration_or_reference_image() -> None:
         "aspect_ratio",
         "alt_text",
         "more_slides",
+        "shows_person",
         "shots",
     }
     assert set(VisualSpec.model_fields) == visuals

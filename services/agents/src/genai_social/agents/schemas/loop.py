@@ -211,6 +211,14 @@ class Slide(BaseModel):
         max_length=MAX_ALT_TEXT,
         description="What it shows, for screen readers.",
     )
+    shows_person: bool = Field(
+        default=True,
+        description=(
+            "Whether the character is in this image. Only then does it get the "
+            "character's look and reference images; a scene, object, food or view is "
+            "made without them, with nobody in frame."
+        ),
+    )
 
 
 class Shot(BaseModel):
@@ -274,6 +282,10 @@ class GenerationSpec(BaseModel):
         default=(),
         max_length=MAX_SLIDES,
         description="Photo posts: the images after the cover, at most 3.",
+    )
+    shows_person: bool = Field(
+        default=True,
+        description="Whether the character is in the image (the cover, for a photo post).",
     )
     shots: tuple[Shot, ...] = Field(
         default=(),

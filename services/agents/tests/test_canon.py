@@ -20,6 +20,7 @@ from genai_social.agents.schemas.canon import (
     ExtractedFact,
     ExtractionConflicts,
     FactConflict,
+    PlanCanonVerdict,
     ReplyCanonVerdict,
     ReplyContradiction,
     SideCharacterVerdict,
@@ -66,6 +67,49 @@ def with_canon(*responses: Any, **kwargs: Any) -> tuple[FakeDeps, InMemoryStoryS
 
 def traced(store: InMemoryStoryStore, step: str) -> list[Any]:
     return list(asyncio.run(store.decisions(PID, step=step)))
+
+
+# --- Before anything is drafted (ADR 0032) ---
+
+
+def test_a_beat_that_contradicts_canon_is_rewritten_in_planning_not_failed_later() -> (
+    None
+):
+    borrowed = PlanCanonVerdict(
+        contradictions=(
+            Contradiction(
+                fact="Owns a cream longboard.", claim="borrows a board from a stranger"
+            ),
+        )
+    )
+    fakes, store = with_canon(borrowed, PlanCanonVerdict())
+
+    result = run(EMBODIED, fakes)
+
+    assert result.status == "submitted" and result.context.retries == 0
+    assert fakes.llm.count(PostPlan) == 2
+    assert "Rewrite the idea or its beat" in fakes.llm.prompts(PostPlan)[1]
+    assert "Lives in Lisbon." in fakes.llm.prompts(PlanCanonVerdict)[0]
+    assert {c.tier for c in fakes.llm.calls if c.output_type is PlanCanonVerdict} == {
+        "mid"
+    }
+    assert len(traced(store, "canon_check")) == 1
+
+
+def test_temporary_states_are_never_lasting_facts() -> None:
+    from genai_social.agents.reasoning.canon import _temporary
+
+    assert _temporary("Mike has no idea which road to take.")
+    assert _temporary("Livia is currently lost in Lisbon.")
+    assert not _temporary("Mike owns a cream single-fin longboard.")
+
+
+def test_about_40_posts_in_100_are_light_ones_and_it_is_not_the_models_call() -> None:
+    from genai_social.agents.reasoning.steps import LIGHT_SHARE, is_light_day
+
+    share = sum(is_light_day(PID, n) for n in range(2000)) / 20
+    assert abs(share - LIGHT_SHARE) < 5
+    assert is_light_day(PID, 7) == is_light_day(PID, 7)
 
 
 # --- Before any media ---

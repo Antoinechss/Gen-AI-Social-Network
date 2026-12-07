@@ -211,7 +211,10 @@ def parse_story(text: str) -> StoryState:
             f"{'.'.join(map(str, e['loc'])) or 'story'}: {e['msg']}"
             for e in exc.errors(include_input=False, include_url=False)[:5]
         )
-        raise AgentError(f"The story doesn't fit its schema: {problems}") from None
+        raise AgentError(
+            f"The story doesn't fit its schema ({len(text):,} characters received): "
+            f"{problems}"
+        ) from None
     given = _without_retired(json.loads(text))
     if unknown := _unknown_keys(given, state.model_dump(mode="json")):
         raise AgentError(f"The story has no such field: {', '.join(unknown[:5])}")

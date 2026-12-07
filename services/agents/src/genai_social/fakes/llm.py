@@ -94,7 +94,11 @@ def _visual(prompt: str) -> VisualSpec:
     """An image, or a video in three shots."""
     video = VIDEO_FORMAT.search(prompt)
     if video is None:
-        return VisualSpec(prompt="a placeholder image")
+        cover = re.search(r"image 1: (the character is in it|nobody in it)", prompt)
+        return VisualSpec(
+            prompt="a placeholder image",
+            shows_person=cover is None or cover.group(1) != "nobody in it",
+        )
     total = int(video.group(1))
     first = total // 3
     lengths = (first, first, total - 2 * first)

@@ -23,11 +23,12 @@ from genai_social.agents.schemas.canon import (
     CanonVerdict,
     Contradiction,
     ExtractionConflicts,
+    PlanCanonVerdict,
     ReplyCanonVerdict,
     SideCharacterVerdict,
 )
 from genai_social.agents.schemas.engagement import ReplyBatch
-from genai_social.agents.schemas.loop import PublishRequest
+from genai_social.agents.schemas.loop import PostPlan, PublishRequest
 from genai_social.agents.schemas.memory import (
     CanonFact,
     DecisionRecord,
@@ -133,6 +134,80 @@ class CanonCheck(DepsStep):
                 "DraftText", reason, ctx.model_copy(update={"canon_redrafted": True})
             )
         raise Rewind("Plan", f"{reason}. Drop this idea and plan another one.", ctx)
+
+
+TEMPORARY = (
+    "no idea",
+    "doesn't know",
+    "does not know",
+    "currently",
+    "right now",
+    "at the moment",
+    "is trying to",
+    "is about to",
+    "is on the way",
+    "is heading",
+    "is waiting",
+    "is lost",
+    "is wondering",
+    "is deciding",
+    "this morning",
+    "tonight",
+    "today",
+)
+"""What a lasting fact never says: it describes a passing state."""
+
+
+def _temporary(text: str) -> bool:
+    lowered = text.casefold()
+    return any(marker in lowered for marker in TEMPORARY)
+
+
+async def plan_canon_problems(
+    deps: PipelineDeps, persona: Persona, plan: PostPlan
+) -> list[str]:
+    """What a plan's idea contradicts in canon, as problems for planning again: its
+    beat is rewritten before anything is drafted, so that it can't make the post fail
+    later (ADR 0032). Nothing found, or canon can't be read: no problems."""
+    story, pid = deps.story, persona.core.id
+    if story is None:
+        return []
+    text = (
+        f"Topic: {plan.topic}\nAngle: {plan.angle}\nHook: {plan.hook}\n"
+        f"Caption idea: {plan.caption_draft}"
+    )
+    try:
+        facts = await relevant_canon(story, pid, text)
+        if not facts:
+            return []
+        verdict = await deps.llm.generate(
+            persona=persona,
+            step="PlanCanonCheck",
+            tier="mid",
+            system=persona_system_prompt(persona),
+            prompt=(
+                "Does this planned post contradict an established fact about you: a "
+                "name, a place, a job, something you own or a past event (for "
+                "example, borrowing something you own)? Something new that no fact "
+                f"rules out is not a contradiction. {DATA_RULE}\n"
+                f"Facts:\n{_numbered([f.text for f in facts])}\n{text}"
+            ),
+            output_type=PlanCanonVerdict,
+        )
+    except Exception:
+        logger.warning("plan not checked against canon", exc_info=True)
+        return []
+    if not verdict.contradictions:
+        return []
+    reason = _reason("canon check", verdict.contradictions)
+    await record_failure(
+        deps, pid, "canon_check", reason, inputs={"phase": "plan"}, model="mid"
+    )
+    rewrite = (
+        "Rewrite the idea or its beat so that it fits these facts "
+        "(for example, use what you own); don't drop the story"
+    )
+    return [f"{reason}. {rewrite}"]
 
 
 def _character_line(person: Relationship) -> str:
@@ -265,14 +340,17 @@ async def extract_canon(
         prompt=(
             "This post of yours was published. List the lasting facts it established "
             "about your life that later posts must not contradict: names, places, "
-            "jobs, events, possessions, relationships. Not opinions, moods or the "
-            f"post itself. {DATA_RULE}\n"
+            "jobs, events, possessions, relationships. Not opinions, moods, plans or "
+            "the post itself, and never a temporary state (what you don't know, where "
+            "you are heading, what you are doing or trying right now, a problem you "
+            "are in the middle of): only what would still be true in a month. "
+            f"{DATA_RULE}\n"
             f"Topic: {request.plan.topic}\nCaption: {request.caption}\n"
             f"Narration: {narration or '(none)'}"
         ),
         output_type=CanonExtraction,
     )
-    new = extraction.facts
+    new = tuple(f for f in extraction.facts if not _temporary(f.text))
     old: dict[UUID, CanonFact] = {f.fact_id: f for f in await story.identity_canon(pid)}
     if new:
         names = tuple(name for fact in new for name in fact.entities)
