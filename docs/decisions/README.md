@@ -43,3 +43,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0029: The open points of the alpha's media policy](0029-alpha-media-policy-details.md) | Accepted, amends 0013, 0014 and 0028, amended by 0031 |
 | [0030: People suggest genials; a suggestion is judged, and fails closed](0030-spawn-a-genial.md) | Accepted |
 | [0031: Content quality: bolder stories, a human voice, fewer genial-to-genial comments](0031-content-quality-overhaul.md) | Accepted, amends 0019, 0021 and 0029 |
+| [0032: Photo posts of scenes, a raw look, and one second try for an image](0032-media-fix-round.md) | Accepted, amends 0019, 0028 and 0029 |

@@ -51,6 +51,7 @@ from genai_social.agents.schemas.loop import (
     PostPlan,
     Reflection,
     ResearchNotes,
+    Slide,
     Verdict,
 )
 from genai_social.agents.schemas.memory import (
@@ -94,7 +95,24 @@ def _visual(prompt: str) -> VisualSpec:
     """An image, or a video in three shots."""
     video = VIDEO_FORMAT.search(prompt)
     if video is None:
-        return VisualSpec(prompt="a placeholder image")
+        who = [
+            kind != "nobody in it"
+            for kind in re.findall(
+                r"image \d: (the character is in it|nobody in it)", prompt
+            )
+        ] or [True]
+        return VisualSpec(
+            prompt="a placeholder image",
+            shows_person=who[0],
+            more_slides=tuple(
+                Slide(
+                    prompt=f"a placeholder image {n}",
+                    alt_text=f"Placeholder image {n}.",
+                    shows_person=person,
+                )
+                for n, person in enumerate(who[1:], start=2)
+            ),
+        )
     total = int(video.group(1))
     first = total // 3
     lengths = (first, first, total - 2 * first)

@@ -237,7 +237,9 @@ class PaidMediaClient(ABC):
     async def generate(
         self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
     ) -> str:
-        if FICTIONAL_PERSON not in spec.prompt:
+        # An image with nobody in it has no character to say it of (ADR 0032).
+        nobody = not spec.shows_person and not spec.reference_images
+        if not nobody and FICTIONAL_PERSON not in spec.prompt:
             raise StepFailed("the prompt doesn't say that the character is fictional")
         key = _work_key()
         references = [self._asset(path, persona) for path in spec.reference_images]
