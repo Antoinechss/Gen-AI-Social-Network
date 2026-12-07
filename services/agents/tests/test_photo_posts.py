@@ -9,7 +9,8 @@ from genai_social.agents.reasoning.drafting_steps import photo_plan
 from genai_social.agents.reasoning.raw_look import NO_PERSON, RAW_LOOK_AVOID
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
 from genai_social.agents.schemas.drafting import (
-    PHOTO_PLAN_KEY,
+    PHOTO_SPECS,
+    Carousel3,
     SlideProblem,
     VisualSpec,
 )
@@ -20,6 +21,7 @@ from tests.helpers import (
     IMAGE,
     VISUAL,
     character_inspection,
+    photo_answer,
     plan,
     run,
     setup,
@@ -31,20 +33,13 @@ TOPIC = next(
 IMAGE_POST = plan().model_copy(update={"format": "image", "topic": TOPIC})
 WHO = photo_plan(TOPIC)  # whether the character is in each image
 SLIDES = (
-    Slide(
-        prompt="the market stall",
-        alt_text="A stall full of fruit.",
-        shows_person=WHO[1],
-    ),
-    Slide(
-        prompt="the walk home", alt_text="A narrow street at dusk.", shows_person=WHO[2]
-    ),
+    Slide(prompt="the market stall", alt_text="A stall full of fruit."),
+    Slide(prompt="the walk home", alt_text="A narrow street at dusk."),
 )
-PHOTOS = VisualSpec(
-    prompt="breakfast on a balcony",
-    alt_text="Coffee.",
-    shows_person=WHO[0],
-    more_slides=SLIDES,
+PHOTOS = photo_answer(
+    Carousel3,
+    ("breakfast on a balcony", "Coffee."),
+    *((s.prompt, s.alt_text) for s in SLIDES),
 )
 
 
@@ -78,19 +73,19 @@ def test_every_image_of_a_photo_post_is_made_checked_and_submitted() -> None:
     )
 
 
-def test_the_model_cannot_put_the_character_in_an_image_meant_to_be_a_scene() -> None:
-    wrong = PHOTOS.model_copy(update={"shows_person": not WHO[0]})
-    fakes = setup(
-        EMBODIED, IMAGE_POST, DRAFT, wrong, PHOTOS, character_inspection(images=3)
-    )
-    fakes.media.previews = (IMAGE,)
-    assert run(EMBODIED, fakes).status == "submitted"
-    [first, *_] = fakes.llm.prompts(VisualSpec)
-    assert "nobody in it" in first and "shows_person" in first
+def test_each_image_is_a_required_field_so_the_model_cannot_skip_it() -> None:
+    schema = Carousel3.model_json_schema()
+    assert {"image_1", "image_2", "image_3"} <= set(schema["required"])
+    fakes = photo_run(character_inspection(images=3))
+    [prompt] = fakes.llm.prompts(Carousel3)
+    assert "nobody in it" in prompt and "image_1 (the cover) to image_3" in prompt
 
 
 def test_a_video_never_has_slides() -> None:
-    fakes = setup(EMBODIED, PHOTOS.model_copy(update={"shots": VISUAL.shots}))
+    fakes = setup(
+        EMBODIED,
+        VisualSpec(prompt="breakfast", shots=VISUAL.shots, more_slides=SLIDES),
+    )
     assert run(EMBODIED, fakes).status == "submitted"
     assert len(fakes.media.specs) == 1 and fakes.media.specs[0].more_slides == ()
     with pytest.raises(ValidationError, match="a video has no slides"):
@@ -166,15 +161,10 @@ def test_when_every_image_fails_twice_the_cover_is_kept_for_the_admin() -> None:
 
 
 def test_how_many_images_and_who_is_in_them_comes_from_code() -> None:
-    sizes = {len(photo_plan(f"topic {n}")) for n in range(200)}
-    assert sizes == {1, 3, 4}
-    short = IMAGE_POST.model_copy(update={"topic": "meal prep 1"})
-    wrong = (
-        PHOTOS.model_copy(update={"more_slides": ()})
-        if len(photo_plan(short.topic)) > 1
-        else PHOTOS
-    )
-    with pytest.raises(ValidationError, match="exactly"):
-        VisualSpec.model_validate(
-            wrong.model_dump(), context={PHOTO_PLAN_KEY: (False, True, False, True)}
-        )
+    assert {len(photo_plan(f"topic {n}")) for n in range(200)} == set(PHOTO_SPECS)
+    visual = PHOTOS.to_visual((False, True, False))
+    assert [visual.shows_person, *(s.shows_person for s in visual.more_slides)] == [
+        False,
+        True,
+        False,
+    ]
