@@ -328,7 +328,17 @@ class VisualSpec(BaseModel):
                 f"a video has {limits.min_shots} to {limits.max_shots} shots, with "
                 f"cuts between them: got {len(shots)}"
             )
+        if len(self.prompt) > limits.max_shared_chars:
+            raise ValueError(
+                f"prompt is the setting all shots share: at most "
+                f"{limits.max_shared_chars} characters, got {len(self.prompt)}"
+            )
         for number, shot in enumerate(shots, start=1):
+            if len(shot.prompt) > limits.max_shot_prompt_chars:
+                raise ValueError(
+                    f"shot {number}'s prompt has {len(shot.prompt)} characters: at "
+                    f"most {limits.max_shot_prompt_chars}"
+                )
             if not limits.min_shot_s <= shot.duration_s <= limits.max_shot_s:
                 raise ValueError(
                     f"shot {number} lasts {shot.duration_s} s: each shot lasts "

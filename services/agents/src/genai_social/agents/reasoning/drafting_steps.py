@@ -403,12 +403,13 @@ class WriteSpec(DepsStep):
             f"dynamic cuts: {VIDEO_STYLE} Change the angle, "
             "distance and place of the camera from one shot to the next (close-up on "
             "the face, a detail, a wide shot, over the shoulder, moving handheld). "
-            "prompt is the setting and the look all shots share; each shot's prompt "
-            f"says only what is new in it. Shot lengths are whole seconds, "
+            f"prompt is the setting all shots share, at most {limits.max_shared_chars} "
+            "characters, with no description of the character (the generator has "
+            f"their photos); each shot's prompt says what it shows, at most "
+            f"{limits.max_shot_prompt_chars} characters. Shot lengths are whole seconds, "
             f"{limits.min_shot_s} to {limits.max_shot_s} each, adding up to "
-            f"{draft.duration_s:g}. {spoken}Keep every shot's prompt to one or two "
-            "short sentences: all the prompts together share one small character "
-            "budget. Keep the energy up: no long static moments."
+            f"{draft.duration_s:g}. {spoken}Keep every shot's prompt short: all the "
+            "prompts together share one small character budget. Keep the energy up: no long static moments."
         )
 
     def _spec(
