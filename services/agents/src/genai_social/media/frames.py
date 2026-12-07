@@ -2,14 +2,19 @@
 
 import asyncio
 import json
+import logging
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
+from uuid import UUID
 
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import MediaImage
+from genai_social.media.raw_look import roughen_image, roughen_video
+
+logger = logging.getLogger(__name__)
 
 TOOLS = ("ffmpeg", "ffprobe")
 MAX_SIDE = 1024
@@ -57,6 +62,22 @@ class Frames(Protocol):
     async def image_size(self, path: Path) -> tuple[int, int]:
         """Width and height."""
         ...
+
+    async def roughen(self, path: Path, video: bool, persona_id: UUID) -> None:
+        """Put the raw phone-camera look on a generated file, in place (raw_look.py).
+        If that fails, the file stays as the model made it."""
+        ...
+
+
+def _roughen(path: Path, video: bool, persona_id: UUID) -> None:
+    try:
+        if video:
+            info = _video_info(path)
+            roughen_video(path, persona_id, info.width, info.height)
+        else:
+            roughen_image(path, persona_id)
+    except Exception:  # a finish, never a reason to lose media already paid for
+        logger.warning("the raw look couldn't be applied", exc_info=True)
 
 
 def _run(*command: str) -> bytes:
@@ -191,3 +212,6 @@ class FfmpegFrames:
 
     async def image_size(self, path: Path) -> tuple[int, int]:
         return await asyncio.to_thread(_image_size, path)
+
+    async def roughen(self, path: Path, video: bool, persona_id: UUID) -> None:
+        await asyncio.to_thread(_roughen, path, video, persona_id)

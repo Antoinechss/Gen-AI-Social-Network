@@ -527,6 +527,8 @@ class PaidMediaClient(ABC):
                 raise StepFailed(f"{job.provider} didn't return a {spec.media_type}")
             if spec.media_type == "video":
                 await self._check_video(job, path)
+            # Before it's saved, so the critique sees what will be published.
+            await self._frames.roughen(path, spec.media_type == "video", job.persona_id)
             uri = await asyncio.to_thread(
                 self._storage.save, path, f"{job.call_id}.{extension}"
             )
