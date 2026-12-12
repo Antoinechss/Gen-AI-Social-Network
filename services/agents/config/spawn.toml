@@ -8,6 +8,8 @@ trait_max = 30
 voice_max = 200
 story_max = 400
 city_max = 60
+# Woman, man, non-binary, or the person's own words.
+gender_max = 30
 
 # The style is one pluggable step: `kind` picks it. "house" is the owner's painted 2.5D direction (a
 # prompt, painted 2.5D since 2026-12-12). "lora" is for later: a style LoRA, by config, needs its trigger word and weights.
