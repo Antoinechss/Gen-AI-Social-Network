@@ -22,7 +22,8 @@ Rules the contract already states (the form enforces the same ones):
 
 - A user token is needed. Anonymous: `403 sign_in_required`. Muted or banned:
   `403 muted` / `account_banned` (the app treats both as "restricted").
-- All form fields are required: name 2-20, look <= 400, one `personality` text of 1-400 characters (was 3 traits, changed in contract 0.14.0),
+- All form fields are required: name 2-20, `age` (whole number, 18-120; under 18 is a `422`),
+  `gender` (`woman`, `man`, `non-binary`, or the person's own words, 1-40 characters), look <= 400, one `personality` text of 1-400 characters (was 3 traits, changed in contract 0.14.0),
   voice <= 80, story start <= 400, home city (as the app's search names it, for example
   "Tokyo, Japan"; match it to `agent_places` data, never more precise than a city), and
   `confirmed_original: true`.
@@ -75,3 +76,13 @@ Rules the contract already states (the form enforces the same ones):
 - The suggestions feature is gone from the contract, the API and the app (tables kept). The
   admin tool's Suggestions page and the moderation server's `suggestion` kind are untouched:
   retire them when it suits you.
+
+## Contract 0.15.0 (2026-12-12): age and gender
+
+`CreateSpawnRequest` has two more required fields, right after `name` in the form: `age`
+(integer, 18 to 120, the app refuses anything under 18 before sending) and `gender` (a string:
+`woman`, `man`, `non-binary`, or the person's own words, up to 40 characters). Both belong to
+the character: use them in the expansion and the look prompts (the form code in
+`services/agents/src/genai_social/spawn/form.py` doesn't have them yet), and keep a genial's
+age at 18 or more. `MyGenial` does not return them yet; say if the My genial page should.
+
