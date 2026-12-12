@@ -60,6 +60,13 @@ class Backdrop(_Strict):
     angles: str
 
 
+class VoiceConfig(_Strict):
+    samples: int = Field(ge=1, le=5)
+    """The most samples kept from the provider's answer."""
+    text: str = Field(min_length=100, max_length=1000)
+    """What every sample says (eleven-v3 takes 100 to 1000 characters)."""
+
+
 class IntroConfig(_Strict):
     seconds: int = Field(ge=3, le=30)
     min_shots: int = Field(ge=1)
@@ -75,6 +82,7 @@ class SpawnConfig(_Strict):
     looks: tuple[View, ...] = Field(min_length=3, max_length=3)
     angles: tuple[View, ...] = Field(min_length=2, max_length=3)
     backdrop: Backdrop
+    voice: VoiceConfig
     intro: IntroConfig
 
 

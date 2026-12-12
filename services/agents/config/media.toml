@@ -52,6 +52,12 @@ video_with_references = "kling/v4/reference-to-video"
 image = "fal-ai/kling-image/o3/text-to-image"
 image_with_references = "fal-ai/kling-image/o3/image-to-image"
 voice = "fal-ai/kling-video/create-voice"
+# Voice design (docs/decisions/0036-eleven-v3-voices.md): eleven-v3 makes the samples a spawned
+# genial's voice is picked from, from the one-line description (one call, a list of previews).
+# Qwen only if eleven-v3 fails. Not Kling's: they make a clip, `create-voice` makes the voice.
+# Read on fal on 2026-12-13; prices in prices.toml (effective 2026-12-12).
+voice_design = "fal-ai/elevenlabs/text-to-voice/design/eleven-v3"
+voice_design_fallback = "fal-ai/qwen-3-tts/voice-design/1.7b"
 # The style LoRA's endpoints (docs/plans/style-lora.md, FLUX 3 Klein base): only used when
 # the spawn pipeline's [style] kind is "lora" (config/spawn.toml). Their request is not
 # Kling's: see FalMediaClient. Outputs stay at or under 1 megapixel, the USD 0.035 tier,

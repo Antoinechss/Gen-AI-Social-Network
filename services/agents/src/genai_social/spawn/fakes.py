@@ -17,6 +17,7 @@ from genai_social.spawn.config import IntroConfig
 from genai_social.spawn.expand import PersonaDraft
 from genai_social.spawn.intro import IntroPlan, IntroShot
 from genai_social.spawn.run import CostLine
+from genai_social.spawn.voices import Sample
 
 
 class Costs:
@@ -164,3 +165,26 @@ class FakeSpawnMedia:
 
     async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
         return ()
+
+
+class FakeVoiceDesigner:
+    """Makes small placeholder samples in the run's folder, and records what it was asked."""
+
+    def __init__(self, folder: Path, *, count: int = 3) -> None:
+        self._folder = folder
+        self._count = count
+        self.asked: list[tuple[str, str, int]] = []
+        """(prompt, text, attempt) of each call."""
+
+    async def design(
+        self, prompt: str, text: str, *, attempt: int, limit: int
+    ) -> list[Sample]:
+        self.asked.append((prompt, text, attempt))
+        folder = self._folder / "voices"
+        folder.mkdir(parents=True, exist_ok=True)
+        samples = []
+        for number in range(1, min(self._count, limit) + 1):
+            name = f"sample{attempt}-{number}.mp3"
+            (folder / name).write_bytes(b"ID3 sample %d" % number)
+            samples.append(Sample("fake/voice-design", f"voices/{name}", 14.0))
+        return samples
