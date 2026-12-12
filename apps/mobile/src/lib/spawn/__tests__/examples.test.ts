@@ -14,6 +14,8 @@ describe('the placeholder examples', () => {
   it('fit the limit of their field, so they could be sent as they are', () => {
     const limits: Record<ExampleField, number> = {
       name: LIMITS.nameMax,
+      age: 3,
+      genderText: LIMITS.genderMax,
       look: LIMITS.textMax,
       personality: LIMITS.personalityMax,
       voice: LIMITS.voiceMax,

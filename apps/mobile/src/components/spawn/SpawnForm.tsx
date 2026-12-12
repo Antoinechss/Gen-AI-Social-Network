@@ -4,7 +4,14 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
 import { Button, Text, TextField } from '@/components/ui';
-import { CONFIRMATION, LIMITS, firstProblem, type SpawnDraft } from '@/lib/spawn/draft';
+import {
+  CONFIRMATION,
+  GENDERS,
+  LIMITS,
+  ageProblem,
+  firstProblem,
+  type SpawnDraft,
+} from '@/lib/spawn/draft';
 import { euro, SPAWN_TICKET } from '@/lib/plans';
 import { saveDraft } from '@/lib/spawn/draftStore';
 import { pickExamples } from '@/lib/spawn/examples';
@@ -14,6 +21,13 @@ import { colors, radius, space, touchTarget } from '@/theme';
 import { Checkbox, Field } from './Field';
 
 export const SAVE_DELAY_MS = 400;
+
+const GENDER_LABELS = {
+  woman: 'Woman',
+  man: 'Man',
+  'non-binary': 'Non-binary',
+  other: 'Other',
+} as const;
 
 /** Screen 1: everything about the new genial, all of it required. */
 export function SpawnForm({
@@ -33,6 +47,8 @@ export function SpawnForm({
   const set = <K extends keyof SpawnDraft>(key: K, value: SpawnDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const problem = firstProblem(draft);
+  // Said under the field once something is typed; not said again under the button.
+  const ageHint = draft.age.trim() === '' ? null : ageProblem(draft);
 
   // Chosen once per visit: placeholders only, never typed into a field.
   const [examples] = useState(() => pickExamples());
@@ -57,6 +73,42 @@ export function SpawnForm({
             maxLength={LIMITS.nameMax}
             autoCorrect={false}
           />
+        </Field>
+
+        <Field label="Age" hint={ageHint ?? undefined}>
+          <TextField
+            value={draft.age}
+            onChangeText={(value) => set('age', value.replace(/[^0-9]/g, ''))}
+            accessibilityLabel="Age"
+            placeholder={examples.age}
+            keyboardType="number-pad"
+            maxLength={3}
+          />
+        </Field>
+
+        <Field label="Gender">
+          <View style={styles.genders} accessibilityRole="radiogroup">
+            {GENDERS.map((gender) => (
+              <Button
+                key={gender}
+                title={GENDER_LABELS[gender]}
+                variant={draft.gender === gender ? 'primary' : 'secondary'}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: draft.gender === gender }}
+                onPress={() => set('gender', gender)}
+              />
+            ))}
+          </View>
+          {draft.gender === 'other' ? (
+            <TextField
+              value={draft.genderText}
+              onChangeText={(value) => set('genderText', value)}
+              accessibilityLabel="Gender, in your own words"
+              placeholder={examples.genderText}
+              maxLength={LIMITS.genderMax}
+              autoCorrect={false}
+            />
+          ) : null}
         </Field>
 
         <Field label="Look" counter={`${draft.look.length}/${LIMITS.textMax}`}>
@@ -124,7 +176,7 @@ export function SpawnForm({
           onChange={(value) => set('confirmed', value)}
         />
 
-        {problem ? (
+        {problem && problem !== ageHint ? (
           <Text variant="small" tone="secondary" accessibilityLiveRegion="polite">
             {problem}
           </Text>
@@ -215,6 +267,7 @@ const styles = StyleSheet.create({
   credit: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', gap: space.md },
   creditText: { flex: 1 },
   ticket: { gap: space.xs },
+  genders: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   paragraph: { minHeight: 110, textAlignVertical: 'top' },
   cities: { gap: space.xs },
   city: {

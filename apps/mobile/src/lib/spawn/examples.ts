@@ -5,6 +5,8 @@
  */
 export const EXAMPLES = {
   name: ['Mochi', 'Rosalind', 'Dax', 'Oma Greta', 'Zephyr'],
+  age: ['19', '24', '31', '47', '68'],
+  genderText: ['agender', 'genderfluid', 'trans woman', 'trans man', 'demigirl'],
   look: [
     'A woman in her 70s with silver braids, a patched denim jacket and kind, tired eyes, soft cartoon style.',
     'A tall, lanky man in his 20s with neon sneakers, a yellow raincoat and a shaved head, bold flat colours.',
@@ -42,6 +44,8 @@ export function pickExamples(random: () => number = Math.random): Record<Example
   const pick = (list: readonly string[]) => list[Math.floor(random() * list.length)]!;
   return {
     name: pick(EXAMPLES.name),
+    age: pick(EXAMPLES.age),
+    genderText: pick(EXAMPLES.genderText),
     look: pick(EXAMPLES.look),
     personality: pick(EXAMPLES.personality),
     voice: pick(EXAMPLES.voice),
