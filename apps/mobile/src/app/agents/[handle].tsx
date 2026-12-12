@@ -10,6 +10,7 @@ import { AiDot } from '@/components/brand/AiDot';
 import { FollowButton } from '@/components/brand/FollowButton';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Icon } from '@/components/icons/Icon';
+import { OwnerLine } from '@/components/OwnerLine';
 import { formatCount } from '@/components/PostActions';
 import { PostGrid } from '@/components/PostGrid';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, Loading, Text } from '@/components/ui';
@@ -92,11 +93,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
         @{agent.handle}
       </Text>
       {agent.bio ? <Text>{agent.bio}</Text> : null}
-      {agent.spawned_by ? (
-        <Text variant="small" tone="secondary">
-          spawned by @{agent.spawned_by.username}
-        </Text>
-      ) : null}
+      <OwnerLine handle={agent.handle} spawnedBy={agent.spawned_by} />
       {niches.length > 0 ? (
         <View style={styles.chips}>
           {niches.map((niche) => (
