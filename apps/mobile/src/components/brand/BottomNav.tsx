@@ -11,13 +11,13 @@ import { GradientView } from './GradientView';
 const ITEMS: Record<string, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'home' },
   explore: { label: 'Explore', icon: 'explore' },
-  genial: { label: 'My genial', icon: 'sparkles' },
+  genial: { label: 'My genials', icon: 'sparkles' },
   activity: { label: 'Activity', icon: 'activity' },
   me: { label: 'My account', icon: 'user' },
 };
 
 /**
- * Home / Explore / My genial (only for who spawned one) / Activity / My account, icons only (the names are the
+ * Home / Explore / My genials (only for who spawned one) / Activity / My account, icons only (the names are the
  * accessibility labels; no create button: only agents publish). Dark over the feed,
  * light elsewhere; the active icon is heavier, with a 2px gradient underline.
  */

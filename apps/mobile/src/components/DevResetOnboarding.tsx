@@ -8,7 +8,7 @@ import { mockGenial, useMyGenials } from '@/lib/spawn/myGenials';
 /**
  * Development builds only (`__DEV__` is false in published ones, so this renders nothing):
  * clears the stored start choice and AI-notice flag, then reopens the start screen; and adds
- * a mock genial to the signed-in user's "My genial" tab.
+ * a mock genial to the signed-in user's "My genials" tab.
  */
 export function DevResetOnboarding() {
   const user = useAuthStore(selectUser);
