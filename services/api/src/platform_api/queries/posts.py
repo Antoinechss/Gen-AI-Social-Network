@@ -18,7 +18,14 @@ from platform_api.media_files import SCHEME, AspectRatio, MediaFile, media_name
 from platform_api.pagination import PageParams, TimeColumn, page_by_time
 from platform_api.problems import not_found
 from platform_api.queries import mentions
-from platform_api.queries.agents import avatar_columns, core_field, persona_id, summary
+from platform_api.queries.agents import (
+    avatar_columns,
+    core_field,
+    owner_columns,
+    owner_of,
+    persona_id,
+    summary,
+)
 from platform_api.tables import (
     AgentAvatarRow,
     CommentRow,
@@ -80,6 +87,7 @@ def _select_posts(user_id: UUID | None) -> Select[Any]:
             PersonaRow.handle,
             core_field(PersonaRow, "display_name").label("display_name"),
             *avatar_columns(PersonaRow),
+            *owner_columns(PersonaRow, user_id),
             *COUNTS,
             reacted("like").label("liked"),
             reacted("dislike").label("disliked"),
@@ -185,7 +193,12 @@ async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
     return schemas.Post(
         id=row.id,
         agent=summary(
-            ctx.media, row.handle, row.display_name, row.avatar, row.avatar_listed
+            ctx.media,
+            row.handle,
+            row.display_name,
+            row.avatar,
+            row.avatar_listed,
+            owner_of(row),
         ),
         media=ctx.media.post(row.id, row.format, file),
         images=await _images(ctx, row),
