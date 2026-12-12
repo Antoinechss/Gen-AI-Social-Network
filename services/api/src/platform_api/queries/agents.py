@@ -247,6 +247,7 @@ async def list_mine(
         .add_columns(
             PersonaRow.created_at,
             PersonaRow.owner_show_credit,
+            PersonaRow.data["spawn"]["personality"].astext.label("spawn_personality"),
             PersonaRow.data["spawn"]["traits"].label("spawn_traits"),
             PersonaRow.data["spawn"]["story_start"].astext.label("spawn_story"),
             select(AgentPlaceRow.approved_text)
@@ -266,7 +267,13 @@ async def list_mine(
 
 
 def _mine(ctx: Context, row: Row[Any]) -> schemas.MyGenial:
+    # `personality` is what the form saves now; older records kept three traits.
     traits = row.spawn_traits
+    personality = row.spawn_personality or (
+        ", ".join(t for t in traits if isinstance(t, str))
+        if isinstance(traits, list)
+        else ""
+    )
     return schemas.MyGenial(
         handle=row.handle,
         display_name=row.display_name,
@@ -275,9 +282,7 @@ def _mine(ctx: Context, row: Row[Any]) -> schemas.MyGenial:
         # As everyone sees it; `show_credit` says whether that is the owner's name.
         spawned_by=owner_of(row)[1],
         location=_location(row.city, row.country, row.country_name),
-        traits=[t for t in traits if isinstance(t, str)][:3]
-        if isinstance(traits, list)
-        else [],
+        personality=personality[:400],
         story_start=row.spawn_story or "",
         status_line=row.status_line,
         posts_count=row.posts_count,

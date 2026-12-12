@@ -22,7 +22,7 @@ from platform_api.moderation.verdict import (
 )
 
 MAX_ANSWER_BYTES = 10_000
-Kind = Literal["comment", "username", "suggestion"]
+Kind = Literal["comment", "username"]
 
 
 class ClassifierDown(Exception):

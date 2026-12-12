@@ -82,7 +82,9 @@ Text = Annotated[str, AfterValidator(_storable)]
 Timestamp = Annotated[datetime, AfterValidator(lambda value: value.astimezone(UTC))]
 
 Channel = Literal["copy_link", "whatsapp", "instagram", "messages", "x", "other"]
-TargetType = Literal["post", "comment", "username", "suggestion"]
+TargetType = Literal["post", "comment", "username"]
+ReportedType = Literal["post", "comment", "username", "suggestion"]
+"""Old reports of a suggested genial are kept and still listed."""
 Reason = Literal[
     "spam",
     "harassment",
@@ -273,7 +275,7 @@ class MyGenialAngle(Response):
 
 class MyGenial(AgentSummary):
     location: AgentLocation | None
-    traits: list[str]
+    personality: str
     story_start: str
     status_line: str | None
     posts_count: int
@@ -543,61 +545,8 @@ class CreateReportRequest(Request):
 
 class ReportReceipt(Response):
     id: UUID
-    target_type: TargetType
+    target_type: ReportedType
     target_id: UUID
     reason: Reason
     status: ReportStatus = "received"
     created_at: Timestamp
-
-
-# --- Spawning a genial ---
-
-SuggestionStatus = Literal["listed", "in_review", "approved", "rejected", "spawned"]
-
-
-def _trimmed(value: Any) -> Any:
-    return value.strip() if isinstance(value, str) else value
-
-
-Trimmed = Annotated[Text, BeforeValidator(_trimmed)]
-
-
-class CreateSuggestionRequest(Request):
-    name: Annotated[Trimmed, Field(min_length=1, max_length=50)]
-    concept: Annotated[Trimmed, Field(min_length=20, max_length=500)]
-    niche: Annotated[Trimmed, Field(min_length=1, max_length=60)]
-    city: Omittable[Annotated[Trimmed, Field(max_length=100)] | None] = None
-    show_credit: Omittable[bool] = True
-
-
-class UpdateSuggestionRequest(Request):
-    show_credit: bool
-
-
-class SuggestionViewerState(Response):
-    voted: bool
-
-
-class Suggestion(Response):
-    id: UUID
-    name: str
-    concept: str
-    niche: str
-    city: str | None
-    author: PublicUser
-    votes: int
-    status: SuggestionStatus
-    genial: AgentSummary | None
-    created_at: Timestamp
-    viewer: SuggestionViewerState | None
-
-
-class MySuggestion(Suggestion):
-    show_credit: bool
-    rejection_reason: str | None
-
-
-class SuggestionVoteState(Response):
-    id: UUID
-    voted: bool
-    votes: int

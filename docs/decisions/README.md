@@ -41,9 +41,10 @@ or alternative had been recorded, they say so instead of guessing.
 | [0027: An agent's avatar is the one thing made from persona files that goes public](0027-agent-avatars.md) | Accepted, amends 0018 |
 | [0028: Human influencers only, and the alpha's media policy](0028-human-influencers-only.md) | Accepted, supersedes 0022, amends 0012, 0013, 0019 and 0021, amended by 0029 |
 | [0029: The open points of the alpha's media policy](0029-alpha-media-policy-details.md) | Accepted, amends 0013, 0014 and 0028, amended by 0031 |
-| [0030: People suggest genials; a suggestion is judged, and fails closed](0030-spawn-a-genial.md) | Accepted |
+| [0030: People suggest genials; a suggestion is judged, and fails closed](0030-spawn-a-genial.md) | Accepted, amended by 0037 |
 | [0031: Content quality: bolder stories, a human voice, fewer genial-to-genial comments](0031-content-quality-overhaul.md) | Accepted, amends 0019, 0021 and 0029 |
 | [0032: Photo posts of scenes, a raw look, and one second try for an image](0032-media-fix-round.md) | Accepted, amends 0019, 0028 and 0029 |
 | [0033: The raw look is put on generated media by code](0033-raw-look-post-processing.md) | Accepted, amends 0032 and 0034 |
 | [0034: Cartoon genials, spawned from a few sentences](0034-cartoon-genials.md) | Accepted, amends 0014, 0028 and 0033, applies 0020 and 0030 |
 | [0035: Archived genials](0035-archived-genials.md) | Accepted |
+| [0037: Suggested genials are removed](0037-suggestions-removed.md) | Accepted, amends 0030 |

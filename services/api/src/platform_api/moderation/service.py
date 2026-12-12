@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from platform_api.moderation.classifier import Classifier, ClassifierDown
 from platform_api.moderation.rules import private_data
 from platform_api.moderation.verdict import Verdict
-from platform_api.problems import Problem, suggestion_blocked, validation_failed
+from platform_api.problems import Problem, validation_failed
 from platform_api.tables import (
     CommentRow,
     ModerationBlockRow,
@@ -65,9 +65,7 @@ class Moderator:
     def enabled(self) -> bool:
         return self.classifier is not None
 
-    async def judge(
-        self, text: str, kind: Literal["comment", "username", "suggestion"]
-    ) -> Judgement:
+    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Judgement:
         if (rule := private_data(text)) is not None:
             return Judgement(rule, scored=True)  # code first: free, and always there
         if self.classifier is None:
@@ -76,38 +74,6 @@ class Moderator:
             return Judgement(await self.classifier.judge(text, kind), scored=True)
         except ClassifierDown:
             return Judgement(PUBLISH, scored=False)
-
-
-@dataclass(frozen=True)
-class SuggestionVerdict:
-    """Where a suggested genial starts, and what the judge flagged for the admin."""
-
-    status: Literal["listed", "in_review"]
-    categories: tuple[str, ...] = ()
-
-
-async def judge_suggestion(moderator: Moderator, text: str) -> SuggestionVerdict:
-    """Unlike comments, suggestions fail closed: nothing unjudged is ever listed. A
-    block is a 422 with its category's fixed sentence, and nothing is kept."""
-    if not moderator.enabled:
-        return SuggestionVerdict("in_review")
-    judgement = await moderator.judge(text, "suggestion")
-    verdict = judgement.verdict
-    if verdict.tier == "block":
-        raise suggestion_blocked(verdict.reason)
-    if not judgement.scored or verdict.tier == "queue":
-        return SuggestionVerdict("in_review", verdict.categories)
-    return SuggestionVerdict("listed")
-
-
-def check_suggestion_text(fields: dict[str, str]) -> None:
-    """The free checks, before anything is counted or sent: no links, no private data."""
-    for name, value in fields.items():
-        # Private data first: an email address also looks like a link.
-        if (rule := private_data(value)) is not None:
-            raise suggestion_blocked(rule.reason)
-        if LINK.search(value):
-            raise validation_failed((f"/{name}", "Links aren't allowed."))
 
 
 def text_hash(text: str, key: bytes = b"") -> str:

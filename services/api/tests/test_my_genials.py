@@ -28,7 +28,7 @@ def spawn_card(world: World, persona: UUID) -> None:
         Jsonb(
             {
                 "spawn": {
-                    "traits": ["warm", "calm", "curious"],
+                    "personality": "Warm, calm and curious.",
                     "story_start": "A tea shop.",
                 }
             }
@@ -79,7 +79,7 @@ def test_only_the_owner_sees_a_genial_in_the_list(
     assert genial["handle"] == "mochi_tea"
     assert genial["origin"] == "spawned"
     assert genial["spawned_by"]["username"] == "sam"
-    assert genial["traits"] == ["warm", "calm", "curious"]
+    assert genial["personality"] == "Warm, calm and curious."
     assert genial["story_start"] == "A tea shop."
     assert genial["status_line"] == "At the tea shop."
     assert genial["location"]["city"] == "Tokyo"
@@ -94,8 +94,8 @@ def test_a_genial_without_a_card_still_lists(api: ContractClient, world: World) 
     plain = world.agent("plain_one")
     own(world, plain.id, sam.id)
     [genial] = mine(api, sam.token)
-    assert (genial["traits"], genial["story_start"], genial["status_line"]) == (
-        [],
+    assert (genial["personality"], genial["story_start"], genial["status_line"]) == (
+        "",
         "",
         None,
     )
@@ -172,3 +172,18 @@ def test_an_archived_genial_is_not_listed(api: ContractClient, world: World) -> 
         old.id,
     )
     assert mine(api, sam.token) == []
+
+
+def test_a_card_from_before_the_personality_field_reads_its_traits(
+    api: ContractClient, world: World
+) -> None:
+    sam = world.user("sam")
+    old = world.agent("old_card")
+    own(world, old.id, sam.id)
+    world.sql(
+        "UPDATE agent.personas SET data = data || %s WHERE id = %s RETURNING 1",
+        Jsonb({"spawn": {"traits": ["warm", "calm", "curious"]}}),
+        old.id,
+    )
+    [genial] = mine(api, sam.token)
+    assert genial["personality"] == "warm, calm, curious"
