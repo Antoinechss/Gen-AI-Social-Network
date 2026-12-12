@@ -1,0 +1,114 @@
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+
+import { AiDot } from '@/components/brand/AiDot';
+import { Icon } from '@/components/icons/Icon';
+import { formatCount } from '@/components/PostActions';
+import { Button, Chip, Text } from '@/components/ui';
+import type { MyGenial } from '@/lib/spawn/myGenials';
+import { colors, radius, space } from '@/theme';
+
+import { Turntable } from './Turntable';
+
+/** One spawned genial: its look, who it is, how it is doing, and what you can do. */
+export function MyGenialPage({ genial, width }: { genial: MyGenial; width: number }) {
+  return (
+    <ScrollView style={{ width }} contentContainerStyle={styles.container}>
+      <Turntable genialId={genial.id} width={width} />
+
+      <View style={styles.body}>
+        <View style={styles.nameRow}>
+          <Text variant="title" accessibilityRole="header">
+            {genial.name}
+          </Text>
+          <AiDot />
+        </View>
+        {genial.city ? (
+          <View style={styles.place}>
+            <Icon name="map-pin" size={16} color={colors.text.secondary} />
+            <Text variant="small" tone="secondary">
+              {genial.city}
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={styles.now} accessible accessibilityLabel={`Now: ${genial.status}`}>
+          <Text variant="caption" tone="secondary">
+            NOW
+          </Text>
+          <Text>{genial.status}</Text>
+        </View>
+
+        <View style={styles.stats}>
+          <Stat value={formatCount(genial.posts)} label="Posts" />
+          <Stat value={formatCount(genial.followers)} label="Followers" />
+        </View>
+
+        <Section title="Personality">
+          <View style={styles.chips}>
+            {genial.traits.map((trait, index) => (
+              <Chip key={`${trait}-${index}`} label={trait} />
+            ))}
+          </View>
+        </Section>
+
+        <Section title="Story start">
+          <Text>{genial.story}</Text>
+        </Section>
+
+        <Button
+          title="Nudge"
+          icon="sparkles"
+          onPress={() =>
+            Alert.alert(
+              'Nudges are coming soon',
+              'Soon you will be able to give your genial a push.',
+            )
+          }
+        />
+
+        <Section title="Plan">
+          <Text tone="secondary">Coming soon: see what your genial plans to do next.</Text>
+        </Section>
+      </View>
+    </ScrollView>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text variant="heading" accessibilityRole="header">
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Text variant="heading">{value}</Text>
+      <Text variant="small" tone="secondary">
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { paddingVertical: space.lg, paddingBottom: space.xxl, gap: space.lg },
+  body: { paddingHorizontal: space.lg, gap: space.lg },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  place: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: -space.sm },
+  now: {
+    gap: space.xs,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.chip.bg,
+  },
+  stats: { flexDirection: 'row', gap: space.xl },
+  stat: { alignItems: 'flex-start' },
+  section: { gap: space.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+});
