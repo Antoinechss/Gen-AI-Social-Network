@@ -394,3 +394,28 @@ def test_media_and_embeddings_never_count_as_rework(ledger: str) -> None:
     [comparison] = report(ledger).comparisons
     assert comparison.after.calls == 6
     assert (comparison.after.cost, comparison.after.rework) == (5, 1)
+
+
+# --- Spawns have their own pool ---
+
+
+def test_the_page_leaves_spawns_out_and_has_a_pool_of_its_own(ledger: str) -> None:
+    sid = uuid4()
+    event(ledger, "2")  # an agent's
+    event(ledger, "3.5", persona_id=None, spawn_id=sid, category="video")
+    event(ledger, "0.5", persona_id=None, spawn_id=sid, settled_at=None)
+    event(ledger, "1", DECEMBER, persona_id=None, spawn_id=uuid4())
+    made = report(ledger)
+    assert total(made.totals["today"]) == Decimal(2)  # the agents' side only
+    assert [g.spent_eur for g in made.gauges[:2]] == [Decimal("1.0"), Decimal(0)]
+    assert made.unsettled == 0  # the unsettled spawn call is the pool's
+    spawn = made.spawn
+    assert spawn is not None
+    assert (spawn.today, spawn.week) == (Decimal(4), Decimal(5))
+    assert spawn.month == Decimal(5) and spawn.unsettled == 1
+    assert spawn.gauge.name == "Spawns, today"
+    assert spawn.gauge.spent_eur == Decimal(4) * Decimal("0.5")
+    assert spawn.gauge.cap_eur == Decimal(30) * Decimal("0.5")
+    assert [(line.spawn_id, line.calls, line.cost) for line in spawn.spawns[:1]] == [
+        (sid, 2, Decimal(4))
+    ]

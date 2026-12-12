@@ -18,6 +18,7 @@ from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import BudgetExceeded, PersonaRepository
 from genai_social.llm.budget import (
     NOT_BILLED,
+    SPAWN_SCOPE,
     BudgetLimits,
     Category,
     CostLedger,
@@ -68,10 +69,14 @@ class PaidCalls:
         persona_daily_budget_eur: Decimal | None = None,
         clock: Callable[[], datetime] = _utcnow,
         gate: SpendGate | None = None,
+        spawn_daily_usd: Decimal = Decimal(30),
+        spawn_cap_usd: Decimal = Decimal(4),
     ) -> None:
         """`gate`: a command's spend gate (llm/gate.py): it logs every call and refuses
         the ones that would pass its cap. None for agents' workers."""
         self._gate = gate
+        self._spawn_daily_usd = spawn_daily_usd
+        self._spawn_cap_usd = spawn_cap_usd
         self._ledger = ledger
         self._prices = prices
         self._personas = personas
@@ -94,6 +99,16 @@ class PaidCalls:
         """Whether a media call of these units, and `margin_eur` of other calls after
         it, would fit every limit now. A forecast: the call itself still reserves."""
         ts = self._clock()
+        scope = SPAWN_SCOPE.get()
+        if scope is not None:  # a spawn's call: the spawn pool's limits only
+            usd = self._worst_case(model, units, ts)
+            spent = await self._ledger.spent(None, ts, scope.spawn_id)
+            cap = scope.cap_usd or self._spawn_cap_usd
+            margin_usd = margin_eur / self._usd_to_eur
+            return (
+                spent.spawn_today + usd + margin_usd <= self._spawn_daily_usd
+                and spent.spawn_total + usd <= cap
+            )
         core = (await self._personas.get(persona_id)).core
         cost = self._worst_case(model, units, ts) * self._usd_to_eur
         spent = await self._ledger.spent(persona_id, ts)
@@ -157,6 +172,7 @@ class PaidCalls:
         trace_id = self._tracer.trace_id(call_id)
         provider, model_name = split_model(model)
         workflow_id, run_id = _current_run()
+        scope = SPAWN_SCOPE.get()
         reservation = CostReservation(
             call_id=call_id,
             ts=ts,
@@ -179,7 +195,10 @@ class PaidCalls:
                 ),
                 media_weekly_eur=self._weekly_media_budget_eur,
                 usd_to_eur=self._usd_to_eur,
+                spawn_daily_usd=self._spawn_daily_usd,
+                spawn_cap_usd=(scope and scope.cap_usd) or self._spawn_cap_usd,
             ),
+            spawn_id=scope.spawn_id if scope else None,
         )
         admitted = max(estimate, worst_case_usd)
         if self._gate is not None:

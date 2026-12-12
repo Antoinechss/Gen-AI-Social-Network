@@ -49,6 +49,7 @@ def build_app(settings: Settings) -> FastAPI:
         weekly_media_eur=settings.weekly_media_budget_eur,
         usd_to_eur=settings.usd_to_eur,
         persona_daily_eur=settings.persona_daily_budget_eur,
+        spawn_daily_usd=settings.spawn_daily_usd,
     )
     storage = build_storage(settings)
     return create_app(

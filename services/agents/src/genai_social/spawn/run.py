@@ -16,6 +16,7 @@ import secrets
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,6 +26,15 @@ from genai_social.spawn.form import SpawnForm
 from genai_social.spawn.intro import IntroPlan
 
 RUN_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$")
+
+
+def spawn_uuid(run_id: str) -> UUID:
+    """The id the cost ledger knows a run by (`cost_events.spawn_id`): the run's own if it
+    is a uuid (a spawn of the API), else one made from its folder's name (the CLI's)."""
+    try:
+        return UUID(run_id)
+    except ValueError:
+        return uuid5(NAMESPACE_URL, f"spawn/{run_id}")
 
 
 class _Record(BaseModel):

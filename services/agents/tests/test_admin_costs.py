@@ -33,6 +33,8 @@ from genai_social.admin.costs import (
     PersonaCosts,
     PipelineRun,
     RunCosts,
+    SpawnCosts,
+    SpawnLine,
     Waste,
     level,
     spending,
@@ -520,3 +522,30 @@ def test_csv_cells_are_plain_and_cannot_be_formulas() -> None:
     assert '"\'+1, or 2"' in row
     assert "'@nova" in row
     assert ",10,,,,,,0.0000001000,,,,false," in row
+
+
+def test_the_spawn_pool_is_shown_apart_and_only_when_there_is_one() -> None:
+    from dataclasses import replace
+    from uuid import UUID
+
+    pool = SpawnCosts(
+        today=Decimal("3.5"),
+        week=Decimal(7),
+        month=Decimal(9),
+        gauge=Gauge("Spawns, today", Decimal("3.15"), Decimal(27)),
+        spawns=(
+            SpawnLine(
+                UUID("2a4c6e80-1b3d-4f5a-9c7e-8d0f1a3b5c7e"),
+                4,
+                Decimal("3.5"),
+                NOW,
+            ),
+        ),
+        unsettled=1,
+    )
+    response, _ = page(replace(REPORT, spawn=pool))
+    text = text_of(response.text)
+    assert "Spawns" in text and "2a4c6e80-1b3d-4f5a-9c7e-8d0f1a3b5c7e" in text
+    assert "Spawns, today" in text and "1 unsettled call" in text
+    assert "apart from the agents" in text
+    assert "Spawns, today" not in text_of(page(REPORT)[0].text)

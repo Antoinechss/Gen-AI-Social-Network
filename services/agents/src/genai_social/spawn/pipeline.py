@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
+from uuid import UUID
 
 from pydantic import ValidationError
 
@@ -40,6 +41,7 @@ from genai_social.spawn.run import (
     SpawnRun,
     VoiceOption,
     VoiceRecord,
+    spawn_uuid,
 )
 from genai_social.spawn.style import StyleStep, Subject
 from genai_social.spawn.voices import VoiceDesigner
@@ -61,6 +63,8 @@ class CostSource(Protocol):
 
     stage: str
     lines: list[CostLine]
+    spawn_id: UUID | None
+    """Which spawn is paying: the ledger counts it in the spawn pool."""
 
 
 @dataclass
@@ -85,6 +89,8 @@ class Spawner:
     async def new(self, form: SpawnForm) -> SpawnRun:
         """Raises Refused (intake.py) for anything but a clear `publish`: no run is
         made, and nothing the person wrote is kept."""
+        run_id = self.store.new_id()
+        self.costs.spawn_id = spawn_uuid(run_id)
         self.costs.stage = "moderation"
         await moderate(form, self.config.form, self.judge)
         self.costs.stage = "persona"
@@ -97,7 +103,7 @@ class Spawner:
             taken_handles=self.taken_handles,
         )
         run = SpawnRun(
-            run_id=self.store.new_id(),
+            run_id=run_id,
             created_at=datetime.now(UTC),
             form=form,
             moderation=ModerationRecord(tier="publish", judged_at=datetime.now(UTC)),
@@ -120,7 +126,7 @@ class Spawner:
             run.looks, run.picked, run.angles = [], None, []
         if redo or again:
             self._new_attempt(run, "looks")
-        self.costs.stage = "looks"
+        self._paying(run, "looks")
         try:
             for number, view in enumerate(self.config.looks, start=1):
                 if any(look.index == number for look in run.looks):
@@ -167,7 +173,7 @@ class Spawner:
             raise StepError("pick a look first: `spawn pick N`")
         if again:
             self._new_attempt(run, "angles")
-        self.costs.stage = "angles"
+        self._paying(run, "angles")
         front = self._reference(run.persona, REFERENCE_FRONT)
         try:
             for view in self.config.angles:
@@ -209,7 +215,7 @@ class Spawner:
             raise StepError("the samples are made: pick one, or pass --again")
         if again:
             self._new_attempt(run, "voices")
-        self.costs.stage = "voices"
+        self._paying(run, "voices")
         voice = self.config.voice
         try:
             made = await self.designer(run.run_id).design(
@@ -316,7 +322,7 @@ class Spawner:
         if again:
             self._new_attempt(run, "intro")
         config = self.config.intro
-        self.costs.stage = "intro"
+        self._paying(run, "intro")
         try:
             if plan is not None:
                 try:
@@ -373,6 +379,12 @@ class Spawner:
         return run
 
     # --- helpers ---
+
+    def _paying(self, run: SpawnRun, stage: str) -> None:
+        """What the next paid calls are for: the pipeline step, and the spawn that pays
+        (its calls are in the spawn pool of the cost ledger)."""
+        self.costs.stage = stage
+        self.costs.spawn_id = spawn_uuid(run.run_id)
 
     @staticmethod
     def _new_attempt(run: SpawnRun, step: str) -> None:

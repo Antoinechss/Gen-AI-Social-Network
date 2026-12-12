@@ -44,6 +44,8 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_DAILY_BUDGET_EUR` | `15` | cap on all paid calls per UTC day |
 | `GENAI_PERSONA_DAILY_BUDGET_EUR` | `6` | each persona's cap per UTC day, instead of its JSON's `daily_budget_eur` |
 | `GENAI_WEEKLY_MEDIA_BUDGET_EUR` | `45` | cap on images and videos per week (from Monday, UTC); they count towards the daily caps too |
+| `GENAI_SPAWN_DAILY_USD` | `30` | the spawn pool's cap per UTC day, in USD: every call made for spawning a genial counts here and in no other budget |
+| `GENAI_SPAWN_CAP_USD` | `4` | the most one spawn may cost, in USD, all its calls together |
 | `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets; expected value `0.86` |
 | `ANTHROPIC_API_KEY` | none | required by `litellm` |
 | `FAL_KEY` | none | required by `fal` |
@@ -543,6 +545,13 @@ rejection marks it rejected (with the reason) and records the feedback.
   reserved, a frontier call needs about EUR 0.10 free even though it costs less. A step
   can have a lower output cap (`step_max_output_tokens` in `config/llm_models.toml`). The
   media critique does: it runs after the media is paid for.
+- **The spawn pool** (docs/plans/spawn-wiring.md): a call made for spawning a genial
+  carries its spawn id (`agent.cost_events.spawn_id`, set by `in_spawn`, which
+  `SpawnCalls` uses for every run). It is checked against its own limits, inside the same
+  reservation under the same lock: `GENAI_SPAWN_DAILY_USD` for all spawns and
+  `GENAI_SPAWN_CAP_USD` for each (a remake's allowance raises one spawn's cap). It never
+  counts in the daily, persona or weekly media budgets above, and an agent's call never
+  counts in the pool. The Costs page shows the pool apart, in its own section.
 - **Over budget**, nothing is sent: `BudgetExceeded` is logged, never retried, and the
   step is skipped. A post is dropped (later steps need the result, and skipping a
   check would let an unchecked post through), replies wait for a later tick, and the

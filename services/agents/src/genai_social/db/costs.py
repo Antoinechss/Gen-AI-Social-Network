@@ -44,6 +44,15 @@ def on_day_of(at: datetime) -> ColumnElement[bool]:
     return and_(CostEventRow.ts >= start, CostEventRow.ts < start + timedelta(days=1))
 
 
+def not_spawn() -> ColumnElement[bool]:
+    """The agents' side of the ledger: a spawn's calls have their own pool."""
+    return CostEventRow.spawn_id.is_(None)
+
+
+def only_spawn() -> ColumnElement[bool]:
+    return CostEventRow.spawn_id.is_not(None)
+
+
 def media_in_week_of(at: datetime) -> ColumnElement[bool]:
     start = week_start(at)
     return and_(
@@ -53,23 +62,40 @@ def media_in_week_of(at: datetime) -> ColumnElement[bool]:
     )
 
 
-async def _spent(session: AsyncSession, persona_id: UUID | None, at: datetime) -> Spent:
+async def _spent(
+    session: AsyncSession,
+    persona_id: UUID | None,
+    at: datetime,
+    spawn_id: UUID | None = None,
+) -> Spent:
     today = on_day_of(at)
     # `persona_id IS NULL` would count every call that isn't an agent's.
     mine = false() if persona_id is None else CostEventRow.persona_id == persona_id
     row = (
         await session.execute(
             select(
-                total_usd(today),
-                total_usd(today, mine),
-                total_usd(media_in_week_of(at)),
+                total_usd(today, not_spawn()),
+                total_usd(today, mine, not_spawn()),
+                total_usd(media_in_week_of(at), not_spawn()),
+                total_usd(today, only_spawn()),
             ).where(
                 CostEventRow.ts >= week_start(at),  # never after the start of the day
                 CostEventRow.demo.is_(False),
             )
         )
     ).one()
-    return Spent(*(Decimal(total) for total in row))
+    # One spawn's whole cost, whenever it was made: a spawn can span a week's start.
+    total = (
+        0
+        if spawn_id is None
+        else await session.scalar(
+            select(total_usd(CostEventRow.spawn_id == spawn_id)).where(
+                CostEventRow.demo.is_(False)
+            )
+        )
+    )
+    today_all, today_persona, week_media, today_spawn = (Decimal(a) for a in row)
+    return Spent(today_all, today_persona, week_media, today_spawn, Decimal(total or 0))
 
 
 class PostgresCostLedger:
@@ -82,7 +108,9 @@ class PostgresCostLedger:
             await session.execute(select(func.pg_advisory_xact_lock(LOCK_KEY)))
             if await session.get(CostEventRow, reservation.call_id) is not None:
                 return
-            spent = await _spent(session, reservation.persona_id, reservation.ts)
+            spent = await _spent(
+                session, reservation.persona_id, reservation.ts, reservation.spawn_id
+            )
             check_limits(reservation, spent)
             session.add(
                 CostEventRow(
@@ -95,15 +123,18 @@ class PostgresCostLedger:
                     persona_id=reservation.persona_id,
                     workflow_id=reservation.workflow_id,
                     run_id=reservation.run_id,
+                    spawn_id=reservation.spawn_id,
                     step=reservation.step,
                     cost_usd=_exact(reservation.worst_case_usd),
                     langfuse_trace_id=reservation.langfuse_trace_id,
                 )
             )
 
-    async def spent(self, persona_id: UUID | None, at: datetime) -> Spent:
+    async def spent(
+        self, persona_id: UUID | None, at: datetime, spawn_id: UUID | None = None
+    ) -> Spent:
         async with self._sessions() as session:
-            return await _spent(session, persona_id, at)
+            return await _spent(session, persona_id, at, spawn_id)
 
     async def settle(self, call_id: UUID, settlement: Settlement) -> None:
         computed, reported = settlement.computed_usd, settlement.reported_usd

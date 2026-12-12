@@ -25,6 +25,7 @@ class Costs:
 
     def __init__(self) -> None:
         self.stage = ""
+        self.spawn_id: UUID | None = None
         self.lines: list[CostLine] = []
 
 

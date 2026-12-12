@@ -114,6 +114,8 @@ async def open_spawner(
             weekly_media_budget_eur=settings.weekly_media_budget_eur,
             usd_to_eur=settings.usd_to_eur,
             persona_daily_budget_eur=settings.persona_daily_budget_eur,
+            spawn_daily_usd=settings.spawn_daily_usd,
+            spawn_cap_usd=settings.spawn_cap_usd,
         )
         llm = build_llm(settings, calls)
         judge = (
