@@ -10,7 +10,7 @@ pytestmark = pytest.mark.integration
 
 PARTIAL = {"personas", "posts", "comments"}
 """Tables also used by the agents, with columns this API doesn't need."""
-NOT_MAPPED = {"post_metrics"}
+NOT_MAPPED = {"post_metrics", "spawn_jobs", "spawn_media_voices"}
 """Written and read by services/agents only."""
 
 

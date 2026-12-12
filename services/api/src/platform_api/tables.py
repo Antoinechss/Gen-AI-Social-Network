@@ -6,16 +6,20 @@ these columns against the migrated database.
 """
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, ClassVar
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     ColumnElement,
     DateTime,
     Double,
     Integer,
     LargeBinary,
     MetaData,
+    Numeric,
+    SmallInteger,
     String,
     Text,
     and_,
@@ -434,6 +438,114 @@ class SuggestionAttemptRow(Base):
     id: Mapped[UUID] = _id()
     user_id: Mapped[UUID]
     created_at: Mapped[datetime] = _created_at()
+
+
+class SpawnRow(Base):
+    """One person's spawn, from the form to the genial (docs/plans/spawn-wiring.md).
+    Statuses, steps, failure reasons and ticket states are the contract's words. The
+    agents' workers move it along; the API writes it when the form is judged and when the
+    spawner acts. Deleted with its user."""
+
+    __tablename__ = "spawns"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    idempotency_key: Mapped[UUID | None]
+    status: Mapped[str] = mapped_column(String(16), server_default="creating")
+    step: Mapped[str | None] = mapped_column(String(16), server_default="queued")
+    failure_reason: Mapped[str | None] = mapped_column(String(16))
+    expires_at: Mapped[datetime | None]
+    name: Mapped[str]
+    form: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    form_blanked_at: Mapped[datetime | None]
+    verdict: Mapped[str] = mapped_column(String(8))
+    judged_at: Mapped[datetime]
+    handle: Mapped[str | None] = mapped_column(String(30))
+    tries_used: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    tries_max: Mapped[int] = mapped_column(SmallInteger, server_default="3")
+    chosen_look_id: Mapped[UUID | None]
+    chosen_voice_id: Mapped[UUID | None]
+    ticket: Mapped[str] = mapped_column(String(8), server_default="held")
+    extra_cap_usd: Mapped[Decimal] = mapped_column(Numeric(8, 4), server_default="0")
+    persona_id: Mapped[UUID | None]
+    intro_status: Mapped[str | None] = mapped_column(String(10))
+    intro_remakes_left: Mapped[int] = mapped_column(SmallInteger, server_default="1")
+    queued_phase: Mapped[str | None] = mapped_column(String(8), server_default="looks")
+    phase_seq: Mapped[int] = mapped_column(Integer, server_default="0")
+    claimed_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = _created_at()
+
+
+class SpawnLookRow(Base):
+    """A candidate look: shown to its owner only once `passed_check`."""
+
+    __tablename__ = "spawn_looks"
+
+    id: Mapped[UUID] = _id()
+    spawn_id: Mapped[UUID]
+    set_number: Mapped[int] = mapped_column(SmallInteger)
+    position: Mapped[int] = mapped_column(SmallInteger)
+    prompt: Mapped[str]
+    media_uri: Mapped[str]
+    passed_check: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    current: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    deleted_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SpawnVoiceRow(Base):
+    """A designed voice sample; the approval is bound to its sha256."""
+
+    __tablename__ = "spawn_voices"
+
+    id: Mapped[UUID] = _id()
+    spawn_id: Mapped[UUID]
+    position: Mapped[int] = mapped_column(SmallInteger)
+    model: Mapped[str]
+    media_uri: Mapped[str]
+    seconds: Mapped[Decimal] = mapped_column(Numeric(6, 1))
+    clip_sha256: Mapped[str] = mapped_column(String(64))
+    deleted_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SpawnAttemptRow(Base):
+    """One form that reached the judge (blocked ones too), for the 2 a day."""
+
+    __tablename__ = "spawn_attempts"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    spawn_id: Mapped[UUID | None]
+    blocked: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SpawnTicketEventRow(Base):
+    """The ticket's history (simulated: nothing is charged)."""
+
+    __tablename__ = "spawn_ticket_events"
+
+    id: Mapped[UUID] = _id()
+    spawn_id: Mapped[UUID]
+    state: Mapped[str] = mapped_column(String(8))
+    reason: Mapped[str]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SpawnApprovalRow(Base):
+    """The spawner's approval of a designed voice (ADR 0039), written when they pick."""
+
+    __tablename__ = "spawn_approvals"
+
+    id: Mapped[UUID] = _id()
+    spawn_id: Mapped[UUID]
+    user_id: Mapped[UUID]
+    provider: Mapped[str]
+    clip_sha256: Mapped[str] = mapped_column(String(64))
+    approved_at: Mapped[datetime] = _created_at()
+    call_id: Mapped[UUID | None]
 
 
 class InviteCodeRow(Base):

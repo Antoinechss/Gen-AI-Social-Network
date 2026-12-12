@@ -111,6 +111,15 @@ them later with `uv run python -m platform_api.moderation rescore`. Tests use
 
 ## Suggested genials (removed)
 
+Spawning a genial (docs/plans/spawn-wiring.md): `spawns` (the state machine: status, step,
+failure reason, ticket, the queued phase the agents' dispatcher claims, one active spawn a user by a
+partial unique index, `Idempotency-Key` by another), `spawn_looks`, `spawn_voices`,
+`spawn_attempts` (every form that reached the judge, for the 2 a day), `spawn_ticket_events` and
+`spawn_approvals` (the voice pick, ADR 0039). The agents also write `spawn_jobs` and
+`spawn_media_voices`, which this service doesn't map. They are in `genai_social/db/spawn_tables.py`
+(migration 0036); the endpoints are PR 6. Erasing an account deletes its spawns by cascade; a genial
+already made stays, ownerless.
+
 Suggestions, upvotes and their moderation were removed in contract 0.14.0: spawning your own
 genial replaced them. The `suggestions`, `suggestion_votes` and `suggestion_attempts` tables
 stay: a genial made from a suggestion still names its author (`owner_columns` in
