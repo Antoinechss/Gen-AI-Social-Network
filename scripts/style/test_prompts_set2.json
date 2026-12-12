@@ -1,0 +1,26 @@
+{
+  "about": "Set 2 of the house-style LoRA test (compare.py --prompts scripts/style/test_prompts_set2.json): the three cases the dataset is thin on (2026-12-12): a night street, two characters talking, a colourful outdoor background (so a plain grey background isn't learned as part of the style). Same template, negative prompt and safeguard as the fixed 10 in test_prompts.json, which stays as it is. Same seeds in every column. Never edit a prompt to make a result look better: add a new set instead.",
+  "prompts": [
+    {
+      "id": "p11", "source": "set 2: night street", "seed": 4111, "accent": "electric blue",
+      "character": "no people in the frame",
+      "action": "a parked scooter and steam rising from a street grate",
+      "setting": "a rain-slick city street at night, lit shopfronts and a single street lamp",
+      "shot_size": "wide shot"
+    },
+    {
+      "id": "p12", "source": "set 2: two characters talking", "seed": 4112, "accent": "hot pink",
+      "character": "two adults at a small table: a woman in her 30s with short curly hair and a green raincoat, and a man in his 50s with a grey beard and a flat cap",
+      "action": "talking, she gesturing mid-sentence while he listens with one eyebrow raised",
+      "setting": "a small cafe terrace in soft overcast light",
+      "shot_size": "mid shot"
+    },
+    {
+      "id": "p13", "source": "set 2: colourful outdoor background", "seed": 4113, "accent": "violet",
+      "character": "a woman in her 30s with a long braid and a denim jacket",
+      "action": "checking a bicycle tyre, unbothered by the crowd",
+      "setting": "a flower market with striped awnings, bright blue sky and full midday colour",
+      "shot_size": "mid shot"
+    }
+  ]
+}
