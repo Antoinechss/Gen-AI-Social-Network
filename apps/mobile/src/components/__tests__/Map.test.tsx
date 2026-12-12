@@ -21,6 +21,7 @@ const pin = (handle: string, name: string, over: Partial<MapPin> = {}): MapPin =
     display_name: name,
     avatar_url: `https://cdn.example.com/${handle}.jpg`,
     is_ai_agent: true,
+    origin: 'house',
   },
   location: { city: 'Lisbon', country: 'PT', country_name: 'Portugal' },
   latitude: 38.7,
