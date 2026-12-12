@@ -40,7 +40,7 @@ persona: the global caps). The report lists what each step cost.
 
 ## Style
 
-`config/spawn.toml`: `[style] kind = "house"` (the owner's brief v1). The LoRA, when trained
+`config/spawn.toml`: `[style] kind = "house"` (the owner's painted 2.5D direction of 2026-12-12, `house-v2`: a prompt only). The LoRA, when trained
 (docs/runbooks/style-lora.md): set `kind = "lora"` and, in `[style.lora]`, the `trigger` and the
 `weights_url`. Without them it refuses to start. The model ids and sizes are in `media.toml`
 (`image_lora`, `image_lora_with_references`, `lora_image_sizes`). Going back is the same line.

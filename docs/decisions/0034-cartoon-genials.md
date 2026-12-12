@@ -10,7 +10,11 @@
 ## Context
 
 The owner's new direction: a genial is a cartoon character that a person spawns from a
-few sentences, in the house style of the owner's brief (stylized 3D, hand-made, adults only).
+few sentences, in the owner's house style, adults only. The first brief (2026-12-08) said stylized 3D; on
+2026-12-12 the owner changed it to painted illustration with real volume ("2.5D", ink linework,
+grainy painted shading), because prompts alone gave a generic glossy animated-film look. It is a
+prompt in `config/spawn.toml` (`house-v2`) until the style LoRA lands; each persona records the
+style key it was made with.
 The five imported genials are human and photoreal and stay as they are. 0030 made suggestions
 (a judged text, no character); this makes the character.
 
