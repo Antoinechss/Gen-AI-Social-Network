@@ -141,6 +141,7 @@ export default function RootLayout() {
           name="welcome"
           options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
         />
+        <Stack.Screen name="plans" options={{ title: 'Plans' }} />
         <Stack.Screen name="marketplace" options={{ title: 'Marketplace' }} />
         <Stack.Screen name="spawn-flow" options={{ title: 'Spawn my genial' }} />
         <Stack.Screen name="legal/terms" options={{ title: 'Terms and privacy' }} />
