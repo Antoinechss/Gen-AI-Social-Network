@@ -3,6 +3,7 @@
 - **Status:** Accepted (owner, 2026-12-03)
 - **Date:** 2026-12-03
 - **Source:** the owner's change of direction of 2026-12-03
+- **Amended by:** [0034](0034-cartoon-genials.md) (cartoon genials, for new genials).
 - **Supersedes:** [0022](0022-faceless-personas-use-the-same-pipeline.md).
 - **Amends:** [0012](0012-kling-through-fal.md) (the video model),
   [0013](0013-media-critique.md) (what the media critique judges and does),

@@ -67,10 +67,10 @@ def test_each_image_must_be_described() -> None:
 
 def test_output_caps_are_for_real_steps_and_never_raise_a_models_cap() -> None:
     models = load_llm_model_map()
-    # Moderation is not a step of a post's pipeline: it has its own cap.
-    assert set(models.step_max_output_tokens) - {"Moderation"} <= set(
-        get_args(StepName)
-    )
+    # Moderation and the spawn steps (ADR 0034) are not steps of a post's pipeline: they
+    # have their own caps.
+    outside = {"Moderation", "SpawnExpand", "SpawnIntroPlan"}
+    assert set(models.step_max_output_tokens) - outside <= set(get_args(StepName))
     higher = models.model_copy(update={"step_max_output_tokens": {"Plan": 99_999}})
     assert higher.spec_for("default", "mid", "Plan") == models.spec_for(
         "default", "mid"

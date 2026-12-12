@@ -10,6 +10,7 @@ import logging
 import math
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -104,8 +105,15 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+WORK_KEY: ContextVar[str | None] = ContextVar("media_work_key", default=None)
+"""Set by a caller that isn't an activity and needs the same key on every attempt of its
+work, such as a command that is run again (the spawn pipeline, ADR 0034)."""
+
+
 def _work_key() -> str:
     """The same for every attempt of an activity, and different for any other."""
+    if fixed := WORK_KEY.get():
+        return fixed
     if not activity.in_activity():
         return str(uuid4())
     info = activity.info()
