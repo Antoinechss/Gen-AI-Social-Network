@@ -11,15 +11,33 @@ from genai_social.media.storage import MediaStorage
 from genai_social.spawn.run import RunStore, SpawnRun
 
 CSS = """
-body{font:16px/1.5 system-ui,sans-serif;max-width:980px;margin:2rem auto;padding:0 1rem;color:#1c1c1e;background:#fff}
-h1{font-size:1.6rem;margin:0}h2{font-size:1.15rem;margin:2.2rem 0 .3rem;border-top:1px solid #ddd;padding-top:1rem}
-.cost{color:#555;font-size:.9rem}.grid{display:flex;gap:1rem;flex-wrap:wrap}
-figure{margin:0}img,video{max-width:280px;border-radius:6px;display:block}
-figcaption{font-size:.85rem;color:#555;margin-top:.3rem}
-table{border-collapse:collapse}td,th{padding:.25rem .8rem;border-bottom:1px solid #eee;text-align:left}
-details{margin:.5rem 0}pre{white-space:pre-wrap;background:#f6f6f6;padding:.8rem;border-radius:6px;font-size:.85rem}
-.picked{outline:3px solid #6d28d9;outline-offset:2px}
+:root{--bg:#fbfbfa;--fg:#1d1d1f;--muted:#5d5d63;--line:#dcdcd8;--card:#f3f3f0;--accent:#5b3fd1;--focus:#5b3fd1}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151517;--fg:#ececee;--muted:#a0a0a8;--line:#34343a;--card:#1d1d20;--accent:#a592ff;--focus:#a592ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151517;--fg:#ececee;--muted:#a0a0a8;--line:#34343a;--card:#1d1d20;--accent:#a592ff;--focus:#a592ff;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;
+padding-block:2rem 4rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:62rem;margin:0 auto}
+h1{font:600 1.7rem/1.2 "Space Grotesk",Inter,system-ui,sans-serif;margin:0 0 .4rem;text-wrap:balance}
+h1 small{font-weight:400;color:var(--muted);font-size:1rem}
+h2{font:600 1.2rem/1.3 "Space Grotesk",Inter,system-ui,sans-serif;margin:2.2rem 0 .2rem;padding-top:1.1rem;border-top:1px solid var(--line)}
+.cost{color:var(--muted);font-size:.9rem;margin:.1rem 0 .6rem}
+.grid{display:flex;gap:1rem;flex-wrap:wrap}
+figure{margin:0;min-width:0;flex:1 1 15rem;max-width:20rem}
+img,video{width:100%;max-width:100%;border-radius:6px;display:block;background:var(--card)}
+figcaption{font-size:.9rem;color:var(--muted);margin-top:.35rem}
+.picked img{outline:3px solid var(--accent);outline-offset:3px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;margin:.4rem 0;font-variant-numeric:tabular-nums}
+td,th{padding:.3rem .9rem .3rem 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+details{margin:.6rem 0}pre{white-space:pre-wrap;background:var(--card);padding:.8rem;border-radius:6px;font-size:.85rem;overflow-x:auto}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 """
+HEAD = (
+    "<meta name='claude:viewport-fit-sides' content='cover'>"
+    "<link rel='stylesheet' href='https://fonts.googleapis.com/css2?"
+    "family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap'>"
+)
+"""The page is published as an artifact page: its skeleton (doctype, charset, viewport)
+is added when it is published."""
 
 
 def _usd(value: object) -> str:
@@ -89,23 +107,21 @@ def write_report(run: SpawnRun, store: RunStore, storage: MediaStorage) -> Path:
             f"<p class=cost>{_usd(run.cost_of('intro'))}. "
             f"{'Silent.' if run.intro.silent else 'With the voice.'}</p>"
             f"<video controls playsinline src='{media(run.intro.media_uri, 'intro.mp4')}'>"
-            f"</video><table><tr><th>Shot<th>Shows<th>Says{shots}</table>"
+            f"</video><div class=scroll><table><tr><th>Shot<th>Shows<th>Says{shots}</table></div>"
         )
     parts.append(
-        "<h2>Costs per step</h2><table><tr><th>Step<th>Ledger name<th>Model<th>USD"
+        "<h2>Costs per step</h2><div class=scroll><table><tr><th>Step<th>Ledger name<th>Model<th>USD"
         + "".join(
             f"<tr><td>{escape(c.stage)}<td>{escape(c.step)}<td>{escape(c.model)}"
             f"<td>{float(c.usd):.4f}"
             for c in run.costs
         )
-        + f"<tr><th>Total<td><td><td>{float(run.total_usd):.4f}</table>"
+        + f"<tr><th>Total<td><td><td>{float(run.total_usd):.4f}</table></div>"
     )
     page = folder / "index.html"
+    title = f"<title>{escape(persona.core.display_name)} spawn run</title>"
     page.write_text(
-        "<!doctype html><meta charset=utf-8><meta name=viewport "
-        "content='width=device-width,initial-scale=1'>"
-        f"<title>{escape(persona.core.display_name)}: spawn run</title>"
-        f"<style>{CSS}</style>" + "".join(parts),
+        f"{title}{HEAD}<style>{CSS}</style><main>{''.join(parts)}</main>",
         encoding="utf-8",
     )
     return page

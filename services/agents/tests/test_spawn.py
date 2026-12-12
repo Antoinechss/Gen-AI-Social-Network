@@ -440,3 +440,31 @@ def test_the_plan_of_an_intro_is_kept_when_the_video_fails(tmp_path: Path) -> No
     lab.media.generate = original  # type: ignore[method-assign]
     run(lab.spawner.intro(made, silent=True))
     assert lab.llm.calls.count("SpawnIntroPlan") == 1  # the plan was not paid twice
+
+
+def test_an_intro_can_be_made_from_a_plan_written_by_a_person(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.looks(made))
+    lab.spawner.pick(made, 1)
+    run(lab.spawner.angles(made))
+    shot = IntroShot(prompt="a close-up", says="Ha! Hello.", duration_s=5)
+    bad = IntroPlan(setting="a street", shots=(shot, shot))  # 10 s, not 15
+    with pytest.raises(StepError, match="doesn't fit"):
+        run(lab.spawner.intro(made, silent=True, plan=bad))
+    good = IntroPlan(setting="a street", shots=(shot, shot, shot))
+    before = list(lab.llm.calls)
+    run(lab.spawner.intro(made, silent=True, plan=good))
+    assert lab.llm.calls == before  # the model wrote nothing
+    assert made.intro is not None and made.intro.prompt.count("a street") == 1
+    assert all(not s.says for s in made.intro.shots)  # silent: nobody speaks
+    spoken = Lab(tmp_path / "b")
+    other = run(spoken.spawner.new(form()))
+    run(spoken.spawner.looks(other))
+    spoken.spawner.pick(other, 1)
+    run(spoken.spawner.angles(other))
+    clip = tmp_path / "voice.wav"
+    clip.write_bytes(b"RIFF....WAVE")
+    spoken.spawner.attach_voice(other, clip, "x")
+    run(spoken.spawner.intro(other, plan=good))
+    assert [s.says for s in other.intro.shots] == ["Ha! Hello."] * 3  # type: ignore[union-attr]

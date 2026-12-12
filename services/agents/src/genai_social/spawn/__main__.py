@@ -8,7 +8,7 @@
   angles                   the reference set of the picked look
   voice CLIP               attach a 5 to 30 s mp3 or wav as the voice
   approve-voice --by NAME  the owner's approval to create the provider's voice from it
-  intro [--silent]         the 15 s intro video
+  intro [--silent] [--plan F]  the 15 s intro video (the model's shots, or yours in F)
   show                     the state of the run
   report                   a page of every step with its cost (report/index.html)
 
@@ -37,6 +37,7 @@ from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.estimate import PAYING, estimate, render
 from genai_social.spawn.form import SpawnForm
 from genai_social.spawn.intake import Refused
+from genai_social.spawn.intro import IntroPlan
 from genai_social.spawn.jobs import approve_voice
 from genai_social.spawn.pipeline import Spawner, StepError
 from genai_social.spawn.report import write_report
@@ -81,6 +82,11 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     approve.add_argument("--by", required=True)
     intro = commands.add_parser("intro")
     intro.add_argument("--silent", action="store_true")
+    intro.add_argument(
+        "--plan",
+        type=Path,
+        help="the shots, as JSON (setting, shots), instead of the model's",
+    )
     intro.add_argument("--again", action="store_true", help=AGAIN)
     commands.add_parser("show")
     commands.add_parser("report")
@@ -96,6 +102,12 @@ def describe(run: SpawnRun, out: Callable[[str], None]) -> None:
     for stage in dict.fromkeys(c.stage for c in run.costs):
         out(f"  cost, {stage}: USD {run.cost_of(stage):.4f}")
     out(f"  cost, total: USD {run.total_usd:.4f}")
+
+
+def load_plan(path: Path | None) -> IntroPlan | None:
+    if path is None:
+        return None
+    return IntroPlan.model_validate(json.loads(path.read_text("utf-8")))
 
 
 def load_form(path: Path) -> SpawnForm:
@@ -178,7 +190,9 @@ async def dispatch(
     elif command == "approve-voice":
         return approve(spawner, run, args.by, out, confirm, interactive)
     elif command == "intro":
-        run = await spawner.intro(run, silent=args.silent, again=args.again)
+        run = await spawner.intro(
+            run, silent=args.silent, again=args.again, plan=load_plan(args.plan)
+        )
         out("made the intro video")
     elif command == "report":
         page = write_report(run, store, spawner.storage)

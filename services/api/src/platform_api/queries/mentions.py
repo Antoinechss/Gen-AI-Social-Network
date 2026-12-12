@@ -14,7 +14,7 @@ from platform_api.queries.agents import (
     owner_of,
     summary,
 )
-from platform_api.tables import PersonaRow
+from platform_api.tables import PersonaRow, live_persona
 
 HANDLE = re.compile(r"(?<![\w@])@([a-z0-9_]{3,30})(?!\w)")
 MAX_MENTIONS = 10
@@ -39,7 +39,7 @@ async def of_texts(
             core_field(PersonaRow, "display_name").label("name"),
             *avatar_columns(PersonaRow),
             *owner_columns(PersonaRow, ctx.user_id),
-        ).where(PersonaRow.handle.in_(wanted))
+        ).where(PersonaRow.handle.in_(wanted), live_persona())
         for row in await ctx.session.execute(query):
             known[row.handle] = summary(
                 ctx.media,

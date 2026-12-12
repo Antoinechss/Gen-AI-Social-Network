@@ -17,6 +17,7 @@ from platform_api.tables import (
     SaveRow,
     ShareLinkRow,
     ViewRow,
+    live_post,
 )
 
 WINDOW = timedelta(hours=48)
@@ -79,7 +80,7 @@ async def list_trending(ctx: Context, page: PageParams) -> schemas.Page[schemas.
     assert as_of is not None
     ranked = (
         select(PostRow.id, PostRow.published_at, _score(as_of).label("score"))
-        .where(PostRow.status == "published", PostRow.published_at <= as_of)
+        .where(live_post(), PostRow.published_at <= as_of)
         .subquery()
     )
     key = (ranked.c.score, ranked.c.published_at, ranked.c.id)

@@ -24,6 +24,7 @@ from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.places import PostgresAgentPlaces
 from genai_social.media.frames import TOOLS, file_info
 from genai_social.media.http import HttpsClient
+from genai_social.personas.archive import ArchiveError
 from genai_social.personas.avatars import Avatars
 from genai_social.personas.checks import Limits, read_folders
 from genai_social.personas.drive import (
@@ -70,7 +71,25 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         "--by", required=True, metavar="YOUR_NAME", help="who approves it"
     )
     commands.add_parser("voices", help="list the voice approvals")
+    archiving = commands.add_parser(
+        "archive",
+        help="archive genials (reversible, nothing deleted); a dry run without --apply",
+    )
+    unarchiving = commands.add_parser(
+        "unarchive", help="bring archived genials back; a dry run without --apply"
+    )
+    for command in (archiving, unarchiving):
+        command.add_argument("handles", nargs="+")
+        command.add_argument("--by", required=True, metavar="YOUR_NAME")
+        command.add_argument("--apply", action="store_true", help="change them")
+    archiving.add_argument(
+        "--reason", required=True, help="why (kept with the archive)"
+    )
     args = parser.parse_args(argv)
+    if args.command in ("archive", "unarchive") and not args.by.strip():
+        parser.error("--by needs your name")
+    if args.command == "archive" and not args.reason.strip():
+        parser.error("--reason can't be blank")
     if args.command == "approve-voice" and not args.by.strip():
         parser.error("--by needs your name")
     applying = args.command == "import" and args.apply
@@ -197,6 +216,71 @@ async def run_voices(args: argparse.Namespace, settings: Settings) -> int:
         await engine.dispose()
 
 
+async def run_archive(args: argparse.Namespace, settings: Settings) -> int:
+    """Archive or bring back genials: the database, then their schedules (paused through
+    sync_schedules, which treats an archived genial like a paused one). A dry run says
+    what would change and touches nothing."""
+    from genai_social.agents.workflows.sync_schedules import run as sync_schedules
+    from genai_social.db.pauses import paused_personas
+    from genai_social.personas.archive import (
+        archived_personas,
+        clear_archived,
+        describe,
+        set_archived,
+        targets,
+    )
+    from genai_social.temporal_client import connect
+
+    archiving = args.command == "archive"
+    engine = create_engine(settings.database_url)
+    try:
+        sessions = create_sessions(engine)
+        found = await targets(sessions, args.handles)
+        print(
+            f"{'archive' if archiving else 'unarchive'} "
+            f"{len(found)} genial(s){'' if args.apply else ' (dry run)'}:"
+        )
+        describe(found, archiving=archiving, out=print)
+        ids = {t.persona_id for t in found}
+        paused = await paused_personas(sessions)
+        archived = await archived_personas(sessions)
+        after = (paused | archived | ids) if archiving else (paused | (archived - ids))
+        personas = await PostgresPersonaRepository(sessions).all()
+        if args.apply:
+            if archiving:
+                changed = await set_archived(
+                    sessions, args.handles, args.reason, args.by
+                )
+            else:
+                changed = await clear_archived(sessions, args.handles)
+            print(f"database: {changed} genial(s) changed; nothing was deleted")
+        argv = ["--apply"] if args.apply else []
+        try:
+            client = await connect(settings)
+        except Exception:  # noqa: BLE001 - whatever stops a connection
+            print(
+                "schedules: Temporal can't be reached from here; run "
+                "`python -m genai_social.agents.workflows.sync_schedules --apply` "
+                "where it can"
+            )
+            return 1 if args.apply else 0
+        code = await sync_schedules(
+            client,
+            personas,
+            argv,
+            enabled=settings.schedules_enabled,
+            metrics_enabled=settings.metrics_schedule_enabled,
+            admin_paused=after,
+        )
+        if not args.apply:
+            print("\ndry run: nothing was changed. --apply changes them.")
+        return code
+    except SQLAlchemyError as exc:
+        raise NotReady(f"the database can't be used: {type(exc).__name__}") from None
+    finally:
+        await engine.dispose()
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     settings = get_settings()
@@ -205,9 +289,18 @@ def main(argv: Sequence[str] | None = None) -> None:
             code = asyncio.run(run_import(args, settings))
         elif args.command == "sync":
             code = asyncio.run(run_sync(settings))
+        elif args.command in ("archive", "unarchive"):
+            code = asyncio.run(run_archive(args, settings))
         else:
             code = asyncio.run(run_voices(args, settings))
-    except (NotReady, CannotApprove, DriveError, RepoError, SyncError) as exc:
+    except (
+        NotReady,
+        CannotApprove,
+        DriveError,
+        RepoError,
+        SyncError,
+        ArchiveError,
+    ) as exc:
         sys.exit(f"error: {exc}")
     sys.exit(code)
 
