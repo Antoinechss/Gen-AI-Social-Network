@@ -37,5 +37,8 @@ rules as any genial (`GENAI_SCHEDULES_ENABLED`, status, admin pauses).
 
 - The app: none of the five in the map, the search or the feed; a followed genial is gone from
   the following list.
-- `python -m genai_social.agents.workflows.sync_schedules` (a dry run) lists no change: they are paused.
+- `python -m genai_social.agents.workflows.sync_schedules` (a dry run) has no `pause` or `unpause`
+  line: their schedules are paused. It always lists an `update` for every schedule that exists
+  (it doesn't compare them with the server's), so those lines mean nothing; don't run it with
+  `--apply` for this.
 - Nothing was deleted: the Costs and Moderation pages still show their history.
