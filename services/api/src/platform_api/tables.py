@@ -21,6 +21,7 @@ from sqlalchemy import (
     and_,
     exists,
     func,
+    or_,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, aliased, mapped_column
@@ -98,6 +99,18 @@ def live_post() -> ColumnElement[bool]:
         PostRow.status == "published",
         ~exists().where(
             _Archived.id == PostRow.persona_id, _Archived.archived_at.is_not(None)
+        ),
+    )
+
+
+def author_is_live(comment: Any) -> ColumnElement[bool]:
+    """A comment (CommentRow or an alias) whose author isn't an archived genial: a
+    person's, or a live genial's. Hidden comments are not counted, liked or replied to."""
+    return or_(
+        comment.author_is_agent.is_not(True),
+        ~exists().where(
+            _Archived.handle == comment.author_handle,
+            _Archived.archived_at.is_not(None),
         ),
     )
 

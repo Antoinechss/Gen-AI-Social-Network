@@ -16,7 +16,6 @@ from sqlalchemy import (
     func,
     or_,
     select,
-    true,
     tuple_,
     update,
 )
@@ -46,6 +45,7 @@ from platform_api.tables import (
     PersonaRow,
     PostRow,
     UserRow,
+    author_is_live,
     live_post,
 )
 
@@ -62,15 +62,20 @@ ParentPersona = aliased(PersonaRow, name="parent_persona")
 def visible(comment: Any, viewer_id: UUID | None) -> ColumnElement[bool]:
     """Whether the viewer can see a comment (CommentRow or an alias): neither its author
     nor its thread's is blocked. Tombstones are visible."""
+    # A comment of an archived genial is hidden from everyone (ADR 0035).
     if viewer_id is None:
-        return true()
+        return author_is_live(comment)
     root = aliased(CommentRow)
     blocked_thread = (
         exists()
         .where(root.id == comment.root_id, ~not_blocked(root.user_id, viewer_id))
         .correlate(comment)
     )
-    return and_(not_blocked(comment.user_id, viewer_id), ~blocked_thread)
+    return and_(
+        author_is_live(comment),
+        not_blocked(comment.user_id, viewer_id),
+        ~blocked_thread,
+    )
 
 
 # --- Reading ---
@@ -82,7 +87,11 @@ def _select_comments(viewer_id: UUID | None) -> Select[Any]:
     reply_count = (
         select(func.count())
         .select_from(reply)
-        .where(reply.root_id == CommentRow.id, not_blocked(reply.user_id, viewer_id))
+        .where(
+            reply.root_id == CommentRow.id,
+            not_blocked(reply.user_id, viewer_id),
+            author_is_live(reply),
+        )
         .correlate(CommentRow)
         .scalar_subquery()
     )
@@ -102,7 +111,9 @@ def _select_comments(viewer_id: UUID | None) -> Select[Any]:
             Parent,
             ParentUser,
             core_field(ParentPersona, "display_name").label("parent_agent_name"),
-            not_blocked(Parent.user_id, viewer_id).label("parent_visible"),
+            and_(not_blocked(Parent.user_id, viewer_id), author_is_live(Parent)).label(
+                "parent_visible"
+            ),
             reply_count.label("reply_count"),
             liked.label("liked"),
             *avatar_columns(PersonaRow),
@@ -129,11 +140,6 @@ def _select_comments(viewer_id: UUID | None) -> Select[Any]:
         .where(
             live_post(),
             visible(CommentRow, viewer_id),
-            # A comment of an archived genial is hidden like its posts.
-            or_(
-                CommentRow.author_is_agent.is_not(True),
-                PersonaRow.archived_at.is_(None),
-            ),
         )
     )
 

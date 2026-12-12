@@ -17,7 +17,8 @@ show the schedules it would pause):
 
 It prints, for each genial, the published posts and comments that leave, then the schedule
 changes ("pause") that `sync_schedules` would make. Check them, then run the same command with
-`--apply` at the end. It writes the archive in the database, then pauses the schedules.
+`--apply` at the end. It writes the archive in the database, then pauses the schedules. If Temporal can't be
+reached, the genials are archived anyway (it says so and exits 1): run `sync_schedules --apply` where it can.
 
 Do it when no run of these genials is in flight (a post being made would still finish, and stay hidden).
 

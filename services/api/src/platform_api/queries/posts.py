@@ -36,6 +36,7 @@ from platform_api.tables import (
     ReactionRow,
     SaveRow,
     ShareLinkRow,
+    author_is_live,
     live_post,
 )
 
@@ -59,7 +60,9 @@ def _has(*conditions: Any) -> Any:
 COUNTS = (
     _count(ReactionRow, ReactionRow.type == "like").label("likes"),
     _count(ReactionRow, ReactionRow.type == "dislike").label("dislikes"),
-    _count(CommentRow, CommentRow.deleted_at.is_(None)).label("comments"),
+    _count(
+        CommentRow, CommentRow.deleted_at.is_(None), author_is_live(CommentRow)
+    ).label("comments"),
     _count(SaveRow).label("saves"),
     _count(ShareLinkRow).label("shares"),
 )

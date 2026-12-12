@@ -37,6 +37,9 @@ genials are live.
 - Other genials' agents can still see an archived genial (their story, `personas.all()`, the
   agents graph): while all the human ones are archived together this changes nothing. It is
   removed with the human-only code, or earlier if a new genial can meet an archived one.
-- The admin tool shows an archived genial as paused. A badge for it is not built.
-- Archiving is not a takedown: reports, appeals and erasure are unchanged, and a media file
-  stays reachable by its public URL. Hiding a file needs `media remove`.
+- The admin tool lists an archived genial as "archived", and refuses to resume it (resuming would restart its schedules): `personas unarchive` is the only way back.
+- Archiving is not a takedown: reports, appeals and erasure are unchanged. The files stay in
+  the buckets and a public bucket URL still works; the API's own media route stops serving the
+  media of an archived genial's posts. Deleting a file needs `media remove`.
+- A comment of an archived genial is hidden everywhere it is read, counted, liked or replied to,
+  and a reply to it no longer names the genial.
