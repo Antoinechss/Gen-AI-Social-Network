@@ -136,3 +136,19 @@ provider = "fal"
 model = "fal-ai/sync-lipsync/v2/pro"
 effective_from = 2026-12-12
 seconds = 0.0834
+
+# The style LoRA's inference endpoints, FLUX 3 Klein base (docs/plans/style-lora.md, read on
+# fal's pages on 2026-12-12; to be confirmed by the owner): USD 0.035 an image at up to 1K.
+# The edit endpoint also bills its input images as megapixels, which this entry doesn't count:
+# it is the floor, and the reference set can't go live on the LoRA before it has its own price.
+[[prices]]
+provider = "fal"
+model = "blackforestlabs/flux-3/klein/base/text-to-image/lora"
+effective_from = 2026-12-12
+images = 0.035
+
+[[prices]]
+provider = "fal"
+model = "blackforestlabs/flux-3/klein/base/edit-image/lora"
+effective_from = 2026-12-12
+images = 0.035

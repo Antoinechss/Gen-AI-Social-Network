@@ -73,7 +73,7 @@ async def open_spawner(
         return
 
     from genai_social.llm.prices import load_price_book
-    from genai_social.media.config import MediaConfig, load_media_config
+    from genai_social.media.config import load_media_config
     from genai_social.media.fal import FalMediaClient
     from genai_social.media.frames import FfmpegFrames
     from genai_social.media.http import HttpsClient
@@ -110,16 +110,12 @@ async def open_spawner(
         )
         media_config = load_media_config("fal")
         probe = style.image(Subject("", "", "", ""))
-        if probe.image_model:
-            media_config = MediaConfig(
-                generation=media_config.generation,
-                provider=media_config.provider.model_copy(
-                    update={
-                        "image": probe.image_model,
-                        "image_with_references": probe.reference_model,
-                    }
-                ),
-            )
+        loras = (probe.lora,) if probe.lora else ()
+        if loras and not (
+            media_config.provider.image_lora
+            and media_config.provider.image_lora_with_references
+        ):
+            raise BackendNotReady("media.toml has no LoRA image models for fal")
 
         def media_for(run_id: str) -> MediaClient:
             if not real_media:
@@ -128,6 +124,7 @@ async def open_spawner(
             return FalMediaClient(
                 api_key=settings.fal_key,  # type: ignore[arg-type]  # checked above
                 video_seconds=config.intro.seconds,
+                loras=loras,
                 config=media_config,
                 calls=calls,
                 jobs=FileMediaJobs(folder),

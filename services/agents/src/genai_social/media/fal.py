@@ -32,6 +32,7 @@ from genai_social.media.client import (
     Request,
     whole_seconds,
 )
+from genai_social.media.config import LoraWeight
 from genai_social.media.http import Answer, Auth, NoAnswer, NotSent, is_allowed
 from genai_social.media.jobs import MediaJob
 
@@ -42,6 +43,7 @@ PRICING_URL = "https://api.fal.ai/v1/models/pricing"
 MAX_BODY_BYTES = 60_000_000
 """fal's limit is 64 MiB."""
 MAX_ELEMENT_IMAGES = 4
+MAX_LORAS = 3
 """One from the front, and up to 3 others."""
 VIDEO_SECONDS = 30
 VIDEO_RESOLUTION = "720p"
@@ -89,13 +91,19 @@ class FalMediaClient(PaidMediaClient):
         *,
         api_key: SecretStr,
         video_seconds: int = VIDEO_SECONDS,
+        loras: tuple[LoraWeight, ...] = (),
         **kwargs: Any,
     ) -> None:
         """`video_seconds`: the length of every video this client makes. 30 for the
-        agents' posts; the intro of a spawned genial is shorter (ADR 0034)."""
+        agents' posts; the intro of a spawned genial is shorter (ADR 0034). `loras`: a
+        style LoRA (at most 3): every image is then made by the LoRA endpoints of
+        media.toml, with their own request."""
         super().__init__(**kwargs)
+        if len(loras) > MAX_LORAS:
+            raise ValueError(f"fal's LoRA endpoints take at most {MAX_LORAS} LoRAs")
         self._auth = Auth("Key", api_key)
         self._video_seconds = video_seconds
+        self._loras = loras
 
     # --- Requests ---
 
@@ -179,6 +187,8 @@ class FalMediaClient(PaidMediaClient):
         return shots
 
     def _image(self, spec: GenerationSpec, references: list[Asset]) -> Request:
+        if self._loras:
+            return self._lora_image(spec, references)
         model = self._config.image_with_references if references else self._config.image
         if model is None:
             raise StepFailed("fal has no image model in config/media.toml")
@@ -196,6 +206,42 @@ class FalMediaClient(PaidMediaClient):
             names = ", ".join(f"@Image{n}" for n in range(1, len(references) + 1))
             prompt = f"{names} show the same main character. {prompt}"
         body["prompt"] = self._with_negative(prompt, spec)
+        return Request("image", model, body, Units(images=1))
+
+    def _lora_image(self, spec: GenerationSpec, references: list[Asset]) -> Request:
+        """FLUX 3 Klein with a style LoRA (docs/plans/style-lora.md). Its request isn't
+        Kling's: a size in pixels (at most 1 megapixel, the USD 0.035 tier), a native
+        negative prompt, the LoRAs, and no prompt rewriting, which would drop the
+        trigger word and the brief's words. References are named in the prompt as "the
+        first image", not @Image1."""
+        config = self._config
+        model = config.image_lora_with_references if references else config.image_lora
+        if model is None:
+            raise StepFailed("media.toml has no LoRA image model for fal")
+        size = config.lora_image_sizes.get(spec.aspect_ratio)
+        if size is None:
+            raise StepFailed(f"fal's LoRA model can't make a {spec.aspect_ratio} image")
+        width, height = size
+        prompt = spec.prompt
+        body: dict[str, Any] = {
+            "image_size": {"width": width, "height": height},
+            "num_images": 1,
+            "output_format": "png",
+            "enable_safety_checker": True,
+            "enable_prompt_expansion": False,
+            "loras": [{"path": lora.url, "scale": lora.scale} for lora in self._loras],
+        }
+        if spec.negative_prompt:
+            body["negative_prompt"] = spec.negative_prompt
+        if references:
+            body["image_urls"] = [data_uri(image) for image in references]
+            who = (
+                "the first image"
+                if len(references) == 1
+                else f"the {len(references)} images"
+            )
+            prompt = f"The same main character as in {who}. {prompt}"
+        body["prompt"] = prompt
         return Request("image", model, body, Units(images=1))
 
     def _build_voice(self, clip: Asset) -> Request:
