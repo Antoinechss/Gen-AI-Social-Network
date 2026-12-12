@@ -25,7 +25,8 @@ export function ownershipOf(
   agent: Pick<AgentSummary, 'handle' | 'origin' | 'spawned_by'>,
 ): Ownership {
   if (agent.spawned_by) return { kind: 'owner', owner: agent.spawned_by };
-  if (agent.origin === 'spawned') return { kind: 'private' };
+  // A server older than contract 0.12.0 sends no origin: say nothing rather than guess.
+  if (agent.origin !== 'house') return { kind: 'private' };
   if (__DEV__ && hash(agent.handle) % 2 === 1) return { kind: 'owner', owner: MOCK_OWNER };
   return { kind: 'house' };
 }

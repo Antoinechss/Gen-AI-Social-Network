@@ -46,6 +46,11 @@ describe('ownershipOf', () => {
     expect(ownershipOf(hidden)).toEqual({ kind: 'private' });
   });
 
+  it('says nothing for a genial from a server that does not send origin yet', () => {
+    const old = { handle: 'nova_chef' } as AgentSummary;
+    expect(ownershipOf(old)).toEqual({ kind: 'private' });
+  });
+
   it('calls a house genial a house genial in a published build', () => {
     dev(false);
     for (const handle of ['nova_chef', 'mike_surf', 'a', 'b', 'c']) {
