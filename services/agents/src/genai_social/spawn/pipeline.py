@@ -27,7 +27,7 @@ from genai_social.spawn.expand import (
     build_persona,
     draft_persona,
 )
-from genai_social.spawn.form import SpawnForm
+from genai_social.spawn.form import SpawnForm, who
 from genai_social.spawn.intake import Judge, moderate
 from genai_social.spawn.intro import IntroPlan, plan_intro, shots_of
 from genai_social.spawn.run import (
@@ -245,14 +245,15 @@ class Spawner:
 
     @staticmethod
     def _voice_prompt(run: SpawnRun) -> str:
-        """The person's own line; the longer description when theirs is too short for
-        the model (20 characters)."""
+        """The age and gender, then the person's own voice line; the persona file's
+        longer description is added when that is too short for the model (20
+        characters)."""
+        lead = who(run.form)
         line = run.form.voice.strip()
-        return (
-            line
-            if len(line) >= MIN_VOICE_PROMPT
-            else (run.persona.module.voice.voice_description)
-        )
+        prompt = f"{lead}. {line}" if lead else line
+        if len(prompt) < MIN_VOICE_PROMPT:
+            prompt = f"{prompt}. {run.persona.module.voice.voice_description}"
+        return prompt
 
     def attach_voice(self, run: SpawnRun, clip: Path, source: str) -> SpawnRun:
         """A 5 to 30 s mp3 or wav of the voice: the persona's own, the only one its

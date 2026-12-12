@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 
+from genai_social.llm.gate import SpendGate
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import load_price_book
 from genai_social.media.config import load_media_config
@@ -60,7 +61,9 @@ def convert(source: Path, target: Path) -> float:
 
 
 class Studio:
-    def __init__(self, folder: Path, provider: FakeProvider) -> None:
+    def __init__(
+        self, folder: Path, provider: FakeProvider, cap: str | None = None
+    ) -> None:
         self.folder = folder / "20261213-120000-abcd"
         self.provider = provider
         self.ledger = FakeLedger()
@@ -74,6 +77,7 @@ class Studio:
             weekly_media_budget_eur=Decimal(100),
             usd_to_eur=Decimal(1),
             clock=lambda: NOW,
+            gate=None if cap is None else SpendGate(cap),
         )
         self.designer = FalVoiceDesigner(
             self.folder, provider, SecretStr(KEY), self.calls, prices,
@@ -92,9 +96,9 @@ class Studio:
         )
 
 
-def studio(folder: Path, **provider: Any) -> Studio:
+def studio(folder: Path, cap: str | None = None, **provider: Any) -> Studio:
     provider = {"result": [previews(3)], "files": [b"sound"]} | provider
-    return Studio(folder, fal_provider(**provider))
+    return Studio(folder, fal_provider(**provider), cap)
 
 
 # --- config ---
@@ -135,8 +139,47 @@ def test_one_call_of_eleven_makes_the_samples(tmp_path: Path) -> None:
 def test_no_more_samples_than_the_limit(tmp_path: Path) -> None:
     made = studio(tmp_path, result=[previews(5)])
     assert len(made.design(limit=3)) == 3
-    fewer = studio(tmp_path / "b", result=[previews(2)])
-    assert len(fewer.design(limit=3)) == 2  # what fal gave
+    assert len(made.provider.submits) == 1  # three or more: no top-up
+
+
+def test_fewer_than_three_gets_one_top_up_call(tmp_path: Path) -> None:
+    made = studio(tmp_path, result=[previews(2), previews(2)])
+    samples = made.design()
+    assert [s.clip for s in samples] == [f"voices/sample0-{n}.mp3" for n in (1, 2, 3)]
+    assert len(made.provider.submits) == 2  # the call, and one top-up
+    assert all(ELEVEN in s.url for s in made.provider.submits)  # the same model
+    state = json.loads((made.folder / "voice_design.json").read_text())
+    assert state[f"voices0/{ELEVEN}/topup"]["status"] == "done"
+    assert all((made.folder / s.clip).is_file() for s in samples)
+
+
+def test_only_one_top_up_whatever_it_gives(tmp_path: Path) -> None:
+    made = studio(tmp_path, result=[previews(1), previews(1)])
+    assert len(made.design()) == 2  # one more call, never a third
+    assert len(made.provider.submits) == 2
+
+
+def test_a_top_up_that_fails_keeps_what_was_paid_for(tmp_path: Path) -> None:
+    refs = fal_provider().submit[0]
+    made = studio(tmp_path, submit=[refs, answer(422)], result=[previews(2)])
+    assert len(made.design()) == 2
+    assert len(made.provider.submits) == 2
+
+
+def test_a_top_up_over_the_cap_is_not_sent(tmp_path: Path) -> None:
+    capped = studio(
+        tmp_path, cap="0.0204", result=[previews(2)]
+    )  # one call's worst case
+    assert len(capped.design()) == 2
+    assert len(capped.provider.submits) == 1
+
+
+def test_a_top_up_that_may_have_been_sent_is_never_sent_again(tmp_path: Path) -> None:
+    refs = fal_provider().submit[0]
+    made = studio(tmp_path, submit=[refs, answer(500)], result=[previews(2)])
+    assert len(made.design()) == 2  # fal didn't say if it took the top-up
+    again = studio(tmp_path, result=[previews(2)])
+    assert len(again.design()) == 2 and again.provider.submits == []
 
 
 def test_a_step_that_is_done_is_never_paid_twice(tmp_path: Path) -> None:
@@ -155,9 +198,10 @@ def test_qwen_is_used_only_if_eleven_fails(tmp_path: Path) -> None:
         tmp_path / "b", submit=[answer(422, {"detail": []}), refs], result=[QWEN_ANSWER]
     )
     samples = failing.design()
-    assert [s.model for s in samples] == [QWEN] and len(samples) == 1
+    assert [s.model for s in samples] == [QWEN, QWEN]  # one sample, and one top-up
     urls = [s.url for s in failing.provider.submits]
-    assert ELEVEN in urls[0] and QWEN in urls[1]
+    assert ELEVEN in urls[0] and all(QWEN in u for u in urls[1:])
+    assert len(urls) == 3
 
 
 def test_nothing_is_made_when_both_fail(tmp_path: Path) -> None:
@@ -176,7 +220,7 @@ def test_a_job_that_may_have_been_sent_is_never_sent_again(tmp_path: Path) -> No
     assert state[f"voices0/{ELEVEN}"]["status"] == "sending"
     blocked = studio(tmp_path, submit=[answer(500)])
     with pytest.raises(MaybeSent, match="may have been sent"):
-        asyncio.run(blocked.designer._job(ELEVEN, "p" * 30, "t" * 120, 0, 3))
+        asyncio.run(blocked.designer._job(ELEVEN, "p" * 30, "t" * 120, 0, 3, 1))
     assert blocked.provider.submits == []
 
 
@@ -228,7 +272,11 @@ def test_the_spawner_listens_and_picks_one(tmp_path: Path) -> None:
     run(lab.spawner.voices(made))
     assert [o.index for o in made.voice_options] == [1, 2, 3]
     [asked] = designers.designers[made.run_id].asked
-    assert asked[0] == "bright, quick, laughs at herself, slightly breathless"
+    # the age and gender the person gave, then their own voice line
+    assert (
+        asked[0]
+        == "A 24-year-old woman. bright, quick, laughs at herself, slightly breathless"
+    )
     assert asked[1] == lab.config.voice.text and made.voice is None
     lab.spawner.pick_voice(made, 2)
     assert made.voice_picked == 2 and made.voice is not None
@@ -263,12 +311,28 @@ def test_the_samples_are_made_once_and_a_voice_picked_is_kept(tmp_path: Path) ->
         run(lab.spawner.voices(made, again=True))
 
 
-def test_a_short_voice_line_gets_the_longer_description(tmp_path: Path) -> None:
+def test_the_voice_prompt_has_the_age_and_the_gender_of_any_kind(
+    tmp_path: Path,
+) -> None:
     lab, designers = lab_with_designer(tmp_path)
-    made = run(lab.spawner.new(form(voice="warm and slow")))
+    made = run(lab.spawner.new(form(age=31, gender="non-binary", voice="dry and slow")))
     run(lab.spawner.voices(made))
-    asked = designers.designers[made.run_id].asked[0][0]
-    assert asked == made.persona.module.voice.voice_description and len(asked) >= 20
+    assert designers.designers[made.run_id].asked[0][0] == (
+        "A 31-year-old non-binary person. dry and slow"
+    )
+
+
+def test_a_prompt_too_short_for_the_model_gets_the_longer_description(
+    tmp_path: Path,
+) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    made.form = form(
+        age=18, gender="m", voice="x"
+    )  # "A 18-year-old m. x": 18 characters
+    prompt = lab.spawner._voice_prompt(made)
+    assert prompt.endswith(made.persona.module.voice.voice_description)
+    assert prompt.startswith("A 18-year-old m. x. ")
 
 
 def test_a_backend_without_a_designer_says_so(tmp_path: Path) -> None:
@@ -284,9 +348,15 @@ def test_a_backend_without_a_designer_says_so(tmp_path: Path) -> None:
 def test_the_estimate_lists_eleven_and_the_fallback_that_may_not_run() -> None:
     paid = Settings(llm_backend="fake", media_backend="fal")  # type: ignore[arg-type]
     lines = estimate("voices", None, load_spawn_config(), paid)
-    assert [line.model for line in lines] == [f"fal/{ELEVEN}", f"fal/{QWEN}"]
-    assert lines[0].count == 1 and lines[0].each_usd == Decimal("0.0204")
-    assert lines[1].each_usd == Decimal("0.01836") and "only if" in lines[1].what
+    assert [line.model for line in lines] == [
+        f"fal/{ELEVEN}",
+        f"fal/{ELEVEN}",
+        f"fal/{QWEN}",
+    ]
+    assert [line.count for line in lines] == [1, 1, 2]
+    assert lines[0].each_usd == Decimal("0.0204") and "only if" not in lines[0].what
+    assert "top-up" in lines[1].what and "only if" in lines[1].what
+    assert lines[2].each_usd == Decimal("0.01836") and "only if" in lines[2].what
     assert estimate("voices", None, load_spawn_config(), Settings()) == []  # fake
 
 
@@ -320,7 +390,8 @@ def test_voices_without_a_cap_prints_the_estimate_and_sends_nothing(
     code, lines = command(tmp_path, "--paid", "voices", media_backend="fal")
     text = "\n".join(lines)
     assert code == 2 and f"fal/{ELEVEN}: 1 call(s) x USD 0.0204" in text
-    assert f"fal/{QWEN}: 1 call(s)" in text and "estimated total: USD 0.0388" in text
+    assert f"fal/{QWEN}: 2 call(s)" in text and "top-up" in text
+    assert "estimated total: USD 0.0775" in text  # the worst case, every "only if"
     assert "--max-usd" in text
     state = RunStore(tmp_path / "runs").load(RunStore(tmp_path / "runs").latest())
     assert state.voice_options == []  # nothing was sent

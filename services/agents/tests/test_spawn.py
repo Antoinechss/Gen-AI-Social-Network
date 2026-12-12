@@ -12,9 +12,15 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.media.config import LoraWeight
 from genai_social.moderation.schema import SuggestionVerdict
 from genai_social.spawn.config import load_spawn_config
-from genai_social.spawn.expand import build_persona, unique_handle
+from genai_social.spawn.expand import build_persona, described, unique_handle
 from genai_social.spawn.fakes import PublishingJudge, _draft
-from genai_social.spawn.form import FormProblem, SpawnForm, check_form
+from genai_social.spawn.form import (
+    FormProblem,
+    SpawnForm,
+    check_form,
+    text_for_judge,
+    who,
+)
 from genai_social.spawn.intake import UNAVAILABLE, Refused, moderate
 from genai_social.spawn.intro import IntroPlan, IntroShot
 from genai_social.spawn.pipeline import StepError
@@ -37,7 +43,7 @@ CONFIG = load_spawn_config()
 def test_the_form_needs_every_field_and_the_confirmation() -> None:
     with pytest.raises(ValidationError):
         SpawnForm.model_validate({**FORM, "confirmed": False})
-    for missing in FORM:
+    for missing in FORM.keys() - {"age", "gender"}:
         with pytest.raises(ValidationError):
             SpawnForm.model_validate({k: v for k, v in FORM.items() if k != missing})
     with pytest.raises(ValidationError):  # three traits, not two
@@ -56,11 +62,54 @@ def test_the_form_needs_every_field_and_the_confirmation() -> None:
         {"look": "Call me on +351 912 345 678"},
         {"story": "Follow @someone on the app"},
         {"voice": "soft\nand slow"},
+        {"gender": "g" * 31},
+        {"gender": "a\nb"},
+        {"gender": "see example.com"},
     ],
 )
 def test_the_free_checks_stop_a_form_before_any_paid_call(changes: dict) -> None:
     with pytest.raises(FormProblem):
         check_form(form(**changes), CONFIG.form)
+
+
+def test_the_age_and_the_gender_are_required_and_the_age_is_an_adult_one() -> None:
+    for missing in ("age", "gender"):
+        old = SpawnForm.model_validate({k: v for k, v in FORM.items() if k != missing})
+        with pytest.raises(FormProblem, match="age and the gender"):
+            check_form(old, CONFIG.form)  # a run before them still decodes
+    for age in (17, 0, 100, -5):
+        with pytest.raises(ValidationError):
+            form(age=age)
+    assert who(form(age=18, gender="non-binary")) == "A 18-year-old non-binary person"
+    assert who(form(age=40, gender="Woman")) == "A 40-year-old Woman"
+    assert who(SpawnForm.model_validate({**FORM, "age": None})) == ""
+    assert "woman" in text_for_judge(form()) and "24" in text_for_judge(form())
+
+
+def test_the_look_says_the_age_and_the_gender_the_person_gave(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form(age=52, gender="woman")))
+    lead = "A 52-year-old woman"
+    assert made.persona.module.character_description.startswith(lead)
+    run(lab.spawner.looks(made))
+    assert all(lead in look.prompt for look in made.looks)
+    lab.spawner.pick(made, 1)
+    run(lab.spawner.angles(made))
+    assert all(lead in spec.prompt for spec in lab.media.specs)  # looks and angles
+    judged = text_for_judge(form(age=52, gender="woman"))  # the judge reads them too
+    assert '"age": "52"' in judged and '"gender": "woman"' in judged
+
+
+def test_a_description_that_already_starts_with_them_is_not_repeated() -> None:
+    mine = form()
+    assert described(mine, "A 24-year-old woman with freckles") == (
+        "A 24-year-old woman with freckles"
+    )
+    assert described(mine, "a woman with freckles") == (
+        "A 24-year-old woman: a woman with freckles"
+    )
+    old = SpawnForm.model_validate({**FORM, "age": None, "gender": None})
+    assert described(old, "a woman with freckles") == "a woman with freckles"
 
 
 def test_a_problem_never_quotes_the_text() -> None:

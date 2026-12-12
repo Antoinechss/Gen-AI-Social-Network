@@ -8,7 +8,7 @@ With the default settings (fake LLM and media):
 
 ```
 cat > /tmp/form.json <<'JSON'
-{"name": "Livia", "look": "24, wavy chestnut hair, freckles, olive jacket, red backpack",
+{"name": "Livia", "age": 24, "gender": "woman", "look": "24, wavy chestnut hair, freckles, olive jacket, red backpack",
  "traits": ["curious", "clumsy", "optimistic"], "voice": "bright, quick, laughs at herself",
  "story": "A beginner backpacker on her first solo trip who keeps getting lost.",
  "city": "Lisbon", "confirmed": true}
@@ -17,7 +17,7 @@ uv run spawn new /tmp/form.json
 uv run spawn looks
 uv run spawn pick 2
 uv run spawn angles
-uv run spawn voices        # eleven-v3: the samples (one call, about USD 0.02)
+uv run spawn voices        # eleven-v3: the samples (one call, about USD 0.02; one top-up call if fewer than 3)
 uv run spawn pick-voice 2  # the spawner's pick; the owner approves (below)
 # or, for a voice of your own: uv run spawn voice path/to/clip.mp3
 uv run spawn intro        # or --silent
@@ -36,7 +36,7 @@ ledger), the keys in `.env`, `GENAI_LLM_BACKEND=litellm` and/or `GENAI_MEDIA_BAC
 persona: the global caps). The report lists what each step cost.
 
 - `spawn voices` (ADR 0036): eleven-v3 makes the samples from the form's voice line, in one call; its
-  estimate also lists Qwen, a fallback that only runs if eleven-v3 fails. `spawn voices --again` pays for a new call.
+  estimate also lists Qwen, a fallback that only runs if eleven-v3 fails. `spawn voices --again` pays for a new call. The age and gender of the form go into its prompt and the looks'.
   Picking a sample creates nothing at the provider.
 - `spawn approve-voice --by NAME` is the owner's, typed at a terminal (it refuses a pipe or
   a script): it shows the price and asks for the handle. One approval pays for one voice of that exact clip.

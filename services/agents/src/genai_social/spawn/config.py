@@ -23,6 +23,7 @@ class FormLimits(_Strict):
     voice_max: int = Field(gt=0)
     story_max: int = Field(gt=0)
     city_max: int = Field(gt=0)
+    gender_max: int = Field(gt=0)
 
 
 class HouseStyleConfig(_Strict):
