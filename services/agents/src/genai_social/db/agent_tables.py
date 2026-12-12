@@ -57,6 +57,12 @@ class PersonaRow(Base):
         CheckConstraint(
             "archetype IN ('embodied', 'partial', 'faceless')", name="archetype"
         ),
+        CheckConstraint(
+            r"(archived_at IS NULL AND archived_by IS NULL AND archived_reason IS NULL) "
+            r"OR (archived_at IS NOT NULL AND coalesce(archived_by ~ '\S', false) "
+            r"AND coalesce(archived_reason ~ '\S', false))",
+            name="archive_complete",
+        ),
         {"schema": AGENT_SCHEMA},
     )
 
@@ -71,6 +77,13 @@ class PersonaRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    """Archived (reversible): hidden from the API's public lists, schedules stopped.
+    Outside `data`, so that `personas sync` never undoes it."""
+    archived_by: Mapped[str | None] = mapped_column(Text, default=None)
+    archived_reason: Mapped[str | None] = mapped_column(Text, default=None)
 
 
 class PersonaPauseRow(Base):

@@ -39,6 +39,8 @@ from platform_api.tables import (
     ReactionRow,
     SuggestionRow,
     UserRow,
+    live_persona,
+    live_post,
 )
 
 
@@ -138,7 +140,7 @@ FOLLOWERS = (
 POSTS = (
     select(func.count())
     .select_from(PostRow)
-    .where(PostRow.persona_id == PersonaRow.id, PostRow.status == "published")
+    .where(PostRow.persona_id == PersonaRow.id, live_post())
     .correlate(PersonaRow)
     .scalar_subquery()
 )
@@ -148,7 +150,7 @@ LIKES = (
     .join(PostRow, PostRow.id == ReactionRow.post_id)
     .where(
         PostRow.persona_id == PersonaRow.id,
-        PostRow.status == "published",
+        live_post(),
         ReactionRow.type == "like",
     )
     .correlate(PersonaRow)
@@ -185,7 +187,7 @@ def _select_profiles(user_id: UUID | None) -> Select[Any]:
             )
         ),
         *owner_columns(PersonaRow, user_id),
-    )
+    ).where(live_persona())
 
 
 def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
@@ -218,7 +220,7 @@ def _location(
 
 async def persona_id(session: AsyncSession, handle: str) -> UUID:
     found = await session.scalar(
-        select(PersonaRow.id).where(PersonaRow.handle == handle)
+        select(PersonaRow.id).where(PersonaRow.handle == handle, live_persona())
     )
     if found is None:
         raise not_found("No genial with this handle.")
@@ -299,6 +301,7 @@ async def genial_map(ctx: Context) -> schemas.GenialMap:
             place.approved_at,
         )
         .join(place, place.persona_id == PersonaRow.id)
+        .where(live_persona())
         .order_by(PersonaRow.handle)
         .limit(MAX_PINS)
     )
@@ -406,7 +409,7 @@ async def relationships(
             *owner_columns(other, ctx.user_id),
         )
         .join(other, other.id == AgentRelationshipRow.other_id)
-        .where(AgentRelationshipRow.persona_id == agent_id)
+        .where(AgentRelationshipRow.persona_id == agent_id, other.archived_at.is_(None))
     )
     key = (AgentRelationshipRow.strength, AgentRelationshipRow.other_id)
     if cursor := page.decode(RelationshipCursor):

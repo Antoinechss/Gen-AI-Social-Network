@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 from uuid import UUID
 
 from sqlalchemy import (
+    ColumnElement,
     DateTime,
     Double,
     Integer,
@@ -17,10 +18,13 @@ from sqlalchemy import (
     MetaData,
     String,
     Text,
+    and_,
+    exists,
     func,
+    or_,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, aliased, mapped_column
 
 PLATFORM_SCHEMA = "platform"
 AGENT_SCHEMA = "agent"
@@ -49,6 +53,9 @@ class PersonaRow(Base):
     handle: Mapped[str] = mapped_column(String(30))
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     """The whole persona. Only its public profile fields may be returned."""
+    archived_at: Mapped[datetime | None] = mapped_column(default=None)
+    """Archived (reversible): an archived genial, its posts and its comments are in no
+    public list and no lookup. Its handle stays taken. Written by services/agents."""
 
 
 class AgentRelationshipRow(Base):
@@ -80,6 +87,37 @@ class PostRow(Base):
     hashtags: Mapped[list[str]] = mapped_column(ARRAY(Text))
     status: Mapped[str] = mapped_column(String(16))
     published_at: Mapped[datetime | None]
+
+
+_Archived = aliased(PersonaRow, name="archived_persona")
+
+
+def live_post() -> ColumnElement[bool]:
+    """A published post of a genial that isn't archived: the only kind of post the API
+    shows. Posts of an archived genial are kept, and hidden everywhere."""
+    return and_(
+        PostRow.status == "published",
+        ~exists().where(
+            _Archived.id == PostRow.persona_id, _Archived.archived_at.is_not(None)
+        ),
+    )
+
+
+def author_is_live(comment: Any) -> ColumnElement[bool]:
+    """A comment (CommentRow or an alias) whose author isn't an archived genial: a
+    person's, or a live genial's. Hidden comments are not counted, liked or replied to."""
+    return or_(
+        comment.author_is_agent.is_not(True),
+        ~exists().where(
+            _Archived.handle == comment.author_handle,
+            _Archived.archived_at.is_not(None),
+        ),
+    )
+
+
+def live_persona() -> ColumnElement[bool]:
+    """For a query on PersonaRow: a genial that isn't archived."""
+    return PersonaRow.archived_at.is_(None)
 
 
 class PublicMediaRow(Base):

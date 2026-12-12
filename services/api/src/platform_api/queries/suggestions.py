@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, Field
-from sqlalchemy import Row, Select, delete, exists, func, select, tuple_
+from sqlalchemy import Row, Select, and_, delete, exists, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -68,7 +68,13 @@ def _select(user_id: UUID | None) -> Select[Any]:
             *owner_columns(PersonaRow, user_id),
         )
         .join(UserRow, UserRow.id == SuggestionRow.user_id)
-        .outerjoin(PersonaRow, PersonaRow.id == SuggestionRow.persona_id)
+        .outerjoin(
+            PersonaRow,
+            and_(
+                PersonaRow.id == SuggestionRow.persona_id,
+                PersonaRow.archived_at.is_(None),
+            ),
+        )
     )
 
 
