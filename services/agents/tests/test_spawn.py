@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
 from genai_social.agents.schemas.persona import Persona
 from genai_social.media.config import LoraWeight
-from genai_social.moderation.schema import SuggestionVerdict
+from genai_social.moderation.schema import SpawnVerdict
 from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.expand import build_persona, described, unique_handle
 from genai_social.spawn.fakes import PublishingJudge, _draft
@@ -46,8 +46,8 @@ def test_the_form_needs_every_field_and_the_confirmation() -> None:
     for missing in FORM.keys() - {"age", "gender"}:
         with pytest.raises(ValidationError):
             SpawnForm.model_validate({k: v for k, v in FORM.items() if k != missing})
-    with pytest.raises(ValidationError):  # three traits, not two
-        form(traits=["a", "b"])
+    with pytest.raises(ValidationError):  # one text, not the old three traits
+        SpawnForm.model_validate({**FORM, "traits": ["a", "b", "c"]})
 
 
 @pytest.mark.parametrize(
@@ -56,7 +56,7 @@ def test_the_form_needs_every_field_and_the_confirmation() -> None:
         {"look": "x" * 401},
         {"story": "y" * 401},
         {"name": "n" * 41},
-        {"traits": ["calm", "z" * 31, "kind"]},
+        {"personality": "p" * 401},
         {"story": "Visit https://example.com for more"},
         {"story": "Write to someone@example.com"},
         {"look": "Call me on +351 912 345 678"},
@@ -121,8 +121,8 @@ def test_a_problem_never_quotes_the_text() -> None:
 # --- Moderation fails closed ---
 
 
-def verdict(tier: str, *categories: str) -> SuggestionVerdict:
-    return SuggestionVerdict.model_validate(
+def verdict(tier: str, *categories: str) -> SpawnVerdict:
+    return SpawnVerdict.model_validate(
         {"tier": tier, "categories": categories, "reason": "model words"}
     )
 
@@ -142,7 +142,7 @@ def test_only_a_publish_goes_on() -> None:
     ],
 )
 def test_a_block_or_a_queue_makes_nothing_and_says_a_fixed_sentence(
-    answer: SuggestionVerdict, sentence: str
+    answer: SpawnVerdict, sentence: str
 ) -> None:
     with pytest.raises(Refused) as caught:
         run(moderate(form(), CONFIG.form, PublishingJudge(answer)))
@@ -174,11 +174,11 @@ def test_an_answer_of_another_kind_is_not_a_publish() -> None:
             run(moderate(form(), CONFIG.form, DownJudge(None, odd)))  # type: ignore[arg-type]
 
 
-def test_the_judge_reads_the_whole_form_as_a_suggestion() -> None:
+def test_the_judge_reads_the_whole_form_as_a_spawn_form() -> None:
     judge = PublishingJudge()
     run(moderate(form(), CONFIG.form, judge))
     [(text, kind)] = judge.calls
-    assert kind == "suggestion"
+    assert kind == "spawn"
     assert all(word in text for word in ("Livia", "Lisbon", "chestnut", "backpacker"))
 
 
@@ -198,7 +198,7 @@ def test_the_persona_file_is_a_cartoon_variant_that_stays_inside_the_schema() ->
     assert made.module.spoken_style == FORM["voice"]
     assert made.core.status == "paused"  # nothing starts posting by itself
     assert made.core.display_name == "Livia"
-    assert made.core.personality_traits == tuple(FORM["traits"])
+    assert made.core.personality_traits  # the model's words for the personality text
     assert made.core.location is not None and made.core.location.city == "Lisbon"
     assert len(made.module.reference_images) == 4
     assert Persona.model_validate_json(made.model_dump_json()) == made

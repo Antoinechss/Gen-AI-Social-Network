@@ -1,7 +1,7 @@
 """Spawn a cartoon genial from a few sentences: `uv run spawn <command>`.
 
   new FORM.json            check the form (moderation, fails closed) and write the
-                           persona file; FORM.json has name, look, traits (3), voice,
+                           persona file; FORM.json has name, age, gender, look, personality, voice,
                            story, city and confirmed
   looks [--redo]           three options of the look, front view
   pick N                   keep option N

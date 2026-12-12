@@ -44,7 +44,7 @@ LABELS: dict[str, str] = {
     "ban": "Ban",
     "appeal_accepted": "Appeal accepted",
     "appeal_rejected": "Appeal rejected",
-    # Suggested genials (admin/suggestions.py).
+    # Old decisions on suggested genials (that feature, and its page, are gone: the log keeps them).
     "list": "Listed",
     "approve": "Approved",
     "reject": "Rejected",
@@ -224,7 +224,7 @@ class PostgresModerationStore:
             select(ReportRow)
             .where(
                 ReportRow.status == "received",
-                # Reported suggestions are decided on their own page.
+                # Old reports of suggested genials can't be decided any more: not listed.
                 ReportRow.target_type != "suggestion",
             )
             .order_by(ReportRow.created_at)

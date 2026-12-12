@@ -5,10 +5,10 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MAX_TEXT_CHARS = 1000
-"""A comment's longest text; usernames are far shorter, and a suggestion's fields
+"""A comment's longest text; usernames are far shorter, and a spawn form's fields
 together fit."""
 
-Kind = Literal["comment", "username", "suggestion"]
+Kind = Literal["comment", "username", "spawn"]
 
 Tier = Literal["block", "queue", "publish"]
 Category = Literal[
@@ -24,7 +24,7 @@ FALLBACK_REASONS: dict[str, str] = {
     "hate": "Hate aimed at people for who they are isn't allowed.",
     "harassment": "Harassing a person isn't allowed.",
 }
-SuggestionCategory = Literal[
+SpawnCategory = Literal[
     "real_person",
     "brand",
     "minor",
@@ -36,10 +36,10 @@ SuggestionCategory = Literal[
     "hate",
     "harassment",
 ]
-"""What a suggested genial can be refused for: comments' categories, and the ones only a
-suggestion has. A comment's verdict never uses the latter."""
+"""What a spawn form can be refused for: comments' categories, and the ones only a
+spawn form has. A comment's verdict never uses the latter."""
 
-SUGGESTION_REASONS: dict[str, str] = {
+SPAWN_REASONS: dict[str, str] = {
     **FALLBACK_REASONS,
     "real_person": "A genial can't be a real person or be based on one.",
     "brand": "Real brands and other people's characters aren't allowed.",
@@ -92,15 +92,14 @@ def _with_reason(data: Any, reasons: dict[str, str]) -> Any:
     return data | {"reason": reasons.get(first, DEFAULT_REASON)}
 
 
-class SuggestionVerdict(BaseModel):
-    """The model's answer on a suggested genial (config/moderation_suggestion_policy.md).
-    services/api lists a suggestion only on `publish`: anything else, and no answer,
-    leaves it unseen."""
+class SpawnVerdict(BaseModel):
+    """The model's answer on a spawn form (config/moderation_spawn_policy.md). A genial is
+    spawned only on `publish`: anything else, and no answer, makes nothing."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     tier: Tier = Field(description="block, queue or publish, as the policy says.")
-    categories: tuple[SuggestionCategory, ...] = Field(
+    categories: tuple[SpawnCategory, ...] = Field(
         default=(),
         max_length=3,
         description="Which categories apply; none for publish.",
@@ -123,7 +122,7 @@ class SuggestionVerdict(BaseModel):
             and data.get("categories")
         ):
             data = data | {"tier": "queue"}
-        return _with_reason(data, SUGGESTION_REASONS)
+        return _with_reason(data, SPAWN_REASONS)
 
 
 class JudgeRequest(BaseModel):

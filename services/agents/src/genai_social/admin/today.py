@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, select
 
 from genai_social.admin.costs import Spending
 from genai_social.agents.reasoning.canon import CONFLICT_STEP
@@ -18,7 +18,6 @@ from genai_social.db.api_tables import (
     ModerationItemRow,
     ReportRow,
     RestrictionRow,
-    SuggestionRow,
     UserRow,
 )
 from genai_social.db.engine import Sessions
@@ -60,8 +59,6 @@ class Today:
     appeals_waiting: int
     canon_conflicts: int = 0
     """Facts of published posts that conflicted with canon in the last 7 days."""
-    suggestions_waiting: int = 0
-    """Suggested genials that wait for a check, or have open reports, each once."""
 
 
 @dataclass(frozen=True)
@@ -131,19 +128,9 @@ class PostgresTodayStore:
                 reports_waiting=await count(
                     func.distinct(ReportRow.target_id),
                     ReportRow.status == "received",
+                    # Old reports of suggested genials (a feature that is gone) can't be
+                    # decided: they never wait.
                     ReportRow.target_type != "suggestion",
-                ),
-                suggestions_waiting=await count(
-                    SuggestionRow.id,
-                    or_(
-                        SuggestionRow.status == "in_review",
-                        SuggestionRow.id.in_(
-                            select(ReportRow.target_id).where(
-                                ReportRow.target_type == "suggestion",
-                                ReportRow.status == "received",
-                            )
-                        ),
-                    ),
                 ),
                 appeals_waiting=await count(
                     RestrictionRow.id, RestrictionRow.appeal_status == "open"
@@ -203,14 +190,6 @@ def alerts(today: Today, spending: Spending | None, now: datetime) -> list[Alert
                 "close",
                 f"{today.appeals_waiting} appeal(s) wait for an answer.",
                 "/moderation",
-            )
-        )
-    if today.suggestions_waiting:
-        found.append(
-            Alert(
-                "close",
-                f"{today.suggestions_waiting} suggested genial(s) wait for a check.",
-                "/suggestions",
             )
         )
     if today.canon_conflicts:

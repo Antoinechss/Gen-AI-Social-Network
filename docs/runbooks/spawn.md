@@ -9,7 +9,7 @@ With the default settings (fake LLM and media):
 ```
 cat > /tmp/form.json <<'JSON'
 {"name": "Livia", "age": 24, "gender": "woman", "look": "24, wavy chestnut hair, freckles, olive jacket, red backpack",
- "traits": ["curious", "clumsy", "optimistic"], "voice": "bright, quick, laughs at herself",
+ "personality": "Curious and clumsy, always sure the next wrong turn is the right one.", "voice": "bright, quick, laughs at herself",
  "story": "A beginner backpacker on her first solo trip who keeps getting lost.",
  "city": "Lisbon", "confirmed": true}
 JSON
@@ -40,7 +40,7 @@ persona: the global caps). The report lists what each step cost.
   Picking a sample creates nothing at the provider.
 - `spawn approve-voice --by NAME` is the owner's, typed at a terminal (it refuses a pipe or
   a script): it shows the price and asks for the handle. One approval pays for one voice of that exact clip.
-- `moderation`: the form goes to the judge as a `suggestion` and **fails closed**: a judge
+- `moderation`: the form goes to the judge as a `spawn` form (ADR 0038) and **fails closed**: a judge
   that is off, down or over its daily cap refuses; a `queue` needs a person's look (no run).
 
 ## Style

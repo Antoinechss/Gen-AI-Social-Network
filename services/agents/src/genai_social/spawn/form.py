@@ -33,7 +33,7 @@ class SpawnForm(BaseModel):
 
     name: Text = Field(description="The genial's name.")
     look: Text = Field(description="What the character looks like.")
-    traits: tuple[Text, Text, Text] = Field(description="Three personality traits.")
+    personality: Text = Field(description="Who the character is, in free text.")
     age: int | None = Field(
         default=None,
         ge=MIN_AGE,
@@ -72,7 +72,7 @@ def check_form(form: SpawnForm, limits: FormLimits) -> None:
         ("story", form.story, limits.story_max),
         ("city", form.city, limits.city_max),
         ("gender", form.gender or "", limits.gender_max),
-        *(("trait", trait, limits.trait_max) for trait in form.traits),
+        ("personality", form.personality, limits.personality_max),
     ):
         if len(value) > most:
             raise FormProblem(f"the {label} has more than {most} characters")
@@ -93,7 +93,7 @@ def fields_of(form: SpawnForm) -> list[tuple[str, str]]:
         ("age", str(form.age or "")),
         ("gender", form.gender or ""),
         ("look", form.look),
-        ("traits", ", ".join(form.traits)),
+        ("personality", form.personality),
         ("voice", form.voice),
         ("story", form.story),
         ("city", form.city),
@@ -101,7 +101,7 @@ def fields_of(form: SpawnForm) -> list[tuple[str, str]]:
 
 
 def text_for_judge(form: SpawnForm) -> str:
-    """Everything the form says, as the judge reads a suggestion."""
+    """Everything the form says, as the judge reads a spawn form."""
     return json.dumps(dict(fields_of(form)), ensure_ascii=False)
 
 
