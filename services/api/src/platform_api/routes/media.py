@@ -15,12 +15,16 @@ from platform_api.media import MEDIA_PATH, THUMBNAIL
 from platform_api.media_files import MediaFiles, content_type, is_media_name
 from platform_api.problems import not_found
 from platform_api.queries import posts
+from platform_api.spawn_links import SPAWN_MEDIA_PATH
 
 CACHE_CONTROL = "public, max-age=3600"
 """A file never changes, but an hour is how long a removed post's could stay cached.
 After that, clients check again, and get a 304 if it's still there."""
 
+PRIVATE_CACHE_CONTROL = "private, no-store"
+
 router = APIRouter(prefix=MEDIA_PATH)
+spawn_router = APIRouter(prefix=SPAWN_MEDIA_PATH)
 
 
 def _files(services: ServicesDep) -> MediaFiles:
@@ -34,23 +38,23 @@ async def _require_published(session: SessionDep, name: str) -> None:
         raise not_found("No media with this name.")
 
 
-def _file(request: Request, path: Path, media_type: str) -> Response:
+def _file(
+    request: Request, path: Path, media_type: str, cache: str = CACHE_CONTROL
+) -> Response:
     """Range requests (206, 416) and HEAD are handled by FileResponse."""
     response = FileResponse(
         path,
         media_type=media_type,
         stat_result=path.stat(),
         headers={
-            "Cache-Control": CACHE_CONTROL,
+            "Cache-Control": cache,
             "X-Content-Type-Options": "nosniff",
         },
     )
     etag = response.headers["etag"]
     cached = request.headers.get("if-none-match", "").split(",")
     if etag in (tag.strip().removeprefix("W/") for tag in cached):
-        return Response(
-            status_code=304, headers={"ETag": etag, "Cache-Control": CACHE_CONTROL}
-        )
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache})
     return response
 
 
@@ -76,3 +80,20 @@ async def get_media_thumbnail(
     if file is None or file.type != "video":
         raise not_found("No media with this name.")
     return _file(request, files.thumbnail_path(name), "image/jpeg")
+
+
+@spawn_router.api_route("/{expires}/{signature}/{name}", methods=["GET", "HEAD"])
+async def get_spawn_media(
+    request: Request, services: ServicesDep, expires: int, signature: str, name: str
+) -> Response:
+    """A candidate look or voice sample of someone's spawn, through a link that
+    `GET /spawn/genials/{id}` minted. Private, and gone after ten minutes. Only with local
+    storage: with object storage this service can't read the private bucket yet."""
+    files = services.files
+    assert files is not None  # the route only exists with local storage
+    if not services.spawn_links.valid(expires, signature, name):
+        raise not_found("No media with this name.")
+    path = files.path(name)
+    if path is None:
+        raise not_found("No media with this name.")
+    return _file(request, path, content_type(name), PRIVATE_CACHE_CONTROL)

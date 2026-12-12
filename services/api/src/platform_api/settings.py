@@ -87,6 +87,18 @@ class Settings(BaseSettings):
     """A blocked comment posted again within this long is blocked again without a new
     call, and counts once."""
 
+    spawns_paused: bool = False
+    """API_SPAWNS_PAUSED: the kill switch. While true, `POST /spawn/genials` answers
+    `503 spawns_paused` before it judges or keeps anything. A setting for now: the
+    agents' admin tool will own a flag in the database (docs/plans/spawn-wiring.md)."""
+
+    spawns_per_day: int = Field(default=2, ge=1)
+    """API_SPAWNS_PER_DAY: forms one person may send in 24 hours, blocked ones included
+    (each is a paid judgement)."""
+
+    spawn_link_ttl_s: int = Field(default=600, gt=0)
+    """How long a link to a candidate's file works (ADR 0015's short-lived links)."""
+
     signup_mode: Literal["open", "invite"] = "open"
     """API_SIGNUP_MODE: `invite` asks for an invite code to create an account (the
     closed alpha). The admin tool makes the codes."""

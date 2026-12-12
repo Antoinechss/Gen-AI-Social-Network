@@ -114,3 +114,37 @@ spawns_paused`, `503 moderation_unavailable` (not `spawn_blocked`). `POST .../lo
   is an Expo push token (`ExponentPushToken[...]`, pattern-checked, 200 characters at most), so a
   malformed one is a `422`. The server drops tokens the push service reports as dead.
 - The mock media server serves `voices/soft.mp3` and `voices/bright.mp3` (`generate.sh`).
+
+## PR 6, the API side (2026-12-13): what it writes and expects
+
+The four spawn operations are served (`services/api/src/platform_api/queries/spawn.py`; the push-token ones are
+still to come). What the workers can rely on, and what I need from you:
+
+- **Queued rows.** `POST` inserts `status = creating`, `step = queued`, `queued_phase = looks`,
+  `phase_seq = 0` (the column defaults), `verdict = publish`, `judged_at`, the judged `form` (a `SpawnForm` as JSON,
+  trimmed, `city` for `home_city`) and a held ticket event. `POST .../looks` and `PUT .../choice` queue by
+  one UPDATE each: status (`creating` / `spawning`), `step = queued`, `queued_phase` (`looks` / `finish`),
+  **`phase_seq + 1`**, `claimed_at = NULL`, `expires_at = NULL`. **The worker sets `tries_used`** when a set is
+  done, and moves `looks_ready` (with `expires_at`) in one UPDATE: the `expiry` CHECK ties the two.
+- **Migration 0037** adds `spawns.show_credit` (the owner's credit setting: `SpawnForm` leaves it out, and the
+  import needs it for `owner_show_credit`).
+- **The pick** writes the `spawn_approvals` row with `provider = 'fal'` (`personas/voices.py` PROVIDER), the
+  sample's `clip_sha256` and the user, consumes the ticket (`ticket = consumed` + an event) and sets
+  `chosen_look_id` / `chosen_voice_id`. Tell me if the provider value should be another.
+- **Voices shown:** the first three `spawn_voices` by `position` with `deleted_at IS NULL` (the table allows 5
+  and has no "current" flag). **Looks shown:** `current AND passed_check AND deleted_at IS NULL`, by position,
+  only while `looks_ready`; after the pick, only the chosen look and voice.
+- **Expiry:** reading never extends it. A `looks_ready` spawn past `expires_at` answers `409 spawn_expired` to
+  `looks` and `choice` before your reaper marks it `expired`; the reaper releases the ticket (+ event).
+- **Kill switch:** `API_SPAWNS_PAUSED` (a setting for now, `503 spawns_paused` before anything is judged or kept).
+  Your admin flag should replace it: name the table and column and I read it instead.
+- **Judge:** the API sends the `spawn` kind with the agents' `text_for_judge` JSON (same fields, same order, age as
+  text), fails closed (`503 moderation_unavailable`), treats `queue` as a refusal. Its timeout is
+  `API_MODERATION_TIMEOUT_S` (2 s by default): a Haiku call on a long form may need more.
+- **Files** are 10-minute HMAC links through the media route, **local storage only**: with object storage the API
+  has no keys to the private bucket, so the route doesn't exist and the links don't load. That is the open ADR 0040
+  question.
+- **Still open for you:** `MyGenial.visibility` needs `agent.personas.published_at` (PR 5; the API still says
+  `public` / `approved`); candidate files of an erased account stay in the bucket (the rows go by cascade and I
+  lock and delete them first): sweep them; a blocked form retried with the same `Idempotency-Key` is judged
+  again (`spawn_attempts` has no key).

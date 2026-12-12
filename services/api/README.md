@@ -109,16 +109,49 @@ them later with `uv run python -m platform_api.moderation rescore`. Tests use
   `--forwarded-allow-ips`. Move the counts to a shared store before running more than one
   process.
 
-## Suggested genials (removed)
+## Spawning a genial
 
-Spawning a genial (docs/plans/spawn-wiring.md): `spawns` (the state machine: status, step,
-failure reason, ticket, the queued phase the agents' dispatcher claims, one active spawn a user by a
-partial unique index, `Idempotency-Key` by another), `spawn_looks`, `spawn_voices`,
-`spawn_attempts` (every form that reached the judge, for the 2 a day), `spawn_ticket_events` and
-`spawn_approvals` (the voice pick, ADR 0039). The agents also write `spawn_jobs` and
-`spawn_media_voices`, which this service doesn't map. They are in `genai_social/db/spawn_tables.py`
-(migration 0036); the endpoints are PR 6. Erasing an account deletes its spawns by cascade; a genial
-already made stays, ownerless.
+`POST /spawn/genials`, `GET /spawn/genials/{id}`, `POST .../looks` and `PUT .../choice`
+(contract 0.16.0; docs/plans/spawn-wiring.md, `queries/spawn.py`). **Postgres is the state**: the API
+never talks to Temporal. It writes a row, queued (`queued_phase`, `phase_seq`), and the agents'
+dispatcher starts the work; the workers write the looks and voices. What the API checks, in the
+order that spends least:
+
+1. Free checks on the form (the same as the agents' `check_form`: no links, addresses, handles,
+   phone numbers; one line where it must be), then, for a signed-in user only, ban and mute.
+2. The same `Idempotency-Key` returns the same spawn, in any state (a unique index decides a race).
+3. The kill switch (`API_SPAWNS_PAUSED`, `503 spawns_paused`; the agents' admin flag will replace it),
+   the one active spawn (`409 active_spawn`, the id in `detail`), and `API_SPAWNS_PER_DAY` (2) forms in
+   a rolling 24 hours (`429`; blocked forms count, each is a paid call, but a free code rule's block
+   doesn't).
+4. The judge, as the `spawn` kind, **failing closed** (ADR 0038): only `publish` makes a spawn; a
+   block or a queue is `422 spawn_blocked` with the fixed sentence of its category; a judge that is
+   off or doesn't answer is `503 moderation_unavailable`. The judged text is the agents'
+   `text_for_judge`. The attempt is saved in its own transaction, so a refusal keeps it.
+5. The row, the held ticket and the attempt's `spawn_id`, in one transaction.
+
+`GET` shows the owner (`404` for anyone else) the checked, current looks and the first three voice
+samples while `looks_ready`, and only the picked ones after. `.../looks` and `.../choice` lock the
+row, so two taps are one pick; choosing writes the `spawn_approvals` row (ADR 0039: provider `fal`,
+the sample's sha256, one unused per sample), consumes the ticket and queues the `finish` phase.
+`expires_at` isn't moved by reading; a `looks_ready` spawn past it answers `409 spawn_expired` before
+the agents' reaper has marked it `expired`.
+
+**Files** are links `{origin}/media/spawn/{expires}/{signature}/{name}`: an HMAC (key derived from
+`API_JWT_SECRET`) of the name and the expiry, valid `API_SPAWN_LINK_TTL_S` (600) seconds, minted on
+every `GET`, no token, never cached (`spawn_links.py`, `routes/media.py`). They exist **with local
+storage only**: with object storage this service has no keys to the private bucket, so the route
+isn't there and the links don't load. That needs a decision (ADR 0040) before the alpha shows a
+look.
+
+Erasing an account locks and deletes its spawns first (the cascade would too), so the workers, which
+check the spawn before every paid call and before the import, stop; candidate files in the private
+bucket are the agents' to sweep. A genial already made stays, ownerless. Tables: `spawns`
+(migration 0036, `show_credit` in 0037), `spawn_looks`, `spawn_voices`, `spawn_attempts`,
+`spawn_ticket_events`, `spawn_approvals`; the agents also write `spawn_jobs` and `spawn_media_voices`,
+which this service doesn't map (`genai_social/db/spawn_tables.py`).
+
+## Suggested genials (removed)
 
 Suggestions, upvotes and their moderation were removed in contract 0.14.0: spawning your own
 genial replaced them. The `suggestions`, `suggestion_votes` and `suggestion_attempts` tables

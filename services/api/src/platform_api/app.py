@@ -15,9 +15,10 @@ from platform_api.moderation.classifier import Classifier, RemoteClassifier
 from platform_api.moderation.service import Moderator
 from platform_api.problems import install_handlers
 from platform_api.rate_limit import RateLimiter
-from platform_api.routes import media_router, router
+from platform_api.routes import media_router, router, spawn_media_router
 from platform_api.security import AccessTokens, Passwords
 from platform_api.settings import Settings, get_settings
+from platform_api.spawn_links import SpawnLinks
 
 API_PREFIX = "/v0"
 
@@ -31,6 +32,7 @@ def create_app(
     config.check()
     assert config.jwt_secret is not None  # checked just above
     tokens = AccessTokens(config.jwt_secret)
+    spawn_links = SpawnLinks.from_secret(config.jwt_secret, config.spawn_link_ttl_s)
     local = config.media_storage == "local"
     if (
         classifier is None
@@ -59,6 +61,7 @@ def create_app(
             passwords=Passwords(),
             limiter=RateLimiter(enabled=config.rate_limits),
             moderator=moderator,
+            spawn_links=spawn_links,
             files=(
                 MediaFiles(config.media_dir, config.thumbnail_dir) if local else None
             ),
@@ -79,5 +82,8 @@ def create_app(
     app.include_router(router, prefix=API_PREFIX)
     if local:  # otherwise the public bucket serves them
         app.include_router(media_router)  # files, not part of the contract
+        # Candidate files, by short-lived links. With object storage there is no route yet:
+        # this service has no keys to the private bucket (docs/plans/spawn-wiring.md).
+        app.include_router(spawn_media_router)
     mount_placeholders(app)
     return app

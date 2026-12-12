@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
+from uuid import UUID
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -144,6 +145,65 @@ def validation_failed(*errors: tuple[str, str]) -> Problem:
         "Validation failed",
         "One or more fields are invalid.",
         errors=errors,
+    )
+
+
+def spawn_blocked(reason: str) -> Problem:
+    """The form was judged and refused: nothing is kept. `reason` is a fixed sentence."""
+    return Problem(422, "spawn_blocked", "Spawn blocked", reason)
+
+
+def active_spawn(spawn_id: UUID) -> Problem:
+    return Problem(
+        409,
+        "active_spawn",
+        "A spawn is already in progress",
+        str(spawn_id),  # the id of that spawn, as the contract says
+    )
+
+
+def spawns_paused() -> Problem:
+    return Problem(
+        503,
+        "spawns_paused",
+        "Spawning is paused",
+        "New genials are paused for a moment. Try again soon.",
+        headers={"Retry-After": "300"},
+    )
+
+
+def moderation_unavailable() -> Problem:
+    """The judge didn't answer: the form was not judged, which is not a refusal."""
+    return Problem(
+        503,
+        "moderation_unavailable",
+        "Moderation unavailable",
+        "We could not check your form. Try again in a moment.",
+        headers={"Retry-After": "60"},
+    )
+
+
+def spawn_not_ready() -> Problem:
+    return Problem(
+        409,
+        "spawn_not_ready",
+        "Spawn not ready",
+        "The looks aren't ready, or another pick was already made.",
+    )
+
+
+def spawn_expired() -> Problem:
+    return Problem(
+        409,
+        "spawn_expired",
+        "Spawn expired",
+        "This spawn expired after 72 hours. Start again.",
+    )
+
+
+def no_tries_left() -> Problem:
+    return Problem(
+        409, "no_tries_left", "No tries left", "Pick one of the looks you have."
     )
 
 

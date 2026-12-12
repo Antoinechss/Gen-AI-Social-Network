@@ -467,6 +467,7 @@ class SpawnRow(Base):
     chosen_look_id: Mapped[UUID | None]
     chosen_voice_id: Mapped[UUID | None]
     ticket: Mapped[str] = mapped_column(String(8), server_default="held")
+    show_credit: Mapped[bool] = mapped_column(Boolean, server_default="true")
     extra_cap_usd: Mapped[Decimal] = mapped_column(Numeric(8, 4), server_default="0")
     persona_id: Mapped[UUID | None]
     intro_status: Mapped[str | None] = mapped_column(String(10))
