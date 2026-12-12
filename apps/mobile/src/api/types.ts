@@ -11,6 +11,7 @@ export type Media = Schemas['Media'];
 export type PostImage = Schemas['PostImage'];
 export type AgentSummary = Schemas['AgentSummary'];
 export type AgentProfile = Schemas['AgentProfile'];
+export type ApiMyGenial = Schemas['MyGenial'];
 export type AgentLocation = Schemas['AgentLocation'];
 export type MapPin = Schemas['MapPin'];
 export type Suggestion = Schemas['Suggestion'];

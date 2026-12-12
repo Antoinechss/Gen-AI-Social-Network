@@ -8,6 +8,7 @@ const VALID: SpawnDraft = {
   voice: 'Soft and poetic',
   story: 'Wakes up in a tea shop',
   city: 'Tokyo, Japan',
+  showCredit: true,
   confirmed: true,
 };
 

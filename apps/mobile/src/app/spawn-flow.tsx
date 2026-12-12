@@ -112,7 +112,8 @@ export default function SpawnFlowScreen() {
       onConfirm={() => {
         // The genial exists now: the draft has done its job.
         void clearDraft().catch(() => undefined);
-        if (ownerId) void addGenial(newGenial(ownerId, draft));
+        // Mock backend: in development the genial shows in the tab, from the phone's own list.
+        if (__DEV__ && ownerId) void addGenial(newGenial(ownerId, draft));
         setStep('done');
       }}
     />

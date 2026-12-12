@@ -6,6 +6,8 @@ export interface SpawnDraft {
   voice: string;
   story: string;
   city: string | null;
+  /** "Show my name on the genial": the spawn request's `show_credit`. */
+  showCredit: boolean;
   confirmed: boolean;
 }
 
@@ -25,6 +27,7 @@ export const EMPTY_DRAFT: SpawnDraft = {
   voice: '',
   story: '',
   city: null,
+  showCredit: true,
   confirmed: false,
 };
 

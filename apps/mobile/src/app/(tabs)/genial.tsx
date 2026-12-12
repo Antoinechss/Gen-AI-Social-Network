@@ -8,19 +8,16 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 
-import { selectUser, useAuthStore } from '@/auth/store';
 import { PageIndicator } from '@/components/PageIndicator';
 import { MyGenialPage } from '@/components/spawn/MyGenialPage';
 import { Button, EmptyState } from '@/components/ui';
-import { mineOf, useMyGenials } from '@/lib/spawn/myGenials';
+import { useOwnedGenials } from '@/lib/spawn/myGenials';
 import { space } from '@/theme';
 
 /** The genials this person spawned: one page each, swiped between. */
 export default function MyGenialScreen() {
   const { width } = useWindowDimensions();
-  const ownerId = useAuthStore(selectUser)?.id;
-  const items = useMyGenials((s) => s.items);
-  const mine = mineOf(items, ownerId);
+  const mine = useOwnedGenials();
   const [page, setPage] = useState(0);
 
   if (mine.length === 0) {
