@@ -31,7 +31,7 @@ import { Icon } from '@/components/icons/Icon';
 import { MentionText, openAgent, openPerson, type Person } from '@/components/MentionText';
 import { formatCount } from '@/components/PostActions';
 import { Avatar, Chip, EmptyState, ErrorState, Loading, Text, TextField } from '@/components/ui';
-import { colors, radius, space, touchTarget } from '@/theme';
+import { colors, radius, sheetGrabber, space, touchTarget } from '@/theme';
 
 type ReplyTarget = { id: string; name: string };
 
@@ -462,8 +462,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg.surface },
   handle: {
     alignSelf: 'center',
-    width: 36,
-    height: 5,
+    ...sheetGrabber,
     borderRadius: radius.sm,
     backgroundColor: colors.border,
     marginTop: space.sm,

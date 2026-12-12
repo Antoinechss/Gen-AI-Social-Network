@@ -158,7 +158,7 @@ describe('the screen', () => {
   });
 });
 
-it('is one tap from My genial', async () => {
+it('is one tap from My genials', async () => {
   const Wrapper = wrapperFor(createTestQueryClient());
   await render(
     <Wrapper>

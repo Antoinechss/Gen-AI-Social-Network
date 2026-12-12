@@ -10,7 +10,7 @@ import { placeName } from '@/lib/map/place';
 import type { SpawnDraft } from './draft';
 
 /**
- * A genial the signed-in person spawned, as the "My genial" tab shows it. The list comes from
+ * A genial the signed-in person spawned, as the "My genials" tab shows it. The list comes from
  * `GET /me/genials` (`useOwnedGenials`); `useMyGenials` below is a mock kept on the phone,
  * used in development builds only.
  */

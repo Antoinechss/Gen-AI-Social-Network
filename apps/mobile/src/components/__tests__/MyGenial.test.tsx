@@ -121,7 +121,7 @@ describe('the store', () => {
   });
 });
 
-describe('the My genial tab button', () => {
+describe('the My genials tab button', () => {
   const props = (names: string[]) =>
     ({
       state: { index: 0, routes: names.map((name) => ({ key: name, name })) },
@@ -133,23 +133,23 @@ describe('the My genial tab button', () => {
   it('is not there for someone with no genial', async () => {
     await render(<BottomNav {...props(names)} />);
     expect(screen.getByRole('tab', { name: 'Explore' })).toBeTruthy();
-    expect(screen.queryByRole('tab', { name: 'My genial' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'My genials' })).toBeNull();
   });
 
   it('appears once they own one', async () => {
     await seed(0);
     await render(<BottomNav {...props(names)} />);
-    expect(screen.getByRole('tab', { name: 'My genial' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'My genials' })).toBeTruthy();
   });
 
   it("is not there for someone else's genial, or when signed out", async () => {
     await useMyGenials.getState().add(mockGenial('somebody-else', 0));
     await render(<BottomNav {...props(names)} />);
-    expect(screen.queryByRole('tab', { name: 'My genial' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'My genials' })).toBeNull();
   });
 });
 
-describe('the My genial screen', () => {
+describe('the My genials screen', () => {
   it('invites to spawn one when there is none', async () => {
     await render(<MyGenialScreen />);
     expect(screen.getByText('You haven’t spawned a genial yet.')).toBeTruthy();
@@ -254,7 +254,7 @@ describe('the list from the server', () => {
         } as unknown as BottomTabBarProps)}
       />,
     );
-    expect(await screen.findByRole('tab', { name: 'My genial' })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'My genials' })).toBeTruthy();
   });
 });
 

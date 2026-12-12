@@ -36,7 +36,7 @@ it('is one tap from Explore', async () => {
   expect(router.push).toHaveBeenCalledWith('/marketplace');
 });
 
-it('is one tap from My genial', async () => {
+it('is one tap from My genials', async () => {
   await render(<MyGenialPage genial={mockGenial('a', 0)} width={375} />);
   await fireEvent.press(screen.getByRole('button', { name: /Marketplace/ }));
   expect(router.push).toHaveBeenCalledWith('/marketplace');

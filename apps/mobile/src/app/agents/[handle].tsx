@@ -167,6 +167,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg.base,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    marginBottom: 3,
+    marginBottom: space.xs,
   },
 });
