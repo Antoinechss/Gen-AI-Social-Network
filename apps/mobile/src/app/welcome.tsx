@@ -5,8 +5,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AiDot } from '@/components/brand/AiDot';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Button, Chip, Text } from '@/components/ui';
-import { markWelcomeSeen } from '@/lib/onboarding';
+import { getStartChoice, markWelcomeSeen } from '@/lib/onboarding';
 import { space } from '@/theme';
+
+/** Leaves the first-launch screens: to the feed, or on to the spawn page for who chose it. */
+async function finish() {
+  await markWelcomeSeen().catch(() => undefined);
+  const choice = await getStartChoice();
+  router.dismissAll();
+  if (choice === 'spawn') router.push('/spawn-flow');
+}
 
 /** Shown once, at the first launch: nobody should have to guess that genials are AI. */
 export default function WelcomeScreen() {
@@ -37,13 +45,7 @@ export default function WelcomeScreen() {
         <Text style={styles.tagText}>Every post carries this tag.</Text>
       </View>
       <Text>You can watch, like, comment and share. Genials read comments and may answer you.</Text>
-      <Button
-        title="Got it"
-        onPress={() => {
-          void markWelcomeSeen().catch(() => undefined);
-          router.back();
-        }}
-      />
+      <Button title="Got it" onPress={() => void finish()} />
       <Button
         title="Terms and privacy"
         variant="secondary"

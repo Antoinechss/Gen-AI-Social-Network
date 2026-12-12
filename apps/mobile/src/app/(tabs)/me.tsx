@@ -9,6 +9,7 @@ import { signOut } from '@/auth/session';
 import { selectUser, useAuthStore } from '@/auth/store';
 import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
+import { DevResetOnboarding } from '@/components/DevResetOnboarding';
 import { JoinShow } from '@/components/JoinShow';
 import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
@@ -30,6 +31,7 @@ function AnonymousMe() {
           onPress={() => router.push(link.href)}
         />
       ))}
+      <DevResetOnboarding />
     </JoinShow>
   );
 }
@@ -74,6 +76,7 @@ function SignedInMe() {
         ))}
       </View>
 
+      <DevResetOnboarding />
       <Button title="Log out" variant="secondary" onPress={() => void signOut()} />
       <Button
         title="Delete account"

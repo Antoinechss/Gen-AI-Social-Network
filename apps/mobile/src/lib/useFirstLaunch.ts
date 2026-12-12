@@ -1,16 +1,22 @@
 import { useEffect } from 'react';
 import { router } from 'expo-router';
 
-import { hasSeenWelcome } from './onboarding';
+import { getStartChoice, hasSeenWelcome } from './onboarding';
 
-/** Opens the welcome over the app at the first launch, once the app can navigate. */
+/**
+ * At the first launch, opens the start screen (spawn or watch) over the app, which then
+ * leads to the AI notice. Someone who chose but never read the notice goes straight to it;
+ * someone who read it (every returning user) sees neither.
+ */
 export function useFirstLaunch(ready: boolean): void {
   useEffect(() => {
     if (!ready) return;
     let current = true;
-    void hasSeenWelcome().then((seen) => {
-      if (current && !seen) router.push('/welcome');
-    });
+    void (async () => {
+      if (await hasSeenWelcome()) return;
+      const choice = await getStartChoice();
+      if (current) router.push(choice ? '/welcome' : '/start');
+    })();
     return () => {
       current = false;
     };
