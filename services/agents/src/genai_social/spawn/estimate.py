@@ -80,7 +80,7 @@ def estimate(
     lines: list[Line] = []
     if command == "new" and real_llm:
         lines += [
-            models("Moderation", "cheap", "judge the form (suggestion, fails closed)"),
+            models("Moderation", "cheap", "judge the form (spawn, fails closed)"),
             models("SpawnExpand", "mid", "write the persona file"),
         ]
     elif command == "looks" and real_media and run is not None:

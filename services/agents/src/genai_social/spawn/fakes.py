@@ -12,7 +12,7 @@ from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona, Stance
 from genai_social.media.storage import MediaStorage
-from genai_social.moderation.schema import Kind, SuggestionVerdict, Verdict
+from genai_social.moderation.schema import Kind, SpawnVerdict, Verdict
 from genai_social.spawn.config import IntroConfig
 from genai_social.spawn.expand import PersonaDraft
 from genai_social.spawn.intro import IntroPlan, IntroShot
@@ -29,13 +29,13 @@ class Costs:
 
 
 class PublishingJudge:
-    """Publishes every suggestion: for development with the fake backends."""
+    """Publishes every spawn form: for development with the fake backends."""
 
-    def __init__(self, verdict: SuggestionVerdict | None = None) -> None:
-        self.verdict = verdict or SuggestionVerdict(tier="publish")
+    def __init__(self, verdict: SpawnVerdict | None = None) -> None:
+        self.verdict = verdict or SpawnVerdict(tier="publish")
         self.calls: list[tuple[str, str]] = []
 
-    async def judge(self, text: str, kind: Kind) -> Verdict | SuggestionVerdict:
+    async def judge(self, text: str, kind: Kind) -> Verdict | SpawnVerdict:
         self.calls.append((text, kind))
         return self.verdict
 
@@ -81,6 +81,7 @@ def _draft() -> PersonaDraft:
         stances=(Stance(topic="maps", position="paper ones are a trap"),),
         goals=("find the next place",),
         starter_post_ideas=("the first wrong train", "a very small hostel", "lunch"),
+        personality_traits=("curious", "clumsy", "optimistic"),
         engagement_style="answers fast and jokes about herself",
         character_description=(
             "a woman in her mid twenties with wavy chestnut hair, freckles and a "

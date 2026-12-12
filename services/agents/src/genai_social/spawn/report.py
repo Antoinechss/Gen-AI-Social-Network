@@ -63,7 +63,7 @@ def write_report(run: SpawnRun, store: RunStore, storage: MediaStorage) -> Path:
         (
             "<h2>1. The form</h2>"
             f"<p class=cost>Moderation: {escape(run.moderation.tier)} "
-            "(kind suggestion, fails closed).</p>"
+            "(kind spawn, fails closed).</p>"
             f"<table>{_rows(run)}</table>"
         ),
         (
@@ -153,7 +153,7 @@ def _form_rows(run: SpawnRun) -> list[tuple[str, str]]:
     return [
         ("Name", form.name),
         ("Look", form.look),
-        ("Traits", ", ".join(form.traits)),
+        ("Personality", form.personality),
         ("Voice", form.voice),
         ("Story", form.story),
         ("City", form.city),

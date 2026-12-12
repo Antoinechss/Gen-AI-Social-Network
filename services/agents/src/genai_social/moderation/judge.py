@@ -9,19 +9,19 @@ from uuid import UUID
 from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.llm.client import LiteLLMClient
-from genai_social.moderation.schema import Kind, SuggestionVerdict, Verdict
+from genai_social.moderation.schema import Kind, SpawnVerdict, Verdict
 
 POLICY_PATH = SERVICE_ROOT / "config" / "moderation_policy.md"
-SUGGESTION_POLICY_PATH = SERVICE_ROOT / "config" / "moderation_suggestion_policy.md"
+SPAWN_POLICY_PATH = SERVICE_ROOT / "config" / "moderation_spawn_policy.md"
 STEP = "Moderation"
 """The name in the cost ledger, and the cap on its output in config/llm_models.toml."""
 
 
 class Judge(Protocol):
-    async def judge(self, text: str, kind: Kind) -> Verdict | SuggestionVerdict:
-        """A suggestion gets a SuggestionVerdict. Raises BudgetExceeded, TransientError
+    async def judge(self, text: str, kind: Kind) -> Verdict | SpawnVerdict:
+        """A spawn form gets a SpawnVerdict. Raises BudgetExceeded, TransientError
         or StepFailed if it can't: for a comment or a username the caller fails open,
-        for a suggestion it fails closed."""
+        for a spawn form it fails closed."""
         ...
 
 
@@ -56,29 +56,27 @@ class HaikuJudge:
         counter: CallCounter,
         max_calls_per_day: int,
         policy: str | None = None,
-        suggestion_policy: str | None = None,
+        spawn_policy: str | None = None,
     ) -> None:
         self._llm = llm
         self._counter = counter
         self._max_calls = max_calls_per_day
         self._policy = policy or load_policy()
-        self._suggestion_policy = suggestion_policy or load_policy(
-            SUGGESTION_POLICY_PATH
-        )
+        self._spawn_policy = spawn_policy or load_policy(SPAWN_POLICY_PATH)
 
-    async def judge(self, text: str, kind: Kind) -> Verdict | SuggestionVerdict:
+    async def judge(self, text: str, kind: Kind) -> Verdict | SpawnVerdict:
         today = await self._counter.calls_on_day(None, STEP, datetime.now(UTC))
         if today >= self._max_calls:
             raise BudgetExceeded(
                 f"moderation: {today} calls today, the limit is {self._max_calls}"
             )
-        suggestion = kind == "suggestion"
+        spawn = kind == "spawn"
         return await self._llm.generate_for(
             persona_id=None,
             profile="default",
             step=STEP,
             tier="cheap",
-            system=self._suggestion_policy if suggestion else self._policy,
+            system=self._spawn_policy if spawn else self._policy,
             prompt=prompt_for(text, kind),
-            output_type=SuggestionVerdict if suggestion else Verdict,
+            output_type=SpawnVerdict if spawn else Verdict,
         )

@@ -4,7 +4,8 @@
 [form]
 name_max = 40
 look_max = 400
-trait_max = 30
+# One free text block.
+personality_max = 400
 voice_max = 200
 story_max = 400
 city_max = 60

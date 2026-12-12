@@ -21,7 +21,7 @@ from genai_social.spawn.style import load_style
 FORM: dict[str, Any] = {
     "name": "Livia",
     "look": "24, wavy chestnut hair, freckles, olive jacket, red backpack with stickers",
-    "traits": ["curious", "clumsy", "optimistic"],
+    "personality": "Curious and clumsy, and always sure the next wrong turn is the right one.",
     "age": 24,
     "gender": "woman",
     "voice": "bright, quick, laughs at herself, slightly breathless",

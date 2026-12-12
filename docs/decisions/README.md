@@ -49,3 +49,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0035: Archived genials](0035-archived-genials.md) | Accepted |
 | [0036: eleven-v3 makes the voices of every genial](0036-eleven-v3-voices.md) | Accepted, applies 0020, amends 0034 |
 | [0037: Suggested genials are removed](0037-suggestions-removed.md) | Accepted, amends 0030 |
+| [0038: A spawn form is judged as a `spawn`; the suggestions leftovers go](0038-spawn-moderation-kind.md) | Accepted, amends 0030 and 0034, applies 0037 |

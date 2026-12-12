@@ -23,7 +23,6 @@ from genai_social.admin.places import PostgresPlaceReview
 from genai_social.admin.signals import TemporalReviewSignaller, TemporalScheduleSwitch
 from genai_social.admin.stats import PostgresStatsStore
 from genai_social.admin.store import PostgresReviewStore
-from genai_social.admin.suggestions import PostgresSuggestionStore
 from genai_social.admin.today import PostgresTodayStore
 from genai_social.admin.upcoming import PostgresUpcomingStore, TemporalPostSchedules
 from genai_social.container import build_embedder, build_storage, build_takedowns
@@ -62,7 +61,6 @@ def build_app(settings: Settings) -> FastAPI:
         places=PostgresPlaceReview(sessions),
         upcoming=PostgresUpcomingStore(sessions),
         post_schedules=TemporalPostSchedules(connect),
-        suggestions=PostgresSuggestionStore(sessions),
         invites=PostgresInviteStore(sessions),
         stats=PostgresStatsStore(sessions, settings.usd_to_eur),
         moderation=PostgresModerationStore(sessions),
