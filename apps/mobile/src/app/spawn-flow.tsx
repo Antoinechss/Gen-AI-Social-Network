@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
+import { selectUser, useAuthStore } from '@/auth/store';
 import { PickLook } from '@/components/spawn/PickLook';
 import { SpawnDone } from '@/components/spawn/SpawnDone';
 import { SpawnForm } from '@/components/spawn/SpawnForm';
 import { Centered, ErrorState, Loading, Text } from '@/components/ui';
 import type { SpawnDraft } from '@/lib/spawn/draft';
 import { clearDraft, loadDraft } from '@/lib/spawn/draftStore';
+import { newGenial, useMyGenials } from '@/lib/spawn/myGenials';
 import {
   CREATE_DELAY_MS,
   RETRY_DELAY_MS,
@@ -32,6 +34,8 @@ export default function SpawnFlowScreen() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const alive = useRef(true);
+  const ownerId = useAuthStore(selectUser)?.id;
+  const addGenial = useMyGenials((s) => s.add);
   useEffect(() => {
     alive.current = true;
     void loadDraft().then((value) => {
@@ -108,6 +112,7 @@ export default function SpawnFlowScreen() {
       onConfirm={() => {
         // The genial exists now: the draft has done its job.
         void clearDraft().catch(() => undefined);
+        if (ownerId) void addGenial(newGenial(ownerId, draft));
         setStep('done');
       }}
     />
