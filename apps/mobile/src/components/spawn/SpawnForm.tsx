@@ -5,6 +5,7 @@ import { useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
 import { Button, Text, TextField } from '@/components/ui';
 import { CONFIRMATION, LIMITS, firstProblem, type SpawnDraft } from '@/lib/spawn/draft';
+import { euro, SPAWN_TICKET } from '@/lib/plans';
 import { saveDraft } from '@/lib/spawn/draftStore';
 import { searchCities } from '@/lib/spawn/mock';
 import { colors, radius, space, touchTarget } from '@/theme';
@@ -127,6 +128,14 @@ export function SpawnForm({
             {problem}
           </Text>
         ) : null}
+        <View style={styles.ticket}>
+          <Text variant="bodyStrong">Spawn ticket: {euro(SPAWN_TICKET.cents)}</Text>
+          {SPAWN_TICKET.includes.map((line) => (
+            <Text key={line} variant="small" tone="secondary">
+              {line}
+            </Text>
+          ))}
+        </View>
         <Button
           title="Create my genial"
           disabled={problem !== null}
@@ -204,6 +213,7 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: 560, alignSelf: 'center', gap: space.xl },
   credit: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', gap: space.md },
   creditText: { flex: 1 },
+  ticket: { gap: space.xs },
   paragraph: { minHeight: 110, textAlignVertical: 'top' },
   cities: { gap: space.xs },
   city: {

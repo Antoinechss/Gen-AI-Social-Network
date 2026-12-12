@@ -27,6 +27,7 @@ img,video{width:100%;max-width:100%;border-radius:6px;display:block;background:v
 figcaption{font-size:.9rem;color:var(--muted);margin-top:.35rem}
 .picked img{outline:3px solid var(--accent);outline-offset:3px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;margin:.4rem 0;font-variant-numeric:tabular-nums}
+audio{width:min(24rem,100%)}
 td,th{padding:.3rem .9rem .3rem 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 details{margin:.6rem 0}pre{white-space:pre-wrap;background:var(--card);padding:.8rem;border-radius:6px;font-size:.85rem;overflow-x:auto}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -94,6 +95,22 @@ def write_report(run: SpawnRun, store: RunStore, storage: MediaStorage) -> Path:
         parts.append(
             f"<h2>4. Reference set</h2><p class=cost>{_usd(run.cost_of('angles'))}</p>"
             f"<div class=grid>{figures}</div>"
+        )
+    if run.voice_options:
+        rows = ""
+        for option in run.voice_options:
+            name = f"voice{option.index}.mp3"
+            shutil.copyfile(store.folder(run.run_id) / option.clip, folder / name)
+            mark = " (picked)" if run.voice_picked == option.index else ""
+            rows += (
+                f"<tr><th>{option.index}{mark}"
+                f"<td><audio controls preload=none src='{name}'></audio>"
+                f"<td>{option.seconds:.0f} s"
+            )
+        parts.append(
+            f"<h2>5. Voice samples</h2><p class=cost>{_usd(run.cost_of('voices'))}. "
+            f"Made by {escape(run.voice_options[0].model)}.</p>"
+            f"<div class=scroll><table>{rows}</table></div>"
         )
     if run.voice:
         parts.append(f"<h2>5. Voice</h2><p>{escape(run.voice.source)}</p>")

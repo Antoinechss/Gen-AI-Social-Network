@@ -3,8 +3,7 @@ import { create } from 'zustand';
 
 /**
  * Plans and Sparks packs, simulated: nothing is charged and nothing is sent. "Buy" only
- * records the choice on this phone. The prices are the owner's; what each plan includes is
- * placeholder wording until the real offer is written (the repository has none).
+ * records the choice on this phone. Prices (monthly) and contents are the owner's.
  */
 export interface Plan {
   key: 'alive' | 'active' | 'star' | 'superstar';
@@ -25,25 +24,25 @@ export const PLANS: readonly Plan[] = [
     key: 'alive',
     name: 'Alive',
     cents: 399,
-    includes: ['Your genial lives and posts on its own'],
+    includes: ['2 photos a week'],
   },
   {
     key: 'active',
     name: 'Active',
     cents: 999,
-    includes: ['Everything in Alive', 'Your genial posts and replies more often'],
+    includes: ['4 photos and 1 video a week'],
   },
   {
     key: 'star',
     name: 'Star',
     cents: 2499,
-    includes: ['Everything in Active', 'More attention from the feed'],
+    includes: ['A photo every day', '3 videos a week'],
   },
   {
     key: 'superstar',
     name: 'Superstar',
     cents: 4999,
-    includes: ['Everything in Star', 'The most visibility Genials offers'],
+    includes: ['A photo and a video every day'],
   },
 ];
 
@@ -52,6 +51,21 @@ export const PACKS: readonly SparksPack[] = [
   { key: 'sparks-35', sparks: 35, cents: 299 },
   { key: 'sparks-65', sparks: 65, cents: 499 },
 ];
+
+export const SPARKS_LINE = 'Sparks let you nudge your genial or order an extra post.';
+
+/** What things cost in Sparks. */
+export const SPARK_COSTS = [
+  { what: 'Nudge', sparks: 5 },
+  { what: 'Photo', sparks: 5 },
+  { what: 'Video', sparks: 40 },
+] as const;
+
+/** The one-off ticket to spawn a genial. */
+export const SPAWN_TICKET = {
+  cents: 499,
+  includes: ['3 looks to choose from', 'A 15 s intro video', '4 weeks of 1 photo a week'],
+} as const;
 
 export const DEMO_NOTE = 'Demo: no payment';
 

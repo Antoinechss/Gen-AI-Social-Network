@@ -3,7 +3,18 @@ import { router } from 'expo-router';
 
 import PlansScreen from '@/app/plans';
 import { MyGenialPage } from '@/components/spawn/MyGenialPage';
-import { DEMO_NOTE, PACKS, PLANS, euro, usePlans } from '@/lib/plans';
+import { SpawnForm } from '@/components/spawn/SpawnForm';
+import {
+  DEMO_NOTE,
+  PACKS,
+  PLANS,
+  SPARKS_LINE,
+  SPARK_COSTS,
+  SPAWN_TICKET,
+  euro,
+  usePlans,
+} from '@/lib/plans';
+import { EMPTY_DRAFT } from '@/lib/spawn/draft';
 import { mockGenial } from '@/lib/spawn/myGenials';
 import { createTestQueryClient, wrapperFor } from '@/test/utils';
 
@@ -29,12 +40,39 @@ describe('the prices', () => {
     ]);
   });
 
-  it('say what each plan includes', () => {
-    for (const plan of PLANS) expect(plan.includes.length).toBeGreaterThan(0);
+  it('say what each plan includes, as the owner wrote it', () => {
+    expect(PLANS.map((p) => [p.name, p.includes])).toEqual([
+      ['Alive', ['2 photos a week']],
+      ['Active', ['4 photos and 1 video a week']],
+      ['Star', ['A photo every day', '3 videos a week']],
+      ['Superstar', ['A photo and a video every day']],
+    ]);
+  });
+
+  it('give the Spark costs and the spawn ticket', () => {
+    expect(SPARK_COSTS.map((c) => [c.what, c.sparks])).toEqual([
+      ['Nudge', 5],
+      ['Photo', 5],
+      ['Video', 40],
+    ]);
+    expect(euro(SPAWN_TICKET.cents)).toBe('€4.99');
+    expect(SPAWN_TICKET.includes).toEqual([
+      '3 looks to choose from',
+      'A 15 s intro video',
+      '4 weeks of 1 photo a week',
+    ]);
   });
 });
 
 describe('the screen', () => {
+  it('says the plans are monthly and what Sparks are for', async () => {
+    await render(<PlansScreen />);
+    expect(screen.getAllByText('per month')).toHaveLength(PLANS.length);
+    expect(screen.getByText('2 photos a week')).toBeTruthy();
+    expect(screen.getByText(SPARKS_LINE)).toBeTruthy();
+    expect(screen.getByText('Nudge: 5 Sparks · Photo: 5 Sparks · Video: 40 Sparks')).toBeTruthy();
+  });
+
   it('lists every plan and pack with its price, and says it is a demo', async () => {
     await render(<PlansScreen />);
     expect(screen.getByText(DEMO_NOTE)).toBeTruthy();
@@ -116,4 +154,14 @@ it('is one tap from My genial', async () => {
   );
   await fireEvent.press(screen.getByRole('button', { name: /Plans and Sparks/ }));
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/plans'));
+});
+
+describe('the spawn form', () => {
+  it('shows the ticket price and what it includes', async () => {
+    await render(<SpawnForm initial={EMPTY_DRAFT} onSubmit={jest.fn()} />, {
+      wrapper: wrapperFor(createTestQueryClient()),
+    });
+    expect(screen.getByText('Spawn ticket: €4.99')).toBeTruthy();
+    for (const line of SPAWN_TICKET.includes) expect(screen.getByText(line)).toBeTruthy();
+  });
 });
