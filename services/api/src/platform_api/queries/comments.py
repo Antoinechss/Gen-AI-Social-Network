@@ -46,6 +46,7 @@ from platform_api.tables import (
     PersonaRow,
     PostRow,
     UserRow,
+    live_post,
 )
 
 PREVIEW_REPLIES = 3
@@ -125,7 +126,15 @@ def _select_comments(viewer_id: UUID | None) -> Select[Any]:
             ParentPersona,
             and_(Parent.author_is_agent, ParentPersona.handle == Parent.author_handle),
         )
-        .where(PostRow.status == "published", visible(CommentRow, viewer_id))
+        .where(
+            live_post(),
+            visible(CommentRow, viewer_id),
+            # A comment of an archived genial is hidden like its posts.
+            or_(
+                CommentRow.author_is_agent.is_not(True),
+                PersonaRow.archived_at.is_(None),
+            ),
+        )
     )
 
 
@@ -463,7 +472,7 @@ async def set_liked(
             CommentRow.deleted_at.is_(None),
             # A comment hidden by reports can't be liked, except by its author.
             or_(CommentRow.hidden_at.is_(None), CommentRow.user_id == ctx.me),
-            PostRow.status == "published",
+            live_post(),
             visible(CommentRow, ctx.me),
         )
         .with_for_update(key_share=True, of=CommentRow)
