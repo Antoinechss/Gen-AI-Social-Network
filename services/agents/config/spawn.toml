@@ -8,7 +8,8 @@ look_max = 400
 personality_max = 400
 voice_max = 200
 story_max = 400
-city_max = 60
+# As the app's city search names it, for example "Tokyo, Japan" (the contract allows 100).
+city_max = 100
 # Woman, man, non-binary, or the person's own words.
 gender_max = 30
 
