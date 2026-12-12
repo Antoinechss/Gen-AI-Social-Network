@@ -16,11 +16,6 @@ export const queryKeys = {
   map: ['map'] as const,
   signupOptions: ['signup-options'] as const,
 
-  /** Apart from the lists: a refresh of those mustn't hide the entries. */
-  spawnAvailable: ['spawn-available'] as const,
-  allSuggestions: ['spawn'] as const,
-  suggestions: (sort: string) => ['spawn', sort] as const,
-  mySuggestions: ['me', 'suggestions'] as const,
   myGenials: ['me', 'genials'] as const,
 
   comments: (postId: string) => ['comments', postId] as const,

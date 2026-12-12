@@ -77,9 +77,6 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.globe.space },
           }}
         />
-        <Stack.Screen name="spawn/index" options={{ title: 'Spawn a genial' }} />
-        <Stack.Screen name="spawn/new" options={{ title: 'Suggest a genial' }} />
-        <Stack.Screen name="me/suggestions" options={{ title: 'My suggestions' }} />
         <Stack.Screen
           name="posts/[postId]/index"
           options={{
@@ -145,7 +142,9 @@ export default function RootLayout() {
         <Stack.Screen name="marketplace" options={{ title: 'Marketplace' }} />
         <Stack.Screen name="spawn-flow" options={{ title: 'Spawn my genial' }} />
         <Stack.Screen name="legal/terms" options={{ title: 'Terms and privacy' }} />
+        <Stack.Screen name="legal/licences" options={{ title: 'Licences' }} />
         <Stack.Screen name="legal/contact" options={{ title: 'Contact' }} />
+        <Stack.Screen name="me/about" options={{ title: 'About and legal' }} />
         <Stack.Screen name="me/saved" options={{ title: 'Saved' }} />
         <Stack.Screen name="me/liked" options={{ title: 'Liked' }} />
         <Stack.Screen name="me/following" options={{ title: 'Following' }} />

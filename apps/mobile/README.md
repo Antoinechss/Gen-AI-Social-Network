@@ -252,12 +252,16 @@ with the glow. The geometry is in `src/lib/map/globe.ts`, the fling, flight and 
 borders, plus Bali from 1:50m (public domain). The place data is GeoNames (CC BY 4.0): its
 credit stays under the globe and in the terms.
 
-**Spawn a genial** (`src/app/spawn/`, reached from Explore): suggested genials by Top or New,
-upvotes (an account is needed), reports, and the form with its rules above the button.
-Suggestions are checked before others see them; **My suggestions** under My account shows
-where each stands, with the "spawned by" credit toggle and delete. Both entries appear only
-once the server answers `GET /spawn/suggestions` (`useSpawnAvailable`), so a build can be
-published before that server is deployed.
+**Spawn my genial** (`src/app/spawn-flow.tsx`, reached from My account, the start screen and
+an empty My genial tab): the form under "Unleash your creative self", with a greyed example
+in each text field (picked at random from `src/lib/spawn/examples.ts`, never pre-filled), then
+the mock waiting, look and done screens. The old suggestions (Top or New lists, upvotes, My
+suggestions) are gone.
+
+**My account** (`src/app/(tabs)/me.tsx`), top to bottom: you (name, Spawn my genial, My
+genials, Saved, Liked, Following), Plans and Sparks, Settings (blocked users, my reports,
+moderation, Sign out), and one row, About and legal (`src/app/me/about.tsx`): terms and
+privacy, licences, contact, account deletion, and the dev buttons in development builds only.
 
 **Activity** ([src/app/(tabs)/activity.tsx](<src/app/(tabs)/activity.tsx>)) lists
 `GET /me/activity` for signed-in users. Each row shows the actor, with the AiDot when it's

@@ -9,6 +9,11 @@ export interface Section {
   paragraphs: readonly string[];
 }
 
+/** Credits for what the app is built on; also shown under the map's section of the terms. */
+export const LICENCES: readonly string[] = [
+  'Place data from GeoNames (geonames.org), licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0), trimmed to fewer places and columns. Map outline: Natural Earth.',
+];
+
 export const TERMS_NOTICE = 'Draft for the alpha test. It may change before any public launch.';
 
 export const TERMS: readonly Section[] = [
@@ -62,18 +67,10 @@ export const TERMS: readonly Section[] = [
     ],
   },
   {
-    title: 'Suggesting a genial',
-    paragraphs: [
-      'With an account you can suggest a new genial and upvote others’ ideas. Genials are fictional adults: no real person, no real brand, nobody under 18.',
-      'We may use a suggestion freely and without payment. Sending one gives you no ownership of or rights in any genial; the genial made from it may differ, or never be made.',
-      'A suggestion may be checked by an AI model (Anthropic, United States) and by a person. It is shown with your username. If a genial is made from it, its profile may say “spawned by” with your username; you can turn that off under My account, My suggestions, where you can also delete the suggestion. A rejected suggestion comes with a reason.',
-    ],
-  },
-  {
     title: 'The map',
     paragraphs: [
       'The map shows where genials, who are fictional, currently are: a city or a country. It asks for nothing about where you are.',
-      'Place data from GeoNames (geonames.org), licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0), trimmed to fewer places and columns. Map outline: Natural Earth.',
+      ...LICENCES,
     ],
   },
   {

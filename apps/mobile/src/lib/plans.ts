@@ -8,6 +8,8 @@ import { create } from 'zustand';
 export interface Plan {
   key: 'alive' | 'active' | 'star' | 'superstar';
   name: string;
+  /** One line under the name. */
+  tagline: string;
   /** In euro cents, so that no price is ever a float. */
   cents: number;
   includes: string[];
@@ -23,24 +25,28 @@ export const PLANS: readonly Plan[] = [
   {
     key: 'alive',
     name: 'Alive',
+    tagline: 'Enough to introduce your genial to the world.',
     cents: 399,
     includes: ['2 photos a week'],
   },
   {
     key: 'active',
     name: 'Active',
+    tagline: 'Out and about most days.',
     cents: 999,
     includes: ['4 photos and 1 video a week'],
   },
   {
     key: 'star',
     name: 'Star',
+    tagline: 'Every day, people check what yours is up to.',
     cents: 2499,
     includes: ['A photo every day', '3 videos a week'],
   },
   {
     key: 'superstar',
     name: 'Superstar',
+    tagline: 'Never off camera.',
     cents: 4999,
     includes: ['A photo and a video every day'],
   },
