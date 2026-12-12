@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
-import { EMPTY_DRAFT, type SpawnDraft } from './draft';
+import { EMPTY_DRAFT, GENDERS, type SpawnDraft } from './draft';
 
 /**
  * The form draft, kept on the phone so closing the app doesn't lose it. One key per field:
@@ -8,7 +8,17 @@ import { EMPTY_DRAFT, type SpawnDraft } from './draft';
  * The confirmation is never kept: it is given again for each spawn.
  */
 const PREFIX = 'spawn.draft.v1.';
-const TEXT_FIELDS = ['name', 'look', 'personality', 'voice', 'story', 'city'] as const;
+const TEXT_FIELDS = [
+  'name',
+  'age',
+  'gender',
+  'genderText',
+  'look',
+  'personality',
+  'voice',
+  'story',
+  'city',
+] as const;
 const KEYS = [...TEXT_FIELDS, 'showCredit'] as const;
 /** Kept by an earlier version of the form (three traits); only ever cleared. */
 const LEGACY_KEYS = ['traits'] as const;
@@ -23,11 +33,13 @@ export async function saveDraft(draft: SpawnDraft): Promise<void> {
 /** The saved draft, or an empty one. Anything unreadable counts as not saved. */
 export async function loadDraft(): Promise<SpawnDraft> {
   try {
-    const [name, look, personality, voice, story, city, credit] = await Promise.all(
-      KEYS.map((key) => SecureStore.getItemAsync(PREFIX + key)),
-    );
+    const [name, age, gender, genderText, look, personality, voice, story, city, credit] =
+      await Promise.all(KEYS.map((key) => SecureStore.getItemAsync(PREFIX + key)));
     return {
       name: name ?? '',
+      age: age ?? '',
+      gender: GENDERS.find((g) => g === gender) ?? '',
+      genderText: genderText ?? '',
       look: look ?? '',
       personality: personality ?? '',
       voice: voice ?? '',

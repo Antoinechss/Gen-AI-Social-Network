@@ -81,6 +81,9 @@ describe('the pure parts', () => {
   it('makes a new genial from the form, with the figures of a new one', () => {
     const made = newGenial('a', {
       name: ' Mochi ',
+      age: '29',
+      gender: 'non-binary',
+      genderText: '',
       look: 'x',
       personality: ' Warm, calm and curious ',
       voice: 'v',
@@ -289,6 +292,8 @@ describe('spawning', () => {
     await render(<SpawnFlowScreen />);
     await wait(0);
     await type('Name', 'Mochi');
+    await type('Age', '29');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Non-binary' }));
     await type('Look', 'A cat');
     await type('Personality', 'Warm, calm and curious');
     await type('Voice', 'Soft');
