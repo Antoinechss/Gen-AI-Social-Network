@@ -44,6 +44,7 @@ from genai_social.db.agent_tables import (
 )
 from genai_social.db.engine import Sessions
 from genai_social.db.platform import PostgresPlatformClient
+from genai_social.db.platform_tables import PostRow
 from genai_social.db.story import PostgresStoryStore
 
 EVENTS = 100
@@ -81,6 +82,11 @@ class AgentLine:
     """By the admin."""
     archived: bool = False
     """Archived (ADR 0035): hidden from the app, its schedules stay paused."""
+    last_post_at: datetime | None = None
+    """Its latest published post."""
+    idle_days: int | None = None
+    """Whole days since its latest published post, or since it was created if it has
+    none: what the inactivity flag reads (None: not measured)."""
 
 
 @dataclass(frozen=True)
@@ -230,10 +236,24 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def _line(row: PersonaRow, paused: bool = False) -> AgentLine:
+def _line(
+    row: PersonaRow,
+    paused: bool = False,
+    last_post_at: datetime | None = None,
+    now: datetime | None = None,
+) -> AgentLine:
     name = row.data.get("core", {}).get("display_name", row.handle)
+    idle = (
+        None if now is None else max(0, (now - (last_post_at or row.created_at)).days)
+    )
     return AgentLine(
-        row.handle, name, row.status, paused, archived=row.archived_at is not None
+        row.handle,
+        name,
+        row.status,
+        paused,
+        archived=row.archived_at is not None,
+        last_post_at=last_post_at,
+        idle_days=idle,
     )
 
 
@@ -250,12 +270,26 @@ class PostgresAgentStore:
 
     async def agents(self) -> Sequence[AgentLine]:
         async with self._sessions() as session:
+            last = (
+                select(
+                    PostRow.persona_id,
+                    func.max(PostRow.published_at).label("last_post_at"),
+                )
+                .where(PostRow.status == "published")
+                .group_by(PostRow.persona_id)
+                .subquery()
+            )
             rows = await session.execute(
-                select(PersonaRow, PersonaPauseRow.persona_id)
+                select(PersonaRow, PersonaPauseRow.persona_id, last.c.last_post_at)
                 .outerjoin(PersonaPauseRow, PersonaPauseRow.persona_id == PersonaRow.id)
+                .outerjoin(last, last.c.persona_id == PersonaRow.id)
                 .order_by(PersonaRow.handle)
             )
-            return [_line(row, paused is not None) for row, paused in rows]
+            now = self._clock()
+            return [
+                _line(row, paused is not None, last_post_at, now)
+                for row, paused, last_post_at in rows
+            ]
 
     async def _persona(self, session: AsyncSession, handle: str) -> PersonaRow:
         row = await session.scalar(
