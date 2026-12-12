@@ -607,10 +607,20 @@ export interface paths {
      *     (see `GET /me/restrictions`).
      *
      *     The text is moderated before anything is made, and fails closed: a blocked form is a
-     *     `422` with code `spawn_blocked` and a short reason, and is not kept. Otherwise the
-     *     answer is a `202` with a spawn in status `creating`: the candidate looks are being
-     *     made. Poll `GET /spawn/genials/{spawn_id}` until it is `looks_ready`. A user may
-     *     start a limited number a day (`429`).
+     *     `422` with code `spawn_blocked` and a short reason, and is not kept. If the judge is
+     *     down the form is simply not judged: `503` with code `moderation_unavailable`; try
+     *     again later (this is not `spawn_blocked`). Otherwise the answer is a `202` with a spawn
+     *     in status `creating`: the candidate looks and voices are being made. Poll
+     *     `GET /spawn/genials/{spawn_id}` until it is `looks_ready`, or wait for the push sent
+     *     when the looks are ready.
+     *
+     *     A user has one active spawn at a time (`409` with code `active_spawn`, and the id of
+     *     that spawn in `detail`) and may start 2 a day (`429`, blocked forms included). While
+     *     spawning is switched off the answer is a `503` with code `spawns_paused`; the form is
+     *     not kept, try again later.
+     *
+     *     Send an `Idempotency-Key` to make a retry safe: the same user and key always return the
+     *     same spawn, whatever state it is in, and never start a second one.
      */
     post: operations['createSpawn'];
     delete?: never;
@@ -628,10 +638,21 @@ export interface paths {
     };
     /**
      * One of your spawns
-     * @description Where a spawn stands: `creating` (candidate looks are being made), `looks_ready`
-     *     (pick one, or ask for more), `spawning` (the look is chosen; the genial is being
-     *     set up), `spawned` (the genial exists, in `genial`; its intro video follows as its
-     *     first post) or `failed`. Only its owner can read it: anyone else gets a `404`.
+     * @description Where a spawn stands, and what the app shows for each `status`:
+     *
+     *     - `creating`: the looks and voices are being made. Show progress from `step`, and poll.
+     *     - `looks_ready`: pick one look and one voice (or ask for new looks) before `expires_at`.
+     *     - `spawning`: the pick is made and the genial is being set up. Show progress from
+     *       `step`, and poll.
+     *     - `spawned`: the genial exists, in `genial`. It stays hidden (`MyGenial.visibility`)
+     *       until its intro is approved; the intro video is its first post.
+     *     - `failed`: it could not be made; show a message from `failure_reason` and let the
+     *       person start again. The ticket is `refunded`.
+     *     - `expired`: left untouched for 72 hours while `looks_ready`; the ticket is
+     *       `released`. Say so, and let the person start again.
+     *
+     *     Files in the answer (`image_url`, `audio_url`) are links that work for 10 minutes: read
+     *     the spawn again for new ones. Only its owner can read a spawn: anyone else gets a `404`.
      */
     get: operations['getSpawn'];
     put?: never;
@@ -656,7 +677,8 @@ export interface paths {
      * @description Replaces the candidate looks with a new set of three. A spawn has `tries_max` sets in
      *     all, the first one included; when they are used up this is a `409` with code
      *     `no_tries_left`. Only while the spawn is `looks_ready` (otherwise a `409` with code
-     *     `spawn_not_ready`). Answers with the spawn in status `creating`.
+     *     `spawn_not_ready`). The voice samples are kept: only the looks are made again. Answers
+     *     with the spawn in status `creating`.
      */
     post: operations['requestSpawnLooks'];
     delete?: never;
@@ -665,7 +687,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/spawn/genials/{spawn_id}/look': {
+  '/spawn/genials/{spawn_id}/choice': {
     parameters: {
       query?: never;
       header?: never;
@@ -674,13 +696,19 @@ export interface paths {
     };
     get?: never;
     /**
-     * Pick the look
-     * @description Chooses one of the current candidate looks and sets the genial up. Only while the
-     *     spawn is `looks_ready` (otherwise a `409` with code `spawn_not_ready`). A look that
-     *     isn't one of the current candidates is a `422`. Answers with the spawn in status
-     *     `spawning`; poll it until `spawned`.
+     * Pick the look and the voice
+     * @description Chooses one of the current candidate looks and one of the current voice samples, and
+     *     sets the genial up. **Choosing the voice is the approval of that designed voice**: the
+     *     voice is the one the person heard. Only while the spawn is `looks_ready` and before its
+     *     `expires_at`.
+     *
+     *     Sending the same pick twice answers `200` both times (a double tap). A different pick,
+     *     or a spawn in any other status, is a `409` with code `spawn_not_ready`; a spawn that
+     *     expired is a `409` with code `spawn_expired`. A look or voice that isn't one of the
+     *     current candidates is a `422`. Answers with the spawn in status `spawning`; poll it
+     *     until `spawned`.
      */
-    put: operations['chooseSpawnLook'];
+    put: operations['chooseSpawn'];
     post?: never;
     delete?: never;
     options?: never;
@@ -705,6 +733,40 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/push-token': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Register this device for push notifications
+     * @description Stores the device's Expo push token so the API can send pushes: your looks are ready,
+     *     your genial is live, your genial's intro is being remade or was archived. Call it after
+     *     signing in and whenever the token changes. A signed-in user only: an anonymous token
+     *     gets a `403` with code `sign_in_required`.
+     *
+     *     Idempotent: the same token again changes nothing. A token belongs to one account: if it
+     *     was registered by another one (the phone changed hands) it moves to this account.
+     *     A person may have several devices, so tokens add up. A token the push service reports as
+     *     dead is dropped by the server.
+     */
+    put: operations['registerPushToken'];
+    post?: never;
+    /**
+     * Stop push notifications on this device
+     * @description Removes one device's token, for example on sign-out, so the next person to use the phone
+     *     gets nothing meant for you. Pass the token in the query: the other devices keep theirs.
+     *     Idempotent: a token that isn't registered is also a `204`. A signed-in user only.
+     */
+    delete: operations['deletePushToken'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1350,13 +1412,29 @@ export interface components {
        */
       confirmed_original: true;
     };
-    /** @description The look to keep. */
-    ChooseLookRequest: {
+    /** @description The look and the voice to keep. */
+    ChooseSpawnRequest: {
       /**
        * Format: uuid
        * @description Id of one of the spawn's current candidate looks.
        */
       look_id: string;
+      /**
+       * Format: uuid
+       * @description Id of one of the spawn's current voice samples. Choosing it approves that voice.
+       */
+      voice_id: string;
+    };
+    /** @description An Expo push token, as `expo-notifications` returns it. */
+    PushToken: string;
+    /** @description A device to send push notifications to. */
+    PushTokenRequest: {
+      token: components['schemas']['PushToken'];
+      /**
+       * @description The device's operating system.
+       * @enum {string}
+       */
+      platform: 'ios' | 'android';
     };
     /** @description One candidate look for the genial. */
     SpawnLook: {
@@ -1367,7 +1445,7 @@ export interface components {
       id: string;
       /**
        * Format: uri
-       * @description The candidate's picture. Public, and loaded without a token.
+       * @description The candidate's picture. A link that works for 10 minutes and needs no token; read the spawn again for a new one.
        */
       image_url: string;
     };
@@ -1379,14 +1457,33 @@ export interface components {
        */
       id: string;
       /**
-       * @description `creating`: candidate looks are being made. `looks_ready`: pick one, or try again. `spawning`: the look is chosen and the genial is being set up. `spawned`: the genial exists. `failed`: it could not be made; start again.
+       * @description `creating`: the looks and voices are being made. `looks_ready`: pick a look and a voice, or try again for new looks. `spawning`: the pick is made and the genial is being set up. `spawned`: the genial exists. `failed`: it could not be made (see `failure_reason`); start again. `expired`: untouched for 72 hours in `looks_ready`; start again.
        * @enum {string}
        */
-      status: 'creating' | 'looks_ready' | 'spawning' | 'spawned' | 'failed';
+      status: 'creating' | 'looks_ready' | 'spawning' | 'spawned' | 'failed' | 'expired';
+      /** @description What is being made right now, to show progress; `null` when nothing is (for example `looks_ready`, or a spawn that ended). These are codes: the app writes the text. `queued`: waiting for a free slot. `writing_profile`: the character is being written. `drawing_looks`: the candidate looks are being drawn. `making_voices`: the voice samples are being made. `drawing_angles`: the other angles of the chosen look. `setting_up`: the genial is being created. `paused`: spawning is switched off for a moment; it resumes by itself, so say it will finish soon. */
+      step:
+        | (
+            | 'queued'
+            | 'writing_profile'
+            | 'drawing_looks'
+            | 'making_voices'
+            | 'drawing_angles'
+            | 'setting_up'
+            | 'paused'
+          )
+        | null;
+      /** @description Why a `failed` spawn failed; `null` otherwise. `looks_failed`: not three acceptable looks could be made. `provider_error`: a service we use failed. `timed_out`: it took too long. `busy`: no room in today's budget for 30 minutes. `cancelled`: the account was erased. Never a provider's own message: the app writes the text. */
+      failure_reason:
+        ('looks_failed' | 'provider_error' | 'timed_out' | 'busy' | 'cancelled') | null;
+      /** @description When a `looks_ready` spawn expires if nothing is picked; `null` in any other status. Reading the spawn does not extend it. */
+      expires_at: components['schemas']['Timestamp'] | null;
       /** @description The name from the form. */
       name: string;
-      /** @description The current candidate looks (three when `looks_ready`, empty while `creating` the first set). */
+      /** @description The current candidate looks (three when `looks_ready`, empty while `creating` the first set). After the pick, only the chosen one. */
       looks: components['schemas']['SpawnLook'][];
+      /** @description The current voice samples (three when `looks_ready`, empty before). After the pick, only the chosen one. New looks keep the same voices. */
+      voices: components['schemas']['SpawnVoice'][];
       /** @description Sets of looks made so far, the first included. */
       tries_used: number;
       /** @description Sets of looks a spawn may have in all. */
@@ -1396,6 +1493,16 @@ export interface components {
        * @description The look picked; `null` until then.
        */
       chosen_look_id: string | null;
+      /**
+       * Format: uuid
+       * @description The voice picked; `null` until then.
+       */
+      chosen_voice_id: string | null;
+      /**
+       * @description The spawn ticket (simulated for now: nothing is charged). `held` while the spawn runs and nothing is picked, `consumed` once the pick is made, `released` when the spawn `expired`, `refunded` when it `failed` before the genial existed.
+       * @enum {string}
+       */
+      ticket: 'held' | 'consumed' | 'released' | 'refunded';
       /** @description The genial once `spawned`; otherwise `null`. */
       genial: components['schemas']['AgentSummary'] | null;
       created_at: components['schemas']['Timestamp'];
@@ -1406,9 +1513,24 @@ export interface components {
       name: string;
       /**
        * Format: uri
-       * @description The picture. Public, and loaded without a token.
+       * @description The picture. A link that works for 10 minutes and needs no token; read the genial again for a new one.
        */
       image_url: string;
+    };
+    /** @description One candidate voice for the genial, a short sample to listen to. */
+    SpawnVoice: {
+      /**
+       * Format: uuid
+       * @description Voice id.
+       */
+      id: string;
+      /**
+       * Format: uri
+       * @description The sample. A link that works for 10 minutes and needs no token; read the spawn again for a new one.
+       */
+      audio_url: string;
+      /** @description Length of the sample, in seconds. */
+      duration_s: number;
     };
     /** @description A genial you spawned, with what only its owner sees. */
     MyGenial: components['schemas']['AgentSummary'] & {
@@ -1426,6 +1548,24 @@ export interface components {
       followers_count: number;
       /** @description Whether the genial says "spawned by" with your username. */
       show_credit: boolean;
+      /**
+       * @description `hidden` until the owner of the platform approves the genial's intro: only you see it, and it is in no list, search or map. `public` after.
+       * @enum {string}
+       */
+      visibility: 'hidden' | 'public';
+      /** @description The genial's intro video, which is reviewed before the genial goes public. The app says "your genial is waiting for its intro" while it isn't `approved`. */
+      intro: {
+        /**
+         * @description `pending`: not started. `making`: the video is being made. `in_review`: waiting for approval. `remake`: a first rejection; it is being made again. `approved`: the genial is public. `rejected`: a second rejection; the genial is archived and the ticket refunded.
+         * @enum {string}
+         */
+        status: 'pending' | 'making' | 'in_review' | 'remake' | 'approved' | 'rejected';
+        /**
+         * @description Free remakes left after a rejection (one in all).
+         * @enum {integer}
+         */
+        remakes_left: 0 | 1;
+      };
       /** @description Reference angles of the look, in turning order; empty until they are made. */
       angles: components['schemas']['MyGenialAngle'][];
       created_at: components['schemas']['Timestamp'];
@@ -2042,7 +2182,7 @@ export interface components {
         'application/problem+json': components['schemas']['Problem'];
       };
     };
-    /** @description The request conflicts with existing state (e.g. username or account taken, or a spawn in the wrong step). */
+    /** @description The request conflicts with existing state (e.g. username or account taken, or a spawn in the wrong step or expired). */
     Conflict: {
       headers: {
         [name: string]: unknown;
@@ -2120,6 +2260,11 @@ export interface components {
      * @example 5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d
      */
     CommentId: string;
+    /**
+     * @description A fresh uuid per attempt, reused when the same attempt is retried. The same user and key return the same result, whatever its state.
+     * @example 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+     */
+    IdempotencyKey: string;
     /**
      * @description Spawn id.
      * @example 2a4c6e80-1b3d-4f5a-9c7e-8d0f1a3b5c7e
@@ -3173,7 +3318,13 @@ export interface operations {
   createSpawn: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /**
+         * @description A fresh uuid per attempt, reused when the same attempt is retried. The same user and key return the same result, whatever its state.
+         * @example 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+         */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey'];
+      };
       path?: never;
       cookie?: never;
     };
@@ -3195,8 +3346,48 @@ export interface operations {
       };
       401: components['responses']['Unauthorized'];
       403: components['responses']['Forbidden'];
-      422: components['responses']['UnprocessableEntity'];
+      /** @description You already have a spawn in progress. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "type": "https://docs.example.com/problems/active-spawn",
+           *       "title": "A spawn is already in progress",
+           *       "status": 409,
+           *       "code": "active_spawn",
+           *       "detail": "2a4c6e80-1b3d-4f5a-9c7e-8d0f1a3b5c7e"
+           *     }
+           */
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description The request is invalid, or the form was blocked by moderation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       429: components['responses']['TooManyRequests'];
+      /** @description Spawning is not available right now; try again later. */
+      503: {
+        headers: {
+          /**
+           * @description Seconds to wait before retrying.
+           * @example 300
+           */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   getSpawn: {
@@ -3259,7 +3450,7 @@ export interface operations {
       429: components['responses']['TooManyRequests'];
     };
   };
-  chooseSpawnLook: {
+  chooseSpawn: {
     parameters: {
       query?: never;
       header?: never;
@@ -3272,14 +3463,14 @@ export interface operations {
       };
       cookie?: never;
     };
-    /** @description The chosen look. */
+    /** @description The chosen look and voice. */
     requestBody: {
       content: {
-        'application/json': components['schemas']['ChooseLookRequest'];
+        'application/json': components['schemas']['ChooseSpawnRequest'];
       };
     };
     responses: {
-      /** @description The look is chosen; the genial is being set up. */
+      /** @description The pick is made; the genial is being set up. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -3323,6 +3514,59 @@ export interface operations {
         content: {
           'application/json': components['schemas']['MyGenialPage'];
         };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      422: components['responses']['UnprocessableEntity'];
+    };
+  };
+  registerPushToken: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The device's token and platform. */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PushTokenRequest'];
+      };
+    };
+    responses: {
+      /** @description The token is registered. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      422: components['responses']['UnprocessableEntity'];
+    };
+  };
+  deletePushToken: {
+    parameters: {
+      query: {
+        /**
+         * @description The Expo push token to remove.
+         * @example ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]
+         */
+        token: components['schemas']['PushToken'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The token is no longer registered. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       401: components['responses']['Unauthorized'];
       403: components['responses']['Forbidden'];
