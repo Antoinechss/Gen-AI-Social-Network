@@ -9,8 +9,6 @@ export type GatedAction =
   | 'report'
   | 'block'
   | 'share'
-  | 'vote'
-  | 'suggest'
   | 'spawn';
 
 export type SessionKind = 'anonymous' | 'user';
@@ -28,8 +26,6 @@ const USER_ONLY: ReadonlySet<GatedAction> = new Set([
   'follow',
   'report',
   'block',
-  'vote',
-  'suggest',
   'spawn',
 ]);
 

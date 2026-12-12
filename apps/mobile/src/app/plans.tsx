@@ -31,11 +31,9 @@ export default function PlansScreen() {
               <Text variant="heading" accessibilityRole="header">
                 {item.name}
               </Text>
-              <Text variant="heading">{euro(item.cents)}</Text>
+              <Text variant="heading">{euro(item.cents)}/month</Text>
             </View>
-            <Text variant="small" tone="secondary">
-              per month
-            </Text>
+            <Text tone="secondary">{item.tagline}</Text>
             {item.includes.map((line) => (
               <View key={line} style={styles.include}>
                 <Icon name="check" size={16} color={colors.text.primary} />
@@ -54,7 +52,7 @@ export default function PlansScreen() {
               accessibilityLabel={
                 current
                   ? `${item.name}, chosen`
-                  : `Buy ${item.name}, ${euro(item.cents)}. ${DEMO_NOTE}`
+                  : `Buy ${item.name}, ${euro(item.cents)} a month. ${DEMO_NOTE}`
               }
               onPress={() => void buyPlan(item.key)}
             />

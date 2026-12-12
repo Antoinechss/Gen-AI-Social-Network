@@ -35,7 +35,7 @@ const SERVED: ApiMyGenial = {
   origin: 'spawned',
   spawned_by: null,
   location: { city: 'Tokyo', country: 'JP', country_name: 'Japan' },
-  traits: ['warm', 'calm', 'curious'],
+  personality: 'Warm, calm and curious.',
   story_start: 'A tea shop.',
   status_line: 'At the tea shop.',
   posts_count: 3,
@@ -82,7 +82,7 @@ describe('the pure parts', () => {
     const made = newGenial('a', {
       name: ' Mochi ',
       look: 'x',
-      traits: [' Warm', 'Calm ', 'Curious'],
+      personality: ' Warm, calm and curious ',
       voice: 'v',
       story: ' A tea shop ',
       city: 'Tokyo, Japan',
@@ -93,7 +93,7 @@ describe('the pure parts', () => {
       ownerId: 'a',
       name: 'Mochi',
       city: 'Tokyo, Japan',
-      traits: ['Warm', 'Calm', 'Curious'],
+      personality: 'Warm, calm and curious',
       story: 'A tea shop',
       showCredit: false,
       posts: 0,
@@ -153,7 +153,7 @@ describe('the My genial screen', () => {
     expect(screen.getByRole('button', { name: 'Spawn my genial' })).toBeTruthy();
   });
 
-  it('shows the genial: look, name, city, status, figures, traits, story, nudge and plan', async () => {
+  it('shows the genial: look, name, city, status, figures, personality, story, nudge and plan', async () => {
     await seed(0);
     await render(<MyGenialScreen />);
     expect(screen.getByRole('header', { name: 'Mochi' })).toBeTruthy();
@@ -161,8 +161,7 @@ describe('the My genial screen', () => {
     expect(screen.getByLabelText(/^Now: /)).toBeTruthy();
     expect(screen.getByLabelText('Posts: 12')).toBeTruthy();
     expect(screen.getByLabelText('Followers: 340')).toBeTruthy();
-    for (const trait of ['Warm', 'Curious', 'Dry-witted'])
-      expect(screen.getByText(trait)).toBeTruthy();
+    expect(screen.getByText('Warm, curious and a little dry-witted.')).toBeTruthy();
     expect(screen.getByText(/^Wakes up in a tea shop/)).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Plan' })).toBeTruthy();
     expect(screen.getByText(/^Coming soon: see what/)).toBeTruthy();
@@ -291,9 +290,7 @@ describe('spawning', () => {
     await wait(0);
     await type('Name', 'Mochi');
     await type('Look', 'A cat');
-    await type('Personality trait 1', 'Warm');
-    await type('Personality trait 2', 'Calm');
-    await type('Personality trait 3', 'Curious');
+    await type('Personality', 'Warm, calm and curious');
     await type('Voice', 'Soft');
     await type('Story start', 'A tea shop');
     await type('Home city', 'tok');

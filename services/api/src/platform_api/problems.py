@@ -83,16 +83,6 @@ def invalid_token() -> Problem:
     )
 
 
-def suggestion_blocked(reason: str) -> Problem:
-    return Problem(
-        422,
-        "suggestion_blocked",
-        "Suggestion blocked",
-        reason,
-        errors=[("/concept", reason)],
-    )
-
-
 def account_too_new() -> Problem:
     return Problem(
         403,

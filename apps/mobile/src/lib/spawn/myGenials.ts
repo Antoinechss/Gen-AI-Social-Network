@@ -20,7 +20,7 @@ export interface MyGenial {
   ownerId: string;
   name: string;
   city: string;
-  traits: string[];
+  personality: string;
   story: string;
   /** The line under "Now". Mock. */
   status: string;
@@ -94,7 +94,7 @@ export function newGenial(ownerId: string, draft: SpawnDraft): MyGenial {
     ownerId,
     name: draft.name.trim(),
     city: draft.city ?? '',
-    traits: draft.traits.map((t) => t.trim()),
+    personality: draft.personality.trim(),
     story: draft.story.trim(),
     status: 'Just arrived. Unpacking.',
     posts: 0,
@@ -113,7 +113,7 @@ export function mockGenial(ownerId: string, seed: number): MyGenial {
     ownerId,
     name: names[seed % names.length]!,
     city: cities[seed % cities.length]!,
-    traits: ['Warm', 'Curious', 'Dry-witted'],
+    personality: 'Warm, curious and a little dry-witted.',
     story: 'Wakes up in a tea shop with no memory of the night before, and a very good scarf.',
     status: MOCK_STATUSES[seed % MOCK_STATUSES.length]!,
     posts: 12 + seed * 7,
@@ -130,7 +130,7 @@ export function fromApi(genial: ApiMyGenial, ownerId: string): MyGenial {
     ownerId,
     name: genial.display_name,
     city: genial.location ? placeName(genial.location) : '',
-    traits: genial.traits,
+    personality: genial.personality,
     story: genial.story_start,
     status: genial.status_line ?? '',
     posts: genial.posts_count,

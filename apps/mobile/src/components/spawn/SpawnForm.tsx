@@ -7,6 +7,7 @@ import { Button, Text, TextField } from '@/components/ui';
 import { CONFIRMATION, LIMITS, firstProblem, type SpawnDraft } from '@/lib/spawn/draft';
 import { euro, SPAWN_TICKET } from '@/lib/plans';
 import { saveDraft } from '@/lib/spawn/draftStore';
+import { pickExamples } from '@/lib/spawn/examples';
 import { searchCities } from '@/lib/spawn/mock';
 import { colors, radius, space, touchTarget } from '@/theme';
 
@@ -33,11 +34,8 @@ export function SpawnForm({
     setDraft((current) => ({ ...current, [key]: value }));
   const problem = firstProblem(draft);
 
-  const setTrait = (index: number, value: string) =>
-    set(
-      'traits',
-      draft.traits.map((t, i) => (i === index ? value : t)),
-    );
+  // Chosen once per visit: placeholders only, never typed into a field.
+  const [examples] = useState(() => pickExamples());
 
   return (
     <ScrollView
@@ -47,7 +45,7 @@ export function SpawnForm({
     >
       <View style={styles.column}>
         <Text variant="title" accessibilityRole="header">
-          Spawn my genial
+          Unleash your creative self
         </Text>
 
         <Field label="Name" counter={`${draft.name.length}/${LIMITS.nameMax}`}>
@@ -55,6 +53,7 @@ export function SpawnForm({
             value={draft.name}
             onChangeText={(value) => set('name', value)}
             accessibilityLabel="Name"
+            placeholder={examples.name}
             maxLength={LIMITS.nameMax}
             autoCorrect={false}
           />
@@ -66,22 +65,22 @@ export function SpawnForm({
             value={draft.look}
             onChangeText={(value) => set('look', value)}
             accessibilityLabel="Look"
+            placeholder={examples.look}
             maxLength={LIMITS.textMax}
             multiline
           />
         </Field>
 
-        <Field label="Personality">
-          {draft.traits.map((trait, index) => (
-            <TextField
-              key={index}
-              value={trait}
-              onChangeText={(value) => setTrait(index, value)}
-              accessibilityLabel={`Personality trait ${index + 1}`}
-              maxLength={LIMITS.traitMax}
-              autoCorrect={false}
-            />
-          ))}
+        <Field label="Personality" counter={`${draft.personality.length}/${LIMITS.personalityMax}`}>
+          <TextField
+            style={styles.paragraph}
+            value={draft.personality}
+            onChangeText={(value) => set('personality', value)}
+            accessibilityLabel="Personality"
+            placeholder={examples.personality}
+            maxLength={LIMITS.personalityMax}
+            multiline
+          />
         </Field>
 
         <Field label="Voice">
@@ -89,6 +88,7 @@ export function SpawnForm({
             value={draft.voice}
             onChangeText={(value) => set('voice', value)}
             accessibilityLabel="Voice"
+            placeholder={examples.voice}
             maxLength={LIMITS.voiceMax}
           />
         </Field>
@@ -99,6 +99,7 @@ export function SpawnForm({
             value={draft.story}
             onChangeText={(value) => set('story', value)}
             accessibilityLabel="Story start"
+            placeholder={examples.story}
             maxLength={LIMITS.textMax}
             multiline
           />

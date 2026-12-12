@@ -2,7 +2,7 @@
 export interface SpawnDraft {
   name: string;
   look: string;
-  traits: string[];
+  personality: string;
   voice: string;
   story: string;
   city: string | null;
@@ -16,14 +16,13 @@ export const LIMITS = {
   nameMax: 20,
   textMax: 400,
   voiceMax: 80,
-  traits: 3,
-  traitMax: 30,
+  personalityMax: 400,
 } as const;
 
 export const EMPTY_DRAFT: SpawnDraft = {
   name: '',
   look: '',
-  traits: ['', '', ''],
+  personality: '',
   voice: '',
   story: '',
   city: null,
@@ -42,11 +41,9 @@ export function firstProblem(draft: SpawnDraft): string | null {
   }
   if (draft.look.trim() === '') return 'Describe the look';
   if (draft.look.length > LIMITS.textMax) return `Look: up to ${LIMITS.textMax} characters`;
-  if (draft.traits.length !== LIMITS.traits || draft.traits.some((t) => t.trim() === '')) {
-    return `Write ${LIMITS.traits} personality traits`;
-  }
-  if (draft.traits.some((t) => t.length > LIMITS.traitMax)) {
-    return `Traits: up to ${LIMITS.traitMax} characters each`;
+  if (draft.personality.trim() === '') return 'Describe the personality';
+  if (draft.personality.length > LIMITS.personalityMax) {
+    return `Personality: up to ${LIMITS.personalityMax} characters`;
   }
   if (draft.voice.trim() === '') return 'Write a voice';
   if (draft.voice.length > LIMITS.voiceMax) return `Voice: up to ${LIMITS.voiceMax} characters`;

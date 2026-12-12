@@ -10,7 +10,7 @@ import { queryKeys } from '../queryKeys';
 import type { ReportReason } from '../types';
 
 export interface ReportInput {
-  targetType: 'post' | 'comment' | 'username' | 'suggestion';
+  targetType: 'post' | 'comment' | 'username';
   targetId: string;
   reason: ReportReason;
   details?: string;

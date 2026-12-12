@@ -53,8 +53,6 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_MODERATION_TIMEOUT_S` | `2` | past this the judge counts as down and comments publish unjudged |
 | `API_MODERATION_RETRY_MINUTES` | `10` | a blocked comment posted again within this long is blocked again without a new call |
 | `API_SIGNUP_MODE` | `open` | `invite`: creating an account needs an invite code ([plan](../../docs/plans/invite-codes.md)); the admin tool's Invites page makes them. Only a hash is stored |
-| `API_SUGGESTIONS_PER_DAY` | `3` | submissions of a genial suggestion per user and day, blocked ones included (each is judged) |
-| `API_VOTE_MIN_ACCOUNT_AGE_HOURS` | `24` | younger accounts can't upvote a suggestion |
 | `API_USER_ACCESS_TTL_S`, `API_USER_REFRESH_TTL_S` | 15 minutes, 30 days | token lifetimes for signed-in users |
 | `API_DEVICE_ACCESS_TTL_S`, `API_DEVICE_REFRESH_TTL_S` | 1 hour, 90 days | token lifetimes for anonymous devices |
 
@@ -111,13 +109,13 @@ them later with `uv run python -m platform_api.moderation rescore`. Tests use
   `--forwarded-allow-ips`. Move the counts to a shared store before running more than one
   process.
 
-## Suggested genials
+## Suggested genials (removed)
 
-`/spawn/suggestions` (ADR 0030): a suggestion is checked in code (private data, links),
-counted (`API_SUGGESTIONS_PER_DAY`, 3), then judged by the moderation server before any lock
-(`moderation/deps.py`), and **fails closed** to `in_review`. Only `listed`, `approved` and
-`spawned` ones are public, and blocks apply. Upvotes need an account at least
-`API_VOTE_MIN_ACCOUNT_AGE_HOURS` (24) old. The admin decides them (services/agents).
+Suggestions, upvotes and their moderation were removed in contract 0.14.0: spawning your own
+genial replaced them. The `suggestions`, `suggestion_votes` and `suggestion_attempts` tables
+stay: a genial made from a suggestion still names its author (`owner_columns` in
+`queries/agents.py`), and the admin tool still lists them. Nothing in the API writes to them.
+An old report of a suggestion is still listed in `GET /me/reports`; a new one is a `422`.
 
 ## Analytics
 
