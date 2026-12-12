@@ -20,3 +20,4 @@ for module in (auth, me, discovery, agents, posts, comments, engagement, spawn):
     router.include_router(module.router)
 
 media_router = media.router
+spawn_media_router = media.spawn_router

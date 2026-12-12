@@ -29,6 +29,7 @@ LIMITS = {
     "app_events": 60,
     "report": 20,
     "appeal": 5,
+    "spawn_action": 30,  # try again, pick: cheap, but each moves the pipeline
 }
 
 

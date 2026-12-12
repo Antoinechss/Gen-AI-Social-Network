@@ -29,6 +29,8 @@ CONTENT_TYPES = {
     "png": "image/png",
     "jpg": "image/jpeg",
     "webp": "image/webp",
+    "mp3": "audio/mpeg",  # a spawn's voice samples: never a post's
+    "wav": "audio/wav",
 }
 NAME = re.compile(rf"[0-9a-f-]{{36}}\.(?:{'|'.join(CONTENT_TYPES)})")
 
