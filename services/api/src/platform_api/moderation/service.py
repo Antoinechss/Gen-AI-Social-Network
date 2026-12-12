@@ -21,10 +21,15 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from platform_api.moderation.classifier import Classifier, ClassifierDown
+from platform_api.moderation.classifier import Classifier, ClassifierDown, Kind
 from platform_api.moderation.rules import private_data
 from platform_api.moderation.verdict import Verdict
-from platform_api.problems import Problem, validation_failed
+from platform_api.problems import (
+    Problem,
+    moderation_unavailable,
+    spawn_blocked,
+    validation_failed,
+)
 from platform_api.tables import (
     CommentRow,
     ModerationBlockRow,
@@ -65,7 +70,7 @@ class Moderator:
     def enabled(self) -> bool:
         return self.classifier is not None
 
-    async def judge(self, text: str, kind: Literal["comment", "username"]) -> Judgement:
+    async def judge(self, text: str, kind: Kind) -> Judgement:
         if (rule := private_data(text)) is not None:
             return Judgement(rule, scored=True)  # code first: free, and always there
         if self.classifier is None:
@@ -181,6 +186,37 @@ async def screen_comment(
         await session.commit()
         raise blocked(reason, "/text")
     return judgement
+
+
+def refuse_private_data(text: str) -> None:
+    """The code rules on a spawn form: free, and always there. A 422 `spawn_blocked`."""
+    if (rule := private_data(text)) is not None:
+        raise spawn_blocked(rule.reason)
+
+
+async def judge_spawn_form(moderator: Moderator, text: str) -> Verdict:
+    """The judge for a spawn form (ADR 0038): before the request takes a lock or a
+    connection, and failing CLOSED. A judge that is off or doesn't answer is a 503
+    `moderation_unavailable`: the form was not judged, which is not a refusal. Otherwise the
+    verdict, whatever it is: see `spawn_refusal`."""
+    if moderator.classifier is None:
+        raise moderation_unavailable()
+    try:
+        return await moderator.classifier.judge(text, "spawn")
+    except ClassifierDown:
+        raise moderation_unavailable() from None
+
+
+def spawn_refusal(verdict: Verdict) -> Problem | None:
+    """Only a clear `publish` makes a genial. A block is a 422 `spawn_blocked` with the
+    fixed sentence of its category; a queue would need a person to look, which nobody
+    does for a form, so it is refused too."""
+    if verdict.tier == "publish":
+        return None
+    if verdict.tier == "queue":
+        why = f" {verdict.reason}" if verdict.categories else ""
+        return spawn_blocked(f"This needs a moderator's look first.{why}")
+    return spawn_blocked(verdict.reason)
 
 
 async def judge_username(moderator: Moderator, username: str) -> Judgement:

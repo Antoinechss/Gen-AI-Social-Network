@@ -22,6 +22,7 @@ from platform_api.rate_limit import RateLimiter
 from platform_api.restrictions import refuse_banned
 from platform_api.security import AccessTokens, Identity, Passwords
 from platform_api.settings import Settings
+from platform_api.spawn_links import SpawnLinks
 from platform_api.tables import DeviceRow, UserRow
 
 Lock = Literal["none", "keep", "change"]
@@ -39,6 +40,7 @@ class Services:
     passwords: Passwords
     limiter: RateLimiter
     moderator: Moderator
+    spawn_links: SpawnLinks
     files: MediaFiles | None
     """Local media storage, which this service serves. None with object storage."""
 

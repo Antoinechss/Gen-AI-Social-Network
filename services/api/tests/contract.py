@@ -20,10 +20,6 @@ METHODS = ("get", "post", "put", "patch", "delete")
 schema = schemathesis.openapi.from_path(SPEC)
 paths: dict[str, dict[str, Any]] = schema.raw_schema["paths"]
 NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {
-    ("POST", "/spawn/genials"),
-    ("GET", "/spawn/genials/{spawn_id}"),
-    ("POST", "/spawn/genials/{spawn_id}/looks"),
-    ("PUT", "/spawn/genials/{spawn_id}/choice"),
     ("PUT", "/me/push-token"),
     ("DELETE", "/me/push-token"),
 }
@@ -98,11 +94,16 @@ class ContractClient:
         status: int = 200,
         json: Any = None,
         params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> Any:
         """Send a request, check its response, and return its JSON body (if any)."""
-        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        sent = {"Authorization": f"Bearer {token}"} if token else {}
         response = self.http.request(
-            method, PREFIX + path, headers=headers, json=json, params=params
+            method,
+            PREFIX + path,
+            headers=sent | (headers or {}),
+            json=json,
+            params=params,
         )
         check_response(method, find_path(method, path), response)
         assert response.status_code == status, response.text

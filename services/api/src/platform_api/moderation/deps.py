@@ -7,10 +7,10 @@ caller dependency that follows does.
 """
 
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import Depends
+from fastapi import Depends, Header
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,12 +19,15 @@ from platform_api.context import Credentials, Services, ServicesDep
 from platform_api.moderation.service import (
     Judgement,
     Prejudged,
+    judge_spawn_form,
     judge_username,
     prejudge_comment,
+    refuse_private_data,
+    spawn_refusal,
 )
 from platform_api.moderation.verdict import Verdict
 from platform_api.problems import Problem
-from platform_api.queries import invites
+from platform_api.queries import invites, spawn
 from platform_api.queries.posts import require_post
 from platform_api.restrictions import refuse_banned, refuse_muted
 from platform_api.tables import UserRow
@@ -129,6 +132,58 @@ async def judge_signup(
     return JudgedSignup(body, await judge_username(services.moderator, body.username))
 
 
+@dataclass(frozen=True)
+class JudgedSpawn:
+    request: schemas.CreateSpawnRequest
+    form: dict[str, Any] | None
+    """The form to keep; None when the spawn already exists (`replay`) or the caller
+    isn't a user (the route says why)."""
+    key: UUID | None
+    replay: UUID | None = None
+    """The spawn an earlier request with the same `Idempotency-Key` made."""
+    attempt: UUID | None = None
+
+
+async def judge_new_spawn(
+    services: ServicesDep,
+    credentials: Credentials,
+    body: schemas.CreateSpawnRequest,
+    idempotency_key: Annotated[UUID | None, Header()] = None,
+) -> JudgedSpawn:
+    """Everything before the form is kept, in the order that spends least: the free
+    checks, the kill switch, the one active spawn, the 2 a day, then the paid judgement,
+    which fails closed (ADR 0038). No lock is held and no connection is used during the
+    call. A refused form is not kept, but its attempt is: it was a paid call."""
+    user = _user_id(services, credentials)
+    if user is None:  # not signed in: the route's own dependency answers
+        return JudgedSpawn(body, None, idempotency_key)
+    form = spawn.clean_form(body)
+    config = services.settings
+    async with services.sessions() as session:
+        await refuse_banned(session, user)
+        await refuse_muted(session, user)
+        replay = await spawn.precheck(
+            session,
+            user,
+            idempotency_key,
+            paused=config.spawns_paused,
+            per_day=config.spawns_per_day,
+        )
+    if replay is not None:
+        return JudgedSpawn(body, None, idempotency_key, replay=replay)
+    text = spawn.judged_text(form)
+    refuse_private_data(text)
+    verdict = await judge_spawn_form(services.moderator, text)
+    refusal = spawn_refusal(verdict)
+    async with services.sessions() as session:
+        attempt = await spawn.record_attempt(session, user, blocked=refusal is not None)
+        await session.commit()  # a refusal rolls the request back: this must outlive it
+    if refusal is not None:
+        raise refusal
+    return JudgedSpawn(body, form, idempotency_key, attempt=attempt)
+
+
 JudgedCommentDep = Annotated[JudgedComment, Depends(judge_comment)]
 JudgedUsernameDep = Annotated[JudgedUsername, Depends(judge_new_username)]
 JudgedSignupDep = Annotated[JudgedSignup, Depends(judge_signup)]
+JudgedSpawnDep = Annotated[JudgedSpawn, Depends(judge_new_spawn)]

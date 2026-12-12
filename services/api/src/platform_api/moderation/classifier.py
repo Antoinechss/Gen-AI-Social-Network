@@ -2,7 +2,7 @@
 our written policy, through the cost ledger), reached over the internal network.
 
 Tests use a fake. A failing judge raises ClassifierDown, and the caller fails open
-(ADR 0023).
+(ADR 0023) for a comment or a username, and closed for a spawn form (ADR 0038).
 """
 
 import asyncio
@@ -22,7 +22,7 @@ from platform_api.moderation.verdict import (
 )
 
 MAX_ANSWER_BYTES = 10_000
-Kind = Literal["comment", "username"]
+Kind = Literal["comment", "username", "spawn"]
 
 
 class ClassifierDown(Exception):

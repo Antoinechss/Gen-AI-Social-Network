@@ -25,7 +25,7 @@ from tests.contract import (
 )
 from tests.world import World
 
-IDS = {"post_id", "comment_id", "user_id", "restriction_id"}
+IDS = {"post_id", "comment_id", "user_id", "restriction_id", "spawn_id"}
 
 SECURED = [op for op in OPERATIONS if definition(*op).get("security") != []]
 TOKEN_OPTIONAL = [op for op in SECURED if {} in definition(*op).get("security", [])]
@@ -53,10 +53,15 @@ def test_routes_are_exactly_the_contracts_operations(
         for method in route.methods or ()
     }
     expected = {(method, PREFIX + path) for method, path in OPERATIONS}
-    # Besides the contract, only local storage serves files, and they only read.
+    # Besides the contract, only local storage serves files (a spawn's candidates by
+    # short-lived links), and they only read.
     files = {
         (method, path)
-        for path in ("/media/{name}", "/media/{name}/thumbnail.jpg")
+        for path in (
+            "/media/{name}",
+            "/media/{name}/thumbnail.jpg",
+            "/media/spawn/{expires}/{signature}/{name}",
+        )
         for method in ("GET", "HEAD")
         if storage == "local"
     }
@@ -152,6 +157,8 @@ def test_generated_requests_get_documented_responses(
         "comment_id": str(comment),
         "user_id": str(author.id),
         "restriction_id": str(world.restriction(author.id)),
+        # Nobody's: the request comes from another user, so a spawn is never theirs (404).
+        "spawn_id": str(uuid4()),
     }
     operation = schema[path][method]
     options: dict[str, Any] = {"generation_mode": mode}
