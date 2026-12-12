@@ -17,6 +17,7 @@ class _Strict(BaseModel):
 
 
 class FormLimits(_Strict):
+    name_min: int = Field(ge=1)
     name_max: int = Field(gt=0)
     look_max: int = Field(gt=0)
     personality_max: int = Field(gt=0)

@@ -66,6 +66,8 @@ class FormProblem(ValueError):
 
 def check_form(form: SpawnForm, limits: FormLimits) -> None:
     """Free checks, before any paid call. Raises FormProblem."""
+    if len(form.name) < limits.name_min:
+        raise FormProblem(f"the name has fewer than {limits.name_min} characters")
     for label, value, most in (
         ("name", form.name, limits.name_max),
         ("look", form.look, limits.look_max),
