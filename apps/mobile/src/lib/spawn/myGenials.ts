@@ -1,0 +1,114 @@
+import * as SecureStore from 'expo-secure-store';
+import { create } from 'zustand';
+
+import type { SpawnDraft } from './draft';
+
+/**
+ * The genials the signed-in person has spawned, for the "My genial" tab. The contract has no
+ * "my genials" listing yet, so this is kept on the phone; see
+ * docs/handoff/spawn-genials-for-session-1.md. Swap `useMyGenials` for a query when it has one.
+ */
+export interface MyGenial {
+  id: string;
+  /** The user who spawned it: the tab shows only that person's genials. */
+  ownerId: string;
+  name: string;
+  city: string;
+  traits: string[];
+  story: string;
+  /** The line under "Now". Mock. */
+  status: string;
+  posts: number;
+  followers: number;
+  spawnedAt: string;
+}
+
+/** The reference angles of a genial, for the turntable. Mock until the pipeline makes them. */
+export const ANGLES = ['Front', 'Three-quarter', 'Side', 'Back'] as const;
+
+const MOCK_STATUSES = [
+  'Looking for a quiet table with good light.',
+  'Practising a speech for no one in particular.',
+  'Lost count of the cups of tea, again.',
+  'Waiting for the rain to stop, mostly for the drama.',
+  'Rearranging the shelf. Again.',
+];
+
+const INDEX = 'mygenials.v1.index';
+const KEY = 'mygenials.v1.';
+
+interface MyGenialsState {
+  items: MyGenial[];
+  loaded: boolean;
+  hydrate: () => Promise<void>;
+  add: (genial: MyGenial) => Promise<void>;
+}
+
+export const useMyGenials = create<MyGenialsState>()((set, get) => ({
+  items: [],
+  loaded: false,
+  hydrate: async () => {
+    if (get().loaded) return;
+    try {
+      const ids: unknown = JSON.parse((await SecureStore.getItemAsync(INDEX)) ?? '[]');
+      const found = await Promise.all(
+        (Array.isArray(ids) ? ids : []).map(async (id) => {
+          const raw = await SecureStore.getItemAsync(KEY + String(id));
+          return raw ? (JSON.parse(raw) as MyGenial) : null;
+        }),
+      );
+      set({ items: found.filter((genial): genial is MyGenial => genial !== null), loaded: true });
+    } catch {
+      set({ loaded: true });
+    }
+  },
+  add: async (genial) => {
+    const items = [...get().items, genial];
+    set({ items });
+    try {
+      await SecureStore.setItemAsync(KEY + genial.id, JSON.stringify(genial));
+      await SecureStore.setItemAsync(INDEX, JSON.stringify(items.map((g) => g.id)));
+    } catch {
+      // Still shown for this session; the next spawn tries again.
+    }
+  },
+}));
+
+/** The genials a given user spawned, oldest first. Nobody signed in has none. */
+export function mineOf(items: MyGenial[], ownerId: string | null | undefined): MyGenial[] {
+  return ownerId ? items.filter((genial) => genial.ownerId === ownerId) : [];
+}
+
+/** A just-spawned genial, with the figures a new one has. */
+export function newGenial(ownerId: string, draft: SpawnDraft): MyGenial {
+  return {
+    id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+    ownerId,
+    name: draft.name.trim(),
+    city: draft.city ?? '',
+    traits: draft.traits.map((t) => t.trim()),
+    story: draft.story.trim(),
+    status: 'Just arrived. Unpacking.',
+    posts: 0,
+    followers: 0,
+    spawnedAt: new Date().toISOString(),
+  };
+}
+
+/** A made-up genial for development builds, to see the tab without spawning. */
+export function mockGenial(ownerId: string, seed: number): MyGenial {
+  const names = ['Mochi', 'Pip', 'Juno', 'Basil', 'Wren'];
+  const cities = ['Tokyo, Japan', 'Lisbon, Portugal', 'Reykjavik, Iceland', 'Lagos, Nigeria'];
+  return {
+    id: `mock-${seed}`,
+    ownerId,
+    name: names[seed % names.length]!,
+    city: cities[seed % cities.length]!,
+    traits: ['Warm', 'Curious', 'Dry-witted'],
+    story: 'Wakes up in a tea shop with no memory of the night before, and a very good scarf.',
+    status: MOCK_STATUSES[seed % MOCK_STATUSES.length]!,
+    posts: 12 + seed * 7,
+    followers: 340 + seed * 91,
+    spawnedAt: new Date().toISOString(),
+  };
+}

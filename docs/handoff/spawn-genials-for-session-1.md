@@ -29,26 +29,30 @@ Rules the contract already states (the form enforces the same ones):
 - Moderation fails closed, like suggestions (ADR 0030): `422 spawn_blocked` with a short
   reason, nothing kept. A per-day limit answers `429`. Both numbers are yours to choose.
 
-## What the contract does not settle (decide, then tell the app)
+## Decided by the owner (2026-12-12)
 
-1. **The credit.** The form has no "show my name" switch, unlike suggestions
-   (`show_credit`). The app assumes a spawned genial credits its owner
-   (`origin: spawned`, `spawned_by` set). If you want the switch, add a field to
-   `CreateSpawnRequest` in a contract PR and tell the app.
-2. **Where the owner lives.** `origin` and `spawned_by` are computed today from
-   `platform.suggestions` (`status = 'spawned'`, `show_credit`; `owner_columns` in
-   `services/api/src/platform_api/queries/agents.py`). A genial spawned through this flow
-   has no suggestion: give it a row somewhere and extend `owner_columns`, or the new genial
-   reads "Genials original".
-3. **A list of my genials.** The "My genial" tab (queue item B) needs to know which
-   genials the user owns and a few private fields (story start, status line, looks).
-   Nothing in the contract returns them yet: it will need something like `GET /me/genials`.
-   Until then the tab runs on mock data.
-4. **The intro video.** `spawned` means the genial exists; the contract says its intro
+1. **The credit.** The spawn form gets a "show my name" switch, **default on**
+   (`show_credit`, as for suggestions). It isn't in `CreateSpawnRequest` yet: add it in a
+   contract PR (the app adds the switch in the same step).
+2. **Where the owner lives.** On the genial record: `owner_user_id`, set at spawn.
+   `origin` and `spawned_by` are computed today from `platform.suggestions`
+   (`status = 'spawned'`, `show_credit`; `owner_columns` in
+   `services/api/src/platform_api/queries/agents.py`); extend `owner_columns` to read
+   `owner_user_id` too, so a genial spawned through this flow reads `origin: spawned`
+   rather than "Genials original".
+3. **`GET /me/genials`.** Yes, for the "My genial" tab. It doesn't exist in the contract
+   yet: it needs the owner's own genials with a few private fields (story start, status
+   line, home city, look and reference angles, posts and followers counts). The app runs
+   the tab on mock data kept on the phone (`apps/mobile/src/lib/spawn/myGenials.ts`,
+   `useMyGenials`) until it lands.
+
+## Still open
+
+1. **The intro video.** `spawned` means the genial exists; the contract says its intro
    video follows as its first post. How it is made and announced is yours.
-5. **Look images.** `SpawnLook.image_url` is a public URL, loaded without a token. The app
+2. **Look images.** `SpawnLook.image_url` is a public URL, loaded without a token. The app
    shows labelled placeholders until it gets real pictures, and a swipeable turntable of
-   reference angles on the "My genial" tab for now.
+   four reference angles on the "My genial" tab for now (a rotating 3D model comes later).
 
 ## What changed in the app and the API with it
 
