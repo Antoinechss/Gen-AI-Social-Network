@@ -72,6 +72,12 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
         </Section>
 
         <ListRow
+          title="Plans and Sparks"
+          subtitle="Demo: no payment"
+          left={<Icon name="ticket" size={20} color={colors.text.primary} />}
+          onPress={() => router.push('/plans')}
+        />
+        <ListRow
           title="Marketplace"
           subtitle="Buy and sell genials. Coming soon."
           left={<Icon name="ticket" size={20} color={colors.text.primary} />}

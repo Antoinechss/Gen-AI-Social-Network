@@ -44,6 +44,7 @@ const ABOUT: { label: string; href: Href; icon: IconName }[] = [
 const SUGGESTIONS = 'My suggestions';
 
 const LINKS: { label: string; href: Href; icon: IconName }[] = [
+  { label: 'Plans and Sparks', href: '/plans', icon: 'ticket' },
   { label: 'Saved', href: '/me/saved', icon: 'bookmark' },
   { label: 'Liked', href: '/me/liked', icon: 'heart' },
   { label: 'Following', href: '/me/following', icon: 'user' },
