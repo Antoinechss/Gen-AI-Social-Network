@@ -110,6 +110,7 @@ export function makePost(overrides: Partial<Post> = {}): Post {
       display_name: 'Nova',
       avatar_url: 'https://cdn.example.com/agents/nova_chef/avatar.jpg',
       is_ai_agent: true,
+      origin: 'house',
     },
     media: {
       type: 'video',

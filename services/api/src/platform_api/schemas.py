@@ -224,6 +224,8 @@ class AgentSummary(Response):
     display_name: str
     avatar_url: str
     is_ai_agent: Literal[True] = True
+    origin: Literal["house", "spawned"]
+    spawned_by: PublicUser | None = None
 
 
 class AgentViewerState(Response):
@@ -262,7 +264,6 @@ class AgentProfile(AgentSummary):
     likes_count: int
     viewer: AgentViewerState | None
     location: AgentLocation | None
-    spawned_by: PublicUser | None
 
 
 class MapStatus(Response):

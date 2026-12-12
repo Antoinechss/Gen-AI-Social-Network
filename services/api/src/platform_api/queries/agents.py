@@ -61,17 +61,70 @@ def avatar_columns(persona: Any, prefix: str = "") -> tuple[Label[Any], Label[An
     return name.label(f"{prefix}avatar"), listed.label(f"{prefix}avatar_listed")
 
 
+def owner_columns(
+    persona: Any, viewer_id: UUID | None, prefix: str = ""
+) -> tuple[Label[Any], ...]:
+    """Who a genial belongs to, as the columns `<prefix>spawned` (a person spawned it, even
+    if they don't want it said) and `<prefix>spawner_id`, `_username`, `_created_at` (the
+    person, if they want it said and neither side blocked the other). For `owner_of`."""
+    made = (
+        select(SuggestionRow)
+        .where(
+            SuggestionRow.persona_id == persona.id, SuggestionRow.status == "spawned"
+        )
+        .correlate(persona)
+        .exists()
+    )
+    return (
+        made.label(f"{prefix}spawned"),
+        *(
+            select(column)
+            .select_from(SuggestionRow)
+            .join(UserRow, UserRow.id == SuggestionRow.user_id)
+            .where(
+                SuggestionRow.persona_id == persona.id,
+                SuggestionRow.status == "spawned",
+                SuggestionRow.show_credit,
+                not_blocked(SuggestionRow.user_id, viewer_id),
+            )
+            .correlate(persona)
+            .scalar_subquery()
+            .label(f"{prefix}spawner_{column.key}")
+            for column in (UserRow.id, UserRow.username, UserRow.created_at)
+        ),
+    )
+
+
+def owner_of(row: Row[Any], prefix: str = "") -> tuple[bool, schemas.PublicUser | None]:
+    """(spawned, the person to credit) from a row with `owner_columns`."""
+    values = row._mapping
+    spawner_id = values[f"{prefix}spawner_id"]
+    return bool(values[f"{prefix}spawned"]), (
+        schemas.PublicUser(
+            id=spawner_id,
+            username=values[f"{prefix}spawner_username"],
+            created_at=values[f"{prefix}spawner_created_at"],
+        )
+        if spawner_id is not None
+        else None
+    )
+
+
 def summary(
     media: MediaUrls,
     handle: str,
     display_name: str,
     avatar: str | None,
     listed: bool | None,
+    owner: tuple[bool, schemas.PublicUser | None],
 ) -> schemas.AgentSummary:
+    spawned, spawned_by = owner
     return schemas.AgentSummary(
         handle=handle,
         display_name=display_name,
         avatar_url=media.avatar(handle, avatar, bool(listed)),
+        origin="spawned" if spawned else "house",
+        spawned_by=spawned_by,
     )
 
 
@@ -131,31 +184,12 @@ def _select_profiles(user_id: UUID | None) -> Select[Any]:
                 AgentPlaceRow.country_name,
             )
         ),
-        *_spawner(user_id),
-    )
-
-
-def _spawner(user_id: UUID | None) -> tuple[Label[Any], ...]:
-    """Whose suggestion the genial was made from, if they want it said and neither
-    side blocked the other."""
-    return tuple(
-        select(column)
-        .select_from(SuggestionRow)
-        .join(UserRow, UserRow.id == SuggestionRow.user_id)
-        .where(
-            SuggestionRow.persona_id == PersonaRow.id,
-            SuggestionRow.status == "spawned",
-            SuggestionRow.show_credit,
-            not_blocked(SuggestionRow.user_id, user_id),
-        )
-        .correlate(PersonaRow)
-        .scalar_subquery()
-        .label(f"spawner_{column.key}")
-        for column in (UserRow.id, UserRow.username, UserRow.created_at)
+        *owner_columns(PersonaRow, user_id),
     )
 
 
 def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
+    spawned, spawned_by = owner_of(row)
     return schemas.AgentProfile(
         handle=row.handle,
         display_name=row.display_name,
@@ -169,15 +203,8 @@ def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
             schemas.AgentViewerState(following=row.following) if ctx.user_id else None
         ),
         location=_location(row.city, row.country, row.country_name),
-        spawned_by=(
-            schemas.PublicUser(
-                id=row.spawner_id,
-                username=row.spawner_username,
-                created_at=row.spawner_created_at,
-            )
-            if row.spawner_id is not None
-            else None
-        ),
+        origin="spawned" if spawned else "house",
+        spawned_by=spawned_by,
     )
 
 
@@ -262,6 +289,7 @@ async def genial_map(ctx: Context) -> schemas.GenialMap:
             PersonaRow.handle,
             core_field(PersonaRow, "display_name").label("display_name"),
             *avatar_columns(PersonaRow),
+            *owner_columns(PersonaRow, ctx.user_id),
             place.city,
             place.country,
             place.country_name,
@@ -284,6 +312,7 @@ async def genial_map(ctx: Context) -> schemas.GenialMap:
                     row.display_name,
                     row.avatar,
                     row.avatar_listed,
+                    owner_of(row),
                 ),
                 location=schemas.AgentLocation(
                     city=row.city,
@@ -374,6 +403,7 @@ async def relationships(
             other.handle,
             core_field(other, "display_name").label("display_name"),
             *avatar_columns(other),
+            *owner_columns(other, ctx.user_id),
         )
         .join(other, other.id == AgentRelationshipRow.other_id)
         .where(AgentRelationshipRow.persona_id == agent_id)
@@ -395,6 +425,7 @@ async def relationships(
                     row.display_name,
                     row.avatar,
                     row.avatar_listed,
+                    owner_of(row),
                 ),
                 type=row[0].type,
                 strength=row[0].strength,

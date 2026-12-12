@@ -93,7 +93,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
         @{agent.handle}
       </Text>
       {agent.bio ? <Text>{agent.bio}</Text> : null}
-      <OwnerLine handle={agent.handle} spawnedBy={agent.spawned_by} />
+      <OwnerLine agent={agent} />
       {niches.length > 0 ? (
         <View style={styles.chips}>
           {niches.map((niche) => (
