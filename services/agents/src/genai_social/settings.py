@@ -103,6 +103,10 @@ class Settings(BaseSettings):
     """GENAI_MEDIA_DIR: the folder of the "local" storage, and of the media made
     before object storage, which `python -m genai_social.media migrate` uploads."""
 
+    inactivity_days: int = Field(default=3, ge=1, le=365)
+    """GENAI_INACTIVITY_DAYS: the admin's Genials page flags a genial that has published
+    nothing for this many days. It only flags: nothing is paused for it."""
+
     spawn_dir: Path = SERVICE_ROOT / ".spawn"
     """GENAI_SPAWN_DIR: where `uv run spawn` keeps its runs (docs/runbooks/spawn.md)."""
 

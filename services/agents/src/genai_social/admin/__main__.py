@@ -72,6 +72,7 @@ def build_app(settings: Settings) -> FastAPI:
         ),
         schedules=TemporalScheduleSwitch(connect, settings.schedules_enabled),
         admin_name=settings.admin_name.strip() or "admin",
+        inactivity_days=settings.inactivity_days,
         langfuse_project_url=langfuse_project_url(settings),
         takedowns=build_takedowns(settings, sessions, storage),
         media=storage,
