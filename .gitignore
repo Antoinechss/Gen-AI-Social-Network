@@ -28,6 +28,9 @@ services/agents/assets/
 # Still images the API makes from them
 services/api/.thumbnails/
 
+# House-style LoRA runs (scripts/style/): datasets' zips, trained weights, test images
+.style-runs/
+
 # Env / secrets
 .env
 .env.*
@@ -42,3 +45,6 @@ services/api/.thumbnails/
 .idea/
 # Voice bake-off (its audio and videos): never in Git
 services/agents/.bakeoff/
+
+# Runs of `uv run spawn` (their reference images and voice clips): never in Git
+services/agents/.spawn/

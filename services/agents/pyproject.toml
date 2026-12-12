@@ -29,6 +29,7 @@ dependencies = [
 
 [project.scripts]
 personas = "genai_social.personas.__main__:main"
+spawn = "genai_social.spawn.__main__:main"
 
 [build-system]
 requires = ["uv_build>=0.12.24,<0.13.0"]

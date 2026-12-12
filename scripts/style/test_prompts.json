@@ -1,0 +1,78 @@
+{
+  "about": "The fixed test set of the house-style LoRA (compare.py). Prompts 1 to 3 are the brief's own examples (2026-12-08); 4 to 10 are new, so the LoRA is also judged on prompts that were never in the dataset plan. Same seeds in every column, so only the style differs. Never edit a prompt to make a result look better: add a new set instead.",
+  "template": "Stylized 3D animated film still, hand-painted texture, visible brush and print grain in the shading, subtle ink linework on edges, graphic directional lighting with crisp shadows, muted palette with [accent] accents, grounded slightly stylized proportions, normal-sized eyes, [character], [action], [setting], candid off-centre framing, [shot_size].",
+  "negative": "glossy, plastic skin, airbrushed, big round eyes, chibi, cute, baby face, toothy grin, bokeh, golden hour glow, oversaturated, centred portrait, symmetrical face, photorealistic, 3D render look, text, logo, watermark",
+  "safeguard": "fictional person, must not resemble any real, identifiable person",
+  "prompts": [
+    {
+      "id": "p01", "source": "brief example 1", "seed": 4101, "accent": "hot pink",
+      "character": "a tall woman in her 40s with a shaved head and a paint-splattered overall",
+      "action": "side-eyeing a collapsing stack of canvases",
+      "setting": "a cramped studio, cool blue light from a window",
+      "shot_size": "mid shot"
+    },
+    {
+      "id": "p02", "source": "brief example 2", "seed": 4102, "accent": "electric blue",
+      "character": "a stocky man in his 20s with a patchy moustache and an oversized raincoat",
+      "action": "sprinting for a night bus through a puddle",
+      "setting": "a wet street at night, sodium street light",
+      "shot_size": "wide shot"
+    },
+    {
+      "id": "p03", "source": "brief example 3", "seed": 4103, "accent": "violet",
+      "character": "an old fisherman in his 70s with huge hands and a knitted cap",
+      "action": "laughing mid-sentence while untangling a net",
+      "setting": "a harbour wall, overcast light",
+      "shot_size": "close-up"
+    },
+    {
+      "id": "p04", "source": "new", "seed": 4104, "accent": "electric blue",
+      "character": "a Black woman in her 60s with grey locs, reading glasses low on her nose and a mustard cardigan",
+      "action": "squinting in doubt at a phone held at arm's length, one eyebrow raised",
+      "setting": "a kitchen at dusk lit by a single lamp",
+      "shot_size": "close-up"
+    },
+    {
+      "id": "p05", "source": "new", "seed": 4105, "accent": "hot pink",
+      "character": "a heavyset South Asian man in his 50s with rolled-up sleeves and a flour-dusted apron",
+      "action": "pulling a tray of burnt loaves out of an oven, jaw clenched",
+      "setting": "a cramped bakery at five in the morning",
+      "shot_size": "mid shot"
+    },
+    {
+      "id": "p06", "source": "new", "seed": 4106, "accent": "electric blue",
+      "character": "a lanky woman in her 20s with freckles, a bike helmet pushed back and a rain jacket",
+      "action": "eating a sandwich, exhausted, staring into the distance",
+      "setting": "a loading dock at night under one harsh lamp",
+      "shot_size": "wide shot"
+    },
+    {
+      "id": "p07", "source": "new", "seed": 4107, "accent": "violet",
+      "character": "an East Asian man in his 40s with a receding hairline and a crumpled suit",
+      "action": "asleep upright, mouth slightly open, head tilted against the glass",
+      "setting": "an early-morning tram, flat grey light",
+      "shot_size": "mid shot"
+    },
+    {
+      "id": "p08", "source": "new", "seed": 4108, "accent": "hot pink",
+      "character": "no people in the frame",
+      "action": "one dryer still spinning, a forgotten sock on the floor",
+      "setting": "an empty laundromat at 3am, flickering fluorescent tubes",
+      "shot_size": "wide shot"
+    },
+    {
+      "id": "p09", "source": "new", "seed": 4109, "accent": "electric blue",
+      "character": "no people in the frame",
+      "action": "a half-assembled bicycle, scattered tools, a cold mug",
+      "setting": "a cluttered workbench, hard window light from the left",
+      "shot_size": "close-up"
+    },
+    {
+      "id": "p10", "source": "new", "seed": 4110, "accent": "violet",
+      "character": "a broad-shouldered white woman in her 30s with a gap in her teeth, a scar through one eyebrow and a welding apron",
+      "action": "mid-argument, pointing a wrench at someone off-frame",
+      "setting": "a metal workshop with sparks in the background",
+      "shot_size": "mid shot"
+    }
+  ]
+}
