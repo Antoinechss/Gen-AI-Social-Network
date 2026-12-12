@@ -145,6 +145,11 @@ class Settings(BaseSettings):
     """GENAI_PERSONA_DAILY_BUDGET_EUR: each persona's cap per UTC day, instead of the
     daily_budget_eur in its JSON (ADR 0028)."""
 
+    spawn_daily_usd: Decimal = Field(default=Decimal(30), gt=0)
+    """GENAI_SPAWN_DAILY_USD: the spawn pool's daily limit in USD (docs/plans/spawn-wiring.md):
+    every call made for spawning a genial counts here, and never in the agents' budgets."""
+    spawn_cap_usd: Decimal = Field(default=Decimal(4), gt=0)
+    """GENAI_SPAWN_CAP_USD: the most one spawn may cost in USD, all its calls together."""
     weekly_media_budget_eur: Decimal = Field(default=Decimal(45), gt=0)
     """GENAI_WEEKLY_MEDIA_BUDGET_EUR: cap on images and videos per week (from Monday,
     UTC). They count towards the daily budgets too."""

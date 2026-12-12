@@ -527,27 +527,48 @@ class FakeLedger:
     def total(self) -> Decimal:
         return sum(map(self.cost, self.reservations), Decimal(0))
 
-    async def spent(self, persona_id: UUID | None, at: datetime) -> Spent:
+    async def spent(
+        self, persona_id: UUID | None, at: datetime, spawn_id: UUID | None = None
+    ) -> Spent:
         def total(keep: Callable[[CostReservation], bool]) -> Decimal:
             kept = (i for i, r in self.reservations.items() if keep(r))
             return sum(map(self.cost, kept), Decimal(0))
 
+        def agents(r: CostReservation) -> bool:
+            return r.spawn_id is None
+
         return Spent(
-            global_today=total(lambda r: day_start(r.ts) == day_start(at)),
+            global_today=total(
+                lambda r: agents(r) and day_start(r.ts) == day_start(at)
+            ),
             persona_today=total(
                 lambda r: (
-                    day_start(r.ts) == day_start(at) and r.persona_id == persona_id
+                    agents(r)
+                    and day_start(r.ts) == day_start(at)
+                    and r.persona_id == persona_id
                 )
             ),
             media_this_week=total(
-                lambda r: week_start(r.ts) == week_start(at) and r.category in MEDIA
+                lambda r: (
+                    agents(r)
+                    and week_start(r.ts) == week_start(at)
+                    and r.category in MEDIA
+                )
+            ),
+            spawn_today=total(
+                lambda r: r.spawn_id is not None and day_start(r.ts) == day_start(at)
+            ),
+            spawn_total=total(
+                lambda r: spawn_id is not None and r.spawn_id == spawn_id
             ),
         )
 
     async def reserve(self, reservation: CostReservation) -> None:
         if reservation.call_id in self.reservations:
             return
-        spent = await self.spent(reservation.persona_id, reservation.ts)
+        spent = await self.spent(
+            reservation.persona_id, reservation.ts, reservation.spawn_id
+        )
         check_limits(reservation, spent)
         self.reservations[reservation.call_id] = reservation
 

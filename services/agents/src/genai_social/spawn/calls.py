@@ -2,13 +2,14 @@
 persona, and a line of cost for every step (the report's "cost per step")."""
 
 from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from pydantic import SecretStr
 
-from genai_social.llm.budget import Category
+from genai_social.llm.budget import Category, in_spawn
 from genai_social.llm.gateway import FailedCall
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units
@@ -22,6 +23,9 @@ class SpawnCalls(PaidCalls):
     budget only (ADR 0034). `stage` says which pipeline step is paying."""
 
     stage: str = ""
+    spawn_id: UUID | None = None
+    """The spawn paying (`spawn_uuid`): its calls are in the spawn pool, apart from the
+    agents' budgets."""
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -61,22 +65,23 @@ class SpawnCalls(PaidCalls):
                 raise
 
         try:
-            result = await super().run(
-                category=category,
-                persona_id=None,
-                tier=tier,
-                step=step,
-                model=model,
-                worst_case=worst_case,
-                send=sending,
-                usage_of=captured,
-                worst_case_usd=worst_case_usd,
-                secrets=secrets,
-                call_id=call_id,
-                count_highest=count_highest,
-                trace_input=trace_input,
-                trace_output_of=trace_output_of,
-            )
+            with in_spawn(self.spawn_id) if self.spawn_id else nullcontext():
+                result = await super().run(
+                    category=category,
+                    persona_id=None,
+                    tier=tier,
+                    step=step,
+                    model=model,
+                    worst_case=worst_case,
+                    send=sending,
+                    usage_of=captured,
+                    worst_case_usd=worst_case_usd,
+                    secrets=secrets,
+                    call_id=call_id,
+                    count_highest=count_highest,
+                    trace_input=trace_input,
+                    trace_output_of=trace_output_of,
+                )
         except Exception:
             # A failed call that was billed is still a cost of the run.
             if failed and failed[-1].failure.billed:

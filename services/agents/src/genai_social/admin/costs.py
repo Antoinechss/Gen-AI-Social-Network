@@ -19,7 +19,13 @@ from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from genai_social.db.agent_tables import CostEventRow, PersonaRow
-from genai_social.db.costs import media_in_week_of, on_day_of, total_usd
+from genai_social.db.costs import (
+    media_in_week_of,
+    not_spawn,
+    on_day_of,
+    only_spawn,
+    total_usd,
+)
 from genai_social.db.engine import Sessions
 from genai_social.db.platform_tables import PostRow
 from genai_social.llm.budget import CATEGORIES, day_start, week_start
@@ -41,6 +47,8 @@ class Caps:
     usd_to_eur: Decimal
     persona_daily_eur: Decimal | None = None
     """Every persona's daily cap, instead of its own daily_budget_eur."""
+    spawn_daily_usd: Decimal = Decimal(30)
+    """The spawn pool's daily cap (docs/plans/spawn-wiring.md), in dollars."""
 
 
 def level(share: Decimal) -> str:
@@ -158,6 +166,30 @@ class Comparison:
 
 
 @dataclass(frozen=True)
+class SpawnLine:
+    spawn_id: UUID
+    calls: int
+    cost: Decimal
+    """Dollars, as billed (the worst case for calls not settled yet)."""
+    last: datetime
+
+
+@dataclass(frozen=True)
+class SpawnCosts:
+    """What spawning genials costs, apart from the agents' budgets: the whole page above
+    is the agents' side."""
+
+    today: Decimal
+    week: Decimal
+    month: Decimal
+    gauge: Gauge
+    """Today, against the pool's daily cap."""
+    spawns: Sequence[SpawnLine]
+    """The most expensive spawns of the last days."""
+    unsettled: int
+
+
+@dataclass(frozen=True)
 class CostReport:
     totals: Mapping[str, ByCategory]
     """today, week and month -> category -> cost."""
@@ -177,6 +209,8 @@ class CostReport:
     """Over all time, unlike the rest."""
     previous_waste_share: Decimal | None = None
     """Over the period before this one; None if no run had an outcome then."""
+    spawn: SpawnCosts | None = None
+    """Spawns have their own pool: none of the numbers above include them."""
 
     @property
     def wasted(self) -> Decimal:
@@ -240,7 +274,7 @@ class PostgresCostStore:
 
     async def report(self, now: datetime, *, demo: bool) -> CostReport:
         since = day_start(now) - timedelta(days=DAYS - 1)
-        recent = (Event.demo.is_(demo), Event.ts >= since, Event.ts <= now)
+        recent = (Event.demo.is_(demo), Event.ts >= since, Event.ts <= now, not_spawn())
         async with self._sessions() as session:
             personas = {
                 persona.id: persona
@@ -270,6 +304,7 @@ class PostgresCostStore:
                 unsettled=health[0],
                 unsettled_cost=Decimal(health[1]),
                 mismatches=health[2],
+                spawn=await self._spawn(session, now, demo),
                 comparisons=await _comparisons(session, demo, personas),
                 previous_waste_share=await _waste_share(
                     session,
@@ -277,6 +312,7 @@ class PostgresCostStore:
                         Event.demo.is_(demo),
                         Event.ts >= since - timedelta(days=DAYS),
                         Event.ts < since,
+                        not_spawn(),
                     ),
                 ),
             )
@@ -293,7 +329,12 @@ class PostgresCostStore:
                 total_usd(Event.ts >= week),
                 total_usd(Event.ts >= month),
             )
-            .where(Event.demo.is_(demo), Event.ts >= min(week, month), Event.ts <= now)
+            .where(
+                Event.demo.is_(demo),
+                Event.ts >= min(week, month),
+                Event.ts <= now,
+                not_spawn(),
+            )
             .group_by(Event.category)
         )
         rows = (await session.execute(query)).all()
@@ -301,6 +342,49 @@ class PostgresCostStore:
             name: _by_category((row[0], row[index]) for row in rows)
             for index, name in enumerate(("today", "week", "month"), start=1)
         }
+
+    async def _spawn(
+        self, session: AsyncSession, now: datetime, demo: bool
+    ) -> SpawnCosts:
+        today, week = day_start(now), week_start(now)
+        month = today.replace(day=1)
+        since = today - timedelta(days=DAYS - 1)
+        spawns = Event.spawn_id
+        totals = (
+            await session.execute(
+                select(
+                    total_usd(Event.ts >= today),
+                    total_usd(Event.ts >= week),
+                    total_usd(Event.ts >= month),
+                    func.count().filter(Event.settled_at.is_(None)),
+                ).where(
+                    Event.demo.is_(demo),
+                    only_spawn(),
+                    Event.ts >= min(week, month),
+                    Event.ts <= now,
+                )
+            )
+        ).one()
+        lines = [
+            SpawnLine(spawn_id, calls, Decimal(cost), last)
+            for spawn_id, calls, cost, last in await session.execute(
+                select(spawns, func.count(), total_usd(), func.max(Event.ts))
+                .where(Event.demo.is_(demo), only_spawn(), Event.ts >= since)
+                .group_by(spawns)
+                .order_by(total_usd().desc())
+                .limit(10)
+            )
+            if spawn_id is not None
+        ]
+        rate, cap = self._caps.usd_to_eur, self._caps.spawn_daily_usd
+        return SpawnCosts(
+            today=Decimal(totals[0]),
+            week=Decimal(totals[1]),
+            month=Decimal(totals[2]),
+            gauge=Gauge("Spawns, today", Decimal(totals[0]) * rate, cap * rate),
+            spawns=lines,
+            unsettled=int(totals[3]),
+        )
 
     async def _gauges(
         self,
@@ -314,7 +398,7 @@ class PostgresCostStore:
         everyone, media = (
             await session.execute(
                 select(total_usd(today), total_usd(media_in_week_of(now))).where(
-                    Event.demo.is_(demo), Event.ts >= week_start(now)
+                    Event.demo.is_(demo), Event.ts >= week_start(now), not_spawn()
                 )
             )
         ).one()
@@ -323,7 +407,7 @@ class PostgresCostStore:
             for persona_id, total in (
                 await session.execute(
                     select(Event.persona_id, total_usd())
-                    .where(Event.demo.is_(demo), today)
+                    .where(Event.demo.is_(demo), today, not_spawn())
                     .group_by(Event.persona_id)
                 )
             ).all()
@@ -549,7 +633,11 @@ async def _comparisons(
             Event.cost_usd,
             position.label("position"),
         )
-        .where(Event.demo.is_(demo), Event.category.in_(("llm", "embedding")))
+        .where(
+            Event.demo.is_(demo),
+            Event.category.in_(("llm", "embedding")),
+            not_spawn(),
+        )
         .subquery()
     )
     replaced = and_(calls.c.position > 1, calls.c.category == "llm")

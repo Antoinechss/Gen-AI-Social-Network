@@ -219,6 +219,7 @@ class CostEventRow(Base):
         Index(None, "ts"),
         Index(None, "persona_id", "ts"),
         Index(None, "workflow_id", "run_id"),
+        Index(None, "spawn_id", postgresql_where=text("spawn_id IS NOT NULL")),
         {"schema": AGENT_SCHEMA},
     )
 
@@ -236,6 +237,9 @@ class CostEventRow(Base):
     """Kept (as null) when the persona is deleted: it still counts globally."""
     workflow_id: Mapped[str | None] = mapped_column(Text)
     run_id: Mapped[str | None] = mapped_column(Text)
+    spawn_id: Mapped[UUID | None] = mapped_column()
+    """The spawn this call was made for (docs/plans/spawn-wiring.md): it counts in the spawn
+    pool and not in the agents' budgets. No foreign key: the spawn is the API's row."""
     step: Mapped[str] = mapped_column(Text)
     units: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
     """The fields of prices.Units that were used. Empty until settled."""

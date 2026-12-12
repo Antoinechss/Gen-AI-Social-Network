@@ -6,6 +6,9 @@ can't overshoot together, and one that is never settled (crash, timeout) stays a
 worst case. Days and weeks (from Monday) are UTC.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -28,6 +31,34 @@ class BudgetLimits:
     """Images and videos together. They count towards the daily limits too."""
     usd_to_eur: Decimal
     """Costs are in USD; they are compared with the limits at this rate."""
+    spawn_daily_usd: Decimal = Decimal(30)
+    """The spawn pool's daily limit, in USD (docs/plans/spawn-wiring.md): every call made for
+    spawning a genial counts here and nowhere else, and no agent's call counts here."""
+    spawn_cap_usd: Decimal = Decimal(4)
+    """The most one spawn may cost, in USD, all its calls together."""
+
+
+@dataclass(frozen=True)
+class SpawnScope:
+    """The spawn the calls being made are for."""
+
+    spawn_id: UUID
+    cap_usd: Decimal | None = None
+    """This spawn's cap instead of the default: a remake adds to it."""
+
+
+SPAWN_SCOPE: ContextVar[SpawnScope | None] = ContextVar("spawn_scope", default=None)
+
+
+@contextmanager
+def in_spawn(spawn_id: UUID, cap_usd: Decimal | None = None) -> Iterator[None]:
+    """Every paid call made inside is a spawn's: the spawn pool's limits apply to it, not
+    the agents' budgets, and its ledger event carries the spawn id."""
+    token = SPAWN_SCOPE.set(SpawnScope(spawn_id, cap_usd))
+    try:
+        yield
+    finally:
+        SPAWN_SCOPE.reset(token)
 
 
 @dataclass(frozen=True)
@@ -49,6 +80,9 @@ class CostReservation:
     worst_case_usd: Decimal
     langfuse_trace_id: str | None
     limits: BudgetLimits
+    spawn_id: UUID | None = None
+    """Set for a call made for spawning a genial: it is in the spawn pool, apart from the
+    agents' budgets."""
 
 
 @dataclass(frozen=True)
@@ -83,8 +117,11 @@ class CostLedger(Protocol):
         call id: a call that already has its event is already counted."""
         ...
 
-    async def spent(self, persona_id: UUID | None, at: datetime) -> "Spent":
-        """What counts against the limits at that time. Nothing is reserved."""
+    async def spent(
+        self, persona_id: UUID | None, at: datetime, spawn_id: UUID | None = None
+    ) -> "Spent":
+        """What counts against the limits at that time (`spawn_id`: and what that spawn
+        has cost). Nothing is reserved."""
         ...
 
     async def settle(self, call_id: UUID, settlement: Settlement) -> None:
@@ -107,11 +144,40 @@ class Spent:
     """Totals in USD, reservations included."""
 
     global_today: Decimal
+    """The agents' calls and the others that are no spawn's."""
     persona_today: Decimal
     media_this_week: Decimal
+    spawn_today: Decimal = Decimal(0)
+    """Every spawn's calls today: the pool."""
+    spawn_total: Decimal = Decimal(0)
+    """All the calls of the spawn being asked about, whenever they were made."""
+
+
+def _check_spawn(reservation: CostReservation, spent: Spent) -> None:
+    limits = reservation.limits
+    for name, used, limit, resets in (
+        (
+            "spawn daily pool",
+            spent.spawn_today,
+            limits.spawn_daily_usd,
+            "resets at 00:00 UTC",
+        ),
+        ("spawn cap", spent.spawn_total, limits.spawn_cap_usd, "for this spawn"),
+    ):
+        if used + reservation.worst_case_usd > limit:
+            raise BudgetExceeded(
+                f"{name}: USD {used:.4f} of {limit:.2f} used, and this "
+                f"{reservation.step} call could cost up to USD "
+                f"{reservation.worst_case_usd:.4f} ({resets})"
+            )
 
 
 def check_limits(reservation: CostReservation, spent: Spent) -> None:
+    """A spawn's call meets the spawn pool's limits only; any other call meets the
+    agents' (which never count a spawn's)."""
+    if reservation.spawn_id is not None:
+        _check_spawn(reservation, spent)
+        return
     limits = reservation.limits
     daily, weekly = "resets at 00:00 UTC", "resets on Monday at 00:00 UTC"
     checks = [
