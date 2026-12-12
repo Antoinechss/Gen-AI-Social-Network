@@ -14,6 +14,7 @@ from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
 from genai_social.agents.schemas.loop import GenerationSpec, Shot
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import VoiceProfile
+from genai_social.llm.gate import SpendCapExceeded, SpendGate
 from genai_social.llm.prices import PriceBook
 from genai_social.media.config import LoraWeight, load_media_config
 from genai_social.media.fal import FalMediaClient
@@ -52,6 +53,7 @@ class Lab:
         folder: Path,
         provider: FakeProvider,
         loras: tuple[LoraWeight, ...] = (),
+        gate: SpendGate | None = None,
     ) -> None:
         self.persona: Persona = build_persona(
             form(), _draft(), style_key="house-v1", angle_names=("a", "b", "c")
@@ -71,6 +73,7 @@ class Lab:
             weekly_media_budget_eur=Decimal(100),
             usd_to_eur=Decimal(1),
             clock=lambda: NOW,
+            gate=gate,
         )
         self.client = FalMediaClient(
             api_key=SecretStr(KEY),
@@ -378,3 +381,22 @@ def test_a_lora_image_is_priced_per_image_and_a_video_is_still_kling(
 def test_at_most_three_loras(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="at most 3"):
         Lab(tmp_path, fal_provider(), (LORA,) * 4)
+
+
+def test_a_fal_call_above_the_cap_is_refused_before_anything_is_sent(
+    tmp_path: Path,
+) -> None:
+    made = Lab(
+        tmp_path, fal_provider(result=[IMAGE_ANSWER], files=[PNG]), gate=SpendGate(0)
+    )
+    with pytest.raises(SpendCapExceeded, match="--max-usd"):
+        made.generate(image_spec())
+    assert made.provider.submits == [] and made.ledger.reservations == {}
+    # With room under the cap it goes through, and the gate has counted it.
+    gate = SpendGate("0.05", out=lambda line: None)
+    paid = Lab(
+        tmp_path / "b", fal_provider(result=[IMAGE_ANSWER], files=[PNG]), gate=gate
+    )
+    paid.generate(image_spec())
+    assert len(paid.provider.submits) == 1
+    assert gate.calls == 1 and gate.total_usd == Decimal("0.03")

@@ -23,6 +23,7 @@ import json
 import sys
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -32,12 +33,14 @@ from genai_social.agents.reasoning.ports import BudgetExceeded, TransientError
 from genai_social.personas.voices import CannotApprove, voice_price
 from genai_social.settings import BackendNotReady, MissingCredentials, Settings
 from genai_social.spawn.build import NotAllowed, open_spawner
+from genai_social.spawn.config import load_spawn_config
+from genai_social.spawn.estimate import PAYING, estimate, render
 from genai_social.spawn.form import SpawnForm
 from genai_social.spawn.intake import Refused
 from genai_social.spawn.jobs import approve_voice
 from genai_social.spawn.pipeline import Spawner, StepError
 from genai_social.spawn.report import write_report
-from genai_social.spawn.run import NoSuchRun, SpawnRun
+from genai_social.spawn.run import NoSuchRun, RunStore, SpawnRun
 from genai_social.spawn.style import StyleNotReady
 
 EXIT_FAILED = 1
@@ -55,6 +58,12 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     )
     parser.add_argument("--run", help="a run id (default: the latest)")
     parser.add_argument("--paid", action="store_true", help="allow paid backends")
+    parser.add_argument(
+        "--max-usd",
+        type=Decimal,
+        help="the most this run may spend: every paid call is logged and refused above "
+        "it. Without it, a command that pays prints its estimate and stops",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     new = commands.add_parser("new")
     new.add_argument("form", type=Path)
@@ -100,8 +109,42 @@ async def run_command(
     confirm: Callable[[str], str] = input,
     interactive: Callable[[], bool] = sys.stdin.isatty,
 ) -> int:
-    async with open_spawner(settings, paid=args.paid) as spawner:
+    if (code := preview(settings, args, out)) is not None:
+        return code
+    async with open_spawner(
+        settings, paid=args.paid, max_usd=args.max_usd, out=out
+    ) as spawner:
         return await dispatch(spawner, settings, args, out, confirm, interactive)
+
+
+def preview(
+    settings: Settings, args: argparse.Namespace, out: Callable[[str], None]
+) -> int | None:
+    """A command that would pay, without --max-usd: print what it would call and what it
+    would cost (model, number of calls, USD), send nothing, and stop. None: go on."""
+    if args.command not in PAYING or args.max_usd is not None:
+        return None
+    if settings.llm_backend != "litellm" and settings.media_backend == "fake":
+        return None  # nothing here is paid
+    if not args.paid:
+        raise NotAllowed(
+            "the settings use a paid backend: add --paid to say you mean it"
+        )
+    store = RunStore(settings.spawn_dir)
+    run = None if args.command == "new" else store.load(args.run or store.latest())
+    lines = estimate(
+        args.command,
+        run,
+        load_spawn_config(),
+        settings,
+        redo=getattr(args, "redo", False),
+        silent=getattr(args, "silent", False),
+        plan_given=getattr(args, "plan", None) is not None,
+    )
+    if not lines:
+        return None
+    render(lines, out)
+    return EXIT_USAGE
 
 
 async def dispatch(
