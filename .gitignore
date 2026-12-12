@@ -28,6 +28,9 @@ services/agents/assets/
 # Still images the API makes from them
 services/api/.thumbnails/
 
+# House-style LoRA runs (scripts/style/): datasets' zips, trained weights, test images
+.style-runs/
+
 # Env / secrets
 .env
 .env.*
