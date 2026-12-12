@@ -1,0 +1,89 @@
+# Plan v3: wire `POST /spawn/genials` to the spawn pipeline
+
+No code (2026-12-12). v3 applies the owner's answers of 2026-12-12 (section 8). `~` = estimate, measured only by the one capped paid run (section 6).
+
+## 1. Flow and statuses
+
+**Postgres is the state machine; workflows are short phases; nothing waits for a human.** The API writes `platform.spawns` (+ looks, voices, attempts) and never talks to Temporal. A **dispatcher** (Temporal Schedule, every 10 s, own on/off switch) claims a queued phase in the DB (`SKIP LOCKED`, `claimed_at`) and starts `spawn-{id}-{phase}-{n}`. The guard against double work is the claim plus the job keys, not Temporal's id rule. A **reaper** fails a spawn stuck in `creating`/`spawning` past 15/30 min: ticket refunded, slot freed.
+
+| Step | Where | ~Time | App sees |
+| --- | --- | --- | --- |
+| Form judged (`spawn`, fail closed), row, ticket held | API | 2-5 s | `422 spawn_blocked`, `503 moderation_unavailable`, `202 creating` |
+| Persona; 3 looks + checks; 3 voice samples (parallel) | phase `looks` | 1.5-2 min | `creating` + `step` text |
+| Spawner picks look and voice | app | - | `looks_ready` |
+| 3 angles + checks; `create-voice`; import | phase `finish` | 2-4 min | `spawning`, `spawned` |
+| 15 s intro, then admin review | phase `intro` | 3-8 min + review | `spawned`; the intro is its first post |
+
+Terminal: `failed` (+`failure_reason`), `expired`. Closing the app changes nothing (poll and `GET /me/genials` resume; optional push, Q11). Kill switch mid-spawn: "paused, we'll finish soon". The spawner never sees a provider error.
+
+## 2. Spawner actions, abandoned spawns
+
+- **Pick:** `PUT .../choice {look_id, voice_id}` replaces `PUT .../look`. One conditional update (`looks_ready AND expires_at > now`) with ticket consumption and voice approval; the same pick twice is `200`, another is `409`. Polling doesn't extend expiry.
+- **Try again:** `POST .../looks`: 3 new looks (3 sets in all, voices kept); old files go when the new set is ready.
+- **Abandoned:** 72 h untouched = `expired`, hold released, candidate files deleted after 7 days. Kept: the `spawns` row (form text blanked after 30 days), cost lines, the verdict. A blocked form is never kept.
+
+## 3. Failure and money safety
+
+**Idempotency.** Stable key `spawn/{id}/{step}{attempt}/{item}`; a redraw changes only its item (`.r1`). Ledger call id derives from it. Jobs are saved before sending in **spawn-owned tables** (`spawn_jobs`, `spawn_approvals`: a Postgres twin of `FileMediaJobs`), because `agent.media_jobs` and `agent.voice_approvals` need a persona row, which exists only after import. A job that may have been sent is polled, never resent. `POST` takes an `Idempotency-Key` (Q12).
+
+| Step | Retry rule | Max | Then |
+| --- | --- | --- | --- |
+| LLM | transient only (Temporal); schema errors go back to the model | 3 | `failed` |
+| fal image/voice | not sent/429/503: backoff. Refusal or failed check: ONE redraw. No answer: poll the same job 40 min, never resend | 2 per image | a set needs 3, else `failed` |
+| `create-voice`, Kling | never regenerated or resent (ADR 0012, 0032); a surely-unbilled failure may retry once | 1 | genial without intro, admin alerted |
+
+**Caps sit in the ledger's `reserve`, under its advisory lock** (`db/costs.py`), not in a sum taken before the call (parallel calls would all pass). This needs a `spawn_id` ledger column (the metering `run_id` is Temporal's) and a **separate spawn pool** in `check_limits`: spawn calls are excluded from the agents' EUR 15 daily and EUR 45 weekly media budgets (Costs page shows both). **USD 4.00 per spawn** (worst case ~3.8), **USD 30 a day** pool. **At the pick, the finish and intro worst case (~USD 2.6) is reserved**, so a spawner who picks never fails on a cap; if the pool can't hold it, the spawn waits, then `failed` + refund after 30 min. **Kill switch:** a DB flag + admin button: the API answers `503 spawns_paused` before any row, the dispatcher starts nothing, phases stop at their next paid call. **Limits** (DB-backed; `rate_limit.py` is per-minute, in memory): a partial unique index gives 1 active spawn per user (`409 active_spawn`), 2 a day (`429`, blocked forms count: each is a paid judge call), 3 concurrent overall.
+
+**Ticket (simulated: a ledger row).** Held at `POST`, consumed at the pick, released on `expired`, refunded on `failed` before `spawned`; a failed intro after `spawned` keeps it and alerts the admin (Q4).
+
+## 4. Safety
+
+1. **Judge first:** the API judges with the `spawn` kind (`Moderator.judge` gains it, **fails closed**: an outage is `503`, not `spawn_blocked`) and stores the `publish` verdict; the worker refuses a spawn without one and doesn't judge twice.
+2. **Look check** on every look and angle (frontier vision): minor-looking, real-person likeness, brand look-alike, readable text, sexual. Fail = one redraw, never shown; if the check can't run, nothing is shown. This is a second paid retry beyond ADR 0032: needs your OK (Q6), ADR 0040, and CLAUDE.md's retry and tier lists. Spawn steps stay out of Langfuse `CONTENT_STEPS`.
+3. **Files the app loads (decided):** from the private bucket, served by the API with **short-lived signed links** (an HMAC of file id and expiry, ~10 min, minted again on every `GET`, only for the spawn's owner). ADR 0040 amends 0015/0018: the contract's "public, no token" image URLs become these links. Only the picked look's avatar goes public (ADR 0027); angles never do (`angles[].image_url` changes).
+4. **ADR 0039, voice pick = approval (decided):** designed samples only, never uploaded audio. The API writes the approval into `spawn_approvals` at the pick, bound to the sample's sha256 and the user; the worker reads it and copies it to `agent.voice_approvals` at import. The same PR (5) writes ADR 0039, updates ADR 0020 and both `CLAUDE.md` rules ("never give workers a way to approve"; API never writes `agent`). House genials keep `approve-voice`, typed by the owner.
+
+## 5. Import (phase `finish`)
+
+- **Handle** reserved at draft time (unique on `spawns`), checked against `agent.personas` and `platform.users`.
+- **Rows and files:** `agent.personas` (`owner_user_id`, `owner_show_credit`, `data["spawn"] = {personality, story_start}`), assets to `assets/personas/<handle>/` (**the alpha compose has no persistent assets volume**: PR 5 adds it), `voice.clip`, `agent_places` pin, avatar. Rows in one transaction; files under temporary names, renamed after commit; a failed import is retried whole.
+- **Erasure mid-spawn:** every paid call and the import re-check the user; erasure cancels open phases and deletes the `spawns` rows; a spawned genial lives on ownerless (`SET NULL`). `erase_account` learns the new tables.
+- **Hidden until the owner approves the intro (decided):** `live_persona()` also needs `published_at` (set when the owner approves the intro in the admin); until then the genial is in no list, search or map. A rejected intro leaves it hidden (archived, ADR 0035) and refunds per the ticket rules.
+- **Posting is by entitlement only (decided).** The ticket = the intro + 1 photo a week for 4 weeks from approval. Plans: Alive 2 photos a week; Active 4 photos + 1 video; Star 1 photo a day + 3 videos; Superstar 1 photo + 1 video a day; Sparks buy extras. A new `platform.genial_entitlements` (genial, kind, per-week quota, valid until, source ticket / plan / sparks), written by the API (purchases simulated for now); the schedule builder derives a spawned genial's schedule from it, and quotas are checked **in code** before a post run and before paid media. **No entitlement, no schedule, no paid post.** Daily life (replies, reflection) stays on without a plan, capped per genial at ~EUR 0.50 a month by a monthly per-persona limit in the ledger's `reserve` (spawned genials get no EUR 6 daily budget). Cartoon posting itself doesn't exist yet (ADR 0034): PR 5b.
+
+## 6. Testing without paying
+
+- **Mock switch:** `GENAI_MEDIA_BACKEND=fake` + the existing fake LLM, judge and voice designer: API client + Postgres + Temporal test environment + dispatcher in CI. Asserts statuses, one ledger row per key, caps, kill switch.
+- **Faults at $0:** worker killed mid-phase; each request 3 times; double pick; expiry racing the pick; erasure mid-phase; fal answer that never comes; refused image; parallel calls at the cap; reaper; refund; no candidate served before its check; worker refusing a spawn with no verdict. API tests via `ContractClient`, `tests/test_concurrency.py`, workflow replay tests.
+- **Record/replay:** `RecordingHttp` saves fal's JSON from one capped real run (keys, signed URLs stripped; media as small stand-ins); `ReplayHttp` serves it to every later test.
+- **The ONE paid run** (after the LoRA, your "go"): moderation 0.0002 + persona 0.0011 + 3 LoRA looks 0.105 (+3 redraws 0.105) + ~6 checks ~0.12 + eleven-v3 0.0204 (+ top-up 0.0204 + Qwen 0.0367) + 3 angles 0.105 (+3 redraws 0.105; edit price unset, Q10) + ~6 checks ~0.12 + `create-voice` 0.007 + plan ~0.003 + Kling 15 s 2.355 + intro check ~0.02 = **worst case ~USD 3.1**; `--max-usd 3.25`, expected ~2.6.
+
+## 7. Who builds what, in order
+
+| # | PR | Who |
+| --- | --- | --- |
+| 0 | Form limits to the contract: **#307** | me |
+| 1 | Contract 0.16.0 + types in one PR: `voices[]`, `PUT .../choice`, `step`, `failure_reason`, `expired`, `503`s, `409 active_spawn`, `Idempotency-Key`, angle URLs | Session 2 |
+| 2 | Migration: spawn tables, jobs, approvals, tickets, ledger `spawn_id`, both `tables.py` | me, S2 reviews |
+| 3a | Spawn pool in `reserve`, Costs page, parallel-call cap tests | me |
+| 3b | Pipeline on a store protocol (files / Postgres, uuid ids), parallel looks and voices, look check, ADR 0040 | me |
+| 4 | Dispatcher, reaper, phase workflows, kill switch, replay histories | me |
+| 5 | Import, ADR 0039, `live_persona()`, assets volume, admin spawns page | me |
+| 5b | Cartoon posting (photo and video prompts, no raw look) | me |
+| 5c | Entitlements table, quota-driven schedules, monthly per-genial cap, `published_at` on approval | me; S2 for the API and app side |
+| 6 | API endpoints, DB rate limits, `spawn` moderation kind, erasure | Session 2 |
+| 7 | App screens | Session 2 |
+| 8 | Fixtures from the paid run; replay suite | me |
+
+## 8. Decided by the owner (2026-12-12), and what is still open
+
+**Decided:** voices in parallel with the looks, one `choice` call; Postgres state + dispatcher, the API never talks to Temporal; private-bucket files served by the API with short-lived links; the EUR 4.99 ticket stays for the demo (revisit after the paid run); caps USD 4 a spawn, USD 30 a day, separate pool; one extra redraw on a failed look check, within the cap; posting by entitlements only (section 5); hidden until the owner approves the intro; ADR 0039 (voice pick = approval, designed voices only) with ADR 0020 and CLAUDE.md in the same PR.
+
+**Open, none blocking PRs 0 to 4:**
+1. Expiry 72 h, files kept 7 days, form text blanked after 30 days?
+2. Prices for the paid run: FLUX edit-image (angles), the FLUX inference ids, the look check's real cost.
+3. A push when the looks are ready? `Idempotency-Key` on `POST`?
+4. Signed links: how long (10 min proposed), and may the API read the private bucket itself or only through the existing media route (ADR 0015)?
+5. Entitlements: do the 4 ticket weeks start at the intro's approval? What happens when a plan lapses (schedule stops, genial stays visible)? Where do Sparks extras land (a one-off post)?
+6. Pricing check: a Superstar daily 30 s video costs ~USD 4.7 (~USD 140 a month) and the ticket's 4 photos plus a worst-case spawn ~USD 4.8: prices must cover them.
+7. A rejected intro: refund the ticket, or keep it and allow one new intro?
