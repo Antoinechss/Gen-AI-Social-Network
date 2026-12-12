@@ -11,6 +11,7 @@ const USER_ONLY: GatedAction[] = [
   'block',
   'vote',
   'suggest',
+  'spawn',
 ];
 
 describe('requiresSignIn', () => {

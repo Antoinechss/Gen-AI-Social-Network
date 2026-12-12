@@ -1,0 +1,217 @@
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { useGate } from '@/auth/useGate';
+import { Icon } from '@/components/icons/Icon';
+import { Button, Text, TextField } from '@/components/ui';
+import { CONFIRMATION, LIMITS, firstProblem, type SpawnDraft } from '@/lib/spawn/draft';
+import { saveDraft } from '@/lib/spawn/draftStore';
+import { searchCities } from '@/lib/spawn/mock';
+import { colors, radius, space, touchTarget } from '@/theme';
+
+import { Checkbox, Field } from './Field';
+
+export const SAVE_DELAY_MS = 400;
+
+/** Screen 1: everything about the new genial, all of it required. */
+export function SpawnForm({
+  initial,
+  onSubmit,
+}: {
+  initial: SpawnDraft;
+  onSubmit: (draft: SpawnDraft) => void;
+}) {
+  const [draft, setDraft] = useState<SpawnDraft>(initial);
+  const gate = useGate();
+  // Keep what was typed on the phone, a moment after the typing stops.
+  useEffect(() => {
+    const timer = setTimeout(() => void saveDraft(draft).catch(() => undefined), SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [draft]);
+  const set = <K extends keyof SpawnDraft>(key: K, value: SpawnDraft[K]) =>
+    setDraft((current) => ({ ...current, [key]: value }));
+  const problem = firstProblem(draft);
+
+  const setTrait = (index: number, value: string) =>
+    set(
+      'traits',
+      draft.traits.map((t, i) => (i === index ? value : t)),
+    );
+
+  return (
+    <ScrollView
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
+      <View style={styles.column}>
+        <Text variant="title" accessibilityRole="header">
+          Spawn my genial
+        </Text>
+
+        <Field label="Name" counter={`${draft.name.length}/${LIMITS.nameMax}`}>
+          <TextField
+            value={draft.name}
+            onChangeText={(value) => set('name', value)}
+            accessibilityLabel="Name"
+            maxLength={LIMITS.nameMax}
+            autoCorrect={false}
+          />
+        </Field>
+
+        <Field label="Look" counter={`${draft.look.length}/${LIMITS.textMax}`}>
+          <TextField
+            style={styles.paragraph}
+            value={draft.look}
+            onChangeText={(value) => set('look', value)}
+            accessibilityLabel="Look"
+            maxLength={LIMITS.textMax}
+            multiline
+          />
+        </Field>
+
+        <Field label="Personality">
+          {draft.traits.map((trait, index) => (
+            <TextField
+              key={index}
+              value={trait}
+              onChangeText={(value) => setTrait(index, value)}
+              accessibilityLabel={`Personality trait ${index + 1}`}
+              maxLength={LIMITS.traitMax}
+              autoCorrect={false}
+            />
+          ))}
+        </Field>
+
+        <Field label="Voice">
+          <TextField
+            value={draft.voice}
+            onChangeText={(value) => set('voice', value)}
+            accessibilityLabel="Voice"
+            maxLength={LIMITS.voiceMax}
+          />
+        </Field>
+
+        <Field label="Story start" counter={`${draft.story.length}/${LIMITS.textMax}`}>
+          <TextField
+            style={styles.paragraph}
+            value={draft.story}
+            onChangeText={(value) => set('story', value)}
+            accessibilityLabel="Story start"
+            maxLength={LIMITS.textMax}
+            multiline
+          />
+        </Field>
+
+        <Field label="Home city">
+          <CityPicker value={draft.city} onChange={(city) => set('city', city)} />
+        </Field>
+
+        <Checkbox
+          label={CONFIRMATION}
+          checked={draft.confirmed}
+          onChange={(value) => set('confirmed', value)}
+        />
+
+        {problem ? (
+          <Text variant="small" tone="secondary" accessibilityLiveRegion="polite">
+            {problem}
+          </Text>
+        ) : null}
+        <Button
+          title="Create my genial"
+          disabled={problem !== null}
+          onPress={() => gate('spawn', () => onSubmit(draft))}
+        />
+      </View>
+    </ScrollView>
+  );
+}
+
+/** A search field over a mocked list of cities; picking one replaces the field. */
+function CityPicker({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (city: string | null) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const matches = searchCities(query);
+
+  if (value) {
+    return (
+      <View style={styles.picked}>
+        <Icon name="map-pin" size={18} color={colors.text.primary} />
+        <Text variant="bodyStrong" style={styles.pickedText}>
+          {value}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Change home city"
+          onPress={() => {
+            onChange(null);
+            setQuery('');
+          }}
+          style={styles.change}
+        >
+          <Text variant="label">Change</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.cities}>
+      <TextField
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search a city"
+        accessibilityLabel="Home city"
+        autoCorrect={false}
+      />
+      {matches.map((city) => (
+        <Pressable
+          key={city}
+          accessibilityRole="button"
+          accessibilityLabel={city}
+          onPress={() => onChange(city)}
+          style={({ pressed }) => [styles.city, pressed && styles.pressed]}
+        >
+          <Icon name="map-pin" size={16} color={colors.text.secondary} />
+          <Text>{city}</Text>
+        </Pressable>
+      ))}
+      {query.trim() !== '' && matches.length === 0 ? (
+        <Text variant="small" tone="secondary">
+          No city found. Try another name.
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: space.lg, paddingBottom: space.xxl },
+  column: { width: '100%', maxWidth: 560, alignSelf: 'center', gap: space.xl },
+  paragraph: { minHeight: 110, textAlignVertical: 'top' },
+  cities: { gap: space.xs },
+  city: {
+    minHeight: touchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.sm,
+  },
+  picked: {
+    minHeight: touchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.chip.bg,
+  },
+  pickedText: { flex: 1 },
+  change: { minHeight: touchTarget, justifyContent: 'center', paddingHorizontal: space.sm },
+  pressed: { opacity: 0.6 },
+});
