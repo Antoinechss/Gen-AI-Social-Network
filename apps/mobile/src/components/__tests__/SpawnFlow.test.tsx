@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import SpawnFlowScreen from '@/app/spawn-flow';
 import { useAuthStore } from '@/auth/store';
 import { CONFIRMATION } from '@/lib/spawn/draft';
+import { EXAMPLES } from '@/lib/spawn/examples';
 import { clearDraft, loadDraft, saveDraft } from '@/lib/spawn/draftStore';
 import { resetAuth, userSession } from '@/test/utils';
 import { CREATE_DELAY_MS, MAX_TRIES, RETRY_DELAY_MS } from '@/lib/spawn/mock';
@@ -26,9 +27,7 @@ const submit = () => screen.getByRole('button', { name: 'Create my genial' });
 async function fillForm() {
   await type('Name', 'Mochi');
   await type('Look', 'A round cat in a yellow scarf');
-  await type('Personality trait 1', 'Warm');
-  await type('Personality trait 2', 'Calm');
-  await type('Personality trait 3', 'Curious');
+  await type('Personality', 'Warm, calm and curious');
   await type('Voice', 'Soft and poetic');
   await type('Story start', 'Wakes up in a tea shop');
   await type('Home city', 'tok');
@@ -56,17 +55,31 @@ describe('the form', () => {
     expect((await loadDraft()).showCredit).toBe(false);
   });
 
-  it('starts empty and disabled, with counters and no suggestions', async () => {
+  it('starts empty and disabled, with counters, under the new headline', async () => {
     await openForm();
+    expect(screen.getByRole('header', { name: 'Unleash your creative self' })).toBeTruthy();
     expect(submit()).toBeDisabled();
     expect(screen.getByLabelText('Look: 0/400 characters')).toBeTruthy();
+    expect(screen.getByLabelText('Personality: 0/400 characters')).toBeTruthy();
     expect(screen.getByLabelText('Story start: 0/400 characters')).toBeTruthy();
-    expect(screen.queryByText(/Example/)).toBeNull();
-    expect(screen.queryByText('Soft and poetic')).toBeNull();
-    expect(screen.queryByText('Curious')).toBeNull();
-    for (const label of ['Name', 'Look', 'Voice', 'Story start', 'Personality trait 1']) {
+    for (const label of ['Name', 'Look', 'Personality', 'Voice', 'Story start']) {
       expect(screen.getByLabelText(label).props.value).toBe('');
-      expect(screen.getByLabelText(label).props.placeholder).toBeUndefined();
+    }
+  });
+
+  it('shows one greyed example in each text field, only as a placeholder', async () => {
+    await openForm();
+    const fields = {
+      Name: EXAMPLES.name,
+      Look: EXAMPLES.look,
+      Personality: EXAMPLES.personality,
+      Voice: EXAMPLES.voice,
+      'Story start': EXAMPLES.story,
+    } as const;
+    for (const [label, list] of Object.entries(fields)) {
+      const field = screen.getByLabelText(label);
+      expect(list as readonly string[]).toContain(field.props.placeholder);
+      expect(field.props.value).toBe('');
     }
   });
 
@@ -76,12 +89,13 @@ describe('the form', () => {
     expect(screen.getByLabelText('Look: 5/400 characters')).toBeTruthy();
   });
 
-  it('takes three free-text traits of up to 30 characters', async () => {
+  it('takes the personality as one free-text block of up to 400 characters', async () => {
     await openForm();
-    for (const n of [1, 2, 3]) {
-      expect(screen.getByLabelText(`Personality trait ${n}`).props.maxLength).toBe(30);
-    }
-    expect(screen.queryByLabelText('Personality trait 4')).toBeNull();
+    expect(screen.getByLabelText('Personality').props.maxLength).toBe(400);
+    expect(screen.getByLabelText('Personality').props.multiline).toBe(true);
+    expect(screen.queryByLabelText('Personality trait 1')).toBeNull();
+    await type('Personality', 'Calm');
+    expect(screen.getByLabelText('Personality: 4/400 characters')).toBeTruthy();
   });
 
   it('searches the cities, then shows the chosen one with a way to change it', async () => {
@@ -137,7 +151,7 @@ describe('the saved draft', () => {
     expect(await loadDraft()).toEqual({
       name: 'Mochi',
       look: 'A round cat in a yellow scarf',
-      traits: ['Warm', 'Calm', 'Curious'],
+      personality: 'Warm, calm and curious',
       voice: 'Soft and poetic',
       story: 'Wakes up in a tea shop',
       city: 'Tokyo, Japan',
@@ -150,7 +164,7 @@ describe('the saved draft', () => {
     await saveDraft({
       name: 'Mochi',
       look: 'A cat',
-      traits: ['Warm', '', ''],
+      personality: 'Warm',
       voice: 'Calm',
       story: 'A tea shop',
       city: 'Tokyo, Japan',
@@ -159,7 +173,7 @@ describe('the saved draft', () => {
     });
     await openForm();
     expect(screen.getByLabelText('Name').props.value).toBe('Mochi');
-    expect(screen.getByLabelText('Personality trait 1').props.value).toBe('Warm');
+    expect(screen.getByLabelText('Personality').props.value).toBe('Warm');
     expect(screen.getByText('Tokyo, Japan')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: CONFIRMATION })).not.toBeChecked();
     expect(screen.getByLabelText('Show my name on the genial').props.value).toBe(false);
@@ -182,7 +196,7 @@ describe('the saved draft', () => {
     const store = jest.requireMock('expo-secure-store') as { __store: Map<string, string> };
     store.__store.set('spawn.draft.v1.traits', 'not json');
     await openForm();
-    expect(screen.getByLabelText('Personality trait 1').props.value).toBe('');
+    expect(screen.getByLabelText('Personality').props.value).toBe('');
   });
 });
 

@@ -49,6 +49,15 @@ describe('the prices', () => {
     ]);
   });
 
+  it('carry the owner’s taglines', () => {
+    expect(PLANS.map((p) => p.tagline)).toEqual([
+      'Enough to introduce your genial to the world.',
+      'Out and about most days.',
+      'Every day, people check what yours is up to.',
+      'Never off camera.',
+    ]);
+  });
+
   it('give the Spark costs and the spawn ticket', () => {
     expect(SPARK_COSTS.map((c) => [c.what, c.sparks])).toEqual([
       ['Nudge', 5],
@@ -67,7 +76,11 @@ describe('the prices', () => {
 describe('the screen', () => {
   it('says the plans are monthly and what Sparks are for', async () => {
     await render(<PlansScreen />);
-    expect(screen.getAllByText('per month')).toHaveLength(PLANS.length);
+    expect(screen.queryByText('per month')).toBeNull();
+    for (const plan of PLANS) {
+      expect(screen.getByText(`${euro(plan.cents)}/month`)).toBeTruthy();
+      expect(screen.getByText(plan.tagline)).toBeTruthy();
+    }
     expect(screen.getByText('2 photos a week')).toBeTruthy();
     expect(screen.getByText(SPARKS_LINE)).toBeTruthy();
     expect(screen.getByText('Nudge: 5 Sparks · Photo: 5 Sparks · Video: 40 Sparks')).toBeTruthy();
@@ -78,7 +91,7 @@ describe('the screen', () => {
     expect(screen.getByText(DEMO_NOTE)).toBeTruthy();
     for (const plan of PLANS) {
       expect(screen.getByRole('header', { name: plan.name })).toBeTruthy();
-      expect(screen.getByText(euro(plan.cents))).toBeTruthy();
+      expect(screen.getByText(`${euro(plan.cents)}/month`)).toBeTruthy();
     }
     for (const pack of PACKS) {
       expect(screen.getByText(`${pack.sparks} Sparks`)).toBeTruthy();
@@ -90,7 +103,7 @@ describe('the screen', () => {
   it('labels each Buy button with what it buys, and that nothing is paid', async () => {
     await render(<PlansScreen />);
     expect(
-      screen.getByRole('button', { name: 'Buy Active, €9.99. Demo: no payment' }),
+      screen.getByRole('button', { name: 'Buy Active, €9.99 a month. Demo: no payment' }),
     ).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Buy 35 Sparks, €2.99. Demo: no payment' }),

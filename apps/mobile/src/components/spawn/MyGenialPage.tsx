@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { AiDot } from '@/components/brand/AiDot';
 import { Icon } from '@/components/icons/Icon';
 import { formatCount } from '@/components/PostActions';
-import { Button, Chip, ListRow, Text } from '@/components/ui';
+import { Button, ListRow, Text } from '@/components/ui';
 import type { MyGenial } from '@/lib/spawn/myGenials';
 import { colors, radius, space } from '@/theme';
 
@@ -45,11 +45,7 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
         </View>
 
         <Section title="Personality">
-          <View style={styles.chips}>
-            {genial.traits.map((trait, index) => (
-              <Chip key={`${trait}-${index}`} label={trait} />
-            ))}
-          </View>
+          <Text>{genial.personality}</Text>
         </Section>
 
         <Section title="Story start">
@@ -124,5 +120,4 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row', gap: space.xl },
   stat: { alignItems: 'flex-start' },
   section: { gap: space.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });

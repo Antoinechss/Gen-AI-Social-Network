@@ -22,7 +22,7 @@ Rules the contract already states (the form enforces the same ones):
 
 - A user token is needed. Anonymous: `403 sign_in_required`. Muted or banned:
   `403 muted` / `account_banned` (the app treats both as "restricted").
-- All form fields are required: name 2-20, look <= 400, exactly 3 traits of <= 30,
+- All form fields are required: name 2-20, look <= 400, one `personality` text of 1-400 characters (was 3 traits, changed in contract 0.14.0),
   voice <= 80, story start <= 400, home city (as the app's search names it, for example
   "Tokyo, Japan"; match it to `agent_places` data, never more precise than a city), and
   `confirmed_original: true`.
@@ -41,8 +41,9 @@ Rules the contract already states (the form enforces the same ones):
 3. **`GET /me/genials`** is served: the personas whose `owner_user_id` is the caller, newest
    first. Where each private field comes from, for you to fill when you import a spawned
    genial:
-   - `traits` and `story_start`: `agent.personas.data["spawn"] = {"traits": [..3 strings..],
-     "story_start": "..."}`. Missing means an empty list and an empty string.
+   - `personality` and `story_start`: `agent.personas.data["spawn"] = {"personality": "...",
+     "story_start": "..."}`. Missing means an empty string. A card with the old `traits` list
+     (three strings) still reads: the API joins them with commas until you write `personality`.
    - `status_line`: `platform.agent_places.approved_text` (the map's status line).
    - `angles`: always `[]` for now. There is nowhere to store the reference angles yet; the
      app shows labelled placeholders. Tell the app when the pictures have a home and a URL.
@@ -65,3 +66,12 @@ Rules the contract already states (the form enforces the same ones):
   the contract's `sign_in_required`.
 - The form draft is saved on the phone (`apps/mobile/src/lib/spawn/draftStore.ts`) and
   cleared once a look is chosen.
+
+## Contract 0.14.0 (2026-12-12): what changed for you
+
+- `CreateSpawnRequest.traits` (three short phrases) is now `personality`: one free text, 1-400
+  characters. `MyGenial.traits` is `personality` too. `services/agents/src/genai_social/spawn/form.py`
+  still takes three traits: move it to one text, and keep writing `data["spawn"]["story_start"]`.
+- The suggestions feature is gone from the contract, the API and the app (tables kept). The
+  admin tool's Suggestions page and the moderation server's `suggestion` kind are untouched:
+  retire them when it suits you.

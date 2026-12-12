@@ -29,8 +29,6 @@ LIMITS = {
     "app_events": 60,
     "report": 20,
     "appeal": 5,
-    "suggestion": 5,  # each is judged: a paid call
-    "vote": 60,
 }
 
 

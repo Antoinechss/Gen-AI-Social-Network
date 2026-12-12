@@ -1,15 +1,13 @@
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 
 import { errorMessage } from '@/api/errors';
-import { useDeleteAccount, useMe, useUpdateUsername } from '@/api/hooks/me';
-import { useSpawnAvailable } from '@/api/hooks/suggestions';
+import { useMe, useUpdateUsername } from '@/api/hooks/me';
 import { signOut } from '@/auth/session';
 import { selectUser, useAuthStore } from '@/auth/store';
 import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
-import { DevResetOnboarding } from '@/components/DevResetOnboarding';
 import { JoinShow } from '@/components/JoinShow';
 import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
@@ -23,77 +21,75 @@ export default function MeScreen() {
 function AnonymousMe() {
   return (
     <JoinShow>
-      {ABOUT.map((link) => (
-        <Button
-          key={link.label}
-          title={link.label}
-          variant="secondary"
-          onPress={() => router.push(link.href)}
-        />
-      ))}
-      <DevResetOnboarding />
+      <Button
+        title="About and legal"
+        variant="secondary"
+        onPress={() => router.push('/me/about')}
+      />
     </JoinShow>
   );
 }
 
-const ABOUT: { label: string; href: Href; icon: IconName }[] = [
-  { label: 'Terms and privacy', href: '/legal/terms', icon: 'flag' },
-  { label: 'Contact', href: '/legal/contact', icon: 'user' },
-];
+interface Row {
+  label: string;
+  href: Href;
+  icon: IconName;
+}
 
-const SUGGESTIONS = 'My suggestions';
-
-const LINKS: { label: string; href: Href; icon: IconName }[] = [
-  { label: 'Plans and Sparks', href: '/plans', icon: 'ticket' },
+/** Top to bottom: you, plans, settings, then About and legal. */
+const YOU: Row[] = [
+  { label: 'Spawn my genial', href: '/spawn-flow', icon: 'sparkles' },
+  { label: 'My genials', href: '/genial', icon: 'user' },
   { label: 'Saved', href: '/me/saved', icon: 'bookmark' },
   { label: 'Liked', href: '/me/liked', icon: 'heart' },
   { label: 'Following', href: '/me/following', icon: 'user' },
-  { label: SUGGESTIONS, href: '/me/suggestions', icon: 'sparkles' },
+];
+
+const PLANS: Row[] = [{ label: 'Plans and Sparks', href: '/plans', icon: 'ticket' }];
+
+const SETTINGS: Row[] = [
   { label: 'Blocked users', href: '/me/blocks', icon: 'close' },
   { label: 'My reports', href: '/me/reports', icon: 'flag' },
   { label: 'Moderation', href: '/me/restrictions', icon: 'flag' },
 ];
 
+const ABOUT: Row[] = [{ label: 'About and legal', href: '/me/about', icon: 'flag' }];
+
+function Group({ title, rows }: { title?: string; rows: Row[] }) {
+  return (
+    <View style={styles.group}>
+      {title ? (
+        <Text variant="label" tone="secondary" accessibilityRole="header">
+          {title}
+        </Text>
+      ) : null}
+      <View style={styles.card}>
+        {rows.map((row) => (
+          <ListRow
+            key={row.label}
+            title={row.label}
+            left={<Icon name={row.icon} size={20} color={colors.text.primary} />}
+            onPress={() => router.push(row.href)}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function SignedInMe() {
   const storedUser = useAuthStore(selectUser);
   const me = useMe();
   const user = me.data ?? storedUser;
-  const deleteAccount = useDeleteAccount();
-  const canSpawn = useSpawnAvailable();
-  const links = LINKS.filter((link) => canSpawn || link.label !== SUGGESTIONS);
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       {user ? <UsernameEditor username={user.username} /> : null}
-
-      <View style={styles.card}>
-        {[...links, ...ABOUT].map((link) => (
-          <ListRow
-            key={link.label}
-            title={link.label}
-            left={<Icon name={link.icon} size={20} color={colors.text.primary} />}
-            onPress={() => router.push(link.href)}
-          />
-        ))}
-      </View>
-
-      <DevResetOnboarding />
-      <Button title="Log out" variant="secondary" onPress={() => void signOut()} />
-      <Button
-        title="Delete account"
-        variant="danger"
-        disabled={deleteAccount.isPending}
-        onPress={() =>
-          Alert.alert(
-            'Delete your account?',
-            'Your account, reactions, saves, follows and comments will be erased. This can’t be undone.',
-            [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Delete', style: 'destructive', onPress: () => deleteAccount.mutate() },
-            ],
-          )
-        }
-      />
+      <Group rows={YOU} />
+      <Group rows={PLANS} />
+      <Group title="Settings" rows={SETTINGS} />
+      <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
+      <Group rows={ABOUT} />
     </ScrollView>
   );
 }
@@ -157,6 +153,7 @@ const styles = StyleSheet.create({
   profileText: { flex: 1 },
   section: { gap: space.sm },
   editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm },
+  group: { gap: space.sm },
   card: {
     borderRadius: radius.md,
     overflow: 'hidden',

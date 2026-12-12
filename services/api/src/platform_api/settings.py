@@ -87,14 +87,6 @@ class Settings(BaseSettings):
     """A blocked comment posted again within this long is blocked again without a new
     call, and counts once."""
 
-    suggestions_per_day: int = Field(default=3, ge=1, le=100)
-    """API_SUGGESTIONS_PER_DAY: submissions of a genial suggestion per user and day,
-    blocked ones included: each is a paid judgement."""
-
-    vote_min_account_age_hours: int = Field(default=24, ge=0, le=24 * 30)
-    """API_VOTE_MIN_ACCOUNT_AGE_HOURS: younger accounts can't upvote a suggestion, so
-    that new ones can't push one up."""
-
     signup_mode: Literal["open", "invite"] = "open"
     """API_SIGNUP_MODE: `invite` asks for an invite code to create an account (the
     closed alpha). The admin tool makes the codes."""
