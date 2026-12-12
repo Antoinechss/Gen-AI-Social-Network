@@ -9,8 +9,9 @@ from pydantic import ValidationError
 
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
 from genai_social.agents.schemas.persona import Persona
+from genai_social.media.config import LoraWeight
 from genai_social.moderation.schema import SuggestionVerdict
-from genai_social.spawn.config import SpawnConfig, load_spawn_config
+from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.expand import build_persona, unique_handle
 from genai_social.spawn.fakes import PublishingJudge, _draft
 from genai_social.spawn.form import FormProblem, SpawnForm, check_form
@@ -191,13 +192,17 @@ def test_the_house_style_follows_the_brief() -> None:
         assert part in styled.prompt
     assert "[" not in styled.prompt  # every placeholder is filled
     assert "photorealistic" in styled.negative and "big round eyes" in styled.negative
-    assert styled.image_model is None
+    assert styled.lora is None
 
 
 def test_the_style_is_picked_by_config() -> None:
     assert isinstance(load_style(CONFIG), HouseStyle)
     lora = CONFIG.style.lora.model_copy(
-        update={"model": "fal-ai/some-lora", "trigger": "gnls style"}
+        update={
+            "trigger": "gnls style",
+            "weights_url": "https://v3.fal.media/files/x/lora.safetensors",
+            "scale": 0.8,
+        }
     )
     config = CONFIG.model_copy(
         update={"style": CONFIG.style.model_copy(update={"kind": "lora", "lora": lora})}
@@ -206,17 +211,27 @@ def test_the_style_is_picked_by_config() -> None:
     assert isinstance(style, LoraStyle)
     styled = style.image(subject())
     assert styled.prompt.startswith("gnls style, Stylized 3D")
-    assert styled.image_model == "fal-ai/some-lora"
-    assert styled.reference_model == "fal-ai/some-lora"
+    assert styled.lora == LoraWeight(
+        "https://v3.fal.media/files/x/lora.safetensors", 0.8
+    )
     assert style.key == "lora-v1"
 
 
-def test_a_lora_without_its_model_refuses_to_start() -> None:
-    config: SpawnConfig = CONFIG.model_copy(
-        update={"style": CONFIG.style.model_copy(update={"kind": "lora"})}
+@pytest.mark.parametrize(
+    "lora",
+    [
+        {},  # nothing set
+        {"trigger": "gnls style"},  # no weights
+        {"weights_url": "https://v3.fal.media/x.safetensors"},  # no trigger
+        {"trigger": "t", "weights_url": "http://insecure.example/x.safetensors"},
+    ],
+)
+def test_a_lora_without_its_weights_refuses_to_start(lora: dict) -> None:
+    style = CONFIG.style.model_copy(
+        update={"kind": "lora", "lora": CONFIG.style.lora.model_copy(update=lora)}
     )
     with pytest.raises(StyleNotReady):
-        load_style(config)
+        load_style(CONFIG.model_copy(update={"style": style}))
 
 
 # --- The steps ---

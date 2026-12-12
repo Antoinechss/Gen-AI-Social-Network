@@ -34,9 +34,10 @@ class HouseStyleConfig(_Strict):
 
 class LoraStyleConfig(_Strict):
     key: str
-    model: str = ""
-    reference_model: str = ""
     trigger: str = ""
+    weights_url: str = ""
+    """Where fal hosts the trained LoRA (https)."""
+    scale: float = Field(default=1.0, gt=0, le=2)
 
 
 class StyleConfig(_Strict):

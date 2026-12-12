@@ -61,6 +61,10 @@ The five imported genials are human and photoreal and stay as they are. 0030 mad
 - The style text that code adds to a prompt isn't counted in `agents/media_limits.py`: the
   provider's 2,500 character limit is checked when the job is built, and a prompt over it fails
   before anything is sent.
-- A LoRA's endpoint must take the body of the image models in `media.toml`, or the client needs
-  a new request builder: the PR that brings it decides.
+- The style LoRA (docs/plans/style-lora.md) plugs in by config: `[style] kind = "lora"`
+  with a trigger word and the weights' URL in `config/spawn.toml`; its model ids (fal's FLUX 3
+  Klein endpoints) and image sizes are in `config/media.toml`, with their prices. The fal
+  client makes the LoRA request (`image_size` under 1 megapixel, a native negative prompt, the
+  LoRAs, no prompt rewriting) whenever it is given a LoRA. Going live (the flip, and the cost of the
+  reference-set endpoint) is its own decision.
 - New paid steps (Haiku, tier mid): `SpawnExpand` and `SpawnIntroPlan`, a few cents a run.

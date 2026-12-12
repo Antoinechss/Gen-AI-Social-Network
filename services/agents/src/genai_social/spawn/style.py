@@ -8,6 +8,7 @@ else in the pipeline knows the style.
 from dataclasses import dataclass
 from typing import Protocol
 
+from genai_social.media.config import LoraWeight
 from genai_social.spawn.config import (
     HouseStyleConfig,
     LoraStyleConfig,
@@ -35,10 +36,9 @@ class Subject:
 class StyledPrompt:
     prompt: str
     negative: str
-    image_model: str | None = None
-    """A model for new images, if the style needs its own. None: media.toml's."""
-    reference_model: str | None = None
-    """The same, for images made from a reference image."""
+    lora: LoraWeight | None = None
+    """A style LoRA to make the image with: the media client then uses media.toml's LoRA
+    endpoints (image_lora, image_lora_with_references)."""
 
 
 class StyleStep(Protocol):
@@ -75,17 +75,18 @@ class HouseStyle:
 
 
 class LoraStyle:
-    """A style LoRA: its trigger word in front of the same description, and its model.
-    Refuses until the config has both. The endpoint has to take the same request as the
-    image models in media.toml (or the media client needs a new request builder): that
-    is the work of the PR that brings the LoRA."""
+    """A style LoRA: its trigger word in front of the same description, and its weights.
+    Refuses until the config has both. Its endpoints are media.toml's (FLUX 3 Klein), with
+    their own request (media/fal.py)."""
 
     def __init__(self, config: LoraStyleConfig, house: HouseStyleConfig) -> None:
-        if not (config.model and config.trigger):
+        if not (config.trigger and config.weights_url):
             raise StyleNotReady(
-                "style kind 'lora' needs a model and a trigger in [style.lora] of "
+                "style kind 'lora' needs a trigger and weights_url in [style.lora] of "
                 "config/spawn.toml"
             )
+        if not config.weights_url.startswith("https://"):
+            raise StyleNotReady("[style.lora] weights_url must be an https URL")
         self._config = config
         self._house = house
         self.key = config.key
@@ -95,8 +96,7 @@ class LoraStyle:
         return StyledPrompt(
             prompt=f"{self._config.trigger}, {base.prompt}",
             negative=base.negative,
-            image_model=self._config.model,
-            reference_model=self._config.reference_model or self._config.model,
+            lora=LoraWeight(self._config.weights_url, self._config.scale),
         )
 
     def video_line(self) -> str:
