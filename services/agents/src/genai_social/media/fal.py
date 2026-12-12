@@ -84,9 +84,18 @@ def error_types(answer: Answer) -> list[str]:
 class FalMediaClient(PaidMediaClient):
     provider = "fal"
 
-    def __init__(self, *, api_key: SecretStr, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *,
+        api_key: SecretStr,
+        video_seconds: int = VIDEO_SECONDS,
+        **kwargs: Any,
+    ) -> None:
+        """`video_seconds`: the length of every video this client makes. 30 for the
+        agents' posts; the intro of a spawned genial is shorter (ADR 0034)."""
         super().__init__(**kwargs)
         self._auth = Auth("Key", api_key)
+        self._video_seconds = video_seconds
 
     # --- Requests ---
 
@@ -110,8 +119,8 @@ class FalMediaClient(PaidMediaClient):
             raise StepFailed("fal needs the character's reference images for a video")
         if spec.narration_script and not voice_id:
             raise StepFailed("fal can only narrate with the character's voice")
-        if whole_seconds(spec) != VIDEO_SECONDS:
-            raise StepFailed(f"a video lasts {VIDEO_SECONDS} s")
+        if whole_seconds(spec) != self._video_seconds:
+            raise StepFailed(f"a video lasts {self._video_seconds} s")
         front, *others = references[:MAX_ELEMENT_IMAGES]
         element: dict[str, Any] = {
             "frontal_image_url": data_uri(front),
@@ -120,7 +129,7 @@ class FalMediaClient(PaidMediaClient):
         if voice_id:
             element["voice_id"] = voice_id
         body: dict[str, Any] = {
-            "duration": VIDEO_SECONDS,
+            "duration": self._video_seconds,
             "resolution": VIDEO_RESOLUTION,
             "aspect_ratio": VIDEO_ASPECT_RATIO,
             "hdr": False,
@@ -134,7 +143,7 @@ class FalMediaClient(PaidMediaClient):
             if spec.narration_script:
                 prompt += f'\n@Element1 says: "{spec.narration_script}"'
             body["prompt"] = self._with_negative(prompt, spec)
-        units = Units(audio_seconds=Decimal(VIDEO_SECONDS))
+        units = Units(audio_seconds=Decimal(self._video_seconds))
         return Request("video", self._config.video_with_references, body, units)
 
     def _shots(self, spec: GenerationSpec) -> list[dict[str, Any]]:

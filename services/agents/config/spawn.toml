@@ -1,0 +1,78 @@
+# The spawn pipeline (docs/decisions/0034-cartoon-genials.md): what the form accepts, the
+# house style and how a look is shown. Nothing here is a model id: those are in media.toml.
+
+[form]
+name_max = 40
+look_max = 400
+trait_max = 30
+voice_max = 200
+story_max = 400
+city_max = 60
+
+# The style is one pluggable step: `kind` picks it. "house" is the owner's brief v1 (a
+# prompt). "lora" is for later: a style LoRA, by config, needs its model and trigger word.
+[style]
+kind = "house"
+
+[style.house]
+key = "house-v1"
+# [accent], [character], [action], [setting] and [shot_size] are filled in by code.
+template = "Stylized 3D animated film still, hand-painted texture, visible brush and print grain in the shading, subtle ink linework on edges, graphic directional lighting with crisp shadows, muted palette with [accent] accents, grounded slightly stylized proportions, normal-sized eyes, [character], [action], [setting], candid off-centre framing, [shot_size]."
+negative = "glossy, plastic skin, airbrushed, big round eyes, chibi, cute, baby face, toothy grin, bokeh, golden hour glow, oversaturated, centred portrait, symmetrical face, photorealistic, 3D render look, text, logo, watermark"
+# A line for videos, which have no template: a shot's prompt has 512 characters.
+video_line = "Stylized 3D animated film, hand-painted texture, graphic light, muted palette"
+
+[style.lora]
+key = "lora-v1"
+# Filled in when a LoRA exists. The model must be an endpoint that takes the same body as
+# the image models in media.toml, or the client needs a new request builder.
+model = ""
+reference_model = ""
+trigger = ""
+
+# The three options of the first look: front view, each with its own accent colour and
+# attitude (the brief: expressions with attitude, never the same one twice).
+[[looks]]
+accent = "violet"
+action = "standing, weight on one leg, mid-sentence, one eyebrow raised"
+shot_size = "front view, waist-up shot"
+
+[[looks]]
+accent = "electric blue"
+action = "arms loosely crossed, side-eye, tired and unimpressed"
+shot_size = "front view, medium shot"
+
+[[looks]]
+accent = "hot pink"
+action = "caught mid-laugh at something off-frame, one hand raised"
+shot_size = "front view, three-quarter length shot"
+
+# The reference set that follows the chosen look (a video's element takes the front
+# image and up to 3 more).
+[[angles]]
+name = "three_quarter"
+action = "turned three-quarters to the left, neutral attitude"
+shot_size = "three-quarter view, waist-up shot"
+
+[[angles]]
+name = "side"
+action = "in profile facing right, looking ahead"
+shot_size = "side view, waist-up shot"
+
+[[angles]]
+name = "back"
+action = "seen from behind, looking back over one shoulder"
+shot_size = "back view, waist-up shot"
+
+[backdrop]
+looks = "plain muted studio backdrop"
+angles = "the same plain muted studio backdrop"
+
+[intro]
+seconds = 15
+min_shots = 3
+max_shots = 4
+min_shot_s = 3
+max_shot_s = 6
+# Words at 3.2 a second, with room for pauses.
+max_spoken_words = 40

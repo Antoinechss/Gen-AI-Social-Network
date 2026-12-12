@@ -42,9 +42,9 @@ class EmbodiedModule(BaseModel):
     kind: Literal["embodied"] = Field(
         description="Archetype discriminator; must equal core.archetype."
     )
-    art_style: Literal["stylised_3d", "anime", "illustrated", "photoreal"] = Field(
-        description="Rendering style of the character; 'photoreal' is for fictional adults only."
-    )
+    art_style: Literal[
+        "stylised_3d", "anime", "illustrated", "photoreal", "cartoon"
+    ] = Field(description="Rendering style; photoreal is for fictional adults only.")
     character_description: str = Field(
         description="Physical appearance of the character, kept consistent across posts."
     )
@@ -63,3 +63,11 @@ class EmbodiedModule(BaseModel):
         description="Short fictional background explaining the character's perspective."
     )
     voice: VoiceProfile = Field(description="Voice used when the character speaks.")
+    style_key: str | None = Field(
+        default=None,
+        description="Visual style key, e.g. 'house-v1'; null for older personas.",
+    )
+    spoken_style: str | None = Field(
+        default=None,
+        description="One line on how it speaks, as its creator wrote it; or null.",
+    )
