@@ -17,12 +17,14 @@ uv run spawn new /tmp/form.json
 uv run spawn looks
 uv run spawn pick 2
 uv run spawn angles
-uv run spawn voice path/to/clip.mp3
+uv run spawn voices        # eleven-v3: the samples (one call, about USD 0.02)
+uv run spawn pick-voice 2  # the spawner's pick; the owner approves (below)
+# or, for a voice of your own: uv run spawn voice path/to/clip.mp3
 uv run spawn intro        # or --silent
 uv run spawn report       # report/index.html in the run's folder
 ```
 
-Runs are in `.spawn/<run id>/` (git-ignored): `state.json`, `jobs.json`, `approvals.json`,
+Runs are in `.spawn/<run id>/` (git-ignored): `state.json`, `jobs.json`, `voice_design.json`, `voices/` (the samples), `approvals.json`,
 `assets/personas/<handle>/` (the reference images and the voice clip), `report/`. Every
 command takes `--run ID` (default: the latest).
 
@@ -33,6 +35,9 @@ ledger), the keys in `.env`, `GENAI_LLM_BACKEND=litellm` and/or `GENAI_MEDIA_BAC
 **`--paid` and `--max-usd AMOUNT` on the command**. Without `--max-usd`, a command that would pay prints the model, the number of calls and the estimated USD, sends nothing, and exits (the spend gate, `llm/gate.py`): read it, give your go, then run it again with `--max-usd` at least the total. Every call is then logged, and refused above the cap. Calls pass the same budgets and ledger as the agents' (no
 persona: the global caps). The report lists what each step cost.
 
+- `spawn voices` (ADR 0036): eleven-v3 makes the samples from the form's voice line, in one call; its
+  estimate also lists Qwen, a fallback that only runs if eleven-v3 fails. `spawn voices --again` pays for a new call.
+  Picking a sample creates nothing at the provider.
 - `spawn approve-voice --by NAME` is the owner's, typed at a terminal (it refuses a pipe or
   a script): it shows the price and asks for the handle. One approval pays for one voice of that exact clip.
 - `moderation`: the form goes to the judge as a `suggestion` and **fails closed**: a judge

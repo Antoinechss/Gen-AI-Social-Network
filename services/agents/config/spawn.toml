@@ -71,6 +71,17 @@ shot_size = "back view, waist-up shot"
 looks = "plain muted studio backdrop"
 angles = "the same plain muted studio backdrop"
 
+# The voice (docs/decisions/0036-eleven-v3-voices.md): eleven-v3 makes the samples from the
+# form's one-line voice description (one call, which answers with a list of previews; the
+# models are in media.toml). The person who spawns picks one. Qwen only if eleven-v3 fails.
+# Nothing here approves a voice: that stays `spawn approve-voice`, the owner's.
+[voice]
+# The most samples kept from the answer.
+samples = 3
+# Every sample says the same lines (laughing, hesitating, shouting), as in the bake-off.
+# eleven-v3 takes 100 to 1000 characters, and is priced by them.
+text = "Ha! No, okay, wait, hold on. I was, um... I was going to say something clever, and now I, uh... it's gone. Completely gone. Hahaha! Hey! HEY! Stop right there! That is NOT what I ordered, and you know it!"
+
 [intro]
 seconds = 15
 min_shots = 3

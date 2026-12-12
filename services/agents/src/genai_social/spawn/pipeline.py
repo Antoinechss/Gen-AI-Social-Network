@@ -38,15 +38,18 @@ from genai_social.spawn.run import (
     ModerationRecord,
     RunStore,
     SpawnRun,
+    VoiceOption,
     VoiceRecord,
 )
 from genai_social.spawn.style import StyleStep, Subject
+from genai_social.spawn.voices import VoiceDesigner
 
 IMAGE_RATIO: Literal["4:5"] = "4:5"
 VIDEO_RATIO: Literal["9:16"] = "9:16"
 CLIP_EXTENSIONS = (".mp3", ".wav")
 MAX_CLIP_BYTES = 5_000_000
 CLIP_SECONDS = (5.0, 30.0)
+MIN_VOICE_PROMPT = 20
 
 
 class StepError(Exception):
@@ -74,6 +77,8 @@ class Spawner:
     taken_handles: Collection[str] = field(default_factory=tuple)
     clip_seconds: Callable[[Path], float | None] = lambda path: None
     """How long a voice clip is, if it can be told (ffprobe): None skips the check."""
+    designer: Callable[[str], VoiceDesigner] | None = None
+    """The voice designer of a run (by its id), with its jobs in its folder."""
 
     # --- 1 to 3: the form, moderation, the persona file ---
 
@@ -189,7 +194,65 @@ class Spawner:
             self._settle(run)
         return run
 
-    # --- 6: the voice, from a clip (the design step comes after the bake-off) ---
+    # --- 6: the voice: samples to pick from, or a clip of one's own ---
+
+    async def voices(self, run: SpawnRun, *, again: bool = False) -> SpawnRun:
+        """Samples of a voice made from the form's one-line description (ADR 0036):
+        eleven-v3, up to `voice.samples` from one call, and Qwen only if it fails. The
+        spawner listens and picks one (`pick_voice`). `again` pays for a new call; a
+        step that is done is never paid twice."""
+        if self.designer is None:
+            raise StepError("this backend can't design a voice")
+        if run.voice is not None:
+            raise StepError("a voice is picked already")
+        if run.voice_options and not again:
+            raise StepError("the samples are made: pick one, or pass --again")
+        if again:
+            self._new_attempt(run, "voices")
+        self.costs.stage = "voices"
+        voice = self.config.voice
+        try:
+            made = await self.designer(run.run_id).design(
+                self._voice_prompt(run),
+                voice.text,
+                attempt=run.attempts.get("voices", 0),
+                limit=voice.samples,
+            )
+            run.voice_options = [
+                VoiceOption(index=number, model=m.model, clip=m.clip, seconds=m.seconds)
+                for number, m in enumerate(made, start=1)
+            ]
+            run.voice_picked = None
+        finally:
+            self._settle(run)
+        return run
+
+    def pick_voice(self, run: SpawnRun, number: int) -> SpawnRun:
+        """The spawner's choice: the sample becomes the persona's own voice clip, like
+        `spawn voice`. It creates nothing at the provider: that still needs the owner's
+        approval (`spawn approve-voice`, ADR 0020)."""
+        option = next((o for o in run.voice_options if o.index == number), None)
+        if option is None:
+            raise StepError(f"there is no sample {number}: `spawn voices` makes them")
+        self.attach_voice(
+            run,
+            self.store.folder(run.run_id) / option.clip,
+            f"designed by {option.model}, sample {number}",
+        )
+        run.voice_picked = number
+        self.store.save(run)
+        return run
+
+    @staticmethod
+    def _voice_prompt(run: SpawnRun) -> str:
+        """The person's own line; the longer description when theirs is too short for
+        the model (20 characters)."""
+        line = run.form.voice.strip()
+        return (
+            line
+            if len(line) >= MIN_VOICE_PROMPT
+            else (run.persona.module.voice.voice_description)
+        )
 
     def attach_voice(self, run: SpawnRun, clip: Path, source: str) -> SpawnRun:
         """A 5 to 30 s mp3 or wav of the voice: the persona's own, the only one its
