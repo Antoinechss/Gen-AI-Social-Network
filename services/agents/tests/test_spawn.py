@@ -1,0 +1,368 @@
+"""The spawn pipeline (ADR 0034): the form, moderation that fails closed, the persona
+file, the style step, and every step of a run, with fakes."""
+
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
+from genai_social.agents.schemas.persona import Persona
+from genai_social.moderation.schema import SuggestionVerdict
+from genai_social.spawn.config import SpawnConfig, load_spawn_config
+from genai_social.spawn.expand import build_persona, unique_handle
+from genai_social.spawn.fakes import PublishingJudge, _draft
+from genai_social.spawn.form import FormProblem, SpawnForm, check_form
+from genai_social.spawn.intake import UNAVAILABLE, Refused, moderate
+from genai_social.spawn.intro import IntroPlan, IntroShot
+from genai_social.spawn.pipeline import StepError
+from genai_social.spawn.run import NoSuchRun
+from genai_social.spawn.style import (
+    HouseStyle,
+    LoraStyle,
+    StyleNotReady,
+    Subject,
+    load_style,
+)
+from tests.spawn_helpers import FORM, Lab, form, run
+
+CONFIG = load_spawn_config()
+
+
+# --- The form ---
+
+
+def test_the_form_needs_every_field_and_the_confirmation() -> None:
+    with pytest.raises(ValidationError):
+        SpawnForm.model_validate({**FORM, "confirmed": False})
+    for missing in FORM:
+        with pytest.raises(ValidationError):
+            SpawnForm.model_validate({k: v for k, v in FORM.items() if k != missing})
+    with pytest.raises(ValidationError):  # three traits, not two
+        form(traits=["a", "b"])
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"look": "x" * 401},
+        {"story": "y" * 401},
+        {"name": "n" * 41},
+        {"traits": ["calm", "z" * 31, "kind"]},
+        {"story": "Visit https://example.com for more"},
+        {"story": "Write to someone@example.com"},
+        {"look": "Call me on +351 912 345 678"},
+        {"story": "Follow @someone on the app"},
+        {"voice": "soft\nand slow"},
+    ],
+)
+def test_the_free_checks_stop_a_form_before_any_paid_call(changes: dict) -> None:
+    with pytest.raises(FormProblem):
+        check_form(form(**changes), CONFIG.form)
+
+
+def test_a_problem_never_quotes_the_text() -> None:
+    with pytest.raises(FormProblem) as caught:
+        check_form(form(story="mail secret@example.com"), CONFIG.form)
+    assert "secret" not in str(caught.value)
+
+
+# --- Moderation fails closed ---
+
+
+def verdict(tier: str, *categories: str) -> SuggestionVerdict:
+    return SuggestionVerdict.model_validate(
+        {"tier": tier, "categories": categories, "reason": "model words"}
+    )
+
+
+def test_only_a_publish_goes_on() -> None:
+    assert run(moderate(form(), CONFIG.form, PublishingJudge())).tier == "publish"
+
+
+@pytest.mark.parametrize(
+    ("answer", "sentence"),
+    [
+        (verdict("block", "real_person"), "real person"),
+        (verdict("block", "brand"), "brands"),
+        (verdict("block", "minor"), "adult"),
+        (verdict("queue", "brand"), "moderator"),
+        (verdict("queue"), "moderator"),
+    ],
+)
+def test_a_block_or_a_queue_makes_nothing_and_says_a_fixed_sentence(
+    answer: SuggestionVerdict, sentence: str
+) -> None:
+    with pytest.raises(Refused) as caught:
+        run(moderate(form(), CONFIG.form, PublishingJudge(answer)))
+    assert sentence in str(caught.value)
+    assert "model words" not in str(caught.value)
+
+
+class DownJudge:
+    def __init__(self, error: Exception | None, answer: object = None) -> None:
+        self.error, self.answer = error, answer
+
+    async def judge(self, text: str, kind: str) -> object:
+        if self.error:
+            raise self.error
+        return self.answer
+
+
+@pytest.mark.parametrize("error", [RuntimeError("down"), TimeoutError(), ValueError()])
+def test_a_judge_that_fails_means_nothing_unjudged_goes_on(error: Exception) -> None:
+    with pytest.raises(Refused, match=UNAVAILABLE[:20]):
+        run(moderate(form(), CONFIG.form, DownJudge(error)))  # type: ignore[arg-type]
+
+
+def test_an_answer_of_another_kind_is_not_a_publish() -> None:
+    from genai_social.moderation.schema import Verdict
+
+    for odd in (Verdict(tier="publish"), None, "publish"):
+        with pytest.raises(Refused):
+            run(moderate(form(), CONFIG.form, DownJudge(None, odd)))  # type: ignore[arg-type]
+
+
+def test_the_judge_reads_the_whole_form_as_a_suggestion() -> None:
+    judge = PublishingJudge()
+    run(moderate(form(), CONFIG.form, judge))
+    [(text, kind)] = judge.calls
+    assert kind == "suggestion"
+    assert all(word in text for word in ("Livia", "Lisbon", "chestnut", "backpacker"))
+
+
+# --- The persona file ---
+
+
+def persona() -> Persona:
+    return build_persona(
+        form(), _draft(), style_key="house-v1", angle_names=("a", "b", "c")
+    )
+
+
+def test_the_persona_file_is_a_cartoon_variant_that_stays_inside_the_schema() -> None:
+    made = persona()
+    assert made.module.art_style == "cartoon"
+    assert made.module.style_key == "house-v1"
+    assert made.module.spoken_style == FORM["voice"]
+    assert made.core.status == "paused"  # nothing starts posting by itself
+    assert made.core.display_name == "Livia"
+    assert made.core.personality_traits == tuple(FORM["traits"])
+    assert made.core.location is not None and made.core.location.city == "Lisbon"
+    assert len(made.module.reference_images) == 4
+    assert Persona.model_validate_json(made.model_dump_json()) == made
+
+
+def test_older_personas_decode_without_the_new_fields() -> None:
+    data = persona().model_dump(mode="json")
+    del data["module"]["style_key"], data["module"]["spoken_style"]
+    data["module"]["art_style"] = "photoreal"
+    again = Persona.model_validate(data)
+    assert again.module.style_key is None and again.module.spoken_style is None
+
+
+def test_a_handle_is_never_one_that_exists() -> None:
+    assert unique_handle("Livia Explores!", ()) == "liviaexplores"
+    assert unique_handle("livia", ("livia",)) == "livia_2"
+    assert unique_handle("livia", ("livia", "livia_2")) == "livia_3"
+    assert unique_handle("??", ()) == "genial"
+    assert len(unique_handle("x" * 80, ())) <= 30
+
+
+# --- The style step ---
+
+
+def subject(**changes: str) -> Subject:
+    base = {
+        "character": "a freckled woman in an olive jacket",
+        "action": "mid-sentence, one eyebrow raised",
+        "setting": "plain muted studio backdrop",
+        "shot_size": "front view, waist-up shot",
+        "accent": "violet",
+    }
+    return Subject(**(base | changes))
+
+
+def test_the_house_style_follows_the_brief() -> None:
+    styled = load_style(CONFIG).image(subject())
+    assert styled.prompt.startswith("Stylized 3D animated film still, hand-painted")
+    for part in ("violet accents", "olive jacket", "front view, waist-up shot"):
+        assert part in styled.prompt
+    assert "[" not in styled.prompt  # every placeholder is filled
+    assert "photorealistic" in styled.negative and "big round eyes" in styled.negative
+    assert styled.image_model is None
+
+
+def test_the_style_is_picked_by_config() -> None:
+    assert isinstance(load_style(CONFIG), HouseStyle)
+    lora = CONFIG.style.lora.model_copy(
+        update={"model": "fal-ai/some-lora", "trigger": "gnls style"}
+    )
+    config = CONFIG.model_copy(
+        update={"style": CONFIG.style.model_copy(update={"kind": "lora", "lora": lora})}
+    )
+    style = load_style(config)
+    assert isinstance(style, LoraStyle)
+    styled = style.image(subject())
+    assert styled.prompt.startswith("gnls style, Stylized 3D")
+    assert styled.image_model == "fal-ai/some-lora"
+    assert styled.reference_model == "fal-ai/some-lora"
+    assert style.key == "lora-v1"
+
+
+def test_a_lora_without_its_model_refuses_to_start() -> None:
+    config: SpawnConfig = CONFIG.model_copy(
+        update={"style": CONFIG.style.model_copy(update={"kind": "lora"})}
+    )
+    with pytest.raises(StyleNotReady):
+        load_style(config)
+
+
+# --- The steps ---
+
+
+def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    assert made.persona.core.handle == "test_genial"
+    run_id = made.run_id
+
+    run(lab.spawner.looks(made))
+    assert [look.index for look in made.looks] == [1, 2, 3]
+    for look in made.looks:  # house style, front view, fictional, a different accent
+        assert "front view" in look.prompt and FICTIONAL_PERSON in look.prompt
+    assert len({look.accent for look in made.looks}) == 3
+
+    lab.spawner.pick(made, 2)
+    front = tmp_path / "runs" / run_id / made.persona.module.reference_images[0]
+    assert front.read_bytes() == lab.storage.path(made.looks[1].media_uri).read_bytes()
+
+    run(lab.spawner.angles(made))
+    assert [a.name for a in made.angles] == ["three_quarter", "side", "back"]
+    for path in made.persona.module.reference_images:
+        assert (tmp_path / "runs" / run_id / path).is_file()
+    angle_specs = [s for s in lab.media.specs if s.reference_images]
+    assert len(angle_specs) == 3
+    assert all(
+        s.reference_images == (made.persona.module.reference_images[0],)
+        for s in angle_specs
+    )
+
+    clip = tmp_path / "voice.wav"
+    clip.write_bytes(b"RIFF....WAVE")
+    lab.spawner.attach_voice(made, clip, "a test clip")
+    assert (
+        made.persona.module.voice.clip
+        == f"assets/personas/{made.persona.core.handle}/voice.wav"
+    )
+
+    run(lab.spawner.intro(made))
+    [video] = [s for s in lab.media.specs if s.media_type == "video"]
+    assert video.duration_s == 15 and video.aspect_ratio == "9:16"
+    assert sum(shot.duration_s for shot in video.shots) == 15
+    assert video.reference_images == made.persona.module.reference_images
+    assert video.narration_script == "Hello there." and video.voice is not None
+    assert FICTIONAL_PERSON in video.prompt
+    assert "hand-painted" in video.prompt  # the style reaches the video
+
+    saved = lab.store.load(run_id)  # everything is in the saved run
+    assert saved.picked == 2 and saved.intro is not None and len(saved.angles) == 3
+
+
+def test_a_step_that_is_done_is_not_paid_twice(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.looks(made))
+    paid = len(lab.media.specs)
+    lab.spawner.pick(made, 1)
+    with pytest.raises(StepError, match="redo"):
+        run(lab.spawner.looks(made))
+    assert len(lab.media.specs) == paid
+    run(lab.spawner.looks(made, redo=True))  # only on purpose
+    assert len(lab.media.specs) == paid + 3 and made.picked is None
+
+
+def test_a_run_that_stopped_halfway_continues_with_what_is_missing(
+    tmp_path: Path,
+) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.looks(made))
+    del made.looks[2]
+    before = len(lab.media.specs)
+    run(lab.spawner.looks(made))
+    assert len(lab.media.specs) == before + 1 and len(made.looks) == 3
+
+
+def test_steps_come_in_order(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    with pytest.raises(StepError, match="pick"):
+        run(lab.spawner.angles(made))
+    with pytest.raises(StepError, match="spawn looks"):
+        lab.spawner.pick(made, 1)
+    run(lab.spawner.looks(made))
+    with pytest.raises(StepError, match="no option"):
+        lab.spawner.pick(made, 4)
+    lab.spawner.pick(made, 1)
+    with pytest.raises(StepError, match="reference set"):
+        run(lab.spawner.intro(made))
+    run(lab.spawner.angles(made))
+    with pytest.raises(StepError, match="no voice"):
+        run(lab.spawner.intro(made))
+    run(lab.spawner.intro(made, silent=True))
+    with pytest.raises(StepError, match="already"):
+        run(lab.spawner.intro(made, silent=True))
+
+
+def test_a_silent_intro_has_nobody_speaking(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.looks(made))
+    lab.spawner.pick(made, 1)
+    run(lab.spawner.angles(made))
+    run(lab.spawner.intro(made, silent=True))
+    [video] = [s for s in lab.media.specs if s.media_type == "video"]
+    assert video.voice is None and video.narration_script is None
+    assert all(not shot.says for shot in video.shots)
+
+
+def test_a_form_that_is_refused_makes_no_run_and_pays_nothing(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    lab.judge.verdict = verdict("block", "real_person")
+    with pytest.raises(Refused):
+        run(lab.spawner.new(form()))
+    assert lab.llm.calls == [] and not (tmp_path / "runs").exists()
+    with pytest.raises(NoSuchRun):
+        lab.store.latest()
+
+
+def test_the_voice_clip_must_be_a_small_audio_file(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    (tmp_path / "x.txt").write_text("no")
+    with pytest.raises(StepError):
+        lab.spawner.attach_voice(made, tmp_path / "x.txt", "x")
+    with pytest.raises(StepError):
+        lab.spawner.attach_voice(made, tmp_path / "missing.mp3", "x")
+    big = tmp_path / "big.mp3"
+    big.write_bytes(b"0" * 5_000_001)
+    with pytest.raises(StepError, match="5 MB"):
+        lab.spawner.attach_voice(made, big, "x")
+
+
+def test_the_intro_plan_must_fit_the_config() -> None:
+    intro = CONFIG.intro
+    shot = IntroShot(prompt="a shot", says="", duration_s=5)
+    ok = IntroPlan(setting="a street", shots=(shot, shot, shot))
+    IntroPlan.model_validate(ok.model_dump(), context={"intro": intro})
+    for plan in (
+        IntroPlan(setting="a street", shots=(shot, shot)),  # 10 s, not 15
+        IntroPlan(setting="a street", shots=(shot,) * 5),  # too long and too many
+        IntroPlan(
+            setting="a street",
+            shots=(shot, shot, IntroShot(prompt="x", says="word " * 50, duration_s=5)),
+        ),
+    ):
+        with pytest.raises(ValidationError):
+            IntroPlan.model_validate(plan.model_dump(), context={"intro": intro})

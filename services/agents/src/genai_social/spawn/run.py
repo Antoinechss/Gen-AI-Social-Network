@@ -1,0 +1,137 @@
+"""A spawn run: its state in one folder, so that every step can be run (and shown) on
+its own, and a step that is done is never paid twice.
+
+    <spawn dir>/<run id>/state.json
+    <spawn dir>/<run id>/jobs.json        the media jobs (media/jobs.py), saved before sending
+    <spawn dir>/<run id>/approvals.json   voice approvals: only `spawn approve-voice` adds one
+    <spawn dir>/<run id>/assets/personas/<handle>/   the reference images and the voice clip
+"""
+
+import json
+import os
+import re
+import secrets
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from genai_social.agents.schemas.loop import Shot
+from genai_social.agents.schemas.persona import Persona
+from genai_social.spawn.form import SpawnForm
+
+RUN_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$")
+
+
+class _Record(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+
+class ModerationRecord(_Record):
+    tier: str = Field(description="Always publish: anything else never makes a run.")
+    judged_at: datetime = Field(description="When the judge answered.")
+
+
+class LookOption(_Record):
+    index: int = Field(ge=1, description="1, 2 or 3, as shown to the owner.")
+    accent: str = Field(description="The accent colour of this option.")
+    prompt: str = Field(description="The prompt that made it.")
+    media_uri: str = Field(description="Our own URI for the image.")
+
+
+class AngleImage(_Record):
+    name: str = Field(description="The angle's name; also its file's name.")
+    prompt: str = Field(description="The prompt that made it.")
+    media_uri: str = Field(description="Our own URI for the image.")
+
+
+class VoiceRecord(_Record):
+    clip: str = Field(description="The clip, under assets/personas/<handle>/.")
+    source: str = Field(
+        description="Where it came from: a file the owner gave, or a design."
+    )
+
+
+class IntroRecord(_Record):
+    silent: bool = Field(description="Made without a voice.")
+    seconds: int = Field(description="Length of the video.")
+    shots: tuple[Shot, ...] = Field(description="The shots, with what each one says.")
+    prompt: str = Field(description="The video's shared prompt.")
+    media_uri: str = Field(description="Our own URI for the video.")
+
+
+class CostLine(_Record):
+    stage: str = Field(description="The pipeline step that paid for it.")
+    step: str = Field(description="The ledger's step name.")
+    model: str = Field(description="provider/model.")
+    usd: Decimal = Field(description="What it cost, in US dollars.")
+
+
+class SpawnRun(BaseModel):
+    model_config = ConfigDict(frozen=False)
+
+    run_id: str
+    created_at: datetime
+    form: SpawnForm
+    moderation: ModerationRecord
+    persona: Persona
+    looks: list[LookOption] = Field(default_factory=list)
+    picked: int | None = None
+    angles: list[AngleImage] = Field(default_factory=list)
+    voice: VoiceRecord | None = None
+    intro: IntroRecord | None = None
+    costs: list[CostLine] = Field(default_factory=list)
+
+    @property
+    def total_usd(self) -> Decimal:
+        return sum((line.usd for line in self.costs), Decimal(0))
+
+    def cost_of(self, stage: str) -> Decimal:
+        return sum((c.usd for c in self.costs if c.stage == stage), Decimal(0))
+
+
+class NoSuchRun(LookupError):
+    pass
+
+
+class RunStore:
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    def new_id(self) -> str:
+        return f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
+
+    def folder(self, run_id: str) -> Path:
+        if not RUN_ID.match(run_id):
+            raise NoSuchRun(f"not a run id: {run_id!r}")
+        return self._root / run_id
+
+    def assets(self, run_id: str) -> Path:
+        """What the media client calls its assets folder."""
+        return self.folder(run_id)
+
+    def save(self, run: SpawnRun) -> None:
+        folder = self.folder(run.run_id)
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        target = folder / "state.json"
+        temporary = folder / ".state.json.tmp"
+        temporary.write_text(run.model_dump_json(indent=2), encoding="utf-8")
+        os.replace(temporary, target)
+
+    def load(self, run_id: str) -> SpawnRun:
+        path = self.folder(run_id) / "state.json"
+        try:
+            return SpawnRun.model_validate(json.loads(path.read_text("utf-8")))
+        except FileNotFoundError:
+            raise NoSuchRun(f"no run {run_id}") from None
+
+    def latest(self) -> str:
+        ids = (
+            sorted(p.name for p in self._root.glob("*") if RUN_ID.match(p.name))
+            if self._root.exists()
+            else []
+        )
+        if not ids:
+            raise NoSuchRun("there is no run yet: `spawn new` makes one")
+        return ids[-1]

@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     """GENAI_MEDIA_DIR: the folder of the "local" storage, and of the media made
     before object storage, which `python -m genai_social.media migrate` uploads."""
 
+    spawn_dir: Path = SERVICE_ROOT / ".spawn"
+    """GENAI_SPAWN_DIR: where `uv run spawn` keeps its runs (docs/runbooks/spawn.md)."""
+
     assets_dir: Path = SERVICE_ROOT
     """GENAI_ASSETS_DIR: the folder that contains assets/personas/<handle>/, with our
     copies of each persona's reference images and voice clip."""

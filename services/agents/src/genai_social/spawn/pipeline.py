@@ -1,0 +1,277 @@
+"""The spawn steps, one after the other (ADR 0034). Each one saves its result in the run
+as soon as it is paid for, and a step that is done is skipped, never paid twice."""
+
+import hashlib
+import shutil
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal, Protocol
+
+from genai_social.agents.reasoning.added_prompt import identity_prompt
+from genai_social.agents.reasoning.ports import MediaClient
+from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
+from genai_social.agents.schemas.loop import GenerationSpec
+from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.schemas.shared import VoiceProfile
+from genai_social.media.storage import MediaStorage
+from genai_social.spawn.config import SpawnConfig, View
+from genai_social.spawn.expand import (
+    REFERENCE_FRONT,
+    SpawnLLM,
+    build_persona,
+    draft_persona,
+)
+from genai_social.spawn.form import SpawnForm
+from genai_social.spawn.intake import Judge, moderate
+from genai_social.spawn.intro import plan_intro, shots_of
+from genai_social.spawn.run import (
+    AngleImage,
+    CostLine,
+    IntroRecord,
+    LookOption,
+    ModerationRecord,
+    RunStore,
+    SpawnRun,
+    VoiceRecord,
+)
+from genai_social.spawn.style import StyleStep, Subject
+
+IMAGE_RATIO: Literal["4:5"] = "4:5"
+VIDEO_RATIO: Literal["9:16"] = "9:16"
+CLIP_EXTENSIONS = (".mp3", ".wav")
+MAX_CLIP_BYTES = 5_000_000
+
+
+class StepError(Exception):
+    """A step can't run now. The message tells the owner what to do."""
+
+
+class CostSource(Protocol):
+    """The paid calls (calls.py): where the lines of cost are collected."""
+
+    stage: str
+    lines: list[CostLine]
+
+
+@dataclass
+class Spawner:
+    config: SpawnConfig
+    style: StyleStep
+    llm: SpawnLLM
+    judge: Judge
+    media_for: Callable[[str], MediaClient]
+    """The media client of a run (by its id): its jobs and files are in its folder."""
+    storage: MediaStorage
+    store: RunStore
+    costs: CostSource
+    taken_handles: Collection[str] = field(default_factory=tuple)
+
+    # --- 1 to 3: the form, moderation, the persona file ---
+
+    async def new(self, form: SpawnForm) -> SpawnRun:
+        """Raises Refused (intake.py) for anything but a clear `publish`: no run is
+        made, and nothing the person wrote is kept."""
+        await moderate(form, self.config.form, self.judge)
+        self.costs.stage = "persona"
+        draft = await draft_persona(self.llm, form)
+        persona = build_persona(
+            form,
+            draft,
+            style_key=self.style.key,
+            angle_names=tuple(a.name for a in self.config.angles),
+            taken_handles=self.taken_handles,
+        )
+        run = SpawnRun(
+            run_id=self.store.new_id(),
+            created_at=datetime.now(UTC),
+            form=form,
+            moderation=ModerationRecord(tier="publish", judged_at=datetime.now(UTC)),
+            persona=persona,
+        )
+        self._settle(run)
+        return run
+
+    # --- 4: three options, front view ---
+
+    async def looks(self, run: SpawnRun, *, redo: bool = False) -> SpawnRun:
+        if run.picked is not None and not redo:
+            raise StepError("a look is already picked: pass --redo to start over")
+        if redo:
+            run.looks, run.picked, run.angles = [], None, []
+        self.costs.stage = "looks"
+        for number, view in enumerate(self.config.looks, start=1):
+            if any(look.index == number for look in run.looks):
+                continue
+            prompt, negative = self._image_prompt(run.persona, view, "looks")
+            spec = GenerationSpec(
+                media_type="image",
+                prompt=prompt,
+                negative_prompt=negative,
+                aspect_ratio=IMAGE_RATIO,
+            )
+            uri = await self.media_for(run.run_id).generate(
+                spec, persona=run.persona, step="SpawnLook"
+            )
+            run.looks.append(
+                LookOption(
+                    index=number, accent=view.accent, prompt=prompt, media_uri=uri
+                )
+            )
+            self._settle(run)
+        return run
+
+    def pick(self, run: SpawnRun, number: int) -> SpawnRun:
+        """The owner's choice. It becomes the front reference image."""
+        look = next((o for o in run.looks if o.index == number), None)
+        if look is None:
+            raise StepError(f"there is no option {number}: `spawn looks` makes them")
+        if run.angles:
+            raise StepError(
+                "the angles are made from a pick: `spawn looks --redo` first"
+            )
+        self._copy_into_assets(run, look.media_uri, REFERENCE_FRONT)
+        run.picked = number
+        self.store.save(run)
+        return run
+
+    # --- 5: the reference set ---
+
+    async def angles(self, run: SpawnRun) -> SpawnRun:
+        if run.picked is None:
+            raise StepError("pick a look first: `spawn pick N`")
+        self.costs.stage = "angles"
+        front = self._reference(run.persona, REFERENCE_FRONT)
+        for view in self.config.angles:
+            if any(a.name == view.name for a in run.angles):
+                continue
+            prompt, negative = self._image_prompt(run.persona, view, "angles")
+            spec = GenerationSpec(
+                media_type="image",
+                prompt=prompt,
+                negative_prompt=negative,
+                aspect_ratio=IMAGE_RATIO,
+                reference_images=(front,),
+            )
+            uri = await self.media_for(run.run_id).generate(
+                spec, persona=run.persona, step="SpawnAngle"
+            )
+            self._copy_into_assets(run, uri, view.name)
+            run.angles.append(AngleImage(name=view.name, prompt=prompt, media_uri=uri))
+            self._settle(run)
+        return run
+
+    # --- 6: the voice, from a clip (the design step comes after the bake-off) ---
+
+    def attach_voice(self, run: SpawnRun, clip: Path, source: str) -> SpawnRun:
+        """A 5 to 30 s mp3 or wav of the voice: the persona's own, the only one its
+        videos will use. Creating the provider's voice from it still needs the owner's
+        approval (`spawn approve-voice`)."""
+        if clip.suffix.lower() not in CLIP_EXTENSIONS or not clip.is_file():
+            raise StepError("the voice clip must be an mp3 or wav file")
+        if clip.stat().st_size > MAX_CLIP_BYTES:
+            raise StepError("the voice clip is over 5 MB")
+        handle = run.persona.core.handle
+        name = f"voice{clip.suffix.lower()}"
+        folder = self.store.assets(run.run_id) / "assets" / "personas" / handle
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(clip, folder / name)
+        path = f"assets/personas/{handle}/{name}"
+        voice = run.persona.module.voice.model_copy(update={"clip": path})
+        self._with_voice(run, voice)
+        run.voice = VoiceRecord(clip=path, source=source)
+        self.store.save(run)
+        return run
+
+    def clip_sha256(self, run: SpawnRun) -> str:
+        if run.voice is None:
+            raise StepError("there is no voice clip yet: `spawn voice`")
+        data = (self.store.assets(run.run_id) / run.voice.clip).read_bytes()
+        return hashlib.sha256(data).hexdigest()
+
+    # --- 7: the 15 s intro ---
+
+    async def intro(self, run: SpawnRun, *, silent: bool = False) -> SpawnRun:
+        if run.intro is not None:
+            raise StepError("the intro is made already")
+        if len(run.angles) < len(self.config.angles):
+            raise StepError("make the reference set first: `spawn angles`")
+        if run.voice is None and not silent:
+            raise StepError(
+                "there is no voice: attach a clip (`spawn voice`), or pass --silent"
+            )
+        config = self.config.intro
+        self.costs.stage = "intro"
+        plan = await plan_intro(self.llm, run.persona, config, silent=silent)
+        self._settle(run)
+        prompt = f"{self.style.video_line()}. {plan.setting}\n{identity_prompt(run.persona.module)}"
+        shots = shots_of(plan)
+        narration = " ".join(s.says.strip() for s in shots if s.says.strip())
+        voice = run.persona.module.voice if narration else None
+        spec = GenerationSpec(
+            media_type="video",
+            prompt=prompt,
+            negative_prompt=self.style_negative(),
+            duration_s=config.seconds,
+            aspect_ratio=VIDEO_RATIO,
+            reference_images=run.persona.module.reference_images,
+            voice=voice,
+            narration_script=narration or None,
+            shots=shots,
+        )
+        uri = await self.media_for(run.run_id).generate(
+            spec, persona=run.persona, step="SpawnIntro"
+        )
+        run.intro = IntroRecord(
+            silent=silent,
+            seconds=config.seconds,
+            shots=shots,
+            prompt=prompt,
+            media_uri=uri,
+        )
+        self._settle(run)
+        return run
+
+    # --- helpers ---
+
+    def style_negative(self) -> str:
+        return self.style.image(Subject("", "", "", "")).negative
+
+    def _image_prompt(
+        self, persona: Persona, view: View, where: str
+    ) -> tuple[str, str]:
+        backdrop = getattr(self.config.backdrop, where)
+        subject = Subject(
+            character=persona.module.character_description,
+            action=view.action,
+            setting=backdrop,
+            shot_size=view.shot_size,
+            accent=view.accent,
+        )
+        styled = self.style.image(subject)
+        # Paid media clients refuse a prompt that doesn't say it (ADR 0014).
+        return f"{styled.prompt} ({FICTIONAL_PERSON})", styled.negative
+
+    def _reference(self, persona: Persona, name: str) -> str:
+        return next(
+            p for p in persona.module.reference_images if p.endswith(f"/{name}.png")
+        )
+
+    def _copy_into_assets(self, run: SpawnRun, uri: str, name: str) -> None:
+        source = self.storage.path(uri)
+        handle = run.persona.core.handle
+        folder = self.store.assets(run.run_id) / "assets" / "personas" / handle
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, folder / f"{name}.png")
+
+    @staticmethod
+    def _with_voice(run: SpawnRun, voice: VoiceProfile) -> None:
+        module = run.persona.module.model_copy(update={"voice": voice})
+        run.persona = Persona(core=run.persona.core, module=module)
+
+    def _settle(self, run: SpawnRun) -> None:
+        """Move what was paid since the last save into the run, and save it."""
+        run.costs.extend(self.costs.lines)
+        self.costs.lines.clear()
+        self.store.save(run)

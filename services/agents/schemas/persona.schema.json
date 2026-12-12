@@ -47,12 +47,13 @@
           "type": "string"
         },
         "art_style": {
-          "description": "Rendering style of the character; 'photoreal' is for fictional adults only.",
+          "description": "Rendering style; photoreal is for fictional adults only.",
           "enum": [
             "stylised_3d",
             "anime",
             "illustrated",
-            "photoreal"
+            "photoreal",
+            "cartoon"
           ],
           "title": "Art Style",
           "type": "string"
@@ -93,6 +94,32 @@
         "voice": {
           "$ref": "#/$defs/VoiceProfile",
           "description": "Voice used when the character speaks."
+        },
+        "style_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Visual style key, e.g. 'house-v1'; null for older personas.",
+          "title": "Style Key"
+        },
+        "spoken_style": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line on how it speaks, as its creator wrote it; or null.",
+          "title": "Spoken Style"
         }
       },
       "required": [

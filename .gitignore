@@ -40,3 +40,5 @@ services/api/.thumbnails/
 .DS_Store
 .vscode/
 .idea/
+# Runs of `uv run spawn` (their reference images and voice clips): never in Git
+services/agents/.spawn/
