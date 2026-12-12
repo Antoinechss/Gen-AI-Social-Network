@@ -11,7 +11,7 @@ import { GradientView } from './GradientView';
 const ITEMS: Record<string, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'home' },
   explore: { label: 'Explore', icon: 'explore' },
-  genial: { label: 'My genials', icon: 'sparkles' },
+  genial: { label: 'My genials', icon: 'genial' },
   activity: { label: 'Activity', icon: 'activity' },
   me: { label: 'My account', icon: 'user' },
 };

@@ -100,7 +100,7 @@ export function FeedPager({
           ListFooterComponent={
             ends ? (
               <View testID="feed-end" style={{ height }}>
-                <StateView icon="sparkles" message={END_MESSAGE} onMedia>
+                <StateView icon="genial" message={END_MESSAGE} onMedia>
                   <Button
                     title="Back to top"
                     variant="secondary"
