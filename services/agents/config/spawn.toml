@@ -9,18 +9,21 @@ voice_max = 200
 story_max = 400
 city_max = 60
 
-# The style is one pluggable step: `kind` picks it. "house" is the owner's brief v1 (a
-# prompt). "lora" is for later: a style LoRA, by config, needs its trigger word and weights.
+# The style is one pluggable step: `kind` picks it. "house" is the owner's painted 2.5D direction (a
+# prompt, painted 2.5D since 2026-12-12). "lora" is for later: a style LoRA, by config, needs its trigger word and weights.
 [style]
 kind = "house"
 
 [style.house]
-key = "house-v1"
+key = "house-v2"
+# The owner's direction of 2026-12-12: painted illustration with real volume ("2.5D"), ink
+# linework and grainy painted shading, not stylized 3D (the first looks, in house-v1, came out
+# as generic glossy animated-film stills). A prompt only: the LoRA is what gets this look.
 # [accent], [character], [action], [setting] and [shot_size] are filled in by code.
-template = "Stylized 3D animated film still, hand-painted texture, visible brush and print grain in the shading, subtle ink linework on edges, graphic directional lighting with crisp shadows, muted palette with [accent] accents, grounded slightly stylized proportions, normal-sized eyes, [character], [action], [setting], candid off-centre framing, [shot_size]."
-negative = "glossy, plastic skin, airbrushed, big round eyes, chibi, cute, baby face, toothy grin, bokeh, golden hour glow, oversaturated, centred portrait, symmetrical face, photorealistic, 3D render look, text, logo, watermark"
+template = "Painted illustration with real volume, 2.5D, confident ink linework on edges and folds, grainy painted shading with visible brush and print texture, matte painted surfaces, graphic directional lighting with crisp shadow shapes, muted slightly desaturated palette with [accent] accents, grounded slightly stylized proportions, normal-sized eyes, [character], [action], [setting], candid off-centre framing, [shot_size]."
+negative = "glossy, big round eyes, plastic skin, waxy, airbrushed, smooth 3D render, CGI animated film look, toothy grin, golden hour glow, golden bokeh, heavy bokeh, oversaturated, centred portrait, symmetrical face, chibi, cute, baby face, photorealistic, text, logo, watermark"
 # A line for videos, which have no template: a shot's prompt has 512 characters.
-video_line = "Stylized 3D animated film, hand-painted texture, graphic light, muted palette"
+video_line = "Painted 2.5D illustration in motion, ink linework, grainy painted shading, muted palette"
 
 [style.lora]
 key = "lora-v1"
