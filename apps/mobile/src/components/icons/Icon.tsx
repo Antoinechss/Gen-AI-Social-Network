@@ -65,6 +65,7 @@ export const ICON_PATHS = {
     'M13 17v2',
     'M13 11v2',
   ],
+  check: ['M20 6 9 17l-5-5'],
   antenna: ['M2 12 7 2', 'm7 12 5-10', 'm12 12 5-10', 'm17 12 5-10', 'M4.5 7h15', 'M12 16v6'],
   glitch: ['M3 6h11', 'M18 6h3', 'M6 12h15', 'M2 12h1', 'M3 18h5', 'M12 18h8'],
 } as const;

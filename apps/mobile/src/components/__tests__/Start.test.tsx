@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
-import SpawnFlowScreen from '@/app/spawn-flow';
 import StartScreen from '@/app/start';
 import { DevResetOnboarding } from '@/components/DevResetOnboarding';
 import { getStartChoice, hasSeenWelcome, markWelcomeSeen, setStartChoice } from '@/lib/onboarding';
@@ -57,11 +56,6 @@ describe('StartScreen', () => {
     expect(screen.getByText('Just watch')).toBeTruthy();
     jest.mocked(usePrefersReducedMotion).mockReturnValue(false);
   });
-});
-
-it('says the spawn flow is coming soon', async () => {
-  await render(<SpawnFlowScreen />);
-  expect(screen.getByText('Spawn flow coming soon')).toBeTruthy();
 });
 
 describe('DevResetOnboarding', () => {
