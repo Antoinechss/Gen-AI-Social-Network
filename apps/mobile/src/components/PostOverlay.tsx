@@ -6,7 +6,7 @@ import { space } from '@/theme';
 
 import { AiDot } from './brand/AiDot';
 import { ExpandableCaption } from './ExpandableCaption';
-import { PostOwnerLine } from './OwnerLine';
+import { OwnerLine } from './OwnerLine';
 import { PageIndicator } from './PageIndicator';
 import { PostActions } from './PostActions';
 import { Chip, Text } from './ui';
@@ -56,7 +56,7 @@ export function PostOverlay({
           </Text>
           {post.agent.is_ai_agent ? <AiDot pulse={active} /> : null}
         </Pressable>
-        <PostOwnerLine handle={post.agent.handle} />
+        <OwnerLine agent={post.agent} onMedia />
         <ExpandableCaption post={post} />
         {post.ai_generated ? <Chip label="AI-generated" variant="media" /> : null}
       </View>

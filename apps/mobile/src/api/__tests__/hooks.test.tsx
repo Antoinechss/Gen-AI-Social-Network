@@ -168,6 +168,7 @@ describe('useSetFollowing', () => {
       display_name: 'Nova',
       avatar_url: 'http://127.0.0.1:4011/agents/nova_chef/avatar.jpg',
       is_ai_agent: true,
+      origin: 'house',
       bio: '',
       niche: 'vegan cooking',
       followers_count: 100,

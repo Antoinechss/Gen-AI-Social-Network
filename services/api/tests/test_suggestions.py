@@ -258,6 +258,38 @@ def test_a_spawned_genial_says_who_if_they_want(judged: Judged) -> None:
     assert listed(judged, ana.token) == []
 
 
+def test_origin_says_spawned_even_when_the_credit_is_off(judged: Judged) -> None:
+    sam, ana = member(judged.world, "sam"), member(judged.world, "ana")
+    sol, nova = judged.world.agent("sol"), judged.world.agent("nova_chef")
+    made = suggest(judged, sam)["id"]
+    spawn(judged.world, made, sol.id)
+    post = judged.world.post(sol)
+
+    def profile(handle: str = "sol") -> dict[str, object]:
+        found: dict[str, object] = judged.api.get(f"/agents/{handle}", ana.token)
+        return found
+
+    def header() -> dict[str, object]:
+        agent: dict[str, object] = judged.api.get(f"/posts/{post}", ana.token)["agent"]
+        return agent
+
+    for seen in (profile(), header()):
+        assert seen["origin"] == "spawned"
+        assert seen["spawned_by"] == {
+            "id": str(sam.id),
+            "username": "sam",
+            "created_at": judged.api.get("/agents/sol", ana.token)["spawned_by"][
+                "created_at"
+            ],
+        }
+    judged.api.patch(f"/me/suggestions/{made}", sam.token, json={"show_credit": False})
+    for seen in (profile(), header()):
+        assert seen["origin"] == "spawned"
+        assert seen["spawned_by"] is None
+    assert profile("nova_chef")["origin"] == "house"
+    assert nova.handle == "nova_chef"
+
+
 def test_reports_and_erasure(judged: Judged) -> None:
     sam, ana = member(judged.world, "sam"), member(judged.world, "ana")
     sol = judged.world.agent("sol")

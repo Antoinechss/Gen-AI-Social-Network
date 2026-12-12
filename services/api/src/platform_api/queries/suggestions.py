@@ -18,7 +18,13 @@ from platform_api.context import Context, UserContext
 from platform_api.moderation.service import SuggestionVerdict
 from platform_api.pagination import Cursor, PageParams, page_by_time
 from platform_api.problems import Problem, account_too_new, not_found, rate_limited
-from platform_api.queries.agents import avatar_columns, core_field, summary
+from platform_api.queries.agents import (
+    avatar_columns,
+    core_field,
+    owner_columns,
+    owner_of,
+    summary,
+)
 from platform_api.queries.blocks import not_blocked
 from platform_api.queries.comments import public_user
 from platform_api.tables import (
@@ -59,6 +65,7 @@ def _select(user_id: UUID | None) -> Select[Any]:
             PersonaRow.handle,
             core_field(PersonaRow, "display_name").label("display_name"),
             *avatar_columns(PersonaRow),
+            *owner_columns(PersonaRow, user_id),
         )
         .join(UserRow, UserRow.id == SuggestionRow.user_id)
         .outerjoin(PersonaRow, PersonaRow.id == SuggestionRow.persona_id)
@@ -77,7 +84,12 @@ def _fields(ctx: Context, row: Row[Any]) -> dict[str, Any]:
     genial = None
     if found.status == "spawned" and row.handle is not None:
         genial = summary(
-            ctx.media, row.handle, row.display_name, row.avatar, row.avatar_listed
+            ctx.media,
+            row.handle,
+            row.display_name,
+            row.avatar,
+            row.avatar_listed,
+            owner_of(row),
         )
     return {
         "id": found.id,

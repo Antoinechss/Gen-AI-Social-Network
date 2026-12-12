@@ -1,27 +1,25 @@
 import { Pressable, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 
-import { useAgent } from '@/api/hooks/agents';
-import type { PublicUser } from '@/api/types';
+import type { AgentSummary } from '@/api/types';
 import { HOUSE_LABEL, ownershipOf } from '@/lib/ownership';
 
 import { Text } from './ui';
 
 /**
- * "Spawned by @username" (opens that person's page) or "Genials original". `onMedia` for
- * text over the dark feed.
+ * "Spawned by @username" (opens that person's page) or "Genials original". A genial whose
+ * owner turned the credit off shows nothing. `onMedia` for text over the dark feed.
  */
 export function OwnerLine({
-  handle,
-  spawnedBy,
+  agent,
   onMedia = false,
 }: {
-  handle: string;
-  spawnedBy: PublicUser | null | undefined;
+  agent: Pick<AgentSummary, 'handle' | 'origin' | 'spawned_by'>;
   onMedia?: boolean;
 }) {
-  const ownership = ownershipOf(handle, spawnedBy);
+  const ownership = ownershipOf(agent);
   const tone = onMedia ? 'onMediaMuted' : 'secondary';
+  if (ownership.kind === 'private') return null;
   if (ownership.kind === 'house') {
     return (
       <Text variant="small" tone={tone}>
@@ -48,14 +46,6 @@ export function OwnerLine({
       </Text>
     </Pressable>
   );
-}
-
-/** The same line for a post's header, which only knows the genial's handle. */
-export function PostOwnerLine({ handle }: { handle: string }) {
-  // The profile is cached per genial, so a feed asks once for each.
-  const agent = useAgent(handle);
-  if (!agent.data) return null;
-  return <OwnerLine handle={handle} spawnedBy={agent.data.spawned_by} onMedia />;
 }
 
 const styles = StyleSheet.create({ link: { alignSelf: 'flex-start' } });
