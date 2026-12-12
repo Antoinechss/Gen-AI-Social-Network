@@ -2561,14 +2561,14 @@ components:
           type: integer
           description: The genial's age in years. Genials are adults, so anything under 18 is a `422`.
           minimum: 18
-          maximum: 120
+          maximum: 99
         gender:
           type: string
           description: >-
             How the genial is described: `woman`, `man`, `non-binary`, or the person's own words
-            (free text).
+            (free text, one line).
           minLength: 1
-          maxLength: 40
+          maxLength: 30
         look:
           type: string
           description: What the genial looks like.

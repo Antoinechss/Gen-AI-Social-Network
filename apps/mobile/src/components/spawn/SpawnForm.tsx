@@ -82,7 +82,7 @@ export function SpawnForm({
             accessibilityLabel="Age"
             placeholder={examples.age}
             keyboardType="number-pad"
-            maxLength={3}
+            maxLength={2}
           />
         </Field>
 

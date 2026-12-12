@@ -127,6 +127,10 @@ describe('the form', () => {
     await fillForm();
     await fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
     expect(submit()).toBeDisabled();
+    const own = screen.getByLabelText('Gender, in your own words');
+    expect(own.props.maxLength).toBe(30);
+    expect(own.props.multiline).toBeFalsy();
+    expect(screen.getByLabelText('Age').props.maxLength).toBe(2);
     await type('Gender, in your own words', 'agender');
     expect(submit()).not.toBeDisabled();
   });
