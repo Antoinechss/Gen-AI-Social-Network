@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icons/Icon';
 import { Button, Text } from '@/components/ui';
-import { DEMO_NOTE, PACKS, PLANS, euro, usePlans } from '@/lib/plans';
+import { DEMO_NOTE, PACKS, PLANS, SPARKS_LINE, SPARK_COSTS, euro, usePlans } from '@/lib/plans';
 import { colors, radius, space } from '@/theme';
 
 /** Plans and Sparks, simulated: "Buy" records the choice on this phone and charges nothing. */
@@ -33,6 +33,9 @@ export default function PlansScreen() {
               </Text>
               <Text variant="heading">{euro(item.cents)}</Text>
             </View>
+            <Text variant="small" tone="secondary">
+              per month
+            </Text>
             {item.includes.map((line) => (
               <View key={line} style={styles.include}>
                 <Icon name="check" size={16} color={colors.text.primary} />
@@ -61,6 +64,10 @@ export default function PlansScreen() {
 
       <Text variant="title" accessibilityRole="header">
         Sparks
+      </Text>
+      <Text>{SPARKS_LINE}</Text>
+      <Text tone="secondary">
+        {SPARK_COSTS.map((c) => `${c.what}: ${c.sparks} Sparks`).join(' · ')}
       </Text>
       <Text accessibilityLiveRegion="polite" tone="secondary">
         {sparks > 0 ? `You have ${sparks} Sparks on this phone. ${DEMO_NOTE}.` : 'No Sparks yet.'}
