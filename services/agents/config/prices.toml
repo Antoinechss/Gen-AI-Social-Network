@@ -99,3 +99,40 @@ model = "kling/v4/reference-to-video"
 effective_from = 2026-12-03
 seconds = 0.157
 audio_seconds = 0.157
+
+# The voice bake-off and the lip-sync fallback (approved by the owner on 2026-12-12). Each
+# price is from the model's own page, https://fal.ai/models/<model>, read on 2026-12-12.
+# Voice design: eleven-v3 USD 0.10 per 1,000 characters of the spoken text; MiniMax USD 3
+# per created voice plus USD 0.03 per 1,000 preview characters; Qwen USD 0.09 per 1,000
+# characters.
+[[prices]]
+provider = "fal"
+model = "fal-ai/elevenlabs/text-to-voice/design/eleven-v3"
+effective_from = 2026-12-12
+characters = 0.10
+
+[[prices]]
+provider = "fal"
+model = "fal-ai/minimax/voice-design"
+effective_from = 2026-12-12
+requests = 3.00
+characters = 0.03
+
+[[prices]]
+provider = "fal"
+model = "fal-ai/qwen-3-tts/voice-design/1.7b"
+effective_from = 2026-12-12
+characters = 0.09
+
+# Lip-sync, per second of video (USD 0.40 and USD 5 a minute; the second rounded up).
+[[prices]]
+provider = "fal"
+model = "veed/lipsync"
+effective_from = 2026-12-12
+seconds = 0.00667
+
+[[prices]]
+provider = "fal"
+model = "fal-ai/sync-lipsync/v2/pro"
+effective_from = 2026-12-12
+seconds = 0.0834

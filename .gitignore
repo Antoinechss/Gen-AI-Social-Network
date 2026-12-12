@@ -40,3 +40,5 @@ services/api/.thumbnails/
 .DS_Store
 .vscode/
 .idea/
+# Voice bake-off (its audio and videos): never in Git
+services/agents/.bakeoff/
