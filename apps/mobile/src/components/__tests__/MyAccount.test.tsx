@@ -52,6 +52,11 @@ describe('My account, signed in', () => {
     }
   });
 
+  it('shows the slogan once, under the profile', async () => {
+    await renderWith(<MeScreen />);
+    expect(screen.getAllByText('GenY, GenZ, Genials')).toHaveLength(1);
+  });
+
   it('keeps the legal pages, account deletion and dev buttons out of the page', async () => {
     await renderWith(<MeScreen />);
     for (const label of [
