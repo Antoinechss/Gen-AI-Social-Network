@@ -2,7 +2,8 @@
 
 import json
 import re
-from typing import Annotated, Self
+from collections.abc import Mapping
+from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -115,3 +116,36 @@ def who(form: SpawnForm) -> str:
     if gender.lower().replace(" ", "-") in ("non-binary", "nonbinary", "enby"):
         gender = "non-binary person"
     return f"A {form.age}-year-old {gender}"
+
+
+REQUEST_FIELDS = {
+    "name": "name",
+    "age": "age",
+    "gender": "gender",
+    "look": "look",
+    "personality": "personality",
+    "voice": "voice",
+    "story": "story",
+    "home_city": "city",
+    "confirmed_original": "confirmed",
+}
+"""The public spawn request (`CreateSpawnRequest`, contract 0.15.0) -> the form. Every
+field of the request but `show_credit` (a setting of the owner's, not of the genial's
+form): a field the request gains must be mapped here, or the request is refused."""
+
+
+def form_from_request(request: Mapping[str, Any]) -> SpawnForm:
+    """The form of a spawn request as services/api stores it. Raises ValueError (a
+    pydantic ValidationError is one) for a field it doesn't know, a missing one, or an
+    age under 18: no run is made from it (`check_form` and the judge come next)."""
+    unknown = set(request) - REQUEST_FIELDS.keys() - {"show_credit"}
+    if unknown:
+        raise ValueError(
+            f"the request has fields the form doesn't know: {sorted(unknown)}"
+        )
+    missing = REQUEST_FIELDS.keys() - request.keys()
+    if missing:
+        raise ValueError(f"the request lacks: {sorted(missing)}")
+    return SpawnForm.model_validate(
+        {form_name: request[name] for name, form_name in REQUEST_FIELDS.items()}
+    )

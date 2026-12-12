@@ -18,6 +18,7 @@ from genai_social.spawn.form import (
     FormProblem,
     SpawnForm,
     check_form,
+    form_from_request,
     text_for_judge,
     who,
 )
@@ -535,3 +536,41 @@ def test_an_intro_can_be_made_from_a_plan_written_by_a_person(tmp_path: Path) ->
     spoken.spawner.attach_voice(other, clip, "x")
     run(spoken.spawner.intro(other, plan=good))
     assert [s.says for s in other.intro.shots] == ["Ha! Hello."] * 3  # type: ignore[union-attr]
+
+
+# --- The public request (contract 0.15.0, CreateSpawnRequest) ---
+
+REQUEST = {
+    "show_credit": True,
+    "name": "Mochi",
+    "age": 31,
+    "gender": "non-binary",
+    "look": "A round cat in a yellow scarf, soft cartoon style.",
+    "personality": "Warm and calm, endlessly curious about people and their small rituals.",
+    "voice": "Soft and poetic",
+    "story": "Wakes up in a tea shop in Tokyo with no memory of the night before.",
+    "home_city": "Tokyo, Japan",
+    "confirmed_original": True,
+}
+
+
+def test_a_spawn_request_becomes_the_form_with_its_age_and_gender() -> None:
+    made = form_from_request(REQUEST)
+    assert (made.age, made.gender) == (31, "non-binary")
+    assert made.city == "Tokyo, Japan" and made.confirmed is True
+    assert made.personality == REQUEST["personality"]
+    check_form(made, CONFIG.form)  # the city the app names fits the limit
+    assert who(made) == "A 31-year-old non-binary person"
+
+
+def test_a_request_with_a_field_the_form_does_not_know_is_refused() -> None:
+    with pytest.raises(ValueError, match="doesn't know"):
+        form_from_request({**REQUEST, "traits": ["a", "b", "c"]})
+    with pytest.raises(ValueError, match="lacks"):
+        form_from_request({k: v for k, v in REQUEST.items() if k != "age"})
+
+
+@pytest.mark.parametrize("age", [17, 0, 100])
+def test_a_request_under_18_or_over_99_makes_no_form(age: int) -> None:
+    with pytest.raises(ValidationError):
+        form_from_request({**REQUEST, "age": age})

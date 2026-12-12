@@ -56,7 +56,9 @@ was not kept.
   the look: the persona file's `character_description` always starts with them, so the looks, the
   angles and the intro all say them next to the look paragraph. The persona-writing prompt no longer
   says "25 or older": the character is as old as the person says (18 or older), still an adult.
-  Mirroring them in the public spawn request waits for the contract.
+  The public spawn request (contract 0.15.0) carries them: `form_from_request` (`spawn/form.py`) maps
+  `CreateSpawnRequest` to the form (`home_city` to the city, `confirmed_original` to the confirmation) and
+  refuses a field it doesn't know, so a field the request gains is mapped on purpose.
 - **Approval, later.** The owner decided that for spawned genials the spawner's pick will count as the
   approval, for designed voices only and never for uploaded audio. House genials stay
   `approve-voice`, typed by the owner. This is **not in force**: the ADR that changes ADR 0020 is written
