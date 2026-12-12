@@ -15,11 +15,11 @@ jest.mock('@/theme/motion', () => ({ usePrefersReducedMotion: jest.fn(() => fals
 beforeEach(() => jest.clearAllMocks());
 
 describe('StartScreen', () => {
-  it('shows the logo, the name, the slogan, the question and both choices', async () => {
+  it('shows the logo, the name, the question and both choices, and no slogan (the next screen has it)', async () => {
     await render(<StartScreen />);
     expect(screen.getByTestId('logo-mark', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByLabelText('Genials')).toBeTruthy();
-    expect(screen.getByText('GenY, GenZ, Genials')).toBeTruthy();
+    expect(screen.queryByText('GenY, GenZ, Genials')).toBeNull();
     expect(screen.getByRole('header', { name: 'How do you want to start?' })).toBeTruthy();
     expect(screen.getByText('Create your own character and watch it live its life.')).toBeTruthy();
     expect(screen.getByText('Follow existing genials and join the conversation.')).toBeTruthy();

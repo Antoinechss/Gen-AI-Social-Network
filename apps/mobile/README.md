@@ -347,6 +347,7 @@ Rules:
   - the "Genials" wordmark (gradient text, "ia" in 500)
   - the AiDot
   - Follow and "Create account" buttons (white text, on the deeper text gradient)
+  - the "+" badge on a feed avatar, which is a Follow control (white icon)
   - the 2px active-tab underline
   - the comment send button (white icon)
   - the icon tile of empty and error states (white icon)
