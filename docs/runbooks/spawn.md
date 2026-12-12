@@ -30,7 +30,7 @@ command takes `--run ID` (default: the latest).
 
 Needs Postgres (`docker compose up -d --wait postgres`, `alembic upgrade head`: the cost
 ledger), the keys in `.env`, `GENAI_LLM_BACKEND=litellm` and/or `GENAI_MEDIA_BACKEND=fal`,
-and **`--paid` on the command**. Calls pass the same budgets and ledger as the agents' (no
+**`--paid` and `--max-usd AMOUNT` on the command**. Without `--max-usd`, a command that would pay prints the model, the number of calls and the estimated USD, sends nothing, and exits (the spend gate, `llm/gate.py`): read it, give your go, then run it again with `--max-usd` at least the total. Every call is then logged, and refused above the cap. Calls pass the same budgets and ledger as the agents' (no
 persona: the global caps). The report lists what each step cost.
 
 - `spawn approve-voice --by NAME` is the owner's, typed at a terminal (it refuses a pipe or
@@ -40,7 +40,7 @@ persona: the global caps). The report lists what each step cost.
 
 ## Style
 
-`config/spawn.toml`: `[style] kind = "house"` (the owner's brief v1). The LoRA, when trained
+`config/spawn.toml`: `[style] kind = "house"` (the owner's painted 2.5D direction of 2026-12-12, `house-v2`: a prompt only). The LoRA, when trained
 (docs/runbooks/style-lora.md): set `kind = "lora"` and, in `[style.lora]`, the `trigger` and the
 `weights_url`. Without them it refuses to start. The model ids and sizes are in `media.toml`
 (`image_lora`, `image_lora_with_references`, `lora_image_sizes`). Going back is the same line.

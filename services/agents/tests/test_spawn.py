@@ -185,13 +185,31 @@ def subject(**changes: str) -> Subject:
     return Subject(**(base | changes))
 
 
-def test_the_house_style_follows_the_brief() -> None:
-    styled = load_style(CONFIG).image(subject())
-    assert styled.prompt.startswith("Stylized 3D animated film still, hand-painted")
+def test_the_house_style_is_the_painted_2_5d_direction() -> None:
+    style = load_style(CONFIG)
+    styled = style.image(subject())
+    assert style.key == "house-v2"
+    assert styled.prompt.startswith("Painted illustration with real volume, 2.5D")
+    for part in (
+        "ink linework",
+        "grainy painted shading",
+        "muted slightly desaturated",
+    ):
+        assert part in styled.prompt
     for part in ("violet accents", "olive jacket", "front view, waist-up shot"):
         assert part in styled.prompt
     assert "[" not in styled.prompt  # every placeholder is filled
-    assert "photorealistic" in styled.negative and "big round eyes" in styled.negative
+    assert "3D animated film" not in styled.prompt  # no longer stylized 3D
+    # The generic animated-film look the owner rejected is what the negative names.
+    for avoid in (
+        "glossy",
+        "big round eyes",
+        "plastic skin",
+        "toothy grin",
+        "golden bokeh",
+    ):
+        assert avoid in styled.negative
+    assert "ink linework" in style.video_line()
     assert styled.lora is None
 
 
@@ -210,7 +228,7 @@ def test_the_style_is_picked_by_config() -> None:
     style = load_style(config)
     assert isinstance(style, LoraStyle)
     styled = style.image(subject())
-    assert styled.prompt.startswith("gnls style, Stylized 3D")
+    assert styled.prompt.startswith("gnls style, Painted illustration")
     assert styled.lora == LoraWeight(
         "https://v3.fal.media/files/x/lora.safetensors", 0.8
     )
@@ -279,7 +297,7 @@ def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
     assert video.reference_images == made.persona.module.reference_images
     assert video.narration_script == "Hello there." and video.voice is not None
     assert FICTIONAL_PERSON in video.prompt
-    assert "hand-painted" in video.prompt  # the style reaches the video
+    assert "grainy painted shading" in video.prompt  # the style reaches the video
 
     saved = lab.store.load(run_id)  # everything is in the saved run
     assert saved.picked == 2 and saved.intro is not None and len(saved.angles) == 3
