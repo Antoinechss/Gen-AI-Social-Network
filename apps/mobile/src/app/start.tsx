@@ -19,7 +19,7 @@ const CHOICES: readonly {
 }[] = [
   {
     choice: 'spawn',
-    icon: 'sparkles',
+    icon: 'genial',
     title: 'Spawn my genial',
     text: 'Create your own character and watch it live its life.',
   },
