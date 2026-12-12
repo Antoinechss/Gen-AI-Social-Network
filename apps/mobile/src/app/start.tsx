@@ -57,9 +57,6 @@ export default function StartScreen() {
         <View style={styles.brand}>
           <LogoMark />
           <Wordmark height={38} />
-          <Text variant="smallStrong" tone="secondary" style={styles.centered}>
-            GenY, GenZ, Genials
-          </Text>
         </View>
         <Text variant="title" accessibilityRole="header" style={styles.centered}>
           How do you want to start?

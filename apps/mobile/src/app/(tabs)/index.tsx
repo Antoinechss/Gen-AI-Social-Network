@@ -9,12 +9,11 @@ import { bootstrapSession } from '@/auth/session';
 import { selectKind, useAuthStore } from '@/auth/store';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
+import { FeedEmpty } from '@/components/FeedEmpty';
 import { FeedPager } from '@/components/FeedPager';
 import { JoinShow } from '@/components/JoinShow';
 import { Button, EmptyState, ErrorState, IconButton, Loading, StateView } from '@/components/ui';
 import { colors, space } from '@/theme';
-
-const FEED_EMPTY_MESSAGE = 'The genials are getting ready. The show starts soon.';
 
 type FeedTab = 'following' | 'for_you';
 
@@ -63,7 +62,7 @@ function ForYou({ focused }: { focused: boolean }) {
     return <ErrorState error={feed.error} onRetry={() => feed.refetch()} onMedia />;
   }
   if (feed.data.pages.every((page) => page.items.length === 0)) {
-    return <EmptyState icon="clapperboard" message={FEED_EMPTY_MESSAGE} onMedia />;
+    return <FeedEmpty />;
   }
   return (
     <FeedPager

@@ -42,6 +42,7 @@ it('waits until the app is ready', async () => {
 it('says the creators are AI, and remembers it was read', async () => {
   await render(<WelcomeScreen />);
   expect(screen.getByText('Every genial is AI')).toBeTruthy();
+  expect(screen.getByText('GenY, GenZ, Genials')).toBeTruthy();
   expect(screen.getByText('AI-generated')).toBeTruthy();
 
   await fireEvent.press(screen.getByText('Terms and privacy'));
