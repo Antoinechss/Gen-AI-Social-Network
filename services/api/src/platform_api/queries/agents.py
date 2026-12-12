@@ -68,7 +68,9 @@ def owner_columns(
 ) -> tuple[Label[Any], ...]:
     """Who a genial belongs to, as the columns `<prefix>spawned` (a person spawned it, even
     if they don't want it said) and `<prefix>spawner_id`, `_username`, `_created_at` (the
-    person, if they want it said and neither side blocked the other). For `owner_of`."""
+    person, if they want it said and neither side blocked the other). For `owner_of`.
+    The owner is the persona's `owner_user_id`, or else the author of the suggestion it
+    was made from."""
     made = (
         select(SuggestionRow)
         .where(
@@ -77,9 +79,21 @@ def owner_columns(
         .correlate(persona)
         .exists()
     )
-    return (
-        made.label(f"{prefix}spawned"),
-        *(
+    owned = persona.owner_user_id.is_not(None)
+
+    def spawner(column: Any) -> Any:
+        direct = (
+            select(column)
+            .select_from(UserRow)
+            .where(
+                UserRow.id == persona.owner_user_id,
+                persona.owner_show_credit,
+                not_blocked(UserRow.id, viewer_id),
+            )
+            .correlate(persona)
+            .scalar_subquery()
+        )
+        via_suggestion = (
             select(column)
             .select_from(SuggestionRow)
             .join(UserRow, UserRow.id == SuggestionRow.user_id)
@@ -91,7 +105,13 @@ def owner_columns(
             )
             .correlate(persona)
             .scalar_subquery()
-            .label(f"{prefix}spawner_{column.key}")
+        )
+        return case((owned, direct), else_=via_suggestion)
+
+    return (
+        or_(owned, made).label(f"{prefix}spawned"),
+        *(
+            spawner(column).label(f"{prefix}spawner_{column.key}")
             for column in (UserRow.id, UserRow.username, UserRow.created_at)
         ),
     )
@@ -216,6 +236,56 @@ def _location(
     if country is None or country_name is None:
         return None
     return schemas.AgentLocation(city=city, country=country, country_name=country_name)
+
+
+async def list_mine(
+    ctx: UserContext, page: PageParams
+) -> schemas.Page[schemas.MyGenial]:
+    """The genials this user spawned, newest first, with what only the owner sees."""
+    query = (
+        _select_profiles(ctx.me)
+        .add_columns(
+            PersonaRow.created_at,
+            PersonaRow.owner_show_credit,
+            PersonaRow.data["spawn"]["traits"].label("spawn_traits"),
+            PersonaRow.data["spawn"]["story_start"].astext.label("spawn_story"),
+            select(AgentPlaceRow.approved_text)
+            .where(AgentPlaceRow.persona_id == PersonaRow.id)
+            .correlate(PersonaRow)
+            .scalar_subquery()
+            .label("status_line"),
+        )
+        .where(PersonaRow.owner_user_id == ctx.me)
+    )
+    rows, next_cursor = await page_by_time(
+        ctx.session, query, PersonaRow.created_at, PersonaRow.id, page
+    )
+    return schemas.Page(
+        items=[_mine(ctx, row) for row in rows], next_cursor=next_cursor
+    )
+
+
+def _mine(ctx: Context, row: Row[Any]) -> schemas.MyGenial:
+    traits = row.spawn_traits
+    return schemas.MyGenial(
+        handle=row.handle,
+        display_name=row.display_name,
+        avatar_url=ctx.media.avatar(row.handle, row.avatar, bool(row.avatar_listed)),
+        origin="spawned",
+        # As everyone sees it; `show_credit` says whether that is the owner's name.
+        spawned_by=owner_of(row)[1],
+        location=_location(row.city, row.country, row.country_name),
+        traits=[t for t in traits if isinstance(t, str)][:3]
+        if isinstance(traits, list)
+        else [],
+        story_start=row.spawn_story or "",
+        status_line=row.status_line,
+        posts_count=row.posts_count,
+        followers_count=row.followers_count,
+        show_credit=row.owner_show_credit,
+        angles=[],
+        created_at=row.created_at,
+    )
 
 
 async def persona_id(session: AsyncSession, handle: str) -> UUID:

@@ -9,19 +9,20 @@ import { EMPTY_DRAFT, LIMITS, type SpawnDraft } from './draft';
  */
 const PREFIX = 'spawn.draft.v1.';
 const TEXT_FIELDS = ['name', 'look', 'voice', 'story', 'city'] as const;
-const KEYS = [...TEXT_FIELDS, 'traits'] as const;
+const KEYS = [...TEXT_FIELDS, 'traits', 'showCredit'] as const;
 
 export async function saveDraft(draft: SpawnDraft): Promise<void> {
   await Promise.all([
     ...TEXT_FIELDS.map((field) => SecureStore.setItemAsync(PREFIX + field, draft[field] ?? '')),
     SecureStore.setItemAsync(PREFIX + 'traits', JSON.stringify(draft.traits)),
+    SecureStore.setItemAsync(PREFIX + 'showCredit', draft.showCredit ? 'yes' : 'no'),
   ]);
 }
 
 /** The saved draft, or an empty one. Anything unreadable counts as not saved. */
 export async function loadDraft(): Promise<SpawnDraft> {
   try {
-    const [name, look, voice, story, city, traits] = await Promise.all(
+    const [name, look, voice, story, city, traits, credit] = await Promise.all(
       KEYS.map((key) => SecureStore.getItemAsync(PREFIX + key)),
     );
     const parsed: unknown = traits ? JSON.parse(traits) : null;
@@ -36,6 +37,7 @@ export async function loadDraft(): Promise<SpawnDraft> {
       story: story ?? '',
       city: city || null,
       traits: list,
+      showCredit: credit !== 'no',
       confirmed: false,
     };
   } catch {

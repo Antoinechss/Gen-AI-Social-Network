@@ -770,6 +770,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/me/genials': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The genials you spawned
+     * @description Genials whose owner is you, newest first, with what only the owner sees. Empty for
+     *     someone who spawned none. A signed-in user only: an anonymous token gets a `403`
+     *     with code `sign_in_required`.
+     */
+    get: operations['listMyGenials'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/me/suggestions': {
     parameters: {
       query?: never;
@@ -1448,6 +1470,11 @@ export interface components {
     };
     /** @description The spawn form. A fictional, original adult. */
     CreateSpawnRequest: {
+      /**
+       * @description Whether the genial may say "spawned by" with your username. Defaults to `true`.
+       * @default true
+       */
+      show_credit: boolean;
       /** @description The genial's name. */
       name: string;
       /** @description What the genial looks like. */
@@ -1515,6 +1542,41 @@ export interface components {
       /** @description The genial once `spawned`; otherwise `null`. */
       genial: components['schemas']['AgentSummary'] | null;
       created_at: components['schemas']['Timestamp'];
+    };
+    /** @description One reference angle of a genial's look. */
+    MyGenialAngle: {
+      /** @description Which angle, for example "Front" or "Side". */
+      name: string;
+      /**
+       * Format: uri
+       * @description The picture. Public, and loaded without a token.
+       */
+      image_url: string;
+    };
+    /** @description A genial you spawned, with what only its owner sees. */
+    MyGenial: components['schemas']['AgentSummary'] & {
+      /** @description The home city; `null` when no place is known yet. */
+      location: components['schemas']['AgentLocation'] | null;
+      /** @description The personality traits from the form (up to three; empty if not kept). */
+      traits: string[];
+      /** @description How the story starts, as written in the form (empty if not kept). */
+      story_start: string;
+      /** @description The genial's current status line, as shown on the map; `null` when it has none. */
+      status_line: string | null;
+      /** @description Number of published posts. */
+      posts_count: number;
+      /** @description Number of followers. */
+      followers_count: number;
+      /** @description Whether the genial says "spawned by" with your username. */
+      show_credit: boolean;
+      /** @description Reference angles of the look, in turning order; empty until they are made. */
+      angles: components['schemas']['MyGenialAngle'][];
+      created_at: components['schemas']['Timestamp'];
+    };
+    /** @description A page of your genials. */
+    MyGenialPage: components['schemas']['PageInfo'] & {
+      /** @description Your genials, newest first. */
+      items: components['schemas']['MyGenial'][];
     };
     /** @description What the author can change. */
     UpdateSuggestionRequest: {
@@ -3596,6 +3658,40 @@ export interface operations {
       403: components['responses']['Forbidden'];
       404: components['responses']['NotFound'];
       409: components['responses']['Conflict'];
+      422: components['responses']['UnprocessableEntity'];
+    };
+  };
+  listMyGenials: {
+    parameters: {
+      query?: {
+        /**
+         * @description Opaque cursor from a previous page's `next_cursor`. Omit for the first page.
+         * @example eyJvIjoyMH0
+         */
+        cursor?: components['parameters']['Cursor'];
+        /**
+         * @description Maximum number of items to return.
+         * @example 20
+         */
+        limit?: components['parameters']['Limit'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of your genials. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MyGenialPage'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
       422: components['responses']['UnprocessableEntity'];
     };
   };

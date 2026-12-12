@@ -22,6 +22,7 @@ from sqlalchemy import (
     exists,
     func,
     or_,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, aliased, mapped_column
@@ -53,6 +54,10 @@ class PersonaRow(Base):
     handle: Mapped[str] = mapped_column(String(30))
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     """The whole persona. Only its public profile fields may be returned."""
+    created_at: Mapped[datetime] = _created_at()
+    owner_user_id: Mapped[UUID | None]
+    """The person who spawned it (set at spawn); none for a house genial."""
+    owner_show_credit: Mapped[bool] = mapped_column(server_default=true())
     archived_at: Mapped[datetime | None] = mapped_column(default=None)
     """Archived (reversible): an archived genial, its posts and its comments are in no
     public list and no lookup. Its handle stays taken. Written by services/agents."""

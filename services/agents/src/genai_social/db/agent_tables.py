@@ -23,6 +23,7 @@ from sqlalchemy import (
     false,
     func,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -30,6 +31,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from genai_social.agents.reasoning.ports import EMBEDDING_DIMENSIONS
 from genai_social.db.base import (
     AGENT_SCHEMA,
+    PLATFORM_SCHEMA,
     Base,
     created_at_column,
     persona_id_column,
@@ -57,6 +59,9 @@ class PersonaRow(Base):
         CheckConstraint(
             "archetype IN ('embodied', 'partial', 'faceless')", name="archetype"
         ),
+        Index(
+            None, "owner_user_id", postgresql_where=text("owner_user_id IS NOT NULL")
+        ),
         CheckConstraint(
             r"(archived_at IS NULL AND archived_by IS NULL AND archived_reason IS NULL) "
             r"OR (archived_at IS NOT NULL AND coalesce(archived_by ~ '\S', false) "
@@ -77,6 +82,13 @@ class PersonaRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    owner_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{PLATFORM_SCHEMA}.users.id", ondelete="SET NULL")
+    )
+    """The person who spawned this genial; none for a house genial, or once they erase
+    their account. Set at spawn, never by `personas sync`."""
+    owner_show_credit: Mapped[bool] = mapped_column(server_default=true())
+    """Whether the genial says "spawned by" with the owner's username."""
     archived_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None
     )

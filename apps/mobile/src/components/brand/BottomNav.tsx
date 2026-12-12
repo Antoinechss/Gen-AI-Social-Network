@@ -2,8 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { selectUser, useAuthStore } from '@/auth/store';
-import { mineOf, useMyGenials } from '@/lib/spawn/myGenials';
+import { useOwnedGenials } from '@/lib/spawn/myGenials';
 import { colors, space, touchTarget } from '@/theme';
 
 import { Icon, type IconName } from '../icons/Icon';
@@ -24,8 +23,7 @@ const ITEMS: Record<string, { label: string; icon: IconName }> = {
  */
 export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const ownerId = useAuthStore(selectUser)?.id;
-  const owns = useMyGenials((s) => mineOf(s.items, ownerId).length > 0);
+  const owns = useOwnedGenials().length > 0;
   const dark = state.routes[state.index]?.name === 'index';
   const color = dark ? colors.text.onMedia : colors.text.primary;
   const muted = dark ? colors.text.onMediaMuted : colors.text.secondary;

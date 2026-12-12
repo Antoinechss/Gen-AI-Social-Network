@@ -1,5 +1,11 @@
 import { Alert } from 'react-native';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
 import MyGenialScreen from '@/app/(tabs)/genial';
@@ -10,7 +16,9 @@ import { CONFIRMATION } from '@/lib/spawn/draft';
 import { CREATE_DELAY_MS } from '@/lib/spawn/mock';
 import { SAVE_DELAY_MS } from '@/components/spawn/SpawnForm';
 import { ANGLES, mineOf, mockGenial, newGenial, useMyGenials } from '@/lib/spawn/myGenials';
-import { resetAuth, userSession } from '@/test/utils';
+import type { ApiMyGenial } from '@/api/types';
+import { createTestQueryClient, mockFetch, resetAuth, userSession, wrapperFor } from '@/test/utils';
+import type { ReactElement } from 'react';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), dismissAll: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -19,7 +27,40 @@ jest.mock('react-native-safe-area-context', () => ({
 
 const USER = userSession.kind === 'user' ? userSession.user.id : '';
 
+const SERVED: ApiMyGenial = {
+  handle: 'mochi_tea',
+  display_name: 'Mochi',
+  avatar_url: 'https://cdn.example.com/mochi.jpg',
+  is_ai_agent: true,
+  origin: 'spawned',
+  spawned_by: null,
+  location: { city: 'Tokyo', country: 'JP', country_name: 'Japan' },
+  traits: ['warm', 'calm', 'curious'],
+  story_start: 'A tea shop.',
+  status_line: 'At the tea shop.',
+  posts_count: 3,
+  followers_count: 9,
+  show_credit: false,
+  angles: [],
+  created_at: '2026-12-12T09:00:00Z',
+};
+
+let served: ApiMyGenial[] = [];
+const requests: string[] = [];
+
+/** Renders with a query client, and `GET /me/genials` answering `served`. */
+async function render(ui: ReactElement) {
+  mockFetch((req) => {
+    requests.push(req.path);
+    return { body: { items: served, next_cursor: null } };
+  });
+  const Wrapper = wrapperFor(createTestQueryClient());
+  return rtlRender(<Wrapper>{ui}</Wrapper>);
+}
+
 beforeEach(() => {
+  served = [];
+  requests.length = 0;
   jest.clearAllMocks();
   resetAuth(userSession);
   useMyGenials.setState({ items: [], loaded: false });
@@ -45,6 +86,7 @@ describe('the pure parts', () => {
       voice: 'v',
       story: ' A tea shop ',
       city: 'Tokyo, Japan',
+      showCredit: false,
       confirmed: true,
     });
     expect(made).toMatchObject({
@@ -53,6 +95,7 @@ describe('the pure parts', () => {
       city: 'Tokyo, Japan',
       traits: ['Warm', 'Calm', 'Curious'],
       story: 'A tea shop',
+      showCredit: false,
       posts: 0,
       followers: 0,
     });
@@ -154,6 +197,62 @@ describe('the My genial screen', () => {
     });
     expect(screen.getByLabelText('Genial 2 of 2')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Pip' })).toBeTruthy();
+  });
+});
+
+describe('the list from the server', () => {
+  const dev = (value: boolean) => {
+    (globalThis as unknown as { __DEV__: boolean }).__DEV__ = value;
+  };
+  afterEach(() => dev(true));
+
+  it('shows the genials GET /me/genials returns, with the tab button', async () => {
+    dev(false);
+    served = [SERVED];
+    await render(<MyGenialScreen />);
+    expect(await screen.findByRole('header', { name: 'Mochi' })).toBeTruthy();
+    expect(screen.getByText('Tokyo, Japan')).toBeTruthy();
+    expect(screen.getByLabelText('Now: At the tea shop.')).toBeTruthy();
+    expect(screen.getByLabelText('Posts: 3')).toBeTruthy();
+    expect(screen.getByLabelText('Followers: 9')).toBeTruthy();
+    expect(requests).toContain('/me/genials');
+  });
+
+  it('asks nothing of the server when signed out', async () => {
+    resetAuth(null);
+    await render(<MyGenialScreen />);
+    expect(screen.getByText('You haven’t spawned a genial yet.')).toBeTruthy();
+    expect(requests).not.toContain('/me/genials');
+  });
+
+  it('ignores the mock genials in a published build', async () => {
+    dev(false);
+    await seed(0);
+    await render(<MyGenialScreen />);
+    await waitFor(() => expect(requests).toContain('/me/genials'));
+    expect(screen.getByText('You haven’t spawned a genial yet.')).toBeTruthy();
+  });
+
+  it('adds the mock ones to the server list in development', async () => {
+    served = [SERVED];
+    await seed(0);
+    await render(<MyGenialScreen />);
+    expect(await screen.findByLabelText('Genial 1 of 2')).toBeTruthy();
+  });
+
+  it('puts the tab button up once the server lists a genial', async () => {
+    dev(false);
+    served = [SERVED];
+    await render(
+      <BottomNav
+        {...({
+          state: { index: 0, routes: ['index', 'genial'].map((name) => ({ key: name, name })) },
+          emitter: { emit: () => ({ defaultPrevented: false }) },
+          navigateToTab: jest.fn(),
+        } as unknown as BottomTabBarProps)}
+      />,
+    );
+    expect(await screen.findByRole('tab', { name: 'My genial' })).toBeTruthy();
   });
 });
 

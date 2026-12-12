@@ -1,12 +1,18 @@
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 
+import { useMyGenialsQuery } from '@/api/hooks/genials';
+import { flattenPages } from '@/api/pagination';
+import type { ApiMyGenial } from '@/api/types';
+import { selectUser, useAuthStore } from '@/auth/store';
+import { placeName } from '@/lib/map/place';
+
 import type { SpawnDraft } from './draft';
 
 /**
- * The genials the signed-in person has spawned, for the "My genial" tab. The contract has no
- * "my genials" listing yet, so this is kept on the phone; see
- * docs/handoff/spawn-genials-for-session-1.md. Swap `useMyGenials` for a query when it has one.
+ * A genial the signed-in person spawned, as the "My genial" tab shows it. The list comes from
+ * `GET /me/genials` (`useOwnedGenials`); `useMyGenials` below is a mock kept on the phone,
+ * used in development builds only.
  */
 export interface MyGenial {
   id: string;
@@ -21,6 +27,8 @@ export interface MyGenial {
   posts: number;
   followers: number;
   spawnedAt: string;
+  /** Whether it says "spawned by" with the owner's username. */
+  showCredit: boolean;
 }
 
 /** The reference angles of a genial, for the turntable. Mock until the pipeline makes them. */
@@ -92,6 +100,7 @@ export function newGenial(ownerId: string, draft: SpawnDraft): MyGenial {
     posts: 0,
     followers: 0,
     spawnedAt: new Date().toISOString(),
+    showCredit: draft.showCredit,
   };
 }
 
@@ -110,5 +119,36 @@ export function mockGenial(ownerId: string, seed: number): MyGenial {
     posts: 12 + seed * 7,
     followers: 340 + seed * 91,
     spawnedAt: new Date().toISOString(),
+    showCredit: true,
   };
+}
+
+/** What `GET /me/genials` returns, in the shape the tab shows. */
+export function fromApi(genial: ApiMyGenial, ownerId: string): MyGenial {
+  return {
+    id: genial.handle,
+    ownerId,
+    name: genial.display_name,
+    city: genial.location ? placeName(genial.location) : '',
+    traits: genial.traits,
+    story: genial.story_start,
+    status: genial.status_line ?? '',
+    posts: genial.posts_count,
+    followers: genial.followers_count,
+    spawnedAt: genial.created_at,
+    showCredit: genial.show_credit,
+  };
+}
+
+/**
+ * The signed-in user's genials: the server's list, plus, in development builds only, the
+ * mock ones kept on the phone (the API lists none until spawning is built).
+ */
+export function useOwnedGenials(): MyGenial[] {
+  const ownerId = useAuthStore(selectUser)?.id;
+  const served = useMyGenialsQuery();
+  const local = useMyGenials((s) => s.items);
+  if (!ownerId) return [];
+  const fromServer = flattenPages(served.data).map((genial) => fromApi(genial, ownerId));
+  return [...fromServer, ...(__DEV__ ? mineOf(local, ownerId) : [])];
 }

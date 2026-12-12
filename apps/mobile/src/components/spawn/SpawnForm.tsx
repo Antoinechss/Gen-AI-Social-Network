@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
@@ -107,6 +107,15 @@ export function SpawnForm({
           <CityPicker value={draft.city} onChange={(city) => set('city', city)} />
         </Field>
 
+        <View style={styles.credit}>
+          <Text style={styles.creditText}>Show my name on the genial</Text>
+          <Switch
+            accessibilityLabel="Show my name on the genial"
+            value={draft.showCredit}
+            onValueChange={(value) => set('showCredit', value)}
+          />
+        </View>
+
         <Checkbox
           label={CONFIRMATION}
           checked={draft.confirmed}
@@ -193,6 +202,8 @@ function CityPicker({
 const styles = StyleSheet.create({
   container: { padding: space.lg, paddingBottom: space.xxl },
   column: { width: '100%', maxWidth: 560, alignSelf: 'center', gap: space.xl },
+  credit: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', gap: space.md },
+  creditText: { flex: 1 },
   paragraph: { minHeight: 110, textAlignVertical: 'top' },
   cities: { gap: space.xs },
   city: {

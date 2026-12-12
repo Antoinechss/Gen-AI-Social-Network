@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { createTestQueryClient, mockFetch, wrapperFor } from '@/test/utils';
+
 import { BottomNav } from '../BottomNav';
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -15,7 +17,13 @@ async function renderNav() {
     emitter: { emit: () => ({ defaultPrevented: false }) },
     navigateToTab,
   } as unknown as Parameters<typeof BottomNav>[0];
-  await render(<BottomNav {...props} />);
+  mockFetch(() => ({ body: { items: [], next_cursor: null } }));
+  const Wrapper = wrapperFor(createTestQueryClient());
+  await render(
+    <Wrapper>
+      <BottomNav {...props} />
+    </Wrapper>,
+  );
   return { navigateToTab };
 }
 

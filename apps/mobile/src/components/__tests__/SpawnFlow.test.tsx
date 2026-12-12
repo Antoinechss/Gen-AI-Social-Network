@@ -44,6 +44,18 @@ async function openForm() {
 const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 
 describe('the form', () => {
+  it('has a "show my name" switch, on to begin with', async () => {
+    await openForm();
+    expect(screen.getByLabelText('Show my name on the genial').props.value).toBe(true);
+  });
+
+  it('keeps the switch in the saved draft', async () => {
+    await openForm();
+    await fireEvent(screen.getByLabelText('Show my name on the genial'), 'valueChange', false);
+    await wait(SAVE_DELAY_MS);
+    expect((await loadDraft()).showCredit).toBe(false);
+  });
+
   it('starts empty and disabled, with counters and no suggestions', async () => {
     await openForm();
     expect(submit()).toBeDisabled();
@@ -129,6 +141,7 @@ describe('the saved draft', () => {
       voice: 'Soft and poetic',
       story: 'Wakes up in a tea shop',
       city: 'Tokyo, Japan',
+      showCredit: true,
       confirmed: false,
     });
   });
@@ -141,6 +154,7 @@ describe('the saved draft', () => {
       voice: 'Calm',
       story: 'A tea shop',
       city: 'Tokyo, Japan',
+      showCredit: false,
       confirmed: true,
     });
     await openForm();
@@ -148,6 +162,7 @@ describe('the saved draft', () => {
     expect(screen.getByLabelText('Personality trait 1').props.value).toBe('Warm');
     expect(screen.getByText('Tokyo, Japan')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: CONFIRMATION })).not.toBeChecked();
+    expect(screen.getByLabelText('Show my name on the genial').props.value).toBe(false);
   });
 
   it('is cleared once the genial is spawned, not before', async () => {
