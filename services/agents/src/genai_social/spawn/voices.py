@@ -20,7 +20,7 @@ from uuid import NAMESPACE_URL, uuid5
 from pydantic import SecretStr
 
 from genai_social.agents.reasoning.context import StepFailed
-from genai_social.agents.reasoning.ports import TransientError
+from genai_social.agents.reasoning.ports import BudgetExceeded, TransientError
 from genai_social.llm.gateway import FailedCall
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import PriceBook, Units
@@ -130,13 +130,39 @@ class FalVoiceDesigner:
         failure: Exception | None = None
         for model in self._models:
             try:
-                return await self._job(model, prompt, text, attempt, limit)
+                samples = await self._job(model, prompt, text, attempt, limit, 1)
             except MaybeSent:
                 raise  # it may be billed already: nothing else is paid instead
             except (StepFailed, TransientError) as exc:
                 failure = exc
+                continue
+            return await self._topped_up(model, prompt, text, attempt, limit, samples)
         assert failure is not None
         raise failure
+
+    async def _topped_up(
+        self,
+        model: str,
+        prompt: str,
+        text: str,
+        attempt: int,
+        limit: int,
+        samples: list[Sample],
+    ) -> list[Sample]:
+        """If the model gave fewer than `limit`, ONE more call of the same model (ADR
+        0036), so that the person sees as many as `limit` when it can be done. What was
+        paid for is kept whatever happens to it: a top-up that fails, may have been sent
+        or is refused by the spend cap leaves the samples there are."""
+        if len(samples) >= limit:
+            return samples
+        try:
+            more = await self._job(
+                model, prompt, text, attempt, limit - len(samples), len(samples) + 1,
+                topup=True,
+            )  # fmt: skip
+        except (StepFailed, TransientError, BudgetExceeded):
+            return samples
+        return [*samples, *more][:limit]
 
     # --- One job ---
 
@@ -151,9 +177,18 @@ class FalVoiceDesigner:
         os.replace(temporary, self._path)
 
     async def _job(
-        self, model: str, prompt: str, text: str, attempt: int, limit: int
+        self,
+        model: str,
+        prompt: str,
+        text: str,
+        attempt: int,
+        limit: int,
+        first: int,
+        *,
+        topup: bool = False,
     ) -> list[Sample]:
-        key = f"voices{attempt}/{model}"
+        """`first`: the number of the first sample this job makes (their files' names)."""
+        key = f"voices{attempt}/{model}" + ("/topup" if topup else "")
         entry = self._entry(key)
         if entry.get("status") == "done":
             return [Sample(**sample) for sample in entry["samples"]]
@@ -190,7 +225,7 @@ class FalVoiceDesigner:
             count_highest=True,
             secrets=(self._auth.key,),
         )
-        return await self._store(key, model, entry, result, attempt, limit)
+        return await self._store(key, model, entry, result, attempt, limit, first)
 
     # --- fal's queue (the same rules as media/fal.py) ---
 
@@ -282,6 +317,7 @@ class FalVoiceDesigner:
         result: dict[str, Any],
         attempt: int,
         limit: int,
+        first: int,
     ) -> list[Sample]:
         urls = audios_of(model, result)[:limit]
         if not urls:
@@ -289,7 +325,7 @@ class FalVoiceDesigner:
         folder = self._folder / "voices"
         folder.mkdir(parents=True, exist_ok=True)
         samples: list[Sample] = []
-        for number, url in enumerate(urls, start=1):
+        for number, url in enumerate(urls, start=first):
             raw = folder / f".raw{attempt}-{number}"
             target = folder / f"sample{attempt}-{number}.mp3"
             try:

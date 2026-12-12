@@ -22,6 +22,8 @@ FORM: dict[str, Any] = {
     "name": "Livia",
     "look": "24, wavy chestnut hair, freckles, olive jacket, red backpack with stickers",
     "traits": ["curious", "clumsy", "optimistic"],
+    "age": 24,
+    "gender": "woman",
     "voice": "bright, quick, laughs at herself, slightly breathless",
     "story": "A beginner backpacker on her first solo trip who keeps getting lost.",
     "city": "Lisbon",

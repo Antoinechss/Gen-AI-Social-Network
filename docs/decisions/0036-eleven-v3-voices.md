@@ -40,6 +40,28 @@ was not kept.
   `marcus_B.mp3` of the bake-off page (the key: A was Qwen). These are in
   `services/agents/.bakeoff/` (git-ignored) and are what `spawn voice CLIP` takes for the house genials.
 
+## Amendments (the owner's answers of 2026-12-13)
+
+- **A top-up call.** If eleven-v3 returns fewer than 3 samples, the step makes ONE more call of
+  the same model on its own, so that the spawner sees 3 whenever it can be done (the same for
+  Qwen, which gives one sample a call: with its top-up, two). It is within `--max-usd`: it is
+  one more call through the spend gate, listed in the estimate as "only if fewer than 3 samples
+  come back" (the printed total is the worst case, every "only if" included). What was paid for is
+  always kept: a top-up that fails, may have been sent (never sent again) or is refused by the cap
+  leaves the samples there are.
+- **Age and gender.** The form has two more fields: `age` (a number, 18 to 99) and `gender` (woman,
+  man, non-binary, or the person's own words, at most 30 characters, one line; the judge reads
+  both). They are required for a new form; the model keeps them optional only so that earlier runs
+  decode. Both go into the voice design prompt ("A 24-year-old woman. <the voice line>") and into
+  the look: the persona file's `character_description` always starts with them, so the looks, the
+  angles and the intro all say them next to the look paragraph. The persona-writing prompt no longer
+  says "25 or older": the character is as old as the person says (18 or older), still an adult.
+  Mirroring them in the public spawn request waits for the contract.
+- **Approval, later.** The owner decided that for spawned genials the spawner's pick will count as the
+  approval, for designed voices only and never for uploaded audio. House genials stay
+  `approve-voice`, typed by the owner. This is **not in force**: the ADR that changes ADR 0020 is written
+  when `POST /spawn/genials` is wired. Until then `spawn approve-voice` is the only approval.
+
 ## Consequences
 
 - No paid call was made to write this: the first real one is a `spawn voices --max-usd`, after

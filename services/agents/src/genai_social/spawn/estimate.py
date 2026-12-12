@@ -69,8 +69,9 @@ def estimate(
     prices: PriceBook | None = None,
     models: Callable[[str, str, str], Line] = _llm,
 ) -> list[Line]:
-    """The paid calls the command would make with this settings' backends; empty for a
-    command that pays nothing, or when its backends are fake."""
+    """The paid calls the command would make with this settings' backends (the worst case:
+    lines that say "only if" are calls that may not happen); empty for a command that pays
+    nothing, or when its backends are fake."""
     prices = prices or load_price_book()
     media = load_media_config("fal").provider
     real_llm = settings.llm_backend == "litellm"
@@ -95,14 +96,23 @@ def estimate(
         lines.append(
             _fal(prices, media.voice_design, units, "design the voice samples", 1)
         )
+        lines.append(
+            _fal(
+                prices,
+                media.voice_design,
+                units,
+                "only if fewer than 3 samples come back: one top-up call",
+                1,
+            )
+        )
         if media.voice_design_fallback:
             lines.append(
                 _fal(
                     prices,
                     media.voice_design_fallback,
                     units,
-                    "only if the first fails: its fallback",
-                    1,
+                    "only if the first fails: its fallback and one top-up",
+                    2,
                 )
             )
     elif command == "intro" and run is not None:
