@@ -1,6 +1,6 @@
-# Plan v2: wire `POST /spawn/genials` to the spawn pipeline
+# Plan v3: wire `POST /spawn/genials` to the spawn pipeline
 
-Proposal, no code (2026-12-12; v2 after the reviewer's pass). Answer section 8 before PR 1. `~` = estimate, measured only by the one capped paid run (section 6).
+No code (2026-12-12). v3 applies the owner's answers of 2026-12-12 (section 8). `~` = estimate, measured only by the one capped paid run (section 6).
 
 ## 1. Flow and statuses
 
@@ -40,16 +40,16 @@ Terminal: `failed` (+`failure_reason`), `expired`. Closing the app changes nothi
 
 1. **Judge first:** the API judges with the `spawn` kind (`Moderator.judge` gains it, **fails closed**: an outage is `503`, not `spawn_blocked`) and stores the `publish` verdict; the worker refuses a spawn without one and doesn't judge twice.
 2. **Look check** on every look and angle (frontier vision): minor-looking, real-person likeness, brand look-alike, readable text, sexual. Fail = one redraw, never shown; if the check can't run, nothing is shown. This is a second paid retry beyond ADR 0032: needs your OK (Q6), ADR 0040, and CLAUDE.md's retry and tier lists. Spawn steps stay out of Langfuse `CONTENT_STEPS`.
-3. **Files the app loads:** the contract says public URLs; ADR 0018 says private. ADR 0040 (Q3): the API streams candidates (looks, voice samples) from the private bucket by unguessable id for the spawn's life; only the picked look's avatar goes public (ADR 0027); angles never do (contract's `angles[].image_url` changes).
-4. **ADR 0039, voice pick = approval:** designed samples only. The API writes the approval into `spawn_approvals` at the pick, bound to the sample's sha256 and the user; the worker reads it and copies it to `agent.voice_approvals` at import. This changes ADR 0020 (still "Proposed") and both `CLAUDE.md` rules ("never give workers a way to approve"; API never writes `agent`): same PR. House genials keep `approve-voice`.
+3. **Files the app loads (decided):** from the private bucket, served by the API with **short-lived signed links** (an HMAC of file id and expiry, ~10 min, minted again on every `GET`, only for the spawn's owner). ADR 0040 amends 0015/0018: the contract's "public, no token" image URLs become these links. Only the picked look's avatar goes public (ADR 0027); angles never do (`angles[].image_url` changes).
+4. **ADR 0039, voice pick = approval (decided):** designed samples only, never uploaded audio. The API writes the approval into `spawn_approvals` at the pick, bound to the sample's sha256 and the user; the worker reads it and copies it to `agent.voice_approvals` at import. The same PR (5) writes ADR 0039, updates ADR 0020 and both `CLAUDE.md` rules ("never give workers a way to approve"; API never writes `agent`). House genials keep `approve-voice`, typed by the owner.
 
 ## 5. Import (phase `finish`)
 
 - **Handle** reserved at draft time (unique on `spawns`), checked against `agent.personas` and `platform.users`.
 - **Rows and files:** `agent.personas` (`owner_user_id`, `owner_show_credit`, `data["spawn"] = {personality, story_start}`), assets to `assets/personas/<handle>/` (**the alpha compose has no persistent assets volume**: PR 5 adds it), `voice.clip`, `agent_places` pin, avatar. Rows in one transaction; files under temporary names, renamed after commit; a failed import is retried whole.
 - **Erasure mid-spawn:** every paid call and the import re-check the user; erasure cancels open phases and deletes the `spawns` rows; a spawned genial lives on ownerless (`SET NULL`). `erase_account` learns the new tables.
-- **Hidden until reviewed:** `live_persona()` shows `paused` genials, so a new one would be public before any human saw it. Proposal: it also needs an approved first post (Q8); rejected or expired intro = archived (ADR 0035).
-- **Cartoon posting doesn't exist** (ADR 0034). Schedules stay off for spawned genials until PR 5b; the admin's approval of the intro sets `active` and starts 1 post a day (the ticket promises 4 weeks: Q7).
+- **Hidden until the owner approves the intro (decided):** `live_persona()` also needs `published_at` (set when the owner approves the intro in the admin); until then the genial is in no list, search or map. A rejected intro leaves it hidden (archived, ADR 0035) and refunds per the ticket rules.
+- **Posting is by entitlement only (decided).** The ticket = the intro + 1 photo a week for 4 weeks from approval. Plans: Alive 2 photos a week; Active 4 photos + 1 video; Star 1 photo a day + 3 videos; Superstar 1 photo + 1 video a day; Sparks buy extras. A new `platform.genial_entitlements` (genial, kind, per-week quota, valid until, source ticket / plan / sparks), written by the API (purchases simulated for now); the schedule builder derives a spawned genial's schedule from it, and quotas are checked **in code** before a post run and before paid media. **No entitlement, no schedule, no paid post.** Daily life (replies, reflection) stays on without a plan, capped per genial at ~EUR 0.50 a month by a monthly per-persona limit in the ledger's `reserve` (spawned genials get no EUR 6 daily budget). Cartoon posting itself doesn't exist yet (ADR 0034): PR 5b.
 
 ## 6. Testing without paying
 
@@ -69,21 +69,21 @@ Terminal: `failed` (+`failure_reason`), `expired`. Closing the app changes nothi
 | 3b | Pipeline on a store protocol (files / Postgres, uuid ids), parallel looks and voices, look check, ADR 0040 | me |
 | 4 | Dispatcher, reaper, phase workflows, kill switch, replay histories | me |
 | 5 | Import, ADR 0039, `live_persona()`, assets volume, admin spawns page | me |
-| 5b | Cartoon posting; schedules on intro approval | me |
+| 5b | Cartoon posting (photo and video prompts, no raw look) | me |
+| 5c | Entitlements table, quota-driven schedules, monthly per-genial cap, `published_at` on approval | me; S2 for the API and app side |
 | 6 | API endpoints, DB rate limits, `spawn` moderation kind, erasure | Session 2 |
 | 7 | App screens | Session 2 |
 | 8 | Fixtures from the paid run; replay suite | me |
 
-## 8. Open questions for you
+## 8. Decided by the owner (2026-12-12), and what is still open
 
-1. Voices made **with the looks** (+~0.02-0.08) and one `choice` call, or after the look?
-2. The API never talks to Temporal (dispatcher, up to 10 s latency): OK? `temporalio` in the API would be a new dependency.
-3. Candidates streamed by the API from the private bucket (ADR 0040), no public angle URLs?
-4. Ticket rules? EUR 4.99 against ~USD 3.8 worst case leaves little after store fees.
-5. Caps: USD 4 a spawn, USD 30 a day in their own pool, 1 active + 2 a day per user, 3 concurrent?
-6. Redraw once on a failed look check (a second paid retry beyond ADR 0032), or notes only as in ADR 0029?
-7. Who pays for a live spawned genial (EUR 6 a day each, plus admin review time)? A cap on live ones?
-8. New genials hidden until their intro is approved; archived if it is rejected?
-9. Expiry 72 h, files 7 days, form text 30 days?
-10. Prices missing: FLUX edit-image (angles), FLUX inference ids, the look check's real cost.
-11. A push when the looks are ready? 12. `Idempotency-Key` on `POST`?
+**Decided:** voices in parallel with the looks, one `choice` call; Postgres state + dispatcher, the API never talks to Temporal; private-bucket files served by the API with short-lived links; the EUR 4.99 ticket stays for the demo (revisit after the paid run); caps USD 4 a spawn, USD 30 a day, separate pool; one extra redraw on a failed look check, within the cap; posting by entitlements only (section 5); hidden until the owner approves the intro; ADR 0039 (voice pick = approval, designed voices only) with ADR 0020 and CLAUDE.md in the same PR.
+
+**Open, none blocking PRs 0 to 4:**
+1. Expiry 72 h, files kept 7 days, form text blanked after 30 days?
+2. Prices for the paid run: FLUX edit-image (angles), the FLUX inference ids, the look check's real cost.
+3. A push when the looks are ready? `Idempotency-Key` on `POST`?
+4. Signed links: how long (10 min proposed), and may the API read the private bucket itself or only through the existing media route (ADR 0015)?
+5. Entitlements: do the 4 ticket weeks start at the intro's approval? What happens when a plan lapses (schedule stops, genial stays visible)? Where do Sparks extras land (a one-off post)?
+6. Pricing check: a Superstar daily 30 s video costs ~USD 4.7 (~USD 140 a month) and the ticket's 4 photos plus a worst-case spawn ~USD 4.8: prices must cover them.
+7. A rejected intro: refund the ticket, or keep it and allow one new intro?
