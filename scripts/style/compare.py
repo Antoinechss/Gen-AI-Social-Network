@@ -61,11 +61,25 @@ PRICE = {"lora": KLEIN_USD_PER_IMAGE_1K, "base": KLEIN_USD_PER_IMAGE_1K, "kling"
 NO_PEOPLE = "no people in the frame"
 
 
-def load_prompts(path: Path = PROMPTS_PATH) -> dict[str, Any]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+def load_prompts(path: Path | None = None) -> dict[str, Any]:
+    """The fixed 10, or another set's prompts (`--prompts FILE`) with the fixed set's template,
+    negative prompt and safeguard, so every set is judged by the same brief."""
+    data = json.loads(PROMPTS_PATH.read_text(encoding="utf-8"))
     if len(data["prompts"]) != 10:
         raise StyleError("the fixed test set has 10 prompts")
-    return data  # type: ignore[no-any-return]
+    if path is None or path.resolve() == PROMPTS_PATH.resolve():
+        return data  # type: ignore[no-any-return]
+    try:
+        extra = json.loads(path.read_text(encoding="utf-8")).get("prompts")
+    except (OSError, ValueError, AttributeError):
+        raise StyleError(f"--prompts: can't read a prompt set from {path.name}") from None
+    if not isinstance(extra, list) or not extra:
+        raise StyleError(f"{path.name}: no prompts")
+    ids = [p["id"] for p in extra]
+    fixed_ids = {p["id"] for p in data["prompts"]}
+    if len(set(ids)) != len(ids) or fixed_ids & set(ids):
+        raise StyleError(f"{path.name}: prompt ids must be new and unique")
+    return {**data, "prompts": extra}
 
 
 def house_prompt(data: dict[str, Any], item: dict[str, Any]) -> str:
@@ -160,7 +174,7 @@ def page(
         "vertical-align:top}th{text-align:left;width:220px}th span{color:#666;font-weight:400;"
         "display:block}img{width:100%;max-width:420px;display:block}.missing{color:#999}"
         "details{font-weight:400;margin-top:6px;color:#444}</style>"
-        f"<h1>Style LoRA: 10 fixed prompts</h1>"
+        f"<h1>Style LoRA: {len(data['prompts'])} fixed prompts</h1>"
         f"<p>LoRA from {html.escape(str(lora_info.get('finished_at', 'unknown date')))}, "
         f"{html.escape(str(lora_info.get('steps', '?')))} steps, trigger "
         f"<code>{html.escape(TRIGGER)}</code>. Same seed in the first two columns.</p>"
@@ -173,7 +187,7 @@ def run(args: argparse.Namespace) -> int:
     columns = [c.strip() for c in args.columns.split(",") if c.strip()]
     if not columns or any(c not in COLUMNS for c in columns) or "lora" not in columns:
         raise StyleError(f"--columns: a list of {', '.join(COLUMNS)} that includes lora")
-    data = load_prompts()
+    data = load_prompts(args.prompts)
     lora_info: dict[str, Any] = {}
     lora_url = args.lora_url
     if args.run and (args.run / "lora.json").exists():
@@ -216,6 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run", type=Path, help="a train.py run folder (has lora.json)")
     parser.add_argument("--lora-url", help="a LoRA file's https URL instead of --run")
     parser.add_argument("--columns", default="lora,base")
+    parser.add_argument("--prompts", type=Path, help="another prompt set (default: the fixed 10)")
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--out", type=Path, help="reuse a folder to carry on a run")
     parser.add_argument("--timeout", type=float, default=2400)

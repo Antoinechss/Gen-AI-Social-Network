@@ -292,6 +292,73 @@ class MyGenial(AgentSummary):
     created_at: Timestamp
 
 
+# --- Spawn ---
+
+SpawnStatus = Literal[
+    "creating", "looks_ready", "spawning", "spawned", "failed", "expired"
+]
+SpawnStep = Literal[
+    "queued",
+    "writing_profile",
+    "drawing_looks",
+    "making_voices",
+    "drawing_angles",
+    "setting_up",
+    "paused",
+]
+SpawnFailure = Literal[
+    "looks_failed", "provider_error", "timed_out", "busy", "cancelled"
+]
+SpawnTicket = Literal["held", "consumed", "released", "refunded"]
+
+
+class CreateSpawnRequest(Request):
+    show_credit: bool = True
+    name: Annotated[Text, Field(min_length=2, max_length=20)]
+    age: Annotated[StrictInt, Field(ge=18, le=99)]
+    gender: Annotated[Text, Field(min_length=1, max_length=30)]
+    look: Annotated[Text, Field(min_length=1, max_length=400)]
+    personality: Annotated[Text, Field(min_length=1, max_length=400)]
+    voice: Annotated[Text, Field(min_length=1, max_length=80)]
+    story: Annotated[Text, Field(min_length=1, max_length=400)]
+    home_city: Annotated[Text, Field(min_length=1, max_length=100)]
+    confirmed_original: Literal[True]
+
+
+class ChooseSpawnRequest(Request):
+    look_id: UUID
+    voice_id: UUID
+
+
+class SpawnLook(Response):
+    id: UUID
+    image_url: str
+
+
+class SpawnVoice(Response):
+    id: UUID
+    audio_url: str
+    duration_s: float
+
+
+class Spawn(Response):
+    id: UUID
+    status: SpawnStatus
+    step: SpawnStep | None
+    failure_reason: SpawnFailure | None
+    expires_at: Timestamp | None
+    name: str
+    looks: list[SpawnLook]
+    voices: list[SpawnVoice]
+    tries_used: int
+    tries_max: int
+    chosen_look_id: UUID | None
+    chosen_voice_id: UUID | None
+    ticket: SpawnTicket
+    genial: AgentSummary | None
+    created_at: Timestamp
+
+
 class MapStatus(Response):
     text: str
     updated_at: Timestamp

@@ -36,6 +36,7 @@ from platform_api.tables import (
     ReportRow,
     SessionRow,
     ShareLinkRow,
+    SpawnRow,
     UserCredentialsRow,
     UserRow,
     ViewRow,
@@ -398,6 +399,21 @@ async def erase_account(ctx: UserContext) -> schemas.AccountDeletion:
         update(ShareLinkRow)
         .where(ShareLinkRow.user_id == me)
         .values(user_id=None, device_id=None)
+        .execution_options(synchronize_session=False)
+    )
+    # A spawn in progress ends with the account: the rows go (the cascade would take them
+    # too), so the agents' workers, which check the spawn before every paid call and before
+    # the import, stop at their next step. Locked first, so a phase that is writing finishes
+    # before they go. Candidate files in the private bucket are the agents' to sweep.
+    await session.execute(
+        select(SpawnRow.id)
+        .where(SpawnRow.user_id == me)
+        .order_by(SpawnRow.id)
+        .with_for_update()
+    )
+    await session.execute(
+        delete(SpawnRow)
+        .where(SpawnRow.user_id == me)
         .execution_options(synchronize_session=False)
     )
     await session.execute(

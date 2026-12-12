@@ -48,8 +48,10 @@ uv run --no-project --with pillow --with fal-client python scripts/style/caption
 python3 scripts/style/caption.py review path/to/dataset              # free: _style/review.html
 ```
 
-Each image gets `<name>.txt`: `gnl-style, <one neutral sentence>` (who or what, what happens, where, shot
-size and light, **no style words**: the model learns the style from the pictures). The same call checks
+Each image gets `<name>.txt`: `gnl-style, <one neutral sentence>` (who or what, "adult man/woman" for every
+person, what happens, shot size and light, **the background named explicitly** even when plain ("plain grey
+background", "street at night"), so the model doesn't learn a background as part of the style, **no style
+words**: the model learns the style from the pictures). The same call checks
 four Don'ts and lists them in the review page: readable text, logo or watermark, a character who could be
 under 18, a real person, existing character or brand. These flags are a help, not a verdict.
 
@@ -108,7 +110,9 @@ after an interruption: jobs already sent are not sent twice.
 
 `--scale 0.8` weakens the LoRA if it overpowers faces; `--scale` goes 0 to 4. The prompts are in
 `scripts/style/test_prompts.json` (the first 3 are the brief's; the rest are new). Don't edit them to
-improve a result: add a new set.
+improve a result: add a new set. Set 2 (a night street, two characters talking, a colourful outdoor
+background) is `scripts/style/test_prompts_set2.json`: `compare.py --run ... --prompts scripts/style/test_prompts_set2.json`
+makes its 3 prompts x the chosen columns (6 images, USD 0.21 for lora,base) with the same brief.
 
 ## 6. If it passes: switch the genials
 

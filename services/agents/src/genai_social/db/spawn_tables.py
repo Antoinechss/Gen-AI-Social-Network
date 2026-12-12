@@ -176,6 +176,9 @@ class SpawnRow(Base):
         _fk("spawn_voices.id", "SET NULL", use_alter=True)
     )
     ticket: Mapped[str] = mapped_column(String(8), server_default="held")
+    show_credit: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    """Whether the genial may say "spawned by" the owner: becomes `owner_show_credit` at the
+    import. Not part of the judged form."""
     extra_cap_usd: Mapped[Decimal] = mapped_column(Numeric(8, 4), server_default="0")
     """Added to the spawn's cap in the cost ledger: a remake's allowance."""
     persona_id: Mapped[UUID | None] = mapped_column(
