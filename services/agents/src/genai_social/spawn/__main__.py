@@ -1,0 +1,186 @@
+"""Spawn a cartoon genial from a few sentences: `uv run spawn <command>`.
+
+  new FORM.json            check the form (moderation, fails closed) and write the
+                           persona file; FORM.json has name, look, traits (3), voice,
+                           story, city and confirmed
+  looks [--redo]           three options of the look, front view
+  pick N                   keep option N
+  angles                   the reference set of the picked look
+  voice CLIP               attach a 5 to 30 s mp3 or wav as the voice
+  approve-voice --by NAME  the owner's approval to create the provider's voice from it
+  intro [--silent]         the 15 s intro video
+  show                     the state of the run
+  report                   a page of every step with its cost (report/index.html)
+
+Every command takes --run ID (the latest run by default). With fake backends nothing is
+paid. With a paid backend in the settings, every command that pays needs --paid.
+See docs/runbooks/spawn.md.
+"""
+
+import argparse
+import asyncio
+import json
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.ports import BudgetExceeded, TransientError
+from genai_social.settings import BackendNotReady, MissingCredentials, Settings
+from genai_social.spawn.build import NotAllowed, open_spawner
+from genai_social.spawn.form import SpawnForm
+from genai_social.spawn.intake import Refused
+from genai_social.spawn.jobs import approve_voice
+from genai_social.spawn.pipeline import Spawner, StepError
+from genai_social.spawn.report import write_report
+from genai_social.spawn.run import NoSuchRun, SpawnRun
+from genai_social.spawn.style import StyleNotReady
+
+EXIT_FAILED = 1
+EXIT_USAGE = 2
+PROVIDER = "fal"
+
+
+def parse_args(argv: Sequence[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="spawn", description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    parser.add_argument("--run", help="a run id (default: the latest)")
+    parser.add_argument("--paid", action="store_true", help="allow paid backends")
+    commands = parser.add_subparsers(dest="command", required=True)
+    new = commands.add_parser("new")
+    new.add_argument("form", type=Path)
+    looks = commands.add_parser("looks")
+    looks.add_argument("--redo", action="store_true")
+    pick = commands.add_parser("pick")
+    pick.add_argument("number", type=int)
+    commands.add_parser("angles")
+    voice = commands.add_parser("voice")
+    voice.add_argument("clip", type=Path)
+    voice.add_argument("--source", default="a clip given by the owner")
+    approve = commands.add_parser("approve-voice")
+    approve.add_argument("--by", required=True)
+    intro = commands.add_parser("intro")
+    intro.add_argument("--silent", action="store_true")
+    commands.add_parser("show")
+    commands.add_parser("report")
+    return parser.parse_args(argv)
+
+
+def describe(run: SpawnRun, out: Callable[[str], None]) -> None:
+    core = run.persona.core
+    out(f"run {run.run_id}: {core.display_name} (@{core.handle})")
+    out(f"  looks: {len(run.looks)}/3, picked: {run.picked or 'none'}")
+    out(f"  angles: {len(run.angles)}, voice: {'yes' if run.voice else 'no'}")
+    out(f"  intro: {'made' if run.intro else 'not yet'}")
+    for stage in dict.fromkeys(c.stage for c in run.costs):
+        out(f"  cost, {stage}: USD {run.cost_of(stage):.4f}")
+    out(f"  cost, total: USD {run.total_usd:.4f}")
+
+
+def load_form(path: Path) -> SpawnForm:
+    return SpawnForm.model_validate(json.loads(path.read_text("utf-8")))
+
+
+async def run_command(
+    settings: Settings,
+    args: argparse.Namespace,
+    out: Callable[[str], None],
+    confirm: Callable[[str], str] = input,
+) -> int:
+    async with open_spawner(settings, paid=args.paid) as spawner:
+        return await dispatch(spawner, settings, args, out, confirm)
+
+
+async def dispatch(
+    spawner: Spawner,
+    settings: Settings,
+    args: argparse.Namespace,
+    out: Callable[[str], None],
+    confirm: Callable[[str], str],
+) -> int:
+    command = args.command
+    store = spawner.store
+    if command == "new":
+        run = await spawner.new(load_form(args.form))
+        out(f"run {run.run_id}: wrote @{run.persona.core.handle}'s persona file")
+        out(f"next: spawn looks   (cost so far USD {run.total_usd:.4f})")
+        return 0
+    run = store.load(args.run or store.latest())
+    if command == "looks":
+        run = await spawner.looks(run, redo=args.redo)
+        out(f"made {len(run.looks)} looks: pick one with `spawn pick N`")
+    elif command == "pick":
+        run = spawner.pick(run, args.number)
+        out(f"picked option {args.number}: next `spawn angles`")
+    elif command == "angles":
+        run = await spawner.angles(run)
+        out(f"made {len(run.angles)} more angles")
+    elif command == "voice":
+        run = spawner.attach_voice(run, args.clip, args.source)
+        out("attached the voice clip; the provider's voice still needs approve-voice")
+    elif command == "approve-voice":
+        return approve(spawner, run, args.by, out, confirm)
+    elif command == "intro":
+        run = await spawner.intro(run, silent=args.silent)
+        out("made the intro video")
+    elif command == "report":
+        page = write_report(run, store, spawner.storage)
+        out(f"wrote {page}")
+        return 0
+    describe(run, out)
+    return 0
+
+
+def approve(
+    spawner: Spawner,
+    run: SpawnRun,
+    by: str,
+    out: Callable[[str], None],
+    confirm: Callable[[str], str],
+) -> int:
+    """ADR 0020 for a spawn run: typed by the owner at a terminal, never by a script. One
+    approval pays for one voice for this exact clip."""
+    handle = run.persona.core.handle
+    sha = spawner.clip_sha256(run)
+    out(f"This allows ONE paid voice creation (fal, about USD 0.007) for @{handle}.")
+    if confirm(f"Type the handle ({handle}) to approve: ").strip() != handle:
+        out("not approved")
+        return EXIT_FAILED
+    approve_voice(
+        spawner.store.folder(run.run_id), run.persona.core.id, PROVIDER, sha, by
+    )
+    out("approved: the next `spawn intro` creates the voice")
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    try:
+        return asyncio.run(run_command(Settings(), args, print))
+    except Refused as refused:
+        print(f"nothing was made: {refused}", file=sys.stderr)
+        return EXIT_FAILED
+    except (
+        StepError,
+        NoSuchRun,
+        NotAllowed,
+        BackendNotReady,
+        MissingCredentials,
+        StyleNotReady,
+        BudgetExceeded,
+        StepFailed,
+        TransientError,
+        FileNotFoundError,
+    ) as problem:
+        print(f"failed: {problem}", file=sys.stderr)
+        return EXIT_FAILED
+    except (ValidationError, json.JSONDecodeError) as problem:
+        print(f"the form isn't valid: {type(problem).__name__}", file=sys.stderr)
+        return EXIT_USAGE
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,166 @@
+"""Offline stand-ins for a spawn run: no model, no provider, nothing paid."""
+
+import zlib
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel
+
+from genai_social.agents.reasoning.ports import LLMTier, MediaImage
+from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
+from genai_social.agents.schemas.loop import GenerationSpec
+from genai_social.agents.schemas.persona import Persona, Stance
+from genai_social.media.storage import MediaStorage
+from genai_social.moderation.schema import Kind, SuggestionVerdict, Verdict
+from genai_social.spawn.config import IntroConfig
+from genai_social.spawn.expand import PersonaDraft
+from genai_social.spawn.intro import IntroPlan, IntroShot
+from genai_social.spawn.run import CostLine
+
+
+class Costs:
+    """Where the lines of cost go when nothing is paid."""
+
+    def __init__(self) -> None:
+        self.stage = ""
+        self.lines: list[CostLine] = []
+
+
+class PublishingJudge:
+    """Publishes every suggestion: for development with the fake backends."""
+
+    def __init__(self, verdict: SuggestionVerdict | None = None) -> None:
+        self.verdict = verdict or SuggestionVerdict(tier="publish")
+        self.calls: list[tuple[str, str]] = []
+
+    async def judge(self, text: str, kind: Kind) -> Verdict | SuggestionVerdict:
+        self.calls.append((text, kind))
+        return self.verdict
+
+
+class FakeSpawnLLM:
+    """A canned, valid answer for each of the spawn steps."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    async def generate_for[T: BaseModel](
+        self,
+        *,
+        persona_id: UUID | None,
+        profile: str,
+        step: str,
+        tier: LLMTier,
+        system: str,
+        prompt: str,
+        output_type: type[T],
+        validation_context: Mapping[str, object] | None = None,
+        images: Sequence[MediaImage] = (),
+    ) -> T:
+        self.calls.append(step)
+        if output_type is PersonaDraft:
+            return output_type.model_validate(_draft())
+        if output_type is IntroPlan:
+            config = (validation_context or {}).get("intro")
+            assert isinstance(config, IntroConfig)
+            return output_type.model_validate(_plan(config))
+        raise NotImplementedError(output_type.__name__)
+
+
+def _draft() -> PersonaDraft:
+    return PersonaDraft(
+        handle="test_genial",
+        bio="A test character, made offline.",
+        country="PT",
+        niche="travel mishaps",
+        sub_topics=("getting lost", "street food"),
+        tone="breathless and self-deprecating",
+        out_of_scope_topics=("politics",),
+        stances=(Stance(topic="maps", position="paper ones are a trap"),),
+        goals=("find the next place",),
+        starter_post_ideas=("the first wrong train", "a very small hostel", "lunch"),
+        engagement_style="answers fast and jokes about herself",
+        character_description=(
+            "a woman in her mid twenties with wavy chestnut hair, freckles and a "
+            "slightly crooked nose, in an olive jacket with a red backpack"
+        ),
+        signature_elements=("olive jacket", "red backpack"),
+        home_setting="a narrow street in an old city",
+        backstory="Left a desk job for her first solo trip.",
+        voice_description="bright, quick, laughs at herself, slightly breathless",
+        speaking_pace="fast",
+    )
+
+
+def _plan(config: IntroConfig) -> IntroPlan:
+    count = config.min_shots
+    base, extra = divmod(config.seconds, count)
+    lengths = [base + (1 if n < extra else 0) for n in range(count)]
+    return IntroPlan(
+        setting="a narrow old street",
+        shots=tuple(
+            IntroShot(
+                prompt=f"shot {n}", says="Hello there." if n == 1 else "", duration_s=s
+            )
+            for n, s in enumerate(lengths, start=1)
+        ),
+    )
+
+
+def _png(color: int) -> bytes:
+    """A small valid PNG, made by hand so that nothing here needs an image library."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return len(data).to_bytes(4, "big") + body + zlib.crc32(body).to_bytes(4, "big")
+
+    width = height = 64
+    row = b"\x00" + bytes([color, 120, 200 - color // 2]) * width
+    pixels = zlib.compress(row * height)
+    header = (
+        width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x02\x00\x00\x00"
+    )
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", pixels)
+        + chunk(b"IEND", b"")
+    )
+
+
+class FakeSpawnMedia:
+    """Makes small placeholder files in our storage, and records what it was asked."""
+
+    def __init__(self, storage: MediaStorage) -> None:
+        self._storage = storage
+        self.specs: list[GenerationSpec] = []
+
+    async def generate(
+        self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
+    ) -> str:
+        if FICTIONAL_PERSON not in spec.prompt:
+            raise RuntimeError("the prompt doesn't say that the character is fictional")
+        self.specs.append(spec)
+        video = spec.media_type == "video"
+        data = (
+            b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+            if video
+            else _png(40 + 30 * len(self.specs))
+        )
+        name = f"{uuid4()}.{'mp4' if video else 'png'}"
+        with self._storage.incoming() as path:
+            Path(path).write_bytes(data)
+            return self._storage.save(path, name)
+
+    async def video_affordable(self, persona: Persona, seconds: float) -> bool:
+        return True
+
+    async def can_narrate(self, persona: Persona) -> bool:
+        return True
+
+    async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
+        return ()
+
+    async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
+        return ()

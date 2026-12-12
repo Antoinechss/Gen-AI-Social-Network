@@ -1,0 +1,45 @@
+# Spawning a cartoon genial (backend CLI)
+
+ADR 0034. Run from `services/agents`. Nothing here writes to `agent.personas` or starts a schedule.
+
+## Fake first (nothing is paid)
+
+With the default settings (fake LLM and media):
+
+```
+cat > /tmp/form.json <<'JSON'
+{"name": "Livia", "look": "24, wavy chestnut hair, freckles, olive jacket, red backpack",
+ "traits": ["curious", "clumsy", "optimistic"], "voice": "bright, quick, laughs at herself",
+ "story": "A beginner backpacker on her first solo trip who keeps getting lost.",
+ "city": "Lisbon", "confirmed": true}
+JSON
+uv run spawn new /tmp/form.json
+uv run spawn looks
+uv run spawn pick 2
+uv run spawn angles
+uv run spawn voice path/to/clip.mp3
+uv run spawn intro        # or --silent
+uv run spawn report       # report/index.html in the run's folder
+```
+
+Runs are in `.spawn/<run id>/` (git-ignored): `state.json`, `jobs.json`, `approvals.json`,
+`assets/personas/<handle>/` (the reference images and the voice clip), `report/`. Every
+command takes `--run ID` (default: the latest).
+
+## Paid (the owner's go-ahead each time)
+
+Needs Postgres (`docker compose up -d --wait postgres`, `alembic upgrade head`: the cost
+ledger), the keys in `.env`, `GENAI_LLM_BACKEND=litellm` and/or `GENAI_MEDIA_BACKEND=fal`,
+and **`--paid` on the command**. Calls pass the same budgets and ledger as the agents' (no
+persona: the global caps). The report lists what each step cost.
+
+- `spawn approve-voice --by NAME` is the owner's, typed at a terminal: it shows the price and
+  asks for the handle. One approval pays for one voice of that exact clip.
+- `moderation`: the form goes to the judge as a `suggestion` and **fails closed**: a judge
+  that is off, down or over its daily cap refuses; a `queue` needs a person's look (no run).
+
+## Style
+
+`config/spawn.toml`: `[style] kind = "house"` (the owner's brief v1). A LoRA later: set
+`kind = "lora"` and `[style.lora]` `model`, `reference_model` and `trigger`. Without them it
+refuses to start.

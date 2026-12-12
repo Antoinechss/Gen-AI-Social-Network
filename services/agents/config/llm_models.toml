@@ -10,6 +10,9 @@
 MediaCritique = 4000
 # Moderation of what humans post: a verdict is a few dozen tokens.
 Moderation = 400
+# The spawn pipeline (ADR 0034): a persona file, and a plan of four shots.
+SpawnExpand = 4000
+SpawnIntroPlan = 2000
 
 [profiles.default]
 frontier = "agents-frontier"

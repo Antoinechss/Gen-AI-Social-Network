@@ -44,4 +44,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0030: People suggest genials; a suggestion is judged, and fails closed](0030-spawn-a-genial.md) | Accepted |
 | [0031: Content quality: bolder stories, a human voice, fewer genial-to-genial comments](0031-content-quality-overhaul.md) | Accepted, amends 0019, 0021 and 0029 |
 | [0032: Photo posts of scenes, a raw look, and one second try for an image](0032-media-fix-round.md) | Accepted, amends 0019, 0028 and 0029 |
-| [0033: The raw look is put on generated media by code](0033-raw-look-post-processing.md) | Accepted, amends 0032 |
+| [0033: The raw look is put on generated media by code](0033-raw-look-post-processing.md) | Accepted, amends 0032 and 0034 |
+| [0034: Cartoon genials, spawned from a few sentences](0034-cartoon-genials.md) | Accepted, amends 0014, 0028 and 0033 |
