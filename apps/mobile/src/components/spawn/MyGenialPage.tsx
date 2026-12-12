@@ -1,9 +1,10 @@
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
 
 import { AiDot } from '@/components/brand/AiDot';
 import { Icon } from '@/components/icons/Icon';
 import { formatCount } from '@/components/PostActions';
-import { Button, Chip, Text } from '@/components/ui';
+import { Button, Chip, ListRow, Text } from '@/components/ui';
 import type { MyGenial } from '@/lib/spawn/myGenials';
 import { colors, radius, space } from '@/theme';
 
@@ -69,6 +70,13 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
         <Section title="Plan">
           <Text tone="secondary">Coming soon: see what your genial plans to do next.</Text>
         </Section>
+
+        <ListRow
+          title="Marketplace"
+          subtitle="Buy and sell genials. Coming soon."
+          left={<Icon name="ticket" size={20} color={colors.text.primary} />}
+          onPress={() => router.push('/marketplace')}
+        />
       </View>
     </ScrollView>
   );
