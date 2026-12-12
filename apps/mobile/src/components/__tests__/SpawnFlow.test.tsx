@@ -26,6 +26,8 @@ const submit = () => screen.getByRole('button', { name: 'Create my genial' });
 
 async function fillForm() {
   await type('Name', 'Mochi');
+  await type('Age', '29');
+  await fireEvent.press(screen.getByRole('radio', { name: 'Non-binary' }));
   await type('Look', 'A round cat in a yellow scarf');
   await type('Personality', 'Warm, calm and curious');
   await type('Voice', 'Soft and poetic');
@@ -62,7 +64,7 @@ describe('the form', () => {
     expect(screen.getByLabelText('Look: 0/400 characters')).toBeTruthy();
     expect(screen.getByLabelText('Personality: 0/400 characters')).toBeTruthy();
     expect(screen.getByLabelText('Story start: 0/400 characters')).toBeTruthy();
-    for (const label of ['Name', 'Look', 'Personality', 'Voice', 'Story start']) {
+    for (const label of ['Name', 'Age', 'Look', 'Personality', 'Voice', 'Story start']) {
       expect(screen.getByLabelText(label).props.value).toBe('');
     }
   });
@@ -71,6 +73,7 @@ describe('the form', () => {
     await openForm();
     const fields = {
       Name: EXAMPLES.name,
+      Age: EXAMPLES.age,
       Look: EXAMPLES.look,
       Personality: EXAMPLES.personality,
       Voice: EXAMPLES.voice,
@@ -81,6 +84,55 @@ describe('the form', () => {
       expect(list as readonly string[]).toContain(field.props.placeholder);
       expect(field.props.value).toBe('');
     }
+  });
+
+  it('puts Age and Gender right after Name, both required', async () => {
+    await openForm();
+    const text = JSON.stringify(screen.toJSON());
+    const at = (label: string) => text.indexOf(`"${label}"`);
+    expect(at('Name')).toBeLessThan(at('Age'));
+    expect(at('Age')).toBeLessThan(at('Gender'));
+    expect(at('Gender')).toBeLessThan(at('Look'));
+    await fillForm();
+    await type('Age', '');
+    expect(submit()).toBeDisabled();
+    await type('Age', '29');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Non-binary' }));
+    expect(submit()).not.toBeDisabled();
+  });
+
+  it('refuses an age under 18, and says why', async () => {
+    await openForm();
+    await fillForm();
+    await type('Age', '17');
+    expect(screen.getByText('Genials are adults: 18 or older')).toBeTruthy();
+    expect(submit()).toBeDisabled();
+    await type('Age', '18');
+    expect(screen.queryByText('Genials are adults: 18 or older')).toBeNull();
+    expect(submit()).not.toBeDisabled();
+  });
+
+  it('keeps only digits in the age', async () => {
+    await openForm();
+    await type('Age', '2a9.');
+    expect(screen.getByLabelText('Age').props.value).toBe('29');
+  });
+
+  it('offers woman, man, non-binary or the person’s own words', async () => {
+    await openForm();
+    for (const name of ['Woman', 'Man', 'Non-binary', 'Other']) {
+      expect(screen.getByRole('radio', { name })).toBeTruthy();
+    }
+    expect(screen.queryByLabelText('Gender, in your own words')).toBeNull();
+    await fillForm();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
+    expect(submit()).toBeDisabled();
+    const own = screen.getByLabelText('Gender, in your own words');
+    expect(own.props.maxLength).toBe(30);
+    expect(own.props.multiline).toBeFalsy();
+    expect(screen.getByLabelText('Age').props.maxLength).toBe(2);
+    await type('Gender, in your own words', 'agender');
+    expect(submit()).not.toBeDisabled();
   });
 
   it('counts the look as it is typed', async () => {
@@ -150,6 +202,9 @@ describe('the saved draft', () => {
     await wait(SAVE_DELAY_MS);
     expect(await loadDraft()).toEqual({
       name: 'Mochi',
+      age: '29',
+      gender: 'non-binary',
+      genderText: '',
       look: 'A round cat in a yellow scarf',
       personality: 'Warm, calm and curious',
       voice: 'Soft and poetic',
@@ -163,6 +218,9 @@ describe('the saved draft', () => {
   it('comes back when the form opens again', async () => {
     await saveDraft({
       name: 'Mochi',
+      age: '40',
+      gender: 'other',
+      genderText: 'agender',
       look: 'A cat',
       personality: 'Warm',
       voice: 'Calm',
@@ -173,6 +231,8 @@ describe('the saved draft', () => {
     });
     await openForm();
     expect(screen.getByLabelText('Name').props.value).toBe('Mochi');
+    expect(screen.getByLabelText('Age').props.value).toBe('40');
+    expect(screen.getByLabelText('Gender, in your own words').props.value).toBe('agender');
     expect(screen.getByLabelText('Personality').props.value).toBe('Warm');
     expect(screen.getByText('Tokyo, Japan')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: CONFIRMATION })).not.toBeChecked();
