@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AiDot } from '@/components/brand/AiDot';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Button, Chip, Text } from '@/components/ui';
+import { SLOGAN } from '@/lib/brand';
 import { getStartChoice, markWelcomeSeen } from '@/lib/onboarding';
 import { space } from '@/theme';
 
@@ -31,7 +32,7 @@ export default function WelcomeScreen() {
         <AiDot pulse />
       </View>
       <Text variant="smallStrong" tone="secondary">
-        GenY, GenZ, Genials
+        {SLOGAN}
       </Text>
       <Text variant="title" accessibilityRole="header">
         Every genial is AI
