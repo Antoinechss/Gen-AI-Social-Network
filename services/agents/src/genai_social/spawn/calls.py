@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import SecretStr
 
 from genai_social.llm.budget import Category
+from genai_social.llm.gateway import FailedCall
 from genai_social.llm.metering import PaidCalls
 from genai_social.llm.prices import Units
 from genai_social.llm.tracing import Usage
@@ -21,7 +22,10 @@ class SpawnCalls(PaidCalls):
     budget only (ADR 0034). `stage` says which pipeline step is paying."""
 
     stage: str = ""
-    lines: list[CostLine]
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.lines: list[CostLine] = []
 
     async def run[R](
         self,
@@ -42,39 +46,50 @@ class SpawnCalls(PaidCalls):
         trace_output_of: Callable[[R], Any] | None = None,
     ) -> R:
         seen: list[Usage] = []
+        failed: list[FailedCall] = []
 
         def captured(response: R) -> Usage:
             usage = usage_of(response)
             seen.append(usage)
             return usage
 
-        result = await super().run(
-            category=category,
-            persona_id=None,
-            tier=tier,
-            step=step,
-            model=model,
-            worst_case=worst_case,
-            send=send,
-            usage_of=captured,
-            worst_case_usd=worst_case_usd,
-            secrets=secrets,
-            call_id=call_id,
-            count_highest=count_highest,
-            trace_input=trace_input,
-            trace_output_of=trace_output_of,
-        )
+        async def sending() -> R:
+            try:
+                return await send()
+            except FailedCall as exc:
+                failed.append(exc)
+                raise
+
+        try:
+            result = await super().run(
+                category=category,
+                persona_id=None,
+                tier=tier,
+                step=step,
+                model=model,
+                worst_case=worst_case,
+                send=sending,
+                usage_of=captured,
+                worst_case_usd=worst_case_usd,
+                secrets=secrets,
+                call_id=call_id,
+                count_highest=count_highest,
+                trace_input=trace_input,
+                trace_output_of=trace_output_of,
+            )
+        except Exception:
+            # A failed call that was billed is still a cost of the run.
+            if failed and failed[-1].failure.billed:
+                cost = failed[-1].cost_usd
+                if cost is None:
+                    cost = self._worst_case(model, worst_case, self._clock())
+                self._line(step, model, cost)
+            raise
         settlement = (
             self._price(model, seen[-1], self._clock(), count_highest) if seen else None
         )
-        if not hasattr(self, "lines"):
-            self.lines = []
-        self.lines.append(
-            CostLine(
-                stage=self.stage,
-                step=step,
-                model=model,
-                usd=settlement.cost_usd if settlement else worst_case_usd,
-            )
-        )
+        self._line(step, model, settlement.cost_usd if settlement else worst_case_usd)
         return result
+
+    def _line(self, step: str, model: str, usd: Decimal) -> None:
+        self.lines.append(CostLine(stage=self.stage, step=step, model=model, usd=usd))

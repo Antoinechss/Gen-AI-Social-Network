@@ -3,6 +3,7 @@ settings say so and the person ran the command with --paid (ADR 0034)."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from genai_social.agents.reasoning.ports import MediaClient, PersonaRepository
 from genai_social.container import _flush, build_llm, build_storage, build_tracer
@@ -97,7 +98,6 @@ async def open_spawner(
             usd_to_eur=settings.usd_to_eur,
             persona_daily_budget_eur=settings.persona_daily_budget_eur,
         )
-        calls.lines = []
         llm = build_llm(settings, calls)
         judge = (
             HaikuJudge(
@@ -150,6 +150,7 @@ async def open_spawner(
             store=store,
             costs=_costs(calls),
             taken_handles=taken,
+            clip_seconds=_clip_seconds,
         )
     finally:
         await _flush(tracer)
@@ -158,3 +159,10 @@ async def open_spawner(
 
 def _costs(calls: CostSource) -> CostSource:
     return calls
+
+
+def _clip_seconds(path: Path) -> float | None:
+    """With ffprobe; a clip that can't be read isn't a voice."""
+    from genai_social.media.frames import file_info
+
+    return file_info(path).duration_s

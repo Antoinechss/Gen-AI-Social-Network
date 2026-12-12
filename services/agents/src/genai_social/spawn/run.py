@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from genai_social.agents.schemas.loop import Shot
 from genai_social.agents.schemas.persona import Persona
 from genai_social.spawn.form import SpawnForm
+from genai_social.spawn.intro import IntroPlan
 
 RUN_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$")
 
@@ -80,7 +81,12 @@ class SpawnRun(BaseModel):
     picked: int | None = None
     angles: list[AngleImage] = Field(default_factory=list)
     voice: VoiceRecord | None = None
+    intro_plan: IntroPlan | None = None
+    intro_plan_silent: bool = False
     intro: IntroRecord | None = None
+    attempts: dict[str, int] = Field(default_factory=dict)
+    """Per step: raised by --again. It is part of each paid job's key, so that a step
+    that is run again continues its job and only an attempt asked for pays again."""
     costs: list[CostLine] = Field(default_factory=list)
 
     @property

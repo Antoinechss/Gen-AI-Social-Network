@@ -3,7 +3,8 @@ as soon as it is paid for, and a step that is done is skipped, never paid twice.
 
 import hashlib
 import shutil
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,6 +16,7 @@ from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import VoiceProfile
+from genai_social.media.client import WORK_KEY
 from genai_social.media.storage import MediaStorage
 from genai_social.spawn.config import SpawnConfig, View
 from genai_social.spawn.expand import (
@@ -42,6 +44,7 @@ IMAGE_RATIO: Literal["4:5"] = "4:5"
 VIDEO_RATIO: Literal["9:16"] = "9:16"
 CLIP_EXTENSIONS = (".mp3", ".wav")
 MAX_CLIP_BYTES = 5_000_000
+CLIP_SECONDS = (5.0, 30.0)
 
 
 class StepError(Exception):
@@ -67,6 +70,8 @@ class Spawner:
     store: RunStore
     costs: CostSource
     taken_handles: Collection[str] = field(default_factory=tuple)
+    clip_seconds: Callable[[Path], float | None] = lambda path: None
+    """How long a voice clip is, if it can be told (ffprobe): None skips the check."""
 
     # --- 1 to 3: the form, moderation, the persona file ---
 
@@ -95,30 +100,41 @@ class Spawner:
 
     # --- 4: three options, front view ---
 
-    async def looks(self, run: SpawnRun, *, redo: bool = False) -> SpawnRun:
+    async def looks(
+        self, run: SpawnRun, *, redo: bool = False, again: bool = False
+    ) -> SpawnRun:
+        """`redo` makes all three again; `again` only makes a new try of the ones that
+        are missing, whose last job failed or may have been billed (a step that is run
+        again continues its jobs and never sends one twice)."""
         if run.picked is not None and not redo:
             raise StepError("a look is already picked: pass --redo to start over")
         if redo:
             run.looks, run.picked, run.angles = [], None, []
+        if redo or again:
+            self._new_attempt(run, "looks")
         self.costs.stage = "looks"
-        for number, view in enumerate(self.config.looks, start=1):
-            if any(look.index == number for look in run.looks):
-                continue
-            prompt, negative = self._image_prompt(run.persona, view, "looks")
-            spec = GenerationSpec(
-                media_type="image",
-                prompt=prompt,
-                negative_prompt=negative,
-                aspect_ratio=IMAGE_RATIO,
-            )
-            uri = await self.media_for(run.run_id).generate(
-                spec, persona=run.persona, step="SpawnLook"
-            )
-            run.looks.append(
-                LookOption(
-                    index=number, accent=view.accent, prompt=prompt, media_uri=uri
+        try:
+            for number, view in enumerate(self.config.looks, start=1):
+                if any(look.index == number for look in run.looks):
+                    continue
+                prompt, negative = self._image_prompt(run.persona, view, "looks")
+                spec = GenerationSpec(
+                    media_type="image",
+                    prompt=prompt,
+                    negative_prompt=negative,
+                    aspect_ratio=IMAGE_RATIO,
                 )
-            )
+                with self._keyed(run, "looks", str(number)):
+                    uri = await self.media_for(run.run_id).generate(
+                        spec, persona=run.persona, step="SpawnLook"
+                    )
+                run.looks.append(
+                    LookOption(
+                        index=number, accent=view.accent, prompt=prompt, media_uri=uri
+                    )
+                )
+                self._settle(run)
+        finally:
             self._settle(run)
         return run
 
@@ -138,27 +154,35 @@ class Spawner:
 
     # --- 5: the reference set ---
 
-    async def angles(self, run: SpawnRun) -> SpawnRun:
+    async def angles(self, run: SpawnRun, *, again: bool = False) -> SpawnRun:
         if run.picked is None:
             raise StepError("pick a look first: `spawn pick N`")
+        if again:
+            self._new_attempt(run, "angles")
         self.costs.stage = "angles"
         front = self._reference(run.persona, REFERENCE_FRONT)
-        for view in self.config.angles:
-            if any(a.name == view.name for a in run.angles):
-                continue
-            prompt, negative = self._image_prompt(run.persona, view, "angles")
-            spec = GenerationSpec(
-                media_type="image",
-                prompt=prompt,
-                negative_prompt=negative,
-                aspect_ratio=IMAGE_RATIO,
-                reference_images=(front,),
-            )
-            uri = await self.media_for(run.run_id).generate(
-                spec, persona=run.persona, step="SpawnAngle"
-            )
-            self._copy_into_assets(run, uri, view.name)
-            run.angles.append(AngleImage(name=view.name, prompt=prompt, media_uri=uri))
+        try:
+            for view in self.config.angles:
+                if any(a.name == view.name for a in run.angles):
+                    continue
+                prompt, negative = self._image_prompt(run.persona, view, "angles")
+                spec = GenerationSpec(
+                    media_type="image",
+                    prompt=prompt,
+                    negative_prompt=negative,
+                    aspect_ratio=IMAGE_RATIO,
+                    reference_images=(front,),
+                )
+                with self._keyed(run, "angles", view.name):
+                    uri = await self.media_for(run.run_id).generate(
+                        spec, persona=run.persona, step="SpawnAngle"
+                    )
+                self._copy_into_assets(run, uri, view.name)
+                run.angles.append(
+                    AngleImage(name=view.name, prompt=prompt, media_uri=uri)
+                )
+                self._settle(run)
+        finally:
             self._settle(run)
         return run
 
@@ -172,6 +196,12 @@ class Spawner:
             raise StepError("the voice clip must be an mp3 or wav file")
         if clip.stat().st_size > MAX_CLIP_BYTES:
             raise StepError("the voice clip is over 5 MB")
+        seconds = self.clip_seconds(clip)
+        if seconds is not None and not CLIP_SECONDS[0] <= seconds <= CLIP_SECONDS[1]:
+            raise StepError(
+                f"the voice clip lasts {seconds:.0f} s: it must be "
+                f"{CLIP_SECONDS[0]:.0f} to {CLIP_SECONDS[1]:.0f} s"
+            )
         handle = run.persona.core.handle
         name = f"voice{clip.suffix.lower()}"
         folder = self.store.assets(run.run_id) / "assets" / "personas" / handle
@@ -192,48 +222,80 @@ class Spawner:
 
     # --- 7: the 15 s intro ---
 
-    async def intro(self, run: SpawnRun, *, silent: bool = False) -> SpawnRun:
+    async def intro(
+        self, run: SpawnRun, *, silent: bool = False, again: bool = False
+    ) -> SpawnRun:
         if run.intro is not None:
             raise StepError("the intro is made already")
         if len(run.angles) < len(self.config.angles):
             raise StepError("make the reference set first: `spawn angles`")
+        media = self.media_for(run.run_id)
         if run.voice is None and not silent:
             raise StepError(
                 "there is no voice: attach a clip (`spawn voice`), or pass --silent"
             )
+        # Before the plan is paid for: a voice that can't be created ends it here.
+        if not silent and not await media.can_narrate(run.persona):
+            raise StepError(
+                "the voice isn't approved yet: the owner runs `spawn approve-voice`"
+            )
+        if again:
+            self._new_attempt(run, "intro")
         config = self.config.intro
         self.costs.stage = "intro"
-        plan = await plan_intro(self.llm, run.persona, config, silent=silent)
-        self._settle(run)
-        prompt = f"{self.style.video_line()}. {plan.setting}\n{identity_prompt(run.persona.module)}"
-        shots = shots_of(plan)
-        narration = " ".join(s.says.strip() for s in shots if s.says.strip())
-        voice = run.persona.module.voice if narration else None
-        spec = GenerationSpec(
-            media_type="video",
-            prompt=prompt,
-            negative_prompt=self.style_negative(),
-            duration_s=config.seconds,
-            aspect_ratio=VIDEO_RATIO,
-            reference_images=run.persona.module.reference_images,
-            voice=voice,
-            narration_script=narration or None,
-            shots=shots,
-        )
-        uri = await self.media_for(run.run_id).generate(
-            spec, persona=run.persona, step="SpawnIntro"
-        )
-        run.intro = IntroRecord(
-            silent=silent,
-            seconds=config.seconds,
-            shots=shots,
-            prompt=prompt,
-            media_uri=uri,
-        )
-        self._settle(run)
+        try:
+            if run.intro_plan is None or run.intro_plan_silent != silent:
+                plan = await plan_intro(self.llm, run.persona, config, silent=silent)
+                run.intro_plan, run.intro_plan_silent = plan, silent
+                self._settle(run)  # kept: running the step again doesn't pay for it
+            plan = run.intro_plan
+            prompt = (
+                f"{self.style.video_line()}. {plan.setting}\n"
+                f"{identity_prompt(run.persona.module)}"
+            )
+            shots = shots_of(plan)
+            narration = " ".join(s.says.strip() for s in shots if s.says.strip())
+            voice = run.persona.module.voice if narration else None
+            spec = GenerationSpec(
+                media_type="video",
+                prompt=prompt,
+                negative_prompt=self.style_negative(),
+                duration_s=config.seconds,
+                aspect_ratio=VIDEO_RATIO,
+                reference_images=run.persona.module.reference_images,
+                voice=voice,
+                narration_script=narration or None,
+                shots=shots,
+            )
+            with self._keyed(run, "intro", "video"):
+                uri = await media.generate(spec, persona=run.persona, step="SpawnIntro")
+            run.intro = IntroRecord(
+                silent=silent,
+                seconds=config.seconds,
+                shots=shots,
+                prompt=prompt,
+                media_uri=uri,
+            )
+        finally:
+            self._settle(run)
         return run
 
     # --- helpers ---
+
+    @staticmethod
+    def _new_attempt(run: SpawnRun, step: str) -> None:
+        run.attempts[step] = run.attempts.get(step, 0) + 1
+
+    @contextmanager
+    def _keyed(self, run: SpawnRun, step: str, item: str) -> Iterator[None]:
+        """The paid job's key: the same whenever this work is run again, so the client
+        finds the earlier job and never sends it twice (media/client.py)."""
+        attempt = run.attempts.get(step, 0)
+        token = WORK_KEY.set(f"spawn/{run.run_id}/{step}{attempt}/{item}")
+        try:
+            yield
+        finally:
+            WORK_KEY.reset(token)
 
     def style_negative(self) -> str:
         return self.style.image(Subject("", "", "", "")).negative

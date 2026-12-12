@@ -1,6 +1,11 @@
 # 0034: Cartoon genials, spawned from a few sentences
 
-Status: Accepted (owner, 2026-12-12). Amends 0014, 0028, 0033 and 0020's reach (below).
+- **Status:** Accepted (the owner's direction of 2026-12-12)
+- **Date:** 2026-12-12
+- **Source:** the owner's brief for cartoon genials and issue #265
+- **Amends:** [0014](0014-photoreal-characters.md), [0028](0028-human-influencers-only.md) and
+  [0033](0033-raw-look-post-processing.md), for new genials. It applies
+  [0020](0020-voice-approval.md) and [0030](0030-spawn-a-genial.md).
 
 ## Context
 
@@ -25,7 +30,9 @@ The five imported genials are human and photoreal and stay as they are. 0030 mad
    (the persona is paused and only lives in the run's folder: nothing writes to
    `agent.personas` or the schedules), three looks, one pick, a reference set, a voice, a 15 s
    intro. Each step saves its result in the run as soon as it is paid, and a done step is
-   never paid twice.
+   never paid twice: every paid job has a key made of the run, the step and the item, so a step
+   run again (Ctrl-C, a crash) finds its earlier job and continues it, or refuses if it may have
+   been billed. `--again` pays for a new try on purpose.
 4. **The style is one pluggable step** (`StyleStep`, `config/spawn.toml` `[style] kind`):
    `house` is the owner's brief as a prompt; `lora` (a model and a trigger word) is the later
    one, and refuses to start until configured. A style is a prompt; nothing else knows it.
@@ -39,16 +46,21 @@ The five imported genials are human and photoreal and stay as they are. 0030 mad
 6. **No raw look on cartoons.** 0033's phone-camera look is for photos of people; a cartoon
    keeps what the model made.
 7. **Voice approval (0020) stays the owner's.** A voice is created from the run's own clip,
-   and only `spawn approve-voice` (the owner types the handle) allows it, one job for one
-   clip. The bake-off tests (own PR) are a separate, owner-approved paid test with a budget.
+   and only `spawn approve-voice` allows it: in a terminal (never a pipe or a script), with
+   a name, the owner typing the handle; one job for one clip. The bake-off tests (own PR) are a separate, owner-approved paid test with a budget.
 
 ## Consequences
 
 - A cartoon genial isn't posted by the agents yet: the posting pipeline still writes photo
   prompts and applies the raw look. Importing one waits for its own PR (and ADR if the
   architecture changes). Nothing here puts one in the database.
-- A crash between a paid call's answer and the run's save loses one result that was paid
-  (the file is kept in storage and the job in `jobs.json`).
+- A crash between a paid call's answer and the run's save loses nothing: the job is in
+  `jobs.json`, and the same command finds it.
+- Spawned media gets no media critique: nothing is published or submitted from a run, and the
+  owner's look at the report is the check until a cartoon genial can be imported.
+- The style text that code adds to a prompt isn't counted in `agents/media_limits.py`: the
+  provider's 2,500 character limit is checked when the job is built, and a prompt over it fails
+  before anything is sent.
 - A LoRA's endpoint must take the body of the image models in `media.toml`, or the client needs
   a new request builder: the PR that brings it decides.
 - New paid steps (Haiku, tier mid): `SpawnExpand` and `SpawnIntroPlan`, a few cents a run.

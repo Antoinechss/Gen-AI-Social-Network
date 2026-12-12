@@ -33,8 +33,8 @@ ledger), the keys in `.env`, `GENAI_LLM_BACKEND=litellm` and/or `GENAI_MEDIA_BAC
 and **`--paid` on the command**. Calls pass the same budgets and ledger as the agents' (no
 persona: the global caps). The report lists what each step cost.
 
-- `spawn approve-voice --by NAME` is the owner's, typed at a terminal: it shows the price and
-  asks for the handle. One approval pays for one voice of that exact clip.
+- `spawn approve-voice --by NAME` is the owner's, typed at a terminal (it refuses a pipe or
+  a script): it shows the price and asks for the handle. One approval pays for one voice of that exact clip.
 - `moderation`: the form goes to the judge as a `suggestion` and **fails closed**: a judge
   that is off, down or over its daily cap refuses; a `queue` needs a person's look (no run).
 
@@ -43,3 +43,10 @@ persona: the global caps). The report lists what each step cost.
 `config/spawn.toml`: `[style] kind = "house"` (the owner's brief v1). A LoRA later: set
 `kind = "lora"` and `[style.lora]` `model`, `reference_model` and `trigger`. Without them it
 refuses to start.
+
+## Running a step again
+
+Every paid job has a stable key, so running a step again after Ctrl-C or a crash continues
+its job and never sends one twice. If a job may have been billed and failed, the step refuses and says
+so: check fal's dashboard, then pass `--again` (on `looks`, `angles` or `intro`) to pay for a
+new try. `looks --redo` makes all three looks again.

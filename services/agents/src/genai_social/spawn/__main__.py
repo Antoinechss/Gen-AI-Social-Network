@@ -22,12 +22,14 @@ import asyncio
 import json
 import sys
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import BudgetExceeded, TransientError
+from genai_social.personas.voices import CannotApprove, voice_price
 from genai_social.settings import BackendNotReady, MissingCredentials, Settings
 from genai_social.spawn.build import NotAllowed, open_spawner
 from genai_social.spawn.form import SpawnForm
@@ -41,6 +43,10 @@ from genai_social.spawn.style import StyleNotReady
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 PROVIDER = "fal"
+AGAIN = (
+    "pay for a new try of the work whose last job failed or may have been billed "
+    "(without it, a step that is run again continues its jobs and never sends one twice)"
+)
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -53,10 +59,12 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     new = commands.add_parser("new")
     new.add_argument("form", type=Path)
     looks = commands.add_parser("looks")
-    looks.add_argument("--redo", action="store_true")
+    looks.add_argument("--redo", action="store_true", help="make all three again")
+    looks.add_argument("--again", action="store_true", help=AGAIN)
     pick = commands.add_parser("pick")
     pick.add_argument("number", type=int)
-    commands.add_parser("angles")
+    angles = commands.add_parser("angles")
+    angles.add_argument("--again", action="store_true", help=AGAIN)
     voice = commands.add_parser("voice")
     voice.add_argument("clip", type=Path)
     voice.add_argument("--source", default="a clip given by the owner")
@@ -64,6 +72,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     approve.add_argument("--by", required=True)
     intro = commands.add_parser("intro")
     intro.add_argument("--silent", action="store_true")
+    intro.add_argument("--again", action="store_true", help=AGAIN)
     commands.add_parser("show")
     commands.add_parser("report")
     return parser.parse_args(argv)
@@ -89,9 +98,10 @@ async def run_command(
     args: argparse.Namespace,
     out: Callable[[str], None],
     confirm: Callable[[str], str] = input,
+    interactive: Callable[[], bool] = sys.stdin.isatty,
 ) -> int:
     async with open_spawner(settings, paid=args.paid) as spawner:
-        return await dispatch(spawner, settings, args, out, confirm)
+        return await dispatch(spawner, settings, args, out, confirm, interactive)
 
 
 async def dispatch(
@@ -100,6 +110,7 @@ async def dispatch(
     args: argparse.Namespace,
     out: Callable[[str], None],
     confirm: Callable[[str], str],
+    interactive: Callable[[], bool],
 ) -> int:
     command = args.command
     store = spawner.store
@@ -110,21 +121,21 @@ async def dispatch(
         return 0
     run = store.load(args.run or store.latest())
     if command == "looks":
-        run = await spawner.looks(run, redo=args.redo)
+        run = await spawner.looks(run, redo=args.redo, again=args.again)
         out(f"made {len(run.looks)} looks: pick one with `spawn pick N`")
     elif command == "pick":
         run = spawner.pick(run, args.number)
         out(f"picked option {args.number}: next `spawn angles`")
     elif command == "angles":
-        run = await spawner.angles(run)
+        run = await spawner.angles(run, again=args.again)
         out(f"made {len(run.angles)} more angles")
     elif command == "voice":
         run = spawner.attach_voice(run, args.clip, args.source)
         out("attached the voice clip; the provider's voice still needs approve-voice")
     elif command == "approve-voice":
-        return approve(spawner, run, args.by, out, confirm)
+        return approve(spawner, run, args.by, out, confirm, interactive)
     elif command == "intro":
-        run = await spawner.intro(run, silent=args.silent)
+        run = await spawner.intro(run, silent=args.silent, again=args.again)
         out("made the intro video")
     elif command == "report":
         page = write_report(run, store, spawner.storage)
@@ -140,17 +151,25 @@ def approve(
     by: str,
     out: Callable[[str], None],
     confirm: Callable[[str], str],
+    interactive: Callable[[], bool],
 ) -> int:
-    """ADR 0020 for a spawn run: typed by the owner at a terminal, never by a script. One
-    approval pays for one voice for this exact clip."""
+    """ADR 0020 for a spawn run: typed by the owner at a terminal, never from a script,
+    a pipe or a scheduled job. One approval pays for one voice for this exact clip."""
+    if not interactive():
+        raise StepError("run approve-voice yourself, in a terminal")
+    if not by.strip():
+        raise StepError("--by needs a name")
     handle = run.persona.core.handle
     sha = spawner.clip_sha256(run)
-    out(f"This allows ONE paid voice creation (fal, about USD 0.007) for @{handle}.")
+    price = voice_price(datetime.now(UTC))
+    out(
+        f"This allows ONE paid voice creation ({PROVIDER}, about USD {price}) for @{handle}."
+    )
     if confirm(f"Type the handle ({handle}) to approve: ").strip() != handle:
         out("not approved")
         return EXIT_FAILED
     approve_voice(
-        spawner.store.folder(run.run_id), run.persona.core.id, PROVIDER, sha, by
+        spawner.store.folder(run.run_id), run.persona.core.id, PROVIDER, sha, by.strip()
     )
     out("approved: the next `spawn intro` creates the voice")
     return 0
@@ -165,6 +184,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_FAILED
     except (
         StepError,
+        CannotApprove,
         NoSuchRun,
         NotAllowed,
         BackendNotReady,

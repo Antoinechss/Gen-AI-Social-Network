@@ -8,6 +8,7 @@ import pytest
 from genai_social.settings import Settings
 from genai_social.spawn.__main__ import main, parse_args, run_command
 from genai_social.spawn.build import NotAllowed
+from genai_social.spawn.pipeline import StepError
 from genai_social.spawn.run import RunStore
 from tests.spawn_helpers import FORM, run
 
@@ -21,7 +22,11 @@ def settings(folder: Path, **changes: object) -> Settings:
 
 
 def command(
-    folder: Path, *argv: str, typed: str = "", **changes: object
+    folder: Path,
+    *argv: str,
+    typed: str = "",
+    terminal: bool = True,
+    **changes: object,
 ) -> tuple[int, list[str]]:
     lines: list[str] = []
     code = run(
@@ -30,6 +35,7 @@ def command(
             parse_args(argv),
             lines.append,
             lambda prompt: typed,
+            lambda: terminal,
         )
     )
     return code, lines
@@ -100,3 +106,25 @@ def test_a_refused_form_exits_with_a_fixed_sentence(
         del os.environ["GENAI_SPAWN_DIR"], os.environ["GENAI_MEDIA_DIR"]
     error = capsys.readouterr().err
     assert "nothing was made" in error and "a@b.co" not in error
+
+
+def test_a_voice_is_never_approved_from_a_script_or_without_a_name(
+    tmp_path: Path,
+) -> None:
+    form = tmp_path / "form.json"
+    form.write_text(json.dumps(FORM))
+    clip = tmp_path / "voice.mp3"
+    clip.write_bytes(b"ID3 a clip")
+    command(tmp_path, "new", str(form))
+    command(tmp_path, "voice", str(clip))
+    store = RunStore(tmp_path / "runs")
+    approvals = store.folder(store.latest()) / "approvals.json"
+    with pytest.raises(StepError, match="yourself, in a terminal"):  # a pipe
+        command(
+            tmp_path, "approve-voice", "--by", "x", typed="test_genial", terminal=False
+        )
+    with pytest.raises(StepError, match="--by"):
+        command(tmp_path, "approve-voice", "--by", "  ", typed="test_genial")
+    assert not approvals.exists()
+    _, lines = command(tmp_path, "approve-voice", "--by", "me", typed="test_genial")
+    assert "USD 0.007" in lines[0]  # the price book's, not a number in the code

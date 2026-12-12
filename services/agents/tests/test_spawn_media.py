@@ -19,10 +19,14 @@ from genai_social.media.config import load_media_config
 from genai_social.media.fal import FalMediaClient
 from genai_social.media.storage import LocalMediaStorage
 from genai_social.spawn.calls import SpawnCalls
+from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.expand import build_persona
-from genai_social.spawn.fakes import _draft
+from genai_social.spawn.fakes import FakeSpawnLLM, PublishingJudge, _draft
 from genai_social.spawn.frames import CartoonFrames
 from genai_social.spawn.jobs import FileMediaJobs, approve_voice
+from genai_social.spawn.pipeline import Spawner
+from genai_social.spawn.run import RunStore
+from genai_social.spawn.style import load_style
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
 from tests.media_fakes import (
     KEY,
@@ -63,7 +67,6 @@ class Lab:
             usd_to_eur=Decimal(1),
             clock=lambda: NOW,
         )
-        self.calls.lines = []
         self.client = FalMediaClient(
             api_key=SecretStr(KEY),
             video_seconds=15,
@@ -217,3 +220,62 @@ def _keys(made: Lab) -> list[str]:
 
     jobs = json.loads((made.folder / "jobs.json").read_text())
     return [j["key"] for j in jobs.values()]
+
+
+def spawner_for(made: Lab, folder: Path) -> Spawner:
+    """A spawner whose paid work goes through the real fal client of `made`."""
+    config = load_spawn_config()
+    return Spawner(
+        config=config,
+        style=load_style(config),
+        llm=FakeSpawnLLM(),
+        judge=PublishingJudge(),
+        media_for=lambda run_id: made.client,
+        storage=LocalMediaStorage(folder / "media"),
+        store=RunStore(folder / "runs"),
+        costs=made.calls,
+    )
+
+
+def test_a_step_that_is_run_again_never_sends_a_job_that_may_have_been_sent(
+    tmp_path: Path,
+) -> None:
+    made = lab(tmp_path, submit=[answer(500)], result=[IMAGE_ANSWER], files=[PNG])
+    spawner = spawner_for(made, tmp_path)
+    started = run(spawner.new(form()))
+    with pytest.raises(StepFailed):  # fal didn't say if it got the job
+        run(spawner.looks(started))
+    assert len(made.provider.submits) == 1
+    for _ in range(2):  # Ctrl-C, a crash, the same command again
+        with pytest.raises(StepFailed, match="may have been sent"):
+            run(spawner.looks(started))
+        assert len(made.provider.submits) == 1
+    with pytest.raises(StepFailed):  # --again: a new try, paid for on purpose
+        run(spawner.looks(started, again=True))
+    assert len(made.provider.submits) == 2
+
+
+def test_a_job_that_was_sent_is_continued_not_sent_again(tmp_path: Path) -> None:
+    made = lab(tmp_path, result=[IMAGE_ANSWER], files=[PNG])
+    spawner = spawner_for(made, tmp_path)
+    started = run(spawner.new(form()))
+    run(spawner.looks(started))
+    assert len(made.provider.submits) == 3
+    started.looks.pop()  # the third one was paid, but the run lost it
+    again = run(spawner.looks(started))
+    assert len(made.provider.submits) == 3  # its job is found, and not sent
+    assert len(again.looks) == 3
+
+
+def test_a_failed_call_that_was_billed_is_a_cost_of_the_run(tmp_path: Path) -> None:
+    made = lab(
+        tmp_path, result=[answer(422, {"detail": [{"type": "no"}]})], files=[PNG]
+    )
+    made.calls.stage = "looks"
+    with pytest.raises(StepFailed):
+        made.generate(
+            GenerationSpec(
+                media_type="image", prompt=f"a character ({FICTIONAL_PERSON})"
+            )
+        )
+    assert [line.usd for line in made.calls.lines] == [Decimal("0.03")]

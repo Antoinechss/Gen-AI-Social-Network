@@ -1,6 +1,7 @@
 """The spawn pipeline (ADR 0034): the form, moderation that fails closed, the persona
 file, the style step, and every step of a run, with fakes."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -366,3 +367,61 @@ def test_the_intro_plan_must_fit_the_config() -> None:
     ):
         with pytest.raises(ValidationError):
             IntroPlan.model_validate(plan.model_dump(), context={"intro": intro})
+
+
+def lasting(seconds: float) -> Callable[[Path], float | None]:
+    return lambda path: seconds
+
+
+def test_a_voice_clip_must_last_5_to_30_seconds(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    clip = tmp_path / "voice.mp3"
+    clip.write_bytes(b"ID3 a clip")
+    for seconds in (2.0, 31.0):
+        lab.spawner.clip_seconds = lasting(seconds)
+        with pytest.raises(StepError, match="5 to 30 s"):
+            lab.spawner.attach_voice(made, clip, "x")
+    lab.spawner.clip_seconds = lasting(12.0)
+    lab.spawner.attach_voice(made, clip, "x")
+
+
+def test_an_intro_that_cannot_speak_fails_before_its_plan_is_paid(
+    tmp_path: Path,
+) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.looks(made))
+    lab.spawner.pick(made, 1)
+    run(lab.spawner.angles(made))
+    clip = tmp_path / "voice.wav"
+    clip.write_bytes(b"RIFF....WAVE")
+    lab.spawner.attach_voice(made, clip, "x")
+
+    async def not_approved(persona: Persona) -> bool:
+        return False
+
+    lab.media.can_narrate = not_approved  # type: ignore[method-assign]
+    before = list(lab.llm.calls)
+    with pytest.raises(StepError, match="approve-voice"):
+        run(lab.spawner.intro(made))
+    assert lab.llm.calls == before  # no plan was paid for
+
+
+def test_the_plan_of_an_intro_is_kept_when_the_video_fails(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.looks(made))
+    lab.spawner.pick(made, 1)
+    run(lab.spawner.angles(made))
+    original = lab.media.generate
+
+    async def failing(*args: object, **kwargs: object) -> str:
+        raise RuntimeError("fal is down")
+
+    lab.media.generate = failing  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        run(lab.spawner.intro(made, silent=True))
+    lab.media.generate = original  # type: ignore[method-assign]
+    run(lab.spawner.intro(made, silent=True))
+    assert lab.llm.calls.count("SpawnIntroPlan") == 1  # the plan was not paid twice
