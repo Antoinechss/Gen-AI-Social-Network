@@ -13,6 +13,7 @@ from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.llm.gate import SpendGate
 from genai_social.settings import BackendNotReady, Settings
+from genai_social.spawn.check import LlmLookCheck
 from genai_social.spawn.config import SpawnConfig, load_spawn_config
 from genai_social.spawn.fakes import (
     Costs,
@@ -192,6 +193,11 @@ async def open_spawner(
             taken_handles=taken,
             clip_seconds=_clip_seconds,
             designer=designer_for,
+            look_check=(
+                (lambda run_id: LlmLookCheck(llm, media_for(run_id)))  # type: ignore[arg-type]
+                if real_llm and real_media
+                else None
+            ),
         )
     finally:
         await _flush(tracer)

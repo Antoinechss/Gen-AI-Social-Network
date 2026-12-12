@@ -96,7 +96,7 @@ def test_the_look_says_the_age_and_the_gender_the_person_gave(tmp_path: Path) ->
     assert made.persona.module.character_description.startswith(lead)
     run(lab.spawner.looks(made))
     assert all(lead in look.prompt for look in made.looks)
-    lab.spawner.pick(made, 1)
+    run(lab.spawner.pick(made, 1))
     run(lab.spawner.angles(made))
     assert all(lead in spec.prompt for spec in lab.media.specs)  # looks and angles
     judged = text_for_judge(form(age=52, gender="woman"))  # the judge reads them too
@@ -319,7 +319,7 @@ def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
         assert "front view" in look.prompt and FICTIONAL_PERSON in look.prompt
     assert len({look.accent for look in made.looks}) == 3
 
-    lab.spawner.pick(made, 2)
+    run(lab.spawner.pick(made, 2))
     front = tmp_path / "runs" / run_id / made.persona.module.reference_images[0]
     assert front.read_bytes() == lab.storage.path(made.looks[1].media_uri).read_bytes()
 
@@ -336,7 +336,7 @@ def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
 
     clip = tmp_path / "voice.wav"
     clip.write_bytes(b"RIFF....WAVE")
-    lab.spawner.attach_voice(made, clip, "a test clip")
+    run(lab.spawner.attach_voice(made, clip, "a test clip"))
     assert (
         made.persona.module.voice.clip
         == f"assets/personas/{made.persona.core.handle}/voice.wav"
@@ -351,7 +351,7 @@ def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
     assert FICTIONAL_PERSON in video.prompt
     assert "grainy painted shading" in video.prompt  # the style reaches the video
 
-    saved = lab.store.load(run_id)  # everything is in the saved run
+    saved = run(lab.store.load(run_id))  # everything is in the saved run
     assert saved.picked == 2 and saved.intro is not None and len(saved.angles) == 3
 
 
@@ -360,7 +360,7 @@ def test_a_step_that_is_done_is_not_paid_twice(tmp_path: Path) -> None:
     made = run(lab.spawner.new(form()))
     run(lab.spawner.looks(made))
     paid = len(lab.media.specs)
-    lab.spawner.pick(made, 1)
+    run(lab.spawner.pick(made, 1))
     with pytest.raises(StepError, match="redo"):
         run(lab.spawner.looks(made))
     assert len(lab.media.specs) == paid
@@ -386,11 +386,11 @@ def test_steps_come_in_order(tmp_path: Path) -> None:
     with pytest.raises(StepError, match="pick"):
         run(lab.spawner.angles(made))
     with pytest.raises(StepError, match="spawn looks"):
-        lab.spawner.pick(made, 1)
+        run(lab.spawner.pick(made, 1))
     run(lab.spawner.looks(made))
     with pytest.raises(StepError, match="no option"):
-        lab.spawner.pick(made, 4)
-    lab.spawner.pick(made, 1)
+        run(lab.spawner.pick(made, 4))
+    run(lab.spawner.pick(made, 1))
     with pytest.raises(StepError, match="reference set"):
         run(lab.spawner.intro(made))
     run(lab.spawner.angles(made))
@@ -405,7 +405,7 @@ def test_a_silent_intro_has_nobody_speaking(tmp_path: Path) -> None:
     lab = Lab(tmp_path)
     made = run(lab.spawner.new(form()))
     run(lab.spawner.looks(made))
-    lab.spawner.pick(made, 1)
+    run(lab.spawner.pick(made, 1))
     run(lab.spawner.angles(made))
     run(lab.spawner.intro(made, silent=True))
     [video] = [s for s in lab.media.specs if s.media_type == "video"]
@@ -428,13 +428,13 @@ def test_the_voice_clip_must_be_a_small_audio_file(tmp_path: Path) -> None:
     made = run(lab.spawner.new(form()))
     (tmp_path / "x.txt").write_text("no")
     with pytest.raises(StepError):
-        lab.spawner.attach_voice(made, tmp_path / "x.txt", "x")
+        run(lab.spawner.attach_voice(made, tmp_path / "x.txt", "x"))
     with pytest.raises(StepError):
-        lab.spawner.attach_voice(made, tmp_path / "missing.mp3", "x")
+        run(lab.spawner.attach_voice(made, tmp_path / "missing.mp3", "x"))
     big = tmp_path / "big.mp3"
     big.write_bytes(b"0" * 5_000_001)
     with pytest.raises(StepError, match="5 MB"):
-        lab.spawner.attach_voice(made, big, "x")
+        run(lab.spawner.attach_voice(made, big, "x"))
 
 
 def test_the_intro_plan_must_fit_the_config() -> None:
@@ -466,9 +466,9 @@ def test_a_voice_clip_must_last_5_to_30_seconds(tmp_path: Path) -> None:
     for seconds in (2.0, 31.0):
         lab.spawner.clip_seconds = lasting(seconds)
         with pytest.raises(StepError, match="5 to 30 s"):
-            lab.spawner.attach_voice(made, clip, "x")
+            run(lab.spawner.attach_voice(made, clip, "x"))
     lab.spawner.clip_seconds = lasting(12.0)
-    lab.spawner.attach_voice(made, clip, "x")
+    run(lab.spawner.attach_voice(made, clip, "x"))
 
 
 def test_an_intro_that_cannot_speak_fails_before_its_plan_is_paid(
@@ -477,11 +477,11 @@ def test_an_intro_that_cannot_speak_fails_before_its_plan_is_paid(
     lab = Lab(tmp_path)
     made = run(lab.spawner.new(form()))
     run(lab.spawner.looks(made))
-    lab.spawner.pick(made, 1)
+    run(lab.spawner.pick(made, 1))
     run(lab.spawner.angles(made))
     clip = tmp_path / "voice.wav"
     clip.write_bytes(b"RIFF....WAVE")
-    lab.spawner.attach_voice(made, clip, "x")
+    run(lab.spawner.attach_voice(made, clip, "x"))
 
     async def not_approved(persona: Persona) -> bool:
         return False
@@ -497,7 +497,7 @@ def test_the_plan_of_an_intro_is_kept_when_the_video_fails(tmp_path: Path) -> No
     lab = Lab(tmp_path)
     made = run(lab.spawner.new(form()))
     run(lab.spawner.looks(made))
-    lab.spawner.pick(made, 1)
+    run(lab.spawner.pick(made, 1))
     run(lab.spawner.angles(made))
     original = lab.media.generate
 
@@ -516,7 +516,7 @@ def test_an_intro_can_be_made_from_a_plan_written_by_a_person(tmp_path: Path) ->
     lab = Lab(tmp_path)
     made = run(lab.spawner.new(form()))
     run(lab.spawner.looks(made))
-    lab.spawner.pick(made, 1)
+    run(lab.spawner.pick(made, 1))
     run(lab.spawner.angles(made))
     shot = IntroShot(prompt="a close-up", says="Ha! Hello.", duration_s=5)
     bad = IntroPlan(setting="a street", shots=(shot, shot))  # 10 s, not 15
@@ -531,11 +531,11 @@ def test_an_intro_can_be_made_from_a_plan_written_by_a_person(tmp_path: Path) ->
     spoken = Lab(tmp_path / "b")
     other = run(spoken.spawner.new(form()))
     run(spoken.spawner.looks(other))
-    spoken.spawner.pick(other, 1)
+    run(spoken.spawner.pick(other, 1))
     run(spoken.spawner.angles(other))
     clip = tmp_path / "voice.wav"
     clip.write_bytes(b"RIFF....WAVE")
-    spoken.spawner.attach_voice(other, clip, "x")
+    run(spoken.spawner.attach_voice(other, clip, "x"))
     run(spoken.spawner.intro(other, plan=good))
     assert [s.says for s in other.intro.shots] == ["Ha! Hello."] * 3  # type: ignore[union-attr]
 

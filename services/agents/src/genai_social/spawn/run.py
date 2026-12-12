@@ -16,7 +16,8 @@ import secrets
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from uuid import NAMESPACE_URL, UUID, uuid5
+from typing import Protocol
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,7 +26,11 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.spawn.form import SpawnForm
 from genai_social.spawn.intro import IntroPlan
 
-RUN_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$")
+RUN_ID = re.compile(
+    r"^([0-9]{8}-[0-9]{6}-[0-9a-f]{4}|"
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+)
+"""A CLI run's folder name, or the uuid of a spawn of the API."""
 
 
 def spawn_uuid(run_id: str) -> UUID:
@@ -47,6 +52,11 @@ class ModerationRecord(_Record):
 
 
 class LookOption(_Record):
+    id: UUID = Field(default_factory=uuid4, description="The look's id for the API.")
+    passed_check: bool = Field(
+        default=True,
+        description="It passed the look check; one that didn't is never kept.",
+    )
     index: int = Field(ge=1, description="1, 2 or 3, as shown to the owner.")
     accent: str = Field(description="The accent colour of this option.")
     prompt: str = Field(description="The prompt that made it.")
@@ -60,9 +70,16 @@ class AngleImage(_Record):
 
 
 class VoiceOption(_Record):
+    id: UUID = Field(default_factory=uuid4, description="The sample's id for the API.")
     index: int = Field(ge=1, description="1, 2 or 3, as shown to the person picking.")
     model: str = Field(description="The design model that made it (fal's id).")
     clip: str = Field(description="The sample, in the run's folder.")
+    media_uri: str = Field(
+        default="", description="Our own URI for it, in storage (the API serves it)."
+    )
+    sha256: str = Field(
+        default="", description="Its digest: the voice approval is bound to it."
+    )
     seconds: float = Field(description="How long it lasts.")
 
 
@@ -122,7 +139,29 @@ class NoSuchRun(LookupError):
     pass
 
 
+class RunStorage(Protocol):
+    """Where a run's state is kept: files for the CLI (`RunStore`), Postgres for the
+    server (`PostgresSpawnStore`). A step saves a run as soon as it is paid for, so that
+    work is never paid twice."""
+
+    def new_id(self) -> str: ...
+
+    def folder(self, run_id: str) -> Path:
+        """The run's working folder on this machine: jobs, assets, samples."""
+        ...
+
+    def assets(self, run_id: str) -> Path:
+        """What the media client calls its assets folder."""
+        ...
+
+    async def save(self, run: "SpawnRun") -> None: ...
+
+    async def load(self, run_id: str) -> "SpawnRun": ...
+
+
 class RunStore:
+    """The CLI's store: one folder a run, `state.json` in it."""
+
     def __init__(self, root: Path) -> None:
         self._root = root
 
@@ -138,7 +177,7 @@ class RunStore:
         """What the media client calls its assets folder."""
         return self.folder(run_id)
 
-    def save(self, run: SpawnRun) -> None:
+    async def save(self, run: SpawnRun) -> None:
         folder = self.folder(run.run_id)
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         target = folder / "state.json"
@@ -146,7 +185,7 @@ class RunStore:
         temporary.write_text(run.model_dump_json(indent=2), encoding="utf-8")
         os.replace(temporary, target)
 
-    def load(self, run_id: str) -> SpawnRun:
+    async def load(self, run_id: str) -> SpawnRun:
         path = self.folder(run_id) / "state.json"
         try:
             return SpawnRun.model_validate(json.loads(path.read_text("utf-8")))

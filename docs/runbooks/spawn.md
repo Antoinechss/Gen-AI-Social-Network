@@ -35,6 +35,7 @@ ledger), the keys in `.env`, `GENAI_LLM_BACKEND=litellm` and/or `GENAI_MEDIA_BAC
 **`--paid` and `--max-usd AMOUNT` on the command**. Without `--max-usd`, a command that would pay prints the model, the number of calls and the estimated USD, sends nothing, and exits (the spend gate, `llm/gate.py`): read it, give your go, then run it again with `--max-usd` at least the total. Every call is then logged, and refused above the cap. Calls pass the same budgets and ledger as the agents' (no
 persona: the global caps). The report lists what each step cost.
 
+- **Look check (ADR 0040):** with a paid LLM and paid media, every look and angle is judged by a vision call before it is kept (a child, a real person, a brand or another character, readable text, sexual content). A failed picture is drawn once more and dropped if it fails again; fewer than three passing ends `looks` or `angles` with a clear message and keeps what passed. The looks are drawn at the same time. The estimate lists the checks and the "only if" redraws.
 - `spawn voices` (ADR 0036): eleven-v3 makes the samples from the form's voice line, in one call; its
   estimate also lists Qwen, a fallback that only runs if eleven-v3 fails. `spawn voices --again` pays for a new call. The age and gender of the form go into its prompt and the looks'.
   Picking a sample creates nothing at the provider.

@@ -252,16 +252,16 @@ def test_a_step_that_is_run_again_never_sends_a_job_that_may_have_been_sent(
     made = lab(tmp_path, submit=[answer(500)], result=[IMAGE_ANSWER], files=[PNG])
     spawner = spawner_for(made, tmp_path)
     started = run(spawner.new(form()))
-    with pytest.raises(StepFailed):  # fal didn't say if it got the job
+    with pytest.raises(StepFailed):  # fal didn't say if it got the jobs
         run(spawner.looks(started))
-    assert len(made.provider.submits) == 1
+    assert len(made.provider.submits) == 3  # the three looks are drawn at once
     for _ in range(2):  # Ctrl-C, a crash, the same command again
         with pytest.raises(StepFailed, match="may have been sent"):
             run(spawner.looks(started))
-        assert len(made.provider.submits) == 1
+        assert len(made.provider.submits) == 3
     with pytest.raises(StepFailed):  # --again: a new try, paid for on purpose
         run(spawner.looks(started, again=True))
-    assert len(made.provider.submits) == 2
+    assert len(made.provider.submits) == 6
 
 
 def test_a_job_that_was_sent_is_continued_not_sent_again(tmp_path: Path) -> None:

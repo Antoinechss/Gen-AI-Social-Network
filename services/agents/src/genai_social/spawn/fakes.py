@@ -13,6 +13,7 @@ from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona, Stance
 from genai_social.media.storage import MediaStorage
 from genai_social.moderation.schema import Kind, SpawnVerdict, Verdict
+from genai_social.spawn.check import LookVerdict
 from genai_social.spawn.config import IntroConfig
 from genai_social.spawn.expand import PersonaDraft
 from genai_social.spawn.intro import IntroPlan, IntroShot
@@ -190,3 +191,20 @@ class FakeVoiceDesigner:
             (folder / name).write_bytes(b"ID3 sample %d" % number)
             samples.append(Sample("fake/voice-design", f"voices/{name}", 14.0))
         return samples
+
+
+class ScriptedCheck:
+    """A look check that answers from a list, one answer to each picture in the order they
+    are asked: True passes, False fails (a real person), an exception is raised (the check
+    can't run). Pictures after the list pass."""
+
+    def __init__(self, *answers: bool | Exception) -> None:
+        self._answers = list(answers)
+        self.checked: list[str] = []
+
+    async def check(self, persona: Persona, media_uri: str) -> LookVerdict:
+        self.checked.append(media_uri)
+        answer = self._answers.pop(0) if self._answers else True
+        if isinstance(answer, Exception):
+            raise answer
+        return LookVerdict() if answer else LookVerdict(problems=("real_person",))

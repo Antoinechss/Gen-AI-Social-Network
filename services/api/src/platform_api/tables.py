@@ -458,6 +458,7 @@ class SpawnRow(Base):
     name: Mapped[str]
     form: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     form_blanked_at: Mapped[datetime | None]
+    state: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     verdict: Mapped[str] = mapped_column(String(8))
     judged_at: Mapped[datetime]
     handle: Mapped[str | None] = mapped_column(String(30))

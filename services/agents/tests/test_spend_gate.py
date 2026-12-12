@@ -139,7 +139,9 @@ def test_a_paying_command_without_max_usd_prints_its_estimate_and_sends_nothing(
         "fal/fal-ai/kling-image/o3/text-to-image: 3 call(s) x USD 0.0280 = USD 0.0840"
         in text
     )
-    assert "estimated total: USD 0.0840" in text and "--max-usd" in text
+    # Each look is checked (ADR 0040), and a failed one is drawn and checked once more.
+    assert "check each look" in text and "only if a look fails: drawn once" in text
+    assert "estimated total: USD" in text and "--max-usd" in text
     code, lines = command(tmp_path, "--paid", "angles", **paid)
     assert (
         code == 2
