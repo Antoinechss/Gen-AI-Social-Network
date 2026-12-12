@@ -56,7 +56,9 @@ def test_the_form_needs_every_field_and_the_confirmation() -> None:
     [
         {"look": "x" * 401},
         {"story": "y" * 401},
-        {"name": "n" * 41},
+        {"name": "n" * 21},
+        {"name": "n"},
+        {"voice": "v" * 81},
         {"personality": "p" * 401},
         {"story": "Visit https://example.com for more"},
         {"story": "Write to someone@example.com"},
@@ -574,3 +576,15 @@ def test_a_request_with_a_field_the_form_does_not_know_is_refused() -> None:
 def test_a_request_under_18_or_over_99_makes_no_form(age: int) -> None:
     with pytest.raises(ValidationError):
         form_from_request({**REQUEST, "age": age})
+
+
+def test_the_limits_are_the_contracts_and_their_edges_pass() -> None:
+    assert (CONFIG.form.name_min, CONFIG.form.name_max, CONFIG.form.voice_max) == (
+        2,
+        20,
+        80,
+    )
+    check_form(form(name="Ab", voice="v" * 80), CONFIG.form)
+    check_form(form(name="n" * 20), CONFIG.form)
+    assert CONFIG.form.story_max == 400 and CONFIG.form.look_max == 400
+    assert CONFIG.form.personality_max == 400 and CONFIG.form.gender_max == 30

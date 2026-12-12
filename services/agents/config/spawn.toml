@@ -2,11 +2,13 @@
 # house style and how a look is shown. Nothing here is a model id: those are in media.toml.
 
 [form]
-name_max = 40
+# The public contract's limits (CreateSpawnRequest): name 2 to 20, voice line 80.
+name_min = 2
+name_max = 20
 look_max = 400
 # One free text block.
 personality_max = 400
-voice_max = 200
+voice_max = 80
 story_max = 400
 # As the app's city search names it, for example "Tokyo, Japan" (the contract allows 100).
 city_max = 100
