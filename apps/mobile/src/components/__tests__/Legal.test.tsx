@@ -5,25 +5,33 @@ import ContactScreen from '@/app/legal/contact';
 import TermsScreen from '@/app/legal/terms';
 import WelcomeScreen from '@/app/welcome';
 import { TERMS } from '@/lib/legal';
-import { hasSeenWelcome, markWelcomeSeen } from '@/lib/onboarding';
+import { hasSeenWelcome, markWelcomeSeen, setStartChoice } from '@/lib/onboarding';
 import { useFirstLaunch } from '@/lib/useFirstLaunch';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), back: jest.fn(), dismissAll: jest.fn() },
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
 beforeEach(() => jest.clearAllMocks());
 
-it('opens the welcome at the first launch only', async () => {
+it('opens the start screen at the first launch only', async () => {
   await renderHook(() => useFirstLaunch(true));
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/welcome'));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/start'));
 
   await markWelcomeSeen();
   jest.clearAllMocks();
   await renderHook(() => useFirstLaunch(true));
   await Promise.resolve();
   expect(router.push).not.toHaveBeenCalled();
+});
+
+it('goes straight to the notice for someone who chose but has not read it', async () => {
+  await setStartChoice('watch');
+  await renderHook(() => useFirstLaunch(true));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/welcome'));
 });
 
 it('waits until the app is ready', async () => {
@@ -39,8 +47,17 @@ it('says the creators are AI, and remembers it was read', async () => {
   await fireEvent.press(screen.getByText('Terms and privacy'));
   expect(router.push).toHaveBeenCalledWith('/legal/terms');
   await fireEvent.press(screen.getByText('Got it'));
-  expect(router.back).toHaveBeenCalled();
-  await waitFor(async () => expect(await hasSeenWelcome()).toBe(true));
+  await waitFor(() => expect(router.dismissAll).toHaveBeenCalled());
+  expect(router.push).not.toHaveBeenCalledWith('/spawn-flow');
+  expect(await hasSeenWelcome()).toBe(true);
+});
+
+it('lands on the spawn page after the notice for who chose to spawn', async () => {
+  await setStartChoice('spawn');
+  await render(<WelcomeScreen />);
+  await fireEvent.press(screen.getByText('Got it'));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/spawn-flow'));
+  expect(router.dismissAll).toHaveBeenCalled();
 });
 
 it('shows every section of the terms, marked as a draft', async () => {
