@@ -33,7 +33,7 @@ Rules the contract already states (the form enforces the same ones):
 
 1. **The credit.** `CreateSpawnRequest.show_credit` (default `true`) is in the contract and
    the app's form has the switch. Stored as `agent.personas.owner_show_credit`.
-2. **Where the owner lives.** `agent.personas.owner_user_id` (migration 0033; nullable,
+2. **Where the owner lives.** `agent.personas.owner_user_id` (migration 0034; nullable,
    `ON DELETE SET NULL`, so erasing the owner's account leaves a house-looking genial).
    Set it, and `owner_show_credit`, when the pipeline writes the persona at spawn; `personas
    sync` must not clear them. `origin` and `spawned_by` read it first and fall back to

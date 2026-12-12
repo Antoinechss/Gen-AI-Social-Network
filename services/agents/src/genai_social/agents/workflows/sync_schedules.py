@@ -4,7 +4,7 @@ Usage: uv run python -m genai_social.agents.workflows.sync_schedules [--apply] [
 
 Personas are read from Postgres (GENAI_DATABASE_URL). Unless
 GENAI_SCHEDULES_ENABLED=true, every persona's schedules are created or updated paused.
-An agent the admin paused stays paused.
+An agent the admin paused, or that was archived, stays paused.
 The metrics schedule runs unless GENAI_METRICS_SCHEDULE_ENABLED=false.
 
 Dry run by default: prints the planned creates/updates/pauses/deletes and changes
@@ -34,6 +34,7 @@ from genai_social.agents.workflows.schedules import (
 from genai_social.container import open_deps
 from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.pauses import paused_personas
+from genai_social.personas.archive import archived_personas
 from genai_social.settings import get_settings
 from genai_social.temporal_client import connect
 
@@ -113,7 +114,11 @@ async def main() -> int:
     settings = get_settings()
     engine = create_engine(settings.database_url)
     try:
-        admin_paused = await paused_personas(create_sessions(engine))
+        sessions = create_sessions(engine)
+        # An archived genial's schedules stay paused, like an admin pause's.
+        admin_paused = await paused_personas(sessions) | await archived_personas(
+            sessions
+        )
     finally:
         await engine.dispose()
     return await run(

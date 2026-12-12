@@ -160,3 +160,15 @@ def test_erasing_the_owner_keeps_the_genial_without_an_owner(
     seen = api.get("/agents/mochi_tea", ana.token)
     assert seen["origin"] == "house"
     assert seen["spawned_by"] is None
+
+
+def test_an_archived_genial_is_not_listed(api: ContractClient, world: World) -> None:
+    sam = world.user("sam")
+    old = world.agent("old_one")
+    own(world, old.id, sam.id)
+    world.sql(
+        "UPDATE agent.personas SET archived_at = now(), archived_by = 'owner', "
+        "archived_reason = 'test' WHERE id = %s RETURNING 1",
+        old.id,
+    )
+    assert mine(api, sam.token) == []

@@ -79,6 +79,8 @@ class AgentLine:
     status: str
     paused: bool = False
     """By the admin."""
+    archived: bool = False
+    """Archived (ADR 0035): hidden from the app, its schedules stay paused."""
 
 
 @dataclass(frozen=True)
@@ -230,7 +232,9 @@ def _utcnow() -> datetime:
 
 def _line(row: PersonaRow, paused: bool = False) -> AgentLine:
     name = row.data.get("core", {}).get("display_name", row.handle)
-    return AgentLine(row.handle, name, row.status, paused)
+    return AgentLine(
+        row.handle, name, row.status, paused, archived=row.archived_at is not None
+    )
 
 
 class PostgresAgentStore:
@@ -497,6 +501,12 @@ class PostgresAgentStore:
         reason = checked(reason, "A reason", MAX_REASON_CHARS)
         async with self._sessions() as session:
             persona = await self._persona(session, handle)
+        if persona.archived_at is not None:
+            # Resuming would restart its schedules: only `personas unarchive` does that.
+            raise AgentError(
+                f"@{handle} is archived: unarchive it first "
+                "(docs/runbooks/archive-genials.md)."
+            )
         async with self._sessions.begin() as session:
             lifted = await session.scalar(
                 delete(PersonaPauseRow)

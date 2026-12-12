@@ -62,6 +62,12 @@ class PersonaRow(Base):
         Index(
             None, "owner_user_id", postgresql_where=text("owner_user_id IS NOT NULL")
         ),
+        CheckConstraint(
+            r"(archived_at IS NULL AND archived_by IS NULL AND archived_reason IS NULL) "
+            r"OR (archived_at IS NOT NULL AND coalesce(archived_by ~ '\S', false) "
+            r"AND coalesce(archived_reason ~ '\S', false))",
+            name="archive_complete",
+        ),
         {"schema": AGENT_SCHEMA},
     )
 
@@ -83,6 +89,13 @@ class PersonaRow(Base):
     their account. Set at spawn, never by `personas sync`."""
     owner_show_credit: Mapped[bool] = mapped_column(server_default=true())
     """Whether the genial says "spawned by" with the owner's username."""
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    """Archived (reversible): hidden from the API's public lists, schedules stopped.
+    Outside `data`, so that `personas sync` never undoes it."""
+    archived_by: Mapped[str | None] = mapped_column(Text, default=None)
+    archived_reason: Mapped[str | None] = mapped_column(Text, default=None)
 
 
 class PersonaPauseRow(Base):
