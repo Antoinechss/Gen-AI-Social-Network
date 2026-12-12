@@ -172,11 +172,13 @@ def create_app(
     graphs: GraphStore | None = None,
     takedowns: Takedowns | None = None,
     admin_name: str = "admin",
+    inactivity_days: int = 3,
     langfuse_project_url: str | None = None,
     media: MediaStorage | None = None,
     clock: Clock = _utcnow,
 ) -> FastAPI:
-    """Without `langfuse_project_url`, the Costs page shows trace ids, not links.
+    """`inactivity_days`: the Genials page flags a genial with no post for that long (it only
+    flags: pausing is a click). Without `langfuse_project_url`, the Costs page shows trace ids, not links.
     Without `media`, generated media can't be previewed."""
     if not token.strip():
         raise ValueError("an admin token is required (GENAI_ADMIN_TOKEN)")
@@ -542,7 +544,12 @@ def create_app(
 
     @app.get("/agents", dependencies=[Depends(page_auth)])
     async def agents_page(request: Request) -> Response:
-        return render(request, "agents.html", agents=await _agents().agents())
+        return render(
+            request,
+            "agents.html",
+            agents=await _agents().agents(),
+            inactivity_days=inactivity_days,
+        )
 
     @app.get("/agents/{handle}", dependencies=[Depends(page_auth)])
     async def agent_page(request: Request, handle: str) -> Response:
