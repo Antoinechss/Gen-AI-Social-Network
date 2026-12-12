@@ -60,10 +60,11 @@ API_VERSION = "2023-06-01"
 PRICE_IN = Decimal("0.10")
 PRICE_OUT = Decimal("0.50")
 TOKENS_IN = 2_000  # an image at most 1568 px on its long side, plus the instructions
-TOKENS_OUT = 300
+TOKENS_OUT = 600  # the JSON, plus a little thinking: Haiku 5.5 thinks by default
+MAX_TOKENS = 4000  # a ceiling, not a target: thinking and the answer share it
 MAX_IMAGE_BYTES = 3_500_000  # the API takes 5 MB of base64
 MAX_LONG_SIDE = 1568
-MAX_CAPTION_CHARS = 260
+MAX_CAPTION_CHARS = 330
 STYLE_WORDS = (
     "3d", "stylized", "stylised", "painted", "animated", "cartoon", "render", "illustration",
     "brush", "ink", "lora", "film still", "pixar", "disney", "anime",
@@ -76,14 +77,18 @@ FLAGS = (
 )
 
 INSTRUCTIONS = """You write one training caption for an image dataset and check the image.
-Reply with ONE JSON object and nothing else:
+Reply with ONE JSON object and nothing else: no preface, no code fence, no text after it.
+The first character of your reply is { and the last is }.
 {"caption": "...", "readable_text": false, "logo_or_watermark": false,
  "looks_under_18": false, "real_person_or_existing_character_or_brand": false,
  "notes": ""}
 
-caption: one neutral sentence of 12 to 30 words. Say who or what is shown (age range, look,
-outfit; or "no people"), what happens, the setting, the shot size and where the light comes
-from. Do NOT describe the art style or medium (never 3D, painted, stylized, cartoon, render,
+caption: one neutral sentence of 15 to 40 words. Say who or what is shown (call every person
+an "adult man" or "adult woman" or similar, with look and outfit; or "no people"), what
+happens, the shot size and where the light comes from. ALWAYS name the background or setting
+explicitly, even when it is plain, so the model learns it as content and not as style: for
+example "against a plain grey background", "on a cobbled street at night", "in a sunlit
+kitchen". Do NOT describe the art style or medium (never 3D, painted, stylized, cartoon, render,
 illustration, brush, ink, film). No names. Never copy words you can read in the image.
 Checks (true or false):
 - readable_text: any legible words or numbers anywhere (signs, labels, book spines, clothes).
@@ -121,16 +126,29 @@ def encode_image(path: Path) -> tuple[str, str]:
     return "image/jpeg", base64.b64encode(buffer.getvalue()).decode()
 
 
+def find_json_object(text: str) -> dict[str, Any] | None:
+    """The first JSON object in the text, whatever surrounds it (a preface, a code fence,
+    a note with braces after it). None when there isn't one."""
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start >= 0:
+        try:
+            value, _ = decoder.raw_decode(text, start)
+        except ValueError:
+            start = text.find("{", start + 1)
+            continue
+        if isinstance(value, dict):
+            return value
+        start = text.find("{", start + 1)
+    return None
+
+
 def parse_answer(text: str) -> dict[str, Any]:
     """The model's JSON, checked. Anything else is an error, never a guess."""
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
+    data = find_json_object(text)
+    if data is None:
         raise StyleError("the model's answer has no JSON")
-    try:
-        data = json.loads(text[start : end + 1])
-    except ValueError:
-        raise StyleError("the model's answer isn't valid JSON") from None
-    caption = data.get("caption") if isinstance(data, dict) else None
+    caption = data.get("caption")
     if not isinstance(caption, str) or not caption.strip():
         raise StyleError("the model's answer has no caption")
     caption = " ".join(caption.split()).rstrip()
@@ -142,6 +160,18 @@ def parse_answer(text: str) -> dict[str, Any]:
     return result
 
 
+def describe_answer(data: dict[str, Any]) -> str:
+    """What came back, without any of its text: why there was no JSON (cut off while
+    thinking? a refusal? prose?). Safe to print."""
+    blocks = data.get("content")
+    kinds = [b.get("type", "?") for b in blocks if isinstance(b, dict)] if isinstance(blocks, list) else []
+    parts = [f"stop_reason {data.get('stop_reason')!r}", f"blocks {kinds or 'none'}"]
+    details = data.get("stop_details")
+    if isinstance(details, dict) and details.get("category"):
+        parts.append(f"category {details['category']!r}")
+    return ", ".join(parts)
+
+
 def style_words_in(caption: str) -> list[str]:
     lowered = caption.lower()
     return [w for w in STYLE_WORDS if re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", lowered)]
@@ -151,7 +181,8 @@ def ask(path: Path, key: str) -> dict[str, Any]:
     media, data = encode_image(path)
     body = {
         "model": MODEL,
-        "max_tokens": 400,
+        "max_tokens": MAX_TOKENS,
+        "output_config": {"effort": "low"},  # a caption needs little thinking
         "messages": [
             {
                 "role": "user",
@@ -173,7 +204,10 @@ def ask(path: Path, key: str) -> dict[str, Any]:
             text = "".join(
                 b.get("text", "") for b in blocks if isinstance(b, dict)
             ) if isinstance(blocks, list) else ""
-            return parse_answer(text)
+            try:
+                return parse_answer(text)
+            except StyleError as exc:  # billed already: say why, don't ask again
+                raise StyleError(f"{path.name}: {exc} ({describe_answer(answer.data)})") from None
         # 4xx other than 429 won't change by trying again; 5xx and 429 aren't billed.
         if answer is not None and answer.status not in (429, 500, 502, 503, 529):
             raise StyleError(f"{path.name}: the API refused it (HTTP {answer.status})")
@@ -232,6 +266,8 @@ def caption_problems(image: Path) -> list[str]:
     body = text[len(TRIGGER) + 1 :].strip() if text.startswith(TRIGGER) else text
     if len(body) < 20:
         problems.append("too short")
+    if body and not body.endswith("."):
+        problems.append("doesn't end with a full stop (cut off?)")
     if words := style_words_in(body):
         problems.append(f"style words: {', '.join(words)}")
     return problems

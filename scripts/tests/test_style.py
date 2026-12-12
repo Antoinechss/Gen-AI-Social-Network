@@ -63,7 +63,7 @@ def make_dataset(folder: Path, count: int = 10, size: int = 1024) -> list[Path]:
 def write_captions(folder: Path) -> None:
     for image in stylelib.list_images(folder):
         stylelib.caption_path(image).write_text(
-            f"{stylelib.TRIGGER}, a tired man in a raincoat waits at a bus stop at night, mid shot\n"
+            f"{stylelib.TRIGGER}, a tired man in a raincoat waits at a bus stop at night, mid shot.\n"
         )
 
 
@@ -185,10 +185,92 @@ class CaptionTest(unittest.TestCase):
             with self.assertRaises(stylelib.StyleError):
                 caption.parse_answer(bad)
 
+    def test_the_json_is_found_whatever_surrounds_it(self) -> None:
+        good = '{"caption": "A woman looks up, plain grey background.", "readable_text": false}'
+        for text in (
+            good,
+            f"Here is the caption:\n{good}\nHope that helps.",
+            f"```json\n{good}\n```",
+            f"{good} (see {{note}})",  # braces after the JSON
+            f"{{not json}} then {good}",  # braces before it
+        ):
+            self.assertEqual(
+                caption.parse_answer(text)["caption"], "A woman looks up, plain grey background."
+            )
+
+    def ask_with(self, data: dict) -> dict:
+        reply = stylelib.Answer(200, data, {})
+        with tempfile.TemporaryDirectory() as name, mock.patch.object(caption, "http", return_value=reply) as call:
+            image = make_dataset(Path(name), count=1)[0]
+            try:
+                return {"result": caption.ask(image, KEY), "call": call}
+            except stylelib.StyleError as exc:
+                return {"error": str(exc), "call": call}
+
+    def test_an_answer_cut_off_while_thinking_says_so_and_is_not_asked_again(self) -> None:
+        # Recorded shape of the failure: Haiku 5.5 thinks by default and used up max_tokens.
+        outcome = self.ask_with(
+            {"stop_reason": "max_tokens", "content": [{"type": "thinking", "thinking": ""}]}
+        )
+        self.assertIn("no JSON", outcome["error"])
+        self.assertIn("'max_tokens'", outcome["error"])
+        self.assertIn("['thinking']", outcome["error"])
+        self.assertEqual(outcome["call"].call_count, 1)  # it was billed: no second try
+
+    def test_a_refusal_or_prose_is_explained_without_printing_its_text(self) -> None:
+        prose = "I will not describe this image, secret-words"
+        outcome = self.ask_with(
+            {
+                "stop_reason": "refusal",
+                "stop_details": {"type": "refusal", "category": "general_harms"},
+                "content": [{"type": "text", "text": prose}],
+            }
+        )
+        self.assertIn("'refusal'", outcome["error"])
+        self.assertIn("general_harms", outcome["error"])
+        self.assertNotIn("secret-words", outcome["error"])
+
+    def test_text_around_the_json_and_thinking_blocks_are_fine(self) -> None:
+        outcome = self.ask_with(
+            {
+                "stop_reason": "end_turn",
+                "content": [
+                    {"type": "thinking", "thinking": "{}"},
+                    {"type": "text", "text": 'Sure: {"caption": "A man waits, plain grey background."} {x}'},
+                ],
+            }
+        )
+        self.assertEqual(outcome["result"]["caption"], "A man waits, plain grey background.")
+
+    def test_the_request_leaves_room_for_thinking_and_asks_for_little(self) -> None:
+        outcome = self.ask_with(
+            {"stop_reason": "end_turn", "content": [{"type": "text", "text": '{"caption": "A man waits."}'}]}
+        )
+        body = outcome["call"].call_args.kwargs["body"]
+        self.assertGreaterEqual(body["max_tokens"], 2000)
+        self.assertEqual(body["output_config"], {"effort": "low"})
+        self.assertNotIn("assistant", [m["role"] for m in body["messages"]])  # no prefill: a 400
+        text = body["messages"][0]["content"][1]["text"]
+        self.assertIn("nothing else", text)
+        self.assertIn("no code fence", text)
+
+    def test_the_estimate_covers_thinking(self) -> None:
+        self.assertEqual(caption.estimate(40), Decimal("0.0200"))
+        self.assertLess(caption.estimate(40), Decimal("0.03"))
+
     def test_a_long_caption_is_cut_at_a_word(self) -> None:
         result = caption.parse_answer(json.dumps({"caption": "word " * 200}))
         self.assertLessEqual(len(result["caption"]), caption.MAX_CAPTION_CHARS)
         self.assertTrue(result["caption"].endswith("word"))
+
+    def test_a_cut_off_caption_is_a_problem(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            image = make_dataset(Path(name), count=1)[0]
+            cap = stylelib.caption_path(image)
+            cap.write_text("gnl-style, A man in a coat stands on a street beside a\n")
+            self.assertTrue(any("full stop" in p for p in caption.caption_problems(image)))
+            cap.write_text("gnl-style, A man in a coat stands on a plain grey background.\n")
+            self.assertEqual(caption.caption_problems(image), [])
 
     def test_style_words_are_found_whole_only(self) -> None:
         self.assertEqual(caption.style_words_in("a painted 3D render"), ["3d", "painted", "render"])
@@ -439,6 +521,20 @@ class CompareTest(unittest.TestCase):
             self.assertEqual(stylelib.FICTIONAL_PERSON in text, item not in scenes)
         for word in ("child", "kid", "teen", "boy", "girl", "baby"):
             self.assertNotIn(word, json.dumps(prompts).lower().replace("girlfriend", ""))
+
+    def test_set_two_uses_the_same_brief(self) -> None:
+        fixed = compare.load_prompts()
+        data = compare.load_prompts(Path(compare.__file__).with_name("test_prompts_set2.json"))
+        prompts = data["prompts"]
+        self.assertEqual([p["id"] for p in prompts], ["p11", "p12", "p13"])
+        self.assertEqual({p["seed"] for p in prompts} & {p["seed"] for p in fixed["prompts"]}, set())
+        for key in ("template", "negative", "safeguard"):
+            self.assertEqual(data[key], fixed[key])
+        for item in prompts:
+            self.assertNotIn("[", compare.house_prompt(data, item))
+        for word in ("child", "kid", "teen", "boy", "girl", "baby"):
+            self.assertNotIn(word, json.dumps(prompts).lower())
+        self.assertEqual(run_quiet(compare.main, ["--prompts", "/nonexistent.json"])[0], 2)
 
     def test_requests(self) -> None:
         data = compare.load_prompts()
