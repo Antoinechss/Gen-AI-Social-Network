@@ -39,14 +39,14 @@ interface Row {
 
 /** Top to bottom: you, plans, settings, then About and legal. */
 const YOU: Row[] = [
-  { label: 'Spawn my genial', href: '/spawn-flow', icon: 'sparkles' },
+  { label: 'Spawn my genial', href: '/spawn-flow', icon: 'genial' },
   { label: 'My genials', href: '/genial', icon: 'user' },
   { label: 'Saved', href: '/me/saved', icon: 'bookmark' },
   { label: 'Liked', href: '/me/liked', icon: 'heart' },
   { label: 'Following', href: '/me/following', icon: 'user' },
 ];
 
-const PLANS: Row[] = [{ label: 'Plans and Sparks', href: '/plans', icon: 'ticket' }];
+const PLANS: Row[] = [{ label: 'Plans and Sparks', href: '/plans', icon: 'spark' }];
 
 const SETTINGS: Row[] = [
   { label: 'Blocked users', href: '/me/blocks', icon: 'close' },

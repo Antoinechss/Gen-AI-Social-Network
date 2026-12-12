@@ -341,6 +341,12 @@ truth. ESLint rejects colour literals anywhere else in `src/`.
 
 The tab bar shows icons only; their names are its accessibility labels.
 
+Brand art: `assets/logo.svg` is the logo (also drawn by `components/brand/LogoMark.tsx`, with its colours in
+`colors.logo`, used by nothing else). The app icon files in `assets/` come from it with `rsvg-convert`
+(`icon.png` 1024 without alpha; Android foreground, background and monochrome; favicon); a new icon needs a
+new native build, an EAS Update doesn't change it. The `genial` and `spark` icons in `Icon.tsx` are drawn from
+the logo: `ICON_SOLIDS` holds their filled lenses (even-odd, the glint is a hole).
+
 Rules:
 
 - **Gradient, sparingly**, only for:

@@ -60,18 +60,25 @@ export default function PlansScreen() {
         );
       })}
 
-      <Text variant="title" accessibilityRole="header">
-        Sparks
-      </Text>
+      <View style={styles.sectionTitle}>
+        <Icon name="spark" size={24} color={colors.text.primary} />
+        <Text variant="title" accessibilityRole="header">
+          Sparks
+        </Text>
+      </View>
       <Text>{SPARKS_LINE}</Text>
-      <Text tone="secondary">
-        {SPARK_COSTS.map((c) => `${c.what}: ${c.sparks} Sparks`).join(' · ')}
-      </Text>
+      <View style={styles.costs}>
+        <Icon name="spark" size={16} color={colors.text.secondary} />
+        <Text tone="secondary" style={styles.costsText}>
+          {SPARK_COSTS.map((c) => `${c.what}: ${c.sparks} Sparks`).join(' · ')}
+        </Text>
+      </View>
       <Text accessibilityLiveRegion="polite" tone="secondary">
         {sparks > 0 ? `You have ${sparks} Sparks on this phone. ${DEMO_NOTE}.` : 'No Sparks yet.'}
       </Text>
       {PACKS.map((pack) => (
         <View key={pack.key} style={[styles.card, styles.row]}>
+          <Icon name="spark" size={24} color={colors.text.primary} />
           <View style={styles.packText}>
             <Text variant="heading">{pack.sparks} Sparks</Text>
             <Text tone="secondary">{euro(pack.cents)}</Text>
@@ -119,4 +126,7 @@ const styles = StyleSheet.create({
   include: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   includeText: { flex: 1 },
   packText: { flex: 1 },
+  sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  costs: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  costsText: { flex: 1 },
 });

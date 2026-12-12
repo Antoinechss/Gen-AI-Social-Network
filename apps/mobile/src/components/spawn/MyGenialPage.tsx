@@ -54,7 +54,7 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
 
         <Button
           title="Nudge"
-          icon="sparkles"
+          icon="spark"
           onPress={() =>
             Alert.alert(
               'Nudges are coming soon',
@@ -70,7 +70,7 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
         <ListRow
           title="Plans and Sparks"
           subtitle="Demo: no payment"
-          left={<Icon name="ticket" size={20} color={colors.text.primary} />}
+          left={<Icon name="spark" size={20} color={colors.text.primary} />}
           onPress={() => router.push('/plans')}
         />
         <ListRow

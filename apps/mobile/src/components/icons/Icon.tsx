@@ -1,6 +1,6 @@
 /**
  * Line icons on a 24px grid. Paths from Lucide (https://lucide.dev, ISC licence),
- * except `glitch`, which is ours.
+ * except `glitch`, `genial` and `spark`, which are ours (the last two are drawn from the logo).
  */
 import type { ReactElement } from 'react';
 import Svg, { Circle, G, Path } from 'react-native-svg';
@@ -69,7 +69,29 @@ export const ICON_PATHS = {
   check: ['M20 6 9 17l-5-5'],
   antenna: ['M2 12 7 2', 'm7 12 5-10', 'm12 12 5-10', 'm17 12 5-10', 'M4.5 7h15', 'M12 16v6'],
   glitch: ['M3 6h11', 'M18 6h3', 'M6 12h15', 'M2 12h1', 'M3 18h5', 'M12 18h8'],
+  /** The genial's head: hair, face and the glasses' band. Its lenses are in `ICON_SOLIDS`. */
+  genial: [
+    'M16.91 2.37 C16.41 3.2 15.67 3.99 14.35 3.99 C13.36 3.99 12.54 3.69 10.89 3.69 C9.07 3.69 7.59 4.85 7.06 6.56 C4.95 7.32 3.79 8.97 3.79 11.12 V13.43 A8.21 8.21 0 0 0 20.21 13.43 V11.12 C20.21 8.97 19.47 7.32 18.06 6.58',
+    'M16.91 2.37 C17.82 3.36 18.23 4.52 17.98 5.84 C17.65 7.49 15.84 8.56 13.77 8.56 C12.37 8.56 11.38 8.15 10.56 7.52',
+    'M3.79 12.07 H5.28',
+    'M18.72 12.07 H20.21',
+    'M10.89 12.24 Q11.99 11.65 13.08 12.24',
+  ],
+  /** Sparks: one lens of the logo. All of it is in `ICON_SOLIDS`. */
+  spark: [],
 } as const;
+
+/**
+ * Filled shapes, drawn in the icon colour with the even-odd rule so a second subpath cuts a
+ * hole. The lenses of the logo are solid with a diagonal glint cut out.
+ */
+export const ICON_SOLIDS: Partial<Record<IconName, readonly string[]>> = {
+  genial: [
+    'M5.06 12.9a3.05 3.05 0 1 0 6.11 0a3.05 3.05 0 1 0 -6.11 0ZM9.06 10.78A2.32 2.32 0 0 0 6.17 14.16Z',
+    'M12.78 12.9a3.05 3.05 0 1 0 6.11 0a3.05 3.05 0 1 0 -6.11 0ZM16.78 10.78A2.32 2.32 0 0 0 13.89 14.16Z',
+  ],
+  spark: ['M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0ZM14.94 5.4A7.22 7.22 0 0 0 5.94 15.93Z'],
+};
 
 /** Circles some icons add to their paths: [cx, cy, r]. */
 const ICON_CIRCLES: Partial<Record<IconName, [number, number, number][]>> = {
@@ -130,6 +152,9 @@ export function Icon({
           <Circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} />
         ))}
       </G>
+      {(ICON_SOLIDS[name] ?? []).map((d) => (
+        <Path key={d} d={d} fill={color} fillRule="evenodd" />
+      ))}
     </Svg>
   );
 }

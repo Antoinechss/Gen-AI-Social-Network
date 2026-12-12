@@ -48,6 +48,17 @@ export const colors = {
     bg: 'rgba(0,0,0,0.55)',
     border: 'rgba(255,255,255,0.7)',
   },
+  /**
+   * The logo's own palette (assets/logo.svg). Only the logo art uses it: the app's UI stays
+   * neutral and takes no accent from it.
+   */
+  logo: {
+    navy: '#0E1530',
+    pink: '#FF5094',
+    pinkShade: '#C72E6E',
+    ink: '#000000',
+    glint: '#FFFFFF',
+  },
   ink,
   danger: '#B3261E',
   /** The globe in space. Its land takes the brand gradient. */
