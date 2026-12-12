@@ -1,7 +1,8 @@
 """The voice bake-off: `uv run python -m genai_social.bakeoff <command>`.
 
   plan                what round 1 would ask for, and its worst-case cost (free)
-  round1 --paid       make the voices (paid; needs FAL_KEY and the Langfuse keys)
+  round1 --paid --max-usd N  make the voices (paid; needs FAL_KEY and the Langfuse keys;
+                      without --max-usd it prints the estimate and sends nothing)
   relabel             draw new letters for what is made (free: files are renamed)
   page                write the blind page (page/index.html), from what is made
 
@@ -30,6 +31,7 @@ from genai_social.bakeoff.run import (
     relabel,
     worst_case_usd,
 )
+from genai_social.llm.gate import SpendGate
 from genai_social.llm.prices import load_price_book
 from genai_social.settings import MissingCredentials, Settings
 
@@ -54,18 +56,30 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     paid = commands.add_parser("round1")
     paid.add_argument("--paid", action="store_true", help="say you mean it")
     paid.add_argument("--only", nargs="*", help="item keys, e.g. livia/minimax")
+    paid.add_argument(
+        "--max-usd",
+        type=Decimal,
+        help="the most this run may spend; without it, the estimate is printed and "
+        "nothing is sent",
+    )
     commands.add_parser("relabel")
     commands.add_parser("page")
     return parser.parse_args(argv)
 
 
-def show_plan(out: Callable[[str], None]) -> None:
+def show_plan(out: Callable[[str], None], only: set[str] | None = None) -> None:
+    """The model, the number of calls and the estimated USD of each: what round 1 would
+    send, and nothing is sent."""
     prices = load_price_book()
     costs = worst_case_usd(prices, datetime.now(UTC))
-    out(f"{len(TEXT)} characters of text for every voice")
-    for item in items():
+    chosen = [i for i in items() if not only or i.key in only]
+    out(f"{len(TEXT)} characters of text for every voice; one call each:")
+    for item in chosen:
         out(f"  {item.key:16} {DESIGN_MODELS[item.model]:55} USD {costs[item.key]:.4f}")
-    out(f"worst case, all: USD {sum(costs.values(), Decimal(0)):.4f}")
+    out(
+        f"{len(chosen)} call(s), estimated total: "
+        f"USD {sum((costs[i.key] for i in chosen), Decimal(0)):.4f}"
+    )
 
 
 async def round1(
@@ -79,6 +93,12 @@ async def round1(
 
     if not args.paid:
         out("round 1 is paid: run it with --paid after `plan`")
+        return 2
+    if args.max_usd is None:
+        show_plan(out, set(args.only) if args.only else None)
+        out(
+            "Nothing was sent. Run it again with --max-usd AMOUNT (at least the total)."
+        )
         return 2
     if settings.fal_key is None:
         raise MissingCredentials("missing FAL_KEY")
@@ -94,6 +114,7 @@ async def round1(
             daily_budget_eur=settings.daily_budget_eur,
             weekly_media_budget_eur=settings.weekly_media_budget_eur,
             usd_to_eur=settings.usd_to_eur,
+            gate=SpendGate(args.max_usd, out=out),
         )
         runner = Round1(args.dir, HttpsClient(), settings.fal_key, calls, prices)
         made = await runner.run(set(args.only) if args.only else None)

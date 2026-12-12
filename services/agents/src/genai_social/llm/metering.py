@@ -24,6 +24,7 @@ from genai_social.llm.budget import (
     CostReservation,
     Settlement,
 )
+from genai_social.llm.gate import SpendGate
 from genai_social.llm.gateway import FailedCall, ProviderFailure, provider_failure
 from genai_social.llm.prices import (
     ComputedCost,
@@ -66,7 +67,11 @@ class PaidCalls:
         usd_to_eur: Decimal,
         persona_daily_budget_eur: Decimal | None = None,
         clock: Callable[[], datetime] = _utcnow,
+        gate: SpendGate | None = None,
     ) -> None:
+        """`gate`: a command's spend gate (llm/gate.py): it logs every call and refuses
+        the ones that would pass its cap. None for agents' workers."""
+        self._gate = gate
         self._ledger = ledger
         self._prices = prices
         self._personas = personas
@@ -176,9 +181,14 @@ class PaidCalls:
                 usd_to_eur=self._usd_to_eur,
             ),
         )
+        admitted = max(estimate, worst_case_usd)
+        if self._gate is not None:
+            self._gate.admit(model, 1, admitted)  # before anything is reserved or sent
         try:
             await self._ledger.reserve(reservation)
         except BudgetExceeded as exc:
+            if self._gate is not None:
+                self._gate.refund(admitted)
             logger.warning(
                 "@%s %s (%s) not sent: %s", handle, step, tier or category, exc
             )
