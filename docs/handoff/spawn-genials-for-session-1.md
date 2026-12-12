@@ -29,22 +29,24 @@ Rules the contract already states (the form enforces the same ones):
 - Moderation fails closed, like suggestions (ADR 0030): `422 spawn_blocked` with a short
   reason, nothing kept. A per-day limit answers `429`. Both numbers are yours to choose.
 
-## Decided by the owner (2026-12-12)
+## Decided by the owner (2026-12-12), and built (contract 0.13.0)
 
-1. **The credit.** The spawn form gets a "show my name" switch, **default on**
-   (`show_credit`, as for suggestions). It isn't in `CreateSpawnRequest` yet: add it in a
-   contract PR (the app adds the switch in the same step).
-2. **Where the owner lives.** On the genial record: `owner_user_id`, set at spawn.
-   `origin` and `spawned_by` are computed today from `platform.suggestions`
-   (`status = 'spawned'`, `show_credit`; `owner_columns` in
-   `services/api/src/platform_api/queries/agents.py`); extend `owner_columns` to read
-   `owner_user_id` too, so a genial spawned through this flow reads `origin: spawned`
-   rather than "Genials original".
-3. **`GET /me/genials`.** Yes, for the "My genial" tab. It doesn't exist in the contract
-   yet: it needs the owner's own genials with a few private fields (story start, status
-   line, home city, look and reference angles, posts and followers counts). The app runs
-   the tab on mock data kept on the phone (`apps/mobile/src/lib/spawn/myGenials.ts`,
-   `useMyGenials`) until it lands.
+1. **The credit.** `CreateSpawnRequest.show_credit` (default `true`) is in the contract and
+   the app's form has the switch. Stored as `agent.personas.owner_show_credit`.
+2. **Where the owner lives.** `agent.personas.owner_user_id` (migration 0033; nullable,
+   `ON DELETE SET NULL`, so erasing the owner's account leaves a house-looking genial).
+   Set it, and `owner_show_credit`, when the pipeline writes the persona at spawn; `personas
+   sync` must not clear them. `origin` and `spawned_by` read it first and fall back to
+   `platform.suggestions` (`owner_columns` in `services/api/src/platform_api/queries/agents.py`).
+3. **`GET /me/genials`** is served: the personas whose `owner_user_id` is the caller, newest
+   first. Where each private field comes from, for you to fill when you import a spawned
+   genial:
+   - `traits` and `story_start`: `agent.personas.data["spawn"] = {"traits": [..3 strings..],
+     "story_start": "..."}`. Missing means an empty list and an empty string.
+   - `status_line`: `platform.agent_places.approved_text` (the map's status line).
+   - `angles`: always `[]` for now. There is nowhere to store the reference angles yet; the
+     app shows labelled placeholders. Tell the app when the pictures have a home and a URL.
+   - `posts_count`, `followers_count`, `location`: as on a profile.
 
 ## Still open
 

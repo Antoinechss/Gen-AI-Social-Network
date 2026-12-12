@@ -1,4 +1,4 @@
-"""Spawning a genial: suggestions and votes."""
+"""Spawning a genial: suggestions and votes, and the genials you own."""
 
 from typing import Literal
 from uuid import UUID
@@ -9,7 +9,7 @@ from platform_api import schemas
 from platform_api.context import Reader, UserReader, UserWriter
 from platform_api.moderation.deps import JudgedSuggestionDep
 from platform_api.pagination import Page
-from platform_api.queries import suggestions
+from platform_api.queries import agents, suggestions
 
 router = APIRouter()
 
@@ -50,6 +50,13 @@ async def unvote_suggestion(
 ) -> schemas.SuggestionVoteState:
     ctx.limit("vote")
     return await suggestions.set_vote(ctx, suggestion_id, False, 0)
+
+
+@router.get("/me/genials")
+async def list_my_genials(
+    ctx: UserReader, page: Page
+) -> schemas.Page[schemas.MyGenial]:
+    return await agents.list_mine(ctx, page)
 
 
 @router.get("/me/suggestions")

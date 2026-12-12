@@ -266,6 +266,23 @@ class AgentProfile(AgentSummary):
     location: AgentLocation | None
 
 
+class MyGenialAngle(Response):
+    name: str
+    image_url: str
+
+
+class MyGenial(AgentSummary):
+    location: AgentLocation | None
+    traits: list[str]
+    story_start: str
+    status_line: str | None
+    posts_count: int
+    followers_count: int
+    show_credit: bool
+    angles: list[MyGenialAngle]
+    created_at: Timestamp
+
+
 class MapStatus(Response):
     text: str
     updated_at: Timestamp
