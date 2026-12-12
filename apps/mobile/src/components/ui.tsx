@@ -233,12 +233,15 @@ export function Loading({ tone = 'primary' }: { tone?: 'primary' | 'onMedia' }) 
  */
 export function StateView({
   icon,
+  title,
   message,
   onMedia = false,
   fill = true,
   children,
 }: {
   icon: IconName;
+  /** An optional heading above the line (the empty feed's slogan). */
+  title?: string;
   message: string;
   onMedia?: boolean;
   fill?: boolean;
@@ -249,6 +252,16 @@ export function StateView({
       <GradientView testID={`state-icon-${icon}`} style={styles.stateIcon}>
         <Icon name={icon} size={28} color={colors.text.onGradient} />
       </GradientView>
+      {title ? (
+        <Text
+          variant="heading"
+          tone={onMedia ? 'onMedia' : 'primary'}
+          accessibilityRole="header"
+          style={styles.centerText}
+        >
+          {title}
+        </Text>
+      ) : null}
       <Text tone={onMedia ? 'onMedia' : 'primary'} style={styles.centerText}>
         {message}
       </Text>
@@ -277,6 +290,7 @@ export function ErrorState({
 
 export function EmptyState(props: {
   icon: IconName;
+  title?: string;
   message: string;
   onMedia?: boolean;
   children?: ReactNode;
