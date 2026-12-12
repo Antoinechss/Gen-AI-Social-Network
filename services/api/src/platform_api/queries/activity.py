@@ -22,6 +22,7 @@ from platform_api.tables import (
     FollowRow,
     PostRow,
     UserRow,
+    live_post,
 )
 
 Mine = aliased(CommentRow, name="mine")
@@ -43,7 +44,7 @@ def _replies(me: UUID) -> Select[*tuple[Any, ...]]:
             Mine.user_id == me,  # so it isn't deleted: tombstones have no author
             CommentRow.user_id.is_distinct_from(me),
             CommentRow.deleted_at.is_(None),
-            PostRow.status == "published",
+            live_post(),
             visible(CommentRow, me),
         )
     )
@@ -63,7 +64,7 @@ def _likes(me: UUID) -> Select[*tuple[Any, ...]]:
         .where(
             Mine.user_id == me,
             CommentLikeRow.user_id != me,
-            PostRow.status == "published",
+            live_post(),
             not_blocked(CommentLikeRow.user_id, me),
             visible(Mine, me),
         )
@@ -80,7 +81,7 @@ def _new_posts(me: UUID) -> Select[*tuple[Any, ...]]:
             and_(FollowRow.persona_id == PostRow.persona_id, FollowRow.user_id == me),
         )
         .where(
-            PostRow.status == "published",
+            live_post(),
             PostRow.published_at >= FollowRow.created_at,
         )
     )

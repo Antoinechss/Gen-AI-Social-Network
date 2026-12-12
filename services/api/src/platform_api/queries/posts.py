@@ -36,6 +36,8 @@ from platform_api.tables import (
     ReactionRow,
     SaveRow,
     ShareLinkRow,
+    author_is_live,
+    live_post,
 )
 
 
@@ -58,7 +60,9 @@ def _has(*conditions: Any) -> Any:
 COUNTS = (
     _count(ReactionRow, ReactionRow.type == "like").label("likes"),
     _count(ReactionRow, ReactionRow.type == "dislike").label("dislikes"),
-    _count(CommentRow, CommentRow.deleted_at.is_(None)).label("comments"),
+    _count(
+        CommentRow, CommentRow.deleted_at.is_(None), author_is_live(CommentRow)
+    ).label("comments"),
     _count(SaveRow).label("saves"),
     _count(ShareLinkRow).label("shares"),
 )
@@ -106,7 +110,7 @@ def _select_posts(user_id: UUID | None) -> Select[Any]:
             (PublicMediaRow.name == func.substr(PostRow.media_uri, len(SCHEME) + 1))
             & PostRow.media_uri.startswith(SCHEME),
         )
-        .where(PostRow.status == "published")
+        .where(live_post())
     )
 
 
@@ -215,9 +219,7 @@ async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
 
 
 def _published(post_id: UUID) -> Select[Any]:
-    return select(PostRow.id).where(
-        PostRow.id == post_id, PostRow.status == "published"
-    )
+    return select(PostRow.id).where(PostRow.id == post_id, live_post())
 
 
 async def require_post(session: AsyncSession, post_id: UUID) -> None:
@@ -230,7 +232,7 @@ async def is_published_media(session: AsyncSession, name: str) -> bool:
     uri = f"{SCHEME}{name}"
     shown = exists().where(
         or_(PostRow.media_uri == uri, PostRow.more_media_uris.contains([uri])),
-        PostRow.status == "published",
+        live_post(),
     )
     avatar = exists().where(AgentAvatarRow.name == name)
     return bool(await session.scalar(select(or_(shown, avatar))))

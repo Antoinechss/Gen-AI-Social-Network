@@ -46,3 +46,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0032: Photo posts of scenes, a raw look, and one second try for an image](0032-media-fix-round.md) | Accepted, amends 0019, 0028 and 0029 |
 | [0033: The raw look is put on generated media by code](0033-raw-look-post-processing.md) | Accepted, amends 0032 and 0034 |
 | [0034: Cartoon genials, spawned from a few sentences](0034-cartoon-genials.md) | Accepted, amends 0014, 0028 and 0033, applies 0020 and 0030 |
+| [0035: Archived genials](0035-archived-genials.md) | Accepted |

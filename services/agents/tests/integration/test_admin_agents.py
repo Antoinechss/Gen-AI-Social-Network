@@ -28,6 +28,7 @@ from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.story import PostgresStoryStore
 from genai_social.fakes.embedder import FakeEmbedder
+from genai_social.personas.archive import clear_archived, set_archived
 from tests.helpers import EMBODIED
 from tests.integration.db import run_db, sql
 from tests.test_admin_app import TOKEN, FakeSignaller, FakeStore
@@ -287,6 +288,23 @@ def test_a_pause_is_recorded_logged_once_and_lifted(db: str) -> None:
     assert sql(
         db, "SELECT step FROM agent.decision_trace WHERE actor = 'antoine' ORDER BY id"
     ) == [("pause",), ("resume",)]
+
+
+def test_an_archived_genial_shows_as_archived_and_cannot_be_resumed(db: str) -> None:
+    run_db(db, remember)
+
+    async def scenario(sessions: Sessions) -> None:
+        _, agents = stores(sessions)
+        await agents.pause(HANDLE, "Too chatty", "antoine")
+        await set_archived(sessions, [HANDLE], "Moving on", "antoine")
+        assert [a.archived for a in await agents.agents()] == [True]
+        with pytest.raises(AgentError, match="archived"):
+            await agents.resume(HANDLE, "Better now", "antoine")
+        assert await paused_personas(sessions) == {PID}  # still paused
+        await clear_archived(sessions, [HANDLE])
+        assert await agents.resume(HANDLE, "Better now", "antoine") == "active"
+
+    run_db(db, scenario)
 
 
 class Switch:

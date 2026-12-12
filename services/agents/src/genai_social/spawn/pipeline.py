@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
+from pydantic import ValidationError
+
 from genai_social.agents.reasoning.added_prompt import identity_prompt
 from genai_social.agents.reasoning.ports import MediaClient
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
@@ -27,7 +29,7 @@ from genai_social.spawn.expand import (
 )
 from genai_social.spawn.form import SpawnForm
 from genai_social.spawn.intake import Judge, moderate
-from genai_social.spawn.intro import plan_intro, shots_of
+from genai_social.spawn.intro import IntroPlan, plan_intro, shots_of
 from genai_social.spawn.run import (
     AngleImage,
     CostLine,
@@ -78,6 +80,7 @@ class Spawner:
     async def new(self, form: SpawnForm) -> SpawnRun:
         """Raises Refused (intake.py) for anything but a clear `publish`: no run is
         made, and nothing the person wrote is kept."""
+        self.costs.stage = "moderation"
         await moderate(form, self.config.form, self.judge)
         self.costs.stage = "persona"
         draft = await draft_persona(self.llm, form)
@@ -223,8 +226,15 @@ class Spawner:
     # --- 7: the 15 s intro ---
 
     async def intro(
-        self, run: SpawnRun, *, silent: bool = False, again: bool = False
+        self,
+        run: SpawnRun,
+        *,
+        silent: bool = False,
+        again: bool = False,
+        plan: IntroPlan | None = None,
     ) -> SpawnRun:
+        """`plan`: shots written by a person (`--plan FILE`) instead of the model's. It
+        must fit the limits of config/spawn.toml, like the model's."""
         if run.intro is not None:
             raise StepError("the intro is made already")
         if len(run.angles) < len(self.config.angles):
@@ -244,9 +254,27 @@ class Spawner:
         config = self.config.intro
         self.costs.stage = "intro"
         try:
-            if run.intro_plan is None or run.intro_plan_silent != silent:
-                plan = await plan_intro(self.llm, run.persona, config, silent=silent)
+            if plan is not None:
+                try:
+                    plan = IntroPlan.model_validate(
+                        plan.model_dump(), context={"intro": config}
+                    )
+                except ValidationError as problem:
+                    raise StepError(
+                        f"the plan doesn't fit: {problem.errors()[0]['msg']}"
+                    )
+                if silent:  # nobody speaks without a voice
+                    plan = plan.model_copy(
+                        update={
+                            "shots": tuple(
+                                x.model_copy(update={"says": ""}) for x in plan.shots
+                            )
+                        }
+                    )
                 run.intro_plan, run.intro_plan_silent = plan, silent
+            elif run.intro_plan is None or run.intro_plan_silent != silent:
+                made = await plan_intro(self.llm, run.persona, config, silent=silent)
+                run.intro_plan, run.intro_plan_silent = made, silent
                 self._settle(run)  # kept: running the step again doesn't pay for it
             plan = run.intro_plan
             prompt = (

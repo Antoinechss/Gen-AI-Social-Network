@@ -25,6 +25,7 @@ from platform_api.tables import (
     ShareLinkRow,
     UserRow,
     ViewRow,
+    live_post,
 )
 
 # --- Shares ---
@@ -77,7 +78,7 @@ async def record_views(ctx: Context, batch: schemas.ViewBatch) -> None:
         await ctx.session.scalars(
             select(PostRow.id).where(
                 PostRow.id.in_({event.post_id for event in batch.events}),
-                PostRow.status == "published",
+                live_post(),
             )
         )
     )
@@ -171,7 +172,7 @@ async def _comment_target(ctx: UserContext, comment_id: UUID) -> None:
             .where(
                 CommentRow.id == comment_id,
                 CommentRow.deleted_at.is_(None),
-                PostRow.status == "published",
+                live_post(),
             )
         )
     ).one_or_none()

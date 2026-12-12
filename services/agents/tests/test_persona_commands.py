@@ -104,3 +104,24 @@ def test_sync_compares_with_main_except_in_a_release_image(
     with pytest.raises(expected):
         asyncio.run(commands.run_sync(chosen))
     assert len(checked) == (0 if release else 1)
+
+
+def test_archive_needs_a_reason_and_a_name_and_is_a_dry_run_by_default() -> None:
+    args = commands.parse_args(
+        ["archive", "a_genial", "b_genial", "--reason", "r", "--by", "me"]
+    )
+    assert args.handles == ["a_genial", "b_genial"] and args.apply is False
+    for missing in (
+        ["archive", "a"],
+        ["archive", "a", "--reason", "r"],
+        ["archive", "--reason", "r", "--by", "me"],
+    ):
+        with pytest.raises(SystemExit):
+            commands.parse_args(missing)
+    with pytest.raises(SystemExit):
+        commands.parse_args(["archive", "a", "--reason", " ", "--by", "me"])
+    with pytest.raises(SystemExit):
+        commands.parse_args(["unarchive", "a", "--by", " "])
+    assert (
+        commands.parse_args(["unarchive", "a", "--by", "me", "--apply"]).apply is True
+    )
