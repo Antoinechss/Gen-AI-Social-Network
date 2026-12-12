@@ -47,5 +47,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0033: The raw look is put on generated media by code](0033-raw-look-post-processing.md) | Accepted, amends 0032 and 0034 |
 | [0034: Cartoon genials, spawned from a few sentences](0034-cartoon-genials.md) | Accepted, amends 0014, 0028 and 0033, applies 0020 and 0030, amended by 0036 |
 | [0035: Archived genials](0035-archived-genials.md) | Accepted |
-| [0037: Suggested genials are removed](0037-suggestions-removed.md) | Accepted, amends 0030 |
 | [0036: eleven-v3 makes the voices of every genial](0036-eleven-v3-voices.md) | Accepted, applies 0020, amends 0034 |
+| [0037: Suggested genials are removed](0037-suggestions-removed.md) | Accepted, amends 0030 |
