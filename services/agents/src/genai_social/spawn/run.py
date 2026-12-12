@@ -3,6 +3,8 @@ its own, and a step that is done is never paid twice.
 
     <spawn dir>/<run id>/state.json
     <spawn dir>/<run id>/jobs.json        the media jobs (media/jobs.py), saved before sending
+    <spawn dir>/<run id>/voice_design.json   the voice design jobs (voices.py)
+    <spawn dir>/<run id>/voices/            the voice samples
     <spawn dir>/<run id>/approvals.json   voice approvals: only `spawn approve-voice` adds one
     <spawn dir>/<run id>/assets/personas/<handle>/   the reference images and the voice clip
 """
@@ -47,6 +49,13 @@ class AngleImage(_Record):
     media_uri: str = Field(description="Our own URI for the image.")
 
 
+class VoiceOption(_Record):
+    index: int = Field(ge=1, description="1, 2 or 3, as shown to the person picking.")
+    model: str = Field(description="The design model that made it (fal's id).")
+    clip: str = Field(description="The sample, in the run's folder.")
+    seconds: float = Field(description="How long it lasts.")
+
+
 class VoiceRecord(_Record):
     clip: str = Field(description="The clip, under assets/personas/<handle>/.")
     source: str = Field(
@@ -80,6 +89,8 @@ class SpawnRun(BaseModel):
     looks: list[LookOption] = Field(default_factory=list)
     picked: int | None = None
     angles: list[AngleImage] = Field(default_factory=list)
+    voice_options: list[VoiceOption] = Field(default_factory=list)
+    voice_picked: int | None = None
     voice: VoiceRecord | None = None
     intro_plan: IntroPlan | None = None
     intro_plan_silent: bool = False

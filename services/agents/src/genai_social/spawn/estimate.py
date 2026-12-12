@@ -15,7 +15,7 @@ from genai_social.settings import Settings
 from genai_social.spawn.config import SpawnConfig
 from genai_social.spawn.run import SpawnRun
 
-PAYING = ("new", "looks", "angles", "intro")
+PAYING = ("new", "looks", "angles", "voices", "intro")
 LLM_INPUT_TOKENS = 8000
 """More than any spawn prompt: the estimate is a worst case, like the gate's."""
 VOICE_CREATE = Units(requests=1)
@@ -90,6 +90,21 @@ def estimate(
         lines.append(
             _fal(prices, from_reference, Units(images=1), "reference angles", count)
         )
+    elif command == "voices" and real_media and media.voice_design:
+        units = Units(characters=len(config.voice.text))
+        lines.append(
+            _fal(prices, media.voice_design, units, "design the voice samples", 1)
+        )
+        if media.voice_design_fallback:
+            lines.append(
+                _fal(
+                    prices,
+                    media.voice_design_fallback,
+                    units,
+                    "only if the first fails: its fallback",
+                    1,
+                )
+            )
     elif command == "intro" and run is not None:
         if real_llm and not plan_given and run.intro_plan is None:
             lines.append(models("SpawnIntroPlan", "mid", "plan the intro's shots"))

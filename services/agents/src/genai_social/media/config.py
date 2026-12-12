@@ -43,6 +43,8 @@ class ProviderConfig(_Strict):
     image: str | None = None
     image_with_references: str | None = None
     voice: str | None = None
+    voice_design: str | None = None
+    voice_design_fallback: str | None = None
     image_lora: str | None = None
     image_lora_with_references: str | None = None
     lora_image_sizes: Mapping[str, tuple[int, int]] = Field(default_factory=dict)

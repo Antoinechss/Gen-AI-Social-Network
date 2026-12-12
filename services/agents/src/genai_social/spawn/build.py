@@ -18,11 +18,13 @@ from genai_social.spawn.fakes import (
     Costs,
     FakeSpawnLLM,
     FakeSpawnMedia,
+    FakeVoiceDesigner,
     PublishingJudge,
 )
 from genai_social.spawn.pipeline import CostSource, Spawner
 from genai_social.spawn.run import RunStore
 from genai_social.spawn.style import Subject, load_style
+from genai_social.spawn.voices import VoiceDesigner
 
 
 class NotAllowed(RuntimeError):
@@ -80,10 +82,12 @@ async def open_spawner(
             storage=storage,
             store=store,
             costs=costs,
+            designer=lambda run_id: FakeVoiceDesigner(store.folder(run_id)),
         )
         return
 
-    from genai_social.llm.prices import load_price_book
+    from genai_social.bakeoff.run import to_mp3
+    from genai_social.llm.prices import Units, load_price_book
     from genai_social.media.config import load_media_config
     from genai_social.media.fal import FalMediaClient
     from genai_social.media.frames import FfmpegFrames
@@ -92,6 +96,7 @@ async def open_spawner(
     from genai_social.spawn.calls import SpawnCalls
     from genai_social.spawn.frames import CartoonFrames
     from genai_social.spawn.jobs import FileMediaJobs
+    from genai_social.spawn.voices import FalVoiceDesigner
 
     settings.check_credentials()
     engine = create_engine(settings.database_url)
@@ -146,6 +151,30 @@ async def open_spawner(
                 assets=folder,
             )
 
+        voice_models = tuple(
+            m
+            for m in (
+                media_config.provider.voice_design,
+                media_config.provider.voice_design_fallback,
+            )
+            if m
+        )
+        for model in voice_models:  # a model with no price doesn't start
+            calls.check_price(f"fal/{model}", Units(characters=1))
+
+        def designer_for(run_id: str) -> VoiceDesigner:
+            if not (real_media and voice_models):
+                return FakeVoiceDesigner(store.folder(run_id))
+            return FalVoiceDesigner(
+                store.folder(run_id),
+                HttpsClient(),
+                settings.fal_key,  # type: ignore[arg-type]  # checked above
+                calls,
+                load_price_book(),
+                models=voice_models,
+                convert=to_mp3,
+            )
+
         taken = tuple(
             p.core.handle for p in await PostgresPersonaRepository(sessions).all()
         )
@@ -160,6 +189,7 @@ async def open_spawner(
             costs=_costs(calls),
             taken_handles=taken,
             clip_seconds=_clip_seconds,
+            designer=designer_for,
         )
     finally:
         await _flush(tracer)

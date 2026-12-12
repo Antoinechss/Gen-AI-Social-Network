@@ -6,6 +6,8 @@
   looks [--redo]           three options of the look, front view
   pick N                   keep option N
   angles                   the reference set of the picked look
+  voices                   make the voice samples (eleven-v3, one call) to pick from
+  pick-voice N             the spawner's choice: sample N becomes the voice clip
   voice CLIP               attach a 5 to 30 s mp3 or wav as the voice
   approve-voice --by NAME  the owner's approval to create the provider's voice from it
   intro [--silent] [--plan F]  the 15 s intro video (the model's shots, or yours in F)
@@ -75,6 +77,10 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     pick.add_argument("number", type=int)
     angles = commands.add_parser("angles")
     angles.add_argument("--again", action="store_true", help=AGAIN)
+    voices = commands.add_parser("voices")
+    voices.add_argument("--again", action="store_true", help="a new call, paid again")
+    pick_voice = commands.add_parser("pick-voice")
+    pick_voice.add_argument("number", type=int)
     voice = commands.add_parser("voice")
     voice.add_argument("clip", type=Path)
     voice.add_argument("--source", default="a clip given by the owner")
@@ -97,7 +103,10 @@ def describe(run: SpawnRun, out: Callable[[str], None]) -> None:
     core = run.persona.core
     out(f"run {run.run_id}: {core.display_name} (@{core.handle})")
     out(f"  looks: {len(run.looks)}/3, picked: {run.picked or 'none'}")
-    out(f"  angles: {len(run.angles)}, voice: {'yes' if run.voice else 'no'}")
+    out(
+        f"  angles: {len(run.angles)}, voice samples: {len(run.voice_options)}, "
+        f"voice: {'yes' if run.voice else 'no'}"
+    )
     out(f"  intro: {'made' if run.intro else 'not yet'}")
     for stage in dict.fromkeys(c.stage for c in run.costs):
         out(f"  cost, {stage}: USD {run.cost_of(stage):.4f}")
@@ -184,6 +193,14 @@ async def dispatch(
     elif command == "angles":
         run = await spawner.angles(run, again=args.again)
         out(f"made {len(run.angles)} more angles")
+    elif command == "voices":
+        run = await spawner.voices(run, again=args.again)
+        out(
+            f"made {len(run.voice_options)} samples: pick one with `spawn pick-voice N`"
+        )
+    elif command == "pick-voice":
+        run = spawner.pick_voice(run, args.number)
+        out(f"picked sample {args.number}: next `spawn approve-voice` (the owner's)")
     elif command == "voice":
         run = spawner.attach_voice(run, args.clip, args.source)
         out("attached the voice clip; the provider's voice still needs approve-voice")
