@@ -273,6 +273,11 @@ class MyGenialAngle(Response):
     image_url: str
 
 
+class MyGenialIntro(Response):
+    status: Literal["pending", "making", "in_review", "remake", "approved", "rejected"]
+    remakes_left: Literal[0, 1]
+
+
 class MyGenial(AgentSummary):
     location: AgentLocation | None
     personality: str
@@ -281,6 +286,8 @@ class MyGenial(AgentSummary):
     posts_count: int
     followers_count: int
     show_credit: bool
+    visibility: Literal["hidden", "public"]
+    intro: MyGenialIntro
     angles: list[MyGenialAngle]
     created_at: Timestamp
 

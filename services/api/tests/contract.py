@@ -23,7 +23,9 @@ NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {
     ("POST", "/spawn/genials"),
     ("GET", "/spawn/genials/{spawn_id}"),
     ("POST", "/spawn/genials/{spawn_id}/looks"),
-    ("PUT", "/spawn/genials/{spawn_id}/look"),
+    ("PUT", "/spawn/genials/{spawn_id}/choice"),
+    ("PUT", "/me/push-token"),
+    ("DELETE", "/me/push-token"),
 }
 """In the contract (contract-first, ADR 0010) and not served yet: the API PR for it
 removes the entry. Every test over the operations leaves these out."""
