@@ -1,8 +1,9 @@
 """Wires a Spawner from the settings: fakes by default, the real backends when the
 settings say so and the person ran the command with --paid (ADR 0034)."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from decimal import Decimal
 from pathlib import Path
 
 from genai_social.agents.reasoning.ports import MediaClient, PersonaRepository
@@ -10,6 +11,7 @@ from genai_social.container import _flush, build_llm, build_storage, build_trace
 from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.llm.gate import SpendGate
 from genai_social.settings import BackendNotReady, Settings
 from genai_social.spawn.config import SpawnConfig, load_spawn_config
 from genai_social.spawn.fakes import (
@@ -39,10 +41,17 @@ class _NoPersonas:
 
 @asynccontextmanager
 async def open_spawner(
-    settings: Settings, *, paid: bool, config: SpawnConfig | None = None
+    settings: Settings,
+    *,
+    paid: bool,
+    max_usd: Decimal | None = None,
+    out: Callable[[str], None] = print,
+    config: SpawnConfig | None = None,
 ) -> AsyncIterator[Spawner]:
-    """Raises NotAllowed for a paid backend without `paid`, BackendNotReady for a
-    media backend that can't do a spawn (Replicate has no voices)."""
+    """Raises NotAllowed for a paid backend without `paid` or without `max_usd` (the
+    spend gate's cap, llm/gate.py: every paid call is logged to `out` and refused above
+    it), BackendNotReady for a media backend that can't do a spawn (Replicate has no
+    voices)."""
     config = config or load_spawn_config()
     style = load_style(config)
     store = RunStore(settings.spawn_dir)
@@ -54,6 +63,8 @@ async def open_spawner(
             "the settings use a paid backend: add --paid to say you mean it "
             "(every call still passes the budgets and the cost ledger)"
         )
+    if (real_llm or real_media) and max_usd is None:
+        raise NotAllowed("a paid backend needs --max-usd: the most this run may spend")
     if settings.media_backend == "replicate":
         raise BackendNotReady(
             "GENAI_MEDIA_BACKEND=replicate can't make a spawned genial"
@@ -93,6 +104,7 @@ async def open_spawner(
             prices=load_price_book(),
             personas=persona_repo,
             tracer=tracer,
+            gate=SpendGate(max_usd or 0, out=out),
             daily_budget_eur=settings.daily_budget_eur,
             weekly_media_budget_eur=settings.weekly_media_budget_eur,
             usd_to_eur=settings.usd_to_eur,

@@ -23,6 +23,7 @@ Shared rules:
 - Before changing the architecture (a service, database, provider, framework, the contract process, or how posts are checked, reviewed or paid for), read docs/decisions/README.md and the ADRs that apply. If your change contradicts one, add a new ADR in the same PR.
 - Never commit secrets (.env files are gitignored). Never read a .env file or work around the guard hook: if it blocks something you need, ask.
 - Paid calls need my explicit approval each time. Put what they cost in the PR.
+- Before ANY paid call (fal, ElevenLabs, a model, anything), print the model, the number of calls and the estimated USD total, then wait for my explicit "go". No batch runs without that. The commands that pay enforce it: they print the estimate and stop unless you pass `--max-usd` (the spend gate, services/agents/src/genai_social/llm/gate.py: every call is logged and refused above the cap; the default is 0).
 
 Git workflow (one Claude Code session at a time):
 - One issue = one session = one PR. If there's no issue, ask whether to create one. Put anything else you find in a new issue, not in the same PR.
