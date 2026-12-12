@@ -136,6 +136,9 @@ export const touchTarget = 44;
 
 export const aiDotSize = 8;
 
+/** The drag handle drawn at the top of a sheet. */
+export const sheetGrabber = { width: 36, height: 5 } as const;
+
 /** The gradient tile behind the icon of an empty or error state. */
 export const stateIconSize = 56;
 
@@ -150,4 +153,5 @@ export const tokens = {
   touchTarget,
   aiDotSize,
   scrimAlpha,
+  sheetGrabber,
 } as const;

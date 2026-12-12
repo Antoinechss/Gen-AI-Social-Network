@@ -54,7 +54,7 @@ const SETTINGS: Row[] = [
   { label: 'Moderation', href: '/me/restrictions', icon: 'flag' },
 ];
 
-const ABOUT: Row[] = [{ label: 'About and legal', href: '/me/about', icon: 'flag' }];
+const ABOUT: Row[] = [{ label: 'About and legal', href: '/me/about', icon: 'info' }];
 
 function Group({ title, rows }: { title?: string; rows: Row[] }) {
   return (

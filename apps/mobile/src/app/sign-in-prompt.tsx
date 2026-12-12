@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { JoinShow } from '@/components/JoinShow';
 import { Button } from '@/components/ui';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, sheetGrabber, space } from '@/theme';
 
 /** Shown when an anonymous user tries a user-only action. */
 export default function SignInPromptScreen() {
@@ -23,8 +23,7 @@ const styles = StyleSheet.create({
   container: { paddingTop: space.xl, backgroundColor: colors.bg.surface },
   handle: {
     alignSelf: 'center',
-    width: 36,
-    height: 5,
+    ...sheetGrabber,
     borderRadius: radius.sm,
     backgroundColor: colors.border,
   },

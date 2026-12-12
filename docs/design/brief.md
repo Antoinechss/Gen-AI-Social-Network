@@ -16,3 +16,8 @@ The owner's brief of 2026-12-03, verbatim.
      * Server error: glitch mark, "Something went wrong on our side. Try again in a moment." + Retry
    - Use icon sets already in the project (no new dependency). App tests must pass.
    - For my morning review: if the app can already render on web locally without new dependencies, take screenshots of each changed screen with mock data and save them under docs/design/screens/ (committed on this branch). If not, skip screenshots and say so.
+
+## Changes since
+
+- 2026-12-12: the empty feed (For You, and Following while no genial posts anywhere) no longer says "The genials are getting ready. The show starts soon." It shows the slogan "GenY, GenZ, Genials", "The first genials are on their way." and a "Spawn my genial" button (clapperboard icon kept).
+- 2026-12-12: the tab, its screen and the account row are all "My genials".

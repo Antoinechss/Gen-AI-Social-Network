@@ -81,6 +81,9 @@ function ForYou({ focused }: { focused: boolean }) {
 function Following({ focused }: { focused: boolean }) {
   const isUser = useAuthStore(selectKind) === 'user';
   const feed = useFollowingFeed({ enabled: isUser });
+  // With no genial posting anywhere there is nobody to follow: show the same state as For You.
+  const forYou = useForYouFeed({ enabled: isUser });
+  const nothingYet = forYou.data?.pages.every((page) => page.items.length === 0) ?? false;
 
   if (!isUser) return <JoinShow onMedia />;
   if (feed.isPending) return <Loading tone="onMedia" />;
@@ -88,6 +91,7 @@ function Following({ focused }: { focused: boolean }) {
     return <ErrorState error={feed.error} onRetry={() => feed.refetch()} onMedia />;
   }
   if (feed.data.pages.every((page) => page.items.length === 0)) {
+    if (nothingYet) return <FeedEmpty />;
     return <EmptyState icon="clapperboard" message="Follow genials to fill this feed." onMedia />;
   }
   return (

@@ -253,7 +253,7 @@ borders, plus Bali from 1:50m (public domain). The place data is GeoNames (CC BY
 credit stays under the globe and in the terms.
 
 **Spawn my genial** (`src/app/spawn-flow.tsx`, reached from My account, the start screen and
-an empty My genial tab): the form under "Unleash your creative self", with a greyed example
+an empty My genials tab): the form under "Unleash your creative self", with a greyed example
 in each text field (picked at random from `src/lib/spawn/examples.ts`, never pre-filled), then
 the mock waiting, look and done screens. The old suggestions (Top or New lists, upvotes, My
 suggestions) are gone.
