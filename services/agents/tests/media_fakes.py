@@ -241,7 +241,12 @@ def media_prices(name: ProviderName) -> list[Price]:
         models.video: video,
         models.video_with_references: video,
     }
-    for model in (models.image, models.image_with_references):
+    for model in (
+        models.image,
+        models.image_with_references,
+        models.image_lora,
+        models.image_lora_with_references,
+    ):
         if model:
             per_model[model] = {"images": Decimal("0.03")}
     if models.voice:

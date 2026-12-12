@@ -15,7 +15,7 @@ from genai_social.agents.schemas.loop import GenerationSpec, Shot
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import VoiceProfile
 from genai_social.llm.prices import PriceBook
-from genai_social.media.config import load_media_config
+from genai_social.media.config import LoraWeight, load_media_config
 from genai_social.media.fal import FalMediaClient
 from genai_social.media.storage import LocalMediaStorage
 from genai_social.spawn.calls import SpawnCalls
@@ -47,7 +47,12 @@ CLIP = b"RIFF clip WAVE"
 
 
 class Lab:
-    def __init__(self, folder: Path, provider: FakeProvider) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        provider: FakeProvider,
+        loras: tuple[LoraWeight, ...] = (),
+    ) -> None:
         self.persona: Persona = build_persona(
             form(), _draft(), style_key="house-v1", angle_names=("a", "b", "c")
         )
@@ -70,6 +75,7 @@ class Lab:
         self.client = FalMediaClient(
             api_key=SecretStr(KEY),
             video_seconds=15,
+            loras=loras,
             config=config.__class__(
                 generation=config.generation.model_copy(
                     update={"poll_interval_s": 0.001}
@@ -279,3 +285,96 @@ def test_a_failed_call_that_was_billed_is_a_cost_of_the_run(tmp_path: Path) -> N
             )
         )
     assert [line.usd for line in made.calls.lines] == [Decimal("0.03")]
+
+
+LORA = LoraWeight("https://v3.fal.media/files/x/lora.safetensors", 0.8)
+FLUX = "blackforestlabs/flux-3/klein/base/"
+
+
+def lora_lab(tmp_path: Path) -> Lab:
+    return Lab(tmp_path, fal_provider(result=[IMAGE_ANSWER], files=[PNG]), (LORA,))
+
+
+def image_spec(**changes: Any) -> GenerationSpec:
+    data: dict[str, Any] = {
+        "media_type": "image",
+        "prompt": f"gnls style, a woman, hand-painted ({FICTIONAL_PERSON})",
+        "negative_prompt": "glossy, big round eyes",
+        "aspect_ratio": "4:5",
+    }
+    return GenerationSpec.model_validate(data | changes)
+
+
+def test_a_style_lora_gets_the_flux_request_not_klings(tmp_path: Path) -> None:
+    made = lora_lab(tmp_path)
+    made.generate(image_spec())
+    [submit] = made.provider.submits
+    assert submit.url.endswith(f"{FLUX}text-to-image/lora")
+    body = submit.body or {}
+    assert body["loras"] == [{"path": LORA.url, "scale": 0.8}]
+    assert body["image_size"] == {"width": 832, "height": 1040}  # 4:5, under 1 MP
+    assert body["negative_prompt"] == "glossy, big round eyes"  # native, not "Avoid:"
+    assert (
+        body["enable_prompt_expansion"] is False
+    )  # fal would rewrite the trigger away
+    assert body["prompt"].startswith("gnls style")
+    assert "Avoid" not in body["prompt"]
+    for kling in ("aspect_ratio", "resolution", "result_type", "image_urls"):
+        assert kling not in body
+
+
+@pytest.mark.parametrize(
+    ("ratio", "size"),
+    [("1:1", (1024, 1024)), ("9:16", (576, 1024)), ("16:9", (1024, 576))],
+)
+def test_every_lora_size_stays_within_one_megapixel(
+    tmp_path: Path, ratio: str, size: tuple[int, int]
+) -> None:
+    made = lora_lab(tmp_path)
+    made.generate(image_spec(aspect_ratio=ratio))
+    body = made.provider.submits[0].body or {}
+    width, height = size
+    assert body["image_size"] == {"width": width, "height": height}
+    assert width * height <= 1024 * 1024 and width % 16 == height % 16 == 0
+
+
+def test_the_references_of_a_lora_image_are_named_the_first_image(
+    tmp_path: Path,
+) -> None:
+    made = lora_lab(tmp_path)
+    refs = made.persona.module.reference_images
+    made.generate(image_spec(reference_images=refs[:1]))
+    made.generate(image_spec(reference_images=refs[:3]))
+    one, three = (s.body or {} for s in made.provider.submits)
+    assert made.provider.submits[0].url.endswith(f"{FLUX}edit-image/lora")
+    assert len(one["image_urls"]) == 1 and len(three["image_urls"]) == 3
+    assert "as in the first image" in one["prompt"] and "@Image" not in one["prompt"]
+    assert "the 3 images" in three["prompt"]
+
+
+def test_no_negative_prompt_is_sent_when_there_is_none(tmp_path: Path) -> None:
+    made = lora_lab(tmp_path)
+    made.generate(image_spec(negative_prompt=""))
+    assert "negative_prompt" not in (made.provider.submits[0].body or {})
+
+
+def test_a_lora_image_is_priced_per_image_and_a_video_is_still_kling(
+    tmp_path: Path,
+) -> None:
+    made = Lab(
+        tmp_path,
+        fal_provider(result=[IMAGE_ANSWER, VIDEO_ANSWER], files=[PNG, MP4]),
+        (LORA,),
+    )
+    made.generate(image_spec())
+    [reservation] = made.ledger.reservations.values()
+    assert reservation.worst_case_usd == Decimal(
+        "0.03"
+    )  # one image, at the test's price
+    made.generate(made.spec())
+    assert made.provider.submits[1].url.endswith("kling/v4/reference-to-video")
+
+
+def test_at_most_three_loras(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="at most 3"):
+        Lab(tmp_path, fal_provider(), (LORA,) * 4)

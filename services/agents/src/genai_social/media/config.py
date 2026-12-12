@@ -26,6 +26,15 @@ class GenerationConfig(_Strict):
     max_file_mb: int = Field(gt=0)
 
 
+@dataclass(frozen=True)
+class LoraWeight:
+    """A style LoRA for the image endpoints that take one: where its weights are, and
+    how strongly they apply."""
+
+    url: str
+    scale: float = 1.0
+
+
 class ProviderConfig(_Strict):
     """Model ids are the provider's own. None: it can't do that."""
 
@@ -34,6 +43,10 @@ class ProviderConfig(_Strict):
     image: str | None = None
     image_with_references: str | None = None
     voice: str | None = None
+    image_lora: str | None = None
+    image_lora_with_references: str | None = None
+    lora_image_sizes: Mapping[str, tuple[int, int]] = Field(default_factory=dict)
+    """Ours -> (width, height) for the LoRA endpoints, in pixels."""
     max_prompt_chars: int = Field(gt=0)
     output_hosts: tuple[str, ...] = Field(min_length=1)
     video_aspect_ratios: Mapping[str, str]

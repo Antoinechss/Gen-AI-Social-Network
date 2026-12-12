@@ -178,6 +178,8 @@ class PaidMediaClient(ABC):
             for model, units in (
                 (models.image, Units(images=1)),
                 (models.image_with_references, Units(images=1)),
+                (models.image_lora, Units(images=1)),
+                (models.image_lora_with_references, Units(images=1)),
                 (models.voice, Units(requests=1)),
             )
             if model
