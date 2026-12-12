@@ -86,6 +86,9 @@ def test_only_the_owner_sees_a_genial_in_the_list(
     assert (genial["posts_count"], genial["followers_count"]) == (1, 1)
     assert genial["show_credit"] is True
     assert genial["angles"] == []
+    # Until the intro review exists, every genial served is live.
+    assert genial["visibility"] == "public"
+    assert genial["intro"] == {"status": "approved", "remakes_left": 1}
     assert mine(api, ana.token) == []
 
 

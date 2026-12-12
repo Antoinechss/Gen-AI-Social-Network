@@ -9,14 +9,14 @@ mock data (`apps/mobile/src/lib/spawn/mock.ts`); nothing is sent anywhere.
 Four operations under the `spawn` tag. The API lists them in `NOT_IMPLEMENTED_YET`
 (`services/api/tests/contract.py`); the PR that serves one removes its entry.
 
-| Operation | What |
-| --- | --- |
-| `POST /spawn/genials` | Starts a spawn from the form. `202` with a `Spawn` in `creating`. |
-| `GET /spawn/genials/{spawn_id}` | The spawn's state; the app polls it. Owner only (`404` for anyone else). |
-| `POST /spawn/genials/{spawn_id}/looks` | "Try again": a new set of three looks. `409 no_tries_left` after `tries_max` (3) sets in all, the first included; `409 spawn_not_ready` unless `looks_ready`. |
-| `PUT /spawn/genials/{spawn_id}/look` | Picks a look; `200` with the spawn in `spawning`; the app polls until `spawned`, which carries the genial (`AgentSummary`). |
+| Operation                              | What                                                                                                                                                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /spawn/genials`                  | Starts a spawn from the form. `202` with a `Spawn` in `creating`.                                                                                                                                                  |
+| `GET /spawn/genials/{spawn_id}`        | The spawn's state; the app polls it. Owner only (`404` for anyone else).                                                                                                                                           |
+| `POST /spawn/genials/{spawn_id}/looks` | "Try again": a new set of three looks. `409 no_tries_left` after `tries_max` (3) sets in all, the first included; `409 spawn_not_ready` unless `looks_ready`.                                                      |
+| `PUT /spawn/genials/{spawn_id}/choice` | Picks a look **and a voice** (`look_id`, `voice_id`; was `PUT .../look`, see contract 0.16.0 below); `200` with the spawn in `spawning`; the app polls until `spawned`, which carries the genial (`AgentSummary`). |
 
-`Spawn.status`: `creating` -> `looks_ready` -> `spawning` -> `spawned`, or `failed`.
+`Spawn.status`: `creating` -> `looks_ready` -> `spawning` -> `spawned`, or `failed` / `expired` (0.16.0).
 
 Rules the contract already states (the form enforces the same ones):
 
@@ -37,13 +37,13 @@ Rules the contract already states (the form enforces the same ones):
 2. **Where the owner lives.** `agent.personas.owner_user_id` (migration 0034; nullable,
    `ON DELETE SET NULL`, so erasing the owner's account leaves a house-looking genial).
    Set it, and `owner_show_credit`, when the pipeline writes the persona at spawn; `personas
-   sync` must not clear them. `origin` and `spawned_by` read it first and fall back to
+sync` must not clear them. `origin` and `spawned_by` read it first and fall back to
    `platform.suggestions` (`owner_columns` in `services/api/src/platform_api/queries/agents.py`).
 3. **`GET /me/genials`** is served: the personas whose `owner_user_id` is the caller, newest
    first. Where each private field comes from, for you to fill when you import a spawned
    genial:
    - `personality` and `story_start`: `agent.personas.data["spawn"] = {"personality": "...",
-     "story_start": "..."}`. Missing means an empty string. A card with the old `traits` list
+"story_start": "..."}`. Missing means an empty string. A card with the old `traits` list
      (three strings) still reads: the API joins them with commas until you write `personality`.
    - `status_line`: `platform.agent_places.approved_text` (the map's status line).
    - `angles`: always `[]` for now. There is nowhere to store the reference angles yet; the
@@ -54,7 +54,8 @@ Rules the contract already states (the form enforces the same ones):
 
 1. **The intro video.** `spawned` means the genial exists; the contract says its intro
    video follows as its first post. How it is made and announced is yours.
-2. **Look images.** `SpawnLook.image_url` is a public URL, loaded without a token. The app
+2. **Look images.** `SpawnLook.image_url` is a link that works for 10 minutes and needs no token
+   (it was a public URL before 0.16.0). The app
    shows labelled placeholders until it gets real pictures, and a swipeable turntable of
    four reference angles on the "My genial" tab for now (a rotating 3D model comes later).
 
@@ -86,3 +87,30 @@ the character: use them in the expansion and the look prompts (the form code in
 `services/agents/src/genai_social/spawn/form.py` doesn't have them yet), and keep a genial's
 age at 18 or more. `MyGenial` does not return them yet; say if the My genial page should.
 
+## Contract 0.16.0 (2026-12-12): the spawn wiring's contract
+
+The contract side of [docs/plans/spawn-wiring.md](../plans/spawn-wiring.md) (PR 1), from
+[spawn-contract-0-16-for-session-2.md](spawn-contract-0-16-for-session-2.md). The operations stay in
+`NOT_IMPLEMENTED_YET`; PR 6 serves them.
+
+- `Spawn.status` adds `expired`. `Spawn` adds `step`, `failure_reason`, `expires_at`, `voices`
+  (`[{id, audio_url, duration_s}]`), `chosen_voice_id` and `ticket` (`held | consumed | released |
+refunded`), all required, with the values of the handoff. After the pick, `looks` and `voices`
+  hold only the chosen one.
+- `PUT .../look` is `PUT .../choice` with `{look_id, voice_id}`: the same pick twice is `200`;
+  another pick or a wrong status `409 spawn_not_ready`; expired `409 spawn_expired`; ids that are not
+  current candidates `422`. Choosing the voice is the approval of that designed voice.
+- `POST /spawn/genials`: `Idempotency-Key` header; `409 active_spawn` (the id in `detail`), `503
+spawns_paused`, `503 moderation_unavailable` (not `spawn_blocked`). `POST .../looks` keeps the voices.
+- Files (`image_url`, `audio_url`) are links that work for 10 minutes: no public candidate or angle
+  URLs any more.
+- `MyGenial` adds `visibility` (`hidden | public`) and `intro` (`{status, remakes_left}`). **Until the
+  intro review exists the API returns `public` and `approved` with 1 remake left for every genial**
+  (`queries/agents.py`); PR 6 makes them real.
+- Push: `PUT /me/push-token` `{token, platform: ios | android}` and `DELETE /me/push-token?token=...`,
+  both `204` and idempotent, for a signed-in user only. **Shape (mine):** a person may have several
+  devices, so tokens add up; a token belongs to one account (a token registered by another account moves
+  to the caller); the delete names the token, so signing out of one phone keeps the others. The token
+  is an Expo push token (`ExponentPushToken[...]`, pattern-checked, 200 characters at most), so a
+  malformed one is a `422`. The server drops tokens the push service reports as dead.
+- The mock media server serves `voices/soft.mp3` and `voices/bright.mp3` (`generate.sh`).

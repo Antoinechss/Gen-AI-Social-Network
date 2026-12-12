@@ -288,6 +288,10 @@ def _mine(ctx: Context, row: Row[Any]) -> schemas.MyGenial:
         posts_count=row.posts_count,
         followers_count=row.followers_count,
         show_credit=row.owner_show_credit,
+        # Every genial served today is live. The intro review that can hide one comes with the
+        # spawn endpoints (docs/plans/spawn-wiring.md, PR 5 and 6).
+        visibility="public",
+        intro=schemas.MyGenialIntro(status="approved", remakes_left=1),
         angles=[],
         created_at=row.created_at,
     )

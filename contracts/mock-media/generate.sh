@@ -45,6 +45,12 @@ avatar() {
     -frames:v 1 -q:v 5 "agents/$1/avatar.jpg"
 }
 
+# voice <name> <hz> <seconds>: a short mock voice sample (a plain tone), served at voices/<name>.mp3.
+voice() {
+  mkdir -p voices
+  ff -f lavfi -i "sine=frequency=$2:duration=$3" -c:a libmp3lame -b:a 32k -ac 1 "voices/$1.mp3"
+}
+
 video 0f1e2d3c 540 960 0 'Mock video 1 - 9\:16'
 video 2b3c4d5e 540 960 120 'Mock video 2 - 9\:16'
 video 3c4d5e6f 960 540 240 'Mock video 3 - 16\:9'
@@ -54,3 +60,5 @@ image 4d5e6f70 800 1000 180 'Mock image 2 - 4\:5'
 image 5e6f7081 800 1000 300 'Mock image 3 - 4\:5'
 avatar nova_chef 0x2e7d32 N
 avatar flatlay 0x6a1b9a F
+voice soft 330 4
+voice bright 523 4

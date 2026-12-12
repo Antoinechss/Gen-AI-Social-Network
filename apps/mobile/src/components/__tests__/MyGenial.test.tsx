@@ -41,6 +41,8 @@ const SERVED: ApiMyGenial = {
   posts_count: 3,
   followers_count: 9,
   show_credit: false,
+  visibility: 'public',
+  intro: { status: 'approved', remakes_left: 1 },
   angles: [],
   created_at: '2026-12-12T09:00:00Z',
 };

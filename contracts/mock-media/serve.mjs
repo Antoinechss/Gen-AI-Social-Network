@@ -22,6 +22,7 @@ const { values } = parseArgs({
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const types = {
   '.mp4': 'video/mp4',
+  '.mp3': 'audio/mpeg',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
