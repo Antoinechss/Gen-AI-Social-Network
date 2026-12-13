@@ -1,6 +1,6 @@
 # 0040: Spawned looks are checked before they are shown; candidates are served privately
 
-- **Status:** Accepted, with one point to confirm (the last bullet of "Decision")
+- **Status:** Accepted. The point to confirm (the last bullet of "Decision") was confirmed on 2026-12-13: see [0041](0041-api-reads-spawn-candidates.md)
 - **Date:** 2026-12-13
 - **Source:** the owner's answers on docs/plans/spawn-wiring.md (2026-12-12); amends [0018](0018-object-storage.md) and [0032](0032-media-fix-round.md)
 

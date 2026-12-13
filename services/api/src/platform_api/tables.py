@@ -233,6 +233,16 @@ class SessionRow(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class PushTokenRow(Base):
+    __tablename__ = "push_tokens"
+
+    token: Mapped[str] = mapped_column(String(200), primary_key=True)
+    user_id: Mapped[UUID]
+    platform: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = _created_at()
+
+
 class RefreshTokenRow(Base):
     __tablename__ = "refresh_tokens"
 
@@ -534,6 +544,8 @@ class SpawnAttemptRow(Base):
     user_id: Mapped[UUID]
     spawn_id: Mapped[UUID | None]
     blocked: Mapped[bool] = mapped_column(Boolean)
+    idempotency_key: Mapped[UUID | None]
+    refusal: Mapped[str | None]
     created_at: Mapped[datetime] = _created_at()
 
 

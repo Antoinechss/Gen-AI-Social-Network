@@ -93,7 +93,7 @@ them later with `uv run python -m platform_api.moderation rescore`. Tests use
   ([ADR 0018](../../docs/decisions/0018-object-storage.md)).
   - services/agents puts published posts' files there, and lists them in
     `platform.public_media` with their aspect ratio and length. This service only reads
-    that table: it has no storage keys and never touches the files.
+    that table: for posts it has no storage keys and never touches the files (spawn candidates are the one exception, ADR 0041).
   - The bucket (and its CDN) serves them, with range requests (iOS needs them for video).
   - With `API_MEDIA_STORAGE=local` (tests), this service reads the agents' folder with
     ffprobe and ffmpeg, and serves published posts' files from `/media/<name>`.
@@ -120,13 +120,16 @@ order that spends least:
 1. Free checks on the form (the same as the agents' `check_form`: no links, addresses, handles,
    phone numbers; one line where it must be), then, for a signed-in user only, ban and mute.
 2. The same `Idempotency-Key` returns the same spawn, in any state (a unique index decides a race).
-3. The kill switch (`API_SPAWNS_PAUSED`, `503 spawns_paused`; the agents' admin flag will replace it),
+3. The kill switch (`API_SPAWNS_PAUSED`, `503 spawns_paused`; the agents' admin flag will take over,
+   with this setting as the fallback), the answer already given to a **blocked** form with this
+   `Idempotency-Key` (given again, no new judgement and no new count),
    the one active spawn (`409 active_spawn`, the id in `detail`), and `API_SPAWNS_PER_DAY` (2) forms in
    a rolling 24 hours (`429`; blocked forms count, each is a paid call, but a free code rule's block
    doesn't).
 4. The judge, as the `spawn` kind, **failing closed** (ADR 0038): only `publish` makes a spawn; a
    block or a queue is `422 spawn_blocked` with the fixed sentence of its category; a judge that is
-   off or doesn't answer is `503 moderation_unavailable`. The judged text is the agents'
+   off or doesn't answer within `API_MODERATION_SPAWN_TIMEOUT_S` (10 s; comments keep 2) is
+   `503 moderation_unavailable`. The judged text is the agents'
    `text_for_judge`. The attempt is saved in its own transaction, so a refusal keeps it.
 5. The row, the held ticket and the attempt's `spawn_id`, in one transaction.
 
@@ -139,15 +142,18 @@ the agents' reaper has marked it `expired`.
 
 **Files** are links `{origin}/media/spawn/{expires}/{signature}/{name}`: an HMAC (key derived from
 `API_JWT_SECRET`) of the name and the expiry, valid `API_SPAWN_LINK_TTL_S` (600) seconds, minted on
-every `GET`, no token, never cached (`spawn_links.py`, `routes/media.py`). They exist **with local
-storage only**: with object storage this service has no keys to the private bucket, so the route
-isn't there and the links don't load. That needs a decision (ADR 0040) before the alpha shows a
-look.
+every `GET`, no token, never cached (`spawn_links.py`, `routes/media.py`). With local storage they are
+served from the folder. With object storage they are read from the **private bucket** with a
+**read-only key**, `API_S3_ACCESS_KEY_ID` and `API_S3_SECRET_ACCESS_KEY`, with `API_S3_ENDPOINT`,
+`API_S3_REGION` and `API_S3_PRIVATE_BUCKET` (the agents' settings, passed on) and `API_S3_SPAWN_PREFIX`
+(empty: the agents keep files under their own names) (`private_files.py`, ADR 0041). Ranges are passed
+on, so a voice sample plays. Without the keys the route isn't there; a refused or unreachable store is
+`503 files_unavailable`, a missing file the only 404.
 
 Erasing an account locks and deletes its spawns first (the cascade would too), so the workers, which
 check the spawn before every paid call and before the import, stop; candidate files in the private
 bucket are the agents' to sweep. A genial already made stays, ownerless. Tables: `spawns`
-(migration 0036, `show_credit` in 0037), `spawn_looks`, `spawn_voices`, `spawn_attempts`,
+(migration 0036, `show_credit` in 0037, `idempotency_key` and `refusal` on `spawn_attempts` in 0039), `spawn_looks`, `spawn_voices`, `spawn_attempts`,
 `spawn_ticket_events`, `spawn_approvals`; the agents also write `spawn_jobs` and `spawn_media_voices`,
 which this service doesn't map (`genai_social/db/spawn_tables.py`).
 
@@ -221,3 +227,12 @@ uv run pytest -rf
 
 CI: [.github/workflows/api.yml](../../.github/workflows/api.yml). It also runs when the
 contract, the migrations or the agents' database code changes.
+
+## Push tokens
+
+`PUT` and `DELETE /me/push-token` (contract 0.16.0, `queries/push.py`) keep a signed-in user's Expo
+push tokens in `platform.push_tokens` (migration 0039): the token is the key, so registering one that
+another account holds moves it, registering it again changes nothing, and a person has as many as they
+have devices. `DELETE` removes only the caller's own and answers 204 whether or not there was one.
+Erasing the account deletes them (cascade). The sender of the pushes, which also drops a token the
+push service reports as dead, is the agents' (PR 8).

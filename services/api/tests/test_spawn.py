@@ -317,6 +317,42 @@ def test_two_forms_a_day_blocked_ones_included(
     spawn(api, sam.token, status=422)
 
 
+def test_the_same_key_after_a_block_gets_the_stored_answer_without_a_new_judgement(
+    api: ContractClient, world: World, judge: FakeClassifier
+) -> None:
+    sam = world.user("sam")
+    key = str(uuid4())
+    headers = {"Idempotency-Key": key}
+    judge.table["Mochi"] = Verdict("block", ("real_person",))
+    first = spawn(api, sam.token, status=422, headers=headers)
+    assert len(judge.calls) == 1
+
+    # Even with the kill switch's room used up and a judge that is down now: the answer
+    # was already given, so it is given again. Nothing is judged and nothing is counted.
+    judge.down = True
+    again = spawn(api, sam.token, status=422, headers=headers)
+    assert (again["code"], again["detail"]) == (first["code"], first["detail"])
+    assert again["detail"] == REASONS["real_person"]
+    assert len(judge.calls) == 1 and world.count("spawn_attempts") == 1
+
+    # Another key is another form: judged and counted.
+    judge.down = False
+    judge.table.clear()
+    spawn(api, sam.token, headers={"Idempotency-Key": str(uuid4())})
+    assert len(judge.calls) == 2 and world.count("spawn_attempts") == 2
+
+
+def test_a_blocked_key_is_only_the_senders(
+    api: ContractClient, world: World, judge: FakeClassifier
+) -> None:
+    sam, ana = world.user("sam"), world.user("ana")
+    key = str(uuid4())
+    judge.table["Mochi"] = Verdict("block", ("brand",))
+    spawn(api, sam.token, status=422, headers={"Idempotency-Key": key})
+    judge.table.clear()
+    spawn(api, ana.token, headers={"Idempotency-Key": key})  # not sam's answer
+
+
 def test_the_same_key_returns_the_same_spawn_in_any_state(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:

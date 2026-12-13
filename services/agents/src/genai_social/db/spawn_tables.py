@@ -271,13 +271,27 @@ class SpawnAttemptRow(Base):
     the limit of 2 a day. No text, no verdict details."""
 
     __tablename__ = "spawn_attempts"
-    __table_args__ = (Index(None, "user_id", "created_at"), SCHEMA)
+    __table_args__ = (
+        Index(None, "user_id", "created_at"),
+        Index(
+            None,
+            "user_id",
+            "idempotency_key",
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        SCHEMA,
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
     spawn_id: Mapped[UUID | None] = mapped_column(_fk("spawns.id", "SET NULL"))
     """Null for a blocked form: nothing was kept."""
     blocked: Mapped[bool] = mapped_column(Boolean)
+    idempotency_key: Mapped[UUID | None]
+    """The `Idempotency-Key` the form came with."""
+    refusal: Mapped[str | None] = mapped_column(Text)
+    """For a blocked form, the fixed sentence it was refused with: the same key again
+    gets it back, without a new judgement or a new count."""
     created_at: Mapped[datetime] = created_at_column()
 
 

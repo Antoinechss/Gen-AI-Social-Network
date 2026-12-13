@@ -78,6 +78,7 @@ EXPECTED_TABLES = {
     ("platform", "saves"),
     ("platform", "comment_likes"),
     ("platform", "share_links"),
+    ("platform", "push_tokens"),
     ("platform", "views"),
     ("platform", "reports"),
     ("platform", "blocks"),

@@ -261,6 +261,13 @@ services:
       API_MODERATION_BACKEND: ${API_MODERATION_BACKEND:-off}
       API_MODERATION_URL: http://moderation:8001
       API_MODERATION_TOKEN: ${MODERATION_TOKEN:-}
+      # A spawn's candidate looks and voices, read from the private bucket with a key
+      # that can only read it (ADR 0041). Without the two API_S3_ keys, they don't show.
+      API_S3_ENDPOINT: ${GENAI_S3_ENDPOINT:-}
+      API_S3_REGION: ${GENAI_S3_REGION:-auto}
+      API_S3_PRIVATE_BUCKET: ${GENAI_S3_PRIVATE_BUCKET:-}
+      API_S3_ACCESS_KEY_ID: ${API_S3_ACCESS_KEY_ID:-}
+      API_S3_SECRET_ACCESS_KEY: ${API_S3_SECRET_ACCESS_KEY:-}
     networks: [edge, backend]
     depends_on:
       postgres: { condition: service_healthy, required: false }

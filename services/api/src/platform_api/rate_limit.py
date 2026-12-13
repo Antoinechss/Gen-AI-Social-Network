@@ -29,6 +29,7 @@ LIMITS = {
     "app_events": 60,
     "report": 20,
     "appeal": 5,
+    "push_token": 60,  # on every sign-in and token change: rarely
     "spawn_action": 30,  # try again, pick: cheap, but each moves the pipeline
 }
 

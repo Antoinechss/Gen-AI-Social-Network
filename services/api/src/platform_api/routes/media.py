@@ -13,7 +13,8 @@ from fastapi.responses import FileResponse
 from platform_api.context import ServicesDep, SessionDep
 from platform_api.media import MEDIA_PATH, THUMBNAIL
 from platform_api.media_files import MediaFiles, content_type, is_media_name
-from platform_api.problems import not_found
+from platform_api.private_files import StorageUnavailable
+from platform_api.problems import files_unavailable, not_found
 from platform_api.queries import posts
 from platform_api.spawn_links import SPAWN_MEDIA_PATH
 
@@ -87,13 +88,33 @@ async def get_spawn_media(
     request: Request, services: ServicesDep, expires: int, signature: str, name: str
 ) -> Response:
     """A candidate look or voice sample of someone's spawn, through a link that
-    `GET /spawn/genials/{id}` minted. Private, and gone after ten minutes. Only with local
-    storage: with object storage this service can't read the private bucket yet."""
-    files = services.files
-    assert files is not None  # the route only exists with local storage
+    `GET /spawn/genials/{id}` minted. Private, and gone after ten minutes. From the local
+    folder, or, with object storage, read from the private bucket with a read-only key
+    (ADR 0041), range requests included, so a voice sample plays."""
     if not services.spawn_links.valid(expires, signature, name):
         raise not_found("No media with this name.")
-    path = files.path(name)
-    if path is None:
+    if services.files is not None:
+        path = services.files.path(name)
+        if path is None:
+            raise not_found("No media with this name.")
+        return _file(request, path, content_type(name), PRIVATE_CACHE_CONTROL)
+    private = services.private_files
+    assert private is not None  # the route only exists with one of the two
+    try:
+        file = await private.get(
+            name,
+            head=request.method == "HEAD",
+            byte_range=request.headers.get("range"),
+        )
+    except StorageUnavailable:
+        raise files_unavailable() from None
+    if file is None:
         raise not_found("No media with this name.")
-    return _file(request, path, content_type(name), PRIVATE_CACHE_CONTROL)
+    headers = {
+        "Cache-Control": PRIVATE_CACHE_CONTROL,
+        "X-Content-Type-Options": "nosniff",
+        "Accept-Ranges": "bytes",
+    }
+    if file.content_range:
+        headers["Content-Range"] = file.content_range
+    return Response(file.body, file.status, headers, media_type=content_type(name))

@@ -1,6 +1,7 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from platform_api import schemas
 from platform_api.context import (
@@ -9,6 +10,7 @@ from platform_api.context import (
     SelfReader,
     SelfWriter,
     UserReader,
+    UserWriter,
 )
 from platform_api.moderation.deps import JudgedUsernameDep
 from platform_api.pagination import Page
@@ -18,6 +20,7 @@ from platform_api.queries import (
     agents,
     engagement,
     posts,
+    push,
     restrictions,
 )
 
@@ -40,6 +43,18 @@ async def update_me(judged: JudgedUsernameDep, ctx: AccountOwner) -> schemas.Pub
 @router.delete("", status_code=202)
 async def delete_me(ctx: AccountEraser) -> schemas.AccountDeletion:
     return await accounts.erase_account(ctx)
+
+
+@router.put("/push-token", status_code=204)
+async def register_push_token(body: schemas.PushTokenRequest, ctx: UserWriter) -> None:
+    await push.register(ctx, body)
+
+
+@router.delete("/push-token", status_code=204)
+async def delete_push_token(
+    token: Annotated[schemas.PushToken, Query()], ctx: UserWriter
+) -> None:
+    await push.remove(ctx, token)
 
 
 @router.get("/reports")

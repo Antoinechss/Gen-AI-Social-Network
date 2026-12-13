@@ -79,6 +79,7 @@ class FakeFal:
 
     def __init__(self, result: Optional[dict[str, Any]] = None) -> None:
         self.calls: list[tuple[str, str]] = []
+        self.bodies: list[Any] = []
         self.submit_error: Optional[Exception] = None
         self.result = result or {"images": [{"url": "https://v3b.fal.media/files/a.png"}]}
 
@@ -86,6 +87,7 @@ class FakeFal:
         self.calls.append((method, url))
         base = "https://queue.fal.run/x/requests/r1"
         if method == "POST":
+            self.bodies.append(kwargs.get("body"))
             if self.submit_error:
                 raise self.submit_error
             refs = {"request_id": "r1", "status_url": base + "/status", "response_url": base,
@@ -535,6 +537,105 @@ class CompareTest(unittest.TestCase):
         for word in ("child", "kid", "teen", "boy", "girl", "baby"):
             self.assertNotIn(word, json.dumps(prompts).lower())
         self.assertEqual(run_quiet(compare.main, ["--prompts", "/nonexistent.json"])[0], 2)
+
+    def test_variant_a_is_the_default_and_the_template_is_untouched(self) -> None:
+        raw = json.loads(Path(compare.__file__).with_name("test_prompts.json").read_text())
+        for data in (
+            compare.load_prompts(),
+            compare.load_prompts(Path(compare.__file__).with_name("test_prompts_set2.json")),
+            compare.load_prompts(Path(compare.__file__).with_name("test_prompts_volume.json")),
+        ):
+            self.assertEqual(data["template"], raw["template"])
+            self.assertTrue(raw["template"].startswith("Stylized 3D animated film still"))
+            self.assertNotIn("3D render look", data["negative"])
+            self.assertTrue(data["negative"].endswith(", shop signs, lettering"))
+            self.assertEqual(
+                [t.strip() for t in data["negative"].split(",")][:-2],
+                [t.strip() for t in raw["negative"].split(",") if t.strip() != "3D render look"],
+            )
+            for item in data["prompts"]:
+                text = compare.house_prompt(data, item)
+                self.assertTrue(text.startswith("Stylized 3D animated film still"))
+                self.assertTrue(text.endswith(", " + compare.load_prompts()["prompt_add"] + "."))
+                self.assertIn(item["shot_size"] + ", three-dimensional rounded forms", text)
+                self.assertNotIn("..", text)
+        self.assertIn("3D render look", raw["negative"])  # the file keeps the brief's list
+        self.assertEqual(raw["negative_remove"], ["3D render look"])
+        volume = compare.load_prompts(Path(compare.__file__).with_name("test_prompts_volume.json"))
+        self.assertEqual([p["id"] for p in volume["prompts"]], ["m1", "m4"])
+        self.assertEqual([p["seed"] for p in volume["prompts"]], [4103, 4113])
+
+    def test_the_min_set_opts_out_and_keeps_the_first_run_prompts(self) -> None:
+        data = compare.load_prompts(Path(compare.__file__).with_name("test_prompts_min.json"))
+        self.assertNotIn("prompt_add", data)
+        self.assertIn("3D render look", data["negative"])
+        self.assertNotIn("shop signs", data["negative"])
+        for item in data["prompts"]:
+            self.assertTrue(compare.house_prompt(data, item).endswith(item["shot_size"] + "."))
+
+    def test_a_set_can_override_and_a_bad_removal_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name, "s.json")
+            item = {"id": "z1", "source": "t", "seed": 1, "accent": "red", "character": "no people in the frame",
+                    "action": "a", "setting": "b", "shot_size": "wide shot"}
+            path.write_text(json.dumps({"prompts": [item], "prompt_add": "extra words.",
+                                        "negative_add": "", "negative_remove": ["glossy"]}))
+            data = compare.load_prompts(path)
+            self.assertTrue(compare.house_prompt(data, item).endswith("wide shot, extra words."))
+            self.assertNotIn("glossy,", data["negative"])
+            self.assertIn("3D render look", data["negative"])
+            path.write_text(json.dumps({"prompts": [item], "negative_remove": ["no such term"]}))
+            with self.assertRaises(stylelib.StyleError):
+                compare.load_prompts(path)
+
+    def test_scale_columns(self) -> None:
+        self.assertEqual(compare.split_column("lora@1.2", 1.0), ("lora", 1.2))
+        self.assertEqual(compare.split_column("kling", 0.8), ("kling", 0.8))
+        for bad in ("lora@0", "lora@5", "lora@x", "kling@1.2", "base@1"):
+            with self.assertRaises(stylelib.StyleError):
+                compare.split_column(bad, 1.0)
+        self.assertEqual(compare.worst_case(["lora@1.0", "lora@1.2"], 2), Decimal("0.140"))
+        self.assertEqual(run_quiet(compare.main, ["--columns", "lora@1.0,lora@1.0"])[0], 2)
+        self.assertEqual(run_quiet(compare.main, ["--columns", "base@1.0,kling"])[0], 2)
+
+    def test_two_scales_and_a_previous_column_on_one_page(self) -> None:
+        fal = FakeFal()
+        sets = Path(compare.__file__).with_name("test_prompts_volume.json")
+        with tempfile.TemporaryDirectory() as name, mock.patch.dict(os.environ, {"FAL_KEY": KEY}):
+            earlier = Path(name, "earlier")
+            earlier.mkdir()
+            Path(earlier, "m1-lora.png").write_bytes(b"old")
+            Path(earlier, "m4-lora.png").write_bytes(b"old")
+            out_dir = Path(name, "cmp")
+
+            def fake_download(url: str, dest: Path) -> None:
+                dest.write_bytes(b"png")
+
+            with (
+                mock.patch.object(stylelib, "http", fal),
+                mock.patch.object(compare, "download", fake_download),
+            ):
+                args = ["--lora-url", "https://v3b.fal.media/l.safetensors", "--paid",
+                        "--prompts", str(sets), "--columns", "lora@1.0,lora@1.2",
+                        "--previous", str(earlier), "--out", str(out_dir)]
+                code, printed = run_quiet(compare.main, args)
+            self.assertEqual(code, 0)
+            self.assertEqual(fal.posts(), 4)
+            index = (out_dir / "index.html").read_text()
+            self.assertEqual(index.count("<img "), 6)
+            for file in ("m1-previous.png", "m4-lora@1.2.png", "m1-lora@1.0.png"):
+                self.assertIn(file, index)
+                self.assertTrue((out_dir / file).exists())
+            self.assertLess(index.index("Previous LoRA"), index.index("scale 1.0"))
+            self.assertIn("scale 1.2", index)
+            self.assertIn("shop signs, lettering", index)
+            self.assertEqual(sorted((b["seed"], b["loras"][0]["scale"]) for b in fal.bodies),
+                             [(4103, 1.0), (4103, 1.2), (4113, 1.0), (4113, 1.2)])
+            for body in fal.bodies:
+                self.assertTrue(body["prompt"].endswith("painted textures on 3D shapes."))
+                self.assertTrue(body["negative_prompt"].endswith("shop signs, lettering"))
+                self.assertNotIn("3D render look", body["negative_prompt"])
+            self.assertNotIn(KEY, printed + index + json.dumps(fal.bodies))
 
     def test_requests(self) -> None:
         data = compare.load_prompts()

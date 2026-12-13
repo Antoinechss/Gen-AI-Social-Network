@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from platform_api.media import MediaUrls
 from platform_api.media_files import MediaFiles
 from platform_api.moderation.service import Moderator
+from platform_api.private_files import PrivateFiles
 from platform_api.problems import invalid_token, sign_in_required, unauthorized
 from platform_api.rate_limit import RateLimiter
 from platform_api.restrictions import refuse_banned
@@ -43,6 +44,9 @@ class Services:
     spawn_links: SpawnLinks
     files: MediaFiles | None
     """Local media storage, which this service serves. None with object storage."""
+    private_files: PrivateFiles | None = None
+    """With object storage: a read-only view of the private bucket, for a spawn's
+    candidate files. None if its credential isn't set (ADR 0041)."""
 
 
 def _services(request: Request) -> Services:

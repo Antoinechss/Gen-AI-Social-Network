@@ -24,6 +24,7 @@ from platform_api.problems import (
     no_tries_left,
     not_found,
     rate_limited,
+    spawn_blocked,
     spawn_expired,
     spawn_not_ready,
     spawns_paused,
@@ -124,10 +125,25 @@ async def precheck(
     per_day: int,
 ) -> UUID | None:
     """What costs nothing, before the form is judged (a paid call): the spawn an earlier
-    request with this key made (returned: nothing more is done), the kill switch, the
-    one active spawn, and the forms already sent today. Raises a Problem."""
+    request with this key made (returned: nothing more is done), the answer to a form
+    with this key that was blocked (given again, not judged again or counted again), the
+    kill switch, the one active spawn, and the forms already sent today. Raises a
+    Problem."""
     if (spawn_id := await existing(session, user_id, key)) is not None:
         return spawn_id
+    if key is not None:
+        refusal = await session.scalar(
+            select(SpawnAttemptRow.refusal)
+            .where(
+                SpawnAttemptRow.user_id == user_id,
+                SpawnAttemptRow.idempotency_key == key,
+                SpawnAttemptRow.refusal.is_not(None),
+            )
+            .order_by(SpawnAttemptRow.created_at.desc())
+            .limit(1)
+        )
+        if refusal is not None:
+            raise spawn_blocked(refusal)
     if paused:
         raise spawns_paused()
     if (active := await _active(session, user_id)) is not None:
@@ -159,12 +175,24 @@ async def _active(session: AsyncSession, user_id: UUID) -> UUID | None:
 
 
 async def record_attempt(
-    session: AsyncSession, user_id: UUID, *, blocked: bool
+    session: AsyncSession,
+    user_id: UUID,
+    *,
+    key: UUID | None,
+    refusal: str | None,
 ) -> UUID:
-    """One form reached the judge: counted for the day whatever it said. No text."""
+    """One form reached the judge: counted for the day whatever it said. No text. A
+    refused form keeps its key and the fixed sentence it was refused with: the same key
+    again gets that answer (`precheck`)."""
     attempt = uuid4()
     await session.execute(
-        insert(SpawnAttemptRow).values(id=attempt, user_id=user_id, blocked=blocked)
+        insert(SpawnAttemptRow).values(
+            id=attempt,
+            user_id=user_id,
+            blocked=refusal is not None,
+            idempotency_key=key,
+            refusal=refusal,
+        )
     )
     return attempt
 

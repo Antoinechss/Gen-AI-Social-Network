@@ -29,7 +29,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0015: The API serves our media from the agents' folder](0015-api-serves-media.md) | Superseded by 0018 |
 | [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
 | [0017: Alpha on one server, with Docker Compose](0017-alpha-hosting.md) | Proposed |
-| [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted, amended by 0027 |
+| [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted, amended by 0027 and 0041 |
 | [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted, amended by 0025 and 0028 |
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
 | [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006, amended by 0028 and 0031 |
@@ -50,4 +50,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0036: eleven-v3 makes the voices of every genial](0036-eleven-v3-voices.md) | Accepted, applies 0020, amends 0034 |
 | [0037: Suggested genials are removed](0037-suggestions-removed.md) | Accepted, amends 0030 |
 | [0038: A spawn form is judged as a `spawn`; the suggestions leftovers go](0038-spawn-moderation-kind.md) | Accepted, amends 0030 and 0034, applies 0037 |
-| [0040: Spawned looks are checked before they are shown; candidates are served privately](0040-spawn-look-check-and-private-files.md) | Accepted, one point to confirm, amends 0018 and 0032 |
+| [0040: Spawned looks are checked before they are shown; candidates are served privately](0040-spawn-look-check-and-private-files.md) | Accepted, amends 0018 and 0032, amended by 0041 |
+| [0041: The API reads a spawn's private candidate files with a read-only key](0041-api-reads-spawn-candidates.md) | Accepted, amends 0018 and 0040 |

@@ -134,6 +134,7 @@ workflow pushes them for each commit on `main`.
    | `API_JWT_SECRET`, `GENAI_ADMIN_TOKEN` | `openssl rand -hex 32`, one each |
    | `POSTGRES_PASSWORD`, `DB_PASSWORD`, `TEMPORAL_DB_PASSWORD` | `openssl rand -hex 32`, one each |
    | `GENAI_S3_ENDPOINT`, `GENAI_S3_ACCESS_KEY_ID`, `GENAI_S3_SECRET_ACCESS_KEY` | the buckets' endpoint (the alpha: the normal one), and a token limited to the two media buckets ([media.md](media.md#cloudflare-r2)) |
+   | `API_S3_ACCESS_KEY_ID`, `API_S3_SECRET_ACCESS_KEY` | a token with "Object Read only", limited to `genial-media-private`: the API reads spawn candidates with it, never the agents' key ([media.md](media.md#cloudflare-r2), ADR 0041) |
    | `GENAI_CLOUDFLARE_ZONE_ID`, `GENAI_CLOUDFLARE_API_TOKEN` | the zone of `genialsocial.app`, and a token with only "Cache Purge" on it |
    | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | the same endpoint, and a token limited to `genial-backups` |
 
