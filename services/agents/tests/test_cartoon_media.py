@@ -224,3 +224,18 @@ def test_a_cartoon_has_no_phone_to_hold_at_arms_length() -> None:
     drawn = " ".join(framings("a topic", plan, cartoon=True))
     assert "selfie" in photo or "selfie" not in drawn  # only the swaps differ
     assert "selfie" not in drawn and "arm's length" not in drawn
+
+
+def test_a_character_line_with_a_final_stop_leaves_no_stray_period_in_a_post() -> None:
+    from genai_social.agents.reasoning.added_prompt import identity_prompt
+    from genai_social.agents.schemas.persona import Persona
+
+    persona = cartoon()
+    module = persona.module.model_copy(
+        update={"character_description": persona.module.character_description + "."}
+    )
+    persona = Persona(core=persona.core, module=module)
+    prompt = styled_image(image(), persona, STYLE).prompt
+    assert ".," not in prompt and ".." not in prompt
+    assert f"canvas tote bag, {FICTIONAL_PERSON}" in prompt
+    assert ".." not in identity_prompt(persona.module)

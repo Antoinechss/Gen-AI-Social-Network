@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import MediaClient, MediaImage
 from genai_social.agents.reasoning.raw_look import NO_PERSON
-from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
+from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, clause
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.spawn.style import StyleNotReady, StyleStep, Subject
@@ -52,7 +52,9 @@ def styled_image(
     the character's references are dropped (see the module's note)."""
     person = spec.shows_person
     character = (
-        f"{persona.module.character_description}, {FICTIONAL_PERSON}" if person else ""
+        f"{clause(persona.module.character_description)}, {FICTIONAL_PERSON}"
+        if person
+        else ""
     )
     styled = style.image(
         Subject(

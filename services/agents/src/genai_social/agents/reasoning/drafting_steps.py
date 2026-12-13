@@ -23,6 +23,7 @@ from genai_social.agents.reasoning.raw_look import image_spec
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.reasoning.style import AVOID, SPOKEN_STYLE, style_rules
 from genai_social.agents.schemas import drafting
+from genai_social.agents.schemas.archetypes import clause
 from genai_social.agents.schemas.drafting import (
     IMAGE_COUNT_KEY,
     PHOTO_SPECS,
@@ -636,7 +637,7 @@ def _problem_rules(persona: Persona, slides: tuple[tuple[str, bool], ...]) -> st
     module = persona.module
     traits = (
         f"Fixed traits of the main character, in every image they are in: "
-        f"{module.character_description}. {', '.join(module.signature_elements)}. "
+        f"{clause(module.character_description)}. {', '.join(module.signature_elements)}. "
         "Hair colour, the side of any watch or accessory and the clothes' details must "
         "match. "
     )

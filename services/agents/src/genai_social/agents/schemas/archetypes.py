@@ -34,6 +34,13 @@ FICTIONAL_PERSON = "fictional person, must not resemble any real, identifiable p
 refuse prompts without it."""
 
 
+def clause(description: str) -> str:
+    """A description as a clause of a prompt: no full stop at its end, so that the code that
+    adds its own punctuation after it (", fictional person", ". Signature elements") never
+    leaves "., " or ".." in the middle of a prompt. A model often ends a line with one."""
+    return description.strip().rstrip(".").rstrip()
+
+
 class EmbodiedModule(BaseModel):
     """A persona with a recurring, visible character."""
 

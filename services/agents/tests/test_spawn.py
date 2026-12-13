@@ -729,3 +729,45 @@ def test_a_run_made_before_the_places_existed_uses_the_home_setting(
     run(lab.spawner.looks(made))
     home = made.persona.module.home_setting
     assert {look.setting for look in made.looks} == {home}
+
+
+def with_a_final_stop(persona):  # type: ignore[no-untyped-def]
+    """The persona as the first real run saved it: the model ended its line with a period."""
+    from genai_social.agents.schemas.persona import Persona
+
+    module = persona.module.model_copy(
+        update={"character_description": persona.module.character_description + "."}
+    )
+    return Persona(core=persona.core, module=module)
+
+
+def test_a_character_line_that_ends_with_a_full_stop_leaves_no_stray_period(
+    tmp_path: Path,
+) -> None:
+    """The first paid run's prompts read "backpack on one shoulder., fictional person": the
+    period was inside the clause, before the safeguard that code adds after it."""
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    made.persona = with_a_final_stop(made.persona)
+    assert made.persona.module.character_description.endswith(".")
+    run(lab.spawner.looks(made))
+    for look in made.looks:
+        assert ".," not in look.prompt and ".." not in look.prompt
+        assert f"canvas tote bag, {FICTIONAL_PERSON}" in look.prompt
+    run(lab.spawner.pick(made, 1))
+    run(lab.spawner.angles(made))
+    for angle in made.angles:
+        assert ".," not in angle.prompt and ".." not in angle.prompt
+
+
+def test_the_persona_step_keeps_its_character_line_without_a_final_stop() -> None:
+    from genai_social.spawn.fakes import _draft
+
+    draft = _draft()
+    ended = {
+        **draft.model_dump(),
+        "character_description": "A 24-year-old woman in a coat.",
+    }
+    assert type(draft).model_validate(ended).character_description == (
+        "A 24-year-old woman in a coat"
+    )
