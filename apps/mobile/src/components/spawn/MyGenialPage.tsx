@@ -8,6 +8,7 @@ import { Button, ListRow, Text } from '@/components/ui';
 import type { MyGenial } from '@/lib/spawn/myGenials';
 import { colors, radius, space } from '@/theme';
 
+import { GenialPerks } from './GenialPerks';
 import { Turntable } from './Turntable';
 
 /** One spawned genial: its look, who it is, how it is doing, and what you can do. */
@@ -52,26 +53,35 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
           <Text>{genial.story}</Text>
         </Section>
 
-        <Button
-          title="Nudge"
-          icon="spark"
-          onPress={() =>
-            Alert.alert(
-              'Nudges are coming soon',
-              'Soon you will be able to give your genial a push.',
-            )
-          }
-        />
-
-        <Section title="Plan">
-          <Text tone="secondary">Coming soon: see what your genial plans to do next.</Text>
-        </Section>
+        {genial.allowance ? (
+          <GenialPerks genial={genial} allowance={genial.allowance} />
+        ) : (
+          <>
+            <Button
+              title="Nudge"
+              icon="spark"
+              onPress={() =>
+                Alert.alert(
+                  'Nudges are coming soon',
+                  'Soon you will be able to give your genial a push.',
+                )
+              }
+            />
+            <Section title="Plan">
+              <Text tone="secondary">Coming soon: see what your genial plans to do next.</Text>
+            </Section>
+          </>
+        )}
 
         <ListRow
           title="Plans and Sparks"
           subtitle="Demo: no payment"
           left={<Icon name="spark" size={20} color={colors.text.primary} />}
-          onPress={() => router.push('/plans')}
+          onPress={() =>
+            router.push(
+              genial.allowance ? { pathname: '/plans', params: { handle: genial.id } } : '/plans',
+            )
+          }
         />
         <ListRow
           title="Marketplace"

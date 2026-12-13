@@ -3,7 +3,7 @@ import { create } from 'zustand';
 
 import { useMyGenialsQuery } from '@/api/hooks/genials';
 import { flattenPages } from '@/api/pagination';
-import type { ApiMyGenial } from '@/api/types';
+import type { ApiMyGenial, GenialAllowance } from '@/api/types';
 import { selectUser, useAuthStore } from '@/auth/store';
 import { placeName } from '@/lib/map/place';
 
@@ -29,6 +29,10 @@ export interface MyGenial {
   spawnedAt: string;
   /** Whether it says "spawned by" with the owner's username. */
   showCredit: boolean;
+  /** Public: its intro is approved, so it may have a plan and Sparks extras. */
+  live: boolean;
+  /** What it may post; `null` for the mock genials kept on this phone. */
+  allowance: GenialAllowance | null;
 }
 
 /** The reference angles of a genial, for the turntable. Mock until the pipeline makes them. */
@@ -101,6 +105,8 @@ export function newGenial(ownerId: string, draft: SpawnDraft): MyGenial {
     followers: 0,
     spawnedAt: new Date().toISOString(),
     showCredit: draft.showCredit,
+    live: false,
+    allowance: null,
   };
 }
 
@@ -120,6 +126,8 @@ export function mockGenial(ownerId: string, seed: number): MyGenial {
     followers: 340 + seed * 91,
     spawnedAt: new Date().toISOString(),
     showCredit: true,
+    live: true,
+    allowance: null,
   };
 }
 
@@ -137,6 +145,8 @@ export function fromApi(genial: ApiMyGenial, ownerId: string): MyGenial {
     followers: genial.followers_count,
     spawnedAt: genial.created_at,
     showCredit: genial.show_credit,
+    live: genial.visibility === 'public',
+    allowance: genial.allowance,
   };
 }
 

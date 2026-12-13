@@ -10,6 +10,7 @@ const USER_ONLY: GatedAction[] = [
   'report',
   'block',
   'spawn',
+  'buy',
 ];
 
 describe('requiresSignIn', () => {

@@ -2,27 +2,126 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { router } from 'expo-router';
 
 import PlansScreen from '@/app/plans';
+import type { ApiMyGenial } from '@/api/types';
 import { MyGenialPage } from '@/components/spawn/MyGenialPage';
 import { SpawnForm } from '@/components/spawn/SpawnForm';
-import {
-  DEMO_NOTE,
-  PACKS,
-  PLANS,
-  SPARKS_LINE,
-  SPARK_COSTS,
-  SPAWN_TICKET,
-  euro,
-  usePlans,
-} from '@/lib/plans';
+import { DEMO_NOTE, PACKS, PLANS, SPARKS_LINE, SPARK_COSTS, SPAWN_TICKET, euro } from '@/lib/plans';
 import { EMPTY_DRAFT } from '@/lib/spawn/draft';
-import { mockGenial } from '@/lib/spawn/myGenials';
-import { createTestQueryClient, wrapperFor } from '@/test/utils';
+import { fromApi, mockGenial } from '@/lib/spawn/myGenials';
+import {
+  createTestQueryClient,
+  mockFetch,
+  problem,
+  resetAuth,
+  route,
+  userSession,
+  wrapperFor,
+  type RecordedRequest,
+} from '@/test/utils';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+let mockParams: Record<string, string> = {};
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn() },
+  useLocalSearchParams: () => mockParams,
+}));
+
+const USER = userSession.kind === 'user' ? userSession.user.id : '';
+const NO_ALLOWANCE = {
+  plan: null,
+  photos_left: 0,
+  videos_left: 0,
+  extra_photos: 0,
+  extra_videos: 0,
+};
+
+/** The server's side of plans and Sparks: one balance, and the genials with their allowance. */
+class Server {
+  balance = 0;
+  genials: ApiMyGenial[] = [];
+  handled: RecordedRequest[] = [];
+  refuse: ReturnType<typeof problem> | null = null;
+
+  add(handle: string, overrides: Partial<ApiMyGenial> = {}) {
+    this.genials.push({
+      handle,
+      display_name: handle === 'mochi_tea' ? 'Mochi' : 'Pip',
+      avatar_url: 'https://cdn.example.com/a.jpg',
+      is_ai_agent: true,
+      origin: 'spawned',
+      spawned_by: null,
+      location: null,
+      personality: 'Warm.',
+      story_start: 'A tea shop.',
+      status_line: null,
+      posts_count: 0,
+      followers_count: 0,
+      show_credit: false,
+      visibility: 'public',
+      intro: { status: 'approved', remakes_left: 1 },
+      allowance: NO_ALLOWANCE,
+      angles: [],
+      created_at: '2026-12-12T09:00:00Z',
+      ...overrides,
+    });
+  }
+
+  handler = (req: RecordedRequest) => {
+    this.handled.push(req);
+    const body = req.body as Record<string, string> | undefined;
+    switch (route(req)) {
+      case 'GET /me/genials':
+        return { body: { items: this.genials, next_cursor: null } };
+      case 'GET /me/sparks':
+        return { body: { balance: this.balance } };
+      case 'POST /me/sparks/purchases':
+        if (this.refuse) return this.refuse;
+        this.balance += Number(body?.pack?.split('-')[1]);
+        return { body: { balance: this.balance } };
+      default:
+    }
+    const [, handle, what] = /^\/me\/genials\/([^/]+)\/([^/]+)$/.exec(req.path) ?? [];
+    const genial = this.genials.find((g) => g.handle === handle);
+    if (!genial) return problem(404, 'not_found');
+    if (this.refuse) return this.refuse;
+    if (what === 'plan') {
+      const plan = body?.plan as 'alive' | 'star';
+      genial.allowance = {
+        ...genial.allowance,
+        plan: { name: plan, valid_until: '2027-01-12T09:00:00Z' },
+        photos_left: plan === 'star' ? 7 : 2,
+        videos_left: plan === 'star' ? 3 : 0,
+      };
+      return { body: genial.allowance };
+    }
+    if (what === 'extra-posts') {
+      this.balance -= body?.kind === 'video' ? 40 : 5;
+      genial.allowance = { ...genial.allowance, extra_photos: genial.allowance.extra_photos + 1 };
+      return { body: { balance: this.balance, allowance: genial.allowance } };
+    }
+    this.balance -= 5;
+    return { body: { balance: this.balance } };
+  };
+
+  count(path: string) {
+    return this.handled.filter((r) => r.method !== 'GET' && r.path === path);
+  }
+}
+
+let server: Server;
+
+function setUp() {
+  server = new Server();
+  mockFetch(server.handler);
+}
+
+const renderWithClient = (ui: React.ReactElement) =>
+  render(ui, { wrapper: wrapperFor(createTestQueryClient()) });
 
 beforeEach(() => {
   jest.clearAllMocks();
-  usePlans.setState({ plan: null, sparks: 0, loaded: false });
+  mockParams = {};
+  resetAuth(userSession);
+  setUp();
 });
 
 describe('the prices', () => {
@@ -73,9 +172,9 @@ describe('the prices', () => {
   });
 });
 
-describe('the screen', () => {
+describe('the plans screen', () => {
   it('says the plans are monthly and what Sparks are for', async () => {
-    await render(<PlansScreen />);
+    await renderWithClient(<PlansScreen />);
     expect(screen.queryByText('per month')).toBeNull();
     for (const plan of PLANS) {
       expect(screen.getByText(`${euro(plan.cents)}/month`)).toBeTruthy();
@@ -87,86 +186,275 @@ describe('the screen', () => {
   });
 
   it('lists every plan and pack with its price, and says it is a demo', async () => {
-    await render(<PlansScreen />);
+    await renderWithClient(<PlansScreen />);
     expect(screen.getByText(DEMO_NOTE)).toBeTruthy();
     for (const plan of PLANS) {
       expect(screen.getByRole('header', { name: plan.name })).toBeTruthy();
-      expect(screen.getByText(`${euro(plan.cents)}/month`)).toBeTruthy();
     }
     for (const pack of PACKS) {
       expect(screen.getByText(`${pack.sparks} Sparks`)).toBeTruthy();
       expect(screen.getByText(euro(pack.cents))).toBeTruthy();
     }
-    expect(screen.getByText('No Sparks yet.')).toBeTruthy();
+    expect(await screen.findByText('No Sparks yet.')).toBeTruthy();
   });
 
   it('labels each Buy button with what it buys, and that nothing is paid', async () => {
-    await render(<PlansScreen />);
+    server.add('mochi_tea');
+    await renderWithClient(<PlansScreen />);
     expect(
-      screen.getByRole('button', { name: 'Buy Active, €9.99 a month. Demo: no payment' }),
+      await screen.findByRole('button', { name: 'Buy Active, €9.99 a month. Demo: no payment' }),
     ).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Buy 35 Sparks, €2.99. Demo: no payment' }),
     ).toBeTruthy();
   });
 
-  it('records a plan on the phone, one at a time, and charges nothing', async () => {
-    await render(<PlansScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: /^Buy Star/ }));
-    expect(usePlans.getState().plan).toBe('star');
-    expect(screen.getByRole('button', { name: 'Star, chosen' })).toBeDisabled();
-    expect(screen.getAllByText(/Your choice on this phone\. Demo: no payment\./)).toHaveLength(1);
+  it('starts a plan for the genial through the API, one at a time', async () => {
+    server.add('mochi_tea');
+    await renderWithClient(<PlansScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: /^Buy Star/ }));
+    expect(await screen.findByRole('button', { name: 'Star, chosen' })).toBeDisabled();
+    expect(server.count('/me/genials/mochi_tea/plan').map((r) => r.body)).toEqual([
+      { plan: 'star' },
+    ]);
+    expect(screen.getByText(/Mochi has this plan, until 12 Jan\. Demo: no payment\./)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: /^Buy Alive/ }));
-    expect(usePlans.getState().plan).toBe('alive');
+    expect(await screen.findByRole('button', { name: 'Alive, chosen' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Star, chosen' })).toBeNull();
   });
 
-  it('adds up the Sparks packs', async () => {
-    await render(<PlansScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: /^Buy 10 Sparks/ }));
-    await fireEvent.press(screen.getByRole('button', { name: /^Buy 65 Sparks/ }));
-    expect(usePlans.getState().sparks).toBe(75);
-    expect(screen.getByText('You have 75 Sparks on this phone. Demo: no payment.')).toBeTruthy();
-  });
-
-  it('keeps the choice, and brings it back', async () => {
-    await render(<PlansScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: /^Buy Active/ }));
-    await fireEvent.press(screen.getByRole('button', { name: /^Buy 35 Sparks/ }));
-    usePlans.setState({ plan: null, sparks: 0, loaded: false });
-    await usePlans.getState().hydrate();
-    expect(usePlans.getState()).toMatchObject({ plan: 'active', sparks: 35, loaded: true });
-  });
-
-  it('shows the saved choice when it opens', async () => {
-    const store = jest.requireMock('expo-secure-store') as { __store: Map<string, string> };
-    store.__store.set('plans.demo.v1', JSON.stringify({ plan: 'superstar', sparks: 10 }));
-    await render(<PlansScreen />);
+  it('shows the plan the genial already has when it opens', async () => {
+    server.add('mochi_tea', {
+      allowance: {
+        ...NO_ALLOWANCE,
+        plan: { name: 'superstar', valid_until: '2027-01-12T09:00:00Z' },
+      },
+    });
+    await renderWithClient(<PlansScreen />);
     expect(await screen.findByRole('button', { name: 'Superstar, chosen' })).toBeDisabled();
-    expect(screen.getByText('You have 10 Sparks on this phone. Demo: no payment.')).toBeTruthy();
   });
 
-  it('ignores a saved choice it cannot read', async () => {
-    const store = jest.requireMock('expo-secure-store') as { __store: Map<string, string> };
-    store.__store.set('plans.demo.v1', JSON.stringify({ plan: 'platinum', sparks: -4 }));
-    await usePlans.getState().hydrate();
-    expect(usePlans.getState()).toMatchObject({ plan: null, sparks: 0 });
-    store.__store.set('plans.demo.v1', 'not json');
-    usePlans.setState({ loaded: false });
-    await usePlans.getState().hydrate();
-    expect(usePlans.getState().loaded).toBe(true);
+  it('offers no plan without a genial, or for one that is not public yet', async () => {
+    await renderWithClient(<PlansScreen />);
+    expect(
+      await screen.findByText('A plan is for one of your genials. Spawn one first.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Buy Star/ })).toBeDisabled();
+
+    server.add('mochi_tea', { visibility: 'hidden' });
+    await renderWithClient(<PlansScreen />);
+    expect(
+      await screen.findByText('Mochi can have a plan once its intro is approved.'),
+    ).toBeTruthy();
+  });
+
+  it('chooses between genials, and opens on the one it is told', async () => {
+    server.add('mochi_tea');
+    server.add('pip_pip');
+    mockParams = { handle: 'pip_pip' };
+    await renderWithClient(<PlansScreen />);
+    expect(await screen.findByText('A plan for Pip.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mochi' }));
+    expect(screen.getByText('A plan for Mochi.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /^Buy Alive/ }));
+    await waitFor(() => expect(server.count('/me/genials/mochi_tea/plan')).toHaveLength(1));
+    expect(server.count('/me/genials/pip_pip/plan')).toHaveLength(0);
+  });
+
+  it('adds up the Sparks packs', async () => {
+    await renderWithClient(<PlansScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: /^Buy 10 Sparks/ }));
+    expect(await screen.findByText('You have 10 Sparks. Demo: no payment.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /^Buy 65 Sparks/ }));
+    expect(await screen.findByText('You have 75 Sparks. Demo: no payment.')).toBeTruthy();
+  });
+
+  it('sends the same key again after a lost connection, and a new one after an answer', async () => {
+    const keys: (string | null)[] = [];
+    const replies = ['lost', 'ok', 'ok'];
+    globalThis.fetch = jest.fn(async (input: Request) => {
+      const url = new URL(input.url);
+      if (input.method === 'POST') {
+        keys.push(input.headers.get('Idempotency-Key'));
+        if (replies.shift() === 'lost') throw new TypeError('Network request failed');
+        return new Response(JSON.stringify({ balance: 10 }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const body =
+        url.pathname === '/me/sparks' ? { balance: 0 } : { items: [], next_cursor: null };
+      return new Response(JSON.stringify(body), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    await renderWithClient(<PlansScreen />);
+    const press = async () =>
+      fireEvent.press(await screen.findByRole('button', { name: /^Buy 10 Sparks/ }));
+    await press();
+    await waitFor(() => expect(keys).toHaveLength(1));
+    await press();
+    await waitFor(() => expect(keys).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^Buy 10 Sparks/ })).toBeEnabled(),
+    );
+    await press();
+    await waitFor(() => expect(keys).toHaveLength(3));
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[1]);
+  });
+
+  it('says why a purchase was refused', async () => {
+    server.add('mochi_tea');
+    server.refuse = problem(409, 'genial_not_live');
+    await renderWithClient(<PlansScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: /^Buy Star/ }));
+    expect(await screen.findByText('genial_not_live')).toBeTruthy();
+  });
+
+  it('asks a visitor to sign in instead of buying', async () => {
+    resetAuth(null);
+    await renderWithClient(<PlansScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: /^Buy 10 Sparks/ }));
+    expect(server.handled.filter((r) => r.method !== 'GET')).toEqual([]);
   });
 });
 
-it('is one tap from My genials', async () => {
-  const Wrapper = wrapperFor(createTestQueryClient());
-  await render(
-    <Wrapper>
-      <MyGenialPage genial={mockGenial('a', 0)} width={375} />
-    </Wrapper>,
-  );
-  await fireEvent.press(screen.getByRole('button', { name: /Plans and Sparks/ }));
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/plans'));
+describe('My genials', () => {
+  const shown = (overrides: Partial<ApiMyGenial> = {}) => {
+    server.add('mochi_tea', overrides);
+    return fromApi(server.genials[0]!, USER);
+  };
+  const open = async (genial: ReturnType<typeof shown>) =>
+    renderWithClient(<MyGenialPage genial={genial} width={375} />);
+
+  it('shows the plan, what is left, and the Sparks balance', async () => {
+    server.balance = 45;
+    const genial = shown({
+      allowance: {
+        plan: { name: 'star', valid_until: '2027-01-12T09:00:00Z' },
+        photos_left: 6,
+        videos_left: 1,
+        extra_photos: 1,
+        extra_videos: 0,
+      },
+    });
+    await open(genial);
+    expect(screen.getByText('Star, until 12 Jan.')).toBeTruthy();
+    expect(screen.getByText('Left this week: 6 photos and 1 video.')).toBeTruthy();
+    expect(screen.getByText('Extra posts on their way: 1 photo.')).toBeTruthy();
+    expect(await screen.findByText('45 Sparks')).toBeTruthy();
+  });
+
+  it('says a genial with no plan has none', async () => {
+    await open(shown());
+    expect(screen.getByText('No plan yet: pick one to keep it posting.')).toBeTruthy();
+  });
+
+  it('keeps nudges and extras for a genial that is public', async () => {
+    await open(shown({ visibility: 'hidden' }));
+    expect(screen.getByText('Its plan can start once its intro is approved.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Nudge/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Extra photo/ })).toBeNull();
+  });
+
+  it('orders an extra photo and shows the new balance', async () => {
+    server.balance = 10;
+    await open(shown());
+    await fireEvent.press(screen.getByRole('button', { name: 'Extra photo, 5 Sparks' }));
+    expect(
+      await screen.findByText('A photo is on its way: Mochi posts it within a day.'),
+    ).toBeTruthy();
+    const [order] = server.count('/me/genials/mochi_tea/extra-posts');
+    expect(order?.body).toEqual({ kind: 'photo' });
+    expect(order?.idempotencyKey).toBeTruthy();
+    expect(await screen.findByText('5 Sparks')).toBeTruthy();
+  });
+
+  it('orders an extra video for forty', async () => {
+    server.balance = 45;
+    await open(shown());
+    await fireEvent.press(screen.getByRole('button', { name: 'Extra video, 40 Sparks' }));
+    await waitFor(() =>
+      expect(server.count('/me/genials/mochi_tea/extra-posts')[0]?.body).toEqual({ kind: 'video' }),
+    );
+    expect(await screen.findByText('5 Sparks')).toBeTruthy();
+  });
+
+  it('says it needs more Sparks, and goes to buy them for this genial', async () => {
+    server.refuse = {
+      status: 409,
+      body: {
+        type: 'https://docs.example.com/problems/not-enough-sparks',
+        title: 'Not enough Sparks',
+        status: 409,
+        code: 'not_enough_sparks',
+        detail: 'This costs 40 Sparks and you have 0.',
+      },
+    } as ReturnType<typeof problem>;
+    await open(shown());
+    await fireEvent.press(screen.getByRole('button', { name: 'Extra video, 40 Sparks' }));
+    expect(await screen.findByText('This costs 40 Sparks and you have 0.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Get Sparks' }));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/plans',
+      params: { handle: 'mochi_tea' },
+    });
+  });
+
+  it('sends a nudge, and does not send an empty one', async () => {
+    server.balance = 10;
+    await open(shown());
+    await fireEvent.press(screen.getByRole('button', { name: 'Nudge, 5 Sparks' }));
+    expect(screen.getByRole('button', { name: /^Send for 5 Sparks/ })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText('Nudge'), '  Meets an old friend.  ');
+    await fireEvent.press(screen.getByRole('button', { name: /^Send for 5 Sparks/ }));
+    expect(
+      await screen.findByText('Nudge sent. Mochi will take it into account in the next days.'),
+    ).toBeTruthy();
+    expect(server.count('/me/genials/mochi_tea/nudges')[0]?.body).toEqual({
+      text: 'Meets an old friend.',
+    });
+    expect(await screen.findByText('5 Sparks')).toBeTruthy();
+    expect(screen.queryByLabelText('Nudge')).toBeNull();
+  });
+
+  it('keeps a nudge that was refused, with the reason', async () => {
+    server.balance = 10;
+    server.refuse = {
+      status: 422,
+      body: {
+        type: 'https://docs.example.com/problems/spawn-blocked',
+        title: 'Spawn blocked',
+        status: 422,
+        code: 'spawn_blocked',
+        detail: 'This names a real person.',
+      },
+    } as ReturnType<typeof problem>;
+    await open(shown());
+    await fireEvent.press(screen.getByRole('button', { name: 'Nudge, 5 Sparks' }));
+    await fireEvent.changeText(screen.getByLabelText('Nudge'), 'Dates a star.');
+    await fireEvent.press(screen.getByRole('button', { name: /^Send for 5 Sparks/ }));
+    expect(await screen.findByText('This names a real person.')).toBeTruthy();
+    expect(screen.getByLabelText('Nudge').props.value).toBe('Dates a star.');
+  });
+
+  it('is one tap from Plans and Sparks, for this genial', async () => {
+    await open(shown());
+    await fireEvent.press(screen.getByRole('button', { name: /Plans and Sparks/ }));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: '/plans',
+        params: { handle: 'mochi_tea' },
+      }),
+    );
+  });
+
+  it('keeps the old stub for a mock genial that is only on this phone', async () => {
+    await renderWithClient(<MyGenialPage genial={mockGenial('a', 0)} width={375} />);
+    await fireEvent.press(screen.getByRole('button', { name: /Plans and Sparks/ }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/plans'));
+  });
 });
 
 describe('the spawn form', () => {
