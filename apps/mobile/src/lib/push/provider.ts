@@ -1,8 +1,8 @@
 /**
  * What the app needs from the phone's push service, kept apart from the library that talks to
- * it (expo-notifications) so that registering a token can be tested and so that the app builds
- * without it. Until an adapter is set (`setPushProvider`), there is no provider: nothing asks
- * for permission and no token is sent. The adapter is the one file to add once the package is.
+ * it (expo-notifications, `expoProvider.ts`) so that registering a token can be tested with a
+ * fake. Until a provider is set (`setPushProvider`, by `usePushRegistration`), there is none:
+ * nothing asks for permission and no token is sent.
  */
 export type PushPermission = 'granted' | 'denied' | 'undetermined';
 
