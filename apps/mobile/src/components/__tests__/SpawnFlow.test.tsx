@@ -125,10 +125,10 @@ const type = (label: string, text: string) =>
   fireEvent.changeText(screen.getByLabelText(label), text);
 const submit = () => screen.getByRole('button', { name: 'Create my genial' });
 
-async function fillForm() {
+async function fillForm({ gender = true }: { gender?: boolean } = {}) {
   await type('Name', 'Mochi');
   await type('Age', '29');
-  await fireEvent.press(screen.getByRole('radio', { name: 'Non-binary' }));
+  if (gender) await fireEvent.press(screen.getByRole('radio', { name: 'Woman' }));
   await type('Look', 'A round cat in a yellow scarf');
   await type('Personality', 'Warm, calm and curious');
   await type('Voice', 'Soft and poetic');
@@ -203,7 +203,7 @@ describe('the form', () => {
     await type('Age', '');
     expect(submit()).toBeDisabled();
     await type('Age', '29');
-    await fireEvent.press(screen.getByRole('radio', { name: 'Non-binary' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Woman' }));
     expect(submit()).not.toBeDisabled();
   });
 
@@ -224,21 +224,30 @@ describe('the form', () => {
     expect(screen.getByLabelText('Age').props.value).toBe('29');
   });
 
-  it('offers woman, man, non-binary or the person’s own words', async () => {
+  it('offers only woman and man, and nothing else to write', async () => {
     await openForm();
-    for (const name of ['Woman', 'Man', 'Non-binary', 'Other']) {
+    for (const name of ['Woman', 'Man']) {
       expect(screen.getByRole('radio', { name })).toBeTruthy();
+    }
+    for (const name of ['Non-binary', 'Other']) {
+      expect(screen.queryByRole('radio', { name })).toBeNull();
     }
     expect(screen.queryByLabelText('Gender, in your own words')).toBeNull();
     await fillForm();
-    await fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
+    expect(screen.getByRole('radio', { name: 'Woman', selected: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Man' }));
+    expect(screen.getByRole('radio', { name: 'Man', selected: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Woman', selected: false })).toBeTruthy();
+    expect(submit()).toBeEnabled();
+  });
+
+  it('will not send until a gender is chosen', async () => {
+    await openForm();
+    await fillForm({ gender: false });
     expect(submit()).toBeDisabled();
-    const own = screen.getByLabelText('Gender, in your own words');
-    expect(own.props.maxLength).toBe(30);
-    expect(own.props.multiline).toBeFalsy();
-    expect(screen.getByLabelText('Age').props.maxLength).toBe(2);
-    await type('Gender, in your own words', 'agender');
-    expect(submit()).not.toBeDisabled();
+    expect(screen.getByText('Choose a gender')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Man' }));
+    expect(submit()).toBeEnabled();
   });
 
   it('counts the look as it is typed', async () => {
@@ -310,8 +319,7 @@ describe('the saved draft', () => {
     expect(await loadDraft()).toEqual({
       name: 'Mochi',
       age: '29',
-      gender: 'non-binary',
-      genderText: '',
+      gender: 'woman',
       look: 'A round cat in a yellow scarf',
       personality: 'Warm, calm and curious',
       voice: 'Soft and poetic',
@@ -326,8 +334,7 @@ describe('the saved draft', () => {
     await saveDraft({
       name: 'Mochi',
       age: '40',
-      gender: 'other',
-      genderText: 'agender',
+      gender: 'man',
       look: 'A cat',
       personality: 'Warm',
       voice: 'Calm',
@@ -339,11 +346,24 @@ describe('the saved draft', () => {
     await openForm();
     expect(screen.getByLabelText('Name').props.value).toBe('Mochi');
     expect(screen.getByLabelText('Age').props.value).toBe('40');
-    expect(screen.getByLabelText('Gender, in your own words').props.value).toBe('agender');
+    expect(screen.getByRole('radio', { name: 'Man', selected: true })).toBeTruthy();
     expect(screen.getByLabelText('Personality').props.value).toBe('Warm');
     expect(screen.getByText('Tokyo, Japan')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: CONFIRMATION })).not.toBeChecked();
     expect(screen.getByLabelText('Show my name on the genial').props.value).toBe(false);
+  });
+
+  it('forgets a gender the form no longer offers, and clears the old own-words field', async () => {
+    const store = jest.requireMock('expo-secure-store') as { __store: Map<string, string> };
+    store.__store.set('spawn.draft.v1.name', 'Mochi');
+    store.__store.set('spawn.draft.v1.gender', 'non-binary');
+    store.__store.set('spawn.draft.v1.genderText', 'agender');
+    await openForm();
+    expect(screen.getByLabelText('Name').props.value).toBe('Mochi');
+    expect(screen.getByRole('radio', { name: 'Woman', selected: false })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Man', selected: false })).toBeTruthy();
+    await clearDraft();
+    expect(store.__store.has('spawn.draft.v1.genderText')).toBe(false);
   });
 
   it('survives unreadable storage', async () => {
@@ -374,7 +394,7 @@ describe('the flow', () => {
       show_credit: true,
       name: 'Mochi',
       age: 29,
-      gender: 'non-binary',
+      gender: 'woman',
       look: 'A round cat in a yellow scarf',
       personality: 'Warm, calm and curious',
       voice: 'Soft and poetic',

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { selectKind, useAuthStore } from '@/auth/store';
-import { genderOf, type SpawnDraft } from '@/lib/spawn/draft';
+import type { SpawnDraft } from '@/lib/spawn/draft';
 import { preferHeaders, scriptPicked, scriptRestart } from '@/lib/spawn/prismScript';
 
 import { api } from '../api';
@@ -20,11 +20,13 @@ export const isRunning = (spawn: Spawn) =>
 
 /** What the form collected, as `POST /spawn/genials` wants it. */
 export function toRequest(draft: SpawnDraft): CreateSpawnRequest {
+  // The form can't be sent without one (`firstProblem`).
+  if (draft.gender === '') throw new Error('The form has no gender');
   return {
     show_credit: draft.showCredit,
     name: draft.name.trim(),
     age: Number(draft.age.trim()),
-    gender: genderOf(draft),
+    gender: draft.gender,
     look: draft.look.trim(),
     personality: draft.personality.trim(),
     voice: draft.voice.trim(),

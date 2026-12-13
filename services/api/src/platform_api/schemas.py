@@ -317,7 +317,7 @@ class CreateSpawnRequest(Request):
     show_credit: bool = True
     name: Annotated[Text, Field(min_length=2, max_length=20)]
     age: Annotated[StrictInt, Field(ge=18, le=99)]
-    gender: Annotated[Text, Field(min_length=1, max_length=30)]
+    gender: Literal["woman", "man"]
     look: Annotated[Text, Field(min_length=1, max_length=400)]
     personality: Annotated[Text, Field(min_length=1, max_length=400)]
     voice: Annotated[Text, Field(min_length=1, max_length=80)]

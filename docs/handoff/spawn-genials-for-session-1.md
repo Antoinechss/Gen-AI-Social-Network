@@ -161,3 +161,21 @@ still to come). What the workers can rely on, and what I need from you:
 - **Kill switch:** read from `platform.switches` row `spawns` (off or missing = `503 spawns_paused`, before the judge); `API_SPAWNS_PAUSED=true` still pauses too, as the fallback.
 - **Push tokens:** `platform.push_tokens(token pk, user_id, platform, created_at, updated_at)`, migration 0039:
   read it to send; delete a token the push service says is dead. The API only stores them.
+
+## Contract 0.17.0 (2026-12-13): gender is `woman` or `man`
+
+`CreateSpawnRequest.gender` is now an enum, `woman` | `man` (the owner's decision): no `non-binary`, no
+"the person's own words". Anything else is a `422` on `/gender`, and the app's form offers only those two.
+This replaces what the 0.15.0 and 0.16.0 sections above say about `non-binary` and free text.
+
+What it means for you (nothing here is changed by this PR):
+
+- **The API stores `form.gender` as exactly `woman` or `man`** in `platform.spawns.form` (and the judge reads it
+  as such). Your `SpawnForm.gender` is still free text up to `gender_max`, so it accepts both: no change is
+  needed for the pipeline to work. You may tighten it to the two values, and drop the `non-binary` special case
+  in `spawn/form.py` (`describe`: "non-binary person"), the "or the person's own words" in ADR 0036's form
+  description and `gender_max` if nothing else uses them.
+- **Spawns already in the database** (alpha, before today) can still hold another value in `form.gender`:
+  nothing in the API reads it back, so there is nothing to migrate, but your code shouldn't assume the enum
+  for old rows (the `.spawn/` runs of the CLI keep their own forms).
+
