@@ -1,7 +1,11 @@
 """What code adds to a persona's generation prompts, and whether it leaves enough room."""
 
 from genai_social.agents.media_limits import VideoLimits
-from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, EmbodiedModule
+from genai_social.agents.schemas.archetypes import (
+    FICTIONAL_PERSON,
+    EmbodiedModule,
+    clause,
+)
 from genai_social.agents.schemas.persona import Persona
 
 
@@ -10,7 +14,7 @@ def identity_prompt(module: EmbodiedModule) -> str:
     prompts without FICTIONAL_PERSON (ADR 0014)."""
     adult = "adult, " if module.art_style == "photoreal" else ""
     return (
-        f"Character ({adult}{FICTIONAL_PERSON}): {module.character_description}. "
+        f"Character ({adult}{FICTIONAL_PERSON}): {clause(module.character_description)}. "
         f"Signature elements: {', '.join(module.signature_elements)}."
     )
 
