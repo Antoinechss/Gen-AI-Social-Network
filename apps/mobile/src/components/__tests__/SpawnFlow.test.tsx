@@ -79,8 +79,11 @@ function fakeApi() {
   const server = {
     current: { ...base } as Record<string, unknown>,
     reply: null as null | ReturnType<typeof problem>,
+    /** Routes that never answer, like a network that has gone quiet. */
+    hang: new Set<string>(),
   };
   const { requests } = mockFetch((req: RecordedRequest) => {
+    if (server.hang.has(route(req))) return new Promise<never>(() => undefined);
     switch (route(req)) {
       case 'POST /spawn/genials':
         return server.reply ?? { status: 202, body: server.current };
@@ -603,6 +606,94 @@ describe('when the form is refused', () => {
     const all = keys(requests).map((r) => r.idempotencyKey);
     expect(all[2]).toBe(first?.idempotencyKey); // the refused attempt still carried it
     expect(all[3]).not.toBe(all[2]); // the changed form is another attempt
+  });
+});
+
+describe('a network that goes quiet', () => {
+  const idle = 20_000;
+  const posts = (requests: RecordedRequest[]) =>
+    requests.filter((r) => route(r) === 'POST /spawn/genials');
+
+  it('stops saying "Sending…" after 20 seconds, says why, and Retry sends the same form and key', async () => {
+    const { server, requests } = fakeApi();
+    server.hang.add('POST /spawn/genials');
+    await openForm();
+    await fillForm();
+    await fireEvent.press(submit());
+    await wait(0);
+    expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+    await wait(idle);
+    expect(
+      screen.getByText('This is taking too long. Check your connection and try again.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sending…' })).toBeNull();
+
+    server.hang.clear();
+    await press('Retry');
+    await wait(0);
+    expect(screen.getByText('Creating Mochi…')).toBeTruthy();
+    const [first, again] = posts(requests);
+    expect(again?.idempotencyKey).toBe(first?.idempotencyKey);
+    expect(again?.body).toEqual(first?.body);
+  });
+
+  it('keeps showing where the spawn stands, with a notice and Retry, when a read gets no answer', async () => {
+    const { server } = await (async () => {
+      const api = fakeApi();
+      await openForm();
+      await fillForm();
+      await fireEvent.press(submit());
+      await wait(0);
+      return api;
+    })();
+    expect(screen.getByText('Creating Mochi…')).toBeTruthy();
+    server.hang.add(`GET /spawn/genials/${SPAWN}`);
+    await wait(POLL_MS + idle);
+    expect(screen.getByText('Creating Mochi…')).toBeTruthy();
+    expect(
+      screen.getByText('This is taking too long. Check your connection and try again.'),
+    ).toBeTruthy();
+
+    server.hang.clear();
+    server.current = looksReady();
+    await press('Retry');
+    await wait(0);
+    expect(screen.getByRole('header', { name: 'Pick Mochi’s look and voice' })).toBeTruthy();
+  });
+
+  it('shows an error with Retry when the first read of a spawn in progress gets no answer', async () => {
+    const { server } = fakeApi();
+    server.hang.add(`GET /spawn/genials/${SPAWN}`);
+    const userId = userSession.kind === 'user' ? userSession.user.id : '';
+    await saveActiveSpawn(userId, SPAWN);
+    await openForm();
+    await wait(idle);
+    expect(
+      screen.getByText('This is taking too long. Check your connection and try again.'),
+    ).toBeTruthy();
+    server.hang.clear();
+    server.current = looksReady();
+    await press('Retry');
+    await wait(0);
+    expect(screen.getByRole('header', { name: 'Pick Mochi’s look and voice' })).toBeTruthy();
+  });
+
+  it('says so when the pick or new looks get no answer, and the buttons work again', async () => {
+    const { server } = fakeApi();
+    server.current = looksReady();
+    const userId = userSession.kind === 'user' ? userSession.user.id : '';
+    await saveActiveSpawn(userId, SPAWN);
+    await openForm();
+    await wait(0);
+    await press('Look 1');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Voice 1' }));
+    server.hang.add(`PUT /spawn/genials/${SPAWN}/choice`);
+    await press('Use this look and voice');
+    await wait(idle);
+    expect(
+      screen.getByText('This is taking too long. Check your connection and try again.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Use this look and voice' })).toBeEnabled();
   });
 });
 

@@ -53,6 +53,15 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 
+/** A request that got no answer in time (see `withTimeout`). */
+export class RequestTimeout extends Error {
+  constructor() {
+    super(TIMEOUT_MESSAGE);
+    this.name = 'RequestTimeout';
+  }
+}
+
+export const TIMEOUT_MESSAGE = 'This is taking too long. Check your connection and try again.';
 export const OFFLINE_MESSAGE = 'Signal lost. Check your connection and try again.';
 export const SERVER_ERROR_MESSAGE = 'Something went wrong on our side. Try again in a moment.';
 
@@ -68,6 +77,7 @@ export function describeError(error: unknown): { icon: 'antenna' | 'glitch'; mes
     };
   }
   if (error instanceof SyntaxError) return { icon: 'glitch', message: SERVER_ERROR_MESSAGE };
+  if (error instanceof RequestTimeout) return { icon: 'antenna', message: TIMEOUT_MESSAGE };
   return { icon: 'antenna', message: OFFLINE_MESSAGE };
 }
 
