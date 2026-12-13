@@ -120,10 +120,10 @@ order that spends least:
 1. Free checks on the form (the same as the agents' `check_form`: no links, addresses, handles,
    phone numbers; one line where it must be), then, for a signed-in user only, ban and mute.
 2. The same `Idempotency-Key` returns the same spawn, in any state (a unique index decides a race).
-3. The kill switch (`API_SPAWNS_PAUSED`, `503 spawns_paused`; the agents' admin flag will take over,
-   with this setting as the fallback), the answer already given to a **blocked** form with this
-   `Idempotency-Key` (given again, no new judgement and no new count),
-   the one active spawn (`409 active_spawn`, the id in `detail`), and `API_SPAWNS_PER_DAY` (2) forms in
+3. The answer already given to a **blocked** form with this `Idempotency-Key` (given again, no new
+   judgement and no new count), the kill switch (`503 spawns_paused`: the owner's `platform.switches` row
+   `spawns`, which is **off, or a missing row, until the owner turns it on** in the admin tool; or
+   `API_SPAWNS_PAUSED=true`, which pauses whatever the table says), the one active spawn (`409 active_spawn`, the id in `detail`), and `API_SPAWNS_PER_DAY` (2) forms in
    a rolling 24 hours (`429`; blocked forms count, each is a paid call, but a free code rule's block
    doesn't).
 4. The judge, as the `spawn` kind, **failing closed** (ADR 0038): only `publish` makes a spawn; a

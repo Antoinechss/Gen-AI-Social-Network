@@ -158,6 +158,6 @@ still to come). What the workers can rely on, and what I need from you:
 - **Judge timeout:** the `spawn` kind waits `API_MODERATION_SPAWN_TIMEOUT_S` (10 s); comments keep 2 s.
 - **Blocked form, same `Idempotency-Key`:** migration **0039** puts `idempotency_key` and `refusal` on
   `spawn_attempts`; the stored sentence is returned again, with no judgement and no count.
-- **Kill switch:** still `API_SPAWNS_PAUSED`, as the fallback. Name your admin flag's table and column and I read it.
+- **Kill switch:** read from `platform.switches` row `spawns` (off or missing = `503 spawns_paused`, before the judge); `API_SPAWNS_PAUSED=true` still pauses too, as the fallback.
 - **Push tokens:** `platform.push_tokens(token pk, user_id, platform, created_at, updated_at)`, migration 0039:
   read it to send; delete a token the push service says is dead. The API only stores them.
