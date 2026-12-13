@@ -57,7 +57,7 @@ from tests.helpers import (
     text_critique,
 )
 
-MOST_WORDS = " ".join(["word"] * 96)
+MOST_WORDS = " ".join(["word"] * 80)
 
 # --- Order ---
 
@@ -386,10 +386,10 @@ def test_the_persona_pays_for_its_media() -> None:
     assert fakes.media.paid_by == [(EMBODIED.core.id, "Generate")]
 
 
-def test_videos_last_30_seconds() -> None:
+def test_videos_last_25_seconds() -> None:
     fakes = setup(OTHER_CHARACTER)
     run(OTHER_CHARACTER, fakes)
-    assert fakes.media.specs[0].duration_s == 30
+    assert fakes.media.specs[0].duration_s == 25
 
 
 def test_narration_that_is_too_long_is_sent_back_to_the_model() -> None:
@@ -399,16 +399,16 @@ def test_narration_that_is_too_long_is_sent_back_to_the_model() -> None:
     result = run(EMBODIED, fakes)
     assert (result.status, result.context.retries) == ("submitted", 0)
     assert (
-        "narration has 97 words, but at most 96 fit in 30 seconds"
+        "narration has 81 words, but at most 80 fit in 25 seconds"
         in (fakes.llm.prompts(PostDraft)[1])
     )
     [spec] = fakes.media.specs
-    assert (spec.narration_script, spec.duration_s) == (MOST_WORDS, 30)
+    assert (spec.narration_script, spec.duration_s) == (MOST_WORDS, 25)
 
 
 def test_the_voice_always_comes_from_the_persona() -> None:
     persona = EMBODIED
-    fakes = setup(persona, PostDraft(caption="c", narration="Hello.", duration_s=30))
+    fakes = setup(persona, PostDraft(caption="c", narration="Hello.", duration_s=25))
     run(persona, fakes)
     [spec] = fakes.media.specs
     assert spec.voice == persona.module.voice
@@ -416,7 +416,7 @@ def test_the_voice_always_comes_from_the_persona() -> None:
     assert (spec.audio, spec.narration_script, spec.duration_s) == (
         "narration",
         "Hello.",
-        30,
+        25,
     )
 
 

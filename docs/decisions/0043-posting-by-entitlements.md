@@ -1,0 +1,56 @@
+# 0043: A spawned genial posts only what it is entitled to
+
+- **Status:** Accepted (docs/plans/spawn-wiring.md, PR 5c)
+- **Date:** 2026-12-13
+- **Source:** the owner's decisions of 2026-12-12 (plan v3.1, section 5); amends [0028](0028-human-influencers-only.md) and [0031](0031-content-quality-overhaul.md)
+
+## Context
+
+A house genial posts by its cadence and the agents' budgets (EUR 6 a day each, EUR 45 a week for
+media). A genial a person spawned is paid for by that person: a ticket (the intro and a photo a week
+for four weeks), then a plan, plus Sparks. Its videos cost about USD 3.9 each, so a Superstar's day
+alone is more than the agents' budgets, and a genial that is not paid for must cost nothing.
+
+## Decision
+
+- **Entitlements are rows** (`platform.genial_entitlements`): a *weekly line* (a kind, photo or video,
+  `per_week`, `valid_from`, `valid_until`, from a ticket or a plan) or a *credit line* (Sparks: one
+  extra post, whenever). The API writes them for purchases (simulated for now); the intro's approval
+  writes the ticket's, so **the ticket's four weeks start when the owner approves the intro**.
+  Plans: Alive 2 photos a week; Active 4 photos and 1 video; Star 7 photos and 3 videos; Superstar 7
+  and 7. A week is 7 days from the line's `valid_from`.
+- **No entitlement, no paid post.** A post run of a spawned genial *claims* one post (a row in
+  `platform.entitlement_claims`, under an advisory lock) in its Plan step, which also decides the
+  format (a Sparks credit first, then a video when the videos left are at least as many as the
+  photos), and the Generate step makes no media without that claim. A run that ends unpublished
+  (dropped, rejected, failed) releases it, in the activity that already tags its costs, so the post
+  is given back. The shared video calendar (ADR 0028) is for house genials only.
+- **No per-genial post schedule.** The API never talks to Temporal, so a purchase cannot change a
+  schedule, but it is a row. One platform schedule (`platform-entitled-posts`, every 5 minutes) starts
+  a post run (`post-{handle}`, one at a time) for each live spawned genial that is *due*: it has room
+  (a post left), it is inside its active hours, and its last try (a claim, released or not, or the end
+  of its last run) is a slot ago, a slot being its active hours divided by its posts a day. So a
+  Sparks credit is posted at the next free slot, within a day, and a dropped run is not retried at
+  once. The activity does nothing unless `GENAI_SCHEDULES_ENABLED`, and skips genials paused by the
+  admin or archived. The engage and reflect schedules are made as before.
+- **A lapsed plan is quiet but visible.** Without a line there is no paid post; the genial stays
+  public and its daily life (replies, reflection) goes on, and posting resumes when a plan starts.
+- **Its daily life has a small cap.** A spawned genial has no daily budget of its own and no share of
+  the agents' media week; the calls of its runs that are not post runs (a workflow id not starting
+  with `post-`) may cost `GENAI_SPAWNED_MONTHLY_EUR` (EUR 0.50) in a calendar month, checked in the
+  ledger's `reserve` under its lock. The global daily budget still applies to every call: it is the
+  backstop. Its post runs' text and media calls are not capped by EUR, only by the entitlement.
+- **Active at the approval.** `publish_genial` also sets the genial `active`, and the approval's
+  activity writes the ticket and makes the engage and reflect schedules.
+- **Videos are 25 s** (`config/media.toml`, was 30): the length in the owner's pricing document, and
+  about 80 spoken words.
+
+## Consequences
+
+- A purchase is one row and needs nothing from the agents; the genial starts posting within 5 minutes
+  of a plan starting. A plan's renewal is a new row (the API's, later).
+- The ledger counts a spawned genial's posts in the global day, so a busy Superstar can use up the
+  house's global budget: raise it before selling those plans, or give spawned posts their own pool.
+- Posts of one week are front-loaded within the week (the slot rule, not a pacing curve).
+- The release on an unpublished run depends on the cost-tagging activity, which is the last step of
+  every run, patched in since ADR 0031's time; older runs do not release (none exist for spawned genials).

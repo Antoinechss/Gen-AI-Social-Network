@@ -19,6 +19,7 @@ from genai_social.agents.schemas.persona import Cadence
 from genai_social.agents.workflows.schedules import (
     ADMIN_PAUSE_NOTE,
     DISABLED_NOTE,
+    ENTITLED_POSTS_SCHEDULE_ID,
     MEDIA_SYNC_SCHEDULE_ID,
     METRICS_DISABLED_NOTE,
     METRICS_SCHEDULE_ID,
@@ -160,7 +161,7 @@ def test_public_media_is_synced_every_5_minutes_even_with_metrics_off() -> None:
     assert set(schedules) == {
         METRICS_SCHEDULE_ID,
         MEDIA_SYNC_SCHEDULE_ID,
-        SPAWN_DISPATCH_SCHEDULE_ID,
+        ENTITLED_POSTS_SCHEDULE_ID,
         SPAWN_DISPATCH_SCHEDULE_ID,
     }
     schedule = schedules[MEDIA_SYNC_SCHEDULE_ID]

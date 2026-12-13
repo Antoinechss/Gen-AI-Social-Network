@@ -36,6 +36,10 @@ class BudgetLimits:
     spawning a genial counts here and nowhere else, and no agent's call counts here."""
     spawn_cap_usd: Decimal = Decimal(4)
     """The most one spawn may cost, in USD, all its calls together."""
+    spawned_monthly_eur: Decimal = Decimal("0.50")
+    """What a spawned genial's daily life (replies, reflection: every call that isn't a post
+    run) may cost in a calendar month, in EUR (ADR 0043). Its posts are limited by its
+    entitlements instead, and it has no daily or media budget of its own."""
 
 
 HOLD_STEP = "SpawnHold"
@@ -150,6 +154,18 @@ def day_start(at: datetime) -> datetime:
     return at.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def month_start(at: datetime) -> datetime:
+    return day_start(at).replace(day=1)
+
+
+POST_RUN_PREFIX = "post-"
+"""A post run's workflow id starts with it (the schedules' and the entitlements')."""
+
+
+def is_post_run(workflow_id: str | None) -> bool:
+    return workflow_id is not None and workflow_id.startswith(POST_RUN_PREFIX)
+
+
 def week_start(at: datetime) -> datetime:
     start = day_start(at)
     return start - timedelta(days=start.weekday())
@@ -167,6 +183,10 @@ class Spent:
     """Every spawn's calls today: the pool."""
     spawn_total: Decimal = Decimal(0)
     """All the calls of the spawn being asked about, whenever they were made."""
+    spawned: bool = False
+    """The persona is a spawned genial: its posts come from entitlements."""
+    daily_life_month: Decimal = Decimal(0)
+    """A spawned genial's calls this month that were no post run's."""
 
 
 def _check_spawn(reservation: CostReservation, spent: Spent) -> None:
@@ -196,14 +216,27 @@ def check_limits(reservation: CostReservation, spent: Spent) -> None:
         return
     limits = reservation.limits
     daily, weekly = "resets at 00:00 UTC", "resets on Monday at 00:00 UTC"
-    checks = [
-        ("global daily", spent.global_today, limits.global_daily_eur, daily),
-        ("persona daily", spent.persona_today, limits.persona_daily_eur, daily),
-    ]
-    if reservation.category in MEDIA:
+    checks = [("global daily", spent.global_today, limits.global_daily_eur, daily)]
+    if spent.spawned:
+        # No daily or media budget of its own: a post is paid by its entitlement. What
+        # isn't a post run is its daily life, and that has a small cap for the month.
+        if not is_post_run(reservation.workflow_id):
+            checks.append(
+                (
+                    "spawned genial monthly",
+                    spent.daily_life_month,
+                    limits.spawned_monthly_eur,
+                    "resets on the 1st at 00:00 UTC",
+                )
+            )
+    else:
         checks.append(
-            ("weekly media", spent.media_this_week, limits.media_weekly_eur, weekly)
+            ("persona daily", spent.persona_today, limits.persona_daily_eur, daily)
         )
+        if reservation.category in MEDIA:
+            checks.append(
+                ("weekly media", spent.media_this_week, limits.media_weekly_eur, weekly)
+            )
     cost_eur = reservation.worst_case_usd * limits.usd_to_eur
     for name, spent_usd, limit, resets in checks:
         spent_eur = spent_usd * limits.usd_to_eur

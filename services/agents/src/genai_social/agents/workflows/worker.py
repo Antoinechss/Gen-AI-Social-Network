@@ -16,6 +16,8 @@ from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.cost_activities import CostActivities
 from genai_social.agents.workflows.engagement_activities import EngagementActivities
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.entitlement_activities import EntitlementActivities
+from genai_social.agents.workflows.entitlement_workflow import EntitledPostsWorkflow
 from genai_social.agents.workflows.imported_post_workflow import ImportedPostWorkflow
 from genai_social.agents.workflows.media_sync_activities import MediaSyncActivities
 from genai_social.agents.workflows.media_sync_workflow import MediaSyncWorkflow
@@ -45,6 +47,7 @@ WORKFLOWS = [
     SpawnDispatchWorkflow,
     SpawnPhaseWorkflow,
     SpawnIntroReviewWorkflow,
+    EntitledPostsWorkflow,
 ]
 
 logger = logging.getLogger(__name__)
@@ -55,8 +58,11 @@ def build_worker(
     deps: PipelineDeps,
     task_queue: str = TASK_QUEUE,
     spawn: SpawnRuntime | None = None,
+    *,
+    schedules_enabled: bool = False,
 ) -> Worker:
-    """`spawn`: what the spawn workflows' activities need (docs/plans/spawn-wiring.md)."""
+    """`spawn`: what the spawn workflows' activities need (docs/plans/spawn-wiring.md).
+    `schedules_enabled`: GENAI_SCHEDULES_ENABLED, which also lets spawned genials post."""
     return Worker(
         client,
         task_queue=task_queue,
@@ -67,6 +73,7 @@ def build_worker(
             *ReflectionActivities(deps).all(),
             *MetricsActivities(deps).all(),
             *CostActivities(deps).all(),
+            *EntitlementActivities(deps, enabled=schedules_enabled).all(),
             *MediaSyncActivities(deps).all(),
             *(SpawnActivities(spawn, deps).all() if spawn else []),
         ],
@@ -83,7 +90,9 @@ async def main() -> None:
     try:
         client = await connect(settings)
         async with open_deps(settings) as deps, open_spawn_runtime(settings) as spawn:
-            worker = build_worker(client, deps, spawn=spawn)
+            worker = build_worker(
+                client, deps, spawn=spawn, schedules_enabled=settings.schedules_enabled
+            )
             logger.info(
                 "worker listening on task queue %r (llm=%s, media=%s, embedder=%s)",
                 TASK_QUEUE,

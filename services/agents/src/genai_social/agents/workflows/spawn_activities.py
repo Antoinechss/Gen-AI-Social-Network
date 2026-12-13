@@ -155,9 +155,28 @@ class SpawnActivities:
         if view is None or view.persona_id is None:
             return False
         done = await runtime.importer.publish_genial(view.persona_id, deps.public_media)
+        await self._start_life(view.id, view.persona_id)
         await runtime.queue.intro_approved(view.id, runtime.clock())
         await runtime.ledger.release_hold(view.id)
         return done
+
+    async def _start_life(self, spawn_id: UUID, persona_id: UUID) -> None:
+        """The ticket's weeks start now (the owner's decision of 2026-12-12), and the genial
+        gets its daily-life schedules. Its posts have no schedule: they follow its
+        entitlements. Safe to repeat."""
+        # Here, not at the top: schedules.py imports the spawn workflows.
+        from genai_social.agents.workflows.schedules import sync_persona_schedules
+
+        deps, runtime = self._need_deps(), self._runtime
+        if deps.entitlements is not None:
+            await deps.entitlements.grant_ticket(persona_id, spawn_id, runtime.clock())
+        persona = await deps.personas.get(persona_id)
+        await sync_persona_schedules(
+            activity.client(),
+            persona,
+            enabled=runtime.settings.schedules_enabled,
+            entitled=True,
+        )
 
     @activity.defn(name="spawn_intro_rejected")
     async def intro_rejected(self, spawn_id: str) -> str:

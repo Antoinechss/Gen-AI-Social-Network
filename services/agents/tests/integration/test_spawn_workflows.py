@@ -2,6 +2,7 @@
 the dispatcher claims what the API queued, a phase workflow runs it, the row says so. $0."""
 
 import asyncio
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from temporalio.client import Client, WorkflowHandle
+from temporalio.service import RPCError, RPCStatusCode
 
 from genai_social.agents.workflows.spawn_workflow import (
     SpawnDispatchWorkflow,
@@ -317,9 +319,24 @@ def test_the_owner_approving_the_intro_makes_the_genial_public(
 
     async def scenario(client: Client) -> None:
         await approve_an_intro(client, db, tmp_path, sid)
+        # Its daily life has schedules (paused: GENAI_SCHEDULES_ENABLED is off here); its
+        # posts have none, they follow its entitlements (ADR 0043).
+        [(handle,)] = sql(db, "SELECT handle FROM agent.personas")
+        for schedule_id in (f"engage-{handle}", f"reflect-{handle}"):
+            await client.get_schedule_handle(schedule_id).describe()
+        with pytest.raises(RPCError) as missing:
+            await client.get_schedule_handle(f"post-{handle}").describe()
+        assert missing.value.status == RPCStatusCode.NOT_FOUND
 
     on_dev_server(scenario)
     assert sql(db, "SELECT published_at IS NOT NULL FROM agent.personas") == [(True,)]
+    # The ticket's four weeks start at the approval: a photo a week.
+    assert sql(db, "SELECT status FROM agent.personas") == [("active",)]
+    assert sql(
+        db,
+        "SELECT kind, per_week, source, valid_until - valid_from "
+        "FROM platform.genial_entitlements",
+    ) == [("photo", 1, "ticket", timedelta(days=28))]
     assert sql(db, "SELECT status, format FROM platform.posts") == [
         ("published", "video")
     ]

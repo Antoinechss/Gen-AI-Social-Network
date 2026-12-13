@@ -382,3 +382,73 @@ class SpawnMediaVoiceRow(Base):
     clip_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
     voice_id: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
+
+
+ENTITLEMENT_KINDS = ("photo", "video")
+ENTITLEMENT_SOURCES = ("ticket", "plan", "sparks")
+
+
+class GenialEntitlementRow(Base):
+    """What a spawned genial may post (ADR 0043, docs/plans/spawn-wiring.md, PR 5c). Written
+    by the API when a ticket is used, a plan starts or Sparks are bought (simulated for now)
+    and by the intro's approval; the agents only read it and claim from it.
+
+    A **weekly** line (`per_week`) allows that many posts of the kind in each 7-day window
+    counted from `valid_from`, until `valid_until`. A **credit** line (`credits`, Sparks)
+    allows that many one-off posts, whenever. No line, no paid post."""
+
+    __tablename__ = "genial_entitlements"
+    __table_args__ = (
+        _one_of("kind", *ENTITLEMENT_KINDS),
+        _one_of("source", *ENTITLEMENT_SOURCES),
+        CheckConstraint("(per_week IS NULL) <> (credits IS NULL)", name="shape"),
+        CheckConstraint("per_week IS NULL OR per_week > 0", name="per_week"),
+        CheckConstraint("credits IS NULL OR credits > 0", name="credits"),
+        CheckConstraint("(source = 'sparks') = (credits IS NOT NULL)", name="sparks"),
+        CheckConstraint(
+            "(valid_until IS NULL) = (credits IS NOT NULL)"
+            " AND (valid_until IS NULL OR valid_until > valid_from)",
+            name="validity",
+        ),
+        Index("ix_genial_entitlements_persona_id", "persona_id"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE")
+    )
+    kind: Mapped[str] = mapped_column(String(5))
+    per_week: Mapped[int | None] = mapped_column(SmallInteger)
+    credits: Mapped[int | None] = mapped_column(SmallInteger)
+    source: Mapped[str] = mapped_column(String(6))
+    source_ref: Mapped[str | None] = mapped_column(Text)
+    """The spawn (ticket), the plan's name or the purchase: only for people to read."""
+    valid_from: Mapped[datetime] = created_at_column()
+    valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class EntitlementClaimRow(Base):
+    """A post run's claim on one entitlement line, taken before any paid media. Released
+    when the run doesn't end published (dropped, rejected, failed), so the line is whole
+    again; a released claim still marks when the genial last tried (the run's spacing)."""
+
+    __tablename__ = "entitlement_claims"
+    __table_args__ = (
+        Index("ix_entitlement_claims_line", "entitlement_id", "claimed_at"),
+        Index("ix_entitlement_claims_persona", "persona_id", "claimed_at"),
+        SCHEMA,
+    )
+
+    run_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    """`{workflow id}/{run id}` of the post run."""
+    entitlement_id: Mapped[UUID] = mapped_column(
+        _fk("genial_entitlements.id"), nullable=False
+    )
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE")
+    )
+    kind: Mapped[str] = mapped_column(String(5))
+    claimed_at: Mapped[datetime] = created_at_column()
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

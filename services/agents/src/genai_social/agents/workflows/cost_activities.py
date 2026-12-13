@@ -18,9 +18,16 @@ class CostActivities:
 
     @activity.defn(name="costs_tag_outcome")
     async def tag_outcome(self, request: TagOutcomeInput) -> int:
-        """Tags the calls of the run that this activity belongs to. Idempotent."""
+        """Tags the calls of the run that this activity belongs to, and gives back the post it
+        claimed if it didn't publish. Idempotent."""
         info = activity.info()
         if not (info.workflow_id and info.workflow_run_id):
             return 0
         run = WorkflowRef(info.workflow_id, info.workflow_run_id)
-        return await self._deps.costs.tag_outcome(run, request.outcome)
+        tagged = await self._deps.costs.tag_outcome(run, request.outcome)
+        entitlements = self._deps.entitlements
+        if entitlements is not None and request.outcome != "published":
+            # A run that ends unpublished gives back the post it claimed (ADR 0043).
+            key = f"{info.workflow_id}/{info.workflow_run_id}"
+            await entitlements.release(key, self._deps.clock())
+        return tagged

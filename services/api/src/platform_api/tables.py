@@ -602,3 +602,35 @@ class InviteCodeRow(Base):
     revoked_by: Mapped[str | None]
     created_by: Mapped[str]
     created_at: Mapped[datetime] = _created_at()
+
+
+class GenialEntitlementRow(Base):
+    """What a spawned genial may post: a weekly line (`per_week`) or a one-off credit line
+    (`credits`, Sparks). Written by the API for purchases (simulated for now) and by the
+    agents' intro approval."""
+
+    __tablename__ = "genial_entitlements"
+
+    id: Mapped[UUID] = _id()
+    persona_id: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(String(5))
+    per_week: Mapped[int | None] = mapped_column(SmallInteger)
+    credits: Mapped[int | None] = mapped_column(SmallInteger)
+    source: Mapped[str] = mapped_column(String(6))
+    source_ref: Mapped[str | None] = mapped_column(Text)
+    valid_from: Mapped[datetime] = _created_at()
+    valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class EntitlementClaimRow(Base):
+    """A post run's claim on one entitlement line. Written by the agents only."""
+
+    __tablename__ = "entitlement_claims"
+
+    run_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    entitlement_id: Mapped[UUID]
+    persona_id: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(String(5))
+    claimed_at: Mapped[datetime] = _created_at()
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
