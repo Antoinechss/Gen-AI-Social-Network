@@ -115,9 +115,10 @@ class Settings(BaseSettings):
     call, and counts once."""
 
     spawns_paused: bool = False
-    """API_SPAWNS_PAUSED: the kill switch. While true, `POST /spawn/genials` answers
-    `503 spawns_paused` before it judges or keeps anything. A setting for now: the
-    agents' admin tool will own a flag in the database (docs/plans/spawn-wiring.md)."""
+    """API_SPAWNS_PAUSED: a second kill switch, in the environment. While true,
+    `POST /spawn/genials` answers `503 spawns_paused` before it judges or keeps anything,
+    whatever the database says. The owner's switch is `platform.switches`, row `spawns`
+    (the admin tool's Spawns page); this is the fallback that needs no database."""
 
     spawns_per_day: int = Field(default=2, ge=1)
     """API_SPAWNS_PER_DAY: forms one person may send in 24 hours, blocked ones included

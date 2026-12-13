@@ -39,6 +39,7 @@ from platform_api.tables import (
     SpawnRow,
     SpawnTicketEventRow,
     SpawnVoiceRow,
+    SwitchRow,
     UserRow,
 )
 
@@ -127,7 +128,8 @@ async def precheck(
     """What costs nothing, before the form is judged (a paid call): the spawn an earlier
     request with this key made (returned: nothing more is done), the answer to a form
     with this key that was blocked (given again, not judged again or counted again), the
-    kill switch, the one active spawn, and the forms already sent today. Raises a
+    kill switch (`paused`, the setting `API_SPAWNS_PAUSED`, as a fallback, or the switch in
+    the database), the one active spawn, and the forms already sent today. Raises a
     Problem."""
     if (spawn_id := await existing(session, user_id, key)) is not None:
         return spawn_id
@@ -144,7 +146,7 @@ async def precheck(
         )
         if refusal is not None:
             raise spawn_blocked(refusal)
-    if paused:
+    if paused or not await spawns_enabled(session):
         raise spawns_paused()
     if (active := await _active(session, user_id)) is not None:
         raise active_spawn(active)
@@ -164,6 +166,17 @@ async def precheck(
         frees = sent[len(sent) - per_day] + DAY
         raise rate_limited(max(1, int((frees - now).total_seconds()) + 1))
     return None
+
+
+async def spawns_enabled(session: AsyncSession) -> bool:
+    """The owner's kill switch, `platform.switches` row `spawns`. Off, or no row, is off:
+    nothing is made (and nothing is judged, which is paid) until it is switched on. Only
+    the admin tool and the agents' command write it."""
+    return bool(
+        await session.scalar(
+            select(SwitchRow.enabled).where(SwitchRow.name == "spawns")
+        )
+    )
 
 
 async def _active(session: AsyncSession, user_id: UUID) -> UUID | None:

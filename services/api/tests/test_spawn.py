@@ -19,6 +19,7 @@ from platform_api.moderation.fake import FakeClassifier
 from platform_api.moderation.verdict import REASONS, Verdict
 from platform_api.settings import Settings
 from tests.contract import ContractClient
+from tests.db import sql
 from tests.world import World
 
 pytestmark = pytest.mark.integration
@@ -39,6 +40,16 @@ FORM = {
 @pytest.fixture
 def judge() -> FakeClassifier:
     return FakeClassifier()
+
+
+@pytest.fixture(autouse=True)
+def switched_on(db: str) -> None:
+    """The owner's kill switch is on (the tests empty every table, so the row is made)."""
+    sql(
+        db,
+        "INSERT INTO platform.switches (name, enabled, reason) "
+        "VALUES ('spawns', true, 'tests')",
+    )
 
 
 @pytest.fixture
@@ -280,6 +291,41 @@ def test_the_kill_switch_answers_before_anything_is_judged_or_kept(
         problem = spawn(ContractClient(http), sam.token, status=503)
     assert problem["code"] == "spawns_paused"
     assert judge.calls == [] and world.count("spawns") == 0
+
+
+@pytest.mark.parametrize("state", ["off", "missing"])
+def test_the_owners_switch_in_the_database_pauses_spawning(
+    api: ContractClient, world: World, judge: FakeClassifier, state: str
+) -> None:
+    """Off, or no row at all, is off: nothing is judged (a paid call) or kept."""
+    sam = world.user("sam")
+    if state == "off":
+        world.sql("UPDATE platform.switches SET enabled = false WHERE name = 'spawns'")
+    else:
+        world.sql("DELETE FROM platform.switches")
+    problem = spawn(api, sam.token, status=503)
+    assert problem["code"] == "spawns_paused"
+    assert judge.calls == [] and world.count("spawns") == 0
+    assert world.count("spawn_attempts") == 0
+
+    world.sql(
+        "INSERT INTO platform.switches (name, enabled) VALUES ('spawns', true) "
+        "ON CONFLICT (name) DO UPDATE SET enabled = true"
+    )
+    spawn(api, sam.token)  # back on, it goes through
+
+
+def test_a_spawn_made_before_the_switch_went_off_is_still_readable_and_replayed(
+    api: ContractClient, world: World
+) -> None:
+    sam = world.user("sam")
+    key = str(uuid4())
+    created = spawn(api, sam.token, headers={"Idempotency-Key": key})
+    world.sql("UPDATE platform.switches SET enabled = false WHERE name = 'spawns'")
+    assert api.get(f"/spawn/genials/{created['id']}", sam.token)["id"] == created["id"]
+    # The same key still returns it: the replay comes before the switch.
+    again = spawn(api, sam.token, headers={"Idempotency-Key": key})
+    assert again["id"] == created["id"]
 
 
 def test_one_spawn_at_a_time(
