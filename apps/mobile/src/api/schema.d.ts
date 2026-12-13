@@ -1425,7 +1425,7 @@ export interface components {
        */
       voice_id: string;
     };
-    /** @description An Expo push token, as `expo-notifications` returns it. */
+    /** @description An Expo push token, as `expo-notifications` returns it. No control characters (a NUL can't be stored). */
     PushToken: string;
     /** @description A device to send push notifications to. */
     PushTokenRequest: {
