@@ -58,8 +58,10 @@ if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when en
     from genai_social.admin.takedown import PostgresTakedowns
     from genai_social.llm.metering import PaidCalls
     from genai_social.llm.tracing import Tracer
+    from genai_social.media.config import LoraWeight
     from genai_social.media.frames import Frames
     from genai_social.moderation.judge import Judge
+    from genai_social.spawn.cartoon_media import CartoonKit
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +191,7 @@ def build_media(
         client = ReplicateMediaClient
         key = _key(settings.replicate_api_token, "REPLICATE_API_TOKEN")
     try:
-        return client(
+        plain = client(
             api_key=key,
             config=load_media_config(settings.media_backend),
             calls=calls,
@@ -203,6 +205,62 @@ def build_media(
         raise BackendNotReady(
             f"GENAI_MEDIA_BACKEND={settings.media_backend}: {exc}"
         ) from None
+    if settings.media_backend != "fal":
+        return plain
+    # A cartoon genial's files are made in its style, with no raw look (ADR 0034, 0042);
+    # everyone else's go to `plain` as before. The kit is made when the first one is asked.
+    from genai_social.spawn.cartoon_media import CartoonMedia
+
+    return CartoonMedia(
+        plain, lambda: _cartoon_kit(settings, key, calls, jobs, storage)
+    )
+
+
+def _cartoon_kit(
+    settings: Settings,
+    key: SecretStr,
+    calls: "PaidCalls",
+    jobs: MediaJobs,
+    storage: MediaStorage,
+) -> "CartoonKit":
+    """What a cartoon genial's files are made with: the spawn style (ADR 0034), the LoRA's
+    image client and Kling, both without the raw look. Raises StyleNotReady without the
+    weights' URL."""
+    from genai_social.media.config import load_media_config
+    from genai_social.media.fal import FalMediaClient
+    from genai_social.media.frames import FfmpegFrames
+    from genai_social.media.http import HttpsClient
+    from genai_social.spawn.cartoon_media import CartoonKit
+    from genai_social.spawn.config import load_spawn_config
+    from genai_social.spawn.frames import CartoonFrames
+    from genai_social.spawn.style import Subject, load_style
+
+    config = load_spawn_config()
+    style = load_style(
+        config,
+        settings.style_lora_url.get_secret_value() if settings.style_lora_url else "",
+    )
+    probe = style.image(Subject("", "", "", ""))
+    media = load_media_config("fal")
+
+    def make(loras: tuple["LoraWeight", ...]) -> FalMediaClient:
+        return FalMediaClient(
+            api_key=key,
+            loras=loras,
+            config=media,
+            calls=calls,
+            jobs=jobs,
+            storage=storage,
+            frames=CartoonFrames(FfmpegFrames()),
+            http=HttpsClient(),
+            assets=settings.assets_dir,
+        )
+
+    return CartoonKit(
+        style=style,
+        images=make((probe.lora,) if probe.lora else ()),
+        videos=make(()),
+    )
 
 
 def build_pages(settings: Settings) -> PageFetcher:
