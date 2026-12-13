@@ -136,6 +136,14 @@ field of the request but `show_credit` (a setting of the owner's, not of the gen
 form): a field the request gains must be mapped here, or the request is refused."""
 
 
+def form_from_stored(stored: Mapping[str, Any]) -> SpawnForm:
+    """The form of a spawn as services/api keeps it in `platform.spawns.form`: already the
+    `SpawnForm` (its `clean_form`: `city`, `confirmed`), not the public request. Raises
+    ValueError (a pydantic ValidationError is one) for a field it doesn't know or a missing
+    one."""
+    return SpawnForm.model_validate(dict(stored))
+
+
 def form_from_request(request: Mapping[str, Any]) -> SpawnForm:
     """The form of a spawn request as services/api stores it. Raises ValueError (a
     pydantic ValidationError is one) for a field it doesn't know, a missing one, or an

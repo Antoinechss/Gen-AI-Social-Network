@@ -46,7 +46,7 @@ STYLE = load_style(CONFIG, LORA_URL)
 
 def cartoon() -> Persona:
     return build_persona(
-        form(), _draft(), style_key="lora-v1", angle_names=("a", "b", "c")
+        form(), _draft(), style_key="lora-v2", angle_names=("a", "b", "c")
     )
 
 
@@ -70,14 +70,16 @@ def test_an_image_of_the_character_is_in_the_style_with_the_safeguard_in_its_cla
     persona = cartoon()
     styled = styled_image(image(), persona, STYLE)
     prompt = styled.prompt
-    assert prompt.startswith("gnl-style, Stylized 3D animated film still")
-    assert f"{persona.module.character_description}, {FICTIONAL_PERSON}" in prompt
+    assert prompt.startswith(
+        f"gnl-style, {persona.module.character_description}, {FICTIONAL_PERSON}, "
+    )
+    assert "3D" not in prompt and "animated" not in prompt  # no style words (ADR 0044)
     assert "she laughs at a tram map upside down" in prompt  # the scene is the action
     assert "[" not in prompt and ", ," not in prompt  # nothing left unfilled
     assert (
         RAW_LOOK_AVOID not in styled.negative_prompt
     )  # not "no 3D render" on a 3D style
-    assert styled.negative_prompt.startswith("glossy, plastic skin")
+    assert styled.negative_prompt.startswith("big round eyes, baby face")
     assert NO_PERSON not in styled.negative_prompt
     assert styled.reference_images == ()  # the LoRA's edit endpoint stays off
     assert styled.aspect_ratio == "4:5"
@@ -197,9 +199,9 @@ def test_an_image_of_a_cartoon_genial_reaches_fal_as_the_loras_request(
     [submit] = made.provider.submits
     body = submit.body or {}
     assert submit.url.endswith("flux-3/klein/base/text-to-image/lora")
-    assert body["prompt"].startswith("gnl-style, Stylized 3D animated film still")
+    assert body["prompt"].startswith("gnl-style, A 24-year-old woman")
     assert body["loras"] == [{"path": LORA_URL, "scale": 1.0}]
-    assert body["negative_prompt"].startswith("glossy, plastic skin")
+    assert body["negative_prompt"].startswith("big round eyes, baby face")
     assert "image_urls" not in body  # no references: the edit endpoint is off
     assert made.frames.roughened == []  # no raw look on a cartoon
 

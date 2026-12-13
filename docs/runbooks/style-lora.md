@@ -114,6 +114,8 @@ improve a result: add a new set. Set 2 (a night street, two characters talking, 
 background) is `scripts/style/test_prompts_set2.json`: `compare.py --run ... --prompts scripts/style/test_prompts_set2.json`
 makes its 3 prompts x the chosen columns (6 images, USD 0.21 for lora,base) with the same brief.
 
+**The product no longer uses this template** ([ADR 0044](../decisions/0044-short-lora-prompt.md)): after the first paid run the owner locked a short prompt with no style words (`gnl-style, <character>, <pose>, <real place>, off-centre, <framing>`) in `config/spawn.toml`. These compare scripts keep the brief's template to test the LoRA.
+
 Since 2026-12-13 every prompt of every set gets the **volume words** after the template ("three-dimensional
 rounded forms, real depth and volume, soft directional light with cast shadows, rim light, painted textures
 on 3D shapes") and a changed negative prompt ("3D render look" out, "shop signs, lettering" in): `prompt_add`,

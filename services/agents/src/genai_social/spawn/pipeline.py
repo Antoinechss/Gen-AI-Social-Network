@@ -153,6 +153,7 @@ class Spawner:
             form=form,
             moderation=ModerationRecord(tier="publish", judged_at=judged_at),
             persona=persona,
+            look_settings=list(draft.look_settings),
         )
         await self._settle(run)
         return run
@@ -184,7 +185,7 @@ class Spawner:
                 item=str(number),
                 ledger_step="SpawnLook",
                 view=view,
-                where="looks",
+                setting=self._look_setting(run, number),
             )
             if made is None:
                 return None
@@ -195,6 +196,7 @@ class Spawner:
                 prompt=prompt,
                 media_uri=uri,
                 passed_check=True,
+                setting=self._look_setting(run, number),
             )
 
         wanted = [
@@ -239,6 +241,7 @@ class Spawner:
             self._new_attempt(run, "angles")
         self._paying(run, "angles")
         front = self._reference(run.persona, REFERENCE_FRONT)
+        setting = self._look_setting(run, run.picked)
 
         async def one(view: View) -> AngleImage | None:
             self._paying(run, "angles")
@@ -248,7 +251,7 @@ class Spawner:
                 item=view.name,
                 ledger_step="SpawnAngle",
                 view=view,
-                where="angles",
+                setting=setting,
                 references=(front,),
             )
             if made is None:
@@ -285,7 +288,7 @@ class Spawner:
         item: str,
         ledger_step: str,
         view: View,
-        where: str,
+        setting: str,
         references: tuple[str, ...] = (),
     ) -> tuple[str, str] | None:
         """One picture, made and checked: (prompt, our URI), or None if it failed the
@@ -293,7 +296,7 @@ class Spawner:
         the only paid retry of a look (ADR 0040). A check that can't run raises: the
         picture is never shown unchecked, and its job is continued, not paid again, when
         the step is run again."""
-        prompt, negative = self._image_prompt(run.persona, view, where)
+        prompt, negative = self._image_prompt(run.persona, view, setting)
         spec = GenerationSpec(
             media_type="image",
             prompt=prompt,
@@ -573,16 +576,24 @@ class Spawner:
     def style_negative(self) -> str:
         return self.style.image(Subject("", "", "", "")).negative
 
+    @staticmethod
+    def _look_setting(run: SpawnRun, number: int) -> str:
+        """Where look `number` is set: its own place (the angles use the picked look's, so
+        that the reference set is one place); the persona's home setting for a run made
+        before the places existed."""
+        if 1 <= number <= len(run.look_settings):
+            return run.look_settings[number - 1]
+        return run.persona.module.home_setting
+
     def _image_prompt(
-        self, persona: Persona, view: View, where: str
+        self, persona: Persona, view: View, setting: str
     ) -> tuple[str, str]:
-        backdrop = getattr(self.config.backdrop, where)
         subject = Subject(
             # The safeguard (ADR 0014) follows the description inside the clause, where the
             # LoRA's prompt was tested; paid media clients refuse a prompt without it.
             character=f"{persona.module.character_description}, {FICTIONAL_PERSON}",
             action=view.action,
-            setting=backdrop,
+            setting=setting,
             shot_size=view.shot_size,
             accent=view.accent,
         )

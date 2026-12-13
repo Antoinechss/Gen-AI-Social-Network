@@ -38,11 +38,12 @@ REQUEST: dict[str, Any] = {
     "personality": "Warm and calm, endlessly curious about people and their small rituals.",
     "voice": "Soft and poetic",
     "story": "Wakes up in a tea shop in Tokyo with no memory of the night before.",
-    "home_city": "Tokyo, Japan",
-    "confirmed_original": True,
+    "city": "Tokyo, Japan",
+    "confirmed": True,
 }
-"""A `CreateSpawnRequest` (contract 0.16.0), without `show_credit`: what the API keeps in
-`spawns.form`."""
+"""What the API keeps in `spawns.form`: its `clean_form`, which is a `SpawnForm` (`city`,
+`confirmed`), not the public request (`home_city`, `confirmed_original`). The first real run
+found the phases parsing it as the request."""
 
 
 def user(db: str, name: str = "ada") -> UUID:

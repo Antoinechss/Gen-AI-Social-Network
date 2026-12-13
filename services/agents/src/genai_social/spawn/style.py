@@ -77,9 +77,12 @@ def fill(template: str, subject: Subject) -> str:
     }
     prompt = template
     for name, value in fills.items():
-        prompt = prompt.replace(name, value)
+        # A clause that ends with a full stop (a character description) must not leave
+        # ".," in the middle of the prompt.
+        prompt = prompt.replace(name, value.strip().rstrip("."))
     # A clause left empty (a scene has no character, a post no shot size) leaves no ", ,".
-    return re.sub(r"(\s*,){2,}", ",", prompt).replace(" ,", ",").strip()
+    prompt = re.sub(r"(\s*,){2,}", ",", prompt).replace(" ,", ",")
+    return re.sub(r",\s*\.", ".", prompt).strip().lstrip(",").strip()
 
 
 class LoraStyle:

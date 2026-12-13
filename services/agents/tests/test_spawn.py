@@ -19,6 +19,7 @@ from genai_social.spawn.form import (
     SpawnForm,
     check_form,
     form_from_request,
+    form_from_stored,
     text_for_judge,
     who,
 )
@@ -230,8 +231,8 @@ def subject(**changes: str) -> Subject:
     base = {
         "character": "a freckled woman in an olive jacket",
         "action": "mid-sentence, one eyebrow raised",
-        "setting": "plain muted studio backdrop",
-        "shot_size": "front view, waist-up shot",
+        "setting": "a cobbled street with a yellow tram",
+        "shot_size": "waist-up",
         "accent": "violet",
     }
     return Subject(**(base | changes))
@@ -257,7 +258,7 @@ def test_the_house_style_is_the_painted_2_5d_direction() -> None:
         "muted slightly desaturated",
     ):
         assert part in styled.prompt
-    for part in ("violet accents", "olive jacket", "front view, waist-up shot"):
+    for part in ("violet accents", "olive jacket", "yellow tram", "waist-up"):
         assert part in styled.prompt
     assert "[" not in styled.prompt  # every placeholder is filled
     assert "3D animated film" not in styled.prompt  # no longer stylized 3D
@@ -274,19 +275,44 @@ def test_the_house_style_is_the_painted_2_5d_direction() -> None:
     assert styled.lora is None
 
 
-def test_the_spawn_style_is_the_trained_lora_with_its_own_prompt() -> None:
+def test_the_spawn_style_is_the_trained_lora_with_a_short_prompt_of_no_style_words() -> (
+    None
+):
     style = lora_style()
-    assert CONFIG.style.kind == "lora" and style.key == "lora-v1"
+    assert CONFIG.style.kind == "lora" and style.key == "lora-v2"
     styled = style.image(subject())
-    # The prompt it was tested with, the trigger word first, every placeholder filled.
-    assert styled.prompt.startswith("gnl-style, Stylized 3D animated film still")
-    assert styled.prompt.endswith("painted textures on 3D shapes.")
-    for part in ("violet accents", "olive jacket", "front view, waist-up shot"):
-        assert part in styled.prompt
-    assert "[" not in styled.prompt and "2.5D" not in styled.prompt  # not the house's
-    assert styled.negative.startswith("glossy, plastic skin, airbrushed")
-    assert "shop signs, lettering" in styled.negative
+    # ADR 0044: the trigger word, then only what is in the picture, in this order.
+    assert styled.prompt == (
+        "gnl-style, a freckled woman in an olive jacket, mid-sentence, one eyebrow raised, "
+        "a cobbled street with a yellow tram, off-centre, waist-up."
+    )
+    # What pulled the LoRA toward generic cartoon faces is not in it (the owner's A/B).
+    for word in (
+        "3D",
+        "animated",
+        "volume",
+        "painted",
+        "film",
+        "accent",
+        "2.5D",
+        "ink",
+    ):
+        assert word not in styled.prompt
+    assert styled.negative == (
+        "big round eyes, baby face, toothy grin, bokeh, golden hour glow, centred portrait, "
+        "symmetrical face, text, logo, watermark, shop signs, lettering"
+    )
     assert styled.lora == LoraWeight(LORA_URL, 1.0)
+
+
+def test_a_clause_left_empty_at_the_end_leaves_no_stray_comma_or_period() -> None:
+    styled = lora_style().image(subject(setting="", shot_size=""))
+    assert styled.prompt.endswith("one eyebrow raised, off-centre.")
+    assert ", ." not in styled.prompt and ",," not in styled.prompt
+    # An empty clause at the start (a picture with nobody in it) leaves no ", ," after the trigger.
+    nobody = lora_style().image(subject(character=""))
+    assert nobody.prompt.startswith("gnl-style, mid-sentence")
+    assert ", ," not in nobody.prompt
 
 
 def test_a_video_made_by_kling_gets_the_house_line_without_the_trigger() -> None:
@@ -345,9 +371,15 @@ def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
 
     run(lab.spawner.looks(made))
     assert [look.index for look in made.looks] == [1, 2, 3]
-    for look in made.looks:  # house style, front view, fictional, a different accent
-        assert "front view" in look.prompt and FICTIONAL_PERSON in look.prompt
+    for look in made.looks:  # fictional, in its own place
+        assert FICTIONAL_PERSON in look.prompt and look.setting in look.prompt
     assert len({look.accent for look in made.looks}) == 3
+    # ADR 0044: the same character line, three different places, poses and framings.
+    assert len({look.setting for look in made.looks}) == 3
+    assert [look.setting for look in made.looks] == made.look_settings
+    assert len({look.prompt for look in made.looks}) == 3
+    assert len({v.action for v in CONFIG.looks}) == 3
+    assert len({v.shot_size for v in CONFIG.looks}) == 3
 
     run(lab.spawner.pick(made, 2))
     front = tmp_path / "runs" / run_id / made.persona.module.reference_images[0]
@@ -355,6 +387,8 @@ def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
 
     run(lab.spawner.angles(made))
     assert [a.name for a in made.angles] == ["three_quarter", "side", "back"]
+    for angle in made.angles:  # the reference set is in the picked look's place
+        assert made.looks[1].setting in angle.prompt
     for path in made.persona.module.reference_images:
         assert (tmp_path / "runs" / run_id / path).is_file()
     angle_specs = [s for s in lab.media.specs if s.reference_images]
@@ -618,3 +652,80 @@ def test_the_limits_are_the_contracts_and_their_edges_pass() -> None:
     check_form(form(name="n" * 20), CONFIG.form)
     assert CONFIG.form.story_max == 400 and CONFIG.form.look_max == 400
     assert CONFIG.form.personality_max == 400 and CONFIG.form.gender_max == 30
+
+
+STORED = {
+    "name": "Mochi",
+    "age": 31,
+    "gender": "non-binary",
+    "look": "A round cat in a yellow scarf, soft cartoon style.",
+    "personality": "Warm and calm, endlessly curious about people and their small rituals.",
+    "voice": "Soft and poetic",
+    "story": "Wakes up in a tea shop in Tokyo with no memory of the night before.",
+    "city": "Tokyo, Japan",
+    "confirmed": True,
+}
+"""The form as services/api stores it (queries/spawn.py `clean_form`): the SpawnForm's own
+keys. The phases read this, not the request."""
+
+
+def test_the_form_as_the_api_stores_it_is_the_form() -> None:
+    made = form_from_stored(STORED)
+    assert made.city == "Tokyo, Japan" and made.confirmed is True
+    assert made.model_dump() == STORED
+    assert set(STORED) == set(
+        SpawnForm.model_fields
+    )  # a field added there is added here
+
+
+def test_a_stored_form_in_the_request_shape_is_refused() -> None:
+    with pytest.raises(ValueError):
+        form_from_stored({k: v for k, v in REQUEST.items() if k != "show_credit"})
+
+
+def test_a_clause_that_ends_with_a_full_stop_leaves_no_stray_period_in_the_prompt() -> (
+    None
+):
+    from genai_social.spawn.style import Subject, fill
+
+    subject = Subject(
+        character="A woman with a bob. She wears a raincoat.",
+        action="standing",
+        setting="a street.",
+        shot_size="waist-up",
+    )
+    prompt = fill("[character], [action], [setting], [shot_size].", subject)
+    assert (
+        prompt
+        == "A woman with a bob. She wears a raincoat, standing, a street, waist-up."
+    )
+    assert ".," not in prompt
+
+
+def test_the_character_line_is_one_short_line_and_the_places_are_three() -> None:
+    from genai_social.spawn.expand import MAX_CHARACTER_WORDS
+    from genai_social.spawn.fakes import _draft
+
+    draft = _draft()
+    assert len(draft.character_description.split()) <= MAX_CHARACTER_WORDS
+    assert len(draft.look_settings) == 3
+    long_line = " ".join(["hair"] * (MAX_CHARACTER_WORDS + 1))
+    with pytest.raises(ValueError, match="words"):
+        type(draft).model_validate(
+            {**draft.model_dump(), "character_description": long_line}
+        )
+    with pytest.raises(ValueError):
+        type(draft).model_validate(
+            {**draft.model_dump(), "look_settings": draft.look_settings[:2]}
+        )
+
+
+def test_a_run_made_before_the_places_existed_uses_the_home_setting(
+    tmp_path: Path,
+) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    made.look_settings = []  # as a run saved before ADR 0044 decodes
+    run(lab.spawner.looks(made))
+    home = made.persona.module.home_setting
+    assert {look.setting for look in made.looks} == {home}
