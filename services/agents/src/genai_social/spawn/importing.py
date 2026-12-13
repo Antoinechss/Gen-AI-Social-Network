@@ -98,7 +98,7 @@ class SpawnImporter:
         }
         values = {
             "handle": persona.core.handle,
-            "status": "paused",  # no schedule until entitlements say so (PR 5c)
+            "status": "paused",  # until the owner approves the intro (publish_genial)
             "archetype": persona.core.archetype,
             "data": data,
             "schema_version": PERSONA_SCHEMA_VERSION,
@@ -157,7 +157,9 @@ class SpawnImporter:
                     PersonaRow.published_at.is_(None),
                     PersonaRow.archived_at.is_(None),
                 )
-                .values(published_at=self._clock())
+                # Active from here: its daily life runs, and its posts follow what it is
+                # entitled to (ADR 0043).
+                .values(published_at=self._clock(), status="active")
             )
             avatar = await session.scalar(
                 select(AgentAvatarRow.name).where(

@@ -163,6 +163,9 @@ class Settings(BaseSettings):
     """GENAI_SPAWN_MAX_RUNNING: spawns whose phase runs at the same time, overall."""
     spawn_cap_usd: Decimal = Field(default=Decimal(4), gt=0)
     """GENAI_SPAWN_CAP_USD: the most one spawn may cost in USD, all its calls together."""
+    spawned_monthly_eur: Decimal = Field(default=Decimal("0.50"), ge=0)
+    """GENAI_SPAWNED_MONTHLY_EUR: what a spawned genial's daily life (replies, reflection)
+    may cost in a calendar month, in EUR (ADR 0043). Its posts are paid by its entitlements."""
     weekly_media_budget_eur: Decimal = Field(default=Decimal(45), gt=0)
     """GENAI_WEEKLY_MEDIA_BUDGET_EUR: cap on images and videos per week (from Monday,
     UTC). They count towards the daily budgets too."""

@@ -28,6 +28,7 @@ from genai_social.agents.reasoning.ports import (
 from genai_social.agents.tools.fetch import PageFetcher
 from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions, create_engine, create_sessions
+from genai_social.db.entitlements import PostgresEntitlements
 from genai_social.db.media import PostgresMediaJobs
 from genai_social.db.memory import PostgresMemoryStore
 from genai_social.db.personas import PostgresPersonaRepository
@@ -104,6 +105,7 @@ def build_paid_calls(
         persona_daily_budget_eur=settings.persona_daily_budget_eur,
         spawn_daily_usd=settings.spawn_daily_usd,
         spawn_cap_usd=settings.spawn_cap_usd,
+        spawned_monthly_eur=settings.spawned_monthly_eur,
     )
 
 
@@ -362,6 +364,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             memory=PostgresMemoryStore(sessions, embedder),
             story=PostgresStoryStore(sessions, embedder),
             video_days=PostgresVideoDays(sessions),
+            entitlements=PostgresEntitlements(sessions),
             places=PostgresAgentPlaces(sessions),
             platform=PostgresPlatformClient(sessions),
             personas=personas,

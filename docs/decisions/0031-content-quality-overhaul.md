@@ -32,7 +32,9 @@ face and pose.
    first-time commenters first, spread through the day by an hourly budget that never
    spends the daily cap early. Some comments only get a like.
 6. **Video** (amends 0029): multi-shot, 3 to 5 shots, through Kling 4.0's `multi_prompt`,
-   still 30 s and the same price; about 95 spoken words in 30 s.
+   still 30 s and the same price; about 95 spoken words in 30 s. *Update 2026-12-13
+   (ADR 0043): a video is 25 s, the length of the owner's pricing document, about 80
+   spoken words; `config/media.toml` says so.*
 7. **Photos**: candid phone-photo style with varied framing; the identity stays the same.
 
 ## Consequences

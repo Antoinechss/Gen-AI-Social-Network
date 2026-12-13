@@ -33,6 +33,7 @@ from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.persona import Cadence, Persona
 from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
+from genai_social.agents.workflows.entitlement_workflow import EntitledPostsWorkflow
 from genai_social.agents.workflows.media_sync_workflow import MediaSyncWorkflow
 from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
@@ -49,6 +50,12 @@ SPAWN_DISPATCH_SCHEDULE_ID = "platform-spawn-dispatch"
 SPAWN_DISPATCH_EVERY = timedelta(seconds=10)
 """Claims the phases the API queued for spawning genials (docs/plans/spawn-wiring.md). It is
 always on: the `spawns` switch in the database decides whether it does anything."""
+ENTITLED_POSTS_SCHEDULE_ID = "platform-entitled-posts"
+ENTITLED_POSTS_EVERY = timedelta(minutes=5)
+"""Starts the post runs of the spawned genials that are due by their entitlements (ADR
+0043). A spawned genial has no `post-` schedule: the API can't talk to Temporal, so a
+purchase can't change one, but a purchase is a row, and this reads it. Always on: the
+activity does nothing unless GENAI_SCHEDULES_ENABLED."""
 MEDIA_SYNC_EVERY = timedelta(minutes=5)
 """The longest a post removed outside `genai_social.media remove` stays loadable."""
 
@@ -128,8 +135,10 @@ def build_schedules(
     *,
     enabled: bool = True,
     admin_paused: bool = False,
+    entitled: bool = False,
 ) -> dict[str, Schedule]:
-    """The persona's three schedules; paused if the persona is, or if not `enabled`."""
+    """The persona's three schedules; paused if the persona is, or if not `enabled`.
+    `entitled`: a spawned genial, whose posts the entitlements start (no `post-` schedule)."""
     engagement = engagement or EngagementConfig()
     core = persona.core
     cadence = core.posting_cadence
@@ -141,7 +150,7 @@ def build_schedules(
     post_id, engage_id, reflect_id = schedule_ids(core.handle)
     post_times, jitter = posting_times(cadence)
 
-    return {
+    posts = {
         post_id: Schedule(
             action=ScheduleActionStartWorkflow(
                 PostWorkflow.run, core.id, id=post_id, task_queue=TASK_QUEUE
@@ -151,7 +160,10 @@ def build_schedules(
             # post run still waiting for review (up to 72h) makes the next tick skip.
             policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
             state=state,
-        ),
+        )
+    }
+    return {
+        **({} if entitled else posts),
         engage_id: Schedule(
             action=ScheduleActionStartWorkflow(
                 EngagementWorkflow.run,
@@ -206,6 +218,21 @@ def build_platform_schedules(*, enabled: bool = True) -> dict[str, Schedule]:
                 catchup_window=MEDIA_SYNC_EVERY,
             ),
             state=ScheduleState(note="public media sync"),
+        ),
+        ENTITLED_POSTS_SCHEDULE_ID: Schedule(
+            action=ScheduleActionStartWorkflow(
+                EntitledPostsWorkflow.run,
+                id=ENTITLED_POSTS_SCHEDULE_ID,
+                task_queue=TASK_QUEUE,
+            ),
+            spec=ScheduleSpec(
+                intervals=[ScheduleIntervalSpec(every=ENTITLED_POSTS_EVERY)]
+            ),
+            policy=SchedulePolicy(
+                overlap=ScheduleOverlapPolicy.SKIP,
+                catchup_window=ENTITLED_POSTS_EVERY,
+            ),
+            state=ScheduleState(note="posts by entitlements"),
         ),
         SPAWN_DISPATCH_SCHEDULE_ID: Schedule(
             action=ScheduleActionStartWorkflow(
@@ -296,8 +323,10 @@ async def plan_sync(
     metrics_enabled: bool = True,
     platform: bool = True,
     admin_paused: Collection[UUID] = (),
+    entitled: Collection[UUID] = (),
 ) -> SyncPlan:
-    """Compute the changes needed; touches nothing. With enabled=False every
+    """Compute the changes needed; touches nothing. `entitled`: the spawned genials, which
+    get no `post-` schedule (their posts follow their entitlements). With enabled=False every
     persona's schedules are created, updated or paused into the paused state, and
     with metrics_enabled=False the metrics one. With platform=False, only the
     personas' schedules are planned."""
@@ -310,6 +339,7 @@ async def plan_sync(
                 engagement,
                 enabled=enabled,
                 admin_paused=persona.core.id in admin_paused,
+                entitled=persona.core.id in entitled,
             )
         )
 
@@ -369,6 +399,7 @@ async def sync_persona_schedules(
     *,
     enabled: bool = True,
     admin_paused: Collection[UUID] = (),
+    entitled: bool = False,
 ) -> SyncPlan:
     """Create or update one persona's schedules and match its paused status."""
     plan = await plan_sync(
@@ -378,6 +409,7 @@ async def sync_persona_schedules(
         enabled=enabled,
         platform=False,
         admin_paused=admin_paused,
+        entitled=[persona.core.id] if entitled else (),
     )
     await apply_sync(client, plan)
     return plan
@@ -393,6 +425,7 @@ async def sync_all_personas(
     enabled: bool = True,
     metrics_enabled: bool = True,
     admin_paused: Collection[UUID] = (),
+    entitled: Collection[UUID] = (),
 ) -> SyncPlan:
     """Sync every persona and the platform schedules; with prune, also delete orphans
     (guarded by check_prune)."""
@@ -404,6 +437,7 @@ async def sync_all_personas(
         enabled=enabled,
         metrics_enabled=metrics_enabled,
         admin_paused=admin_paused,
+        entitled=entitled,
     )
     check_prune(plan, force=force)
     await apply_sync(client, plan)

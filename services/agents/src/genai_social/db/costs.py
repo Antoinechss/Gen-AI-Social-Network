@@ -8,7 +8,17 @@ from datetime import datetime, timedelta
 from decimal import ROUND_UP, Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, false, func, literal, select, update
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    exists,
+    false,
+    func,
+    literal,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from genai_social.agents.reasoning.ports import (
@@ -19,9 +29,11 @@ from genai_social.agents.reasoning.ports import (
 from genai_social.db.agent_tables import CostEventRow
 from genai_social.db.engine import Sessions
 from genai_social.db.platform_tables import PostRow
+from genai_social.db.spawn_tables import SpawnRow
 from genai_social.llm.budget import (
     HOLD_STEP,
     MEDIA,
+    POST_RUN_PREFIX,
     BudgetLimits,
     CostReservation,
     Settlement,
@@ -30,6 +42,7 @@ from genai_social.llm.budget import (
     day_start,
     hold_credit,
     hold_id,
+    month_start,
     week_start,
 )
 
@@ -112,7 +125,44 @@ async def _spent(
         )
     )
     today_all, today_persona, week_media, today_spawn = (Decimal(a) for a in row)
-    return Spent(today_all, today_persona, week_media, today_spawn, Decimal(total or 0))
+    spawned, life = await _daily_life(session, persona_id, at)
+    return Spent(
+        today_all,
+        today_persona,
+        week_media,
+        today_spawn,
+        Decimal(total or 0),
+        spawned,
+        life,
+    )
+
+
+async def _daily_life(
+    session: AsyncSession, persona_id: UUID | None, at: datetime
+) -> tuple[bool, Decimal]:
+    """Whether the persona is a spawned genial, and what its calls that are no post run's
+    have cost this month (only asked for a spawned genial)."""
+    if persona_id is None:
+        return False, Decimal(0)
+    spawned = bool(
+        await session.scalar(select(exists().where(SpawnRow.persona_id == persona_id)))
+    )
+    if not spawned:
+        return False, Decimal(0)
+    life = await session.scalar(
+        select(
+            total_usd(
+                CostEventRow.persona_id == persona_id,
+                CostEventRow.ts >= month_start(at),
+                not_spawn(),
+                or_(
+                    CostEventRow.workflow_id.is_(None),
+                    ~CostEventRow.workflow_id.startswith(POST_RUN_PREFIX),
+                ),
+            )
+        ).where(CostEventRow.demo.is_(False))
+    )
+    return True, Decimal(life or 0)
 
 
 class PostgresCostLedger:

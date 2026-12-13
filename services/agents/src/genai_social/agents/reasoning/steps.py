@@ -4,7 +4,7 @@ import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from genai_social.agents.reasoning.added_prompt import added_prompt_problem
@@ -47,6 +47,7 @@ from genai_social.agents.schemas.loop import (
 )
 from genai_social.agents.schemas.memory import DecisionRecord, StoryState
 from genai_social.agents.schemas.persona import Persona
+from genai_social.entitlements import run_key
 
 logger = logging.getLogger(__name__)
 
@@ -199,6 +200,7 @@ class Plan(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         reflection = need(ctx.reflection, "reflection")
         observation = need(ctx.observation, "observation")
+        entitled = await self._entitled(ctx)
         feedback = "\n".join(f"- {item}" for item in ctx.feedback) or "- none"
         reviews = await self.deps.memory.review_feedback(
             ctx.persona.core.id, REVIEW_FEEDBACK_WINDOW
@@ -253,7 +255,11 @@ class Plan(DepsStep):
             f"Reviewer feedback on past posts:\n{review_lines}\n"
             f"Problems with previous attempts, avoid them:\n{feedback}"
         )
-        video = await self._video_day(ctx, state)
+        video = (
+            await self._video_day(ctx, state)
+            if entitled is None
+            else entitled == "video"
+        )
         if video is not None:
             prompt = f"{VIDEO_DAY if video else PHOTO_DAY}\n{prompt}"
         if is_light_day(ctx.persona.core.id, len(observation.recent_posts)):
@@ -311,6 +317,18 @@ class Plan(DepsStep):
             if e.kind == "post_published" and (beat := beat_of(e.text))
         ]
         return found
+
+    async def _entitled(self, ctx: PipelineContext) -> Literal["photo", "video"] | None:
+        """For a spawned genial, the kind of post its entitlements allow now, taken for this
+        run; it posts nothing without one (ADR 0043). None for a house genial, whose posts
+        follow its cadence and the video calendar."""
+        entitlements, pid = self.deps.entitlements, ctx.persona.core.id
+        if entitlements is None or not await entitlements.is_spawned(pid):
+            return None
+        kind = await entitlements.claim(pid, run_key(pid), self.deps.clock())
+        if kind is None:
+            raise Drop("no entitlement left to post", ctx)
+        return kind
 
     async def _video_day(
         self, ctx: PipelineContext, state: StoryState | None
@@ -455,6 +473,14 @@ class BuildSpec(DepsStep):
 class Generate(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         spec = need(ctx.spec, "spec")
+        entitlements, pid = self.deps.entitlements, ctx.persona.core.id
+        # Media is the money: a spawned genial's run makes none without its claim.
+        if (
+            entitlements is not None
+            and await entitlements.is_spawned(pid)
+            and not await entitlements.holds(run_key(pid))
+        ):
+            raise Drop("the post's entitlement is gone", ctx)
         check_spec_for_persona(spec, ctx.persona)
         images = [(spec.prompt, spec.alt_text, spec.shows_person)] + [
             (s.prompt, s.alt_text, s.shows_person) for s in spec.more_slides

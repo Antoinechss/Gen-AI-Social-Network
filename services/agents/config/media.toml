@@ -3,11 +3,11 @@
 
 [video]
 provider = "kling-v4"
-# A video is 30 s of 3 to 5 shots with cuts (ADR 0031, Kling's multi_prompt, the same
-# price as one take).
-min_duration_s = 30
-max_duration_s = 30
-default_duration_s = 30
+# A video is 25 s of 3 to 5 shots with cuts (ADR 0031, Kling's multi_prompt, the same
+# price as one take). It was 30 s: the owner's pricing document says 25 (ADR 0043).
+min_duration_s = 25
+max_duration_s = 25
+default_duration_s = 25
 # Narration must fit the video at this speaking speed.
 words_per_second = 3.2
 min_shots = 3

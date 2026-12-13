@@ -1,0 +1,224 @@
+"""PostgresEntitlements: the lines a spawned genial may post from, and the claims on them
+(ADR 0043). One claim at a time per database, under an advisory lock, like the cost ledger."""
+
+from collections.abc import Sequence
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from genai_social.db.agent_tables import PersonaPauseRow, PersonaRow
+from genai_social.db.engine import Sessions
+from genai_social.db.spawn_tables import (
+    EntitlementClaimRow,
+    GenialEntitlementRow,
+    SpawnRow,
+)
+from genai_social.entitlements import (
+    Grant,
+    Kind,
+    Line,
+    Standing,
+    choose,
+    ticket_grants,
+    week_of,
+)
+
+LOCK_KEY = 7_203_115_002
+"""Arbitrary advisory lock id, apart from the cost ledger's."""
+
+
+def _running(now: datetime) -> list[ColumnElement[bool]]:
+    return [
+        GenialEntitlementRow.valid_from <= now,
+        (GenialEntitlementRow.valid_until.is_(None))
+        | (GenialEntitlementRow.valid_until > now),
+    ]
+
+
+def _row(persona_id: UUID, grant: Grant) -> GenialEntitlementRow:
+    return GenialEntitlementRow(
+        id=uuid4(),
+        persona_id=persona_id,
+        kind=grant.kind,
+        per_week=grant.per_week,
+        credits=grant.credits,
+        source=grant.source,
+        source_ref=grant.source_ref,
+        valid_from=grant.valid_from,
+        valid_until=grant.valid_until,
+    )
+
+
+class PostgresEntitlements:
+    def __init__(self, sessions: Sessions) -> None:
+        self._sessions = sessions
+
+    # --- Who is spawned ---
+
+    async def is_spawned(self, persona_id: UUID) -> bool:
+        """A genial a person spawned: its posts come from entitlements, not from a cadence
+        and the agents' budgets."""
+        async with self._sessions() as session:
+            return (
+                await session.scalar(
+                    select(SpawnRow.id)
+                    .where(SpawnRow.persona_id == persona_id)
+                    .limit(1)
+                )
+            ) is not None
+
+    async def spawned(self) -> frozenset[UUID]:
+        """Every spawned genial (the schedules' sync leaves its posts to entitlements)."""
+        async with self._sessions() as session:
+            return frozenset(
+                await session.scalars(
+                    select(SpawnRow.persona_id).where(SpawnRow.persona_id.is_not(None))
+                )
+            )
+
+    async def live(self) -> list[UUID]:
+        """The spawned genials that are public and active: the ones that may be due."""
+        async with self._sessions() as session:
+            return list(
+                await session.scalars(
+                    select(PersonaRow.id)
+                    .join(SpawnRow, SpawnRow.persona_id == PersonaRow.id)
+                    .where(
+                        PersonaRow.published_at.is_not(None),
+                        PersonaRow.status == "active",
+                        PersonaRow.archived_at.is_(None),
+                        PersonaRow.id.not_in(select(PersonaPauseRow.persona_id)),
+                    )
+                )
+            )
+
+    # --- Lines ---
+
+    async def grant_ticket(
+        self, persona_id: UUID, spawn_id: UUID, now: datetime
+    ) -> bool:
+        async with self._sessions.begin() as session:
+            await session.execute(select(func.pg_advisory_xact_lock(LOCK_KEY)))
+            written = await session.scalar(
+                select(GenialEntitlementRow.id)
+                .where(
+                    GenialEntitlementRow.persona_id == persona_id,
+                    GenialEntitlementRow.source == "ticket",
+                    GenialEntitlementRow.source_ref == str(spawn_id),
+                )
+                .limit(1)
+            )
+            if written is not None:
+                return False
+            for grant in ticket_grants(spawn_id, now):
+                session.add(_row(persona_id, grant))
+            return True
+
+    async def grant(self, persona_id: UUID, grants: Sequence[Grant]) -> None:
+        async with self._sessions.begin() as session:
+            for grant in grants:
+                session.add(_row(persona_id, grant))
+
+    async def _lines(
+        self, session: AsyncSession, persona_id: UUID, now: datetime
+    ) -> list[Line]:
+        rows = (
+            await session.scalars(
+                select(GenialEntitlementRow).where(
+                    GenialEntitlementRow.persona_id == persona_id, *_running(now)
+                )
+            )
+        ).all()
+        lines: list[Line] = []
+        for row in rows:
+            kind: Kind = "video" if row.kind == "video" else "photo"
+            counted = [
+                EntitlementClaimRow.entitlement_id == row.id,
+                EntitlementClaimRow.released_at.is_(None),
+            ]
+            if row.per_week is not None:
+                start, end = week_of(row.valid_from, now)
+                counted += [
+                    EntitlementClaimRow.claimed_at >= start,
+                    EntitlementClaimRow.claimed_at < end,
+                ]
+            used = int(
+                await session.scalar(
+                    select(func.count())
+                    .select_from(EntitlementClaimRow)
+                    .where(*counted)
+                )
+                or 0
+            )
+            lines.append(
+                Line(
+                    id=row.id,
+                    kind=kind,
+                    weekly=row.per_week is not None,
+                    left=max(0, (row.per_week or row.credits or 0) - used),
+                    per_week=row.per_week or 0,
+                )
+            )
+        return lines
+
+    async def standing(self, persona_id: UUID, now: datetime) -> Standing:
+        async with self._sessions() as session:
+            lines = await self._lines(session, persona_id, now)
+            last = await session.scalar(
+                select(func.max(EntitlementClaimRow.claimed_at)).where(
+                    EntitlementClaimRow.persona_id == persona_id
+                )
+            )
+        return Standing(
+            left=sum(line.left for line in lines),
+            credits=sum(line.left for line in lines if not line.weekly),
+            per_week=sum(line.per_week for line in lines),
+            last_try=last,
+        )
+
+    # --- Claims ---
+
+    async def claim(self, persona_id: UUID, run_key: str, now: datetime) -> Kind | None:
+        """Take one post from a line for this run, or None if there is none left. The same
+        run asking again gets its claim back (a rewound plan), and never a second one."""
+        async with self._sessions.begin() as session:
+            await session.execute(select(func.pg_advisory_xact_lock(LOCK_KEY)))
+            mine = await session.get(EntitlementClaimRow, run_key)
+            if mine is not None:
+                if mine.released_at is not None:
+                    return None  # the run was ended already
+                return "video" if mine.kind == "video" else "photo"
+            line = choose(await self._lines(session, persona_id, now))
+            if line is None:
+                return None
+            session.add(
+                EntitlementClaimRow(
+                    run_key=run_key,
+                    entitlement_id=line.id,
+                    persona_id=persona_id,
+                    kind=line.kind,
+                    claimed_at=now,
+                )
+            )
+            return line.kind
+
+    async def holds(self, run_key: str) -> bool:
+        """Whether this run still has its claim (paid media is only made if it does)."""
+        async with self._sessions() as session:
+            row = await session.get(EntitlementClaimRow, run_key)
+            return row is not None and row.released_at is None
+
+    async def release(self, run_key: str, now: datetime) -> bool:
+        """The run didn't end published: its line is whole again. Safe to repeat."""
+        async with self._sessions.begin() as session:
+            done = await session.execute(
+                update(EntitlementClaimRow)
+                .where(
+                    EntitlementClaimRow.run_key == run_key,
+                    EntitlementClaimRow.released_at.is_(None),
+                )
+                .values(released_at=now)
+            )
+        return bool(done.rowcount)  # type: ignore[attr-defined]

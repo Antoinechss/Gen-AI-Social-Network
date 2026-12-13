@@ -33,6 +33,7 @@ from genai_social.agents.workflows.schedules import (
 )
 from genai_social.container import open_deps
 from genai_social.db.engine import create_engine, create_sessions
+from genai_social.db.entitlements import PostgresEntitlements
 from genai_social.db.pauses import paused_personas
 from genai_social.personas.archive import archived_personas
 from genai_social.settings import get_settings
@@ -60,6 +61,7 @@ async def run(
     enabled: bool = True,
     metrics_enabled: bool = True,
     admin_paused: Collection[UUID] = (),
+    entitled: Collection[UUID] = (),
 ) -> int:
     """Plan, print, guard and (with --apply) execute. Returns the exit code.
 
@@ -82,6 +84,7 @@ async def run(
         enabled=enabled,
         metrics_enabled=metrics_enabled,
         admin_paused=admin_paused,
+        entitled=entitled,
     )
     if admin_paused:
         out(f"{len(admin_paused)} agent(s) paused by the admin stay paused")
@@ -119,6 +122,8 @@ async def main() -> int:
         admin_paused = await paused_personas(sessions) | await archived_personas(
             sessions
         )
+        # A spawned genial's posts follow its entitlements: it gets no post schedule.
+        entitled = await PostgresEntitlements(sessions).spawned()
     finally:
         await engine.dispose()
     return await run(
@@ -128,6 +133,7 @@ async def main() -> int:
         enabled=settings.schedules_enabled,
         metrics_enabled=settings.metrics_schedule_enabled,
         admin_paused=admin_paused,
+        entitled=entitled,
     )
 
 

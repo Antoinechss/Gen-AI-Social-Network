@@ -70,12 +70,14 @@ class PaidCalls:
         clock: Callable[[], datetime] = _utcnow,
         gate: SpendGate | None = None,
         spawn_daily_usd: Decimal = Decimal(30),
+        spawned_monthly_eur: Decimal = Decimal("0.50"),
         spawn_cap_usd: Decimal = Decimal(4),
     ) -> None:
         """`gate`: a command's spend gate (llm/gate.py): it logs every call and refuses
         the ones that would pass its cap. None for agents' workers."""
         self._gate = gate
         self._spawn_daily_usd = spawn_daily_usd
+        self._spawned_monthly_eur = spawned_monthly_eur
         self._spawn_cap_usd = spawn_cap_usd
         self._ledger = ledger
         self._prices = prices
@@ -196,6 +198,7 @@ class PaidCalls:
                 media_weekly_eur=self._weekly_media_budget_eur,
                 usd_to_eur=self._usd_to_eur,
                 spawn_daily_usd=self._spawn_daily_usd,
+                spawned_monthly_eur=self._spawned_monthly_eur,
                 spawn_cap_usd=(scope and scope.cap_usd) or self._spawn_cap_usd,
             ),
             spawn_id=scope.spawn_id if scope else None,

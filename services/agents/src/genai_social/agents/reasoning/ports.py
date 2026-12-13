@@ -38,6 +38,7 @@ from genai_social.agents.schemas.memory import (
 )
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.tools.fetch import PageFetcher
+from genai_social.entitlements import Standing
 from genai_social.places.place import Place
 
 
@@ -290,6 +291,44 @@ class VideoDays(Protocol):
     async def claim(self, persona_id: UUID, today: date) -> bool:
         """Take today for a video, atomically. True if the persona has it, now or
         already; False if the day or the persona's week is full."""
+        ...
+
+
+class Entitlements(Protocol):
+    """What a spawned genial may post (ADR 0043). A house genial is not spawned: its posts
+    are planned by its cadence, the shared video calendar and the agents' budgets."""
+
+    async def is_spawned(self, persona_id: UUID) -> bool: ...
+
+    async def claim(
+        self, persona_id: UUID, run_key: str, now: datetime
+    ) -> Literal["photo", "video"] | None:
+        """Take one post from the genial's entitlements for this run (the same run asking
+        again gets the same claim); None if it has none left."""
+        ...
+
+    async def holds(self, run_key: str) -> bool:
+        """Whether the run still has its claim."""
+        ...
+
+    async def release(self, run_key: str, now: datetime) -> bool:
+        """The run didn't end published: give the post back. Safe to repeat."""
+        ...
+
+    async def live(self) -> list[UUID]:
+        """The spawned genials that are public, active and not paused: the ones that may be
+        due for a post."""
+        ...
+
+    async def standing(self, persona_id: UUID, now: datetime) -> "Standing":
+        """Where a genial stands: what it may still post, and when it last tried."""
+        ...
+
+    async def grant_ticket(
+        self, persona_id: UUID, spawn_id: UUID, now: datetime
+    ) -> bool:
+        """Write the ticket's lines (an intro and a photo a week for four weeks, from now).
+        Once per spawn: False if they were written already."""
         ...
 
 
@@ -652,5 +691,7 @@ class PipelineDeps:
     """The shared video calendar. Without it, the plan chooses the format."""
     places: AgentPlaces | None = None
     """The map of genials. Without it, nothing is put on it."""
+    entitlements: Entitlements | None = None
+    """What spawned genials may post. Without it, every genial posts by its cadence."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     """What time it is for the memory. The simulation sets its own."""
