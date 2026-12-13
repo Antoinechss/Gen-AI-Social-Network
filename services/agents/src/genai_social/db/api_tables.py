@@ -122,6 +122,24 @@ class RefreshTokenRow(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PushTokenRow(Base):
+    """A signed-in user's device, by its Expo push token. The token belongs to one account:
+    registering it again moves it."""
+
+    __tablename__ = "push_tokens"
+    __table_args__ = (
+        _one_of("platform", "ios", "android"),
+        Index(None, "user_id"),
+        SCHEMA,
+    )
+
+    token: Mapped[str] = mapped_column(String(200), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    platform: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = created_at_column()
+
+
 # --- Interactions ---
 
 

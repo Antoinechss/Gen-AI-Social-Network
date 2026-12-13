@@ -18,6 +18,7 @@ from pydantic import (
     SecretStr,
     StrictFloat,
     StrictInt,
+    StringConstraints,
     Tag,
     model_serializer,
 )
@@ -328,6 +329,20 @@ class CreateSpawnRequest(Request):
 class ChooseSpawnRequest(Request):
     look_id: UUID
     voice_id: UUID
+
+
+PUSH_TOKEN_PATTERN = r"^Expo(nent)?PushToken\[[^\]]+\]$"
+PushToken = Annotated[
+    str,
+    StringConstraints(pattern=PUSH_TOKEN_PATTERN, max_length=200),
+    AfterValidator(_storable),  # the pattern lets a NUL through, which Postgres refuses
+]
+"""An Expo push token, as `expo-notifications` returns it."""
+
+
+class PushTokenRequest(Request):
+    token: PushToken
+    platform: Literal["ios", "android"]
 
 
 class SpawnLook(Response):

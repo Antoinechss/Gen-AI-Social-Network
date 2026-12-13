@@ -183,6 +183,17 @@ def moderation_unavailable() -> Problem:
     )
 
 
+def files_unavailable() -> Problem:
+    """The store that holds a spawn's candidate files didn't answer."""
+    return Problem(
+        503,
+        "files_unavailable",
+        "Files are unavailable",
+        "This file can't be loaded for a moment. Try again soon.",
+        headers={"Retry-After": "5"},
+    )
+
+
 def spawn_not_ready() -> Problem:
     return Problem(
         409,

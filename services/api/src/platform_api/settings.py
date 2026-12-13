@@ -55,7 +55,29 @@ class Settings(BaseSettings):
 
     media_public_url: str = "http://127.0.0.1:8333/genai-public"
     """With s3, where the public bucket is read, e.g. its CDN domain. The agents'
-    GENAI_MEDIA_PUBLIC_URL: set both to the same. This service has no storage keys."""
+    GENAI_MEDIA_PUBLIC_URL: set both to the same. The public bucket needs no key; see `s3_*` for the private one."""
+
+    s3_endpoint: str | None = None
+    """API_S3_ENDPOINT, e.g. https://<account-id>.r2.cloudflarestorage.com: the storage
+    API, to read a spawn's private candidate files (ADR 0041). Used only with both keys
+    below (and the bucket). Without them, the files can't be shown and the spawn's links
+    answer 404."""
+
+    s3_region: str = "auto"
+    """API_S3_REGION: "auto" for R2."""
+
+    s3_private_bucket: str | None = None
+    """API_S3_PRIVATE_BUCKET: the agents' GENAI_S3_PRIVATE_BUCKET."""
+
+    s3_access_key_id: SecretStr | None = None
+    s3_secret_access_key: SecretStr | None = None
+    """API_S3_ACCESS_KEY_ID / API_S3_SECRET_ACCESS_KEY: a READ-ONLY key on that bucket,
+    made for this service and no other. Never the agents' key."""
+
+    s3_spawn_prefix: str = ""
+    """API_S3_SPAWN_PREFIX: the start of the keys of a spawn's files in the bucket. Empty
+    today: the agents keep every file under its own name. Set it (e.g. `spawn/`) when they
+    move candidates under one, and a provider that can limit a key to it will."""
 
     media_dir: Path = SERVICE_ROOT.parent / "agents" / ".media"
     """With local storage, the agents' GENAI_MEDIA_DIR. Only read."""
@@ -82,6 +104,11 @@ class Settings(BaseSettings):
 
     moderation_timeout_s: float = Field(default=2.0, gt=0, le=10)
     """Past this, the judge counts as down and comments publish unjudged."""
+
+    moderation_spawn_timeout_s: float = Field(default=10.0, gt=0, le=30)
+    """API_MODERATION_SPAWN_TIMEOUT_S: the same, for a spawn form: longer than a comment,
+    and judged once per genial. Past it the form isn't judged: 503 `moderation_unavailable`
+    (it fails closed, ADR 0038)."""
 
     moderation_retry_minutes: int = Field(default=10, gt=0, le=24 * 60)
     """A blocked comment posted again within this long is blocked again without a new
@@ -112,6 +139,21 @@ class Settings(BaseSettings):
                 "API_MODERATION_BACKEND=remote needs API_MODERATION_URL and "
                 "API_MODERATION_TOKEN"
             )
+        keys = (self.s3_access_key_id, self.s3_secret_access_key)
+        if any(keys) and not (
+            all(keys) and self.s3_endpoint and self.s3_private_bucket
+        ):
+            raise InvalidConfiguration(
+                "API_S3_ACCESS_KEY_ID and API_S3_SECRET_ACCESS_KEY need each other, "
+                "API_S3_ENDPOINT and API_S3_PRIVATE_BUCKET"
+            )
+        if self.s3_endpoint and urlsplit(self.s3_endpoint).scheme not in (
+            "http",
+            "https",
+        ):
+            raise InvalidConfiguration("API_S3_ENDPOINT must be an http(s) address")
+        if self.s3_spawn_prefix and not self.s3_spawn_prefix.endswith("/"):
+            raise InvalidConfiguration("API_S3_SPAWN_PREFIX must end with a /")
         url = urlsplit(self.media_public_url)
         if self.media_storage == "s3" and not (
             url.scheme in ("http", "https")

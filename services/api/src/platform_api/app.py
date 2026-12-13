@@ -13,6 +13,7 @@ from platform_api.media import mount_placeholders
 from platform_api.media_files import MediaFiles
 from platform_api.moderation.classifier import Classifier, RemoteClassifier
 from platform_api.moderation.service import Moderator
+from platform_api.private_files import PrivateFiles
 from platform_api.problems import install_handlers
 from platform_api.rate_limit import RateLimiter
 from platform_api.routes import media_router, router, spawn_media_router
@@ -34,6 +35,22 @@ def create_app(
     tokens = AccessTokens(config.jwt_secret)
     spawn_links = SpawnLinks.from_secret(config.jwt_secret, config.spawn_link_ttl_s)
     local = config.media_storage == "local"
+    private_files = None
+    if (
+        not local
+        and config.s3_endpoint
+        and config.s3_private_bucket
+        and config.s3_access_key_id
+        and config.s3_secret_access_key
+    ):
+        private_files = PrivateFiles(
+            config.s3_endpoint,
+            config.s3_region,
+            config.s3_private_bucket,
+            config.s3_spawn_prefix,
+            config.s3_access_key_id,
+            config.s3_secret_access_key,
+        )
     if (
         classifier is None
         and config.moderation_backend == "remote"
@@ -41,7 +58,10 @@ def create_app(
         and config.moderation_token
     ):
         classifier = RemoteClassifier(
-            config.moderation_url, config.moderation_token, config.moderation_timeout_s
+            config.moderation_url,
+            config.moderation_token,
+            config.moderation_timeout_s,
+            {"spawn": config.moderation_spawn_timeout_s},
         )
     moderator = Moderator(
         classifier,
@@ -65,6 +85,7 @@ def create_app(
             files=(
                 MediaFiles(config.media_dir, config.thumbnail_dir) if local else None
             ),
+            private_files=private_files,
         )
         try:
             yield
@@ -82,8 +103,9 @@ def create_app(
     app.include_router(router, prefix=API_PREFIX)
     if local:  # otherwise the public bucket serves them
         app.include_router(media_router)  # files, not part of the contract
-        # Candidate files, by short-lived links. With object storage there is no route yet:
-        # this service has no keys to the private bucket (docs/plans/spawn-wiring.md).
+    if local or private_files is not None:
+        # A spawn's candidate files, by short-lived links: from the local folder, or read
+        # from the private bucket with a read-only key (ADR 0041).
         app.include_router(spawn_media_router)
     mount_placeholders(app)
     return app

@@ -158,10 +158,15 @@ By hand, in the Cloudflare dashboard:
 3. Create an R2 API token with "Object Read & Write", limited to these two buckets.
 4. Create a second token with only "Cache Purge" on the domain's zone. The services
    refuse to start on R2 without it.
-5. Set `GENAI_S3_ENDPOINT`, `GENAI_S3_REGION=auto`, the keys, both bucket names,
+5. For the API, create a **second** R2 API token, with **Object Read only** and limited to the
+   **private bucket only** (ADR 0041; R2 can't limit it to a key prefix). It lets the API show a
+   spawner their candidate looks and voices and nothing else: it can't write or delete. The secret
+   is shown once. These are `API_S3_ACCESS_KEY_ID` and `API_S3_SECRET_ACCESS_KEY` (never the
+   agents' keys). To rotate it: make a new token, set it, deploy, then revoke the old one.
+6. Set `GENAI_S3_ENDPOINT`, `GENAI_S3_REGION=auto`, the keys, both bucket names,
    `GENAI_MEDIA_PUBLIC_URL`, `GENAI_CLOUDFLARE_ZONE_ID` and `GENAI_CLOUDFLARE_API_TOKEN`
    for the agents, and `API_MEDIA_PUBLIC_URL` for the API.
-6. In the zone, add a WAF custom rule that blocks
+7. In the zone, add a WAF custom rule that blocks
    `http.host eq "media.genialsocial.app" and http.request.uri.query ne ""`. We never link to a
    file with a query string, and a purge wouldn't remove a copy cached under one.
 
