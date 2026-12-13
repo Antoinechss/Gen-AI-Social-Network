@@ -50,6 +50,7 @@ from genai_social.media.replicate import ReplicateMediaClient
 from genai_social.media.s3 import S3MediaStorage
 from genai_social.media.storage import LocalMediaStorage
 from genai_social.settings import BackendNotReady, MissingCredentials, Settings
+from genai_social.spawn.cartoon_media import CartoonMedia
 from genai_social.web.fetcher import HttpPageFetcher
 from tests.fakes import FakeCosts, FakeMemory, FakePersonas, FakePlatform
 from tests.helpers import (
@@ -140,7 +141,10 @@ def test_the_media_backend_is_chosen_by_the_setting(
     calls = MediaLab(tmp_path, OTHER_CHARACTER, FakeProvider(), backend).client._calls
     storage = LocalMediaStorage(tmp_path)
     built = build_media(chosen, calls, FakeMediaJobs(), storage)
-    assert type(built) is client
+    if backend == "fal":  # in front of it, the client of cartoon genials (ADR 0042)
+        assert isinstance(built, CartoonMedia) and type(built.plain) is client
+    else:
+        assert type(built) is client
     fake = build_media(settings(), calls, FakeMediaJobs(), storage)
     assert isinstance(fake, PlaceholderMedia)
 

@@ -55,9 +55,8 @@ The five imported genials are human and photoreal and stay as they are. 0030 mad
 
 ## Consequences
 
-- A cartoon genial isn't posted by the agents yet: the posting pipeline still writes photo
-  prompts and applies the raw look. Importing one waits for its own PR (and ADR if the
-  architecture changes). Nothing here puts one in the database.
+- A cartoon genial isn't posted by the agents in this ADR's PR (the posting pipeline wrote photo prompts and applied the
+  raw look): that came with ADR 0042, and the import with ADR 0039 and 0040. Nothing in this PR put one in the database.
 - A crash between a paid call's answer and the run's save loses nothing: the job is in
   `jobs.json`, and the same command finds it.
 - Spawned media gets no media critique: nothing is published or submitted from a run, and the
