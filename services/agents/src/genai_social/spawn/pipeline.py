@@ -1,6 +1,7 @@
 """The spawn steps, one after the other (ADR 0034). Each one saves its result in the run
 as soon as it is paid for, and a step that is done is skipped, never paid twice."""
 
+import asyncio
 import hashlib
 import shutil
 from collections.abc import Callable, Collection, Iterator
@@ -21,6 +22,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import VoiceProfile
 from genai_social.media.client import WORK_KEY
 from genai_social.media.storage import MediaStorage
+from genai_social.spawn.check import LookCheck
 from genai_social.spawn.config import SpawnConfig, View
 from genai_social.spawn.expand import (
     REFERENCE_FRONT,
@@ -28,7 +30,7 @@ from genai_social.spawn.expand import (
     build_persona,
     draft_persona,
 )
-from genai_social.spawn.form import SpawnForm, who
+from genai_social.spawn.form import SpawnForm, check_form, who
 from genai_social.spawn.intake import Judge, moderate
 from genai_social.spawn.intro import IntroPlan, plan_intro, shots_of
 from genai_social.spawn.run import (
@@ -37,7 +39,7 @@ from genai_social.spawn.run import (
     IntroRecord,
     LookOption,
     ModerationRecord,
-    RunStore,
+    RunStorage,
     SpawnRun,
     VoiceOption,
     VoiceRecord,
@@ -58,6 +60,11 @@ class StepError(Exception):
     """A step can't run now. The message tells the owner what to do."""
 
 
+class LooksFailed(StepError):
+    """Not enough pictures passed the look check, even after one more try each: the
+    ones that did are kept, and nothing unchecked is ever shown."""
+
+
 class CostSource(Protocol):
     """The paid calls (calls.py): where the lines of cost are collected."""
 
@@ -76,13 +83,17 @@ class Spawner:
     media_for: Callable[[str], MediaClient]
     """The media client of a run (by its id): its jobs and files are in its folder."""
     storage: MediaStorage
-    store: RunStore
+    store: RunStorage
     costs: CostSource
     taken_handles: Collection[str] = field(default_factory=tuple)
     clip_seconds: Callable[[Path], float | None] = lambda path: None
     """How long a voice clip is, if it can be told (ffprobe): None skips the check."""
     designer: Callable[[str], VoiceDesigner] | None = None
     """The voice designer of a run (by its id), with its jobs in its folder."""
+    look_check: Callable[[str], LookCheck] | None = None
+    """The look check of a run (by its id): it judges every look and angle before it is
+    kept (ADR 0040). None: nothing is checked (runs that don't pay)."""
+    _saving: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     # --- 1 to 3: the form, moderation, the persona file ---
 
@@ -93,6 +104,21 @@ class Spawner:
         self.costs.spawn_id = spawn_uuid(run_id)
         self.costs.stage = "moderation"
         await moderate(form, self.config.form, self.judge)
+        return await self._written(run_id, form, datetime.now(UTC))
+
+    async def begin(
+        self, run_id: str, form: SpawnForm, judged_at: datetime
+    ) -> SpawnRun:
+        """The server's first step. The API already judged the form (the `spawn` kind, fail
+        closed) and recorded the `publish` verdict and its time: the workers refuse a spawn
+        without one and never judge twice. Only the free checks run again here."""
+        check_form(form, self.config.form)
+        self.costs.spawn_id = spawn_uuid(run_id)
+        return await self._written(run_id, form, judged_at)
+
+    async def _written(
+        self, run_id: str, form: SpawnForm, judged_at: datetime
+    ) -> SpawnRun:
         self.costs.stage = "persona"
         draft = await draft_persona(self.llm, form)
         persona = build_persona(
@@ -106,10 +132,10 @@ class Spawner:
             run_id=run_id,
             created_at=datetime.now(UTC),
             form=form,
-            moderation=ModerationRecord(tier="publish", judged_at=datetime.now(UTC)),
+            moderation=ModerationRecord(tier="publish", judged_at=judged_at),
             persona=persona,
         )
-        self._settle(run)
+        await self._settle(run)
         return run
 
     # --- 4: three options, front view ---
@@ -119,7 +145,10 @@ class Spawner:
     ) -> SpawnRun:
         """`redo` makes all three again; `again` only makes a new try of the ones that
         are missing, whose last job failed or may have been billed (a step that is run
-        again continues its jobs and never sends one twice)."""
+        again continues its jobs and never sends one twice). The looks are drawn at the
+        same time; each one is checked (ADR 0040) and, if it fails, drawn once more and
+        dropped if it fails again. Raises LooksFailed if there aren't enough that
+        passed: the ones that did are kept."""
         if run.picked is not None and not redo:
             raise StepError("a look is already picked: pass --redo to start over")
         if redo:
@@ -127,32 +156,48 @@ class Spawner:
         if redo or again:
             self._new_attempt(run, "looks")
         self._paying(run, "looks")
-        try:
-            for number, view in enumerate(self.config.looks, start=1):
-                if any(look.index == number for look in run.looks):
-                    continue
-                prompt, negative = self._image_prompt(run.persona, view, "looks")
-                spec = GenerationSpec(
-                    media_type="image",
-                    prompt=prompt,
-                    negative_prompt=negative,
-                    aspect_ratio=IMAGE_RATIO,
-                )
-                with self._keyed(run, "looks", str(number)):
-                    uri = await self.media_for(run.run_id).generate(
-                        spec, persona=run.persona, step="SpawnLook"
-                    )
-                run.looks.append(
-                    LookOption(
-                        index=number, accent=view.accent, prompt=prompt, media_uri=uri
-                    )
-                )
-                self._settle(run)
-        finally:
-            self._settle(run)
+
+        async def one(number: int, view: View) -> LookOption | None:
+            self._paying(run, "looks")  # this task's own context
+            made = await self._image(
+                run,
+                step="looks",
+                item=str(number),
+                ledger_step="SpawnLook",
+                view=view,
+                where="looks",
+            )
+            if made is None:
+                return None
+            prompt, uri = made
+            return LookOption(
+                index=number,
+                accent=view.accent,
+                prompt=prompt,
+                media_uri=uri,
+                passed_check=True,
+            )
+
+        wanted = [
+            (number, view)
+            for number, view in enumerate(self.config.looks, start=1)
+            if not any(look.index == number for look in run.looks)
+        ]
+        results = await asyncio.gather(
+            *(one(n, v) for n, v in wanted), return_exceptions=True
+        )
+        failure = await self._keep(run, results, run.looks)
+        run.looks.sort(key=lambda look: look.index)
+        await self._settle(run)
+        if failure is not None:
+            raise failure
+        if len(run.looks) < len(self.config.looks):
+            raise LooksFailed(
+                f"{len(run.looks)} of {len(self.config.looks)} looks passed the check"
+            )
         return run
 
-    def pick(self, run: SpawnRun, number: int) -> SpawnRun:
+    async def pick(self, run: SpawnRun, number: int) -> SpawnRun:
         """The owner's choice. It becomes the front reference image."""
         look = next((o for o in run.looks if o.index == number), None)
         if look is None:
@@ -163,7 +208,7 @@ class Spawner:
             )
         self._copy_into_assets(run, look.media_uri, REFERENCE_FRONT)
         run.picked = number
-        self.store.save(run)
+        await self.store.save(run)
         return run
 
     # --- 5: the reference set ---
@@ -175,30 +220,95 @@ class Spawner:
             self._new_attempt(run, "angles")
         self._paying(run, "angles")
         front = self._reference(run.persona, REFERENCE_FRONT)
-        try:
-            for view in self.config.angles:
-                if any(a.name == view.name for a in run.angles):
-                    continue
-                prompt, negative = self._image_prompt(run.persona, view, "angles")
-                spec = GenerationSpec(
-                    media_type="image",
-                    prompt=prompt,
-                    negative_prompt=negative,
-                    aspect_ratio=IMAGE_RATIO,
-                    reference_images=(front,),
-                )
-                with self._keyed(run, "angles", view.name):
-                    uri = await self.media_for(run.run_id).generate(
-                        spec, persona=run.persona, step="SpawnAngle"
-                    )
-                self._copy_into_assets(run, uri, view.name)
-                run.angles.append(
-                    AngleImage(name=view.name, prompt=prompt, media_uri=uri)
-                )
-                self._settle(run)
-        finally:
-            self._settle(run)
+
+        async def one(view: View) -> AngleImage | None:
+            self._paying(run, "angles")
+            made = await self._image(
+                run,
+                step="angles",
+                item=view.name,
+                ledger_step="SpawnAngle",
+                view=view,
+                where="angles",
+                references=(front,),
+            )
+            if made is None:
+                return None
+            prompt, uri = made
+            self._copy_into_assets(run, uri, view.name)
+            return AngleImage(name=view.name, prompt=prompt, media_uri=uri)
+
+        wanted = [
+            view
+            for view in self.config.angles
+            if not any(a.name == view.name for a in run.angles)
+        ]
+        results = await asyncio.gather(
+            *(one(v) for v in wanted), return_exceptions=True
+        )
+        failure = await self._keep(run, results, run.angles)
+        order = [view.name for view in self.config.angles]
+        run.angles.sort(key=lambda angle: order.index(angle.name))
+        await self._settle(run)
+        if failure is not None:
+            raise failure
+        if len(run.angles) < len(self.config.angles):
+            raise LooksFailed(
+                f"{len(run.angles)} of {len(self.config.angles)} angles passed the check"
+            )
         return run
+
+    async def _image(
+        self,
+        run: SpawnRun,
+        *,
+        step: str,
+        item: str,
+        ledger_step: str,
+        view: View,
+        where: str,
+        references: tuple[str, ...] = (),
+    ) -> tuple[str, str] | None:
+        """One picture, made and checked: (prompt, our URI), or None if it failed the
+        check twice. A failed check draws it once more, under its own job key (`.r1`):
+        the only paid retry of a look (ADR 0040). A check that can't run raises: the
+        picture is never shown unchecked, and its job is continued, not paid again, when
+        the step is run again."""
+        prompt, negative = self._image_prompt(run.persona, view, where)
+        spec = GenerationSpec(
+            media_type="image",
+            prompt=prompt,
+            negative_prompt=negative,
+            aspect_ratio=IMAGE_RATIO,
+            reference_images=references,
+        )
+        for redraw in ("", ".r1"):
+            with self._keyed(run, step, f"{item}{redraw}"):
+                uri = await self.media_for(run.run_id).generate(
+                    spec, persona=run.persona, step=ledger_step
+                )
+            if self.look_check is None:
+                return prompt, uri
+            verdict = await self.look_check(run.run_id).check(run.persona, uri)
+            if verdict.passed:
+                return prompt, uri
+        return None
+
+    async def _keep[T](
+        self,
+        run: SpawnRun,
+        results: list[T | None | BaseException],
+        into: list[T],
+    ) -> BaseException | None:
+        """Keep what was made (and paid for) before anything is raised."""
+        failure: BaseException | None = None
+        for result in results:
+            if isinstance(result, BaseException):
+                failure = failure or result
+            elif result is not None:
+                into.append(result)
+        await self._settle(run)
+        return failure
 
     # --- 6: the voice: samples to pick from, or a clip of one's own ---
 
@@ -224,29 +334,45 @@ class Spawner:
                 attempt=run.attempts.get("voices", 0),
                 limit=voice.samples,
             )
-            run.voice_options = [
-                VoiceOption(index=number, model=m.model, clip=m.clip, seconds=m.seconds)
-                for number, m in enumerate(made, start=1)
-            ]
+            options = []
+            for number, sample in enumerate(made, start=1):
+                option = VoiceOption(
+                    index=number,
+                    model=sample.model,
+                    clip=sample.clip,
+                    seconds=sample.seconds,
+                )
+                options.append(self._stored(run, option))
+            run.voice_options = options
             run.voice_picked = None
         finally:
-            self._settle(run)
+            await self._settle(run)
         return run
 
-    def pick_voice(self, run: SpawnRun, number: int) -> SpawnRun:
+    def _stored(self, run: SpawnRun, option: VoiceOption) -> VoiceOption:
+        """Keep the sample in our media storage (the API serves it from there), and its
+        digest: the voice approval is bound to exactly these bytes."""
+        source = self.store.folder(run.run_id) / option.clip
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        with self.storage.incoming() as incoming:
+            shutil.copyfile(source, incoming)
+            uri = self.storage.save(incoming, f"{option.id}.mp3")
+        return option.model_copy(update={"media_uri": uri, "sha256": digest})
+
+    async def pick_voice(self, run: SpawnRun, number: int) -> SpawnRun:
         """The spawner's choice: the sample becomes the persona's own voice clip, like
         `spawn voice`. It creates nothing at the provider: that still needs the owner's
         approval (`spawn approve-voice`, ADR 0020)."""
         option = next((o for o in run.voice_options if o.index == number), None)
         if option is None:
             raise StepError(f"there is no sample {number}: `spawn voices` makes them")
-        self.attach_voice(
+        await self.attach_voice(
             run,
             self.store.folder(run.run_id) / option.clip,
             f"designed by {option.model}, sample {number}",
         )
         run.voice_picked = number
-        self.store.save(run)
+        await self.store.save(run)
         return run
 
     @staticmethod
@@ -261,7 +387,7 @@ class Spawner:
             prompt = f"{prompt}. {run.persona.module.voice.voice_description}"
         return prompt
 
-    def attach_voice(self, run: SpawnRun, clip: Path, source: str) -> SpawnRun:
+    async def attach_voice(self, run: SpawnRun, clip: Path, source: str) -> SpawnRun:
         """A 5 to 30 s mp3 or wav of the voice: the persona's own, the only one its
         videos will use. Creating the provider's voice from it still needs the owner's
         approval (`spawn approve-voice`)."""
@@ -284,7 +410,7 @@ class Spawner:
         voice = run.persona.module.voice.model_copy(update={"clip": path})
         self._with_voice(run, voice)
         run.voice = VoiceRecord(clip=path, source=source)
-        self.store.save(run)
+        await self.store.save(run)
         return run
 
     def clip_sha256(self, run: SpawnRun) -> str:
@@ -345,7 +471,9 @@ class Spawner:
             elif run.intro_plan is None or run.intro_plan_silent != silent:
                 made = await plan_intro(self.llm, run.persona, config, silent=silent)
                 run.intro_plan, run.intro_plan_silent = made, silent
-                self._settle(run)  # kept: running the step again doesn't pay for it
+                await self._settle(
+                    run
+                )  # kept: running the step again doesn't pay for it
             plan = run.intro_plan
             prompt = (
                 f"{self.style.video_line()}. {plan.setting}\n"
@@ -375,7 +503,7 @@ class Spawner:
                 media_uri=uri,
             )
         finally:
-            self._settle(run)
+            await self._settle(run)
         return run
 
     # --- helpers ---
@@ -436,8 +564,9 @@ class Spawner:
         module = run.persona.module.model_copy(update={"voice": voice})
         run.persona = Persona(core=run.persona.core, module=module)
 
-    def _settle(self, run: SpawnRun) -> None:
+    async def _settle(self, run: SpawnRun) -> None:
         """Move what was paid since the last save into the run, and save it."""
-        run.costs.extend(self.costs.lines)
-        self.costs.lines.clear()
-        self.store.save(run)
+        async with self._saving:  # steps run at the same time save one at a time
+            run.costs.extend(self.costs.lines)
+            self.costs.lines.clear()
+            await self.store.save(run)

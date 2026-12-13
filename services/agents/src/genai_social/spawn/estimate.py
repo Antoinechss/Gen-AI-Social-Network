@@ -4,7 +4,7 @@ estimated USD of each, from the same prices and worst cases the spend gate check
 A command that pays prints this and stops unless the person gives `--max-usd`."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -44,6 +44,33 @@ def _llm(step: str, tier: str, what: str) -> Line:
 def _fal(prices: PriceBook, model: str, units: Units, what: str, count: int) -> Line:
     each = prices.cost(f"fal/{model}", units, datetime.now(UTC)).usd
     return Line(what, f"fal/{model}", count, each)
+
+
+def _checked(
+    models: Callable[[str, str, str], Line],
+    prices: PriceBook,
+    image_model: str,
+    count: int,
+    checked: bool,
+    what: str,
+) -> list[Line]:
+    """The look check of each picture, and what a failed check would cost (ADR 0040): the
+    picture drawn once more and checked again."""
+    if not checked or count <= 0:
+        return []
+    check = models("SpawnLookCheck", "frontier", f"check each {what}")
+    redraw = _fal(
+        prices,
+        image_model,
+        Units(images=1),
+        f"only if a {what} fails: drawn once more",
+        count,
+    )
+    return [
+        replace(check, count=count),
+        redraw,
+        replace(check, count=count, what=f"only if a {what} fails: checked again"),
+    ]
 
 
 def image_models(media: ProviderConfig, config: SpawnConfig) -> tuple[str, str]:
@@ -86,11 +113,13 @@ def estimate(
     elif command == "looks" and real_media and run is not None:
         count = len(config.looks) if redo else len(config.looks) - len(run.looks)
         lines.append(_fal(prices, new_image, Units(images=1), "look options", count))
+        lines += _checked(models, prices, new_image, count, real_llm, "look")
     elif command == "angles" and real_media and run is not None:
         count = len(config.angles) - len(run.angles)
         lines.append(
             _fal(prices, from_reference, Units(images=1), "reference angles", count)
         )
+        lines += _checked(models, prices, from_reference, count, real_llm, "angle")
     elif command == "voices" and real_media and media.voice_design:
         units = Units(characters=len(config.voice.text))
         lines.append(

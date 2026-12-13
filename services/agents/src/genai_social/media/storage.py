@@ -18,6 +18,7 @@ MEDIA_TYPES = {
     "png": "image/png",
     "jpg": "image/jpeg",
     "webp": "image/webp",
+    "mp3": "audio/mpeg",
 }
 NAME = re.compile(rf"^[0-9a-f-]{{36}}\.(?:{'|'.join(MEDIA_TYPES)})$")
 

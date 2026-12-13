@@ -1,6 +1,6 @@
 # Maps (persona.llm_profile, tier) -> model alias -> LiteLLM model, so swapping a
 # model never requires a code change. Every profile must define all three tiers.
-#   frontier: fact check, final spec, media critique and the canon checks only
+#   frontier: fact check, final spec, media critique, the canon checks and the spawn look check only
 #   mid: the rest of posting, daily reflection
 #   cheap: engagement replies
 
@@ -13,6 +13,8 @@ Moderation = 400
 # The spawn pipeline (ADR 0034): a persona file, and a plan of four shots.
 SpawnExpand = 4000
 SpawnIntroPlan = 2000
+# The look check (ADR 0040): a picture in, a short list of problems out.
+SpawnLookCheck = 1500
 
 [profiles.default]
 frontier = "agents-frontier"

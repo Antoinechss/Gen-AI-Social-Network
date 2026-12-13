@@ -157,6 +157,10 @@ class SpawnRow(Base):
     """The form as it was judged (a `SpawnForm`), blanked to null after 30 days. A blocked
     form is never stored."""
     form_blanked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    state: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """The pipeline's own state (`spawn.run.SpawnRun`: the persona file, the looks and
+    voices made, what was paid), saved after every paid call. The API never reads it:
+    it reads this row's columns and the look and voice rows."""
     verdict: Mapped[str] = mapped_column(String(8))
     """Always `publish`: a row exists only for a form the judge let through, and the
     workers refuse one that doesn't say so."""

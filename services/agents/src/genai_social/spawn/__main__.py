@@ -27,6 +27,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import cast
 
 from pydantic import ValidationError
 
@@ -130,7 +131,7 @@ async def run_command(
     confirm: Callable[[str], str] = input,
     interactive: Callable[[], bool] = sys.stdin.isatty,
 ) -> int:
-    if (code := preview(settings, args, out)) is not None:
+    if (code := await preview(settings, args, out)) is not None:
         return code
     async with open_spawner(
         settings, paid=args.paid, max_usd=args.max_usd, out=out
@@ -138,7 +139,7 @@ async def run_command(
         return await dispatch(spawner, settings, args, out, confirm, interactive)
 
 
-def preview(
+async def preview(
     settings: Settings, args: argparse.Namespace, out: Callable[[str], None]
 ) -> int | None:
     """A command that would pay, without --max-usd: print what it would call and what it
@@ -152,7 +153,9 @@ def preview(
             "the settings use a paid backend: add --paid to say you mean it"
         )
     store = RunStore(settings.spawn_dir)
-    run = None if args.command == "new" else store.load(args.run or store.latest())
+    run = (
+        None if args.command == "new" else await store.load(args.run or store.latest())
+    )
     lines = estimate(
         args.command,
         run,
@@ -177,18 +180,18 @@ async def dispatch(
     interactive: Callable[[], bool],
 ) -> int:
     command = args.command
-    store = spawner.store
+    store = cast(RunStore, spawner.store)  # the CLI's is always the files'
     if command == "new":
         run = await spawner.new(load_form(args.form))
         out(f"run {run.run_id}: wrote @{run.persona.core.handle}'s persona file")
         out(f"next: spawn looks   (cost so far USD {run.total_usd:.4f})")
         return 0
-    run = store.load(args.run or store.latest())
+    run = await store.load(args.run or store.latest())
     if command == "looks":
         run = await spawner.looks(run, redo=args.redo, again=args.again)
         out(f"made {len(run.looks)} looks: pick one with `spawn pick N`")
     elif command == "pick":
-        run = spawner.pick(run, args.number)
+        run = await spawner.pick(run, args.number)
         out(f"picked option {args.number}: next `spawn angles`")
     elif command == "angles":
         run = await spawner.angles(run, again=args.again)
@@ -199,10 +202,10 @@ async def dispatch(
             f"made {len(run.voice_options)} samples: pick one with `spawn pick-voice N`"
         )
     elif command == "pick-voice":
-        run = spawner.pick_voice(run, args.number)
+        run = await spawner.pick_voice(run, args.number)
         out(f"picked sample {args.number}: next `spawn approve-voice` (the owner's)")
     elif command == "voice":
-        run = spawner.attach_voice(run, args.clip, args.source)
+        run = await spawner.attach_voice(run, args.clip, args.source)
         out("attached the voice clip; the provider's voice still needs approve-voice")
     elif command == "approve-voice":
         return approve(spawner, run, args.by, out, confirm, interactive)

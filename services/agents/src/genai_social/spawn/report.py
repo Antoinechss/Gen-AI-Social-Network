@@ -8,7 +8,7 @@ from html import escape
 from pathlib import Path
 
 from genai_social.media.storage import MediaStorage
-from genai_social.spawn.run import RunStore, SpawnRun
+from genai_social.spawn.run import RunStorage, SpawnRun
 
 CSS = """
 :root{--bg:#fbfbfa;--fg:#1d1d1f;--muted:#5d5d63;--line:#dcdcd8;--card:#f3f3f0;--accent:#5b3fd1;--focus:#5b3fd1}
@@ -45,7 +45,7 @@ def _usd(value: object) -> str:
     return f"USD {float(str(value)):.3f}"
 
 
-def write_report(run: SpawnRun, store: RunStore, storage: MediaStorage) -> Path:
+def write_report(run: SpawnRun, store: RunStorage, storage: MediaStorage) -> Path:
     folder = store.folder(run.run_id) / "report"
     folder.mkdir(exist_ok=True)
 

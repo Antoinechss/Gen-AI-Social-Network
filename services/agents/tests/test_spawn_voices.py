@@ -262,7 +262,7 @@ class FakeVoiceDesigners:
 
     def for_run(self, run_id: str) -> FakeVoiceDesigner:
         return self.designers.setdefault(
-            run_id, FakeVoiceDesigner(self.lab.store.folder(run_id))
+            run_id, FakeVoiceDesigner(self.lab.spawner.store.folder(run_id))
         )
 
 
@@ -278,12 +278,12 @@ def test_the_spawner_listens_and_picks_one(tmp_path: Path) -> None:
         == "A 24-year-old woman. bright, quick, laughs at herself, slightly breathless"
     )
     assert asked[1] == lab.config.voice.text and made.voice is None
-    lab.spawner.pick_voice(made, 2)
+    run(lab.spawner.pick_voice(made, 2))
     assert made.voice_picked == 2 and made.voice is not None
     assert "sample 2" in made.voice.source
     clip = lab.store.assets(made.run_id) / made.persona.module.voice.clip  # type: ignore[operator]
     assert clip.read_bytes() == b"ID3 sample 2"
-    saved = lab.store.load(made.run_id)
+    saved = run(lab.store.load(made.run_id))
     assert saved.voice_picked == 2 and len(saved.voice_options) == 3
 
 
@@ -291,7 +291,7 @@ def test_picking_a_sample_does_not_approve_a_voice(tmp_path: Path) -> None:
     lab, _ = lab_with_designer(tmp_path)
     made = run(lab.spawner.new(form()))
     run(lab.spawner.voices(made))
-    lab.spawner.pick_voice(made, 1)
+    run(lab.spawner.pick_voice(made, 1))
     assert not (lab.store.folder(made.run_id) / "approvals.json").exists()
 
 
@@ -299,14 +299,14 @@ def test_the_samples_are_made_once_and_a_voice_picked_is_kept(tmp_path: Path) ->
     lab, designers = lab_with_designer(tmp_path)
     made = run(lab.spawner.new(form()))
     with pytest.raises(StepError, match="no sample 1"):
-        lab.spawner.pick_voice(made, 1)
+        run(lab.spawner.pick_voice(made, 1))
     run(lab.spawner.voices(made))
     with pytest.raises(StepError, match="--again"):
         run(lab.spawner.voices(made))
     assert len(designers.designers[made.run_id].asked) == 1
     run(lab.spawner.voices(made, again=True))
     assert designers.designers[made.run_id].asked[-1][2] == 1  # a new attempt
-    lab.spawner.pick_voice(made, 3)
+    run(lab.spawner.pick_voice(made, 3))
     with pytest.raises(StepError, match="picked already"):
         run(lab.spawner.voices(made, again=True))
 
@@ -393,7 +393,7 @@ def test_voices_without_a_cap_prints_the_estimate_and_sends_nothing(
     assert f"fal/{QWEN}: 2 call(s)" in text and "top-up" in text
     assert "estimated total: USD 0.0775" in text  # the worst case, every "only if"
     assert "--max-usd" in text
-    state = RunStore(tmp_path / "runs").load(RunStore(tmp_path / "runs").latest())
+    state = run(RunStore(tmp_path / "runs").load(RunStore(tmp_path / "runs").latest()))
     assert state.voice_options == []  # nothing was sent
 
 

@@ -3,6 +3,7 @@ persona, and a line of cost for every step (the report's "cost per step")."""
 
 from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
+from contextvars import ContextVar
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -16,16 +17,34 @@ from genai_social.llm.prices import Units
 from genai_social.llm.tracing import Usage
 from genai_social.spawn.run import CostLine
 
+_STAGE: ContextVar[str] = ContextVar("spawn_stage", default="")
+_SPAWN: ContextVar[UUID | None] = ContextVar("spawn_id", default=None)
+
 
 class SpawnCalls(PaidCalls):
     """A candidate genial isn't in `agent.personas`, and the ledger's rows point at that
     table: its calls are made with no persona, like moderation's, under the global
     budget only (ADR 0034). `stage` says which pipeline step is paying."""
 
-    stage: str = ""
-    spawn_id: UUID | None = None
-    """The spawn paying (`spawn_uuid`): its calls are in the spawn pool, apart from the
-    agents' budgets."""
+    @property
+    def stage(self) -> str:
+        """The pipeline step paying. Per task, so that steps made at the same time (the
+        looks and the voices) each keep their own."""
+        return _STAGE.get()
+
+    @stage.setter
+    def stage(self, value: str) -> None:
+        _STAGE.set(value)
+
+    @property
+    def spawn_id(self) -> UUID | None:
+        """The spawn paying (`spawn_uuid`): its calls are in the spawn pool, apart from the
+        agents' budgets. Per task, like the stage."""
+        return _SPAWN.get()
+
+    @spawn_id.setter
+    def spawn_id(self, value: UUID | None) -> None:
+        _SPAWN.set(value)
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
