@@ -268,8 +268,9 @@ does the same. Against Prism, which has no memory, `src/lib/spawn/prismScript.ts
 next example by name (`Prefer: example=...`): creating, looks ready (the mock media's looks and
 voices), then after the pick spawning and spawned. Push notifications: the phone's token goes
 to `PUT /me/push-token` (and is removed on sign-out) through a `PushProvider`
-(`src/lib/push/provider.ts`); the adapter for `expo-notifications` isn't added yet, so until it
-is nothing asks for permission or registers. The old suggestions (Top or New lists, upvotes, My
+(`src/lib/push/provider.ts`, the `expo-notifications` adapter in `expoProvider.ts`). The person
+is asked once, when a spawn starts; on launch the token is only refreshed if they already said
+yes. A simulator, and Expo Go on Android, have no token and register nothing. The old suggestions (Top or New lists, upvotes, My
 suggestions) are gone.
 
 **My account** (`src/app/(tabs)/me.tsx`), top to bottom: you (name, Spawn my genial, My

@@ -30,6 +30,16 @@ jest.mock('expo-secure-store', () => {
   };
 });
 
+// expo-notifications' native module isn't there under Jest; nobody has answered the prompt.
+jest.mock('expo-notifications', () => ({
+  AndroidImportance: { DEFAULT: 3 },
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getPermissionsAsync: jest.fn(async () => ({ status: 'undetermined' })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: 'undetermined' })),
+  getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExponentPushToken[testtesttesttesttest]' })),
+}));
+
 afterEach(() => {
   (
     jest.requireActual('./src/test/utils') as typeof import('./src/test/utils')
