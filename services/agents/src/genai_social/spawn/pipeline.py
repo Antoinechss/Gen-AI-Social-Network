@@ -3,6 +3,7 @@ as soon as it is paid for, and a step that is done is skipped, never paid twice.
 
 import asyncio
 import hashlib
+import logging
 import shutil
 from collections.abc import Awaitable, Callable, Collection, Iterator
 from contextlib import contextmanager
@@ -47,6 +48,8 @@ from genai_social.spawn.run import (
 )
 from genai_social.spawn.style import StyleStep, Subject
 from genai_social.spawn.voices import VoiceDesigner
+
+logger = logging.getLogger(__name__)
 
 IMAGE_RATIO: Literal["4:5"] = "4:5"
 VIDEO_RATIO: Literal["9:16"] = "9:16"
@@ -314,6 +317,15 @@ class Spawner:
             verdict = await self.look_check(run.run_id).check(run.persona, uri)
             if verdict.passed:
                 return prompt, uri
+            # The problems are never kept in the run, so the log is the only place they are
+            # seen: a picture that fails twice leaves no other trace of why.
+            logger.warning(
+                "look check failed %s %s%s: %s",
+                step,
+                item,
+                redraw,
+                ", ".join(verdict.problems),
+            )
         return None
 
     async def _keep[T](
