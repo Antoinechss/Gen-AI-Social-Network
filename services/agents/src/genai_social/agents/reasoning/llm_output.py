@@ -6,12 +6,16 @@ up to MAX_OUTPUT_RETRIES times; after that OutputValidationError is raised, whic
 activities treat as non-retryable.
 """
 
+import logging
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
 MAX_OUTPUT_RETRIES = 2
+MAX_LOGGED_ERROR = 300
+
+logger = logging.getLogger(__name__)
 
 
 class OutputValidationError(Exception):
@@ -35,6 +39,19 @@ async def validate_with_retries[T: BaseModel](
             )
         except ValidationError as exc:
             last_error = exc
+            # Every retry is a paid call: say why it was needed. Only the rules that were
+            # broken are logged (never the model's answer, which can hold a person's text).
+            logger.warning(
+                "%s was invalid on attempt %d of %d%s: %s",
+                output_type.__name__,
+                attempt + 1,
+                max_retries + 1,
+                "; asking again" if attempt < max_retries else "; giving up",
+                "; ".join(
+                    f"{'.'.join(str(p) for p in e['loc']) or 'output'}: {e['msg']}"
+                    for e in exc.errors()
+                )[:MAX_LOGGED_ERROR],
+            )
             attempt_prompt = (
                 f"{prompt}\n\nYour previous answer (attempt {attempt + 1}) failed "
                 f"validation. Fix these errors and answer again:\n{exc}"

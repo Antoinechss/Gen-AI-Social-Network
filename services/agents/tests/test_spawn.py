@@ -386,7 +386,7 @@ def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
     assert front.read_bytes() == lab.storage.path(made.looks[1].media_uri).read_bytes()
 
     run(lab.spawner.angles(made))
-    assert [a.name for a in made.angles] == ["three_quarter", "side", "back"]
+    assert [a.name for a in made.angles] == ["front_full", "side", "back"]
     for angle in made.angles:  # the reference set is in the picked look's place
         assert made.looks[1].setting in angle.prompt
     for path in made.persona.module.reference_images:
@@ -771,3 +771,16 @@ def test_the_persona_step_keeps_its_character_line_without_a_final_stop() -> Non
     assert type(draft).model_validate(ended).character_description == (
         "A 24-year-old woman in a coat"
     )
+
+
+def test_every_reference_angle_differs_from_every_look() -> None:
+    """The first paid run's three-quarter angle came back as a copy of look 1 (SSIM 0.98): an
+    angle that a look can already be is wasted, so none may share a view or a framing with one,
+    and the set has a straight-on full-length front."""
+    assert "three_quarter" not in [a.name for a in CONFIG.angles]
+    for angle in CONFIG.angles:
+        for look in CONFIG.looks:
+            assert angle.action != look.action
+            assert angle.shot_size != look.shot_size
+    front = next(a for a in CONFIG.angles if a.name == "front_full")
+    assert "straight on" in front.action and "full-length" in front.shot_size

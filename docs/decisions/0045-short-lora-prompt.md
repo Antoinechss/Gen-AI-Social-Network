@@ -36,6 +36,10 @@ matched the training set; the old template did not; scale 1.2 only made the line
   (waist-up, full-length, close-up) from `[[looks]]`; calm, natural, off-centre.
 - **The angles follow the picked look**: the reference set is drawn in the picked look's place, so it
   is one place.
+  The first angle is a straight-on, full-length front (`front_full`), not a three-quarter: the looks'
+  poses vary and the edit model keeps its reference almost unchanged, so a three-quarter came back as a
+  copy of look 1 (SSIM 0.98, first paid run); a straight-on full-length front is always new and shows the
+  outfit below the waist.
 
 ## Consequences
 
