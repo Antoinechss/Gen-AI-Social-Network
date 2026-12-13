@@ -139,9 +139,39 @@ And two decisions for the owner, because they touch rules in `services/agents/CL
 4. Flip `[style] kind = "lora"`. **Rollback is the same line back to `"house"`**: every persona records its
    `style_key`, so looks stay traceable to the style that made them.
 
+## Test results
+
+Run on 2026-12-13, by the owner (every paid step approved on its own). Costs are fal's listed prices
+times the calls (the ledgers' estimates); the dashboard has the exact figures.
+
+| Step | What | Cost |
+|---|---|---|
+| Captions | 40 images, Claude Haiku 5.5 (2026-12-12) | about USD 0.02 |
+| Training | `blackforestlabs/flux-3/klein/base/trainer`, the 40 approved images and captions, 1,000 steps, trigger `gnl-style`; 08:47 to 08:55 | USD 4.30 |
+| Compare 1 (09:00) | 4 prompts (m1 = p03 the fisherman close-up, m2 = a man walking in the night rain, m3 = p12 two adults talking, m4 = p13 the flower market) x Klein + LoRA at scale 1.0 and Kling image o3; the brief's template as it was | USD 0.252 |
+| Compare 2 (09:25) | m1 and m4, LoRA only, same seeds (4103, 4113), the volume words added, "3D render look" out of the negatives and "shop signs, lettering" in, at scale 1.0 (A) and 1.2 (B), next to compare 1's images | USD 0.14 |
+
+The two runs' folders are in the run's `.style-runs/` (git-ignored, local); the prompts of both are the sets
+`test_prompts_min.json` and `test_prompts_volume.json`.
+
+**The owner's verdict.** The dataset is right and the template stays ("Stylized 3D animated film still");
+the first output was too flat, so the fix is in the prompt. **Variant A is locked: LoRA scale 1.0, the volume
+words appended to the template, the negatives without "3D render look" and with "shop signs, lettering".** It is
+now the default of `compare.py` and the test prompts (issue #326), so the fixed 10 and set 2 would be run with
+it. One note from reading the images: at 1.2 (B) the fisherman's build, clothes and the hat changed a lot against
+1.0 with the same seed, so a higher scale moves the picture further, not only the style; 1.0 stays closest to
+the earlier run.
+
+**What is and isn't tested.** Only m1 to m4 were made. Not run: the fixed 10, set 2 (in full) and the base
+column ("does the LoRA add anything?"). m2 (one adult walking in the night rain) and m3 (two adults talking)
+were made in compare 1 only, without the volume words. The exact prompt that variant A tested is the one in
+the [handoff for session 1](../handoff/style-lora-for-session-1.md), which also says how it differs from what
+`LoraStyle` sends today.
+
 ## Risks, open
 
-- **Quality is unmeasured.** The recommendation comes from pages, not images.
+- **Quality is measured on 4 prompts only** ([results](#test-results)): the owner locked variant A on
+  them. The fixed 10, set 2 and the base column are not run.
 - **The trained file's lifetime.** fal says CDN retention is "configurable" and states no default.
   `train.py` asks for no expiry and downloads a copy (`lora.safetensors`) into `.style-runs/` (git-ignored).
   If the URL ever dies, upload the copy again and change `weights_url`: config only.
