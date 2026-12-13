@@ -177,8 +177,14 @@ the [handoff for session 1](../handoff/style-lora-for-session-1.md), which also 
   If the URL ever dies, upload the copy again and change `weights_url`: config only.
 - **The weights are public by default** on fal's CDN (anyone with the URL can download). They come from our
   own generated images, with no personal data, but don't paste the URL anywhere public.
-- **The training zip is uploaded to fal's CDN too** (public by default, the same). Same reasoning. Deleting it
-  after training needs `POST https://rest.fal.ai/storage/files/delete` and a key with `assets:write`.
+- **The training zip is uploaded to fal's CDN too** (public by default, the same). Same reasoning. **fal documents
+  no call that deletes one uploaded file** (checked 2026-12-13: its storage API has file ACLs, signed URLs and
+  expiry settings; the only delete calls found remove a request's payloads and output files, or an asset
+  collection). What the docs do give: `PUT https://api.fal.ai/v1/storage/settings` with
+  `expiration_duration_seconds` makes files uploaded *after* it expire (key permission `account:settings:write`,
+  the FULL preset), and Set File ACL (`assets:write`) can make a file `forbid` or `hide`, which blocks access
+  but isn't a deletion. An earlier version of this plan named `POST https://rest.fal.ai/storage/files/delete`; no
+  fal page confirms it, so don't rely on it.
 - **Edit endpoints bill input images as megapixels too** (fal's examples). A 4-reference set costs more than
   USD 0.035: the reference-set step needs its own price entry and test before it goes live.
 - **Distilled endpoints** (USD 0.012 at 1K, a third of the price) exist and fal says "base recommended"
