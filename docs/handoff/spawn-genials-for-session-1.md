@@ -148,3 +148,16 @@ still to come). What the workers can rely on, and what I need from you:
   `public` / `approved`); candidate files of an erased account stay in the bucket (the rows go by cascade and I
   lock and delete them first): sweep them; a blocked form retried with the same `Idempotency-Key` is judged
   again (`spawn_attempts` has no key).
+
+### After the owner's answers of 2026-12-13 (API PR "private files and push tokens")
+
+- **Files:** ADR 0041. The API reads candidates from the private bucket with a read-only key
+  (`API_S3_*`), asking for `{API_S3_SPAWN_PREFIX}{name}` where `name` is the `<uuid>.<ext>` of
+  `media://<name>`. R2 can't limit a key to a prefix, so today it is the whole private bucket. If you
+  ever write candidates under a prefix or into a bucket of their own, tell me the value: it is a setting.
+- **Judge timeout:** the `spawn` kind waits `API_MODERATION_SPAWN_TIMEOUT_S` (10 s); comments keep 2 s.
+- **Blocked form, same `Idempotency-Key`:** migration **0039** puts `idempotency_key` and `refusal` on
+  `spawn_attempts`; the stored sentence is returned again, with no judgement and no count.
+- **Kill switch:** still `API_SPAWNS_PAUSED`, as the fallback. Name your admin flag's table and column and I read it.
+- **Push tokens:** `platform.push_tokens(token pk, user_id, platform, created_at, updated_at)`, migration 0039:
+  read it to send; delete a token the push service says is dead. The API only stores them.

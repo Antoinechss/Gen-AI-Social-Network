@@ -6,6 +6,13 @@
       "actions": ["Admin", "Read", "Write", "List", "Tagging"]
     },
     {
+      "name": "api-spawn-read",
+      "credentials": [
+        { "accessKey": "genai-api-read", "secretKey": "genai-api-read-local-secret" }
+      ],
+      "actions": ["Read:genai-private"]
+    },
+    {
       "name": "anonymous",
       "actions": ["Read:genai-public", "Read:genai-test-public"]
     }

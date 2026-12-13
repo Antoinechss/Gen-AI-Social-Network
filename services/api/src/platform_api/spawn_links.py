@@ -6,9 +6,8 @@ expiry and an HMAC of both, minted again on every `GET` of the spawn, so it need
 token and no lookup, and stops working after `ttl_s` (10 minutes).
 
 The key is derived from the JWT secret with a label of its own, so no new secret is needed.
-This module only signs and checks; routes/media.py serves the file. With object storage
-this service has no keys to the private bucket: until that is decided (docs/plans/
-spawn-wiring.md, ADR 0040) the route answers 404 there.
+This module only signs and checks; routes/media.py serves the file, from the local folder or
+read from the private bucket with a read-only key (private_files.py, ADR 0041).
 """
 
 import base64

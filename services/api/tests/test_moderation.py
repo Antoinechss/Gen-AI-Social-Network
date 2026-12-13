@@ -244,6 +244,20 @@ def test_a_slow_judge_is_given_up_on_at_the_timeout(server: Server) -> None:
     assert "tok-" not in repr(caught.value) and caught.value.__cause__ is None
 
 
+def test_a_spawn_form_is_given_longer_than_a_comment(server: Server) -> None:
+    server.delay = 0.6
+    classifier = RemoteClassifier(
+        server.url, SecretStr("tok-" + "x" * 30), 0.2, {"spawn": 3.0}
+    )
+    with pytest.raises(ClassifierDown):
+        asyncio.run(classifier.judge("hi", "comment"))
+    assert asyncio.run(classifier.judge("a form", "spawn")).tier == "publish"
+
+
+def test_the_spawn_wait_is_ten_seconds_by_default() -> None:
+    assert Settings(jwt_secret=SecretStr("x" * 40)).moderation_spawn_timeout_s == 10.0
+
+
 def test_a_server_that_is_not_there_is_a_judge_that_is_down() -> None:
     dead = RemoteClassifier("http://127.0.0.1:1", SecretStr("x" * 32), 0.5)
     with pytest.raises(ClassifierDown):

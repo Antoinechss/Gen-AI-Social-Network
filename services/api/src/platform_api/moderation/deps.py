@@ -90,6 +90,7 @@ class JudgedUsername:
     judgement: Judgement
 
 
+SPAWN_BLOCKED = "This form can't be used."
 _NOT_JUDGED = Judgement(Verdict("publish"), scored=True)
 
 
@@ -176,7 +177,12 @@ async def judge_new_spawn(
     verdict = await judge_spawn_form(services.moderator, text)
     refusal = spawn_refusal(verdict)
     async with services.sessions() as session:
-        attempt = await spawn.record_attempt(session, user, blocked=refusal is not None)
+        attempt = await spawn.record_attempt(
+            session,
+            user,
+            key=idempotency_key,
+            refusal=(refusal.detail or SPAWN_BLOCKED) if refusal is not None else None,
+        )
         await session.commit()  # a refusal rolls the request back: this must outlive it
     if refusal is not None:
         raise refusal
