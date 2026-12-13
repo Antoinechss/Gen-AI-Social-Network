@@ -1,14 +1,13 @@
 /** What the spawn form collects, and the rules it is checked against. */
-export const GENDERS = ['woman', 'man', 'non-binary', 'other'] as const;
+export const GENDERS = ['woman', 'man'] as const;
 export type GenderChoice = (typeof GENDERS)[number];
 
 export interface SpawnDraft {
   name: string;
   /** What was typed; a number once valid. */
   age: string;
-  /** One of the three, or `other` (then `genderText` holds their own words), or '' for none yet. */
+  /** One of the two, or '' for none yet. */
   gender: GenderChoice | '';
-  genderText: string;
   look: string;
   personality: string;
   voice: string;
@@ -24,7 +23,6 @@ export const LIMITS = {
   nameMax: 20,
   ageMin: 18,
   ageMax: 99,
-  genderMax: 30,
   textMax: 400,
   voiceMax: 80,
   personalityMax: 400,
@@ -34,7 +32,6 @@ export const EMPTY_DRAFT: SpawnDraft = {
   name: '',
   age: '',
   gender: '',
-  genderText: '',
   look: '',
   personality: '',
   voice: '',
@@ -63,11 +60,6 @@ export function ageProblem(draft: Pick<SpawnDraft, 'age'>): string | null {
   return null;
 }
 
-/** The gender as the contract wants it: woman, man, non-binary, or the person's own words. */
-export function genderOf(draft: Pick<SpawnDraft, 'gender' | 'genderText'>): string {
-  return draft.gender === 'other' ? draft.genderText.trim() : draft.gender;
-}
-
 /** The first thing missing from the draft, or null when it can be sent. */
 export function firstProblem(draft: SpawnDraft): string | null {
   const name = draft.name.trim().length;
@@ -77,10 +69,6 @@ export function firstProblem(draft: SpawnDraft): string | null {
   const age = ageProblem(draft);
   if (age) return age;
   if (draft.gender === '') return 'Choose a gender';
-  if (draft.gender === 'other' && draft.genderText.trim() === '') return 'Write a gender';
-  if (genderOf(draft).length > LIMITS.genderMax) {
-    return `Gender: up to ${LIMITS.genderMax} characters`;
-  }
   if (draft.look.trim() === '') return 'Describe the look';
   if (draft.look.length > LIMITS.textMax) return `Look: up to ${LIMITS.textMax} characters`;
   if (draft.personality.trim() === '') return 'Describe the personality';

@@ -1,11 +1,10 @@
-import { EMPTY_DRAFT, firstProblem, genderOf, type SpawnDraft } from '../draft';
+import { EMPTY_DRAFT, GENDERS, firstProblem, type SpawnDraft } from '../draft';
 import { CITIES, searchCities } from '../cities';
 
 const VALID: SpawnDraft = {
   name: 'Mochi',
   age: '29',
-  gender: 'non-binary',
-  genderText: '',
+  gender: 'woman',
   look: 'A round cat in a scarf',
   personality: 'Warm, calm and endlessly curious',
   voice: 'Soft and poetic',
@@ -33,8 +32,6 @@ describe('firstProblem', () => {
     ['an age that is no whole number', { age: '2.5' }, /whole number/],
     ['an age over 99', { age: '100' }, /Age: 18 to 99/],
     ['no gender', { gender: '' }, /gender/],
-    ['"other" with no words', { gender: 'other', genderText: '  ' }, /Write a gender/],
-    ['own words over 30', { gender: 'other', genderText: 'x'.repeat(31) }, /Gender/],
     ['a look of spaces', { look: '   ' }, /look/],
     ['a look over 400', { look: 'x'.repeat(401) }, /Look/],
     ['no personality', { personality: '' }, /personality/],
@@ -50,15 +47,13 @@ describe('firstProblem', () => {
     expect(firstProblem({ ...VALID, ...change })).toMatch(message);
   });
 
-  it('accepts 18, and a gender in the person’s own words', () => {
+  it('accepts 18, and either gender', () => {
     expect(firstProblem({ ...VALID, age: '18' })).toBeNull();
-    expect(firstProblem({ ...VALID, gender: 'other', genderText: 'agender' })).toBeNull();
+    expect(firstProblem({ ...VALID, gender: 'man' })).toBeNull();
   });
 
-  it('sends the gender as the contract wants it', () => {
-    expect(genderOf({ gender: 'woman', genderText: 'ignored' })).toBe('woman');
-    expect(genderOf({ gender: 'other', genderText: ' agender ' })).toBe('agender');
-    expect(genderOf({ gender: '', genderText: '' })).toBe('');
+  it('offers only woman and man, the two the contract takes', () => {
+    expect(GENDERS).toEqual(['woman', 'man']);
   });
 
   it('counts a name by its trimmed length', () => {

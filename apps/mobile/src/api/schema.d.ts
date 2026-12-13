@@ -1394,8 +1394,11 @@ export interface components {
       name: string;
       /** @description The genial's age in years. Genials are adults, so anything under 18 is a `422`. */
       age: number;
-      /** @description How the genial is described: `woman`, `man`, `non-binary`, or the person's own words (free text, one line). */
-      gender: string;
+      /**
+       * @description The genial's gender, as the person chose it. Anything else is a `422`.
+       * @enum {string}
+       */
+      gender: 'woman' | 'man';
       /** @description What the genial looks like. */
       look: string;
       /** @description Who the genial is, in free text. */

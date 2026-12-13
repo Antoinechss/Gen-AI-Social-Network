@@ -80,8 +80,7 @@ describe('the pure parts', () => {
     const made = newGenial('a', {
       name: ' Mochi ',
       age: '29',
-      gender: 'non-binary',
-      genderText: '',
+      gender: 'woman',
       look: 'x',
       personality: ' Warm, calm and curious ',
       voice: 'v',
