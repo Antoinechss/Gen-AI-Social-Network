@@ -35,6 +35,7 @@ export function SpawnForm({
   onSubmit,
   submitting = false,
   error = null,
+  canRetry = false,
 }: {
   initial: SpawnDraft;
   onSubmit: (draft: SpawnDraft) => void;
@@ -42,6 +43,8 @@ export function SpawnForm({
   submitting?: boolean;
   /** Why the last send was refused or failed. */
   error?: string | null;
+  /** The same form can be sent again as it is (no answer came, or our server failed). */
+  canRetry?: boolean;
 }) {
   const [draft, setDraft] = useState<SpawnDraft>(initial);
   const gate = useGate();
@@ -199,6 +202,14 @@ export function SpawnForm({
           <Text accessibilityLiveRegion="polite" accessibilityRole="alert">
             {error}
           </Text>
+        ) : null}
+        {error && canRetry ? (
+          <Button
+            title="Retry"
+            variant="secondary"
+            disabled={submitting || problem !== null}
+            onPress={() => gate('spawn', () => onSubmit(draft))}
+          />
         ) : null}
         <Button
           title={submitting ? 'Sending…' : 'Create my genial'}

@@ -5,7 +5,8 @@ import { genderOf, type SpawnDraft } from '@/lib/spawn/draft';
 import { preferHeaders, scriptPicked, scriptRestart } from '@/lib/spawn/prismScript';
 
 import { api } from '../api';
-import { ApiError, unwrap } from '../errors';
+import { ApiError, RequestTimeout, unwrap } from '../errors';
+import { SPAWN_TIMEOUT_MS, withTimeout } from '../timeout';
 import { queryKeys } from '../queryKeys';
 import type { CreateSpawnRequest, Spawn } from '../types';
 
@@ -42,11 +43,14 @@ export function useSpawn(spawnId: string | null) {
   return useQuery({
     queryKey: queryKeys.spawn(spawnId ?? ''),
     queryFn: () =>
-      unwrap(
-        api.GET('/spawn/genials/{spawn_id}', {
-          params: { path: { spawn_id: spawnId ?? '' } },
-          headers: preferHeaders('read'),
-        }),
+      withTimeout(SPAWN_TIMEOUT_MS, (signal) =>
+        unwrap(
+          api.GET('/spawn/genials/{spawn_id}', {
+            params: { path: { spawn_id: spawnId ?? '' } },
+            headers: preferHeaders('read'),
+            signal,
+          }),
+        ),
       ),
     enabled: isUser && spawnId !== null,
     refetchInterval: (query) => {
@@ -55,8 +59,12 @@ export function useSpawn(spawnId: string | null) {
       if (isRunning(spawn)) return POLL_MS;
       return spawn.status === 'looks_ready' ? REFRESH_LINKS_MS : false;
     },
-    // A failed read of a spawn that exists is worth another try; a 404 is not.
-    retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status === 404),
+    // A failed read of a spawn that exists is worth another try; a 404 is not, and a read that
+    // already waited 20 seconds says so now (the screen offers Retry) instead of waiting more.
+    retry: (count, error) =>
+      count < 2 &&
+      !(error instanceof ApiError && error.status === 404) &&
+      !(error instanceof RequestTimeout),
   });
 }
 
@@ -66,8 +74,14 @@ export function useCreateSpawn() {
   return useMutation({
     mutationFn: ({ draft, key }: { draft: SpawnDraft; key: string }) => {
       scriptRestart();
-      return unwrap(
-        api.POST('/spawn/genials', { body: toRequest(draft), headers: { 'Idempotency-Key': key } }),
+      return withTimeout(SPAWN_TIMEOUT_MS, (signal) =>
+        unwrap(
+          api.POST('/spawn/genials', {
+            body: toRequest(draft),
+            headers: { 'Idempotency-Key': key },
+            signal,
+          }),
+        ),
       );
     },
     onSuccess: (spawn) => queryClient.setQueryData(queryKeys.spawn(spawn.id), spawn),
@@ -80,10 +94,13 @@ export function useRetryLooks(spawnId: string) {
   return useMutation({
     mutationFn: () => {
       scriptRestart();
-      return unwrap(
-        api.POST('/spawn/genials/{spawn_id}/looks', {
-          params: { path: { spawn_id: spawnId } },
-        }),
+      return withTimeout(SPAWN_TIMEOUT_MS, (signal) =>
+        unwrap(
+          api.POST('/spawn/genials/{spawn_id}/looks', {
+            params: { path: { spawn_id: spawnId } },
+            signal,
+          }),
+        ),
       );
     },
     onSuccess: (spawn) => queryClient.setQueryData(queryKeys.spawn(spawnId), spawn),
@@ -96,12 +113,15 @@ export function useChooseSpawn(spawnId: string) {
   return useMutation({
     mutationFn: (pick: { look_id: string; voice_id: string }) => {
       scriptPicked();
-      return unwrap(
-        api.PUT('/spawn/genials/{spawn_id}/choice', {
-          params: { path: { spawn_id: spawnId } },
-          body: pick,
-          headers: preferHeaders('choose'),
-        }),
+      return withTimeout(SPAWN_TIMEOUT_MS, (signal) =>
+        unwrap(
+          api.PUT('/spawn/genials/{spawn_id}/choice', {
+            params: { path: { spawn_id: spawnId } },
+            body: pick,
+            headers: preferHeaders('choose'),
+            signal,
+          }),
+        ),
       );
     },
     onSuccess: (spawn) => queryClient.setQueryData(queryKeys.spawn(spawnId), spawn),
