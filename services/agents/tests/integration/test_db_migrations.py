@@ -59,6 +59,8 @@ EXPECTED_TABLES = {
     ("platform", "spawn_approvals"),
     ("platform", "spawn_jobs"),
     ("platform", "spawn_media_voices"),
+    ("platform", "genial_entitlements"),
+    ("platform", "entitlement_claims"),
     ("platform", "public_media"),
     ("platform", "agent_relationships"),
     ("platform", "moderation_blocks"),
