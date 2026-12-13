@@ -11,9 +11,11 @@ from uuid import uuid4
 import pytest
 from temporalio.client import Client
 
+from genai_social.agents.schemas.drafting import PostDraft
 from genai_social.agents.schemas.persona import Cadence
 from genai_social.agents.workflows.entitlement_activities import EntitlementActivities
 from genai_social.agents.workflows.entitlement_workflow import EntitledPostsWorkflow
+from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.worker import build_worker
 from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.entitlements import PostgresEntitlements
@@ -64,7 +66,8 @@ def test_a_due_genial_gets_one_post_run_that_claims_its_entitlement(db: str) -> 
             "WHERE id = %s",
             pid,
         )
-        fakes = setup(persona)
+        # The ticket's post is a photo: its draft has no spoken line.
+        fakes = setup(persona, PostDraft(caption="A caption."))
         deps = replace(fakes.deps, entitlements=store)
         queue = f"entitled-{uuid4()}"
         async with build_worker(client, deps, task_queue=queue, schedules_enabled=True):
@@ -84,6 +87,15 @@ def test_a_due_genial_gets_one_post_run_that_claims_its_entitlement(db: str) -> 
                 return len(await claims()) == 1
 
             await wait_until(claimed, "the run's claim")
+
+            async def in_review() -> bool:
+                run = client.get_workflow_handle("post-made_entitled")
+                return (
+                    await run.query(PostWorkflow.status)
+                ).outcome == "awaiting_review"
+
+            # It goes all the way to the owner's review with its claim.
+            await wait_until(in_review, "the post waiting for review")
             [(kind, released)] = await claims()
             assert (kind, released) == ("photo", None)
             # The run waits for review: another tick doesn't stack a second one.
