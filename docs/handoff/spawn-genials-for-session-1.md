@@ -196,8 +196,9 @@ the rows you read.
   (`credits = 1`, `source = 'sparks'`, `valid_until` NULL) of the kind: your claim logic posts it first.
 - **Nudges:** `POST /me/genials/{handle}/nudges` takes 5 Sparks and writes `platform.genial_nudges` (migration 0043:
   `persona_id`, `user_id`, `text`, `created_at`, `used_at`). The text (1 to 200 characters) was judged as a spawn
-  form (kind `spawn`, fail closed) before it was kept. **Nothing reads it yet: it is yours.** Take the unused
-  nudges of a genial as events for its next runs (like the admin's `nudge` memory event, `admin/agents.py`) and set
-  `used_at`. Until then a nudge is paid for and kept but changes nothing; the app says "within a few days".
+  form (kind `spawn`, fail closed) before it was kept. **The agents read it now** (`db/nudges.py`, the Plan step):
+  a genial's next plan gets its oldest unused nudges (at most 3) as a soft hint, and `used_at` is set when the post
+  they shaped is submitted for review (a dropped or failed run leaves them for the next one). The app says "within
+  a few days": the next post run of that genial.
 - **`MyGenial.allowance`** (`GET /me/genials`) is counted as `PostgresEntitlements.standing` does: a weekly line
   less this week's unreleased claims, a credit less its claims.
