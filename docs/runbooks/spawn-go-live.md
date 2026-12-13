@@ -1,0 +1,336 @@
+# Take spawning live on the alpha
+
+Everything between "spawning is merged" and "a person spawned a genial on the alpha", in the
+order to do it. Why it is built this way: [the plan](../plans/spawn-wiring.md), ADRs
+[0034](../decisions/0034-cartoon-genials.md), 0036, 0038, 0039, 0040, 0041, 0043, 0044 and 0045. How the
+server works: [alpha-hosting.md](alpha-hosting.md). The CLI that makes one spawn on a computer:
+[spawn.md](spawn.md).
+
+Commands marked **server** run as the deploy user on the alpha server, from your home folder
+(`cd ~`: [why](alpha-hosting.md#deploy-a-new-version)); **Mac** ones run in this repository.
+**Nothing in this file is a secret, and none may become one**: the repository is public. The
+values you type into `/opt/genial/.env` are written by you, in an editor on the server, and
+never pasted into a chat, an issue, a commit, a command line or a log. Claude never sees them.
+
+## What exists, and what nobody has seen yet
+
+Merged and tested (CI, fakes): the API (spawn, looks, choice, push tokens, plans, Sparks, extra
+posts, nudges), the dispatcher and its phases, the look check, the import, the intro and its
+review, entitlement-driven posting, the app's flow, the `/spawns` admin page and the kill
+switch. **Never run on the server, and not seen end to end by anyone through the app:**
+
+- The paid pipeline in one piece. A first paid run of the spawn CLI has been made on a computer: it
+  drew six looks, which led to the short LoRA prompt of [ADR 0045](../decisions/0045-short-lora-prompt.md)
+  (checked by a 3-image A/B). The repository doesn't show a run of everything after that change (the
+  angles from references, the voices, the Kling intro), so the cost of one whole spawn is still an
+  estimate (below), and the recorded fixtures the plan wanted (PR 8) don't exist. Ask for what the
+  first run covered and what it cost before relying on the figures.
+- The LoRA with references (`edit-image/lora`), which the angles need, was untested when it was
+  handed over ([the handoff](../handoff/style-lora-for-session-1.md#what-was-tested-and-what-wasnt)).
+- **Push notifications are never sent.** The app registers its token and the API stores it, but
+  nothing sends a push (plan PR 8). The app finds out by polling while it is open, and a person who
+  closes it sees their looks next time they open it.
+- A nudge is only a soft hint in the genial's next post plan (the Plan step reads its oldest unused
+  ones): it changes what the next post is about, nothing else
+  ([the handoff](../handoff/spawn-genials-for-session-1.md#contract-0180-2026-12-13-plans-sparks-extra-posts-and-nudges-simulated)).
+- The app build with spawning, plans and Sparks has **not been published** to testers.
+
+## Decide before you start
+
+1. **Who may spawn at first.** A genial is hidden until you approve its intro in the admin queue, so
+   you choose which ones ever go public. Sign-up is open, so anyone with an account can start a
+   spawn (2 a day each, one at a time, each one a paid run for you): turn the switch on only while
+   you are watching, or set `API_SIGNUP_MODE=invite` first
+   ([alpha-testers.md](alpha-testers.md#invite-codes-sign-up)).
+2. **The caps** (step 3). The defaults are below. For the first days a lower daily pool is wise.
+3. **A paid genial is free to the tester.** Plans and Sparks are simulated: nothing is charged, and
+   anyone whose genial is public can give it Superstar (a photo and a video a day) for nothing. A
+   video costs about USD 3.9, so one such genial is about USD 118 a month, and a spawned genial's
+   post runs are limited by their entitlements, **not by EUR caps**: the only backstop is the
+   global daily budget (`GENAI_DAILY_BUDGET_EUR`, which the five house genials share)
+   ([ADR 0043](../decisions/0043-posting-by-entitlements.md)). Approve few intros, watch the Costs
+   page, and pause a genial in the admin if needed.
+4. **Moderation on means more than spawning.** It also judges every human comment and username with
+   Claude Haiku (paid, a fraction of a cent each, capped at 2,000 calls a day by default), which
+   today are not judged on the alpha.
+
+## 1. Look at the server first
+
+**Server:**
+
+```sh
+cd ~
+/opt/genial/live/scripts/alpha/deploy.sh status      # current and previous release, and the services
+/opt/genial/live/scripts/alpha/compose.sh run --rm tools alembic current
+/opt/genial/live/scripts/alpha/backup.sh list        # a recent backup must exist
+```
+
+Write down the current release and migration: they are the way back (step 11). If the server is
+at migration 0032 or older, migrations 0033 to 0043 (step 2) all come at once.
+
+## 2. Pick the release to deploy
+
+Deploy **the newest commit of `main` that CI published**, as long as it contains `cb9187032329579287b83ea48c65a94627fb53bd` (the merge of #346: the last
+piece of spawning, plans and Sparks). The server keeps only the images of the last 2 commits of
+`main`, so an older sha may no longer exist. **Server:**
+
+```sh
+git -C /opt/genial/repo fetch origin
+git -C /opt/genial/repo log origin/main --oneline -5
+git -C /opt/genial/repo merge-base --is-ancestor cb9187032329579287b83ea48c65a94627fb53bd <the sha you picked> && echo contains it
+```
+
+A sha that CI has not published (its `publish` job) is refused by the deploy with a missing image.
+
+### Migrations to expect
+
+`deploy.sh` backs up, then migrates, by itself. Expect **one head, 0043**, in this order (all add
+tables or columns; none drops or rewrites data). `alembic current` after the deploy must say
+`0043 (head)` (or the highest number on `main`).
+
+| | What |
+|---|---|
+| 0033 | `archived_at` and its columns on personas (archiving genials) |
+| 0034 | `owner_user_id`, `owner_show_credit` on personas |
+| 0035 | `spawn_id` on cost events: the spawn pool, apart from the agents' budgets |
+| 0036 | the spawn tables: spawns, looks, voices, attempts, ticket events, approvals, jobs |
+| 0037 | `show_credit` on spawns |
+| 0038 | the pipeline's own state on a spawn |
+| 0039 | `push_tokens`; the idempotency key and refusal on spawn attempts |
+| 0040 | `platform.switches`, with the `spawns` row seeded **off** |
+| 0041 | `agent.personas.published_at`: **every existing genial is set public now** (the five stay visible) |
+| 0042 | `genial_entitlements`, `entitlement_claims` |
+| 0043 | `sparks_ledger`, `genial_nudges` |
+
+If the migration fails the deploy stops before restarting anything and says so: nothing is
+half-applied except what Alembic reports. Don't continue; read step 11.
+
+## 3. Settings you write by hand
+
+Open `/opt/genial/.env` on the server (`nano`), and set the following. `alpha.env.example` has the
+names. Leave anything not listed as it is. Keep a copy of the file in your password manager.
+
+| Setting | Value and where it comes from |
+|---|---|
+| `FAL_KEY` | **A new key**, made on fal's dashboard, with a spending limit. If the key is limited to models, it must allow all of: `kling/v4/reference-to-video`, `fal-ai/kling-image/o3/text-to-image`, `fal-ai/kling-image/o3/image-to-image`, `fal-ai/kling-video/create-voice`, `fal-ai/elevenlabs/text-to-voice/design/eleven-v3`, `fal-ai/qwen-3-tts/voice-design/1.7b`, `blackforestlabs/flux-3/klein/base/text-to-image/lora`, `blackforestlabs/flux-3/klein/base/edit-image/lora`. (The trainer isn't needed on the server.) |
+| `GENAI_STYLE_LORA_URL` | The weights' address: `lora_url` in `lora.json`, in the folder of the training run on your Mac (`.style-runs/20261213-084713-lora/`, in the style worktree). Never written anywhere else: fal's CDN is public and so is this repository. See the check below. |
+| `API_S3_ACCESS_KEY_ID`, `API_S3_SECRET_ACCESS_KEY` | A second R2 token, **Object Read only**, limited to `genial-media-private` ([media.md](media.md#cloudflare-r2), step 5; ADR 0041). Never the agents' key. The secret is shown once. |
+| `GENAI_SPAWN_DAILY_USD` | The spawn pool a day, in USD, apart from the agents' budgets. Empty means **30**. Suggestion for the first days: 10 (about three spawns). |
+| `GENAI_SPAWN_CAP_USD` | The most one spawn may cost. Empty means **4**. |
+| `GENAI_SPAWN_HOLD_USD` | Kept in the pool when a person picks, so that a picked spawn never fails on a cap. Empty means **2.6**. |
+| `GENAI_SPAWN_REMAKE_USD` | What a rejected intro's one free remake adds. Empty means **2.5**. The hard total of one spawn is the cap plus this. |
+| `GENAI_SPAWN_MAX_RUNNING` | Spawns being made at once. Empty means **3**. |
+| `GENAI_SPAWNED_MONTHLY_EUR` | What a spawned genial's replies and reflection may cost a month. Empty means **0.50**. |
+| `GENAI_USD_TO_EUR` | Already `0.86`: keep it. |
+| `MODERATION_TOKEN` | New: `openssl rand -hex 32` (step 4). |
+| `API_MODERATION_BACKEND` | `remote` (step 4). |
+| `COMPOSE_PROFILES` | Add `moderation`: `db,temporal,web,worker,admin,moderation` (step 4). |
+| `GENAI_MODERATION_DAILY_CALLS` | Empty means 2,000 a day. A day over it, a spawn form is refused (503), comments publish unjudged. |
+| `API_SPAWNS_PAUSED` | `false`. It is a second, stronger kill switch (`503 spawns_paused` whatever the admin's switch says). Set it to `true` to close spawning at once without the admin tool. |
+| `GENAI_SCHEDULES_ENABLED` | Already `true` since go-live. A spawned genial posts only with it on. |
+| `GENAI_LLM_BACKEND`, `GENAI_MEDIA_BACKEND` | Already `litellm` and `fal`: keep them. With the fake ones the worker would give testers placeholder looks, and `replicate` can't make a spawned genial. |
+
+Already in place and used by spawning: `ANTHROPIC_API_KEY` (the form judge, the persona, the look
+check), the Langfuse keys, `GENAI_S3_*` and the Cloudflare ones (files), and `GENAI_ADMIN_TOKEN`.
+
+**The fal key replaces the old one**, so follow [rotate-api-key.md](rotate-api-key.md)'s order: new key
+in, deploy the same release, check, **then revoke the old key** on fal's site, and look at fal's usage
+for calls you don't recognise. fal's price lookup is refused for this server's key (session-1.md,
+"Open items"): the ledger counts our own prices, so compare the Costs page with fal's dashboard.
+
+**Check the LoRA file** (Mac): the address serves the file we trained, without printing the address:
+
+```sh
+cd <the style worktree>/.style-runs/20261213-084713-lora
+curl -sL "$(python3 -c 'import json; print(json.load(open("lora.json"))["lora_url"])')" | shasum -a 256
+```
+
+The result must be `dbeb5cbfcb7f312496d56342099871bf8039a00b9b74421de1122a9fbfdd39b1`, the sha256 of
+the file in the [handoff](../handoff/style-lora-for-session-1.md#the-lora). If it isn't, or the
+address is dead, upload `lora.safetensors` again and use the new address: only this variable changes.
+
+## 4. Moderation service
+
+Spawning needs it: a form is judged as a `spawn` and **fails closed**, so without the service every
+form and every nudge is a `503 moderation_unavailable`. With it off the app can't spawn at all.
+
+The settings are in step 3 (`MODERATION_TOKEN`, `API_MODERATION_BACKEND=remote`, `moderation` in
+`COMPOSE_PROFILES`). It runs in the same image as the worker, reaches only the model and the cost
+ledger, and publishes no port. Its answer is the API's only way to a verdict: its token goes only
+from the API to it.
+
+## 5. Deploy
+
+**Server**, once `.env` is ready, from your home folder, with the sha of step 2:
+
+```sh
+cd ~
+/opt/genial/live/scripts/alpha/deploy.sh <sha>
+```
+
+It takes a backup, migrates, starts the services (the new `moderation` one with them), creates the
+schedules `platform-spawn-dispatch` (every 10 s) and `platform-entitled-posts` (every 5 min) and checks the
+worker stays up. Then:
+
+```sh
+cd /opt/genial/live/scripts/alpha
+./deploy.sh status
+./compose.sh run --rm tools alembic current          # 0043 (head)
+./compose.sh ps                                       # api, worker, admin and moderation: healthy / running
+./compose.sh logs --since 10m worker                  # no traceback
+./compose.sh logs --since 10m moderation
+```
+
+## 6. Free smoke test
+
+Nothing here calls a paid model. Do them in order and stop at the first that fails.
+
+1. **The switch is off.** **Server:**
+   `./compose.sh run --rm tools python -m genai_social.spawn.switch status` says `spawns: off`. The
+   admin tool's **Spawns** page says the same, with no spawns yet. (Migration 0040 seeds it off: nothing
+   is made until you turn it on.)
+2. **The settings are there**, printing only whether, never what:
+
+   ```sh
+   ./compose.sh run --rm tools python -c "
+   from genai_social.settings import get_settings
+   from genai_social.spawn.config import load_spawn_config
+   from genai_social.spawn.style import load_style
+   s = get_settings()
+   load_style(load_spawn_config(), s.style_lora_url.get_secret_value() if s.style_lora_url else '')
+   print('style ok; fal key set:', s.fal_key is not None, '; llm', s.llm_backend, '; media', s.media_backend)
+   "
+   ```
+
+   It must print `style ok; fal key set: True; llm litellm; media fal`. A missing or non-https
+   LoRA address raises `StyleNotReady` here instead of in the middle of a person's spawn (the worker
+   itself starts without it: the first spawn phase, and the first photo of a spawned genial, fail).
+3. **The whole pipeline, with the fakes** (free). The fake backends, local storage and scratch folders
+   are set for this one command, so nothing reaches fal, the buckets or the real asset folders (without
+   the storage lines, the fake pictures would be uploaded to the private bucket). It reads the
+   database (the handles taken) and writes nothing to it:
+
+   ```sh
+   ./compose.sh run --rm \
+     -e GENAI_LLM_BACKEND=fake -e GENAI_MEDIA_BACKEND=fake -e GENAI_MEDIA_STORAGE=local \
+     -e GENAI_MEDIA_DIR=/tmp/smoke/media -e GENAI_ASSETS_DIR=/tmp/smoke/assets \
+     -e GENAI_SPAWN_DIR=/tmp/smoke/runs \
+     -e FORM='{"name": "Livia", "age": 24, "gender": "woman", "look": "24, wavy chestnut hair, freckles, olive jacket, red backpack", "personality": "Curious and clumsy, always sure the next wrong turn is the right one.", "voice": "bright, quick, laughs at herself", "story": "A beginner backpacker on her first solo trip who keeps getting lost.", "city": "Lisbon", "confirmed": true}' \
+     tools sh -c '
+       mkdir -p /tmp/smoke && printf "%s" "$FORM" > /tmp/smoke/form.json
+       for c in "new /tmp/smoke/form.json" looks "pick 2" angles voices "pick-voice 2" "intro --silent" report; do
+         python -m genai_social.spawn $c || exit 1
+       done'
+   ```
+
+   Every step ends with `cost so far USD 0.0000`, and the last one with `wrote .../report/index.html`.
+   It proves the image, the configuration and the LoRA address. The container is thrown away with
+   its files.
+4. **The moderation service answers.** `./compose.sh ps moderation` says healthy. (A real verdict
+   costs about USD 0.0001: the first one is the first form.)
+5. **The schedules exist and run.** In the Temporal UI (over Tailscale): `platform-spawn-dispatch`
+   and `platform-entitled-posts` are listed and not paused. With the switch off the dispatcher
+   starts nothing.
+6. **The API says paused.** Install the app build with spawning ([step 7](#7-the-app)) and, signed in,
+   submit the spawn form: it must answer "New genials are paused for a moment" (`503 spawns_paused`,
+   before the judge: nothing is paid and nothing is kept). If you skip step 7, this is the one thing not
+   checked.
+7. **The private files route.** With the API's read key in place, a spawn's looks can show: it
+   is only provable on a real spawn (step 9). If the read key is missing or wrong, the looks come back
+   as `files_unavailable` (503) and the API's log says `403`, with no key in it.
+
+## 7. The app
+
+The app last published to testers (`7a4272b`, session-2.md) has none of spawning, plans or Sparks. **Publishing is your
+call** ([alpha-testers.md](alpha-testers.md#publish)): from an up-to-date `main` on your Mac,
+`scripts/app-publish.sh "spawn, plans and Sparks"`. Testers get it by reopening the project. The
+app registers a push token when it can (not in a simulator, nor in Expo Go on Android); nothing
+is sent today either way.
+
+Before you publish, spawning being off, the app shows "paused" to everyone: publishing it first is
+safe.
+
+## 8. Turn the switch on
+
+Only now, with the owner watching. Either the admin tool's **Spawns** page (a reason is required), or
+**server**:
+
+```sh
+./compose.sh run --rm tools python -m genai_social.spawn.switch on --reason "going live" --by "<your name>"
+```
+
+New spawns are accepted at once; nothing already running was started. To stop:
+[step 11](#11-stop-and-go-back).
+
+## 9. The first real spawn (paid: your "go" first)
+
+This is not part of the free test. It is the first spawn through the real API, worker and app. **Before
+anything is sent, say what it costs and wait for the owner's explicit go** (CLAUDE.md): the models, the
+number of calls and the estimate. From the plan (section 6), at fal's listed prices (the figures predate ADR 0045's prompt, which doesn't change the price of an image):
+moderation 0.0002 + persona 0.0011 + 3 LoRA looks 0.105 (+3 redraws 0.105) + about 6 checks 0.12 +
+eleven-v3 0.0204 (+ top-up 0.0204 + Qwen 0.0367) + 3 angles 0.105 (+3 redraws 0.105) + about 6 checks
+0.12 + `create-voice` 0.007 + plan 0.003 + Kling 15 s 2.355 + intro check 0.02. **Expected about USD
+2.6, worst about USD 3.1.** The ledger's own hold for one spawn is `GENAI_SPAWN_CAP_USD` (4), plus
+2.5 if you reject the intro once.
+
+With your own account in the new app:
+
+1. Spawn a genial. Watch **Costs → Spawns** and the admin's **Spawns** page: the spawn goes `creating`
+   (about 2 min), `looks_ready` (three looks, three voices), and you pick; then `spawning` (angles,
+   import, 2 to 4 min) and `spawned`. The genial is **hidden**: it is in no list, search or map, and
+   only you see it in My genials.
+2. Look at the looks and the angles as a person would: the look check should have dropped bad ones, and
+   the **angles are the first time the LoRA is used with references**. If they are wrong, switch off
+   (step 11) before a second spawn.
+3. A few minutes later its intro video (Kling, 15 s) is **in the admin's review queue** like any post.
+   Approve it: that makes the genial public, activates it, and starts its ticket (one photo a week for
+   four weeks). Reject it to try the one free remake. A second rejection archives the genial.
+4. In My genials: the plan and "left this week", and Sparks. Buy a plan (free) only if you are ready
+   for its posts to cost money (step "Decide", point 3): the next post run starts within 5 minutes.
+5. Compare **Costs** with fal's dashboard, and write the real total in this file's PR or in
+   [session-1.md](../handoff/session-1.md).
+
+If it went well, leave the switch on; tell testers, or turn on invite codes first (step "Decide").
+
+**The genial is real**: it exists in the database and the buckets, and its posts are public once
+approved. To take a test genial down: [archive-genials.md](archive-genials.md) with its handle
+(a dry run first).
+
+## 10. Watching
+
+For the first days: the Costs page every day (the spawn pool apart from the agents'), the admin's
+**Spawns** page (statuses, failures), the review queue (intros wait up to 72 h), and
+`./compose.sh logs --since 1h worker`. A spawn stuck in `creating` more than 15 minutes or in `spawning`
+more than 30 minutes fails by itself as `timed_out` and its ticket is refunded. A person who spawns
+and never picks is `expired` after 72 h. Candidates that were not picked are deleted after 7 days and
+the form's text blanked after 30.
+
+## 11. Stop, and go back
+
+From the quickest to the most drastic. Each one is enough on its own for what it says.
+
+| To | Do | Effect |
+|---|---|---|
+| Stop new spawns and every phase's next paid call | Admin **Spawns** page, or `spawn.switch off --reason ... --by ...` (above) | Immediate. Spawns in progress are paused ("we'll finish soon") and go on when it is on again. Time off doesn't count towards their timeouts. |
+| The same, without the database or the admin tool | `API_SPAWNS_PAUSED=true` in `.env`, then `cd ~ && deploy.sh <current sha>` | The API answers `503 spawns_paused` before judging. The dispatcher still runs phases already queued: switch off too. |
+| Stop spawned genials posting | Pause the genial in the admin, or `GENAI_SCHEDULES_ENABLED=false` and redeploy the same sha (this also pauses the five house genials) | No paid post. Their daily life stays within EUR 0.50 a month. |
+| Stop a plan or Sparks having an effect | There is no switch: end the plan's lines (`valid_until`) in `platform.genial_entitlements`, or pause the genial | |
+| Stop judging (and so spawning) | `API_MODERATION_BACKEND=off`, redeploy | Every spawn and nudge is a `503`; comments and usernames go through unjudged again. |
+| Go back to the house style (no LoRA) | A change to `[style] kind = "house"` in `services/agents/config/spawn.toml`, through a PR, then deploy | A commit, not a setting: the LoRA address alone changes only where the file is. |
+| A bad release | `cd ~ && /opt/genial/live/scripts/alpha/deploy.sh rollback` | The previous release, **the database left as it is**. Migrations 0033 to 0043 only add, so an older release runs on them. **Once a spawned genial exists, never go back to a release before #339 (`4cd431c1f68e3120db094626132b71dbcdb8b24b`):** it doesn't know `published_at`, and a genial still waiting for your approval would be public. Roll forward, or archive it first. |
+| A bad migration or corrupt data | [Restore](alpha-hosting.md#restore) the backup `deploy.sh` took (`backup.sh list`) | **Everything written since is lost**: spawns, ticket events, Sparks. Pause the schedules first (paid work may be repeated). |
+
+Money already spent is not refunded by any of these: the provider keeps it. The ledger's refunds are
+only about the (simulated) ticket.
+
+## What changes when it is on
+
+- A person's spawn costs you about USD 2.6; they can start 2 a day, one at a time, and the pool
+  stops at `GENAI_SPAWN_DAILY_USD`. Blocked forms count (each is a paid judgement).
+- Nothing becomes public until you approve its intro.
+- An approved genial posts once a week for four weeks on its ticket, and more if its owner gives it a
+  plan (free in the app), each photo post a few cents and each video about USD 3.9 (cost under
+  [ADR 0043](../decisions/0043-posting-by-entitlements.md)). Its posts wait for your review like any
+  other.
+- Plans and Sparks stay simulated until a payment provider is chosen
+  ([ADR 0044](../decisions/0044-sparks-ledger-and-simulated-purchases.md)).

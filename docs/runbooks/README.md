@@ -4,6 +4,7 @@
 |---|---|
 | start, stop or restart everything | [stack.md](stack.md) |
 | apply or write a database migration | [migrations.md](migrations.md) |
+| take spawning live on the alpha, or stop it | [spawn-go-live.md](spawn-go-live.md) |
 | make a real (paid) post | [first-real-post.md](first-real-post.md) |
 | turn on real media, or fix a media job | [media.md](media.md) |
 | import the team's personas from Drive | [persona-import.md](persona-import.md) |
