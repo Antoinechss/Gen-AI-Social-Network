@@ -1,8 +1,8 @@
 # Entitlements for the API and the app: what PR 5c leaves you
 
 Written 2026-12-13 by the session that builds the spawn pipeline (services/agents), for the session
-that owns the API and the app. PR 5c = [ADR 0043](../decisions/0043-posting-by-entitlements.md). Nothing
-here is in the contract yet: plans and Sparks endpoints are yours to design (contract first, ADR 0010).
+that owns the API and the app. PR 5c = [ADR 0043](../decisions/0043-posting-by-entitlements.md). Done in
+contract 0.18.0 (see the end of [spawn-genials-for-session-1.md](spawn-genials-for-session-1.md)).
 
 ## The table you write
 

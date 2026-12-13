@@ -218,6 +218,24 @@ def no_tries_left() -> Problem:
     )
 
 
+def not_enough_sparks(cost: int, balance: int) -> Problem:
+    return Problem(
+        409,
+        "not_enough_sparks",
+        "Not enough Sparks",
+        f"This costs {cost} Sparks and you have {balance}.",
+    )
+
+
+def genial_not_live() -> Problem:
+    return Problem(
+        409,
+        "genial_not_live",
+        "Genial not live",
+        "Your genial can post once its intro is approved.",
+    )
+
+
 def rate_limited(retry_after_s: int) -> Problem:
     return Problem(
         429,

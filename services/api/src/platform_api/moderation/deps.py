@@ -27,7 +27,7 @@ from platform_api.moderation.service import (
 )
 from platform_api.moderation.verdict import Verdict
 from platform_api.problems import Problem
-from platform_api.queries import invites, spawn
+from platform_api.queries import invites, plans, spawn
 from platform_api.queries.posts import require_post
 from platform_api.restrictions import refuse_banned, refuse_muted
 from platform_api.tables import UserRow
@@ -189,7 +189,40 @@ async def judge_new_spawn(
     return JudgedSpawn(body, form, idempotency_key, attempt=attempt)
 
 
+@dataclass(frozen=True)
+class JudgedNudge:
+    request: schemas.NudgeRequest
+    key: UUID | None
+
+
+async def judge_new_nudge(
+    services: ServicesDep,
+    credentials: Credentials,
+    handle: str,
+    body: schemas.NudgeRequest,
+    idempotency_key: Annotated[UUID | None, Header()] = None,
+) -> JudgedNudge:
+    """A nudge is judged like a spawn form (fail closed), before the request takes a lock.
+    Before the paid call: the free checks (a genial of yours that is public, enough
+    Sparks), and nothing is judged for a retry of a nudge that was kept."""
+    user = _user_id(services, credentials)
+    if user is None:  # not signed in: the route's own dependency answers
+        return JudgedNudge(body, idempotency_key)
+    services.limiter.hit("nudge", str(user))
+    async with services.sessions() as session:
+        await refuse_banned(session, user)
+        await refuse_muted(session, user)
+        fresh = await plans.can_spend(session, user, handle, "nudge", idempotency_key)
+    if fresh:
+        refuse_private_data(body.text)
+        refusal = spawn_refusal(await judge_spawn_form(services.moderator, body.text))
+        if refusal is not None:
+            raise refusal
+    return JudgedNudge(body, idempotency_key)
+
+
 JudgedCommentDep = Annotated[JudgedComment, Depends(judge_comment)]
 JudgedUsernameDep = Annotated[JudgedUsername, Depends(judge_new_username)]
 JudgedSignupDep = Annotated[JudgedSignup, Depends(judge_signup)]
 JudgedSpawnDep = Annotated[JudgedSpawn, Depends(judge_new_spawn)]
+JudgedNudgeDep = Annotated[JudgedNudge, Depends(judge_new_nudge)]
