@@ -3,7 +3,7 @@
 
 While it is off the API refuses a new spawn, the dispatcher starts nothing, and a phase that
 is running stops at its next paid call and goes on when it is on again. It starts off
-(migration 0039): turning it on lets spawning cost money."""
+(migration 0040): turning it on lets spawning cost money."""
 
 import argparse
 import asyncio

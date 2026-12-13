@@ -4,7 +4,7 @@ Written 2026-12-13 by the session that builds the spawn pipeline (services/agent
 session that owns the API, the contract and the app. This is PR 4 of
 [docs/plans/spawn-wiring.md](../plans/spawn-wiring.md). Nothing here changes the contract.
 
-## The kill switch: `platform.switches` (migration 0039)
+## The kill switch: `platform.switches` (migration 0040)
 
 | Column | |
 | --- | --- |
@@ -61,7 +61,7 @@ it (set `call_id`); they never write one.
 
 ## For the other tables
 
-`spawns.hold_waiting_since` (added in 0039) is the workers' only: when a `finish` began waiting for room.
+`spawns.hold_waiting_since` (added in 0040) is the workers' only: when a `finish` began waiting for room.
 `spawns.extra_cap_usd` is how much the cost cap of one spawn is raised by (a remake's allowance): the
 workers read it; nobody writes it before PR 5.
 
