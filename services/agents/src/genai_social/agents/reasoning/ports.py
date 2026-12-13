@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.reasoning.banter import ThreadView
+from genai_social.agents.reasoning.context import NudgeHint
 from genai_social.agents.schemas.drafting import PostCritique, SourcedNotes
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
 from genai_social.agents.schemas.loop import (
@@ -291,6 +292,19 @@ class VideoDays(Protocol):
     async def claim(self, persona_id: UUID, today: date) -> bool:
         """Take today for a video, atomically. True if the persona has it, now or
         already; False if the day or the persona's week is full."""
+        ...
+
+
+class Nudges(Protocol):
+    """The nudges owners paid for (`platform.genial_nudges`): short moderated texts that a
+    genial's next post may take into account as a soft hint."""
+
+    async def unused(self, persona_id: UUID, limit: int) -> list[NudgeHint]:
+        """The genial's nudges that no post has used yet, oldest first."""
+        ...
+
+    async def mark_used(self, ids: Sequence[UUID], now: datetime) -> None:
+        """Mark them used. A nudge already used keeps its first time."""
         ...
 
 
@@ -693,5 +707,7 @@ class PipelineDeps:
     """The map of genials. Without it, nothing is put on it."""
     entitlements: Entitlements | None = None
     """What spawned genials may post. Without it, every genial posts by its cadence."""
+    nudges: Nudges | None = None
+    """What owners nudged their genials with. Without it, plans take no nudges."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     """What time it is for the memory. The simulation sets its own."""
