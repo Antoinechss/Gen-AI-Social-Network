@@ -53,3 +53,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0040: Spawned looks are checked before they are shown; candidates are served privately](0040-spawn-look-check-and-private-files.md) | Accepted, amends 0018 and 0032, amended by 0041 |
 | [0041: The API reads a spawn's private candidate files with a read-only key](0041-api-reads-spawn-candidates.md) | Accepted, amends 0018 and 0040 |
 | [0039: A spawner's pick of a designed voice is its approval](0039-voice-pick-as-approval.md) | Accepted, amends 0020 |
+| [0042: A cartoon genial posts in its own style](0042-cartoon-posting.md) | Accepted, amends 0033 and 0034 |

@@ -5,6 +5,7 @@ style is a prompt; a LoRA, later, is another class with its model and trigger wo
 else in the pipeline knows the style.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -77,7 +78,8 @@ def fill(template: str, subject: Subject) -> str:
     prompt = template
     for name, value in fills.items():
         prompt = prompt.replace(name, value)
-    return prompt
+    # A clause left empty (a scene has no character, a post no shot size) leaves no ", ,".
+    return re.sub(r"(\s*,){2,}", ",", prompt).replace(" ,", ",").strip()
 
 
 class LoraStyle:

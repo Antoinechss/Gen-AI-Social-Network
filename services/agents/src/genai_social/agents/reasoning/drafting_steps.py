@@ -114,6 +114,30 @@ VIDEO_STYLE = (
 )
 
 
+CARTOON_FRAMING_SWAPS = {
+    PERSON_FRAMINGS[2]: "a close-up of the face mid-expression (laughing, squinting, "
+    "mid-sentence), not a smile for the camera",
+    PERSON_FRAMINGS[5]: "the character seen through a window, in a doorway or in a "
+    "puddle's reflection",
+}
+"""A cartoon has no phone to hold at arm's length: the framings that say so are swapped."""
+CARTOON_STYLE = (
+    "Style: a painted cartoon still, in the genial's own house style. The style itself is "
+    "added by code: never describe the art style, a camera, a lens, film, grain, "
+    "lighting rigs or photography; say only what is in the picture, who does what and "
+    "where. In an image with the character, their face, hair, build and every fixed "
+    "trait (hair colour, which wrist the watch is on, glasses) stay exactly as in the "
+    "references and the look above; the angle, distance, expression, pose and clothes' "
+    "wear change from image to image and from post to post. Don't show the same pose "
+    "twice."
+)
+CARTOON_VIDEO_STYLE = (
+    "Style: a short animated clip in the genial's house style, which code adds: never "
+    "describe the art style, a camera brand or film. Not every shot shows the face: "
+    "use detail shots and other characters passing in the background too."
+)
+
+
 def photo_plan(topic: str) -> tuple[bool, ...]:
     """Whether the character is in each image of a photo post. Code decides, from the
     topic, so that posts differ and most images are of something else."""
@@ -121,7 +145,9 @@ def photo_plan(topic: str) -> tuple[bool, ...]:
     return PHOTO_PATTERNS[start % len(PHOTO_PATTERNS)]
 
 
-def framings(topic: str, plan: tuple[bool, ...]) -> tuple[str, ...]:
+def framings(
+    topic: str, plan: tuple[bool, ...], cartoon: bool = False
+) -> tuple[str, ...]:
     """A different framing for each image, of the kind the plan says, chosen from the
     topic so that posts differ (code, not the model, so the variety is guaranteed)."""
     start = int.from_bytes(hashlib.sha256(topic.encode()).digest()[:2], "big")
@@ -131,6 +157,8 @@ def framings(topic: str, plan: tuple[bool, ...]) -> tuple[str, ...]:
     people = tuple(
         PERSON_FRAMINGS[(start + n * 5) % len(PERSON_FRAMINGS)] for n in range(4)
     )
+    if cartoon:
+        people = tuple(CARTOON_FRAMING_SWAPS.get(p, p) for p in people)
     taken = {True: iter(people), False: iter(scenes)}
     return tuple(next(taken[person]) for person in plan)
 
@@ -404,8 +432,14 @@ class WriteSpec(DepsStep):
                         + ": a longer answer is refused. Keep the negative_prompt to a "
                         "few words."
                     ),
-                    (self._photo_prompt(plan) if plan.format == "image" else ""),
-                    self._shots_prompt(draft) if plan.format == "video" else "",
+                    (
+                        self._photo_prompt(plan, ctx.persona)
+                        if plan.format == "image"
+                        else ""
+                    ),
+                    self._shots_prompt(draft, ctx.persona)
+                    if plan.format == "video"
+                    else "",
                     f"Format: {plan.format}"
                     + (f", {draft.duration_s:g} seconds" if draft.duration_s else ""),
                     f"Plan (JSON):\n{_plan_json(plan)}",
@@ -438,9 +472,10 @@ class WriteSpec(DepsStep):
         return ctx.model_copy(update={"spec": self._spec(ctx, plan, draft, visual)})
 
     @staticmethod
-    def _photo_prompt(plan: PostPlan) -> str:
+    def _photo_prompt(plan: PostPlan, persona: Persona) -> str:
+        cartoon = persona.module.art_style == "cartoon"
         wanted = photo_plan(plan.topic)
-        how = framings(plan.topic, wanted)
+        how = framings(plan.topic, wanted, cartoon)
         images = "; ".join(
             f"image {n}: "
             + ("the character is in it, " if person else "nobody in it, ")
@@ -455,7 +490,7 @@ class WriteSpec(DepsStep):
             f"cover) to image_{count}, all telling the same moment."
         )
         return (
-            f"{PHOTO_STYLE}\n{shape} Like a real account, it has places, objects, "
+            f"{CARTOON_STYLE if cartoon else PHOTO_STYLE}\n{shape} Like a real account, it has places, objects, "
             "food, views and everyday moments, not only the character. In order "
             f"(the cover can be a scene): {images}. An image with nobody in it is made "
             "without the character's look or photos, so its prompt describes only the "
@@ -464,8 +499,13 @@ class WriteSpec(DepsStep):
             "its own."
         )
 
-    def _shots_prompt(self, draft: PostDraft) -> str:
+    def _shots_prompt(self, draft: PostDraft, persona: Persona) -> str:
         limits = self.deps.video_limits
+        style = (
+            CARTOON_VIDEO_STYLE
+            if persona.module.art_style == "cartoon"
+            else VIDEO_STYLE
+        )
         spoken = (
             "The narration is spread over the shots in order, so what a shot shows "
             "should fit the words said during it. "
@@ -474,7 +514,7 @@ class WriteSpec(DepsStep):
         )
         return (
             f"This video has {limits.min_shots} to {limits.max_shots} shots with "
-            f"dynamic cuts: {VIDEO_STYLE} Change the angle, "
+            f"dynamic cuts: {style} Change the angle, "
             "distance and place of the camera from one shot to the next (close-up on "
             "the face, a detail, a wide shot, over the shoulder, moving handheld). "
             f"prompt is the setting all shots share, at most {limits.max_shared_chars} "
