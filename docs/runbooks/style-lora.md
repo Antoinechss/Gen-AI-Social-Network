@@ -114,6 +114,19 @@ improve a result: add a new set. Set 2 (a night street, two characters talking, 
 background) is `scripts/style/test_prompts_set2.json`: `compare.py --run ... --prompts scripts/style/test_prompts_set2.json`
 makes its 3 prompts x the chosen columns (6 images, USD 0.21 for lora,base) with the same brief.
 
+Since 2026-12-13 every prompt of every set gets the **volume words** after the template ("three-dimensional
+rounded forms, real depth and volume, soft directional light with cast shadows, rim light, painted textures
+on 3D shapes") and a changed negative prompt ("3D render look" out, "shop signs, lettering" in): `prompt_add`,
+`negative_remove` and `negative_add` at the top of `test_prompts.json`, the owner's pick (variant A, LoRA scale
+1.0, [the plan](../plans/style-lora.md#test-results)). The template is as the brief wrote it. A set file can
+override them with its own keys (`"prompt_add": ""` and `"negative_remove": []` for none:
+`test_prompts_min.json` does, to keep the prompts of the first run).
+
+`--columns lora@1.0,lora@1.2` makes one LoRA column per scale (only `lora` takes `@scale`), and
+`--previous <an earlier compare folder>` adds its `lora` images as a first column, for free, so a change
+reads next to what it changes. `test_prompts_volume.json` (2 prompts x 2 scales = 4 images, USD 0.14) is the
+depth-and-volume test of 2026-12-13. A run writes its folder under `<run>/.style-runs/`.
+
 ## 6. If it passes: switch the genials
 
 [The plan's section 3](../plans/style-lora.md#3-switching-the-genials-to-the-lora): three code items for

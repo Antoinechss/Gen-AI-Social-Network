@@ -1,7 +1,10 @@
 {
-  "about": "The fixed test set of the house-style LoRA (compare.py). Prompts 1 to 3 are the brief's own examples (2026-12-08); 4 to 10 are new, so the LoRA is also judged on prompts that were never in the dataset plan. Same seeds in every column, so only the style differs. Never edit a prompt to make a result look better: add a new set instead.",
+  "about": "The fixed test set of the house-style LoRA (compare.py). Prompts 1 to 3 are the brief's own examples (2026-12-08); 4 to 10 are new, so the LoRA is also judged on prompts that were never in the dataset plan. Same seeds in every column, so only the style differs. Since 2026-12-13 every set gets prompt_add after the template and negative_remove/negative_add applied to the negative (the volume test, variant A at LoRA scale 1.0; the template itself is as the brief wrote it): a set file can override them. Never edit a prompt to make a result look better: add a new set instead.",
   "template": "Stylized 3D animated film still, hand-painted texture, visible brush and print grain in the shading, subtle ink linework on edges, graphic directional lighting with crisp shadows, muted palette with [accent] accents, grounded slightly stylized proportions, normal-sized eyes, [character], [action], [setting], candid off-centre framing, [shot_size].",
   "negative": "glossy, plastic skin, airbrushed, big round eyes, chibi, cute, baby face, toothy grin, bokeh, golden hour glow, oversaturated, centred portrait, symmetrical face, photorealistic, 3D render look, text, logo, watermark",
+  "prompt_add": "three-dimensional rounded forms, real depth and volume, soft directional light with cast shadows, rim light, painted textures on 3D shapes",
+  "negative_remove": ["3D render look"],
+  "negative_add": "shop signs, lettering",
   "safeguard": "fictional person, must not resemble any real, identifiable person",
   "prompts": [
     {

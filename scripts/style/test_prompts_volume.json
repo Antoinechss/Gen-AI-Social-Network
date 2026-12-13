@@ -1,0 +1,25 @@
+{
+  "about": "Volume test of the house-style LoRA (2026-12-13), LoRA column only: m1 and m4 of test_prompts_min.json (the same text and seeds, 4103 and 4113). The additions that made variant A the default (words for depth and volume after the template; '3D render look' out of the negatives, 'shop signs, lettering' in) now live in test_prompts.json, so this set just uses them. Run 2026-12-13: compare.py --run RUN --prompts scripts/style/test_prompts_volume.json --columns lora@1.0,lora@1.2 --previous <the earlier compare folder>. Never edit a prompt to make a result look better: add a new set instead.",
+  "prompts": [
+    {
+      "id": "m1",
+      "source": "= p03 (brief example 3): single-character close-up",
+      "seed": 4103,
+      "accent": "violet",
+      "character": "an old fisherman in his 70s with huge hands and a knitted cap",
+      "action": "laughing mid-sentence while untangling a net",
+      "setting": "a harbour wall, overcast light",
+      "shot_size": "close-up"
+    },
+    {
+      "id": "m4",
+      "source": "= p13 (set 2): colourful outdoor background",
+      "seed": 4113,
+      "accent": "violet",
+      "character": "a woman in her 30s with a long braid and a denim jacket",
+      "action": "checking a bicycle tyre, unbothered by the crowd",
+      "setting": "a flower market with striped awnings, bright blue sky and full midday colour",
+      "shot_size": "mid shot"
+    }
+  ]
+}

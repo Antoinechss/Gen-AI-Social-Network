@@ -1,0 +1,48 @@
+{
+  "about": "Minimal check of the house-style LoRA (compare.py --prompts scripts/style/test_prompts_min.json --columns lora,kling), 2026-12-13: four prompts, two columns. m1, m3 and m4 are p03, p12 and p13 word for word with the same seeds (compare.py needs new ids, so they are copied here); m2 is new: a single adult walking in the night rain (p11 has no people). Same template, negative prompt and safeguard as the fixed 10 in test_prompts.json, which stays as it is. Never edit a prompt to make a result look better: add a new set instead. It opts out of the additions the fixed set got on 2026-12-13 (prompt_add and the negative changes), so it still reads as the prompts of the first compare run.",
+  "prompt_add": "",
+  "negative_remove": [],
+  "negative_add": "",
+  "prompts": [
+    {
+      "id": "m1",
+      "source": "= p03 (brief example 3): single-character close-up",
+      "seed": 4103,
+      "accent": "violet",
+      "character": "an old fisherman in his 70s with huge hands and a knitted cap",
+      "action": "laughing mid-sentence while untangling a net",
+      "setting": "a harbour wall, overcast light",
+      "shot_size": "close-up"
+    },
+    {
+      "id": "m2",
+      "source": "new: p11's night street with one adult walking in the rain",
+      "seed": 4114,
+      "accent": "electric blue",
+      "character": "a man in his 40s with a short beard and a dark parka",
+      "action": "walking home through the rain with a folded umbrella he hasn't opened, rain streaking through the lamp light",
+      "setting": "a rain-slick city street at night, lit shopfronts and a single street lamp",
+      "shot_size": "wide shot"
+    },
+    {
+      "id": "m3",
+      "source": "= p12 (set 2): two adults talking",
+      "seed": 4112,
+      "accent": "hot pink",
+      "character": "two adults at a small table: a woman in her 30s with short curly hair and a green raincoat, and a man in his 50s with a grey beard and a flat cap",
+      "action": "talking, she gesturing mid-sentence while he listens with one eyebrow raised",
+      "setting": "a small cafe terrace in soft overcast light",
+      "shot_size": "mid shot"
+    },
+    {
+      "id": "m4",
+      "source": "= p13 (set 2): colourful outdoor background",
+      "seed": 4113,
+      "accent": "violet",
+      "character": "a woman in her 30s with a long braid and a denim jacket",
+      "action": "checking a bicycle tyre, unbothered by the crowd",
+      "setting": "a flower market with striped awnings, bright blue sky and full midday colour",
+      "shot_size": "mid shot"
+    }
+  ]
+}
