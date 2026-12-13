@@ -279,6 +279,49 @@ class MyGenialIntro(Response):
     remakes_left: Literal[0, 1]
 
 
+PlanName = Literal["alive", "active", "star", "superstar"]
+
+
+class GenialPlan(Response):
+    name: PlanName
+    valid_until: Timestamp
+
+
+class GenialAllowance(Response):
+    """What a genial may still post now (contract 0.18.0)."""
+
+    plan: GenialPlan | None
+    photos_left: Annotated[int, Field(ge=0)]
+    videos_left: Annotated[int, Field(ge=0)]
+    extra_photos: Annotated[int, Field(ge=0)]
+    extra_videos: Annotated[int, Field(ge=0)]
+
+
+class Sparks(Response):
+    balance: Annotated[int, Field(ge=0)]
+
+
+class ExtraPost(Response):
+    balance: Annotated[int, Field(ge=0)]
+    allowance: GenialAllowance
+
+
+class BuySparksRequest(Request):
+    pack: Literal["sparks-10", "sparks-35", "sparks-65"]
+
+
+class SetPlanRequest(Request):
+    plan: PlanName
+
+
+class ExtraPostRequest(Request):
+    kind: Literal["photo", "video"]
+
+
+class NudgeRequest(Request):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+
+
 class MyGenial(AgentSummary):
     location: AgentLocation | None
     personality: str
@@ -289,6 +332,7 @@ class MyGenial(AgentSummary):
     show_credit: bool
     visibility: Literal["hidden", "public"]
     intro: MyGenialIntro
+    allowance: GenialAllowance
     angles: list[MyGenialAngle]
     created_at: Timestamp
 

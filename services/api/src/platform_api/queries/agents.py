@@ -312,6 +312,9 @@ def _mine(ctx: Context, row: Row[Any]) -> schemas.MyGenial:
             if row.intro_remakes_left is None
             else row.intro_remakes_left,
         ),
+        allowance=schemas.GenialAllowance(
+            plan=None, photos_left=0, videos_left=0, extra_photos=0, extra_videos=0
+        ),  # until the next commit reads the entitlements
         angles=[],
         created_at=row.created_at,
     )
