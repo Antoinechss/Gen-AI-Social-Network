@@ -2810,8 +2810,10 @@ components:
             Id of one of the spawn's current voice samples. Choosing it approves that voice.
     PushToken:
       type: string
-      description: An Expo push token, as `expo-notifications` returns it.
-      pattern: '^Expo(nent)?PushToken\[[^\]]+\]$'
+      description: >-
+        An Expo push token, as `expo-notifications` returns it. No control characters
+        (a NUL can't be stored).
+      pattern: '^Expo(nent)?PushToken\[[^\]\u0000-\u001f]+\]$'
       maxLength: 200
     PushTokenRequest:
       type: object
