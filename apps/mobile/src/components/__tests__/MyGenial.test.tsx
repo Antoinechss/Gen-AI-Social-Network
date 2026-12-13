@@ -39,6 +39,7 @@ const SERVED: ApiMyGenial = {
   show_credit: false,
   visibility: 'public',
   intro: { status: 'approved', remakes_left: 1 },
+  allowance: { plan: null, photos_left: 1, videos_left: 0, extra_photos: 0, extra_videos: 0 },
   angles: [],
   created_at: '2026-12-12T09:00:00Z',
 };
