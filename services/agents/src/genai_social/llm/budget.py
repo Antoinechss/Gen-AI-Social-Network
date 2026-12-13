@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal, Protocol
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.llm.prices import Units
@@ -36,6 +36,22 @@ class BudgetLimits:
     spawning a genial counts here and nowhere else, and no agent's call counts here."""
     spawn_cap_usd: Decimal = Decimal(4)
     """The most one spawn may cost, in USD, all its calls together."""
+
+
+HOLD_STEP = "SpawnHold"
+"""The ledger event that keeps room in the spawn pool for a spawn's remaining work (docs/plans/
+spawn-wiring.md): taken when the spawner picks, drawn down by each of the spawn's calls
+in the same step that reserves it, released when the spawn ends."""
+
+
+def hold_id(spawn_id: UUID) -> UUID:
+    return uuid5(NAMESPACE_URL, f"spawn-hold/{spawn_id}")
+
+
+def hold_credit(hold_usd: Decimal, worst_case_usd: Decimal) -> Decimal:
+    """How much of a spawn's hold a call uses up: the call's own worst case, never more
+    than what is held."""
+    return max(Decimal(0), min(hold_usd, worst_case_usd))
 
 
 @dataclass(frozen=True)

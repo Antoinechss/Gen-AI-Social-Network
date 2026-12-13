@@ -122,3 +122,85 @@ def test_a_call_already_counted_is_not_counted_again(db: str) -> None:
 
     run_db(db, scenario)
     assert sql(db, "SELECT count(*) FROM agent.cost_events")[0][0] == 2
+
+
+# --- The hold: room kept for what a spawn has left to make ---
+
+
+def test_a_hold_keeps_room_and_each_call_draws_it_down(db: str) -> None:
+    sid = uuid4()
+
+    async def scenario(sessions: Sessions) -> None:
+        ledger = PostgresCostLedger(sessions)
+        limits = replace(POOL, spawn_daily_usd=Decimal(5), spawn_cap_usd=Decimal(4))
+        assert await ledger.hold(sid, Decimal(3), MONDAY, limits)
+        assert await ledger.hold(sid, Decimal(3), MONDAY, limits)  # asked twice: once
+        # Another spawn can't take the kept room: USD 5 a day, 3 of it held.
+        with pytest.raises(BudgetExceeded, match="spawn daily pool"):
+            await ledger.reserve(spawn_call("2.5", uuid4()))
+        # The spawn's own calls use the hold up, so they never fail on the pool.
+        await ledger.reserve(spawn_call("1", sid))
+        await ledger.reserve(spawn_call("1", sid))
+        spent = await ledger.spent(None, MONDAY, sid)
+        assert spent.spawn_today == Decimal(3)  # the hold, drawn down to 1, plus 2
+        await ledger.reserve(spawn_call("1", sid))
+        await ledger.reserve(spawn_call("1", sid))  # the hold is used up: 4 spent
+        # Past it a call must fit like any other (cap 4).
+        with pytest.raises(BudgetExceeded, match="spawn cap"):
+            await ledger.reserve(spawn_call("1", sid))
+
+    run_db(db, scenario)
+
+
+def test_a_pool_that_cannot_hold_it_says_no_and_keeps_nothing(db: str) -> None:
+    async def scenario(sessions: Sessions) -> None:
+        ledger = PostgresCostLedger(sessions)
+        await ledger.reserve(spawn_call("3", uuid4()))
+        assert not await ledger.hold(uuid4(), Decimal(3), MONDAY, POOL)
+        spent = await ledger.spent(None, MONDAY)
+        assert spent.spawn_today == Decimal(3)
+
+    run_db(db, scenario)
+
+
+def test_a_hold_is_released_when_the_spawn_ends(db: str) -> None:
+    sid = uuid4()
+
+    async def scenario(sessions: Sessions) -> None:
+        ledger = PostgresCostLedger(sessions)
+        await ledger.hold(sid, Decimal(3), MONDAY, POOL)
+        await ledger.release_hold(sid)
+        await ledger.release_hold(sid)  # twice is fine
+        assert (await ledger.spent(None, MONDAY)).spawn_today == Decimal(0)
+        await ledger.reserve(spawn_call("4", uuid4()))  # the room is back
+
+    run_db(db, scenario)
+
+
+def test_a_hold_made_yesterday_does_not_lower_todays_pool(db: str) -> None:
+    sid = uuid4()
+
+    async def scenario(sessions: Sessions) -> None:
+        ledger = PostgresCostLedger(sessions)
+        await ledger.hold(sid, Decimal(3), MONDAY, POOL)
+        tomorrow = MONDAY + timedelta(days=1)
+        await ledger.reserve(spawn_call("2", sid, ts=tomorrow))
+        today = await ledger.spent(None, tomorrow)
+        assert today.spawn_today == Decimal(2)  # not 2 less the hold: never negative
+        total = (await ledger.spent(None, MONDAY, sid)).spawn_total
+        assert total == Decimal(3)  # 1 of the hold left, plus the call's 2
+
+    run_db(db, scenario)
+
+
+def test_parallel_calls_of_a_held_spawn_use_the_hold_once(db: str) -> None:
+    sid = uuid4()
+
+    async def scenario(sessions: Sessions) -> None:
+        ledger = PostgresCostLedger(sessions)
+        await ledger.hold(sid, Decimal(2), MONDAY, POOL)
+        accepted = await tried(ledger, [spawn_call("1", sid) for _ in range(6)])
+        assert accepted == 4  # the cap of 4 (hold 2 + 2 more), never more
+        assert (await ledger.spent(None, MONDAY, sid)).spawn_total == Decimal(4)
+
+    run_db(db, scenario)

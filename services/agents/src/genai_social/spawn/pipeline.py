@@ -359,6 +359,19 @@ class Spawner:
             uri = self.storage.save(incoming, f"{option.id}.mp3")
         return option.model_copy(update={"media_uri": uri, "sha256": digest})
 
+    async def pick_if_needed(self, run: SpawnRun, look_id: UUID) -> SpawnRun:
+        """The server's pick: by id (the API recorded which one). Done once."""
+        if run.picked is None:
+            look = next(o for o in run.looks if o.id == look_id)
+            await self.pick(run, look.index)
+        return run
+
+    async def pick_voice_if_needed(self, run: SpawnRun, voice_id: UUID) -> SpawnRun:
+        if run.voice is None:
+            option = next(o for o in run.voice_options if o.id == voice_id)
+            await self.pick_voice(run, option.index)
+        return run
+
     async def pick_voice(self, run: SpawnRun, number: int) -> SpawnRun:
         """The spawner's choice: the sample becomes the persona's own voice clip, like
         `spawn voice`. It creates nothing at the provider: that still needs the owner's

@@ -37,6 +37,7 @@ from genai_social.agents.workflows.media_sync_workflow import MediaSyncWorkflow
 from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
+from genai_social.agents.workflows.spawn_workflow import SpawnDispatchWorkflow
 
 MINUTES_PER_DAY = 24 * 60
 SCHEDULE_PREFIXES = ("post-", "engage-", "reflect-")
@@ -44,6 +45,10 @@ METRICS_SCHEDULE_ID = "platform-metrics"
 """Not a persona's (no such prefix), so it's never an orphan and never pruned."""
 METRICS_EVERY = timedelta(minutes=15)
 MEDIA_SYNC_SCHEDULE_ID = "platform-media"
+SPAWN_DISPATCH_SCHEDULE_ID = "platform-spawn-dispatch"
+SPAWN_DISPATCH_EVERY = timedelta(seconds=10)
+"""Claims the phases the API queued for spawning genials (docs/plans/spawn-wiring.md). It is
+always on: the `spawns` switch in the database decides whether it does anything."""
 MEDIA_SYNC_EVERY = timedelta(minutes=5)
 """The longest a post removed outside `genai_social.media remove` stays loadable."""
 
@@ -201,6 +206,21 @@ def build_platform_schedules(*, enabled: bool = True) -> dict[str, Schedule]:
                 catchup_window=MEDIA_SYNC_EVERY,
             ),
             state=ScheduleState(note="public media sync"),
+        ),
+        SPAWN_DISPATCH_SCHEDULE_ID: Schedule(
+            action=ScheduleActionStartWorkflow(
+                SpawnDispatchWorkflow.run,
+                id=SPAWN_DISPATCH_SCHEDULE_ID,
+                task_queue=TASK_QUEUE,
+            ),
+            spec=ScheduleSpec(
+                intervals=[ScheduleIntervalSpec(every=SPAWN_DISPATCH_EVERY)]
+            ),
+            policy=SchedulePolicy(
+                overlap=ScheduleOverlapPolicy.SKIP,
+                catchup_window=SPAWN_DISPATCH_EVERY,
+            ),
+            state=ScheduleState(note="spawn dispatcher"),
         ),
     }
 

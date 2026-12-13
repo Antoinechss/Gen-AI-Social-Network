@@ -3,6 +3,7 @@
 The budgets read their totals here only. Demo events (dev/seed_costs.py) never count.
 """
 
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import ROUND_UP, Decimal
 from uuid import UUID
@@ -10,23 +11,39 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, and_, false, func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from genai_social.agents.reasoning.ports import CostOutcome, WorkflowRef
+from genai_social.agents.reasoning.ports import (
+    BudgetExceeded,
+    CostOutcome,
+    WorkflowRef,
+)
 from genai_social.db.agent_tables import CostEventRow
 from genai_social.db.engine import Sessions
 from genai_social.db.platform_tables import PostRow
 from genai_social.llm.budget import (
+    HOLD_STEP,
     MEDIA,
+    BudgetLimits,
     CostReservation,
     Settlement,
     Spent,
     check_limits,
     day_start,
+    hold_credit,
+    hold_id,
     week_start,
 )
 
 LOCK_KEY = 7_203_115_001
 """Arbitrary advisory lock id: one reservation at a time, across all workers."""
 PRECISION = Decimal("1e-10")
+
+
+@dataclass(frozen=True)
+class _Held:
+    id: UUID
+    credit: Decimal
+    today: Decimal
+    left: Decimal
 
 
 def _exact(amount: Decimal) -> Decimal:
@@ -111,7 +128,20 @@ class PostgresCostLedger:
             spent = await _spent(
                 session, reservation.persona_id, reservation.ts, reservation.spawn_id
             )
+            held = await self._held(session, reservation)
+            if held is not None:  # the call uses up room that was kept for it
+                spent = replace(
+                    spent,
+                    spawn_today=spent.spawn_today - held.today,
+                    spawn_total=spent.spawn_total - held.credit,
+                )
             check_limits(reservation, spent)
+            if held is not None:
+                await session.execute(
+                    update(CostEventRow)
+                    .where(CostEventRow.id == held.id)
+                    .values(cost_usd=_exact(held.left))
+                )
             session.add(
                 CostEventRow(
                     id=reservation.call_id,
@@ -128,6 +158,59 @@ class PostgresCostLedger:
                     cost_usd=_exact(reservation.worst_case_usd),
                     langfuse_trace_id=reservation.langfuse_trace_id,
                 )
+            )
+
+    async def _held(
+        self, session: AsyncSession, reservation: CostReservation
+    ) -> "_Held | None":
+        """What is kept for this spawn and this call uses up. The day's pool counts the hold
+        only on the day it was made."""
+        if reservation.spawn_id is None or reservation.step == HOLD_STEP:
+            return None
+        row = await session.get(CostEventRow, hold_id(reservation.spawn_id))
+        if row is None or row.cost_usd <= 0:
+            return None
+        credit = hold_credit(row.cost_usd, reservation.worst_case_usd)
+        same_day = day_start(row.ts) == day_start(reservation.ts)
+        return _Held(
+            row.id, credit, credit if same_day else Decimal(0), row.cost_usd - credit
+        )
+
+    async def hold(
+        self, spawn_id: UUID, amount_usd: Decimal, ts: datetime, limits: BudgetLimits
+    ) -> bool:
+        """Keep room in the spawn pool for what a spawn has left to make. False if the pool
+        can't hold it now (nothing is kept). Taken once: asking again changes nothing."""
+        reservation = CostReservation(
+            call_id=hold_id(spawn_id),
+            ts=ts,
+            category="video",
+            provider="internal",
+            model="hold",
+            tier=None,
+            persona_id=None,
+            workflow_id=None,
+            run_id=None,
+            step=HOLD_STEP,
+            worst_case_usd=amount_usd,
+            langfuse_trace_id=None,
+            limits=limits,
+            spawn_id=spawn_id,
+        )
+        try:
+            await self.reserve(reservation)
+        except BudgetExceeded:
+            return False
+        return True
+
+    async def release_hold(self, spawn_id: UUID) -> None:
+        """The spawn is over: nothing is kept any more."""
+        async with self._sessions.begin() as session:
+            await session.execute(select(func.pg_advisory_xact_lock(LOCK_KEY)))
+            await session.execute(
+                update(CostEventRow)
+                .where(CostEventRow.id == hold_id(spawn_id))
+                .values(cost_usd=0, settled_at=func.now())
             )
 
     async def spent(

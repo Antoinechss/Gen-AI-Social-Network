@@ -485,8 +485,21 @@ class SpawnRow(Base):
     queued_phase: Mapped[str | None] = mapped_column(String(8), server_default="looks")
     phase_seq: Mapped[int] = mapped_column(Integer, server_default="0")
     claimed_at: Mapped[datetime | None]
+    hold_waiting_since: Mapped[datetime | None]
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _created_at()
+
+
+class SwitchRow(Base):
+    """A kill switch (`spawns`): while it is off the API answers `503 spawns_paused`."""
+
+    __tablename__ = "switches"
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str] = mapped_column(Text, server_default="")
+    changed_by: Mapped[str] = mapped_column(Text, server_default="")
+    changed_at: Mapped[datetime] = _created_at()
 
 
 class SpawnLookRow(Base):

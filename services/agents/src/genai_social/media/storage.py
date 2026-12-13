@@ -62,6 +62,12 @@ class MediaStorage(Protocol):
         """A local file with this content. Raises NotOurMedia."""
         ...
 
+    def delete(self, uri: str) -> None:
+        """Remove our copy (and anything cached of it). Deleting a file that is not there
+        succeeds, so that a clean-up can be repeated. Never a published file: it is only
+        for what was never shown (spawn candidates)."""
+        ...
+
 
 class LocalMediaStorage:
     def __init__(self, folder: Path) -> None:
@@ -84,6 +90,11 @@ class LocalMediaStorage:
             raise ValueError(f"not a media name: {name!r}")
         incoming.replace(self._folder / name)
         return f"{SCHEME}{name}"
+
+    def delete(self, uri: str) -> None:
+        name = media_name(uri)
+        if name is not None:
+            (self._folder / name).unlink(missing_ok=True)
 
     def path(self, uri: str) -> Path:
         name = media_name(uri)

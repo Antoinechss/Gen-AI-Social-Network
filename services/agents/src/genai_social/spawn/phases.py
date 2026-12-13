@@ -1,0 +1,181 @@
+"""The phases of a spawn, as the agents' workers run them (docs/plans/spawn-wiring.md).
+
+A phase is one short piece of work that starts from the spawn's row and ends by changing it
+in one statement:
+
+- `looks`: the persona file, three looks (checked) and three voice samples, made at the same
+  time; then `looks_ready`. A "try again" makes only new looks.
+- `finish`: keeps room in the spawn pool for what is left, makes the other angles, and
+  imports the genial; then `spawned`.
+
+The work is saved after each paid call, every paid call has a stable job key, and a phase
+that is run again continues what it saved: running one twice never pays twice. A phase never
+judges the form (the API did, and recorded `publish`) and never changes a spawn that is not
+the one it was started for (the sequence number of the phase must still be the row's).
+"""
+
+import asyncio
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Literal, Protocol
+from uuid import UUID
+
+from pydantic import ValidationError
+
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.ports import BudgetExceeded, TransientError
+from genai_social.db.spawn_queue import SpawnQueue, SpawnView
+from genai_social.llm.budget import BudgetLimits
+from genai_social.spawn.calls import SpawnsPaused
+from genai_social.spawn.form import FormProblem, form_from_request
+from genai_social.spawn.importer import Importer
+from genai_social.spawn.pipeline import LooksFailed, Spawner, StepError
+from genai_social.spawn.run import NoSuchRun, SpawnRun
+
+logger = logging.getLogger(__name__)
+
+Outcome = Literal["done", "waiting", "paused", "failed", "stale"]
+PHASES = ("looks", "finish")
+
+
+class HoldLedger(Protocol):
+    """What the phases ask of the cost ledger (db/costs.py)."""
+
+    async def hold(
+        self, spawn_id: UUID, amount_usd: Decimal, ts: datetime, limits: BudgetLimits
+    ) -> bool: ...
+
+    async def release_hold(self, spawn_id: UUID) -> None: ...
+
+
+@dataclass
+class SpawnPhases:
+    queue: SpawnQueue
+    ledger: HoldLedger
+    spawner_for: Callable[[UUID], Spawner]
+    importer: Importer
+    limits: BudgetLimits
+    hold_usd: Decimal
+    """What the finish phase keeps in the pool: the worst case of what is left to make."""
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+
+    async def run(self, spawn_id: UUID, phase: str, seq: int) -> Outcome:
+        """Raises TransientError for what is worth another try (Temporal retries it), and
+        anything unexpected; everything else ends in the spawn's row."""
+        view = await self.queue.view(spawn_id)
+        if view is None or view.phase_seq != seq or view.queued_phase != phase:
+            return "stale"  # the API queued something else, or the spawn is gone
+        if view.verdict != "publish" or view.form is None:
+            return await self._fail(spawn_id, "provider_error")  # never judged: refuse
+        if not await self.queue.enabled():
+            await self.queue.requeue(spawn_id, seq, "paused", self.clock())
+            return "paused"
+        try:
+            if phase == "looks":
+                return await self._looks(view, seq)
+            if phase == "finish":
+                return await self._finish(view, seq)
+            raise ValueError(f"no such phase: {phase!r}")
+        except SpawnsPaused:
+            await self.queue.requeue(spawn_id, seq, "paused", self.clock())
+            return "paused"
+        except BudgetExceeded as exc:  # no room in the pool now: wait, then `busy`
+            logger.warning("spawn %s waits for the pool: %s", spawn_id, exc)
+            await self.queue.requeue(
+                spawn_id, seq, "queued", self.clock(), waiting=True
+            )
+            return "waiting"
+        except LooksFailed:
+            return await self._fail(spawn_id, "looks_failed")
+        except (StepFailed, StepError, FormProblem, ValidationError) as exc:
+            # The provider failed for good, or the job may already have been sent: it is
+            # not sent again, and the person is refunded (what was paid is in the ledger).
+            logger.error("spawn %s failed: %s", spawn_id, type(exc).__name__)
+            return await self._fail(spawn_id, "provider_error")
+        except TransientError:
+            raise
+
+    # --- looks ---
+
+    async def _looks(self, view: SpawnView, seq: int) -> Outcome:
+        if view.status != "creating":
+            return "stale"
+        spawner = self._spawner(view)
+        form = form_from_request(view.form or {})
+        now = self.clock()
+        try:
+            run = await spawner.store.load(str(view.id))
+        except NoSuchRun:
+            await self.queue.step(view.id, "writing_profile", now)
+            run = await spawner.begin(str(view.id), form, view.judged_at)
+        await self.queue.step(view.id, "drawing_looks", self.clock())
+        wanted = len(spawner.config.looks)
+        again = (
+            view.tries_used >= 1 and len(run.looks) >= wanted and run.picked is None
+        )  # a "try again": a whole new set
+        if run.voice_options:
+            await spawner.looks(run, redo=again)
+        else:
+            made = await asyncio.gather(
+                spawner.looks(run, redo=again),
+                spawner.voices(run),
+                return_exceptions=True,
+            )
+            for result in made:  # both were saved before anything is raised
+                if isinstance(result, BaseException):
+                    raise result
+        if not await self.queue.looks_ready(view.id, seq, self.clock()):
+            return "stale"
+        return "done"
+
+    # --- finish ---
+
+    async def _finish(self, view: SpawnView, seq: int) -> Outcome:
+        look_id, voice_id = view.chosen_look_id, view.chosen_voice_id
+        if view.status != "spawning" or look_id is None or voice_id is None:
+            return "stale"
+        limits = replace(
+            self.limits,
+            spawn_cap_usd=self.limits.spawn_cap_usd + Decimal(str(view.extra_cap_usd)),
+        )
+        if not await self.ledger.hold(view.id, self.hold_usd, self.clock(), limits):
+            await self.queue.requeue(view.id, seq, "queued", self.clock(), waiting=True)
+            return "waiting"
+        spawner = self._spawner(view)
+        run = await spawner.store.load(str(view.id))
+        await self.queue.step(view.id, "drawing_angles", self.clock())
+        self._pick(run, look_id, voice_id)
+        await spawner.pick_if_needed(run, look_id)
+        await spawner.angles(run)
+        await spawner.pick_voice_if_needed(run, voice_id)
+        await self.queue.step(view.id, "setting_up", self.clock())
+        persona_id = await self.importer.import_genial(view, run)
+        if not await self.queue.spawned(view.id, seq, persona_id, self.clock()):
+            return "stale"
+        return "done"
+
+    def _spawner(self, view: SpawnView) -> Spawner:
+        """A spawner for this spawn, whose calls may cost up to its cap (a remake's allowance
+        raises it)."""
+        spawner = self.spawner_for(view.id)
+        cap = self.limits.spawn_cap_usd + Decimal(str(view.extra_cap_usd))
+        if hasattr(spawner.costs, "cap_usd"):
+            spawner.costs.cap_usd = cap  # type: ignore[attr-defined]
+        return spawner
+
+    @staticmethod
+    def _pick(run: SpawnRun, look_id: UUID, voice_id: UUID) -> None:
+        """Both ids must be this run's current candidates: anything else never reaches a
+        paid call."""
+        if not any(look.id == look_id for look in run.looks):
+            raise StepError("the picked look is not one of this run's looks")
+        if not any(option.id == voice_id for option in run.voice_options):
+            raise StepError("the picked voice is not one of this run's samples")
+
+    async def _fail(self, spawn_id: UUID, reason: str) -> Outcome:
+        if await self.queue.fail(spawn_id, reason, self.clock()):
+            await self.ledger.release_hold(spawn_id)
+        return "failed"

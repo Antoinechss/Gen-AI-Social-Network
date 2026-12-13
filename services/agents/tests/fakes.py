@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -15,6 +15,7 @@ from genai_social.agents.reasoning.banter import ThreadView
 from genai_social.agents.reasoning.llm_output import validate_with_retries
 from genai_social.agents.reasoning.ports import (
     RECENT_TOPICS_WINDOW,
+    BudgetExceeded,
     CostOutcome,
     LLMTier,
     MediaImage,
@@ -34,12 +35,16 @@ from genai_social.agents.schemas.loop import (
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.tools.fetch import FetchedPage, FetchFailed, check_url
 from genai_social.llm.budget import (
+    HOLD_STEP,
     MEDIA,
+    BudgetLimits,
     CostReservation,
     Settlement,
     Spent,
     check_limits,
     day_start,
+    hold_credit,
+    hold_id,
     week_start,
 )
 from genai_social.llm.tracing import CallInfo, Usage
@@ -569,8 +574,60 @@ class FakeLedger:
         spent = await self.spent(
             reservation.persona_id, reservation.ts, reservation.spawn_id
         )
+        held = self._held(reservation)
+        if held is not None:  # the call uses up room that was kept for it
+            held_id, credit, same_day = held
+            spent = replace(
+                spent,
+                spawn_total=spent.spawn_total - credit,
+                spawn_today=spent.spawn_today - (credit if same_day else 0),
+            )
         check_limits(reservation, spent)
+        if held is not None:
+            old = self.reservations[held_id]
+            self.reservations[held_id] = replace(
+                old, worst_case_usd=old.worst_case_usd - held[1]
+            )
         self.reservations[reservation.call_id] = reservation
+
+    def _held(self, r: CostReservation) -> tuple[UUID, Decimal, bool] | None:
+        if r.spawn_id is None or r.step == HOLD_STEP:
+            return None
+        found = self.reservations.get(hold_id(r.spawn_id))
+        if found is None or found.worst_case_usd <= 0:
+            return None
+        credit = hold_credit(found.worst_case_usd, r.worst_case_usd)
+        return found.call_id, credit, day_start(found.ts) == day_start(r.ts)
+
+    async def hold(
+        self, spawn_id: UUID, amount_usd: Decimal, ts: datetime, limits: BudgetLimits
+    ) -> bool:
+        reservation = CostReservation(
+            call_id=hold_id(spawn_id),
+            ts=ts,
+            category="video",
+            provider="internal",
+            model="hold",
+            tier=None,
+            persona_id=None,
+            workflow_id=None,
+            run_id=None,
+            step=HOLD_STEP,
+            worst_case_usd=amount_usd,
+            langfuse_trace_id=None,
+            limits=limits,
+            spawn_id=spawn_id,
+        )
+        try:
+            await self.reserve(reservation)
+        except BudgetExceeded:
+            return False
+        return True
+
+    async def release_hold(self, spawn_id: UUID) -> None:
+        found = self.reservations.get(hold_id(spawn_id))
+        if found is not None:
+            self.reservations[found.call_id] = replace(found, worst_case_usd=Decimal(0))
 
     async def settle(self, call_id: UUID, settlement: Settlement) -> None:
         if self.settle_error:

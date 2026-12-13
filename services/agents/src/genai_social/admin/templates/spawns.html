@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% block title %}Spawns{% endblock %}
+{% block body %}
+<h1>Spawns <span class="muted">the kill switch for making genials</span></h1>
+{% if error %}<p role="alert">{{ state("reached", "Not saved") }} {{ error }}</p>{% endif %}
+
+<section aria-label="Switch">
+  <h2>Switch</h2>
+  <p>
+    {% if overview.switch.enabled %}{{ state("ok", "On") }}{% else %}{{ state("reached", "Off") }}{% endif %}
+    {% if overview.switch.changed_at %}<span class="muted">since {{ overview.switch.changed_at | utc }} UTC by {{ overview.switch.changed_by }}: {{ overview.switch.reason }}</span>{% endif %}
+  </p>
+  <p class="muted">While it is off the API refuses a new spawn, the dispatcher starts nothing, and a phase that is running stops at its next paid call and goes on when it is on again. Turning it on lets spawning cost money.</p>
+  <form method="post" action="/spawns/switch">
+    <p><label for="reason" class="muted">Why (kept with your name)</label></p>
+    <p><input id="reason" name="reason" size="50" maxlength="{{ max_reason }}" required></p>
+    <p>
+      {% if overview.switch.enabled %}<button name="action" value="off">Turn it off</button>
+      {% else %}<button name="action" value="on">Turn it on</button>{% endif %}
+    </p>
+  </form>
+</section>
+
+<section aria-label="Counts">
+  <h2>Spawns by status</h2>
+  {% if not overview.by_status %}<p class="muted">None yet.</p>{% else %}
+  <table>
+    {% for name, count in overview.by_status | dictsort %}<tr><th>{{ name }}</th><td>{{ count }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+</section>
+
+<section aria-label="Recent">
+  <h2>The latest {{ overview.recent | length }}</h2>
+  {% if overview.recent %}
+  <table>
+    <tr><th>Name</th><th>Status</th><th>Step</th><th>Phase</th><th>Looks</th><th>Ticket</th><th>Failure</th><th>Updated (UTC)</th></tr>
+    {% for line in overview.recent %}
+    <tr><td>{{ line.name }}</td><td>{{ line.status }}</td><td>{{ line.step or "–" }}</td><td>{{ line.phase or "–" }}</td><td>{{ line.tries }}</td><td>{{ line.ticket }}</td><td>{{ line.failure or "–" }}</td><td class="when">{{ line.updated_at | utc }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <p class="muted">The spawn pool's cost is on the Costs page, under Spawns.</p>
+</section>
+{% endblock %}

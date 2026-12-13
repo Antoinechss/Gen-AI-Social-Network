@@ -17,6 +17,12 @@ from genai_social.llm.prices import Units
 from genai_social.llm.tracing import Usage
 from genai_social.spawn.run import CostLine
 
+
+class SpawnsPaused(Exception):
+    """The spawns switch is off: nothing more is paid for now. The phase stops where it
+    is and goes on, with what it has saved, when the switch is on again."""
+
+
 _STAGE: ContextVar[str] = ContextVar("spawn_stage", default="")
 _SPAWN: ContextVar[UUID | None] = ContextVar("spawn_id", default=None)
 
@@ -46,9 +52,18 @@ class SpawnCalls(PaidCalls):
     def spawn_id(self, value: UUID | None) -> None:
         _SPAWN.set(value)
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *,
+        paused: Callable[[], Awaitable[bool]] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """`paused`: whether the spawns switch is off, asked before every paid call."""
         super().__init__(**kwargs)
         self.lines: list[CostLine] = []
+        self.cap_usd: Decimal | None = None
+        """This spawn's cap instead of the default: a remake's allowance raises it."""
+        self._paused = paused
 
     async def run[R](
         self,
@@ -68,6 +83,8 @@ class SpawnCalls(PaidCalls):
         trace_input: Any | None = None,
         trace_output_of: Callable[[R], Any] | None = None,
     ) -> R:
+        if self._paused is not None and await self._paused():
+            raise SpawnsPaused("the spawns switch is off")
         seen: list[Usage] = []
         failed: list[FailedCall] = []
 
@@ -84,7 +101,11 @@ class SpawnCalls(PaidCalls):
                 raise
 
         try:
-            with in_spawn(self.spawn_id) if self.spawn_id else nullcontext():
+            with (
+                in_spawn(self.spawn_id, self.cap_usd)
+                if self.spawn_id
+                else nullcontext()
+            ):
                 result = await super().run(
                     category=category,
                     persona_id=None,

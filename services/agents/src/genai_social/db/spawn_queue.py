@@ -1,0 +1,389 @@
+"""What the agents' workers do to `platform.spawns` (docs/plans/spawn-wiring.md, PR 4).
+
+Postgres is the state machine. The API queues a phase (`queued_phase`, a new `phase_seq`);
+the dispatcher claims it and starts a workflow, whose id is made of the spawn, the phase
+and the sequence number; the phase ends by changing the row in one statement. Every
+change here is guarded by the state it expects, so that the API's changes (a pick, a try
+again) and a worker's never undo each other, and every statement keeps the CHECKs that tie
+a status to its reason or expiry.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
+
+from sqlalchemy import and_, func, or_, select, update
+
+from genai_social.db.engine import Sessions
+from genai_social.db.spawn_tables import (
+    SpawnRow,
+    SpawnTicketEventRow,
+    SwitchRow,
+)
+
+SPAWNS_SWITCH = "spawns"
+EXPIRES_AFTER = timedelta(hours=72)
+CREATING_TIMEOUT = timedelta(minutes=15)
+SPAWNING_TIMEOUT = timedelta(minutes=30)
+BUSY_AFTER = timedelta(minutes=30)
+"""How long a finish phase waits for room in the pool before the spawn is `busy`."""
+LEASE = timedelta(minutes=3)
+"""A claim is fresh for this long: a phase that is still running is claimed again (the
+workflow id is the same, so nothing starts twice) and one that was never started is
+claimed by the next tick."""
+MAX_RUNNING = 3
+"""Spawns whose phase runs at the same time, overall."""
+
+
+@dataclass(frozen=True)
+class Claim:
+    spawn_id: UUID
+    phase: str
+    seq: int
+
+    @property
+    def workflow_id(self) -> str:
+        return f"spawn-{self.spawn_id}-{self.phase}-{self.seq}"
+
+
+@dataclass(frozen=True)
+class SpawnView:
+    """What a phase needs to know about its spawn's row."""
+
+    id: UUID
+    user_id: UUID
+    status: str
+    form: dict[str, object] | None
+    judged_at: datetime
+    verdict: str
+    show_credit: bool
+    tries_used: int
+    tries_max: int
+    chosen_look_id: UUID | None
+    chosen_voice_id: UUID | None
+    persona_id: UUID | None
+    queued_phase: str | None
+    phase_seq: int
+    extra_cap_usd: float
+    hold_waiting_since: datetime | None
+    intro_status: str | None
+
+
+class SpawnQueue:
+    def __init__(self, sessions: Sessions) -> None:
+        self._sessions = sessions
+
+    # --- The switch ---
+
+    async def enabled(self) -> bool:
+        """Off if the row is missing: nothing is made without it."""
+        async with self._sessions() as session:
+            return bool(
+                await session.scalar(
+                    select(SwitchRow.enabled).where(SwitchRow.name == SPAWNS_SWITCH)
+                )
+            )
+
+    async def switched(self) -> tuple[bool, datetime | None]:
+        async with self._sessions() as session:
+            row = await session.get(SwitchRow, SPAWNS_SWITCH)
+        return (False, None) if row is None else (row.enabled, row.changed_at)
+
+    async def set_switch(self, enabled: bool, *, reason: str, by: str) -> None:
+        if not reason.strip() or not by.strip():
+            raise ValueError("a switch needs a reason and a name")
+        async with self._sessions.begin() as session:
+            row = await session.get(SwitchRow, SPAWNS_SWITCH, with_for_update=True)
+            if row is None:
+                session.add(
+                    SwitchRow(
+                        name=SPAWNS_SWITCH,
+                        enabled=enabled,
+                        reason=reason.strip(),
+                        changed_by=by.strip(),
+                    )
+                )
+            elif row.enabled != enabled:
+                row.enabled, row.reason, row.changed_by = (
+                    enabled,
+                    reason.strip(),
+                    by.strip(),
+                )
+                row.changed_at = func.now()  # type: ignore[assignment]
+
+    # --- The dispatcher ---
+
+    async def claim(
+        self,
+        now: datetime,
+        *,
+        max_running: int = MAX_RUNNING,
+        lease: timedelta = LEASE,
+    ) -> list[Claim]:
+        """The phases to start now. A phase is claimed when it was never, or its claim is
+        stale; `max_running` spawns at the same time, overall (the others wait, still
+        `creating`). Two dispatchers never claim the same row (`SKIP LOCKED`)."""
+        fresh = SpawnRow.claimed_at > now - lease
+        async with self._sessions.begin() as session:
+            running = int(
+                await session.scalar(
+                    select(func.count()).where(
+                        SpawnRow.queued_phase.is_not(None), fresh
+                    )
+                )
+                or 0
+            )
+            room = max_running - running
+            if room <= 0:
+                return []
+            rows = (
+                await session.execute(
+                    select(SpawnRow.id, SpawnRow.queued_phase, SpawnRow.phase_seq)
+                    .where(
+                        SpawnRow.queued_phase.is_not(None),
+                        or_(SpawnRow.claimed_at.is_(None), ~fresh),
+                    )
+                    .order_by(SpawnRow.updated_at)
+                    .limit(room)
+                    .with_for_update(skip_locked=True)
+                )
+            ).all()
+            if not rows:
+                return []
+            await session.execute(
+                update(SpawnRow)
+                .where(SpawnRow.id.in_([row.id for row in rows]))
+                .values(claimed_at=now)
+            )
+        return [Claim(row.id, str(row.queued_phase), row.phase_seq) for row in rows]
+
+    async def show_paused(self, paused: bool) -> None:
+        """While the switch is off, queued spawns say `paused`; they say `queued` again
+        when it is on."""
+        before, after = ("queued", "paused") if paused else ("paused", "queued")
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(SpawnRow)
+                .where(SpawnRow.step == before, SpawnRow.queued_phase.is_not(None))
+                .values(step=after)
+            )
+
+    # --- A phase ---
+
+    async def view(self, spawn_id: UUID) -> SpawnView | None:
+        async with self._sessions() as session:
+            row = await session.get(SpawnRow, spawn_id)
+        if row is None:
+            return None
+        return SpawnView(
+            id=row.id,
+            user_id=row.user_id,
+            status=row.status,
+            form=row.form,
+            judged_at=row.judged_at,
+            verdict=row.verdict,
+            show_credit=row.show_credit,
+            tries_used=row.tries_used,
+            tries_max=row.tries_max,
+            chosen_look_id=row.chosen_look_id,
+            chosen_voice_id=row.chosen_voice_id,
+            persona_id=row.persona_id,
+            queued_phase=row.queued_phase,
+            phase_seq=row.phase_seq,
+            extra_cap_usd=float(row.extra_cap_usd),
+            hold_waiting_since=row.hold_waiting_since,
+            intro_status=row.intro_status,
+        )
+
+    async def step(self, spawn_id: UUID, step: str | None, now: datetime) -> None:
+        """What is being made now, for the app. Only while a phase is queued or running
+        (a spawn that ended keeps no step)."""
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(SpawnRow)
+                .where(
+                    SpawnRow.id == spawn_id,
+                    SpawnRow.status.in_(("creating", "spawning")),
+                )
+                .values(step=step, updated_at=now)
+            )
+
+    async def looks_ready(self, spawn_id: UUID, seq: int, now: datetime) -> bool:
+        """The set is made: the spawner can pick. One statement (a CHECK ties the expiry to
+        the status). False if the API queued something else meanwhile."""
+        async with self._sessions.begin() as session:
+            done = await session.execute(
+                update(SpawnRow)
+                .where(
+                    SpawnRow.id == spawn_id,
+                    SpawnRow.phase_seq == seq,
+                    SpawnRow.status == "creating",
+                    SpawnRow.tries_used < SpawnRow.tries_max,
+                )
+                .values(
+                    status="looks_ready",
+                    step=None,
+                    expires_at=now + EXPIRES_AFTER,
+                    tries_used=SpawnRow.tries_used + 1,
+                    queued_phase=None,
+                    claimed_at=None,
+                    updated_at=now,
+                )
+            )
+        return bool(done.rowcount)  # type: ignore[attr-defined]
+
+    async def spawned(
+        self, spawn_id: UUID, seq: int, persona_id: UUID, now: datetime
+    ) -> bool:
+        async with self._sessions.begin() as session:
+            done = await session.execute(
+                update(SpawnRow)
+                .where(
+                    SpawnRow.id == spawn_id,
+                    SpawnRow.phase_seq == seq,
+                    SpawnRow.status == "spawning",
+                )
+                .values(
+                    status="spawned",
+                    step=None,
+                    persona_id=persona_id,
+                    queued_phase=None,
+                    claimed_at=None,
+                    hold_waiting_since=None,
+                    updated_at=now,
+                )
+            )
+        return bool(done.rowcount)  # type: ignore[attr-defined]
+
+    async def requeue(
+        self,
+        spawn_id: UUID,
+        seq: int,
+        step: str,
+        now: datetime,
+        *,
+        waiting: bool = False,
+    ) -> None:
+        """A phase that could not go on (the switch is off, no room in the pool): it stays
+        queued, and the dispatcher takes it again."""
+        values: dict[str, object] = {
+            "step": step,
+            "claimed_at": None,
+            "updated_at": now,
+        }
+        if waiting:
+            values["hold_waiting_since"] = func.coalesce(
+                SpawnRow.hold_waiting_since, now
+            )
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(SpawnRow)
+                .where(SpawnRow.id == spawn_id, SpawnRow.phase_seq == seq)
+                .values(**values)
+            )
+
+    async def fail(self, spawn_id: UUID, reason: str, now: datetime) -> bool:
+        """The spawn could not be made: `failed`, its ticket refunded. Only a spawn that
+        is still being made fails; a genial that exists never does."""
+        async with self._sessions.begin() as session:
+            done = await session.execute(
+                update(SpawnRow)
+                .where(
+                    SpawnRow.id == spawn_id,
+                    SpawnRow.status.in_(("creating", "spawning", "looks_ready")),
+                )
+                .values(
+                    status="failed",
+                    failure_reason=reason,
+                    step=None,
+                    expires_at=None,
+                    queued_phase=None,
+                    claimed_at=None,
+                    hold_waiting_since=None,
+                    ticket="refunded",
+                    updated_at=now,
+                )
+            )
+            if not done.rowcount:  # type: ignore[attr-defined]
+                return False
+            session.add(
+                SpawnTicketEventRow(
+                    id=uuid4(),
+                    spawn_id=spawn_id,
+                    state="refunded",
+                    reason=f"The spawn failed: {reason}.",
+                )
+            )
+        return True
+
+    # --- The reaper ---
+
+    async def expire(self, now: datetime) -> list[UUID]:
+        """Looks nobody picked for 72 hours: `expired`, the hold on the ticket released."""
+        async with self._sessions.begin() as session:
+            ids = list(
+                await session.scalars(
+                    update(SpawnRow)
+                    .where(SpawnRow.status == "looks_ready", SpawnRow.expires_at <= now)
+                    .values(
+                        status="expired",
+                        step=None,
+                        expires_at=None,
+                        queued_phase=None,
+                        claimed_at=None,
+                        ticket="released",
+                        updated_at=now,
+                    )
+                    .returning(SpawnRow.id)
+                )
+            )
+            for spawn_id in ids:
+                session.add(
+                    SpawnTicketEventRow(
+                        id=uuid4(),
+                        spawn_id=spawn_id,
+                        state="released",
+                        reason="Nothing was picked in 72 hours.",
+                    )
+                )
+        return ids
+
+    async def stuck(
+        self, now: datetime, since: datetime | None
+    ) -> list[tuple[UUID, str]]:
+        """Spawns to fail, and why. `since`: when the switch was last turned on (the time
+        it was off doesn't count against a spawn). A finish that waited for room in the
+        pool for 30 minutes is `busy`; anything else that stayed in `creating` for 15
+        minutes or in `spawning` for 30 is `timed_out`."""
+        floor = since or datetime.min.replace(tzinfo=now.tzinfo)
+        updated = func.greatest(SpawnRow.updated_at, floor)
+        async with self._sessions() as session:
+            rows = (
+                await session.execute(
+                    select(SpawnRow.id, SpawnRow.hold_waiting_since).where(
+                        or_(
+                            and_(
+                                SpawnRow.status == "creating",
+                                updated < now - CREATING_TIMEOUT,
+                            ),
+                            and_(
+                                SpawnRow.status == "spawning",
+                                updated < now - SPAWNING_TIMEOUT,
+                            ),
+                            and_(
+                                SpawnRow.status == "spawning",
+                                SpawnRow.hold_waiting_since < now - BUSY_AFTER,
+                            ),
+                        )
+                    )
+                )
+            ).all()
+        return [
+            (
+                row.id,
+                "busy"
+                if row.hold_waiting_since and row.hold_waiting_since < now - BUSY_AFTER
+                else "timed_out",
+            )
+            for row in rows
+        ]

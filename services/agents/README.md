@@ -46,6 +46,8 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_WEEKLY_MEDIA_BUDGET_EUR` | `45` | cap on images and videos per week (from Monday, UTC); they count towards the daily caps too |
 | `GENAI_SPAWN_DAILY_USD` | `30` | the spawn pool's cap per UTC day, in USD: every call made for spawning a genial counts here and in no other budget |
 | `GENAI_SPAWN_CAP_USD` | `4` | the most one spawn may cost, in USD, all its calls together |
+| `GENAI_SPAWN_HOLD_USD` | `2.6` | what the pool keeps for a spawn once its look and voice are picked (the worst case of what is left), so that picking never fails on a cap |
+| `GENAI_SPAWN_MAX_RUNNING` | `3` | spawns whose phase runs at the same time, overall |
 | `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets; expected value `0.86` |
 | `ANTHROPIC_API_KEY` | none | required by `litellm` |
 | `FAL_KEY` | none | required by `fal` |
@@ -545,6 +547,7 @@ rejection marks it rejected (with the reason) and records the feedback.
   reserved, a frontier call needs about EUR 0.10 free even though it costs less. A step
   can have a lower output cap (`step_max_output_tokens` in `config/llm_models.toml`). The
   media critique does: it runs after the media is paid for.
+- **Spawn dispatch** (docs/plans/spawn-wiring.md): the API writes a queued phase on `platform.spawns`; the schedule `platform-spawn-dispatch` (every 10 s) claims it and starts a short `SpawnPhaseWorkflow` (`looks`, then `finish` after the pick), and the same tick expires spawns nobody picked in 72 hours, fails and refunds those stuck in `creating` (15 min) or `spawning` (30 min), and once an hour sweeps what erased accounts and ended spawns leave behind (`spawn/sweep.py`). Nothing runs while the switch is off: `uv run python -m genai_social.spawn.switch status|on|off --reason R --by NAME`, or the Spawns page of the admin tool. It starts OFF.
 - **The spawn pool** (docs/plans/spawn-wiring.md): a call made for spawning a genial
   carries its spawn id (`agent.cost_events.spawn_id`, set by `in_spawn`, which
   `SpawnCalls` uses for every run). It is checked against its own limits, inside the same
