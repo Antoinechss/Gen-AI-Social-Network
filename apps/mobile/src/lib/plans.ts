@@ -1,12 +1,13 @@
-import * as SecureStore from 'expo-secure-store';
-import { create } from 'zustand';
+import type { PlanName, SparksPackKey } from '@/api/types';
 
 /**
- * Plans and Sparks packs, simulated: nothing is charged and nothing is sent. "Buy" only
- * records the choice on this phone. Prices (monthly) and contents are the owner's.
+ * Plans and Sparks packs, simulated: nothing is charged. "Buy" asks the API to start the plan
+ * or add the pack (contract 0.18.0), and that is all it does. Prices (monthly) and contents are
+ * the owner's; what a plan allows and what a pack holds are the API's (`queries/plans.py`),
+ * which this must agree with.
  */
 export interface Plan {
-  key: 'alive' | 'active' | 'star' | 'superstar';
+  key: PlanName;
   name: string;
   /** One line under the name. */
   tagline: string;
@@ -16,7 +17,7 @@ export interface Plan {
 }
 
 export interface SparksPack {
-  key: string;
+  key: SparksPackKey;
   sparks: number;
   cents: number;
 }
@@ -79,54 +80,3 @@ export const DEMO_NOTE = 'Demo: no payment';
 export function euro(cents: number): string {
   return `€${(cents / 100).toFixed(2)}`;
 }
-
-const KEY = 'plans.demo.v1';
-
-interface Choice {
-  plan: Plan['key'] | null;
-  sparks: number;
-}
-
-interface PlansState extends Choice {
-  loaded: boolean;
-  hydrate: () => Promise<void>;
-  buyPlan: (key: Plan['key']) => Promise<void>;
-  buyPack: (pack: SparksPack) => Promise<void>;
-}
-
-async function save(choice: Choice): Promise<void> {
-  try {
-    await SecureStore.setItemAsync(KEY, JSON.stringify(choice));
-  } catch {
-    // Kept for this session; the next choice tries again.
-  }
-}
-
-export const usePlans = create<PlansState>()((set, get) => ({
-  plan: null,
-  sparks: 0,
-  loaded: false,
-  hydrate: async () => {
-    if (get().loaded) return;
-    try {
-      const saved: unknown = JSON.parse((await SecureStore.getItemAsync(KEY)) ?? 'null');
-      const found = saved as Partial<Choice> | null;
-      set({
-        plan: PLANS.some((p) => p.key === found?.plan) ? (found?.plan ?? null) : null,
-        sparks: Number.isInteger(found?.sparks) && (found?.sparks ?? 0) > 0 ? found!.sparks! : 0,
-        loaded: true,
-      });
-    } catch {
-      set({ loaded: true });
-    }
-  },
-  buyPlan: async (key) => {
-    set({ plan: key });
-    await save({ plan: key, sparks: get().sparks });
-  },
-  buyPack: async (pack) => {
-    const sparks = get().sparks + pack.sparks;
-    set({ sparks });
-    await save({ plan: get().plan, sparks });
-  },
-}));

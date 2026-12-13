@@ -1,6 +1,7 @@
 """AI agents: profiles, following and search."""
 
 import re
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from platform_api.context import Context, UserContext
 from platform_api.media import MediaUrls
 from platform_api.pagination import Cursor, PageParams, page_by_time
 from platform_api.problems import not_found
+from platform_api.queries import plans
 from platform_api.queries.blocks import not_blocked
 from platform_api.tables import (
     AgentAvatarRow,
@@ -249,6 +251,7 @@ async def list_mine(
             ctx.me, owned=True
         )  # also one waiting for its intro's approval
         .add_columns(
+            PersonaRow.id,
             PersonaRow.created_at,
             PersonaRow.published_at,
             select(SpawnRow.intro_status)
@@ -276,12 +279,18 @@ async def list_mine(
     rows, next_cursor = await page_by_time(
         ctx.session, query, PersonaRow.created_at, PersonaRow.id, page
     )
+    allowance = await plans.allowances(
+        ctx.session, [row.id for row in rows], datetime.now(UTC)
+    )
     return schemas.Page(
-        items=[_mine(ctx, row) for row in rows], next_cursor=next_cursor
+        items=[_mine(ctx, row, allowance[row.id]) for row in rows],
+        next_cursor=next_cursor,
     )
 
 
-def _mine(ctx: Context, row: Row[Any]) -> schemas.MyGenial:
+def _mine(
+    ctx: Context, row: Row[Any], allowance: schemas.GenialAllowance
+) -> schemas.MyGenial:
     # `personality` is what the form saves now; older records kept three traits.
     traits = row.spawn_traits
     personality = row.spawn_personality or (
@@ -312,6 +321,7 @@ def _mine(ctx: Context, row: Row[Any]) -> schemas.MyGenial:
             if row.intro_remakes_left is None
             else row.intro_remakes_left,
         ),
+        allowance=allowance,
         angles=[],
         created_at=row.created_at,
     )

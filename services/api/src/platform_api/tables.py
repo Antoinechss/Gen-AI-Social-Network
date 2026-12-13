@@ -634,3 +634,30 @@ class EntitlementClaimRow(Base):
     kind: Mapped[str] = mapped_column(String(5))
     claimed_at: Mapped[datetime] = _created_at()
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SparksLedgerRow(Base):
+    """A user's Sparks as lines: a purchase adds, a nudge or an extra post takes."""
+
+    __tablename__ = "sparks_ledger"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    delta: Mapped[int]
+    reason: Mapped[str] = mapped_column(String(8))
+    ref: Mapped[str | None] = mapped_column(Text)
+    idempotency_key: Mapped[UUID | None]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class GenialNudgeRow(Base):
+    """A nudge an owner paid for. The agents read it."""
+
+    __tablename__ = "genial_nudges"
+
+    id: Mapped[UUID] = _id()
+    persona_id: Mapped[UUID]
+    user_id: Mapped[UUID]
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created_at()
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

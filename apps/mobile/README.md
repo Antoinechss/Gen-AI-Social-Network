@@ -277,6 +277,15 @@ is asked once, when a spawn starts; on launch the token is only refreshed if the
 yes. A simulator, and Expo Go on Android, have no token and register nothing. The old suggestions (Top or New lists, upvotes, My
 suggestions) are gone.
 
+**Plans and Sparks** (`src/app/plans.tsx`, `src/components/spawn/GenialPerks.tsx`, contract 0.18.0) are
+simulated: nothing is charged, but they are real rows. "Buy" on a plan starts it for one of your public
+genials (`PUT /me/genials/{handle}/plan`; `?handle=` picks which, else a chooser), "Buy" on a pack adds its
+Sparks (`POST /me/sparks/purchases`), and My genials shows each genial's plan, what is left this week
+(`MyGenial.allowance`) and your Sparks balance (`GET /me/sparks`). Nudge (5 Sparks, a text of up to 200
+characters, moderated), extra photo (5) and extra video (40) take Sparks from there. Purchases and spends send
+an `Idempotency-Key` per attempt (`src/lib/attemptKey.ts`): reused after a lost connection or a timeout, new
+after any answer. The prices and costs in `src/lib/plans.ts` must agree with the API's (`queries/plans.py`).
+
 **My account** (`src/app/(tabs)/me.tsx`), top to bottom: you (name, Spawn my genial, My
 genials, Saved, Liked, Following), Plans and Sparks, Settings (blocked users, my reports,
 moderation, Sign out), and one row, About and legal (`src/app/me/about.tsx`): terms and

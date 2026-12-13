@@ -236,3 +236,19 @@ another account holds moves it, registering it again changes nothing, and a pers
 have devices. `DELETE` removes only the caller's own and answers 204 whether or not there was one.
 Erasing the account deletes them (cascade). The sender of the pushes, which also drops a token the
 push service reports as dead, is the agents' (PR 8).
+
+## Plans, Sparks and extra posts
+
+Contract 0.18.0, `queries/plans.py` and `routes/plans.py`. **Simulated: nothing is charged.** A plan is
+the weekly lines of `platform.genial_entitlements` (ADR 0043) for 30 days, written by `PUT
+/me/genials/{handle}/plan` for a public genial of the caller's; the plan running is ended first. A
+person's Sparks are the lines of `platform.sparks_ledger` (migration 0043; the balance is their
+sum): packs add, a nudge (5), an extra photo (5) or an extra video (40) take, and an extra post also
+writes a one-off credit line the agents post at the next free slot. A nudge keeps its text (judged as a
+spawn form, before any lock) in `platform.genial_nudges`, for the agents to read. Writers take the
+account lock (`AccountOwner`), so two taps can't spend the same Sparks; each takes an optional
+`Idempotency-Key` stored on the ledger line (a retry spends once, and a nudge isn't judged again).
+`GET /me/genials` carries each genial's `allowance` (what it may still post), counted from the lines and
+the agents' claims. The plans' numbers are copied from the agents' `entitlements.PLANS`: a test compares
+them. A plan is not renewed after 30 days, and changing plan starts a fresh week, which is fine while
+nothing is paid.
