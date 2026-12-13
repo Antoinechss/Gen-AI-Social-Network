@@ -192,9 +192,28 @@ class SpawnRow(Base):
     phase_seq: Mapped[int] = mapped_column(Integer, server_default="0")
     """Counts the phases queued: the workflow id is `spawn-{id}-{phase}-{phase_seq}`."""
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    hold_waiting_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Since when the finish phase waits for room in the spawn pool (the reaper fails the
+    spawn as `busy` after 30 minutes)."""
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = created_at_column()
     """Moved by every change of state (the reaper reads it)."""
+
+
+class SwitchRow(Base):
+    """A kill switch, one row each, read by the API and the agents' workers. `spawns`
+    (seeded off): while it is off the API answers `503 spawns_paused` before it makes any
+    row, the dispatcher starts nothing, and a phase that is running stops at its next paid
+    call, to resume when it is switched on again."""
+
+    __tablename__ = "switches"
+    __table_args__ = (SCHEMA,)
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str] = mapped_column(Text, server_default="")
+    changed_by: Mapped[str] = mapped_column(Text, server_default="")
+    changed_at: Mapped[datetime] = created_at_column()
 
 
 class SpawnLookRow(Base):

@@ -2,6 +2,8 @@
 rows the API reads (`spawn_looks`, `spawn_voices`) kept in step. Files (the persona's
 assets, the voice samples) are in a folder on the worker's machine, as for the CLI."""
 
+import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -12,6 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from genai_social.db.engine import Sessions
 from genai_social.db.spawn_tables import SpawnLookRow, SpawnRow, SpawnVoiceRow
 from genai_social.spawn.run import NoSuchRun, SpawnRun
+
+URIS = "uris.json"
+"""In a run's folder: the URIs of every file the run made, to delete them later."""
 
 
 class PostgresSpawnStore:
@@ -50,6 +55,23 @@ class PostgresSpawnStore:
             row.updated_at = datetime.now(UTC)
             await self._looks(session, run, spawn_id)
             await self._voices(session, run, spawn_id)
+        self._write_uris(run)
+
+    def _write_uris(self, run: SpawnRun) -> None:
+        """Every media file the run has made, in its folder: what is left to delete when
+        the spawn's rows are gone (the account was erased), as the sweep needs
+        (`spawn/sweep.py`)."""
+        uris = [look.media_uri for look in run.looks]
+        uris += [angle.media_uri for angle in run.angles]
+        uris += [option.media_uri for option in run.voice_options if option.media_uri]
+        if run.intro is not None:
+            uris.append(run.intro.media_uri)
+        path = self.folder(run.run_id) / URIS
+        previous = set(json.loads(path.read_text()) if path.exists() else [])
+        merged = sorted(previous | set(uris))  # replaced sets were made too
+        temporary = path.with_name(f".{URIS}.tmp")
+        temporary.write_text(json.dumps(merged))
+        os.replace(temporary, path)
 
     @staticmethod
     async def _looks(session: AsyncSession, run: SpawnRun, spawn_id: UUID) -> None:

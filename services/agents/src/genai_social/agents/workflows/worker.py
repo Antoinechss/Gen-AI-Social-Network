@@ -24,8 +24,14 @@ from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
+from genai_social.agents.workflows.spawn_activities import SpawnActivities
+from genai_social.agents.workflows.spawn_workflow import (
+    SpawnDispatchWorkflow,
+    SpawnPhaseWorkflow,
+)
 from genai_social.container import open_deps
 from genai_social.settings import BackendNotReady, get_settings
+from genai_social.spawn.server import SpawnRuntime, open_spawn_runtime
 from genai_social.temporal_client import connect
 
 WORKFLOWS = [
@@ -35,14 +41,20 @@ WORKFLOWS = [
     MetricsWorkflow,
     MediaSyncWorkflow,
     ImportedPostWorkflow,
+    SpawnDispatchWorkflow,
+    SpawnPhaseWorkflow,
 ]
 
 logger = logging.getLogger(__name__)
 
 
 def build_worker(
-    client: Client, deps: PipelineDeps, task_queue: str = TASK_QUEUE
+    client: Client,
+    deps: PipelineDeps,
+    task_queue: str = TASK_QUEUE,
+    spawn: SpawnRuntime | None = None,
 ) -> Worker:
+    """`spawn`: what the spawn workflows' activities need (docs/plans/spawn-wiring.md)."""
     return Worker(
         client,
         task_queue=task_queue,
@@ -54,6 +66,7 @@ def build_worker(
             *MetricsActivities(deps).all(),
             *CostActivities(deps).all(),
             *MediaSyncActivities(deps).all(),
+            *(SpawnActivities(spawn).all() if spawn else []),
         ],
     )
 
@@ -67,8 +80,8 @@ async def main() -> None:
         raise SystemExit(f"worker not started: {exc}") from None
     try:
         client = await connect(settings)
-        async with open_deps(settings) as deps:
-            worker = build_worker(client, deps)
+        async with open_deps(settings) as deps, open_spawn_runtime(settings) as spawn:
+            worker = build_worker(client, deps, spawn=spawn)
             logger.info(
                 "worker listening on task queue %r (llm=%s, media=%s, embedder=%s)",
                 TASK_QUEUE,

@@ -50,6 +50,7 @@ EXPECTED_TABLES = {
     ("platform", "suggestion_votes"),
     ("platform", "suggestion_attempts"),
     ("platform", "invite_codes"),
+    ("platform", "switches"),
     ("platform", "spawns"),
     ("platform", "spawn_looks"),
     ("platform", "spawn_voices"),
@@ -398,3 +399,11 @@ def check_constraints(url: str) -> set[object]:
         "AND conrelid = 'platform.post_metrics'::regclass",
     )
     return {name for (name,) in rows}
+
+
+def test_the_spawns_switch_is_seeded_off() -> None:
+    with fresh_database("genai_seed") as url:
+        command.upgrade(alembic_config(url), "head")
+        assert sql(url, "SELECT name, enabled FROM platform.switches") == [
+            ("spawns", False)
+        ]

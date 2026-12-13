@@ -40,6 +40,7 @@ from genai_social.admin.moderation import (
 )
 from genai_social.admin.places import PlaceReview, StatusChanged
 from genai_social.admin.signals import ReviewSignaller, ScheduleSwitch, SignalFailed
+from genai_social.admin.spawns import MAX_REASON, SpawnAdmin
 from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
 from genai_social.admin.takedown import Takedowns
@@ -159,6 +160,7 @@ def create_app(
     upcoming: UpcomingStore | None = None,
     post_schedules: PostSchedules | None = None,
     invites: InviteStore | None = None,
+    spawns: SpawnAdmin | None = None,
     stats: StatsStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
@@ -218,6 +220,7 @@ def create_app(
             "htmx_integrity": HTMX_INTEGRITY,
             "has_today": today is not None,
             "has_invites": invites is not None,
+            "has_spawns": spawns is not None,
             "has_stats": stats is not None,
             "has_moderation": moderation is not None,
             "has_agents": agents is not None,
@@ -320,6 +323,39 @@ def create_app(
             return await today_view(request, 409, str(exc))
         # A redirect, so that reloading the page never sends the decision again.
         return RedirectResponse("/today", status_code=303)
+
+    async def spawns_view(
+        request: Request, status_code: int = 200, error: str | None = None
+    ) -> Response:
+        if spawns is None:
+            return Response("not available", status_code=404)
+        return render(
+            request,
+            "spawns.html",
+            status_code,
+            overview=await spawns.overview(),
+            max_reason=MAX_REASON,
+            error=error,
+        )
+
+    @app.get("/spawns", dependencies=[Depends(page_auth)])
+    async def spawns_page(request: Request) -> Response:
+        """The kill switch for making genials, and what is being made."""
+        return await spawns_view(request)
+
+    @app.post("/spawns/switch", dependencies=[Depends(action_auth)])
+    async def spawns_switch(
+        request: Request,
+        action: Annotated[Literal["on", "off"], Form()],
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        if spawns is None:
+            return Response("not available", status_code=404)
+        try:
+            await spawns.set_switch(action == "on", reason, admin_name)
+        except ModerationError as exc:
+            return await spawns_view(request, 422, str(exc))
+        return RedirectResponse("/spawns", status_code=303)
 
     async def invites_view(
         request: Request,

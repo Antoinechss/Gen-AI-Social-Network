@@ -148,6 +148,11 @@ class Settings(BaseSettings):
     spawn_daily_usd: Decimal = Field(default=Decimal(30), gt=0)
     """GENAI_SPAWN_DAILY_USD: the spawn pool's daily limit in USD (docs/plans/spawn-wiring.md):
     every call made for spawning a genial counts here, and never in the agents' budgets."""
+    spawn_hold_usd: Decimal = Field(default=Decimal("2.6"), gt=0)
+    """GENAI_SPAWN_HOLD_USD: what is kept in the pool when a spawn's look and voice are picked
+    (the worst case of what is left to make), so that the spawner never fails on a cap."""
+    spawn_max_running: int = Field(default=3, ge=1)
+    """GENAI_SPAWN_MAX_RUNNING: spawns whose phase runs at the same time, overall."""
     spawn_cap_usd: Decimal = Field(default=Decimal(4), gt=0)
     """GENAI_SPAWN_CAP_USD: the most one spawn may cost in USD, all its calls together."""
     weekly_media_budget_eur: Decimal = Field(default=Decimal(45), gt=0)

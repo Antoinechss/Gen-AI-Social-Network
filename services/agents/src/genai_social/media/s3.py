@@ -141,6 +141,16 @@ class S3MediaStorage:
             ),
         )
 
+    def delete(self, uri: str) -> None:
+        name = media_name(uri)
+        if name is None:
+            return
+        (self._cache / name).unlink(missing_ok=True)
+        call(
+            name,
+            lambda: self._client.delete_object(Bucket=self._bucket, Key=name),
+        )
+
     def metadata(self, name: str) -> tuple[int, dict[str, str]] | None:
         """Size and metadata of the stored file; None if there is none."""
         try:

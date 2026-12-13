@@ -32,7 +32,7 @@ keeps every generated file in the private bucket until a post is published.
 - **The pictures are drawn at the same time, and so are the voices** (the looks and the voice
   samples are two steps of one phase): each step pays under its own name and each of its calls
   is saved before the next.
-- **Candidates stay private.** The contract's candidate looks and voice samples are served by the
+- **Candidates stay private** (how the API serves them is Session 2's ADR 0041; this is what the agents' side keeps true). The contract's candidate looks and voice samples are served by the
   API from the private bucket as **links that work for 10 minutes** (an HMAC the API signs with
   a key of its own, minted again on every read of the spawn, only for the spawn's owner). The
   picked look's avatar is the only thing that goes public (ADR 0027); angles never do. Voice

@@ -23,6 +23,7 @@ from genai_social.agents.workflows.schedules import (
     METRICS_DISABLED_NOTE,
     METRICS_SCHEDULE_ID,
     SCHEDULE_PREFIXES,
+    SPAWN_DISPATCH_SCHEDULE_ID,
     build_platform_schedules,
     build_schedules,
     calendars,
@@ -156,7 +157,12 @@ def test_metrics_are_captured_every_15_minutes_without_overlap() -> None:
 
 def test_public_media_is_synced_every_5_minutes_even_with_metrics_off() -> None:
     schedules = build_platform_schedules(enabled=False)
-    assert set(schedules) == {METRICS_SCHEDULE_ID, MEDIA_SYNC_SCHEDULE_ID}
+    assert set(schedules) == {
+        METRICS_SCHEDULE_ID,
+        MEDIA_SYNC_SCHEDULE_ID,
+        SPAWN_DISPATCH_SCHEDULE_ID,
+        SPAWN_DISPATCH_SCHEDULE_ID,
+    }
     schedule = schedules[MEDIA_SYNC_SCHEDULE_ID]
     assert not MEDIA_SYNC_SCHEDULE_ID.startswith(SCHEDULE_PREFIXES)  # never pruned
     [interval] = schedule.spec.intervals
@@ -283,3 +289,15 @@ def test_the_admin_switch_pauses_and_resumes_only_what_may_run() -> None:
         assert await paused_states(client, "nova_chef") == [False] * 3
 
     on_dev_server(scenario)
+
+
+def test_the_spawn_dispatcher_runs_every_10_seconds_and_is_never_pruned() -> None:
+    schedule = build_platform_schedules(enabled=False)[SPAWN_DISPATCH_SCHEDULE_ID]
+    assert not SPAWN_DISPATCH_SCHEDULE_ID.startswith(SCHEDULE_PREFIXES)
+    [interval] = schedule.spec.intervals
+    assert interval.every == timedelta(seconds=10)
+    assert schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
+    assert isinstance(schedule.action, ScheduleActionStartWorkflow)
+    assert schedule.action.workflow == "SpawnDispatchWorkflow"
+    # Always on: the `spawns` switch in the database decides whether it does anything.
+    assert not schedule.state.paused
