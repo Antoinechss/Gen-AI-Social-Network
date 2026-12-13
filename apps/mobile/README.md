@@ -254,8 +254,22 @@ credit stays under the globe and in the terms.
 
 **Spawn my genial** (`src/app/spawn-flow.tsx`, reached from My account, the start screen and
 an empty My genials tab): the form under "Unleash your creative self", with a greyed example
-in each text field (picked at random from `src/lib/spawn/examples.ts`, never pre-filled), then
-the mock waiting, look and done screens. The old suggestions (Top or New lists, upvotes, My
+in each text field (picked at random from `src/lib/spawn/examples.ts`, never pre-filled).
+It runs against the real API (contract 0.16.0): `POST /spawn/genials` with one
+`Idempotency-Key` per attempt (reused after a lost connection or a server error, new after a
+refusal), then `GET /spawn/genials/{id}` every 3 seconds while the looks and voices are made
+(and again every 8 minutes while the person chooses, because the picture and audio links last
+10 minutes), then the pick (`PUT .../choice`, with the voice sample played by `expo-video`),
+or new looks (`POST .../looks`, up to `tries_max`), then the genial being set up, then done.
+A spawn that failed or expired says why (`FAILURE_TEXT` in `src/lib/spawn/problems.ts`) and
+starts again. The spawn in progress is remembered by its id on the phone
+(`src/lib/spawn/activeSpawn.ts`), so leaving and coming back carries on; a `409 active_spawn`
+does the same. Against Prism, which has no memory, `src/lib/spawn/prismScript.ts` asks for the
+next example by name (`Prefer: example=...`): creating, looks ready (the mock media's looks and
+voices), then after the pick spawning and spawned. Push notifications: the phone's token goes
+to `PUT /me/push-token` (and is removed on sign-out) through a `PushProvider`
+(`src/lib/push/provider.ts`); the adapter for `expo-notifications` isn't added yet, so until it
+is nothing asks for permission or registers. The old suggestions (Top or New lists, upvotes, My
 suggestions) are gone.
 
 **My account** (`src/app/(tabs)/me.tsx`), top to bottom: you (name, Spawn my genial, My

@@ -1,13 +1,7 @@
 /**
- * Stand-ins for the spawn backend, which doesn't exist yet. Every call resolves after a
- * short wait, like a request would. Replace with the real hooks when the contract lands.
+ * The home-city search of the form: a short list of cities the form offers while the place
+ * data has no search of its own (the API matches the name to its place data).
  */
-import type { SpawnDraft } from './draft';
-
-export const MAX_TRIES = 3;
-export const CREATE_DELAY_MS = 2500;
-export const RETRY_DELAY_MS = 1200;
-
 export const CITIES = [
   'Lisbon, Portugal',
   'Paris, France',
@@ -44,25 +38,4 @@ export function searchCities(query: string, limit = 6): string[] {
   const q = query.trim().toLowerCase();
   if (q === '') return [];
   return CITIES.filter((city) => city.toLowerCase().includes(q)).slice(0, limit);
-}
-
-export interface LookCandidate {
-  id: string;
-  /** What the placeholder shows until real images exist. */
-  label: string;
-}
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** Three candidate looks for the draft. `attempt` starts at 1. */
-export async function generateLooks(
-  _draft: SpawnDraft,
-  attempt: number,
-  delayMs: number,
-): Promise<LookCandidate[]> {
-  await wait(delayMs);
-  return ['A', 'B', 'C'].map((letter) => ({
-    id: `look-${attempt}-${letter}`,
-    label: `Look ${attempt}${letter}`,
-  }));
 }

@@ -1,21 +1,119 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
+import { POLL_MS } from '@/api/hooks/spawn';
 import SpawnFlowScreen from '@/app/spawn-flow';
 import { useAuthStore } from '@/auth/store';
-import { CONFIRMATION } from '@/lib/spawn/draft';
-import { EXAMPLES } from '@/lib/spawn/examples';
-import { clearDraft, loadDraft, saveDraft } from '@/lib/spawn/draftStore';
-import { resetAuth, userSession } from '@/test/utils';
-import { CREATE_DELAY_MS, MAX_TRIES, RETRY_DELAY_MS } from '@/lib/spawn/mock';
 import { SAVE_DELAY_MS } from '@/components/spawn/SpawnForm';
+import { CONFIRMATION } from '@/lib/spawn/draft';
+import { clearDraft, loadDraft, saveDraft } from '@/lib/spawn/draftStore';
+import { EXAMPLES } from '@/lib/spawn/examples';
+import { loadActiveSpawn, saveActiveSpawn } from '@/lib/spawn/activeSpawn';
+import { setPushProvider } from '@/lib/push/provider';
+import {
+  createTestQueryClient,
+  mockFetch,
+  problem,
+  resetAuth,
+  route,
+  userSession,
+  wrapperFor,
+  type RecordedRequest,
+} from '@/test/utils';
 
 jest.mock('expo-router', () => ({ router: { dismissAll: jest.fn() } }));
+jest.mock('expo-video', () => ({
+  useVideoPlayer: () => ({ play: jest.fn(), pause: jest.fn(), replay: jest.fn() }),
+  VideoView: () => null,
+}));
+jest.mock('expo', () => ({ ...jest.requireActual('expo'), useEventListener: jest.fn() }));
+
+const SPAWN = '2a4c6e80-1b3d-4f5a-9c7e-8d0f1a3b5c7e';
+const LOOKS = [
+  '5d6e7f80-9192-4a3b-8c4d-5e6f708192a3',
+  '6e7f8091-a2b3-4c4d-8e5f-607182939495',
+  '7f8091a2-b3c4-4d5e-9f60-718293a4b5c6',
+];
+const VOICES = [
+  '8091a2b3-c4d5-4e6f-8071-8293a4b5c6d7',
+  '91a2b3c4-d5e6-4f70-8182-93a4b5c6d7e8',
+  'a2b3c4d5-e6f7-4081-9293-a4b5c6d7e8f9',
+];
+
+const base = {
+  id: SPAWN,
+  status: 'creating',
+  step: 'drawing_looks',
+  failure_reason: null,
+  expires_at: null,
+  name: 'Mochi',
+  looks: [] as unknown[],
+  voices: [] as unknown[],
+  tries_used: 0,
+  tries_max: 3,
+  chosen_look_id: null,
+  chosen_voice_id: null,
+  ticket: 'held',
+  genial: null,
+  created_at: '2026-12-12T09:00:00Z',
+};
+const looksReady = (set = 1) => ({
+  ...base,
+  status: 'looks_ready',
+  step: null,
+  expires_at: '2026-12-15T09:02:00Z',
+  tries_used: set,
+  looks: LOOKS.map((id, i) => ({
+    id: set === 1 ? id : id.replace(/^./, String(set)),
+    image_url: `http://127.0.0.1:4011/look-${set}-${i}.jpg`,
+  })),
+  voices: VOICES.map((id, i) => ({
+    id,
+    audio_url: `http://127.0.0.1:4011/voice-${i}.mp3`,
+    duration_s: 4,
+  })),
+});
+
+/** A scripted API: what `GET` answers is `server.current`; the tests move it along. */
+function fakeApi() {
+  const server = {
+    current: { ...base } as Record<string, unknown>,
+    reply: null as null | ReturnType<typeof problem>,
+  };
+  const { requests } = mockFetch((req: RecordedRequest) => {
+    switch (route(req)) {
+      case 'POST /spawn/genials':
+        return server.reply ?? { status: 202, body: server.current };
+      case `GET /spawn/genials/${SPAWN}`:
+        return { body: server.current };
+      case `POST /spawn/genials/${SPAWN}/looks`:
+        server.current = { ...base, tries_used: 1 };
+        return { status: 202, body: server.current };
+      case `PUT /spawn/genials/${SPAWN}/choice`:
+        server.current = {
+          ...base,
+          status: 'spawning',
+          step: 'setting_up',
+          chosen_look_id: LOOKS[1],
+          chosen_voice_id: VOICES[0],
+          looks: [looksReady().looks[1]],
+          voices: [looksReady().voices[0]],
+          ticket: 'consumed',
+        };
+        return { body: server.current };
+      default:
+        return { status: 404, body: undefined };
+    }
+  });
+  return { server, requests };
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
   resetAuth(userSession);
+  setPushProvider(null);
+  fakeApi();
 });
 afterEach(() => jest.useRealTimers());
 
@@ -38,7 +136,12 @@ async function fillForm() {
 }
 
 async function openForm() {
-  await render(<SpawnFlowScreen />);
+  const Wrapper = wrapperFor(createTestQueryClient());
+  await render(
+    <Wrapper>
+      <SpawnFlowScreen />
+    </Wrapper>,
+  );
   await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
 }
 
@@ -178,7 +281,7 @@ describe('signed out', () => {
     await fillForm();
     await fireEvent.press(submit());
     expect(useAuthStore.getState().signInPrompt).toBe('spawn');
-    expect(screen.queryByText('Creating your genial…')).toBeNull();
+    expect(screen.queryByText('Creating Mochi…')).toBeNull();
     expect(screen.getByLabelText('Name').props.value).toBe('Mochi');
     expect(screen.getByLabelText('Story start').props.value).toBe('Wakes up in a tea shop');
     expect(submit()).toBeEnabled();
@@ -191,7 +294,8 @@ describe('signed out', () => {
     await fireEvent.press(submit());
     await act(async () => resetAuth(userSession));
     await fireEvent.press(submit());
-    expect(screen.getByText('Creating your genial…')).toBeTruthy();
+    await wait(0);
+    expect(screen.getByText('Creating Mochi…')).toBeTruthy();
   });
 });
 
@@ -239,19 +343,6 @@ describe('the saved draft', () => {
     expect(screen.getByLabelText('Show my name on the genial').props.value).toBe(false);
   });
 
-  it('is cleared once the genial is spawned, not before', async () => {
-    await openForm();
-    await fillForm();
-    await wait(SAVE_DELAY_MS);
-    await fireEvent.press(submit());
-    await wait(CREATE_DELAY_MS);
-    expect((await loadDraft()).name).toBe('Mochi');
-    await press('Look 1A');
-    await press('Use this look');
-    expect(await loadDraft()).toEqual(expect.objectContaining({ name: '', look: '', city: null }));
-    await clearDraft();
-  });
-
   it('survives unreadable storage', async () => {
     const store = jest.requireMock('expo-secure-store') as { __store: Map<string, string> };
     store.__store.set('spawn.draft.v1.traits', 'not json');
@@ -261,55 +352,288 @@ describe('the saved draft', () => {
 });
 
 describe('the flow', () => {
-  async function toPick() {
+  async function create() {
+    const api = fakeApi();
     await openForm();
     await fillForm();
+    await wait(SAVE_DELAY_MS);
     await fireEvent.press(submit());
-    expect(screen.getByText('Creating your genial…')).toBeTruthy();
-    await wait(CREATE_DELAY_MS);
+    await wait(0);
+    return api;
   }
+  const posted = (requests: RecordedRequest[]) =>
+    requests.filter((r) => route(r) === 'POST /spawn/genials');
 
-  it('waits, then offers three looks and nothing is chosen yet', async () => {
-    await toPick();
-    expect(screen.getByRole('header', { name: 'Pick Mochi’s look' })).toBeTruthy();
-    for (const label of ['Look 1A', 'Look 1B', 'Look 1C']) {
-      expect(screen.getByRole('button', { name: label })).toBeTruthy();
-    }
-    expect(screen.getByRole('button', { name: 'Use this look' })).toBeDisabled();
+  it('sends the form as the contract wants it, with an Idempotency-Key, and waits', async () => {
+    const { requests } = await create();
+    const [sent] = posted(requests);
+    expect(sent?.body).toEqual({
+      show_credit: true,
+      name: 'Mochi',
+      age: 29,
+      gender: 'non-binary',
+      look: 'A round cat in a yellow scarf',
+      personality: 'Warm, calm and curious',
+      voice: 'Soft and poetic',
+      story: 'Wakes up in a tea shop',
+      home_city: 'Tokyo, Japan',
+      confirmed_original: true,
+    });
+    expect(screen.getByText('Creating Mochi…')).toBeTruthy();
+    expect(screen.getByText('Drawing the looks…')).toBeTruthy();
+    expect(await loadActiveSpawn(userSession.kind === 'user' ? userSession.user.id : '')).toBe(
+      SPAWN,
+    );
+    // The draft stays until the genial exists.
+    expect((await loadDraft()).name).toBe('Mochi');
   });
 
-  it('allows three tries in all, then disables "Try again"', async () => {
-    await toPick();
-    expect(screen.getByText('2 tries left.')).toBeTruthy();
-    await press('Try again');
-    await wait(RETRY_DELAY_MS);
-    expect(screen.getByRole('button', { name: 'Look 2A' })).toBeTruthy();
-    expect(screen.getByText('1 try left.')).toBeTruthy();
-    await press('Try again');
-    await wait(RETRY_DELAY_MS);
-    expect(screen.getByRole('button', { name: 'Look 3A' })).toBeTruthy();
-    expect(MAX_TRIES).toBe(3);
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+  it('reads the spawn every few seconds, then offers three looks and three voices', async () => {
+    const { server } = await create();
+    server.current = { ...base, step: 'making_voices' };
+    await wait(POLL_MS);
+    expect(screen.getByText('Recording the voices…')).toBeTruthy();
+    server.current = looksReady();
+    await wait(POLL_MS);
+    expect(screen.getByRole('header', { name: 'Pick Mochi’s look and voice' })).toBeTruthy();
+    for (const name of ['Look 1', 'Look 2', 'Look 3']) {
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+    }
+    for (const name of ['Voice 1', 'Voice 2', 'Voice 3']) {
+      expect(screen.getByRole('radio', { name })).toBeTruthy();
+    }
+    expect(screen.getByRole('button', { name: 'Use this look and voice' })).toBeDisabled();
+    expect(screen.getByText('2 tries left. The voices stay the same.')).toBeTruthy();
+  });
+
+  it('says spawning is paused, and that it will finish soon', async () => {
+    const { server } = await create();
+    server.current = { ...base, step: 'paused' };
+    await wait(POLL_MS);
+    expect(screen.getByText('Spawning is paused for a moment. It will finish soon.')).toBeTruthy();
+  });
+
+  it('needs a look and a voice, sends the pick, then waits for the genial', async () => {
+    const { server, requests } = await create();
+    server.current = looksReady();
+    await wait(POLL_MS);
+    await press('Look 2');
+    expect(screen.getByRole('button', { name: 'Use this look and voice' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Voice 1' }));
+    await press('Use this look and voice');
+    await wait(0);
+    const choice = requests.find((r) => route(r) === `PUT /spawn/genials/${SPAWN}/choice`);
+    expect(choice?.body).toEqual({ look_id: LOOKS[1], voice_id: VOICES[0] });
+    expect(screen.getByText('Setting up Mochi…')).toBeTruthy();
+  });
+
+  it('finishes with the chosen look, the name and the video notice, and clears the draft', async () => {
+    const { server } = await create();
+    server.current = {
+      ...base,
+      status: 'spawned',
+      step: null,
+      chosen_look_id: LOOKS[1],
+      chosen_voice_id: VOICES[0],
+      looks: [looksReady().looks[1]],
+      voices: [looksReady().voices[0]],
+      ticket: 'consumed',
+    };
+    await wait(POLL_MS);
+    expect(screen.getByText('Mochi')).toBeTruthy();
+    expect(screen.getByText('Your genial’s intro video is on its way')).toBeTruthy();
+    expect(screen.getByTestId('look-image-Mochi')).toBeTruthy();
+    expect(
+      await loadActiveSpawn(userSession.kind === 'user' ? userSession.user.id : ''),
+    ).toBeNull();
+    await press('Done');
+    expect(router.dismissAll).toHaveBeenCalled();
+    expect(await loadDraft()).toEqual(expect.objectContaining({ name: '', look: '', city: null }));
+    await clearDraft();
+  });
+
+  it('asks for new looks, forgets the pick, and counts the tries', async () => {
+    const { server, requests } = await create();
+    server.current = looksReady();
+    await wait(POLL_MS);
+    await press('Look 1');
+    await press('Try new looks');
+    await wait(0);
+    expect(requests.some((r) => route(r) === `POST /spawn/genials/${SPAWN}/looks`)).toBe(true);
+    expect(screen.getByText('Creating Mochi…')).toBeTruthy();
+    server.current = looksReady(2);
+    await wait(POLL_MS);
+    expect(screen.getByRole('button', { name: 'Use this look and voice' })).toBeDisabled();
+    expect(screen.getByText('1 try left. The voices stay the same.')).toBeTruthy();
+    server.current = looksReady(3);
+    await wait(0);
+    await act(async () => void (await jest.advanceTimersByTimeAsync(8 * 60 * 1000)));
+    expect(screen.getByRole('button', { name: 'Try new looks' })).toBeDisabled();
     expect(screen.getByText('No tries left. Pick one of these.')).toBeTruthy();
   });
 
-  it('finishes with the chosen look, the name and the video notice', async () => {
-    await toPick();
-    await press('Look 1B');
-    expect(screen.getByRole('button', { name: 'Look 1B', selected: true })).toBeTruthy();
-    await press('Use this look');
-    expect(screen.getByText('Mochi')).toBeTruthy();
-    expect(screen.getByText('Your genial’s intro video is on its way')).toBeTruthy();
-    expect(screen.getByTestId('look-look-1-B')).toBeTruthy();
-    await press('Done');
-    expect(router.dismissAll).toHaveBeenCalled();
+  it('says why a spawn failed, and starts again from the form', async () => {
+    const { server } = await create();
+    server.current = {
+      ...base,
+      status: 'failed',
+      step: null,
+      failure_reason: 'looks_failed',
+      ticket: 'refunded',
+    };
+    await wait(POLL_MS);
+    expect(screen.getByText(/couldn’t draw looks that fit/)).toBeTruthy();
+    expect(
+      await loadActiveSpawn(userSession.kind === 'user' ? userSession.user.id : ''),
+    ).toBeNull();
+    await press('Start again');
+    expect(screen.getByLabelText('Name').props.value).toBe('Mochi'); // the draft is still there
   });
 
-  it('forgets a selection when new looks arrive', async () => {
-    await toPick();
-    await press('Look 1B');
-    await press('Try again');
-    await wait(RETRY_DELAY_MS);
-    expect(screen.getByRole('button', { name: 'Use this look' })).toBeDisabled();
+  it('says a spawn expired, and starts again', async () => {
+    const { server } = await create();
+    server.current = { ...base, status: 'expired', step: null, ticket: 'released' };
+    await wait(POLL_MS);
+    expect(screen.getByText('Mochi wasn’t picked in time, so this spawn expired.')).toBeTruthy();
+    await press('Start again');
+    expect(screen.getByLabelText('Name').props.value).toBe('Mochi');
+  });
+
+  it('carries on with a spawn in progress when the screen opens again', async () => {
+    const { server } = fakeApi();
+    server.current = looksReady();
+    const userId = userSession.kind === 'user' ? userSession.user.id : '';
+    await saveActiveSpawn(userId, SPAWN);
+    await openForm();
+    await wait(0);
+    expect(screen.getByRole('header', { name: 'Pick Mochi’s look and voice' })).toBeTruthy();
+  });
+
+  it('goes back to the form when the server does not know the spawn', async () => {
+    fakeApi();
+    const userId = userSession.kind === 'user' ? userSession.user.id : '';
+    await saveActiveSpawn(userId, '00000000-0000-4000-8000-000000000000');
+    await openForm();
+    await wait(0);
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    expect(await loadActiveSpawn(userId)).toBeNull();
+  });
+});
+
+describe('when the form is refused', () => {
+  async function send() {
+    await openForm();
+    await fillForm();
+    await fireEvent.press(submit());
+    await wait(0);
+  }
+  const keys = (requests: RecordedRequest[]) =>
+    requests.filter((r) => r.method === 'POST' && r.path === '/spawn/genials');
+
+  it('shows the moderator’s sentence and keeps the form, with a new key for the next try', async () => {
+    const { server, requests } = fakeApi();
+    server.reply = {
+      status: 422,
+      body: {
+        type: 'x',
+        title: 'Spawn blocked',
+        status: 422,
+        code: 'spawn_blocked',
+        detail: 'This looks like a real person.',
+      },
+    } as never;
+    await send();
+    expect(screen.getByText('This looks like a real person.')).toBeTruthy();
+    expect(screen.getByLabelText('Name').props.value).toBe('Mochi');
+    await fireEvent.press(submit());
+    await wait(0);
+    expect(keys(requests)).toHaveLength(2);
+  });
+
+  it('says spawning is paused', async () => {
+    const { server } = fakeApi();
+    server.reply = problem(503, 'spawns_paused') as never;
+    await send();
+    expect(screen.getByText('New genials are paused for a moment. Try again soon.')).toBeTruthy();
+    expect(submit()).toBeEnabled();
+  });
+
+  it('says the day’s limit is reached', async () => {
+    const { server } = fakeApi();
+    server.reply = problem(429, 'rate_limited') as never;
+    await send();
+    expect(
+      screen.getByText('You’ve sent the most forms for today. Try again tomorrow.'),
+    ).toBeTruthy();
+  });
+
+  it('carries on with the spawn already in progress', async () => {
+    const { server } = fakeApi();
+    server.current = { ...base, step: 'drawing_looks' };
+    server.reply = {
+      status: 409,
+      body: {
+        type: 'x',
+        title: 'A spawn is already in progress',
+        status: 409,
+        code: 'active_spawn',
+        detail: SPAWN,
+      },
+    } as never;
+    await send();
+    await wait(0);
+    expect(screen.getByText('Creating Mochi…')).toBeTruthy();
+  });
+
+  it('reuses the key when our server failed, and changes it after a refusal', async () => {
+    const { server, requests } = fakeApi();
+    server.reply = problem(500, 'server_error') as never;
+    await send();
+    await fireEvent.press(submit());
+    await wait(0);
+    const [first, second] = keys(requests);
+    expect(first?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
+
+    server.reply = problem(422, 'validation_failed') as never;
+    await fireEvent.press(submit());
+    await wait(0);
+    await fireEvent.press(submit());
+    await wait(0);
+    const all = keys(requests).map((r) => r.idempotencyKey);
+    expect(all[2]).toBe(first?.idempotencyKey); // the refused attempt still carried it
+    expect(all[3]).not.toBe(all[2]); // the changed form is another attempt
+  });
+});
+
+describe('push notifications', () => {
+  it('asks once a spawn starts, and registers the phone’s token', async () => {
+    const provider = {
+      platform: 'ios' as const,
+      permission: jest.fn(async () => 'undetermined' as const),
+      ask: jest.fn(async () => 'granted' as const),
+      token: jest.fn(async () => 'ExponentPushToken[abcdefghijklmnopqrstuv]'),
+    };
+    setPushProvider(provider);
+    const { requests } = fakeApi();
+    await openForm();
+    await fillForm();
+    await fireEvent.press(submit());
+    await wait(0);
+    expect(provider.ask).toHaveBeenCalledTimes(1);
+    const put = requests.find((r) => route(r) === 'PUT /me/push-token');
+    expect(put?.body).toEqual({
+      token: 'ExponentPushToken[abcdefghijklmnopqrstuv]',
+      platform: 'ios',
+    });
+  });
+
+  it('does nothing without a provider', async () => {
+    const { requests } = fakeApi();
+    await openForm();
+    await fillForm();
+    await fireEvent.press(submit());
+    await wait(0);
+    expect(requests.some((r) => route(r) === 'PUT /me/push-token')).toBe(false);
   });
 });

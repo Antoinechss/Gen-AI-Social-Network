@@ -1,125 +1,175 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 
+import { useChooseSpawn, useCreateSpawn, useRetryLooks, useSpawn } from '@/api/hooks/spawn';
+import { ApiError } from '@/api/errors';
+import { queryKeys } from '@/api/queryKeys';
 import { selectUser, useAuthStore } from '@/auth/store';
 import { PickLook } from '@/components/spawn/PickLook';
 import { SpawnDone } from '@/components/spawn/SpawnDone';
+import { SpawnEnded } from '@/components/spawn/SpawnEnded';
 import { SpawnForm } from '@/components/spawn/SpawnForm';
-import { Centered, ErrorState, Loading, Text } from '@/components/ui';
+import { SpawnWaiting } from '@/components/spawn/SpawnWaiting';
+import { ErrorState, Loading } from '@/components/ui';
+import { uuidv4 } from '@/lib/uuid';
 import type { SpawnDraft } from '@/lib/spawn/draft';
 import { clearDraft, loadDraft } from '@/lib/spawn/draftStore';
-import { newGenial, useMyGenials } from '@/lib/spawn/myGenials';
-import {
-  CREATE_DELAY_MS,
-  RETRY_DELAY_MS,
-  generateLooks,
-  type LookCandidate,
-} from '@/lib/spawn/mock';
-import { colors } from '@/theme';
-
-type Step = 'form' | 'creating' | 'pick' | 'done';
+import { clearActiveSpawn, loadActiveSpawn, saveActiveSpawn } from '@/lib/spawn/activeSpawn';
+import { refusalOf } from '@/lib/spawn/problems';
+import { askForPushNotifications } from '@/lib/push/register';
 
 /**
- * Spawn my genial: form, waiting, pick a look, done. All of it runs on mock data until the
- * backend exists (src/lib/spawn/mock.ts); nothing is sent anywhere.
+ * Spawn my genial, against the real API: the form, then waiting while the looks and voices are
+ * made, then the pick, then waiting while the genial is set up, then done. Where the spawn
+ * stands is the API's (`GET /spawn/genials/{id}`, read every few seconds while something is
+ * being made); the phone only remembers the id, so leaving and coming back carries on.
  */
 export default function SpawnFlowScreen() {
-  const [step, setStep] = useState<Step>('form');
-  const [draft, setDraft] = useState<SpawnDraft | null>(null);
-  const [saved, setSaved] = useState<SpawnDraft | null>(null);
-  const [candidates, setCandidates] = useState<LookCandidate[]>([]);
-  const [tries, setTries] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const alive = useRef(true);
+  const queryClient = useQueryClient();
   const ownerId = useAuthStore(selectUser)?.id;
-  const addGenial = useMyGenials((s) => s.add);
+  const [saved, setSaved] = useState<SpawnDraft | null>(null);
+  // The spawn being followed, if any; the phone's own record of it is looked up on opening.
+  const [spawnId, setSpawnId] = useState<string | null>(null);
+  const [looked, setLooked] = useState(false);
+  // Opened signed in: wait for the lookup before showing a form. Signed in from the form
+  // (the sign-in sheet): keep the form as it is.
+  const [openedSignedIn] = useState(ownerId !== undefined);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
+  // One key per attempt: sending the same form again after a failed connection reuses it.
+  const key = useRef(uuidv4());
+  const alive = useRef(true);
+
   useEffect(() => {
     alive.current = true;
-    void loadDraft().then((value) => {
-      if (alive.current) setSaved(value);
-    });
+    void loadDraft().then((value) => alive.current && setSaved(value));
     return () => {
       alive.current = false;
     };
   }, []);
-
-  const generate = useCallback(async (from: SpawnDraft, attempt: number, delayMs: number) => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      const looks = await generateLooks(from, attempt, delayMs);
+  useEffect(() => {
+    if (!ownerId) return;
+    void loadActiveSpawn(ownerId).then((id) => {
       if (!alive.current) return;
-      setCandidates(looks);
-      setSelected(null);
-      setTries(attempt);
-      setStep('pick');
-    } catch {
-      if (alive.current) setFailed(true);
-    } finally {
-      if (alive.current) setBusy(false);
-    }
-  }, []);
+      if (id) setSpawnId((current) => current ?? id);
+      setLooked(true);
+    });
+  }, [ownerId]);
 
-  const create = (value: SpawnDraft) => {
-    setDraft(value);
-    setStep('creating');
-    void generate(value, 1, CREATE_DELAY_MS);
+  const spawn = useSpawn(spawnId ?? null);
+  const create = useCreateSpawn();
+  const retry = useRetryLooks(spawnId ?? '');
+  const choose = useChooseSpawn(spawnId ?? '');
+  const status = spawn.data?.status;
+
+  // A spawn that ended is no longer "in progress": forget it, but keep showing it until the
+  // person moves on.
+  useEffect(() => {
+    if (status === 'spawned' || status === 'failed' || status === 'expired') {
+      void clearActiveSpawn().catch(() => undefined);
+    }
+  }, [status]);
+  // The server doesn't know this id (any more): forget it, and start from the form.
+  const unknown = spawn.error instanceof ApiError && spawn.error.status === 404;
+  useEffect(() => {
+    if (unknown) void clearActiveSpawn().catch(() => undefined);
+  }, [unknown]);
+
+  const follow = (id: string) => {
+    setSpawnId(id);
+    if (ownerId) void saveActiveSpawn(ownerId, id).catch(() => undefined);
   };
 
-  if (step === 'form') {
-    if (!saved) return <Loading />;
-    return <SpawnForm initial={saved} onSubmit={create} />;
-  }
+  const submit = (draft: SpawnDraft) => {
+    setFormError(null);
+    create.mutate(
+      { draft, key: key.current },
+      {
+        onSuccess: (made) => {
+          follow(made.id);
+          // The first moment they would want to know when it is ready.
+          void askForPushNotifications().catch(() => undefined);
+        },
+        onError: (error) => {
+          const refusal = refusalOf(error);
+          if (refusal.activeSpawnId) {
+            follow(refusal.activeSpawnId);
+            return;
+          }
+          setFormError(refusal.message);
+          // A refused form is another attempt once it is changed; a lost connection isn't.
+          if (!refusal.retryable) key.current = uuidv4();
+        },
+      },
+    );
+  };
 
-  if (step === 'creating') {
-    if (failed && draft) {
-      return (
-        <ErrorState
-          error={new Error('Something went wrong')}
-          onRetry={() => void generate(draft, 1, CREATE_DELAY_MS)}
-        />
-      );
-    }
+  const startAgain = () => {
+    key.current = uuidv4();
+    setFormError(null);
+    setPickError(null);
+    // What was typed before is still on the phone: the form opens with it.
+    void loadDraft().then((value) => {
+      if (!alive.current) return;
+      setSaved(value);
+      setSpawnId(null);
+    });
+  };
+
+  if (saved === null || (openedSignedIn && !looked)) return <Loading />;
+
+  if (spawnId === null || unknown) {
     return (
-      <View style={styles.waiting} accessibilityLiveRegion="polite">
-        <Loading />
-        <Centered>
-          <Text variant="heading">Creating your genial…</Text>
-          <Text tone="secondary">This takes a moment.</Text>
-        </Centered>
-      </View>
+      <SpawnForm
+        initial={saved}
+        onSubmit={submit}
+        submitting={create.isPending}
+        error={formError}
+      />
     );
   }
 
-  const look = candidates.find((c) => c.id === selected);
-  if (step === 'done' && draft && look) {
-    return <SpawnDone name={draft.name.trim()} look={look} onDone={() => router.dismissAll()} />;
+  if (spawn.isError && !spawn.data) {
+    return <ErrorState error={spawn.error} onRetry={() => void spawn.refetch()} />;
   }
+  const current = spawn.data;
+  if (!current) return <Loading />;
 
-  if (!draft) return null;
-  return (
-    <PickLook
-      name={draft.name.trim()}
-      candidates={candidates}
-      selected={selected}
-      onSelect={setSelected}
-      tries={tries}
-      busy={busy}
-      onTryAgain={() => void generate(draft, tries + 1, RETRY_DELAY_MS)}
-      onConfirm={() => {
-        // The genial exists now: the draft has done its job.
-        void clearDraft().catch(() => undefined);
-        // Mock backend: in development the genial shows in the tab, from the phone's own list.
-        if (__DEV__ && ownerId) void addGenial(newGenial(ownerId, draft));
-        setStep('done');
-      }}
-    />
-  );
+  if (current.status === 'creating' || current.status === 'spawning') {
+    return <SpawnWaiting spawn={current} />;
+  }
+  if (current.status === 'looks_ready') {
+    return (
+      <PickLook
+        spawn={current}
+        busy={retry.isPending || choose.isPending}
+        error={pickError}
+        onTryAgain={() => {
+          setPickError(null);
+          retry.mutate(undefined, { onError: (e) => setPickError(refusalOf(e).message) });
+        }}
+        onConfirm={(pick) => {
+          setPickError(null);
+          choose.mutate(pick, { onError: (e) => setPickError(refusalOf(e).message) });
+        }}
+      />
+    );
+  }
+  if (current.status === 'spawned') {
+    const chosen = current.looks.find((look) => look.id === current.chosen_look_id);
+    return (
+      <SpawnDone
+        name={current.name}
+        lookUri={chosen?.image_url ?? null}
+        onDone={() => {
+          // The genial exists now: the draft has done its job, and the tab has a genial.
+          void clearDraft().catch(() => undefined);
+          void queryClient.invalidateQueries({ queryKey: queryKeys.myGenials });
+          router.dismissAll();
+        }}
+      />
+    );
+  }
+  return <SpawnEnded spawn={current} onStartAgain={startAgain} />;
 }
-
-const styles = StyleSheet.create({
-  waiting: { flex: 1, backgroundColor: colors.bg.base },
-});

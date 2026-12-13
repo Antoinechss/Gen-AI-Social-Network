@@ -17,6 +17,7 @@ export const queryKeys = {
   signupOptions: ['signup-options'] as const,
 
   myGenials: ['me', 'genials'] as const,
+  spawn: (spawnId: string) => ['spawn', spawnId] as const,
 
   comments: (postId: string) => ['comments', postId] as const,
   replies: (rootId: string) => ['replies', rootId] as const,

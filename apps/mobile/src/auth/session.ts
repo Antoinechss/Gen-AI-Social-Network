@@ -5,6 +5,7 @@ import { createApiClient } from '@/api/client';
 import { ApiError, unwrap } from '@/api/errors';
 import type { LoginRequest, PublicUser, SignupRequest, TokenPair } from '@/api/types';
 import { API_URL } from '@/lib/env';
+import { clearToken, loadToken } from '@/lib/push/tokenStore';
 
 import { useAuthStore } from './store';
 import * as tokenStorage from './tokenStorage';
@@ -150,6 +151,22 @@ export async function updateStoredUser(user: PublicUser): Promise<void> {
   if (session?.kind === 'user') await applySession({ ...session, user });
 }
 
+/** Best effort: this phone stops getting the person's pushes (the next person to use it gets
+ * nothing meant for them). After `DELETE /me` the server dropped them already. */
+async function removePushToken(accessToken: string): Promise<void> {
+  try {
+    const stored = await loadToken();
+    if (stored) {
+      await authApi.DELETE('/me/push-token', {
+        params: { query: { token: stored.token } },
+        headers: bearer(accessToken),
+      });
+    }
+  } catch (error) {
+    console.warn('Removing the push token failed', error);
+  }
+}
+
 /**
  * Revoke the session server-side (best effort) and continue as a new anonymous
  * device. After `DELETE /me` the server already revoked it: pass `revoke: false`.
@@ -157,6 +174,7 @@ export async function updateStoredUser(user: PublicUser): Promise<void> {
 export async function signOut({ revoke = true }: { revoke?: boolean } = {}): Promise<void> {
   const session = useAuthStore.getState().session;
   if (revoke && session) {
+    await removePushToken(session.accessToken);
     try {
       await authApi.POST('/auth/logout', {
         body: { refresh_token: session.refreshToken },
@@ -166,6 +184,7 @@ export async function signOut({ revoke = true }: { revoke?: boolean } = {}): Pro
       console.warn('Logout request failed', error);
     }
   }
+  await clearToken().catch(() => undefined);
   await tokenStorage.clearSession();
   useAuthStore.getState().setSession(null);
   await startAnonymousSession();

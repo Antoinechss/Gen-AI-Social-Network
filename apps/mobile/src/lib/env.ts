@@ -52,6 +52,8 @@ const env: AppEnv = {
   mockHost: process.env.EXPO_PUBLIC_MOCK_HOST,
 };
 
+/** Which server the app talks to: the Prism mock, or services/api. */
+export const API_TARGET: ApiTarget = resolveApiTarget(env);
 /** Base URL of the Platform API. */
 export const API_URL: string = resolveApiUrl(env);
 /** LAN host of the mock servers, or null when running against localhost or services/api. */

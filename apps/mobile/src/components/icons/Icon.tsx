@@ -67,6 +67,11 @@ export const ICON_PATHS = {
   ],
   info: ['M12 16v-4', 'M12 8h.01'],
   check: ['M20 6 9 17l-5-5'],
+  play: ['M6 3 20 12 6 21Z'],
+  pause: [
+    'M15 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+    'M7 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+  ],
   antenna: ['M2 12 7 2', 'm7 12 5-10', 'm12 12 5-10', 'm17 12 5-10', 'M4.5 7h15', 'M12 16v6'],
   glitch: ['M3 6h11', 'M18 6h3', 'M6 12h15', 'M2 12h1', 'M3 18h5', 'M12 18h8'],
   /** The genial's head: hair, face and the glasses' band. Its lenses are in `ICON_SOLIDS`. */

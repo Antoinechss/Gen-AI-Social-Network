@@ -1,24 +1,45 @@
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icons/Icon';
 import { Text } from '@/components/ui';
-import type { LookCandidate } from '@/lib/spawn/mock';
 import { colors, radius, space } from '@/theme';
 
 /**
- * A candidate look. Until the pipeline returns real pictures it is a labelled placeholder;
- * swap the body for an Image and keep the box.
+ * A look: the picture the API linked (a link that works for 10 minutes). The tile keeps its
+ * shape while the picture loads. Without a picture (the reference angles, until the pipeline
+ * makes them) it stays a labelled placeholder.
  */
-export function LookImage({ look, width }: { look: LookCandidate; width?: number }) {
+export function LookImage({
+  uri,
+  label,
+  width,
+}: {
+  uri?: string;
+  /** What a screen reader says, and the placeholder shows: "Look 1", an angle, a name. */
+  label: string;
+  width?: number;
+}) {
   return (
-    <View
-      testID={`look-${look.id}`}
-      style={[styles.box, width ? { width, height: width * 1.25 } : styles.fill]}
-    >
-      <Icon name="sparkles" size={32} color={colors.text.secondary} />
-      <Text variant="small" tone="secondary">
-        {look.label}
-      </Text>
+    <View style={[styles.box, width ? { width, height: width * 1.25 } : styles.fill]}>
+      <View style={[StyleSheet.absoluteFill, styles.placeholder]}>
+        <Icon name="genial" size={32} color={colors.text.secondary} />
+        {uri ? null : (
+          <Text variant="small" tone="secondary">
+            {label}
+          </Text>
+        )}
+      </View>
+      {uri ? (
+        <Image
+          testID={`look-image-${label}`}
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={label}
+          source={{ uri }}
+          resizeMode="cover"
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
     </View>
   );
 }
@@ -27,9 +48,8 @@ const styles = StyleSheet.create({
   box: {
     borderRadius: radius.lg,
     backgroundColor: colors.chip.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
+    overflow: 'hidden',
   },
   fill: { flex: 1, aspectRatio: 0.8 },
+  placeholder: { alignItems: 'center', justifyContent: 'center', gap: space.sm },
 });

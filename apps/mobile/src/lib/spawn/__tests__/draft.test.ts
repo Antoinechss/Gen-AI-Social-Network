@@ -1,5 +1,5 @@
 import { EMPTY_DRAFT, firstProblem, genderOf, type SpawnDraft } from '../draft';
-import { CITIES, searchCities } from '../mock';
+import { CITIES, searchCities } from '../cities';
 
 const VALID: SpawnDraft = {
   name: 'Mochi',
