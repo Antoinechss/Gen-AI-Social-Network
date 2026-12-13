@@ -30,7 +30,7 @@ from genai_social.agents.reasoning.ports import BudgetExceeded, TransientError
 from genai_social.db.spawn_queue import SpawnQueue, SpawnView
 from genai_social.llm.budget import BudgetLimits
 from genai_social.spawn.calls import SpawnsPaused
-from genai_social.spawn.form import FormProblem, form_from_request
+from genai_social.spawn.form import FormProblem, form_from_stored
 from genai_social.spawn.importer import Importer
 from genai_social.spawn.pipeline import LooksFailed, Spawner, StepError
 from genai_social.spawn.run import NoSuchRun, SpawnRun
@@ -114,7 +114,7 @@ class SpawnPhases:
         if view.status != "creating":
             return "stale"
         spawner = self._spawner(view)
-        form = form_from_request(view.form or {})
+        form = form_from_stored(view.form or {})
         now = self.clock()
         try:
             run = await spawner.store.load(str(view.id))

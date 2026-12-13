@@ -61,6 +61,10 @@ class LookOption(_Record):
     accent: str = Field(description="The accent colour of this option.")
     prompt: str = Field(description="The prompt that made it.")
     media_uri: str = Field(description="Our own URI for the image.")
+    setting: str = Field(
+        default="",
+        description="Where the character is in this look: the angles follow the one picked.",
+    )
 
 
 class AngleImage(_Record):
@@ -113,6 +117,11 @@ class SpawnRun(BaseModel):
     form: SpawnForm
     moderation: ModerationRecord
     persona: Persona
+    look_settings: list[str] = Field(
+        default_factory=list,
+        description="The three places of the looks, written with the persona (ADR 0045); "
+        "empty in a run made before they existed.",
+    )
     looks: list[LookOption] = Field(default_factory=list)
     picked: int | None = None
     angles: list[AngleImage] = Field(default_factory=list)

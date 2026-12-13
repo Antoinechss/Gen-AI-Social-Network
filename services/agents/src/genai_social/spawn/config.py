@@ -62,11 +62,6 @@ class View(_Strict):
     name: str = ""
 
 
-class Backdrop(_Strict):
-    looks: str
-    angles: str
-
-
 class VoiceConfig(_Strict):
     samples: int = Field(ge=1, le=5)
     """The most samples kept from the provider's answer."""
@@ -88,7 +83,6 @@ class SpawnConfig(_Strict):
     style: StyleConfig
     looks: tuple[View, ...] = Field(min_length=3, max_length=3)
     angles: tuple[View, ...] = Field(min_length=2, max_length=3)
-    backdrop: Backdrop
     voice: VoiceConfig
     intro: IntroConfig
 

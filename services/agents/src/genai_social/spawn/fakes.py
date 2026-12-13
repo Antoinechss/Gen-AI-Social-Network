@@ -86,8 +86,13 @@ def _draft() -> PersonaDraft:
         personality_traits=("curious", "clumsy", "optimistic"),
         engagement_style="answers fast and jokes about herself",
         character_description=(
-            "a woman in her mid twenties with wavy chestnut hair, freckles and a "
-            "slightly crooked nose, in an olive jacket with a red backpack"
+            "A 24-year-old woman with a short black bob, round tortoiseshell glasses, "
+            "a mustard raincoat and a canvas tote bag"
+        ),
+        look_settings=(
+            "a cobbled street with a yellow tram",
+            "a sunny riverside promenade",
+            "a quiet tiled square with a fountain",
         ),
         signature_elements=("olive jacket", "red backpack"),
         home_setting="a narrow street in an old city",
