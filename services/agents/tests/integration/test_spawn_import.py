@@ -73,7 +73,7 @@ def test_the_genial_is_made_hidden_with_its_owner_files_avatar_and_place(
         files = tmp_path / "assets-root" / "assets" / "personas" / persona.core.handle
         assert {p.name for p in files.iterdir()} >= {
             "front.png",
-            "three_quarter.png",
+            "front_full.png",
             "side.png",
             "back.png",
             "voice.mp3",

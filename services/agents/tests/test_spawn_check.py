@@ -81,7 +81,7 @@ def test_the_angles_are_checked_too(tmp_path: Path) -> None:
     run(lab.spawner.pick(made, 1))
     with_check(lab, ScriptedCheck(False, True, True, True))
     run(lab.spawner.angles(made))
-    assert [a.name for a in made.angles] == ["three_quarter", "side", "back"]
+    assert [a.name for a in made.angles] == ["front_full", "side", "back"]
     assert len(check.checked) == 3  # the looks'
     assert len(lab.media.specs) == 3 + 4  # one angle drawn again
 
