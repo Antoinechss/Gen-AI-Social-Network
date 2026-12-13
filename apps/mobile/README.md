@@ -261,7 +261,11 @@ refusal), then `GET /spawn/genials/{id}` every 3 seconds while the looks and voi
 (and again every 8 minutes while the person chooses, because the picture and audio links last
 10 minutes), then the pick (`PUT .../choice`, with the voice sample played by `expo-video`),
 or new looks (`POST .../looks`, up to `tries_max`), then the genial being set up, then done.
-A spawn that failed or expired says why (`FAILURE_TEXT` in `src/lib/spawn/problems.ts`) and
+Every spawn call (create, read, new looks, pick) gives up after 20 seconds
+(`src/api/timeout.ts`): the form says "This is taking too long. Check your connection and try
+again." with a Retry button that sends the same form with the same `Idempotency-Key`; a read that
+gets no answer while waiting keeps the waiting screen, adds the same notice and a Retry button, and
+the first read of a spawn in progress shows an error with Retry. A spawn that failed or expired says why (`FAILURE_TEXT` in `src/lib/spawn/problems.ts`) and
 starts again. The spawn in progress is remembered by its id on the phone
 (`src/lib/spawn/activeSpawn.ts`), so leaving and coming back carries on; a `409 active_spawn`
 does the same. Against Prism, which has no memory, `src/lib/spawn/prismScript.ts` asks for the

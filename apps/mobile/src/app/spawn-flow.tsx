@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { useChooseSpawn, useCreateSpawn, useRetryLooks, useSpawn } from '@/api/hooks/spawn';
-import { ApiError } from '@/api/errors';
+import { ApiError, describeError } from '@/api/errors';
 import { queryKeys } from '@/api/queryKeys';
 import { selectUser, useAuthStore } from '@/auth/store';
 import { PickLook } from '@/components/spawn/PickLook';
@@ -36,6 +36,7 @@ export default function SpawnFlowScreen() {
   // (the sign-in sheet): keep the form as it is.
   const [openedSignedIn] = useState(ownerId !== undefined);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formRetry, setFormRetry] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   // One key per attempt: sending the same form again after a failed connection reuses it.
   const key = useRef(uuidv4());
@@ -83,6 +84,7 @@ export default function SpawnFlowScreen() {
 
   const submit = (draft: SpawnDraft) => {
     setFormError(null);
+    setFormRetry(false);
     create.mutate(
       { draft, key: key.current },
       {
@@ -98,6 +100,7 @@ export default function SpawnFlowScreen() {
             return;
           }
           setFormError(refusal.message);
+          setFormRetry(refusal.retryable);
           // A refused form is another attempt once it is changed; a lost connection isn't.
           if (!refusal.retryable) key.current = uuidv4();
         },
@@ -126,6 +129,7 @@ export default function SpawnFlowScreen() {
         onSubmit={submit}
         submitting={create.isPending}
         error={formError}
+        canRetry={formRetry}
       />
     );
   }
@@ -137,7 +141,13 @@ export default function SpawnFlowScreen() {
   if (!current) return <Loading />;
 
   if (current.status === 'creating' || current.status === 'spawning') {
-    return <SpawnWaiting spawn={current} />;
+    return (
+      <SpawnWaiting
+        spawn={current}
+        trouble={spawn.isError ? describeError(spawn.error).message : null}
+        onRetry={() => void spawn.refetch()}
+      />
+    );
   }
   if (current.status === 'looks_ready') {
     return (
