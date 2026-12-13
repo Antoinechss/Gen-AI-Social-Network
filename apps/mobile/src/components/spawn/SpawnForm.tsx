@@ -25,8 +25,6 @@ export const SAVE_DELAY_MS = 400;
 const GENDER_LABELS = {
   woman: 'Woman',
   man: 'Man',
-  'non-binary': 'Non-binary',
-  other: 'Other',
 } as const;
 
 /** Screen 1: everything about the new genial, all of it required. */
@@ -108,16 +106,6 @@ export function SpawnForm({
               />
             ))}
           </View>
-          {draft.gender === 'other' ? (
-            <TextField
-              value={draft.genderText}
-              onChangeText={(value) => set('genderText', value)}
-              accessibilityLabel="Gender, in your own words"
-              placeholder={examples.genderText}
-              maxLength={LIMITS.genderMax}
-              autoCorrect={false}
-            />
-          ) : null}
         </Field>
 
         <Field label="Look" counter={`${draft.look.length}/${LIMITS.textMax}`}>

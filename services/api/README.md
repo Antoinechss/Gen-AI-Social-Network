@@ -117,7 +117,7 @@ never talks to Temporal. It writes a row, queued (`queued_phase`, `phase_seq`), 
 dispatcher starts the work; the workers write the looks and voices. What the API checks, in the
 order that spends least:
 
-1. Free checks on the form (the same as the agents' `check_form`: no links, addresses, handles,
+1. Free checks on the form (`gender` is `woman` or `man`, contract 0.17.0; the same as the agents' `check_form`: no links, addresses, handles,
    phone numbers; one line where it must be), then, for a signed-in user only, ban and mute.
 2. The same `Idempotency-Key` returns the same spawn, in any state (a unique index decides a race).
 3. The answer already given to a **blocked** form with this `Idempotency-Key` (given again, no new

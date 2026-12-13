@@ -12,7 +12,6 @@ const TEXT_FIELDS = [
   'name',
   'age',
   'gender',
-  'genderText',
   'look',
   'personality',
   'voice',
@@ -20,8 +19,9 @@ const TEXT_FIELDS = [
   'city',
 ] as const;
 const KEYS = [...TEXT_FIELDS, 'showCredit'] as const;
-/** Kept by an earlier version of the form (three traits); only ever cleared. */
-const LEGACY_KEYS = ['traits'] as const;
+/** Kept by earlier versions of the form (three traits; a gender in the person's own words);
+ * only ever cleared. A saved gender other than woman or man loads as not chosen. */
+const LEGACY_KEYS = ['traits', 'genderText'] as const;
 
 export async function saveDraft(draft: SpawnDraft): Promise<void> {
   await Promise.all([
@@ -33,13 +33,13 @@ export async function saveDraft(draft: SpawnDraft): Promise<void> {
 /** The saved draft, or an empty one. Anything unreadable counts as not saved. */
 export async function loadDraft(): Promise<SpawnDraft> {
   try {
-    const [name, age, gender, genderText, look, personality, voice, story, city, credit] =
-      await Promise.all(KEYS.map((key) => SecureStore.getItemAsync(PREFIX + key)));
+    const [name, age, gender, look, personality, voice, story, city, credit] = await Promise.all(
+      KEYS.map((key) => SecureStore.getItemAsync(PREFIX + key)),
+    );
     return {
       name: name ?? '',
       age: age ?? '',
       gender: GENDERS.find((g) => g === gender) ?? '',
-      genderText: genderText ?? '',
       look: look ?? '',
       personality: personality ?? '',
       voice: voice ?? '',
