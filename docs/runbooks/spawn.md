@@ -46,7 +46,7 @@ persona: the global caps). The report lists what each step cost.
 
 ## Style
 
-**The spawn style is the trained LoRA** (`[style] kind = "lora"`, `[style.lora]` in `config/spawn.toml`: its own template and negative, trigger `gnl-style`, scale 1.0). Its weights' URL is `GENAI_STYLE_LORA_URL` in the environment (the owner sets it by hand: never in the repository, a test or an ADR); without it the commands and the worker refuse to start. Videos are made by Kling, which the LoRA doesn't touch: they get the house line. `kind = "house"` rolls back to the prompt-only style.
+**The spawn style is the trained LoRA** (`[style] kind = "lora"`, `[style.lora]` in `config/spawn.toml`: its own template and negative, trigger `gnl-style`, scale 1.0). Its weights' URL is `GENAI_STYLE_LORA_URL` in the environment (the owner sets it by hand: never in the repository, a test or an ADR); without it the spawn commands, a spawn's phases and the first photo of a spawned genial refuse (`StyleNotReady`); the worker itself starts. Going live: [spawn-go-live.md](spawn-go-live.md). Videos are made by Kling, which the LoRA doesn't touch: they get the house line. `kind = "house"` rolls back to the prompt-only style.
 
 The model ids and sizes of the LoRA's endpoints are in `media.toml` (`image_lora`, `image_lora_with_references`, `lora_image_sizes`); the house style's, painted 2.5D, is `house-v2` in the same file. Going back is the `kind` line.
 
