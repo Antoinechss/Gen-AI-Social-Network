@@ -237,8 +237,17 @@ def subject(**changes: str) -> Subject:
     return Subject(**(base | changes))
 
 
+LORA_URL = "https://example.invalid/test-style.safetensors"
+
+
+def lora_style() -> LoraStyle:
+    style = load_style(CONFIG, LORA_URL)
+    assert isinstance(style, LoraStyle)
+    return style
+
+
 def test_the_house_style_is_the_painted_2_5d_direction() -> None:
-    style = load_style(CONFIG)
+    style = HouseStyle(CONFIG.style.house)
     styled = style.image(subject())
     assert style.key == "house-v2"
     assert styled.prompt.startswith("Painted illustration with real volume, 2.5D")
@@ -265,43 +274,64 @@ def test_the_house_style_is_the_painted_2_5d_direction() -> None:
     assert styled.lora is None
 
 
-def test_the_style_is_picked_by_config() -> None:
-    assert isinstance(load_style(CONFIG), HouseStyle)
-    lora = CONFIG.style.lora.model_copy(
-        update={
-            "trigger": "gnls style",
-            "weights_url": "https://v3.fal.media/files/x/lora.safetensors",
-            "scale": 0.8,
-        }
-    )
-    config = CONFIG.model_copy(
-        update={"style": CONFIG.style.model_copy(update={"kind": "lora", "lora": lora})}
-    )
-    style = load_style(config)
-    assert isinstance(style, LoraStyle)
+def test_the_spawn_style_is_the_trained_lora_with_its_own_prompt() -> None:
+    style = lora_style()
+    assert CONFIG.style.kind == "lora" and style.key == "lora-v1"
     styled = style.image(subject())
-    assert styled.prompt.startswith("gnls style, Painted illustration")
-    assert styled.lora == LoraWeight(
-        "https://v3.fal.media/files/x/lora.safetensors", 0.8
+    # The prompt it was tested with, the trigger word first, every placeholder filled.
+    assert styled.prompt.startswith("gnl-style, Stylized 3D animated film still")
+    assert styled.prompt.endswith("painted textures on 3D shapes.")
+    for part in ("violet accents", "olive jacket", "front view, waist-up shot"):
+        assert part in styled.prompt
+    assert "[" not in styled.prompt and "2.5D" not in styled.prompt  # not the house's
+    assert styled.negative.startswith("glossy, plastic skin, airbrushed")
+    assert "shop signs, lettering" in styled.negative
+    assert styled.lora == LoraWeight(LORA_URL, 1.0)
+
+
+def test_a_video_made_by_kling_gets_the_house_line_without_the_trigger() -> None:
+    assert lora_style().video_line() == CONFIG.style.house.video_line
+    assert "gnl-style" not in lora_style().video_line()
+
+
+def test_the_weights_url_is_never_in_the_repository() -> None:
+    from genai_social.spawn.config import DEFAULT_PATH
+
+    text = DEFAULT_PATH.read_text()
+    assert (
+        "fal.media" not in text and "safetensors" not in text and "https://" not in text
     )
-    assert style.key == "lora-v1"
+    assert "weights_url" not in CONFIG.style.lora.model_dump()
+
+
+def test_the_style_is_picked_by_config() -> None:
+    house = CONFIG.model_copy(
+        update={"style": CONFIG.style.model_copy(update={"kind": "house"})}
+    )
+    assert isinstance(load_style(house), HouseStyle)  # no URL needed
+    assert isinstance(load_style(CONFIG, LORA_URL), LoraStyle)
 
 
 @pytest.mark.parametrize(
-    "lora",
+    ("url", "lora"),
     [
-        {},  # nothing set
-        {"trigger": "gnls style"},  # no weights
-        {"weights_url": "https://v3.fal.media/x.safetensors"},  # no trigger
-        {"trigger": "t", "weights_url": "http://insecure.example/x.safetensors"},
+        ("", {}),  # the variable isn't set
+        ("http://insecure.example/x.safetensors", {}),
+        (LORA_URL, {"trigger": ""}),  # no trigger word
     ],
 )
-def test_a_lora_without_its_weights_refuses_to_start(lora: dict) -> None:
-    style = CONFIG.style.model_copy(
-        update={"kind": "lora", "lora": CONFIG.style.lora.model_copy(update=lora)}
+def test_the_lora_refuses_to_start_without_its_url_or_trigger(
+    url: str, lora: dict
+) -> None:
+    config = CONFIG.model_copy(
+        update={
+            "style": CONFIG.style.model_copy(
+                update={"lora": CONFIG.style.lora.model_copy(update=lora)}
+            )
+        }
     )
     with pytest.raises(StyleNotReady):
-        load_style(CONFIG.model_copy(update={"style": style}))
+        load_style(config, url)
 
 
 # --- The steps ---

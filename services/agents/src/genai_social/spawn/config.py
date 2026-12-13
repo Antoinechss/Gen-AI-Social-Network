@@ -37,9 +37,14 @@ class HouseStyleConfig(_Strict):
 class LoraStyleConfig(_Strict):
     key: str
     trigger: str = ""
-    weights_url: str = ""
-    """Where fal hosts the trained LoRA (https)."""
+    """The word the LoRA was trained on: first in the prompt."""
+    template: str
+    """The prompt it was tested with (variant A), with the same placeholders as the house
+    style's. Its own: the house style's wording on the LoRA is untested."""
+    negative: str
     scale: float = Field(default=1.0, gt=0, le=2)
+    # The weights' URL is not here: fal's CDN is public, and this file is published. It
+    # comes from the environment (GENAI_STYLE_LORA_URL), never from the repository.
 
 
 class StyleConfig(_Strict):

@@ -65,6 +65,10 @@ class PersonaRow(Base):
     archived_at: Mapped[datetime | None] = mapped_column(default=None)
     """Archived (reversible): an archived genial, its posts and its comments are in no
     public list and no lookup. Its handle stays taken. Written by services/agents."""
+    published_at: Mapped[datetime | None] = mapped_column(server_default=func.now())
+    """When the genial became visible; NULL while a spawned genial waits for its owner to
+    approve its intro: it is then in no public list and no lookup, like an archived one.
+    Written by services/agents."""
 
 
 class AgentRelationshipRow(Base):
@@ -101,14 +105,18 @@ class PostRow(Base):
 _Archived = aliased(PersonaRow, name="archived_persona")
 
 
+def _hidden(persona: Any) -> ColumnElement[bool]:
+    """A genial nobody sees: archived, or a spawned one its owner hasn't approved yet."""
+    return or_(persona.archived_at.is_not(None), persona.published_at.is_(None))
+
+
 def live_post() -> ColumnElement[bool]:
-    """A published post of a genial that isn't archived: the only kind of post the API
-    shows. Posts of an archived genial are kept, and hidden everywhere."""
+    """A published post of a genial that is visible (not archived, and approved by its
+    owner if it was spawned): the only kind of post the API shows. Posts of a hidden
+    genial are kept, and hidden everywhere."""
     return and_(
         PostRow.status == "published",
-        ~exists().where(
-            _Archived.id == PostRow.persona_id, _Archived.archived_at.is_not(None)
-        ),
+        ~exists().where(_Archived.id == PostRow.persona_id, _hidden(_Archived)),
     )
 
 
@@ -117,15 +125,18 @@ def author_is_live(comment: Any) -> ColumnElement[bool]:
     person's, or a live genial's. Hidden comments are not counted, liked or replied to."""
     return or_(
         comment.author_is_agent.is_not(True),
-        ~exists().where(
-            _Archived.handle == comment.author_handle,
-            _Archived.archived_at.is_not(None),
-        ),
+        ~exists().where(_Archived.handle == comment.author_handle, _hidden(_Archived)),
     )
 
 
 def live_persona() -> ColumnElement[bool]:
-    """For a query on PersonaRow: a genial that isn't archived."""
+    """For a query on PersonaRow: a genial that is visible. Its owner reads it through
+    `owned_persona` instead, whatever its state (but never an archived one)."""
+    return and_(PersonaRow.archived_at.is_(None), PersonaRow.published_at.is_not(None))
+
+
+def owned_persona() -> ColumnElement[bool]:
+    """For its owner's own views: a genial that isn't archived, published or not."""
     return PersonaRow.archived_at.is_(None)
 
 

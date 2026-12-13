@@ -96,6 +96,12 @@ class PersonaRow(Base):
     Outside `data`, so that `personas sync` never undoes it."""
     archived_by: Mapped[str | None] = mapped_column(Text, default=None)
     archived_reason: Mapped[str | None] = mapped_column(Text, default=None)
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    """When the genial became visible: now() for a house genial, NULL for a spawned one
+    until its owner approves its intro. Outside `data`, so that `personas sync` never
+    changes it (docs/plans/spawn-wiring.md, PR 5)."""
 
 
 class PersonaPauseRow(Base):

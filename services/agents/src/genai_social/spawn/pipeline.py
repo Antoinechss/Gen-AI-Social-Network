@@ -4,7 +4,7 @@ as soon as it is paid for, and a step that is done is skipped, never paid twice.
 import asyncio
 import hashlib
 import shutil
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Awaitable, Callable, Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -107,27 +107,46 @@ class Spawner:
         return await self._written(run_id, form, datetime.now(UTC))
 
     async def begin(
-        self, run_id: str, form: SpawnForm, judged_at: datetime
+        self,
+        run_id: str,
+        form: SpawnForm,
+        judged_at: datetime,
+        *,
+        taken: Collection[str] = (),
+        reserve: Callable[[str], Awaitable[bool]] | None = None,
     ) -> SpawnRun:
         """The server's first step. The API already judged the form (the `spawn` kind, fail
         closed) and recorded the `publish` verdict and its time: the workers refuse a spawn
         without one and never judge twice. Only the free checks run again here."""
         check_form(form, self.config.form)
         self.costs.spawn_id = spawn_uuid(run_id)
-        return await self._written(run_id, form, judged_at)
+        return await self._written(run_id, form, judged_at, taken, reserve)
 
     async def _written(
-        self, run_id: str, form: SpawnForm, judged_at: datetime
+        self,
+        run_id: str,
+        form: SpawnForm,
+        judged_at: datetime,
+        taken: Collection[str] = (),
+        reserve: Callable[[str], Awaitable[bool]] | None = None,
     ) -> SpawnRun:
+        """`taken`: handles that can't be used (agents', people's, other spawns'); `reserve`:
+        keeps the one chosen for this spawn and says no if another spawn took it meanwhile,
+        and then the next number is tried."""
         self.costs.stage = "persona"
         draft = await draft_persona(self.llm, form)
-        persona = build_persona(
-            form,
-            draft,
-            style_key=self.style.key,
-            angle_names=tuple(a.name for a in self.config.angles),
-            taken_handles=self.taken_handles,
-        )
+        refused: set[str] = set()
+        while True:
+            persona = build_persona(
+                form,
+                draft,
+                style_key=self.style.key,
+                angle_names=tuple(a.name for a in self.config.angles),
+                taken_handles={*self.taken_handles, *taken, *refused},
+            )
+            if reserve is None or await reserve(persona.core.handle):
+                break
+            refused.add(persona.core.handle)
         run = SpawnRun(
             run_id=run_id,
             created_at=datetime.now(UTC),
@@ -359,6 +378,15 @@ class Spawner:
             uri = self.storage.save(incoming, f"{option.id}.mp3")
         return option.model_copy(update={"media_uri": uri, "sha256": digest})
 
+    async def remake_intro(self, run: SpawnRun) -> SpawnRun:
+        """The owner rejected the intro: a new plan and a new video (a new job key, paid on
+        purpose: the remake's allowance is on the spawn's cap)."""
+        run.intro = None
+        run.intro_plan = None
+        self._new_attempt(run, "intro")
+        await self._settle(run)
+        return run
+
     async def pick_if_needed(self, run: SpawnRun, look_id: UUID) -> SpawnRun:
         """The server's pick: by id (the API recorded which one). Done once."""
         if run.picked is None:
@@ -550,15 +578,16 @@ class Spawner:
     ) -> tuple[str, str]:
         backdrop = getattr(self.config.backdrop, where)
         subject = Subject(
-            character=persona.module.character_description,
+            # The safeguard (ADR 0014) follows the description inside the clause, where the
+            # LoRA's prompt was tested; paid media clients refuse a prompt without it.
+            character=f"{persona.module.character_description}, {FICTIONAL_PERSON}",
             action=view.action,
             setting=backdrop,
             shot_size=view.shot_size,
             accent=view.accent,
         )
         styled = self.style.image(subject)
-        # Paid media clients refuse a prompt that doesn't say it (ADR 0014).
-        return f"{styled.prompt} ({FICTIONAL_PERSON})", styled.negative
+        return styled.prompt, styled.negative
 
     def _reference(self, persona: Persona, name: str) -> str:
         return next(

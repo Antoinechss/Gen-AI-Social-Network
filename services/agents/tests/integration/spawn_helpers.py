@@ -26,6 +26,7 @@ from genai_social.spawn.pipeline import Spawner
 from genai_social.spawn.run import SpawnRun
 from genai_social.spawn.style import load_style
 from tests.integration.db import sql
+from tests.spawn_helpers import LORA_URL
 
 NOW = datetime(2026, 12, 13, 12, tzinfo=UTC)
 
@@ -85,6 +86,7 @@ class FakeImporter:
     def __init__(self, db: str) -> None:
         self._db = db
         self.imported: list[SpawnRun] = []
+        self.published: list[UUID] = []
 
     async def import_genial(self, spawn: object, run: SpawnRun) -> UUID:
         self.imported.append(run)
@@ -98,6 +100,10 @@ class FakeImporter:
             Jsonb({}),
         )
         return persona_id
+
+    async def publish_genial(self, persona_id: UUID, public: object) -> bool:
+        self.published.append(persona_id)
+        return True
 
 
 def fake_spawner(
@@ -114,7 +120,7 @@ def fake_spawner(
     media = FakeSpawnMedia(storage)
     return Spawner(
         config=config,
-        style=load_style(config),
+        style=load_style(config, LORA_URL),
         llm=FakeSpawnLLM(),
         judge=PublishingJudge(),
         media_for=lambda run_id: media,

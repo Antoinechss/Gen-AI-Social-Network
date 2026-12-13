@@ -46,10 +46,9 @@ persona: the global caps). The report lists what each step cost.
 
 ## Style
 
-`config/spawn.toml`: `[style] kind = "house"` (the owner's painted 2.5D direction of 2026-12-12, `house-v2`: a prompt only). The LoRA, when trained
-(docs/runbooks/style-lora.md): set `kind = "lora"` and, in `[style.lora]`, the `trigger` and the
-`weights_url`. Without them it refuses to start. The model ids and sizes are in `media.toml`
-(`image_lora`, `image_lora_with_references`, `lora_image_sizes`). Going back is the same line.
+**The spawn style is the trained LoRA** (`[style] kind = "lora"`, `[style.lora]` in `config/spawn.toml`: its own template and negative, trigger `gnl-style`, scale 1.0). Its weights' URL is `GENAI_STYLE_LORA_URL` in the environment (the owner sets it by hand: never in the repository, a test or an ADR); without it the commands and the worker refuse to start. Videos are made by Kling, which the LoRA doesn't touch: they get the house line. `kind = "house"` rolls back to the prompt-only style.
+
+The model ids and sizes of the LoRA's endpoints are in `media.toml` (`image_lora`, `image_lora_with_references`, `lora_image_sizes`); the house style's, painted 2.5D, is `house-v2` in the same file. Going back is the `kind` line.
 
 ## Running a step again
 

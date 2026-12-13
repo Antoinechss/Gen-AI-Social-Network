@@ -1,6 +1,6 @@
 # 0020: Creating a persona's voice needs the owner's approval
 
-- **Status:** Proposed
+- **Status:** Proposed. Amended by [0039](0039-voice-pick-as-approval.md): for a spawned genial, the spawner's pick of a designed voice is the approval.
 - **Date:** 2026-12-01
 - **Source:** the owner's request, issue #49
 

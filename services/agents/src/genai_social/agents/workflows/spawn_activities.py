@@ -11,7 +11,12 @@ from pydantic import BaseModel
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from genai_social.agents.reasoning.ports import PipelineDeps, ReviewContext, WorkflowRef
+from genai_social.agents.workflows.models import ReviewInput
+from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.personas.archive import set_archived
 from genai_social.spawn.importer import ImportNotBuilt
+from genai_social.spawn.intro_post import request_of, spec_of
 from genai_social.spawn.server import SpawnRuntime
 from genai_social.spawn.sweep import Swept
 
@@ -42,12 +47,22 @@ class Reaped(BaseModel):
 
 
 class SpawnActivities:
-    def __init__(self, runtime: SpawnRuntime) -> None:
+    def __init__(self, runtime: SpawnRuntime, deps: PipelineDeps | None = None) -> None:
+        """`deps`: the worker's, for the intro's review (the post, its approval hooks, the
+        public bucket)."""
         self._runtime = runtime
+        self._deps = deps
         self._swept: datetime | None = None
 
     def all(self) -> list[Callable[..., Awaitable[Any]]]:
-        return [self.dispatch, self.reap, self.run_phase]
+        return [
+            self.dispatch,
+            self.reap,
+            self.run_phase,
+            self.submit_intro,
+            self.intro_approved,
+            self.intro_rejected,
+        ]
 
     @activity.defn(name="spawn_dispatch")
     async def dispatch(self) -> list[SpawnClaim]:
@@ -103,6 +118,77 @@ class SpawnActivities:
         except Exception as exc:  # noqa: BLE001  (tried again in an hour)
             logger.error("spawn files not swept: %s", type(exc).__name__)
             return Swept()
+
+    # --- The owner's review of the intro ---
+
+    @activity.defn(name="spawn_submit_intro")
+    async def submit_intro(self, spawn_id: str) -> ReviewInput:
+        """Put the intro video among the posts waiting for review, under this workflow run,
+        so that the owner's decision in the admin's queue comes back here."""
+        deps = self._need_deps()
+        view = await self._runtime.queue.view(UUID(spawn_id))
+        if view is None or view.persona_id is None:
+            raise ApplicationError("no genial to review", non_retryable=True)
+        spawner = self._runtime.spawner_factory or self._runtime.build_spawner
+        run = await spawner(UUID(spawn_id)).store.load(spawn_id)
+        if run.intro is None:
+            raise ApplicationError("the intro isn't made", non_retryable=True)
+        persona = await deps.personas.get(view.persona_id)
+        request = request_of(persona, run.intro)
+        info = activity.info()
+        if not info.workflow_id or not info.workflow_run_id:
+            raise ApplicationError("not run by a workflow", non_retryable=True)
+        await deps.platform.submit_for_review(
+            request,
+            ReviewContext(
+                workflow=WorkflowRef(info.workflow_id, info.workflow_run_id),
+                spec=spec_of(persona, run.intro),
+            ),
+        )
+        return ReviewInput(persona=persona, request=request)
+
+    @activity.defn(name="spawn_intro_approved")
+    async def intro_approved(self, spawn_id: str) -> bool:
+        """The owner approved: the genial is public, the intro is its first post."""
+        deps, runtime = self._need_deps(), self._runtime
+        view = await runtime.queue.view(UUID(spawn_id))
+        if view is None or view.persona_id is None:
+            return False
+        done = await runtime.importer.publish_genial(view.persona_id, deps.public_media)
+        await runtime.queue.intro_approved(view.id, runtime.clock())
+        await runtime.ledger.release_hold(view.id)
+        return done
+
+    @activity.defn(name="spawn_intro_rejected")
+    async def intro_rejected(self, spawn_id: str) -> str:
+        """The first rejection means one free remake; the second archives the genial and
+        refunds the ticket. Returns `remake`, `final` or `stale`."""
+        runtime = self._runtime
+        view = await runtime.queue.view(UUID(spawn_id))
+        if view is None or view.persona_id is None:
+            return "stale"
+        outcome = await runtime.queue.intro_rejected(
+            view.id, runtime.clock(), float(runtime.settings.spawn_remake_usd)
+        )
+        if outcome == "final":
+            persona = await PostgresPersonaRepository(runtime.sessions).get(
+                view.persona_id
+            )
+            await set_archived(
+                runtime.sessions,
+                [persona.core.handle],
+                "The intro was rejected twice.",
+                "spawn",
+            )
+            await runtime.ledger.release_hold(view.id)
+        return outcome
+
+    def _need_deps(self) -> PipelineDeps:
+        if self._deps is None:
+            raise ApplicationError(
+                "the worker has no pipeline deps", non_retryable=True
+            )
+        return self._deps
 
     @activity.defn(name="spawn_run_phase")
     async def run_phase(self, spawn_id: str, phase: str, seq: int) -> str:

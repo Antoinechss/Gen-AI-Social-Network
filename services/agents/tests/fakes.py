@@ -600,8 +600,22 @@ class FakeLedger:
         return found.call_id, credit, day_start(found.ts) == day_start(r.ts)
 
     async def hold(
-        self, spawn_id: UUID, amount_usd: Decimal, ts: datetime, limits: BudgetLimits
+        self,
+        spawn_id: UUID,
+        amount_usd: Decimal,
+        ts: datetime,
+        limits: BudgetLimits,
+        *,
+        topup: bool = False,
     ) -> bool:
+        if topup:
+            old = self.reservations.get(hold_id(spawn_id))
+            if old is None:
+                return False
+            self.reservations[old.call_id] = replace(
+                old, worst_case_usd=old.worst_case_usd + amount_usd
+            )
+            return True
         reservation = CostReservation(
             call_id=hold_id(spawn_id),
             ts=ts,

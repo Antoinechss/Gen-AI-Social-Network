@@ -10,10 +10,14 @@ a status to its reason or expiry.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 
+from genai_social.db.agent_tables import PersonaRow
+from genai_social.db.api_tables import UserRow
 from genai_social.db.engine import Sessions
 from genai_social.db.spawn_tables import (
     SpawnRow,
@@ -168,6 +172,35 @@ class SpawnQueue:
                 .values(step=after)
             )
 
+    # --- Handles ---
+
+    async def taken_handles(self) -> frozenset[str]:
+        """Every handle a new genial must not take: the agents', the people's usernames
+        (a genial never takes a person's name) and the ones other spawns reserved."""
+        async with self._sessions() as session:
+            found = [
+                *await session.scalars(select(PersonaRow.handle)),
+                *await session.scalars(select(UserRow.username)),
+                *await session.scalars(
+                    select(SpawnRow.handle).where(SpawnRow.handle.is_not(None))
+                ),
+            ]
+        return frozenset(str(handle) for handle in found)
+
+    async def reserve_handle(self, spawn_id: UUID, handle: str) -> bool:
+        """Keep a handle for this spawn (unique over all spawns). False if another spawn
+        has it: the caller takes the next one."""
+        try:
+            async with self._sessions.begin() as session:
+                await session.execute(
+                    update(SpawnRow)
+                    .where(SpawnRow.id == spawn_id)
+                    .values(handle=handle)
+                )
+        except IntegrityError:
+            return False
+        return True
+
     # --- A phase ---
 
     async def view(self, spawn_id: UUID) -> SpawnView | None:
@@ -247,13 +280,92 @@ class SpawnQueue:
                     status="spawned",
                     step=None,
                     persona_id=persona_id,
-                    queued_phase=None,
+                    # The intro video is next: made now, then shown to the owner.
+                    queued_phase="intro",
+                    phase_seq=SpawnRow.phase_seq + 1,
                     claimed_at=None,
+                    intro_status="making",
                     hold_waiting_since=None,
                     updated_at=now,
                 )
             )
         return bool(done.rowcount)  # type: ignore[attr-defined]
+
+    async def intro_made(self, spawn_id: UUID, seq: int, now: datetime) -> bool:
+        """The intro video is made and goes to the owner for review."""
+        async with self._sessions.begin() as session:
+            done = await session.execute(
+                update(SpawnRow)
+                .where(
+                    SpawnRow.id == spawn_id,
+                    SpawnRow.phase_seq == seq,
+                    SpawnRow.status == "spawned",
+                )
+                .values(
+                    intro_status="in_review",
+                    queued_phase=None,
+                    claimed_at=None,
+                    updated_at=now,
+                )
+            )
+        return bool(done.rowcount)  # type: ignore[attr-defined]
+
+    async def intro_failed(self, spawn_id: UUID, seq: int, now: datetime) -> None:
+        """The intro could not be made (the provider failed, or the job may have been sent):
+        nothing is queued, so nothing is paid again; `pending` says it has none. The
+        genial stays, hidden, and the ticket stays consumed (the admin decides)."""
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(SpawnRow)
+                .where(SpawnRow.id == spawn_id, SpawnRow.phase_seq == seq)
+                .values(
+                    intro_status="pending",
+                    queued_phase=None,
+                    claimed_at=None,
+                    updated_at=now,
+                )
+            )
+
+    async def intro_approved(self, spawn_id: UUID, now: datetime) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(SpawnRow)
+                .where(SpawnRow.id == spawn_id)
+                .values(intro_status="approved", updated_at=now)
+            )
+
+    async def intro_rejected(
+        self, spawn_id: UUID, now: datetime, remake_usd: float
+    ) -> str:
+        """The owner rejected the intro. The first time it is made again for free (one
+        more video, with `remake_usd` more allowance on the spawn's cap): `remake`. The
+        second time the genial is archived by the caller and the ticket refunded:
+        `final`. Returns what happened, or `stale` for a spawn not waiting for a review."""
+        async with self._sessions.begin() as session:
+            row = await session.get(SpawnRow, spawn_id, with_for_update=True)
+            if row is None or row.intro_status != "in_review":
+                return "stale"
+            if row.intro_remakes_left > 0:
+                row.intro_remakes_left -= 1
+                row.intro_status = "remake"
+                row.extra_cap_usd = row.extra_cap_usd + Decimal(str(remake_usd))
+                row.queued_phase = "intro"
+                row.phase_seq += 1
+                row.claimed_at = None
+                row.updated_at = now
+                return "remake"
+            row.intro_status = "rejected"
+            row.ticket = "refunded"
+            row.updated_at = now
+            session.add(
+                SpawnTicketEventRow(
+                    id=uuid4(),
+                    spawn_id=spawn_id,
+                    state="refunded",
+                    reason="The intro was rejected twice.",
+                )
+            )
+            return "final"
 
     async def requeue(
         self,

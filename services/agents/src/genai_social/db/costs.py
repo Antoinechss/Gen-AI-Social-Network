@@ -177,10 +177,19 @@ class PostgresCostLedger:
         )
 
     async def hold(
-        self, spawn_id: UUID, amount_usd: Decimal, ts: datetime, limits: BudgetLimits
+        self,
+        spawn_id: UUID,
+        amount_usd: Decimal,
+        ts: datetime,
+        limits: BudgetLimits,
+        *,
+        topup: bool = False,
     ) -> bool:
         """Keep room in the spawn pool for what a spawn has left to make. False if the pool
-        can't hold it now (nothing is kept). Taken once: asking again changes nothing."""
+        can't hold it now (nothing is kept). Taken once: asking again changes nothing,
+        unless `topup` says to add `amount_usd` to what is kept (a remake's allowance)."""
+        if topup:
+            return await self._topped_up(spawn_id, amount_usd, ts, limits)
         reservation = CostReservation(
             call_id=hold_id(spawn_id),
             ts=ts,
@@ -201,6 +210,40 @@ class PostgresCostLedger:
             await self.reserve(reservation)
         except BudgetExceeded:
             return False
+        return True
+
+    async def _topped_up(
+        self, spawn_id: UUID, extra_usd: Decimal, ts: datetime, limits: BudgetLimits
+    ) -> bool:
+        async with self._sessions.begin() as session:
+            await session.execute(select(func.pg_advisory_xact_lock(LOCK_KEY)))
+            row = await session.get(CostEventRow, hold_id(spawn_id))
+            if row is None:
+                return False
+            spent = await _spent(session, None, ts, spawn_id)
+            probe = CostReservation(
+                call_id=hold_id(spawn_id),
+                ts=ts,
+                category="video",
+                provider="internal",
+                model="hold",
+                tier=None,
+                persona_id=None,
+                workflow_id=None,
+                run_id=None,
+                step=HOLD_STEP,
+                worst_case_usd=extra_usd,
+                langfuse_trace_id=None,
+                limits=limits,
+                spawn_id=spawn_id,
+            )
+            try:
+                check_limits(probe, spent)
+            except BudgetExceeded:
+                return False
+            row.cost_usd = _exact(row.cost_usd + extra_usd)
+            row.settled_at = None
+            row.ts = ts
         return True
 
     async def release_hold(self, spawn_id: UUID) -> None:
