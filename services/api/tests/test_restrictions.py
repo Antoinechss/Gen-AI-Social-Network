@@ -92,9 +92,12 @@ def test_a_muted_person_reads_and_reacts_but_cannot_comment_until_it_ends(
     assert datetime.fromisoformat(problem["until"]) == until
     assert world.count("comments") == 0
     api.put(f"/posts/{post}/reaction", me.token, json={"type": "like"})
+    # The API judges a mute by the database's clock (`now()`), so the test ends it by
+    # that clock too: the test process's own clock can differ from the database's by
+    # minutes (a docker VM that slept), which made a "one minute ago" still in force.
     world.sql(
-        "UPDATE platform.restrictions SET ends_at = %s WHERE id = %s",
-        ago(minutes=1),
+        "UPDATE platform.restrictions SET ends_at = now() - interval '1 minute' "
+        "WHERE id = %s",
         restriction,
     )
     api.post(f"/posts/{post}/comments", me.token, json={"text": "Hi"}, status=201)
