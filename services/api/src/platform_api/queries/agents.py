@@ -37,10 +37,12 @@ from platform_api.tables import (
     PostRow,
     PublicMediaRow,
     ReactionRow,
+    SpawnRow,
     SuggestionRow,
     UserRow,
     live_persona,
     live_post,
+    owned_persona,
 )
 
 
@@ -178,7 +180,7 @@ LIKES = (
 )
 
 
-def _select_profiles(user_id: UUID | None) -> Select[Any]:
+def _select_profiles(user_id: UUID | None, *, owned: bool = False) -> Select[Any]:
     following = (
         exists()
         .where(FollowRow.persona_id == PersonaRow.id, FollowRow.user_id == user_id)
@@ -207,7 +209,7 @@ def _select_profiles(user_id: UUID | None) -> Select[Any]:
             )
         ),
         *owner_columns(PersonaRow, user_id),
-    ).where(live_persona())
+    ).where(owned_persona() if owned else live_persona())
 
 
 def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
@@ -243,9 +245,22 @@ async def list_mine(
 ) -> schemas.Page[schemas.MyGenial]:
     """The genials this user spawned, newest first, with what only the owner sees."""
     query = (
-        _select_profiles(ctx.me)
+        _select_profiles(
+            ctx.me, owned=True
+        )  # also one waiting for its intro's approval
         .add_columns(
             PersonaRow.created_at,
+            PersonaRow.published_at,
+            select(SpawnRow.intro_status)
+            .where(SpawnRow.persona_id == PersonaRow.id)
+            .correlate(PersonaRow)
+            .scalar_subquery()
+            .label("intro_status"),
+            select(SpawnRow.intro_remakes_left)
+            .where(SpawnRow.persona_id == PersonaRow.id)
+            .correlate(PersonaRow)
+            .scalar_subquery()
+            .label("intro_remakes_left"),
             PersonaRow.owner_show_credit,
             PersonaRow.data["spawn"]["personality"].astext.label("spawn_personality"),
             PersonaRow.data["spawn"]["traits"].label("spawn_traits"),
@@ -288,10 +303,15 @@ def _mine(ctx: Context, row: Row[Any]) -> schemas.MyGenial:
         posts_count=row.posts_count,
         followers_count=row.followers_count,
         show_credit=row.owner_show_credit,
-        # Every genial served today is live. The intro review that can hide one comes with the
-        # spawn endpoints (docs/plans/spawn-wiring.md, PR 5 and 6).
-        visibility="public",
-        intro=schemas.MyGenialIntro(status="approved", remakes_left=1),
+        # Hidden until the owner approves the intro (`agent.personas.published_at`).
+        visibility="public" if row.published_at is not None else "hidden",
+        intro=schemas.MyGenialIntro(
+            status=row.intro_status
+            or ("approved" if row.published_at is not None else "pending"),
+            remakes_left=1
+            if row.intro_remakes_left is None
+            else row.intro_remakes_left,
+        ),
         angles=[],
         created_at=row.created_at,
     )

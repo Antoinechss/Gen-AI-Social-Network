@@ -136,7 +136,7 @@ def test_a_paying_command_without_max_usd_prints_its_estimate_and_sends_nothing(
     text = "\n".join(lines)
     assert code == 2
     assert (
-        "fal/fal-ai/kling-image/o3/text-to-image: 3 call(s) x USD 0.0280 = USD 0.0840"
+        "fal/blackforestlabs/flux-3/klein/base/text-to-image/lora: 3 call(s) x USD 0.0350 = USD 0.1050"
         in text
     )
     # Each look is checked (ADR 0040), and a failed one is drawn and checked once more.
@@ -145,7 +145,8 @@ def test_a_paying_command_without_max_usd_prints_its_estimate_and_sends_nothing(
     code, lines = command(tmp_path, "--paid", "angles", **paid)
     assert (
         code == 2
-        and "fal/fal-ai/kling-image/o3/image-to-image: 3 call(s)" in "\n".join(lines)
+        and "fal/blackforestlabs/flux-3/klein/base/edit-image/lora: 3 call(s)"
+        in "\n".join(lines)
     )
     code, lines = command(tmp_path, "--paid", "intro", **paid)
     text = "\n".join(lines)

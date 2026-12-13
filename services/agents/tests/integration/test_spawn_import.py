@@ -1,0 +1,329 @@
+"""The genial becomes part of the network: hidden until its owner approves its intro, the
+intro phase, its remake and the second rejection. Real database, fake backends: $0."""
+
+from decimal import Decimal
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import select
+
+from genai_social.db.agent_tables import MediaVoiceRow, PersonaRow
+from genai_social.db.costs import PostgresCostLedger
+from genai_social.db.engine import Sessions
+from genai_social.db.personas import PostgresPersonaRepository
+from genai_social.db.spawn_queue import SpawnQueue
+from genai_social.media.storage import LocalMediaStorage
+from genai_social.spawn.fakes import FakeSpawnMedia
+from genai_social.spawn.importing import SpawnImporter
+from genai_social.spawn.pg_store import PostgresSpawnStore
+from tests.integration.db import run_db, sql
+from tests.integration.spawn_helpers import NOW, row_of, spawn, user
+from tests.integration.test_spawn_phases import LIMITS, phases, pick, switch_on
+
+pytestmark = pytest.mark.integration
+
+
+class Public:
+    """The public bucket: remembers what was made public."""
+
+    def __init__(self) -> None:
+        self.published: list[str] = []
+
+    async def publish(self, uri: str) -> None:
+        self.published.append(uri)
+
+
+def importer_for(sessions: Sessions, folder: Path) -> SpawnImporter:
+    store = PostgresSpawnStore(sessions, folder / "runs")
+    return SpawnImporter(
+        sessions,
+        folder / "assets-root",
+        LocalMediaStorage(folder / "media"),
+        store.folder,
+        clock=lambda: NOW,
+    )
+
+
+async def finished(
+    sessions: Sessions, folder: Path, db: str, sid: UUID, importer: SpawnImporter
+) -> None:
+    await switch_on(sessions)
+    await phases(sessions, folder).run(sid, "looks", 0)
+    pick(db, sid)
+    assert (
+        await phases(sessions, folder, importer=importer).run(sid, "finish", 1)
+        == "done"
+    )
+
+
+def test_the_genial_is_made_hidden_with_its_owner_files_avatar_and_place(
+    db: str, tmp_path: Path
+) -> None:
+    owner = user(db)
+    sid = spawn(db, owner, show_credit=False)
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = importer_for(sessions, tmp_path)
+        await finished(sessions, tmp_path, db, sid, importer)
+        [(persona_id,)] = sql(db, "SELECT persona_id FROM platform.spawns")
+        persona = await PostgresPersonaRepository(sessions).get(persona_id)  # type: ignore[arg-type]
+        assert persona.core.status == "paused"
+        # The files are where the posting pipeline reads them.
+        files = tmp_path / "assets-root" / "assets" / "personas" / persona.core.handle
+        assert {p.name for p in files.iterdir()} >= {
+            "front.png",
+            "three_quarter.png",
+            "side.png",
+            "back.png",
+            "voice.mp3",
+        }
+        # Doing it again changes nothing.
+        again = await importer.import_genial(
+            await SpawnQueue(sessions).view(sid),  # type: ignore[arg-type]
+            await PostgresSpawnStore(sessions, tmp_path / "runs").load(str(sid)),
+        )
+        assert again == persona_id
+
+    run_db(db, scenario)
+    [(_handle, _status, owner_id, credit, published, data)] = sql(
+        db,
+        "SELECT handle, status, owner_user_id, owner_show_credit, published_at, data "
+        "FROM agent.personas",
+    )
+    assert owner_id == owner and credit is False
+    assert published is None  # hidden: the API shows it to nobody but its owner
+    assert data["spawn"]["personality"].startswith("Warm and calm")  # type: ignore[index]
+    assert data["spawn"]["story_start"].startswith("Wakes up")  # type: ignore[index]
+    assert sql(db, "SELECT count(*) FROM platform.agent_avatars") == [(1,)]
+    assert sql(db, "SELECT city, country FROM platform.agent_places") == [
+        ("Tokyo", "JP")
+    ]
+    assert sql(db, "SELECT count(*) FROM agent.voice_approvals") == [
+        (0,)
+    ]  # never handed over
+    assert row_of(db, sid, "status", "queued_phase", "intro_status") == (
+        "spawned",
+        "intro",
+        "making",
+    )
+
+
+def test_a_genial_is_never_visible_at_any_moment_of_its_import(
+    db: str, tmp_path: Path
+) -> None:
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = importer_for(sessions, tmp_path)
+        await finished(sessions, tmp_path, db, sid, importer)
+        async with sessions() as session:
+            rows = (await session.execute(select(PersonaRow.published_at))).all()
+        assert rows == [(None,)]
+
+    run_db(db, scenario)
+
+
+def test_publishing_makes_it_visible_publishes_the_avatar_and_hands_over_the_voice(
+    db: str, tmp_path: Path
+) -> None:
+    sid = spawn(db, user(db))
+    public = Public()
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = importer_for(sessions, tmp_path)
+        await finished(sessions, tmp_path, db, sid, importer)
+        [(persona_id,)] = sql(db, "SELECT persona_id FROM platform.spawns")
+        [(sha,)] = sql(db, "SELECT clip_sha256 FROM platform.spawn_approvals")
+        # The `create-voice` job made the provider's voice for the sample.
+        sql(
+            db,
+            "INSERT INTO platform.spawn_media_voices (provider, clip_sha256, voice_id) "
+            "VALUES ('fal', %s, 'voice-42'), ('fal', %s, 'someone elses')",
+            sha,
+            "f" * 64,
+        )
+        assert await importer.publish_genial(persona_id, public)  # type: ignore[arg-type]
+        assert not await importer.publish_genial(persona_id, public)  # type: ignore[arg-type]
+        async with sessions() as session:
+            voices = (await session.scalars(select(MediaVoiceRow))).all()
+        assert [(v.clip_sha256, v.voice_id) for v in voices] == [(sha, "voice-42")]
+
+    run_db(db, scenario)
+    [(published,)] = sql(db, "SELECT published_at FROM agent.personas")
+    assert published == NOW
+    assert len(public.published) == 2 and all(
+        u.endswith(".jpg") for u in public.published
+    )
+    assert sql(db, "SELECT count(*) FROM agent.voice_approvals") == [(0,)]
+
+
+def test_an_archived_genial_is_never_published(db: str, tmp_path: Path) -> None:
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = importer_for(sessions, tmp_path)
+        await finished(sessions, tmp_path, db, sid, importer)
+        sql(
+            db,
+            "UPDATE agent.personas SET archived_at = now(), archived_by = 'me', "
+            "archived_reason = 'test'",
+        )
+        [(persona_id,)] = sql(db, "SELECT persona_id FROM platform.spawns")
+        assert not await importer.publish_genial(persona_id, Public())  # type: ignore[arg-type]
+
+    run_db(db, scenario)
+    assert sql(db, "SELECT published_at IS NULL FROM agent.personas") == [(True,)]
+
+
+# --- The handle ---
+
+
+def test_a_genial_never_takes_a_name_that_is_taken(db: str, tmp_path: Path) -> None:
+    ada = user(db, "test_genial")  # a person already has the name the model would pick
+    first = spawn(db, user(db, "bob"))
+    second = spawn(db, user(db, "cyd"), queued_phase=None)
+
+    async def scenario(sessions: Sessions) -> None:
+        await switch_on(sessions)
+        await phases(sessions, tmp_path).run(first, "looks", 0)
+        sql(
+            db,
+            "UPDATE platform.spawns SET queued_phase = 'looks' WHERE id = %s",
+            second,
+        )
+        await phases(sessions, tmp_path).run(second, "looks", 0)
+
+    run_db(db, scenario)
+    handles = sql(db, "SELECT handle FROM platform.spawns ORDER BY created_at")
+    assert handles == [
+        ("test_genial_2",),
+        ("test_genial_3",),
+    ]  # never the person's, never twice
+    assert ada
+
+
+# --- The intro ---
+
+
+async def made_genial(
+    sessions: Sessions, folder: Path, db: str, sid: UUID
+) -> SpawnImporter:
+    importer = importer_for(sessions, folder)
+    await finished(sessions, folder, db, sid, importer)
+    return importer
+
+
+def test_the_intro_is_made_after_the_genial_and_goes_to_review(
+    db: str, tmp_path: Path
+) -> None:
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = await made_genial(sessions, tmp_path, db, sid)
+        outcome = await phases(sessions, tmp_path, importer=importer).run(
+            sid, "intro", 2
+        )
+        assert outcome == "done"
+        run = await PostgresSpawnStore(sessions, tmp_path / "runs").load(str(sid))
+        assert (
+            run.intro is not None and run.intro.seconds == 15 and not run.intro.silent
+        )
+
+    run_db(db, scenario)
+    assert row_of(db, sid, "status", "intro_status", "queued_phase") == (
+        "spawned",
+        "in_review",
+        None,
+    )
+
+
+def test_a_failed_intro_stays_without_one_and_is_never_sent_again(
+    db: str, tmp_path: Path
+) -> None:
+    from genai_social.agents.reasoning.context import StepFailed
+
+    sid = spawn(db, user(db))
+
+    class Broken(FakeSpawnMedia):
+        async def generate(self, *args: object, **kwargs: object) -> str:
+            raise StepFailed("the provider failed")
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = await made_genial(sessions, tmp_path, db, sid)
+        from tests.integration.spawn_helpers import fake_spawner
+
+        made = fake_spawner(sessions, tmp_path)
+        broken = Broken(LocalMediaStorage(tmp_path / "media"))
+        made.media_for = lambda run_id: broken
+        assert (
+            await phases(sessions, tmp_path, importer=importer, spawner=made).run(
+                sid, "intro", 2
+            )
+            == "failed"
+        )
+
+    run_db(db, scenario)
+    assert row_of(db, sid, "status", "intro_status", "queued_phase", "ticket") == (
+        "spawned",
+        "pending",
+        None,
+        "consumed",
+    )
+
+
+def test_a_first_rejection_means_a_free_remake_and_a_second_archives_and_refunds(
+    db: str, tmp_path: Path
+) -> None:
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = await made_genial(sessions, tmp_path, db, sid)
+        run = phases(sessions, tmp_path, importer=importer)
+        await run.run(sid, "intro", 2)
+        queue = SpawnQueue(sessions)
+        assert await queue.intro_rejected(sid, NOW, 2.5) == "remake"
+        assert await queue.intro_rejected(sid, NOW, 2.5) == "stale"  # not in review now
+        assert row_of(
+            db, sid, "intro_status", "queued_phase", "phase_seq", "extra_cap_usd"
+        ) == (
+            "remake",
+            "intro",
+            3,
+            Decimal("2.5"),
+        )
+        # The hold the finish kept is topped up by the remake's allowance, and the remake
+        # is made: the new video is a new job (an attempt more), the old plan is gone.
+        ledger = PostgresCostLedger(sessions)
+        await ledger.hold(sid, Decimal("2.6"), NOW, LIMITS)  # asked once: kept
+        assert await run.run(sid, "intro", 3) == "done"
+        loaded = await PostgresSpawnStore(sessions, tmp_path / "runs").load(str(sid))
+        assert loaded.attempts.get("intro") == 1 and loaded.intro is not None
+        assert await queue.intro_rejected(sid, NOW, 2.5) == "final"
+        assert await queue.intro_rejected(sid, NOW, 2.5) == "stale"
+
+    run_db(db, scenario)
+    assert row_of(db, sid, "intro_status", "ticket") == ("rejected", "refunded")
+    assert sql(
+        db, "SELECT state FROM platform.spawn_ticket_events ORDER BY created_at"
+    ) == [("refunded",)]
+
+
+def test_a_remake_that_the_pool_cannot_hold_waits(db: str, tmp_path: Path) -> None:
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = await made_genial(sessions, tmp_path, db, sid)
+        run = phases(sessions, tmp_path, importer=importer)
+        await run.run(sid, "intro", 2)
+        await SpawnQueue(sessions).intro_rejected(sid, NOW, 2.5)
+        from tests.integration.test_spawn_pool_ledger import spawn_call
+
+        ledger = PostgresCostLedger(sessions)
+        for _ in range(6):  # the pool is filled by others: 24 of 30, and a hold of 2.6
+            await ledger.reserve(spawn_call("4", uuid4(), limits=LIMITS, ts=NOW))
+        await ledger.reserve(spawn_call("3", uuid4(), limits=LIMITS, ts=NOW))
+        assert await run.run(sid, "intro", 3) == "waiting"
+
+    run_db(db, scenario)
+    assert row_of(db, sid, "intro_status", "queued_phase") == ("remake", "intro")

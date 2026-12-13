@@ -2,6 +2,7 @@
 the dispatcher claims what the API queued, a phase workflow runs it, the row says so. $0."""
 
 import asyncio
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -13,6 +14,7 @@ from genai_social.agents.workflows.spawn_workflow import (
     SpawnPhaseWorkflow,
 )
 from genai_social.agents.workflows.worker import build_worker
+from genai_social.container import build_storage
 from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.spawn_queue import SpawnQueue
@@ -109,7 +111,7 @@ def test_the_dispatcher_takes_a_spawn_from_the_queue_to_a_genial(
     assert row_of(db, sid, "ticket", "tries_used", "queued_phase") == (
         "consumed",
         1,
-        None,
+        "intro",  # the genial exists: its intro video is queued
     )
     assert len(importer.imported) == 1
 
@@ -219,3 +221,203 @@ def test_a_phase_workflow_runs_by_itself_and_ends(db: str, tmp_path: Path) -> No
 
     on_dev_server(scenario)
     assert status_of(db, sid) == "looks_ready"
+
+
+# --- The intro and the owner's review ---
+
+
+def reviewing(db: str) -> tuple[str, str]:
+    """(workflow id, run id) of the post waiting for review: where the admin's decision goes."""
+    [(workflow, run)] = sql(
+        db,
+        "SELECT workflow_id, workflow_run_id FROM platform.posts "
+        "WHERE status = 'pending_review'",
+    )
+    return str(workflow), str(run)
+
+
+def test_the_owner_approving_the_intro_makes_the_genial_public(
+    db: str, tmp_path: Path
+) -> None:
+    from genai_social.agents.workflows.models import ReviewDecision
+    from genai_social.container import open_deps
+    from genai_social.spawn.importing import SpawnImporter
+    from genai_social.spawn.pg_store import PostgresSpawnStore
+    from tests.integration.spawn_helpers import fake_spawner
+
+    sid = spawn(db, user(db))
+    settings = Settings(
+        database_url=db,
+        spawn_dir=tmp_path / "runs",
+        media_dir=tmp_path / "media",
+        assets_dir=tmp_path / "assets",
+        embedder_backend="fake",
+    )
+
+    async def scenario(client: Client) -> None:
+        engine = create_engine(db)
+        sessions = create_sessions(engine)
+        store = PostgresSpawnStore(sessions, tmp_path / "runs")
+        made = SpawnRuntime(
+            settings=settings,
+            sessions=sessions,
+            queue=SpawnQueue(sessions),
+            ledger=PostgresCostLedger(sessions),
+            config=load_spawn_config(),
+            importer=SpawnImporter(
+                sessions, tmp_path / "assets", build_storage(settings), store.folder
+            ),
+            spawner_factory=lambda spawn_id: fake_spawner(sessions, tmp_path),
+        )
+        queue_name = f"spawn-{uuid4()}"
+
+        async def reached(status: str) -> bool:
+            return status_of(db, sid) == status
+
+        async def intro_is(status: str) -> bool:
+            return row_of(db, sid, "intro_status")[0] == status
+
+        try:
+            async with (
+                open_deps(settings) as deps,
+                build_worker(client, deps, task_queue=queue_name, spawn=made),
+            ):
+                await made.queue.set_switch(True, reason="a test", by="the test")
+                await dispatch(client, queue_name)
+                await wait_until(lambda: reached("looks_ready"), "the looks")
+                pick(db, sid)
+                await dispatch(client, queue_name)
+                await wait_until(lambda: reached("spawned"), "the genial")
+                # Imported, and hidden: nobody sees it before its owner approves.
+                assert sql(db, "SELECT published_at IS NULL FROM agent.personas") == [
+                    (True,)
+                ]
+                await dispatch(client, queue_name)  # the intro video
+                await wait_until(lambda: intro_is("in_review"), "the intro")
+
+                async def posted() -> bool:
+                    return bool(
+                        sql(
+                            db,
+                            "SELECT 1 FROM platform.posts WHERE status = 'pending_review'",
+                        )
+                    )
+
+                await wait_until(posted, "the intro post waiting for review")
+                workflow, run = reviewing(db)
+                handle = client.get_workflow_handle(workflow, run_id=run)
+                await handle.signal("review", ReviewDecision(decision="approved"))
+                await wait_until(lambda: intro_is("approved"), "the approval")
+        finally:
+            await engine.dispose()
+
+    on_dev_server(scenario)
+    assert sql(db, "SELECT published_at IS NOT NULL FROM agent.personas") == [(True,)]
+    assert sql(db, "SELECT status, format FROM platform.posts") == [
+        ("published", "video")
+    ]
+    assert row_of(db, sid, "ticket", "intro_status") == ("consumed", "approved")
+
+
+def test_the_owner_rejecting_twice_archives_the_genial_and_refunds_the_ticket(
+    db: str, tmp_path: Path
+) -> None:
+    from genai_social.agents.workflows.models import ReviewDecision
+    from genai_social.container import open_deps
+    from genai_social.spawn.importing import SpawnImporter
+    from genai_social.spawn.pg_store import PostgresSpawnStore
+    from tests.integration.spawn_helpers import fake_spawner
+
+    sid = spawn(db, user(db))
+    settings = Settings(
+        database_url=db,
+        spawn_dir=tmp_path / "runs",
+        media_dir=tmp_path / "media",
+        assets_dir=tmp_path / "assets",
+        embedder_backend="fake",
+    )
+
+    async def scenario(client: Client) -> None:
+        engine = create_engine(db)
+        sessions = create_sessions(engine)
+        store = PostgresSpawnStore(sessions, tmp_path / "runs")
+        made = SpawnRuntime(
+            settings=settings,
+            sessions=sessions,
+            queue=SpawnQueue(sessions),
+            ledger=PostgresCostLedger(sessions),
+            config=load_spawn_config(),
+            importer=SpawnImporter(
+                sessions, tmp_path / "assets", build_storage(settings), store.folder
+            ),
+            spawner_factory=lambda spawn_id: fake_spawner(sessions, tmp_path),
+        )
+        queue_name = f"spawn-{uuid4()}"
+
+        async def intro_is(status: str) -> bool:
+            return row_of(db, sid, "intro_status")[0] == status
+
+        async def reached(status: str) -> bool:
+            return status_of(db, sid) == status
+
+        async def reject() -> None:
+            async def waiting() -> bool:
+                return bool(
+                    sql(
+                        db,
+                        "SELECT 1 FROM platform.posts WHERE status = 'pending_review'",
+                    )
+                )
+
+            await wait_until(waiting, "the intro post waiting for review")
+            workflow, run = reviewing(db)
+            await client.get_workflow_handle(workflow, run_id=run).signal(
+                "review", ReviewDecision(decision="rejected", reason="not them")
+            )
+
+        try:
+            async with (
+                open_deps(settings) as deps,
+                build_worker(client, deps, task_queue=queue_name, spawn=made),
+            ):
+                await made.queue.set_switch(True, reason="a test", by="the test")
+                await dispatch(client, queue_name)
+                await wait_until(lambda: reached("looks_ready"), "the looks")
+                pick(db, sid)
+                await dispatch(client, queue_name)
+                await wait_until(lambda: reached("spawned"), "the genial")
+                await dispatch(client, queue_name)
+                await wait_until(lambda: intro_is("in_review"), "the first intro")
+                await reject()
+                await wait_until(lambda: intro_is("remake"), "the remake")
+                # The remake is a second video, from a second plan, for free.
+                await dispatch(client, queue_name)
+                await wait_until(lambda: intro_is("in_review"), "the second intro")
+
+                async def second_post() -> bool:
+                    return bool(
+                        sql(
+                            db,
+                            "SELECT 1 FROM platform.posts WHERE status = 'pending_review'",
+                        )
+                    )
+
+                await wait_until(second_post, "the second intro waiting")
+                await reject()
+                await wait_until(lambda: intro_is("rejected"), "the second rejection")
+        finally:
+            await engine.dispose()
+
+    on_dev_server(scenario)
+    assert row_of(db, sid, "ticket", "intro_remakes_left", "extra_cap_usd") == (
+        "refunded",
+        0,
+        Decimal("2.5"),
+    )
+    assert sql(
+        db, "SELECT archived_at IS NOT NULL, published_at IS NULL FROM agent.personas"
+    ) == [(True, True)]
+    assert sql(db, "SELECT status FROM platform.posts ORDER BY created_at") == [
+        ("rejected",),
+        ("rejected",),
+    ]

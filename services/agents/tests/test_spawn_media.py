@@ -236,7 +236,7 @@ def spawner_for(made: Lab, folder: Path) -> Spawner:
     config = load_spawn_config()
     return Spawner(
         config=config,
-        style=load_style(config),
+        style=load_style(config, "https://example.invalid/test-style.safetensors"),
         llm=FakeSpawnLLM(),
         judge=PublishingJudge(),
         media_for=lambda run_id: made.client,

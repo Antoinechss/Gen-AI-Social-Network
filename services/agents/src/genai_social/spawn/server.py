@@ -27,6 +27,7 @@ from genai_social.spawn.fakes import (
     FakeVoiceDesigner,
 )
 from genai_social.spawn.importer import Importer, UnbuiltImporter
+from genai_social.spawn.importing import SpawnImporter
 from genai_social.spawn.pg_store import PostgresSpawnStore
 from genai_social.spawn.phases import SpawnPhases
 from genai_social.spawn.pipeline import Spawner
@@ -99,13 +100,19 @@ class SpawnRuntime:
             importer=self.importer,
             limits=self.limits(),
             hold_usd=self.settings.spawn_hold_usd,
+            remake_usd=self.settings.spawn_remake_usd,
             clock=self.clock,
         )
 
     def build_spawner(self, spawn_id: UUID) -> Spawner:
         settings = self.settings
         config = self.config
-        style = load_style(config)
+        style = load_style(
+            config,
+            settings.style_lora_url.get_secret_value()
+            if settings.style_lora_url
+            else "",
+        )
         store = PostgresSpawnStore(self.sessions, settings.spawn_dir)
         storage = build_storage(settings)
         real_llm = settings.llm_backend == "litellm"
@@ -235,13 +242,17 @@ async def open_spawn_runtime(
 ) -> AsyncIterator[SpawnRuntime]:
     engine = create_engine(settings.database_url)
     sessions = create_sessions(engine)
+    store = PostgresSpawnStore(sessions, settings.spawn_dir)
     runtime = SpawnRuntime(
         settings=settings,
         sessions=sessions,
         queue=SpawnQueue(sessions),
         ledger=PostgresCostLedger(sessions),
         config=load_spawn_config(),
-        importer=importer or UnbuiltImporter(),
+        importer=importer
+        or SpawnImporter(
+            sessions, settings.assets_dir, build_storage(settings), store.folder
+        ),
     )
     try:
         yield runtime

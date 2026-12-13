@@ -27,6 +27,7 @@ from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from genai_social.agents.workflows.spawn_activities import SpawnActivities
 from genai_social.agents.workflows.spawn_workflow import (
     SpawnDispatchWorkflow,
+    SpawnIntroReviewWorkflow,
     SpawnPhaseWorkflow,
 )
 from genai_social.container import open_deps
@@ -43,6 +44,7 @@ WORKFLOWS = [
     ImportedPostWorkflow,
     SpawnDispatchWorkflow,
     SpawnPhaseWorkflow,
+    SpawnIntroReviewWorkflow,
 ]
 
 logger = logging.getLogger(__name__)
@@ -66,7 +68,7 @@ def build_worker(
             *MetricsActivities(deps).all(),
             *CostActivities(deps).all(),
             *MediaSyncActivities(deps).all(),
-            *(SpawnActivities(spawn).all() if spawn else []),
+            *(SpawnActivities(spawn, deps).all() if spawn else []),
         ],
     )
 

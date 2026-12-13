@@ -52,3 +52,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0038: A spawn form is judged as a `spawn`; the suggestions leftovers go](0038-spawn-moderation-kind.md) | Accepted, amends 0030 and 0034, applies 0037 |
 | [0040: Spawned looks are checked before they are shown; candidates are served privately](0040-spawn-look-check-and-private-files.md) | Accepted, amends 0018 and 0032, amended by 0041 |
 | [0041: The API reads a spawn's private candidate files with a read-only key](0041-api-reads-spawn-candidates.md) | Accepted, amends 0018 and 0040 |
+| [0039: A spawner's pick of a designed voice is its approval](0039-voice-pick-as-approval.md) | Accepted, amends 0020 |

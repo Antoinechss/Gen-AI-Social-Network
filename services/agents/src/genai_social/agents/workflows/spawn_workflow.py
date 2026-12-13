@@ -14,6 +14,12 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
+    from genai_social.agents.workflows.activities import PostingActivities
+    from genai_social.agents.workflows.common import (
+        DEFAULT_RETRY,
+        DEFAULT_TIMEOUT,
+    )
+    from genai_social.agents.workflows.models import ReviewDecision, ReviewInput
     from genai_social.agents.workflows.spawn_activities import (
         NOT_BUILT,
         Reaped,
@@ -37,12 +43,93 @@ PHASE_RETRY = RetryPolicy(
 class SpawnPhaseWorkflow:
     @workflow.run
     async def run(self, spawn_id: str, phase: str, seq: int) -> str:
-        return await workflow.execute_activity_method(
+        outcome: str = await workflow.execute_activity_method(
             SpawnActivities.run_phase,
             args=[spawn_id, phase, seq],
             start_to_close_timeout=PHASE_TIMEOUT,
             retry_policy=PHASE_RETRY,
         )
+        if phase == "intro" and outcome == "done":
+            # The video is made: it goes to its owner. One review per intro made.
+            try:
+                await workflow.start_child_workflow(
+                    SpawnIntroReviewWorkflow.run,
+                    spawn_id,
+                    id=f"spawn-{spawn_id}-review-{seq}",
+                    parent_close_policy=workflow.ParentClosePolicy.ABANDON,
+                )
+            except WorkflowAlreadyStartedError:
+                pass
+        return outcome
+
+
+REVIEW_WAIT = timedelta(days=30)
+"""How long the owner may take to look at an intro. Nothing happens when it passes: the
+post stays in the queue, and the spawn is not charged anything more."""
+
+
+@workflow.defn
+class SpawnIntroReviewWorkflow:
+    """The intro video as a post waiting for its owner. It is signalled by the admin's
+    review queue like any post (`review`); approving makes the genial public, rejecting
+    it once makes the video again, and twice archives the genial and refunds the ticket."""
+
+    def __init__(self) -> None:
+        self._decision: ReviewDecision | None = None
+
+    @workflow.run
+    async def run(self, spawn_id: str) -> str:
+        review: ReviewInput = await workflow.execute_activity_method(
+            SpawnActivities.submit_intro,
+            spawn_id,
+            start_to_close_timeout=DISPATCH_TIMEOUT,
+            retry_policy=PHASE_RETRY,
+        )
+        try:
+            await workflow.wait_condition(
+                lambda: self._decision is not None, timeout=REVIEW_WAIT
+            )
+        except TimeoutError:
+            return "waiting"
+        decision = self._decision
+        assert decision is not None
+        if decision.decision == "approved":
+            await workflow.execute_activity_method(
+                PostingActivities.on_post_approved,
+                review,
+                start_to_close_timeout=DEFAULT_TIMEOUT,
+                retry_policy=DEFAULT_RETRY,
+            )
+            await workflow.execute_activity_method(
+                SpawnActivities.intro_approved,
+                spawn_id,
+                start_to_close_timeout=DEFAULT_TIMEOUT,
+                retry_policy=DEFAULT_RETRY,
+            )
+            return "approved"
+        await workflow.execute_activity_method(
+            PostingActivities.on_post_rejected,
+            review.model_copy(update={"reason": decision.reason}),
+            start_to_close_timeout=DEFAULT_TIMEOUT,
+            retry_policy=DEFAULT_RETRY,
+        )
+        outcome: str = await workflow.execute_activity_method(
+            SpawnActivities.intro_rejected,
+            spawn_id,
+            start_to_close_timeout=DEFAULT_TIMEOUT,
+            retry_policy=DEFAULT_RETRY,
+        )
+        return outcome
+
+    @workflow.signal
+    def review(self, decision: ReviewDecision) -> None:
+        """The admin's decision, sent as to a PostWorkflow (the signal's name)."""
+        if self._decision is None:
+            self._decision = decision
+
+    @workflow.query
+    def status(self) -> str:
+        return "decided" if self._decision else "awaiting_review"
 
 
 @workflow.defn

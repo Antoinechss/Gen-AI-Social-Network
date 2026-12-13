@@ -1,0 +1,197 @@
+"""A spawned genial becomes part of the network (docs/plans/spawn-wiring.md, PR 5).
+
+Two steps, both safe to repeat:
+
+- **`import_genial`** (the end of the `finish` phase): the persona row, its files in the
+  assets folder the posting pipeline reads, its voice clip, its place on the map and its
+  avatar (kept private). The genial is *hidden*: `published_at` is NULL, so the API shows it
+  to nobody but its owner, and `status` stays `paused`, so it has no schedule.
+- **`publish_genial`** (when the owner approves its intro): `published_at` is set, the avatar
+  becomes public, and the voice the spawn made is handed to the genial.
+
+Never a voice approval: the one the spawner gave is for the spawn's `create-voice` job
+only (ADR 0039). The genial gets the *voice id* that job made, and nothing more."""
+
+import asyncio
+import contextlib
+import hashlib
+import shutil
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import UUID, uuid5
+
+from sqlalchemy import and_, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from genai_social.agents.reasoning.ports import PublicMedia
+from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.schemas.shared import ASSETS_ROOT
+from genai_social.db.agent_tables import MediaVoiceRow, PersonaRow
+from genai_social.db.engine import Sessions
+from genai_social.db.personas import PERSONA_SCHEMA_VERSION
+from genai_social.db.places import PostgresAgentPlaces
+from genai_social.db.platform_tables import AgentAvatarRow
+from genai_social.db.spawn_queue import SpawnView
+from genai_social.db.spawn_tables import (
+    SpawnApprovalRow,
+    SpawnMediaVoiceRow,
+    SpawnRow,
+)
+from genai_social.media.frames import square_jpeg
+from genai_social.media.storage import SCHEME, MediaStorage
+from genai_social.places.gazetteer import gazetteer
+from genai_social.spawn.run import SpawnRun
+
+AVATAR_SIDE = 512
+FRONT = "front.png"
+
+
+class SpawnImporter:
+    def __init__(
+        self,
+        sessions: Sessions,
+        assets_dir: Path,
+        storage: MediaStorage,
+        folder_of: Callable[[str], Path],
+        places: PostgresAgentPlaces | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._sessions = sessions
+        self._assets = assets_dir
+        self._storage = storage
+        self._folder_of = folder_of
+        self._places = places or PostgresAgentPlaces(sessions)
+        self._clock = clock
+
+    async def import_genial(self, spawn: SpawnView, run: SpawnRun) -> UUID:
+        persona = run.persona
+        await asyncio.to_thread(self._files, run)
+        await self._persona(persona, spawn, run)
+        await self._avatar(persona)
+        await self._place(persona, run)
+        return persona.core.id
+
+    # --- The files: where the posting pipeline reads them ---
+
+    def _files(self, run: SpawnRun) -> None:
+        handle = run.persona.core.handle
+        source = self._folder_of(run.run_id) / ASSETS_ROOT / handle
+        target = self._assets / ASSETS_ROOT / handle
+        target.mkdir(parents=True, exist_ok=True)
+        for file in sorted(source.glob("*")):
+            if file.is_file():
+                shutil.copyfile(file, target / file.name)
+
+    # --- The persona row ---
+
+    async def _persona(self, persona: Persona, spawn: SpawnView, run: SpawnRun) -> None:
+        """Written with `published_at` NULL from the first statement: there is never a
+        moment when the API could show it. Owner and credit, and what only the owner sees
+        (`data["spawn"]`, read by `GET /me/genials`), are set with it."""
+        data = persona.model_dump(mode="json")
+        form = spawn.form or {}
+        data["spawn"] = {
+            "personality": str(form.get("personality", ""))[:400],
+            "story_start": str(form.get("story", ""))[:400],
+        }
+        values = {
+            "handle": persona.core.handle,
+            "status": "paused",  # no schedule until entitlements say so (PR 5c)
+            "archetype": persona.core.archetype,
+            "data": data,
+            "schema_version": PERSONA_SCHEMA_VERSION,
+            "owner_user_id": spawn.user_id,
+            "owner_show_credit": spawn.show_credit,
+        }
+        statement = insert(PersonaRow).values(
+            id=persona.core.id, published_at=None, **values
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=[PersonaRow.id],
+            set_=values,  # never `published_at`
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(statement)
+
+    # --- The avatar: made now, public at the approval ---
+
+    async def _avatar(self, persona: Persona) -> None:
+        front = self._assets / ASSETS_ROOT / persona.core.handle / FRONT
+        data = await asyncio.to_thread(square_jpeg, front, AVATAR_SIDE)
+        name = f"{uuid5(persona.core.id, hashlib.sha256(data).hexdigest())}.jpg"
+        with self._storage.incoming() as incoming:
+            incoming.write_bytes(data)
+            self._storage.save(incoming, name)
+        row = insert(AgentAvatarRow).values(persona_id=persona.core.id, name=name)
+        async with self._sessions.begin() as session:
+            await session.execute(
+                row.on_conflict_do_update(
+                    index_elements=[AgentAvatarRow.persona_id],
+                    set_={"name": name, "updated_at": row.excluded.updated_at},
+                )
+            )
+
+    # --- The place: a city or a country, never more precise ---
+
+    async def _place(self, persona: Persona, run: SpawnRun) -> None:
+        city = run.form.city
+        # The city as the app's search names it ("Tokyo, Japan") says its own country; the
+        # persona's is the fallback for a bare name.
+        country = persona.core.location.country if persona.core.location else None
+        place = gazetteer().resolve(city) or gazetteer().resolve(city, country)
+        if place is not None:
+            await self._places.save(persona.core.id, place, None, None)
+
+    # --- The owner approved the intro ---
+
+    async def publish_genial(self, persona_id: UUID, public: PublicMedia) -> bool:
+        """The genial becomes visible. Safe to repeat. False if there was nothing to
+        publish (the genial is archived, or already public)."""
+        async with self._sessions.begin() as session:
+            done = await session.execute(
+                update(PersonaRow)
+                .where(
+                    PersonaRow.id == persona_id,
+                    PersonaRow.published_at.is_(None),
+                    PersonaRow.archived_at.is_(None),
+                )
+                .values(published_at=self._clock())
+            )
+            avatar = await session.scalar(
+                select(AgentAvatarRow.name).where(
+                    AgentAvatarRow.persona_id == persona_id
+                )
+            )
+            await self._hand_over_voice(session, persona_id)
+        if avatar is not None:  # a failure is repaired by the media sync
+            with contextlib.suppress(Exception):
+                await public.publish(f"{SCHEME}{avatar}")
+        return bool(done.rowcount)  # type: ignore[attr-defined]
+
+    async def _hand_over_voice(self, session: AsyncSession, persona_id: UUID) -> None:
+        """The provider's voice the spawn made becomes the genial's (the voice id only: no
+        approval is handed over, so no second voice can be made from the same sample)."""
+        made = await session.scalars(
+            select(SpawnMediaVoiceRow)
+            .join(
+                SpawnApprovalRow,
+                and_(
+                    SpawnApprovalRow.provider == SpawnMediaVoiceRow.provider,
+                    SpawnApprovalRow.clip_sha256 == SpawnMediaVoiceRow.clip_sha256,
+                ),
+            )
+            .join(SpawnRow, SpawnRow.id == SpawnApprovalRow.spawn_id)
+            .where(SpawnRow.persona_id == persona_id)
+        )
+        for voice in made:
+            await session.execute(
+                insert(MediaVoiceRow)
+                .values(
+                    provider=voice.provider,
+                    clip_sha256=voice.clip_sha256,
+                    voice_id=voice.voice_id,
+                )
+                .on_conflict_do_nothing()
+            )

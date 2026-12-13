@@ -145,12 +145,20 @@ class Settings(BaseSettings):
     """GENAI_PERSONA_DAILY_BUDGET_EUR: each persona's cap per UTC day, instead of the
     daily_budget_eur in its JSON (ADR 0028)."""
 
+    style_lora_url: SecretStr | None = None
+    """GENAI_STYLE_LORA_URL: the trained style LoRA's weights URL (https), on fal's CDN. That
+    CDN is public by default and this repository is public: the URL is never in a file, a
+    test or an ADR, only here, and is never printed."""
     spawn_daily_usd: Decimal = Field(default=Decimal(30), gt=0)
     """GENAI_SPAWN_DAILY_USD: the spawn pool's daily limit in USD (docs/plans/spawn-wiring.md):
     every call made for spawning a genial counts here, and never in the agents' budgets."""
     spawn_hold_usd: Decimal = Field(default=Decimal("2.6"), gt=0)
     """GENAI_SPAWN_HOLD_USD: what is kept in the pool when a spawn's look and voice are picked
     (the worst case of what is left to make), so that the spawner never fails on a cap."""
+    spawn_remake_usd: Decimal = Field(default=Decimal("2.5"), ge=0)
+    """GENAI_SPAWN_REMAKE_USD: what a rejected intro's free remake adds to the spawn's cap and
+    keeps in the pool (the owner's decision of 2026-12-12): the hard total per spawn is
+    the cap plus this."""
     spawn_max_running: int = Field(default=3, ge=1)
     """GENAI_SPAWN_MAX_RUNNING: spawns whose phase runs at the same time, overall."""
     spawn_cap_usd: Decimal = Field(default=Decimal(4), gt=0)

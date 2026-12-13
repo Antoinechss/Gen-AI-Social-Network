@@ -56,7 +56,10 @@ async def open_spawner(
     it), BackendNotReady for a media backend that can't do a spawn (Replicate has no
     voices)."""
     config = config or load_spawn_config()
-    style = load_style(config)
+    style = load_style(
+        config,
+        settings.style_lora_url.get_secret_value() if settings.style_lora_url else "",
+    )
     store = RunStore(settings.spawn_dir)
     storage = build_storage(settings)
     real_llm = settings.llm_backend == "litellm"

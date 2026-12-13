@@ -15,10 +15,12 @@ city_max = 100
 # Woman, man, non-binary, or the person's own words.
 gender_max = 30
 
-# The style is one pluggable step: `kind` picks it. "house" is the owner's painted 2.5D direction (a
-# prompt, painted 2.5D since 2026-12-12). "lora" is for later: a style LoRA, by config, needs its trigger word and weights.
+# The style is one pluggable step: `kind` picks it. "lora" is the owner's trained style LoRA
+# (2026-12-13, docs/handoff/style-lora-for-session-1.md): it needs the weights' URL in
+# GENAI_STYLE_LORA_URL (never in this file) and refuses to start without it. "house" is the
+# prompt-only painted 2.5D direction, kept so that each can roll back alone.
 [style]
-kind = "house"
+kind = "lora"
 
 [style.house]
 key = "house-v2"
@@ -33,11 +35,14 @@ video_line = "Painted 2.5D illustration in motion, ink linework, grainy painted 
 
 [style.lora]
 key = "lora-v1"
-# Filled in when the LoRA is trained (docs/runbooks/style-lora.md). Its model ids are in
-# media.toml (image_lora, image_lora_with_references): fal's FLUX 3 Klein endpoints.
-trigger = ""
-weights_url = ""
+# Trained 2026-12-13 on FLUX 3 Klein (docs/plans/style-lora.md). Its model ids are in media.toml
+# (image_lora, image_lora_with_references). The owner's pick: scale 1.0 (at 1.2 the same seed
+# gave another build and other clothes), the prompt of variant A, and the negative prompt that
+# was tested (fal's own `negative_prompt` field). The weights' URL: GENAI_STYLE_LORA_URL.
+trigger = "gnl-style"
 scale = 1.0
+template = "Stylized 3D animated film still, hand-painted texture, visible brush and print grain in the shading, subtle ink linework on edges, graphic directional lighting with crisp shadows, muted palette with [accent] accents, grounded slightly stylized proportions, normal-sized eyes, [character], [action], [setting], candid off-centre framing, [shot_size], three-dimensional rounded forms, real depth and volume, soft directional light with cast shadows, rim light, painted textures on 3D shapes."
+negative = "glossy, plastic skin, airbrushed, big round eyes, chibi, cute, baby face, toothy grin, bokeh, golden hour glow, oversaturated, centred portrait, symmetrical face, photorealistic, text, logo, watermark, shop signs, lettering"
 
 # The three options of the first look: front view, each with its own accent colour and
 # attitude (the brief: expressions with attitude, never the same one twice).

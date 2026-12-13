@@ -31,6 +31,10 @@ FORM: dict[str, Any] = {
 }
 
 
+LORA_URL = "https://example.invalid/test-style.safetensors"
+"""A stand-in: the real weights' URL is never in the repository."""
+
+
 def form(**changes: Any) -> SpawnForm:
     return SpawnForm.model_validate(FORM | changes)
 
@@ -50,7 +54,7 @@ class Lab:
         self.store = RunStore(folder / "runs")
         self.spawner = Spawner(
             config=self.config,
-            style=load_style(self.config),
+            style=load_style(self.config, LORA_URL),
             llm=self.llm,
             judge=self.judge,
             media_for=lambda run_id: self.media,

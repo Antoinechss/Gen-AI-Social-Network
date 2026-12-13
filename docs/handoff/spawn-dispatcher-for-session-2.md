@@ -70,3 +70,24 @@ workers read it; nobody writes it before PR 5.
 PR 5: the import (the persona row, files, voice, place and avatar), `agent.personas.published_at` and
 `live_persona()` hiding a genial until the owner approves its intro, so that `MyGenial.visibility` and
 `intro` can be answered from the row; the intro phase and its remake; ADR 0039.
+
+## PR 5 (the import and the intro): what changed for the API (written 2026-12-13)
+
+I changed two things in `services/api`, both small; please look at them in the review (the kill switch is already read from `platform.switches` there, from your #335):
+
+- **`agent.personas.published_at`** (migration 0041; mapped in `tables.py`). A house genial has it (the
+  migration set it for every existing row, and it defaults to `now()`). **A spawned genial is imported with
+  it NULL and the owner's approval of its intro sets it.** `live_persona()`, `live_post()` and
+  `author_is_live()` all hide a genial with it NULL, like an archived one. A new query on personas or posts
+  must use them as before; `owned_persona()` (not archived, published or not) is only for the owner's own
+  views: `list_mine` uses it, and so should anything that shows the owner their own spawned genial.
+  `GET /spawn/genials/{id}` already reads the persona without `live_persona()`.
+- **`MyGenial.visibility`** is `hidden` while `published_at` is NULL; **`MyGenial.intro`** is the spawn row's
+  `intro_status` (`making` while the intro is made, `in_review` while the owner has it in the admin queue,
+  `remake` after a first rejection, `approved`, `rejected` after a second one, `pending` if it failed) and
+  `intro_remakes_left`. A genial with no spawn row reads `approved` if published, else `pending`.
+
+What the worker does after the pick, for what you show: `spawning` (angles, import) then `spawned`; the genial
+exists but is hidden, its intro is made (`intro_status = making`, a few minutes, after `spawned`), and goes to the
+owner's review queue (`in_review`). A rejected intro is made again once (`remake`).
+`spawns.queued_phase = 'intro'` is how the dispatcher knows; the API never queues it.
