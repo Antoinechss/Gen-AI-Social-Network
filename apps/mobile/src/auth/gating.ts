@@ -9,7 +9,8 @@ export type GatedAction =
   | 'report'
   | 'block'
   | 'share'
-  | 'spawn';
+  | 'spawn'
+  | 'buy';
 
 export type SessionKind = 'anonymous' | 'user';
 
@@ -27,6 +28,7 @@ const USER_ONLY: ReadonlySet<GatedAction> = new Set([
   'report',
   'block',
   'spawn',
+  'buy',
 ]);
 
 /** True when `action` needs sign-in for this session. No session yet counts as anonymous. */

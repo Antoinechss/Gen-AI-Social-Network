@@ -1,15 +1,58 @@
-import { useEffect } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 
+import { useBuyPack, useSetPlan, useSparks } from '@/api/hooks/plans';
+import { errorMessage } from '@/api/errors';
+import { useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
 import { Button, Text } from '@/components/ui';
-import { DEMO_NOTE, PACKS, PLANS, SPARKS_LINE, SPARK_COSTS, euro, usePlans } from '@/lib/plans';
+import { useAttemptKey } from '@/lib/attemptKey';
+import { DEMO_NOTE, PACKS, PLANS, SPARKS_LINE, SPARK_COSTS, euro } from '@/lib/plans';
+import { useOwnedGenials, type MyGenial } from '@/lib/spawn/myGenials';
 import { colors, radius, space } from '@/theme';
 
-/** Plans and Sparks, simulated: "Buy" records the choice on this phone and charges nothing. */
+/**
+ * Plans and Sparks, simulated: "Buy" asks the API to start the plan for one of your genials or
+ * to add the pack to your Sparks, and charges nothing. `?handle=` opens it for that genial.
+ */
 export default function PlansScreen() {
-  const { plan, sparks, hydrate, buyPlan, buyPack } = usePlans();
-  useEffect(() => void hydrate(), [hydrate]);
+  const { handle } = useLocalSearchParams<{ handle?: string }>();
+  const gate = useGate();
+  const genials = useOwnedGenials().filter((genial) => genial.allowance !== null);
+  const [picked, setPicked] = useState<string | null>(handle ?? null);
+  const genial: MyGenial | null =
+    genials.find((g) => g.id === picked) ?? genials.find((g) => g.live) ?? genials[0] ?? null;
+
+  const sparks = useSparks();
+  const buyPack = useBuyPack();
+  const setPlan = useSetPlan(genial?.id ?? '');
+  const packKey = useAttemptKey();
+  const [error, setError] = useState<string | null>(null);
+
+  const current = genial?.allowance?.plan?.name ?? null;
+  const canBuyPlan = genial !== null && genial.live;
+  const balance = sparks.data?.balance ?? 0;
+
+  const choosePlan = (name: (typeof PLANS)[number]['key']) =>
+    gate('buy', () => {
+      setError(null);
+      setPlan.mutate(name, { onError: (e) => setError(errorMessage(e)) });
+    });
+  const choosePack = (pack: (typeof PACKS)[number]) =>
+    gate('buy', () => {
+      setError(null);
+      buyPack.mutate(
+        { pack: pack.key, key: packKey.key() },
+        {
+          onSuccess: () => packKey.settle(),
+          onError: (e) => {
+            packKey.settle(e);
+            setError(errorMessage(e));
+          },
+        },
+      );
+    });
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -19,14 +62,39 @@ export default function PlansScreen() {
           {DEMO_NOTE}
         </Text>
       </View>
+      {error ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
 
       <Text variant="title" accessibilityRole="header">
         Plans
       </Text>
+      {genials.length > 1 ? (
+        <View style={styles.picker}>
+          {genials.map((g) => (
+            <Button
+              key={g.id}
+              title={g.name}
+              variant={g.id === genial?.id ? 'primary' : 'secondary'}
+              accessibilityState={{ selected: g.id === genial?.id }}
+              onPress={() => setPicked(g.id)}
+            />
+          ))}
+        </View>
+      ) : null}
+      <Text tone="secondary">
+        {genial === null
+          ? 'A plan is for one of your genials. Spawn one first.'
+          : !genial.live
+            ? `${genial.name} can have a plan once its intro is approved.`
+            : `A plan for ${genial.name}.`}
+      </Text>
       {PLANS.map((item) => {
-        const current = plan === item.key;
+        const chosen = canBuyPlan && current === item.key;
         return (
-          <View key={item.key} style={[styles.card, current && styles.current]}>
+          <View key={item.key} style={[styles.card, chosen && styles.current]}>
             <View style={styles.row}>
               <Text variant="heading" accessibilityRole="header">
                 {item.name}
@@ -40,21 +108,22 @@ export default function PlansScreen() {
                 <Text style={styles.includeText}>{line}</Text>
               </View>
             ))}
-            {current ? (
+            {chosen ? (
               <Text variant="smallStrong" accessibilityLiveRegion="polite">
-                Your choice on this phone. {DEMO_NOTE}.
+                {genial?.name} has this plan, until{' '}
+                {untilText(genial?.allowance?.plan?.valid_until)}. {DEMO_NOTE}.
               </Text>
             ) : null}
             <Button
-              title={current ? 'Chosen' : 'Buy'}
-              variant={current ? 'secondary' : 'primary'}
-              disabled={current}
+              title={chosen ? 'Chosen' : 'Buy'}
+              variant={chosen ? 'secondary' : 'primary'}
+              disabled={chosen || !canBuyPlan || setPlan.isPending}
               accessibilityLabel={
-                current
+                chosen
                   ? `${item.name}, chosen`
                   : `Buy ${item.name}, ${euro(item.cents)} a month. ${DEMO_NOTE}`
               }
-              onPress={() => void buyPlan(item.key)}
+              onPress={() => choosePlan(item.key)}
             />
           </View>
         );
@@ -74,7 +143,7 @@ export default function PlansScreen() {
         </Text>
       </View>
       <Text accessibilityLiveRegion="polite" tone="secondary">
-        {sparks > 0 ? `You have ${sparks} Sparks on this phone. ${DEMO_NOTE}.` : 'No Sparks yet.'}
+        {balance > 0 ? `You have ${balance} Sparks. ${DEMO_NOTE}.` : 'No Sparks yet.'}
       </Text>
       {PACKS.map((pack) => (
         <View key={pack.key} style={[styles.card, styles.row]}>
@@ -86,12 +155,13 @@ export default function PlansScreen() {
           <Button
             title="Buy"
             accessibilityLabel={`Buy ${pack.sparks} Sparks, ${euro(pack.cents)}. ${DEMO_NOTE}`}
-            onPress={() => void buyPack(pack)}
+            disabled={buyPack.isPending}
+            onPress={() => choosePack(pack)}
           />
         </View>
       ))}
       <Text variant="small" tone="secondary">
-        {DEMO_NOTE}: tapping Buy only saves your choice on this phone.
+        {DEMO_NOTE}: tapping Buy starts the plan or adds the Sparks, and charges nothing.
       </Text>
     </ScrollView>
   );
@@ -117,6 +187,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg.surface,
   },
   current: { borderWidth: 2, borderColor: colors.ink },
+  picker: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -130,3 +201,8 @@ const styles = StyleSheet.create({
   costs: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   costsText: { flex: 1 },
 });
+
+/** "12 Jan". */
+function untilText(iso: string | undefined): string {
+  return iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+}

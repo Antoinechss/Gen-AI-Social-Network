@@ -140,6 +140,51 @@ class PushTokenRow(Base):
     updated_at: Mapped[datetime] = created_at_column()
 
 
+class SparksLedgerRow(Base):
+    """A user's Sparks, as lines: a purchase adds, a nudge or an extra post takes. The
+    balance is their sum. Simulated purchases for now: nothing is charged. A line with an
+    `idempotency_key` happens once per user and key."""
+
+    __tablename__ = "sparks_ledger"
+    __table_args__ = (
+        _one_of("reason", "purchase", "nudge", "photo", "video"),
+        CheckConstraint("delta <> 0", name="delta"),
+        Index(None, "user_id"),
+        Index(
+            "uq_sparks_ledger_idempotency",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    delta: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(8))
+    ref: Mapped[str | None] = mapped_column(Text)
+    """The pack, or the handle of the genial it was spent on: for people to read."""
+    idempotency_key: Mapped[UUID | None]
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class GenialNudgeRow(Base):
+    """A nudge an owner paid Sparks for: a short moderated text for the genial to take into
+    account. Written by the API; the agents read it (`used_at` is theirs)."""
+
+    __tablename__ = "genial_nudges"
+    __table_args__ = (Index(None, "persona_id", "created_at"), SCHEMA)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # --- Interactions ---
 
 

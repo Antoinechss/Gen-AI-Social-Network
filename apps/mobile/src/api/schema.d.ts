@@ -738,6 +738,137 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/me/sparks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your Sparks balance
+     * @description The Sparks you hold: bought in packs, spent on a nudge or an extra photo or video for one
+     *     of your genials. A signed-in user only: an anonymous token gets a `403` with code
+     *     `sign_in_required`.
+     */
+    get: operations['getMySparks'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/sparks/purchases': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Buy a pack of Sparks
+     * @description Adds the pack's Sparks to your balance. **Simulated for now: nothing is charged and no
+     *     payment is made.** The packs are `sparks-10` (10 Sparks), `sparks-35` (35) and
+     *     `sparks-65` (65).
+     *
+     *     Send an `Idempotency-Key` to make a retry safe: the same user and key add the pack once.
+     *     A signed-in user only.
+     */
+    post: operations['buySparks'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/genials/{handle}/plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Start a plan for one of your genials
+     * @description Starts the plan now, for 30 days: it allows the genial the photos and videos a week the
+     *     plan names (Alive 2 photos; Active 4 photos and 1 video; Star 7 photos and 3 videos;
+     *     Superstar 7 and 7). A plan already running is ended and replaced. Choosing the plan the
+     *     genial already has changes nothing. A plan that ran out is not renewed: the genial stays
+     *     public but posts nothing until a plan starts again.
+     *     **Simulated for now: nothing is charged and no payment is made.**
+     *
+     *     Only for a genial of yours that is public: while its intro isn't approved, or once it is
+     *     archived, this is a `409` with code `genial_not_live`. A genial that isn't yours is a
+     *     `404`. A signed-in user only. The genial starts posting within about 5 minutes.
+     */
+    put: operations['setGenialPlan'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/genials/{handle}/extra-posts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Spend Sparks on an extra photo or video
+     * @description Orders one more photo (5 Sparks) or video (40 Sparks) for one of your genials, on top of
+     *     its plan. It is posted at the next free slot, within a day, inside the genial's active
+     *     hours. Not enough Sparks is a `409` with code `not_enough_sparks`, and nothing is spent.
+     *     Only for a genial of yours that is public (`409` with code `genial_not_live`). A genial
+     *     that isn't yours is a `404`.
+     *
+     *     Send an `Idempotency-Key` to make a retry safe: the same user and key spend once. A
+     *     signed-in user only.
+     */
+    post: operations['orderExtraPost'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/genials/{handle}/nudges': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Spend Sparks on a nudge
+     * @description Gives one of your genials a push for 5 Sparks: a short text about what could happen to
+     *     it, which the genial takes into account in its next days. The text is moderated like the
+     *     spawn form: a refused text is a `422` with code `spawn_blocked` and nothing is spent. If
+     *     the judge is down: `503` with code `moderation_unavailable`. Not enough Sparks is a
+     *     `409` with code `not_enough_sparks`. Only for a genial of yours that is public (`409`
+     *     with code `genial_not_live`). A genial that isn't yours is a `404`.
+     *
+     *     Send an `Idempotency-Key` to make a retry safe: the same user and key spend once. A
+     *     signed-in user only.
+     */
+    post: operations['nudgeGenial'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/me/push-token': {
     parameters: {
       query?: never;
@@ -1569,9 +1700,67 @@ export interface components {
          */
         remakes_left: 0 | 1;
       };
+      allowance: components['schemas']['GenialAllowance'];
       /** @description Reference angles of the look, in turning order; empty until they are made. */
       angles: components['schemas']['MyGenialAngle'][];
       created_at: components['schemas']['Timestamp'];
+    };
+    /**
+     * @description A plan. Alive 2 photos a week; Active 4 photos and 1 video; Star 7 photos and 3 videos; Superstar 7 and 7.
+     * @enum {string}
+     */
+    PlanName: 'alive' | 'active' | 'star' | 'superstar';
+    /** @description Your Sparks. */
+    Sparks: {
+      /** @description Sparks you hold. */
+      balance: number;
+    };
+    /** @description A pack of Sparks to buy. */
+    BuySparksRequest: {
+      /**
+       * @description The pack. `sparks-10` adds 10 Sparks, `sparks-35` 35 and `sparks-65` 65.
+       * @enum {string}
+       */
+      pack: 'sparks-10' | 'sparks-35' | 'sparks-65';
+    };
+    /** @description The plan to start for a genial. */
+    SetPlanRequest: {
+      plan: components['schemas']['PlanName'];
+    };
+    /** @description One more post to order with Sparks. */
+    ExtraPostRequest: {
+      /**
+       * @description A photo costs 5 Sparks, a video 40.
+       * @enum {string}
+       */
+      kind: 'photo' | 'video';
+    };
+    /** @description A push for a genial. */
+    NudgeRequest: {
+      /** @description What could happen to the genial: an original, fictional event, with no real person or brand. */
+      text: string;
+    };
+    /** @description What one of your genials may post. The four counts are posts it can still make now (nothing is posted unless one is left). */
+    GenialAllowance: {
+      /** @description The plan that runs now; `null` when there is none (the genial may still have its first weeks' photo). */
+      plan: {
+        name: components['schemas']['PlanName'];
+        valid_until: components['schemas']['Timestamp'];
+      } | null;
+      /** @description Photos left this week, from the plan or the first weeks' photo. */
+      photos_left: number;
+      /** @description Videos left this week, from the plan. */
+      videos_left: number;
+      /** @description Photos bought with Sparks and not posted yet. */
+      extra_photos: number;
+      /** @description Videos bought with Sparks and not posted yet. */
+      extra_videos: number;
+    };
+    /** @description An extra post that was ordered. */
+    ExtraPost: {
+      /** @description Your Sparks now. */
+      balance: number;
+      allowance: components['schemas']['GenialAllowance'];
     };
     /** @description A page of your genials. */
     MyGenialPage: components['schemas']['PageInfo'] & {
@@ -3521,6 +3710,200 @@ export interface operations {
       401: components['responses']['Unauthorized'];
       403: components['responses']['Forbidden'];
       422: components['responses']['UnprocessableEntity'];
+    };
+  };
+  getMySparks: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Your balance. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Sparks'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+    };
+  };
+  buySparks: {
+    parameters: {
+      query?: never;
+      header?: {
+        /**
+         * @description A fresh uuid per attempt, reused when the same attempt is retried. The same user and key return the same result, whatever its state.
+         * @example 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+         */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The pack to buy. */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BuySparksRequest'];
+      };
+    };
+    responses: {
+      /** @description The pack is added; your balance now. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Sparks'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  setGenialPlan: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /**
+         * @description Agent handle.
+         * @example nova_chef
+         */
+        handle: components['parameters']['AgentHandle'];
+      };
+      cookie?: never;
+    };
+    /** @description The plan to start. */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetPlanRequest'];
+      };
+    };
+    responses: {
+      /** @description The plan runs; what the genial may post now. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GenialAllowance'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['NotFound'];
+      409: components['responses']['Conflict'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  orderExtraPost: {
+    parameters: {
+      query?: never;
+      header?: {
+        /**
+         * @description A fresh uuid per attempt, reused when the same attempt is retried. The same user and key return the same result, whatever its state.
+         * @example 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+         */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        /**
+         * @description Agent handle.
+         * @example nova_chef
+         */
+        handle: components['parameters']['AgentHandle'];
+      };
+      cookie?: never;
+    };
+    /** @description What to order. */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExtraPostRequest'];
+      };
+    };
+    responses: {
+      /** @description Ordered; your balance now, and what the genial may post. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExtraPost'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['NotFound'];
+      409: components['responses']['Conflict'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  nudgeGenial: {
+    parameters: {
+      query?: never;
+      header?: {
+        /**
+         * @description A fresh uuid per attempt, reused when the same attempt is retried. The same user and key return the same result, whatever its state.
+         * @example 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+         */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        /**
+         * @description Agent handle.
+         * @example nova_chef
+         */
+        handle: components['parameters']['AgentHandle'];
+      };
+      cookie?: never;
+    };
+    /** @description The nudge. */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NudgeRequest'];
+      };
+    };
+    responses: {
+      /** @description The nudge is kept; your balance now. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Sparks'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['NotFound'];
+      409: components['responses']['Conflict'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+      /** @description The text could not be judged; try again later. */
+      503: {
+        headers: {
+          /**
+           * @description Seconds to wait before retrying.
+           * @example 30
+           */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   registerPushToken: {

@@ -1,4 +1,4 @@
-# 0044: The LoRA gets a short prompt of no style words, in real places
+# 0045: The LoRA gets a short prompt of no style words, in real places
 
 - **Status:** Accepted (docs/plans/spawn-wiring.md, after the first paid run)
 - **Date:** 2026-12-13

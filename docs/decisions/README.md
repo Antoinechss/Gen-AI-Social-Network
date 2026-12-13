@@ -55,4 +55,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0039: A spawner's pick of a designed voice is its approval](0039-voice-pick-as-approval.md) | Accepted, amends 0020 |
 | [0042: A cartoon genial posts in its own style](0042-cartoon-posting.md) | Accepted, amends 0033 and 0034 |
 | [0043: A spawned genial posts only what it is entitled to](0043-posting-by-entitlements.md) | Accepted, amends 0028 and 0031 |
-| [0044: The LoRA gets a short prompt of no style words, in real places](0044-short-lora-prompt.md) | Accepted, amends 0034 and 0042 |
+| [0044: Sparks are a ledger, and plans and extra posts are simulated purchases that write entitlement rows](0044-sparks-ledger-and-simulated-purchases.md) | Accepted, applies 0043 |
+| [0045: The LoRA gets a short prompt of no style words, in real places](0045-short-lora-prompt.md) | Accepted, amends 0034 and 0042 |

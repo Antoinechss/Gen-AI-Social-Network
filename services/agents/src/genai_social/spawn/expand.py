@@ -37,7 +37,7 @@ Setting = Annotated[
 ]
 
 MAX_CHARACTER_WORDS = 35
-"""The character line goes into every picture's prompt (ADR 0044): short, so that the style
+"""The character line goes into every picture's prompt (ADR 0045): short, so that the style
 of the LoRA is not drowned by a paragraph about the face. The model is asked for about 30."""
 
 

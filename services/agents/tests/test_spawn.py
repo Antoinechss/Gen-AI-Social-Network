@@ -281,7 +281,7 @@ def test_the_spawn_style_is_the_trained_lora_with_a_short_prompt_of_no_style_wor
     style = lora_style()
     assert CONFIG.style.kind == "lora" and style.key == "lora-v2"
     styled = style.image(subject())
-    # ADR 0044: the trigger word, then only what is in the picture, in this order.
+    # ADR 0045: the trigger word, then only what is in the picture, in this order.
     assert styled.prompt == (
         "gnl-style, a freckled woman in an olive jacket, mid-sentence, one eyebrow raised, "
         "a cobbled street with a yellow tram, off-centre, waist-up."
@@ -374,7 +374,7 @@ def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
     for look in made.looks:  # fictional, in its own place
         assert FICTIONAL_PERSON in look.prompt and look.setting in look.prompt
     assert len({look.accent for look in made.looks}) == 3
-    # ADR 0044: the same character line, three different places, poses and framings.
+    # ADR 0045: the same character line, three different places, poses and framings.
     assert len({look.setting for look in made.looks}) == 3
     assert [look.setting for look in made.looks] == made.look_settings
     assert len({look.prompt for look in made.looks}) == 3
@@ -725,7 +725,7 @@ def test_a_run_made_before_the_places_existed_uses_the_home_setting(
 ) -> None:
     lab = Lab(tmp_path)
     made = run(lab.spawner.new(form()))
-    made.look_settings = []  # as a run saved before ADR 0044 decodes
+    made.look_settings = []  # as a run saved before ADR 0045 decodes
     run(lab.spawner.looks(made))
     home = made.persona.module.home_setting
     assert {look.setting for look in made.looks} == {home}

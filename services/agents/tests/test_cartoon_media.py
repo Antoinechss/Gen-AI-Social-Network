@@ -73,7 +73,7 @@ def test_an_image_of_the_character_is_in_the_style_with_the_safeguard_in_its_cla
     assert prompt.startswith(
         f"gnl-style, {persona.module.character_description}, {FICTIONAL_PERSON}, "
     )
-    assert "3D" not in prompt and "animated" not in prompt  # no style words (ADR 0044)
+    assert "3D" not in prompt and "animated" not in prompt  # no style words (ADR 0045)
     assert "she laughs at a tram map upside down" in prompt  # the scene is the action
     assert "[" not in prompt and ", ," not in prompt  # nothing left unfilled
     assert (

@@ -37,7 +37,7 @@ video_line = "Painted 2.5D illustration in motion, ink linework, grainy painted 
 key = "lora-v2"
 # Trained 2026-12-13 on FLUX 3 Klein (docs/plans/style-lora.md). Its model ids are in media.toml
 # (image_lora, image_lora_with_references). Scale 1.0 and the prompt below are the owner's pick of
-# 2026-12-13 (docs/decisions/0044-short-lora-prompt.md): the dataset is flat, refined editorial
+# 2026-12-13 (docs/decisions/0045-short-lora-prompt.md): the dataset is flat, refined editorial
 # illustration, and any style words ("3D animated film still", volume words) pulled the LoRA
 # toward generic cartoon faces. So the prompt is the trigger, then only what is in the picture:
 # the character line, the pose, the real place, off-centre, the framing. No style words. The
@@ -47,7 +47,7 @@ scale = 1.0
 template = "[character], [action], [setting], off-centre, [shot_size]."
 negative = "big round eyes, baby face, toothy grin, bokeh, golden hour glow, centred portrait, symmetrical face, text, logo, watermark, shop signs, lettering"
 
-# The three options of the first look (ADR 0044): the same character line in three different
+# The three options of the first look (ADR 0045): the same character line in three different
 # places (the persona's `look_settings`, from its city and where its story starts), poses and
 # framings: calm, natural, off-centre. The accent only matters to the house style.
 [[looks]]

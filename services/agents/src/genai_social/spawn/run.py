@@ -119,7 +119,7 @@ class SpawnRun(BaseModel):
     persona: Persona
     look_settings: list[str] = Field(
         default_factory=list,
-        description="The three places of the looks, written with the persona (ADR 0044); "
+        description="The three places of the looks, written with the persona (ADR 0045); "
         "empty in a run made before they existed.",
     )
     looks: list[LookOption] = Field(default_factory=list)

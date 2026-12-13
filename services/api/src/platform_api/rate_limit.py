@@ -30,6 +30,8 @@ LIMITS = {
     "report": 20,
     "appeal": 5,
     "push_token": 60,  # on every sign-in and token change: rarely
+    "sparks": 30,  # buying and spending: cheap, but each writes the ledger
+    "nudge": 10,  # each text is judged: a paid call
     "spawn_action": 30,  # try again, pick: cheap, but each moves the pipeline
 }
 
