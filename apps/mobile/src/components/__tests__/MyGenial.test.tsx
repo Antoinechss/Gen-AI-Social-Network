@@ -9,12 +9,8 @@ import {
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
 import MyGenialScreen from '@/app/(tabs)/genial';
-import SpawnFlowScreen from '@/app/spawn-flow';
 import { BottomNav } from '@/components/brand/BottomNav';
 import { DevResetOnboarding } from '@/components/DevResetOnboarding';
-import { CONFIRMATION } from '@/lib/spawn/draft';
-import { CREATE_DELAY_MS } from '@/lib/spawn/mock';
-import { SAVE_DELAY_MS } from '@/components/spawn/SpawnForm';
 import { ANGLES, mineOf, mockGenial, newGenial, useMyGenials } from '@/lib/spawn/myGenials';
 import type { ApiMyGenial } from '@/api/types';
 import { createTestQueryClient, mockFetch, resetAuth, userSession, wrapperFor } from '@/test/utils';
@@ -280,36 +276,5 @@ describe('the dev button', () => {
     dev(false);
     await render(<DevResetOnboarding />);
     expect(screen.queryByText('Add a mock genial (dev)')).toBeNull();
-  });
-});
-
-describe('spawning', () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
-  const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
-  const type = (label: string, text: string) =>
-    fireEvent.changeText(screen.getByLabelText(label), text);
-
-  it('adds the genial to the tab when a look is chosen', async () => {
-    await render(<SpawnFlowScreen />);
-    await wait(0);
-    await type('Name', 'Mochi');
-    await type('Age', '29');
-    await fireEvent.press(screen.getByRole('radio', { name: 'Non-binary' }));
-    await type('Look', 'A cat');
-    await type('Personality', 'Warm, calm and curious');
-    await type('Voice', 'Soft');
-    await type('Story start', 'A tea shop');
-    await type('Home city', 'tok');
-    await fireEvent.press(screen.getByRole('button', { name: 'Tokyo, Japan' }));
-    await fireEvent.press(screen.getByRole('checkbox', { name: CONFIRMATION }));
-    await wait(SAVE_DELAY_MS);
-    await fireEvent.press(screen.getByRole('button', { name: 'Create my genial' }));
-    await wait(CREATE_DELAY_MS);
-    expect(useMyGenials.getState().items).toHaveLength(0);
-    await fireEvent.press(screen.getByRole('button', { name: 'Look 1A' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Use this look' }));
-    await waitFor(() => expect(mineOf(useMyGenials.getState().items, USER)).toHaveLength(1));
-    expect(useMyGenials.getState().items[0]).toMatchObject({ name: 'Mochi', city: 'Tokyo, Japan' });
   });
 });

@@ -12,6 +12,7 @@ export interface RecordedRequest {
   path: string;
   search: string;
   authorization: string | null;
+  idempotencyKey: string | null;
   body: unknown;
 }
 
@@ -32,6 +33,7 @@ export function mockFetch(handler: Handler) {
       path: url.pathname,
       search: url.search,
       authorization: input.headers.get('Authorization'),
+      idempotencyKey: input.headers.get('Idempotency-Key'),
       body: text ? JSON.parse(text) : undefined,
     };
     requests.push(req);

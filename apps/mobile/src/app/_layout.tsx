@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
 import { useAuthStore } from '@/auth/store';
+import { usePushRegistration } from '@/lib/push/usePushRegistration';
 import { useFirstLaunch } from '@/lib/useFirstLaunch';
 import { colors, fonts, fontSize, radius } from '@/theme';
 import { useAppFonts } from '@/theme/fonts';
@@ -27,6 +28,7 @@ export default function RootLayout() {
   useViewQueueFlushing();
   useFirstLaunch(fontsReady && status !== 'loading');
   useAppEvents(status === 'ready');
+  usePushRegistration();
   useEffect(() => {
     if (fontsReady && status !== 'loading') void SplashScreen.hideAsync();
   }, [fontsReady, status]);

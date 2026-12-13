@@ -30,7 +30,7 @@ export function Turntable({ genialId, width }: { genialId: string; width: number
         onMomentumScrollEnd={({ nativeEvent }) => onEnd(nativeEvent)}
         renderItem={({ item }) => (
           <View style={[styles.page, { width }]}>
-            <LookImage look={{ id: `${genialId}-${item}`, label: item }} width={width - space.xl} />
+            <LookImage label={item} width={width - space.xl} />
           </View>
         )}
       />

@@ -15,7 +15,7 @@ import {
 import { euro, SPAWN_TICKET } from '@/lib/plans';
 import { saveDraft } from '@/lib/spawn/draftStore';
 import { pickExamples } from '@/lib/spawn/examples';
-import { searchCities } from '@/lib/spawn/mock';
+import { searchCities } from '@/lib/spawn/cities';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 import { Checkbox, Field } from './Field';
@@ -33,9 +33,15 @@ const GENDER_LABELS = {
 export function SpawnForm({
   initial,
   onSubmit,
+  submitting = false,
+  error = null,
 }: {
   initial: SpawnDraft;
   onSubmit: (draft: SpawnDraft) => void;
+  /** The form was sent and nothing has answered yet. */
+  submitting?: boolean;
+  /** Why the last send was refused or failed. */
+  error?: string | null;
 }) {
   const [draft, setDraft] = useState<SpawnDraft>(initial);
   const gate = useGate();
@@ -189,9 +195,14 @@ export function SpawnForm({
             </Text>
           ))}
         </View>
+        {error ? (
+          <Text accessibilityLiveRegion="polite" accessibilityRole="alert">
+            {error}
+          </Text>
+        ) : null}
         <Button
-          title="Create my genial"
-          disabled={problem !== null}
+          title={submitting ? 'Sending…' : 'Create my genial'}
+          disabled={problem !== null || submitting}
           onPress={() => gate('spawn', () => onSubmit(draft))}
         />
       </View>

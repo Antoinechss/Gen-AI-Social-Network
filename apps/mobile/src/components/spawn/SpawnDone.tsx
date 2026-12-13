@@ -1,25 +1,27 @@
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button, Text } from '@/components/ui';
-import type { LookCandidate } from '@/lib/spawn/mock';
 import { space } from '@/theme';
 
 import { LookImage } from './LookImage';
 
-/** Screen 4: the chosen look, the name, and what happens next. */
+/** The chosen look, the name, and what happens next. */
 export function SpawnDone({
   name,
-  look,
+  lookUri,
   onDone,
 }: {
   name: string;
-  look: LookCandidate;
+  /** The picked look's picture; null if the API sent none. */
+  lookUri: string | null;
   onDone: () => void;
 }) {
   const { width } = useWindowDimensions();
   return (
     <View style={styles.container}>
-      <LookImage look={look} width={Math.min(width * 0.55, 240)} />
+      {lookUri ? (
+        <LookImage uri={lookUri} label={name} width={Math.min(width * 0.55, 240)} />
+      ) : null}
       <Text variant="title" accessibilityRole="header" style={styles.centered}>
         {name}
       </Text>
