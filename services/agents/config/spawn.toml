@@ -34,35 +34,39 @@ negative = "glossy, big round eyes, plastic skin, waxy, airbrushed, smooth 3D re
 video_line = "Painted 2.5D illustration in motion, ink linework, grainy painted shading, muted palette"
 
 [style.lora]
-key = "lora-v1"
+key = "lora-v2"
 # Trained 2026-12-13 on FLUX 3 Klein (docs/plans/style-lora.md). Its model ids are in media.toml
-# (image_lora, image_lora_with_references). The owner's pick: scale 1.0 (at 1.2 the same seed
-# gave another build and other clothes), the prompt of variant A, and the negative prompt that
-# was tested (fal's own `negative_prompt` field). The weights' URL: GENAI_STYLE_LORA_URL.
+# (image_lora, image_lora_with_references). Scale 1.0 and the prompt below are the owner's pick of
+# 2026-12-13 (docs/decisions/0045-short-lora-prompt.md): the dataset is flat, refined editorial
+# illustration, and any style words ("3D animated film still", volume words) pulled the LoRA
+# toward generic cartoon faces. So the prompt is the trigger, then only what is in the picture:
+# the character line, the pose, the real place, off-centre, the framing. No style words. The
+# negative is the one tested with it. The weights' URL: GENAI_STYLE_LORA_URL.
 trigger = "gnl-style"
 scale = 1.0
-template = "Stylized 3D animated film still, hand-painted texture, visible brush and print grain in the shading, subtle ink linework on edges, graphic directional lighting with crisp shadows, muted palette with [accent] accents, grounded slightly stylized proportions, normal-sized eyes, [character], [action], [setting], candid off-centre framing, [shot_size], three-dimensional rounded forms, real depth and volume, soft directional light with cast shadows, rim light, painted textures on 3D shapes."
-negative = "glossy, plastic skin, airbrushed, big round eyes, chibi, cute, baby face, toothy grin, bokeh, golden hour glow, oversaturated, centred portrait, symmetrical face, photorealistic, text, logo, watermark, shop signs, lettering"
+template = "[character], [action], [setting], off-centre, [shot_size]."
+negative = "big round eyes, baby face, toothy grin, bokeh, golden hour glow, centred portrait, symmetrical face, text, logo, watermark, shop signs, lettering"
 
-# The three options of the first look: front view, each with its own accent colour and
-# attitude (the brief: expressions with attitude, never the same one twice).
+# The three options of the first look (ADR 0045): the same character line in three different
+# places (the persona's `look_settings`, from its city and where its story starts), poses and
+# framings: calm, natural, off-centre. The accent only matters to the house style.
 [[looks]]
 accent = "violet"
-action = "standing, weight on one leg, mid-sentence, one eyebrow raised"
-shot_size = "front view, waist-up shot"
+action = "relaxed natural pose, looking off to the side with a calm expression"
+shot_size = "waist-up"
 
 [[looks]]
 accent = "electric blue"
-action = "arms loosely crossed, side-eye, tired and unimpressed"
-shot_size = "front view, medium shot"
+action = "walking, glancing back over one shoulder with a faint smile"
+shot_size = "full-length"
 
 [[looks]]
 accent = "hot pink"
-action = "caught mid-laugh at something off-frame, one hand raised"
-shot_size = "front view, three-quarter length shot"
+action = "leaning on a wall, arms loosely folded, looking toward the camera, calm"
+shot_size = "close-up, head and shoulders"
 
-# The reference set that follows the chosen look (a video's element takes the front
-# image and up to 3 more).
+# The reference set that follows the chosen look, in the chosen look's place (a video's element
+# takes the front image and up to 3 more).
 [[angles]]
 name = "three_quarter"
 action = "turned three-quarters to the left, neutral attitude"
@@ -77,10 +81,6 @@ shot_size = "side view, waist-up shot"
 name = "back"
 action = "seen from behind, looking back over one shoulder"
 shot_size = "back view, waist-up shot"
-
-[backdrop]
-looks = "plain muted studio backdrop"
-angles = "the same plain muted studio backdrop"
 
 # The voice (docs/decisions/0036-eleven-v3-voices.md): eleven-v3 makes the samples from the
 # form's one-line voice description (one call, which answers with a list of previews; the

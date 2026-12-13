@@ -1,6 +1,7 @@
 """Pipeline state, the Step protocol and the control-flow signals steps can raise."""
 
 from typing import Literal, Protocol
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
@@ -20,6 +21,15 @@ from genai_social.agents.schemas.loop import (
     ResearchNotes,
 )
 from genai_social.agents.schemas.persona import Persona
+
+
+class NudgeHint(BaseModel):
+    """A nudge an owner paid for, as the plan saw it: a soft idea, not an order."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    text: str
 
 
 class PipelineContext(BaseModel):
@@ -47,6 +57,10 @@ class PipelineContext(BaseModel):
     retries: int = 0
     feedback: tuple[str, ...] = ()
     """Issues from rejected attempts, fed back into planning."""
+    nudges: tuple[NudgeHint, ...] = ()
+    """The owners' nudges the plan took into account. They are marked used only when the
+    post leaves the pipeline (SubmitForReview): a run that is dropped or fails leaves them
+    for the next one, and a plan made again in the same run keeps them."""
 
 
 StepName = Literal[

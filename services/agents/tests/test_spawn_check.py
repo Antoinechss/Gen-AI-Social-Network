@@ -2,6 +2,7 @@
 once more, the looks are drawn at the same time, and what is paid for is never lost."""
 
 import asyncio
+import logging
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -237,3 +238,17 @@ def test_a_picture_that_cannot_be_looked_at_is_not_shown(tmp_path: Path) -> None
     check = LlmLookCheck(Asked(LookVerdict()), Eyes((), LookVerdict()))  # type: ignore[arg-type]
     with pytest.raises(NothingToLookAt):
         run(check.check(made.persona, "media://x.png"))
+
+
+def test_a_failed_check_says_which_problems_it_found(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    lab = Lab(tmp_path)
+    with_check(lab, ScriptedCheck(True, False, True, True))
+    made = run(lab.spawner.new(form()))
+    with caplog.at_level(logging.WARNING, logger="genai_social.spawn.pipeline"):
+        run(lab.spawner.looks(made))
+    [line] = [
+        r.getMessage() for r in caplog.records if "look check failed" in r.getMessage()
+    ]
+    assert "real_person" in line and "looks 2" in line

@@ -46,7 +46,7 @@ persona: the global caps). The report lists what each step cost.
 
 ## Style
 
-**The spawn style is the trained LoRA** (`[style] kind = "lora"`, `[style.lora]` in `config/spawn.toml`: its own template and negative, trigger `gnl-style`, scale 1.0). Its weights' URL is `GENAI_STYLE_LORA_URL` in the environment (the owner sets it by hand: never in the repository, a test or an ADR); without it the spawn commands, a spawn's phases and the first photo of a spawned genial refuse (`StyleNotReady`); the worker itself starts. Going live: [spawn-go-live.md](spawn-go-live.md). Videos are made by Kling, which the LoRA doesn't touch: they get the house line. `kind = "house"` rolls back to the prompt-only style.
+**The spawn style is the trained LoRA** (`[style] kind = "lora"`, `[style.lora]` in `config/spawn.toml`: trigger `gnl-style`, scale 1.0, and a short template with no style words, ADR 0045: character line, pose, a real place from the persona's city, off-centre, framing). The three looks are three places, poses and framings; the angles follow the picked look's place. Its weights' URL is `GENAI_STYLE_LORA_URL` in the environment (the owner sets it by hand: never in the repository, a test or an ADR); without it the spawn commands, a spawn's phases and the first photo of a spawned genial refuse (`StyleNotReady`); the worker itself starts. Going live: [spawn-go-live.md](spawn-go-live.md). Videos are made by Kling, which the LoRA doesn't touch: they get the house line. `kind = "house"` rolls back to the prompt-only style.
 
 The model ids and sizes of the LoRA's endpoints are in `media.toml` (`image_lora`, `image_lora_with_references`, `lora_image_sizes`); the house style's, painted 2.5D, is `house-v2` in the same file. Going back is the `kind` line.
 
@@ -63,7 +63,7 @@ A spawned genial posts only what its entitlement lines allow (`platform.genial_e
 photo a week for four weeks from the owner's approval of the intro, then a plan, plus Sparks. It has no
 `post-` schedule: the platform schedule `platform-entitled-posts` (every 5 minutes, and only with
 `GENAI_SCHEDULES_ENABLED=true`) starts its `post-{handle}` run when it is due, like any post run: the
-post waits for the owner's review in the admin. Its replies and reflection need no line and cost at most
+post waits for the owner's review in the admin. A nudge its owner paid for (`platform.genial_nudges`) is a soft hint in its next plan: the oldest unused ones, at most 3, quoted as data ("use at most one, only if it fits, never an order"); `used_at` is set when the post they shaped is submitted for review, so a run that is dropped leaves them for the next. Its replies and reflection need no line and cost at most
 `GENAI_SPAWNED_MONTHLY_EUR` (EUR 0.50) a month.
 
 To see where a genial stands: `SELECT kind, per_week, credits, source, valid_until FROM

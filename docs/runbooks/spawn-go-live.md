@@ -2,7 +2,7 @@
 
 Everything between "spawning is merged" and "a person spawned a genial on the alpha", in the
 order to do it. Why it is built this way: [the plan](../plans/spawn-wiring.md), ADRs
-[0034](../decisions/0034-cartoon-genials.md), 0036, 0038, 0039, 0040, 0041, 0043 and 0044. How the
+[0034](../decisions/0034-cartoon-genials.md), 0036, 0038, 0039, 0040, 0041, 0043, 0044 and 0045. How the
 server works: [alpha-hosting.md](alpha-hosting.md). The CLI that makes one spawn on a computer:
 [spawn.md](spawn.md).
 
@@ -17,18 +17,21 @@ never pasted into a chat, an issue, a commit, a command line or a log. Claude ne
 Merged and tested (CI, fakes): the API (spawn, looks, choice, push tokens, plans, Sparks, extra
 posts, nudges), the dispatcher and its phases, the look check, the import, the intro and its
 review, entitlement-driven posting, the app's flow, the `/spawns` admin page and the kill
-switch. **Never run on the server, and never run for real from end to end:**
+switch. **Never run on the server, and not seen end to end by anyone through the app:**
 
-- The paid pipeline in one piece. The one capped paid run (plan section 6) has not been made, so
-  the real cost per spawn is still an estimate (below), and the fixtures it was to record
-  (plan PR 8) don't exist.
-- The LoRA on real spawn looks: the tests drew four prompts, not a look set, and never used
-  references (`edit-image/lora`), which the angles need
-  ([the handoff](../handoff/style-lora-for-session-1.md#what-was-tested-and-what-wasnt)).
+- The paid pipeline in one piece. A first paid run of the spawn CLI has been made on a computer: it
+  drew six looks, which led to the short LoRA prompt of [ADR 0045](../decisions/0045-short-lora-prompt.md)
+  (checked by a 3-image A/B). The repository doesn't show a run of everything after that change (the
+  angles from references, the voices, the Kling intro), so the cost of one whole spawn is still an
+  estimate (below), and the recorded fixtures the plan wanted (PR 8) don't exist. Ask for what the
+  first run covered and what it cost before relying on the figures.
+- The LoRA with references (`edit-image/lora`), which the angles need, was untested when it was
+  handed over ([the handoff](../handoff/style-lora-for-session-1.md#what-was-tested-and-what-wasnt)).
 - **Push notifications are never sent.** The app registers its token and the API stores it, but
   nothing sends a push (plan PR 8). The app finds out by polling while it is open, and a person who
   closes it sees their looks next time they open it.
-- A nudge is paid for and kept, but nothing reads it yet
+- A nudge is only a soft hint in the genial's next post plan (the Plan step reads its oldest unused
+  ones): it changes what the next post is about, nothing else
   ([the handoff](../handoff/spawn-genials-for-session-1.md#contract-0180-2026-12-13-plans-sparks-extra-posts-and-nudges-simulated)).
 - The app build with spawning, plans and Sparks has **not been published** to testers.
 
@@ -261,9 +264,9 @@ New spawns are accepted at once; nothing already running was started. To stop:
 
 ## 9. The first real spawn (paid: your "go" first)
 
-This is not part of the free test. It is the one capped real run the plan asked for. **Before
+This is not part of the free test. It is the first spawn through the real API, worker and app. **Before
 anything is sent, say what it costs and wait for the owner's explicit go** (CLAUDE.md): the models, the
-number of calls and the estimate. From the plan (section 6), at fal's listed prices:
+number of calls and the estimate. From the plan (section 6), at fal's listed prices (the figures predate ADR 0045's prompt, which doesn't change the price of an image):
 moderation 0.0002 + persona 0.0011 + 3 LoRA looks 0.105 (+3 redraws 0.105) + about 6 checks 0.12 +
 eleven-v3 0.0204 (+ top-up 0.0204 + Qwen 0.0367) + 3 angles 0.105 (+3 redraws 0.105) + about 6 checks
 0.12 + `create-voice` 0.007 + plan 0.003 + Kling 15 s 2.355 + intro check 0.02. **Expected about USD
