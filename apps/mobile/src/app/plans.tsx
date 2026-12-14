@@ -4,11 +4,12 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { useBuyPack, useSetPlan, useSparks } from '@/api/hooks/plans';
 import { errorMessage } from '@/api/errors';
+import { selectKind, useAuthStore } from '@/auth/store';
 import { useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
 import { Button, Text } from '@/components/ui';
 import { useAttemptKey } from '@/lib/attemptKey';
-import { DEMO_NOTE, PACKS, PLANS, SPARKS_LINE, SPARK_COSTS, euro } from '@/lib/plans';
+import { DEMO_NOTE, GRANTED_NOTE, PACKS, PLANS, SPARKS_LINE, SPARK_COSTS, euro } from '@/lib/plans';
 import { useOwnedGenials, type MyGenial } from '@/lib/spawn/myGenials';
 import { colors, radius, space } from '@/theme';
 
@@ -29,6 +30,14 @@ export default function PlansScreen() {
   const setPlan = useSetPlan(genial?.id ?? '');
   const packKey = useAttemptKey();
   const [error, setError] = useState<string | null>(null);
+
+  // Where the server allows no purchases (the alpha) there is no Buy: the team grants. A
+  // visitor still sees Buy, which asks them to sign in; a signed-in person sees it once the
+  // server has said it is allowed.
+  const isUser = useAuthStore(selectKind) === 'user';
+  const granted = isUser && sparks.data?.purchases_enabled === false;
+  const purchasable = !isUser || sparks.data?.purchases_enabled === true;
+  const note = granted ? GRANTED_NOTE : DEMO_NOTE;
 
   const current = genial?.allowance?.plan?.name ?? null;
   const canBuyPlan = genial !== null && genial.live;
@@ -59,7 +68,7 @@ export default function PlansScreen() {
       <View style={styles.demo} accessibilityRole="alert">
         <Icon name="flag" size={18} color={colors.text.primary} />
         <Text variant="bodyStrong" style={styles.demoText}>
-          {DEMO_NOTE}
+          {note}
         </Text>
       </View>
       {error ? (
@@ -111,20 +120,22 @@ export default function PlansScreen() {
             {chosen ? (
               <Text variant="smallStrong" accessibilityLiveRegion="polite">
                 {genial?.name} has this plan, until{' '}
-                {untilText(genial?.allowance?.plan?.valid_until)}. {DEMO_NOTE}.
+                {untilText(genial?.allowance?.plan?.valid_until)}.{granted ? '' : ` ${DEMO_NOTE}.`}
               </Text>
             ) : null}
-            <Button
-              title={chosen ? 'Chosen' : 'Buy'}
-              variant={chosen ? 'secondary' : 'primary'}
-              disabled={chosen || !canBuyPlan || setPlan.isPending}
-              accessibilityLabel={
-                chosen
-                  ? `${item.name}, chosen`
-                  : `Buy ${item.name}, ${euro(item.cents)} a month. ${DEMO_NOTE}`
-              }
-              onPress={() => choosePlan(item.key)}
-            />
+            {purchasable ? (
+              <Button
+                title={chosen ? 'Chosen' : 'Buy'}
+                variant={chosen ? 'secondary' : 'primary'}
+                disabled={chosen || !canBuyPlan || setPlan.isPending}
+                accessibilityLabel={
+                  chosen
+                    ? `${item.name}, chosen`
+                    : `Buy ${item.name}, ${euro(item.cents)} a month. ${DEMO_NOTE}`
+                }
+                onPress={() => choosePlan(item.key)}
+              />
+            ) : null}
           </View>
         );
       })}
@@ -143,7 +154,9 @@ export default function PlansScreen() {
         </Text>
       </View>
       <Text accessibilityLiveRegion="polite" tone="secondary">
-        {balance > 0 ? `You have ${balance} Sparks. ${DEMO_NOTE}.` : 'No Sparks yet.'}
+        {balance > 0
+          ? `You have ${balance} Sparks.${granted ? '' : ` ${DEMO_NOTE}.`}`
+          : 'No Sparks yet.'}
       </Text>
       {PACKS.map((pack) => (
         <View key={pack.key} style={[styles.card, styles.row]}>
@@ -152,16 +165,20 @@ export default function PlansScreen() {
             <Text variant="heading">{pack.sparks} Sparks</Text>
             <Text tone="secondary">{euro(pack.cents)}</Text>
           </View>
-          <Button
-            title="Buy"
-            accessibilityLabel={`Buy ${pack.sparks} Sparks, ${euro(pack.cents)}. ${DEMO_NOTE}`}
-            disabled={buyPack.isPending}
-            onPress={() => choosePack(pack)}
-          />
+          {purchasable ? (
+            <Button
+              title="Buy"
+              accessibilityLabel={`Buy ${pack.sparks} Sparks, ${euro(pack.cents)}. ${DEMO_NOTE}`}
+              disabled={buyPack.isPending}
+              onPress={() => choosePack(pack)}
+            />
+          ) : null}
         </View>
       ))}
       <Text variant="small" tone="secondary">
-        {DEMO_NOTE}: tapping Buy starts the plan or adds the Sparks, and charges nothing.
+        {granted
+          ? 'Ask the team if you need Sparks or a plan for your genial.'
+          : `${DEMO_NOTE}: tapping Buy starts the plan or adds the Sparks, and charges nothing.`}
       </Text>
     </ScrollView>
   );

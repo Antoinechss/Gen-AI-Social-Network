@@ -285,6 +285,10 @@ Sparks (`POST /me/sparks/purchases`), and My genials shows each genial's plan, w
 characters, moderated), extra photo (5) and extra video (40) take Sparks from there. Purchases and spends send
 an `Idempotency-Key` per attempt (`src/lib/attemptKey.ts`): reused after a lost connection or a timeout, new
 after any answer. The prices and costs in `src/lib/plans.ts` must agree with the API's (`queries/plans.py`).
+Where the server doesn't allow purchases (`purchases_enabled: false` in `GET /me/sparks`: the alpha, where the
+team grants plans and Sparks from the admin tool) there are no Buy buttons: the screen says "Plans are granted
+by the team during the alpha.", still lists the plans and packs and shows the plan a genial was given; spending
+Sparks is unchanged. A visitor still sees Buy (it asks them to sign in).
 
 **My account** (`src/app/(tabs)/me.tsx`), top to bottom: you (name, Spawn my genial, My
 genials, Saved, Liked, Following), Plans and Sparks, Settings (blocked users, my reports,

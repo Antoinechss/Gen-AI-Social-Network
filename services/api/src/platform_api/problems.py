@@ -227,6 +227,15 @@ def not_enough_sparks(cost: int, balance: int) -> Problem:
     )
 
 
+def purchases_disabled() -> Problem:
+    return Problem(
+        403,
+        "purchases_disabled",
+        "Purchases are off",
+        "Plans are granted by the team during the alpha.",
+    )
+
+
 def genial_not_live() -> Problem:
     return Problem(
         409,

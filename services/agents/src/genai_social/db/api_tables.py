@@ -142,12 +142,13 @@ class PushTokenRow(Base):
 
 class SparksLedgerRow(Base):
     """A user's Sparks, as lines: a purchase adds, a nudge or an extra post takes. The
-    balance is their sum. Simulated purchases for now: nothing is charged. A line with an
+    balance is their sum. Simulated purchases for now: nothing is charged; on the alpha the
+    team's `grant` lines (the admin tool, with a reason) are the only way in. A line with an
     `idempotency_key` happens once per user and key."""
 
     __tablename__ = "sparks_ledger"
     __table_args__ = (
-        _one_of("reason", "purchase", "nudge", "photo", "video"),
+        _one_of("reason", "purchase", "grant", "nudge", "photo", "video"),
         CheckConstraint("delta <> 0", name="delta"),
         Index(None, "user_id"),
         Index(

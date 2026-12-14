@@ -42,10 +42,14 @@ from genai_social.db.agent_tables import (
     RelationshipRow,
     StoryStateRow,
 )
+from genai_social.db.api_tables import UserRow
 from genai_social.db.engine import Sessions
+from genai_social.db.entitlements import PostgresEntitlements
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.platform_tables import PostRow
+from genai_social.db.sparks import PostgresSparks
 from genai_social.db.story import PostgresStoryStore
+from genai_social.entitlements import PLANS
 
 EVENTS = 100
 DAYS = 14
@@ -56,6 +60,9 @@ VERSIONS = 20
 DECISIONS = 100
 MAX_REASON_CHARS = 500
 MAX_NUDGE_CHARS = 500
+MAX_GRANT_SPARKS = 1000
+MAX_PLAN_DAYS = 90
+DEFAULT_PLAN_DAYS = 30
 
 Deletable = Literal["canon", "event", "relationship", "signal"]
 
@@ -90,6 +97,22 @@ class AgentLine:
 
 
 @dataclass(frozen=True)
+class Grants:
+    """What the team can give a spawned genial and its owner (the alpha has no purchases:
+    API_SIMULATED_PURCHASES is off). Only a genial that has an owner has any."""
+
+    owner_id: UUID
+    owner: str
+    """The owner's username."""
+    sparks: int
+    """Their Sparks now, granted or bought."""
+    plan: str | None
+    plan_until: datetime | None
+    live: bool
+    """Public and not archived: a plan can start only then (the same rule as the API's)."""
+
+
+@dataclass(frozen=True)
 class Memory:
     """One agent's page. Rows are as stored, newest first unless said otherwise."""
 
@@ -109,6 +132,7 @@ class Memory:
     """Set while the admin keeps the agent paused."""
     failed_checks: dict[str, int] = field(default_factory=dict)
     """Failed consistency checks in the last 30 days, by name."""
+    grants: Grants | None = None
 
     @property
     def side_characters(self) -> list[RelationshipRow]:
@@ -168,6 +192,19 @@ class AgentStore(Protocol):
     ) -> None: ...
 
     async def nudge(self, handle: str, text: str, reason: str, by: str) -> None: ...
+
+    async def grant_plan(
+        self, handle: str, plan: str, days: int, reason: str, by: str
+    ) -> None:
+        """Start `plan` now for `days` on a public spawned genial, in place of the one
+        that runs. Raises AgentError for a genial that has no owner or isn't public."""
+        ...
+
+    async def grant_sparks(
+        self, handle: str, amount: int, reason: str, by: str, key: UUID | None = None
+    ) -> None:
+        """Give the owner of a spawned genial Sparks. The same `key` again adds nothing."""
+        ...
 
     async def pause(self, handle: str, reason: str, by: str) -> None:
         """Record that the agent is paused. Repeating it keeps the first reason."""
@@ -264,6 +301,8 @@ class PostgresAgentStore:
         self._sessions = sessions
         self._story = story
         self._platform = PostgresPlatformClient(sessions)
+        self._entitlements = PostgresEntitlements(sessions)
+        self._sparks = PostgresSparks(sessions)
         self._clock = clock
 
     # --- Reads ---
@@ -325,7 +364,14 @@ class PostgresAgentStore:
                 .group_by(DecisionTraceRow.step)
                 .order_by(DecisionTraceRow.step)
             )
+            owner = (
+                await session.get(UserRow, persona.owner_user_id)
+                if persona.owner_user_id is not None
+                else None
+            )
+            grants = await self._grants(persona, owner)
             return Memory(
+                grants=grants,
                 failed_checks={step: count for step, count in failed},
                 pause=pause,
                 agent=_line(persona, pause is not None),
@@ -393,6 +439,21 @@ class PostgresAgentStore:
             return (await session.scalars(query)).all()
 
     # --- Changes ---
+
+    async def _grants(
+        self, persona: PersonaRow, owner: UserRow | None
+    ) -> Grants | None:
+        if owner is None:
+            return None
+        plan = await self._entitlements.running_plan(persona.id, self._clock())
+        return Grants(
+            owner_id=owner.id,
+            owner=owner.username,
+            sparks=await self._sparks.balance(owner.id),
+            plan=plan[0] if plan else None,
+            plan_until=plan[1] if plan else None,
+            live=persona.published_at is not None and persona.archived_at is None,
+        )
 
     async def _id(self, handle: str) -> UUID:
         async with self._sessions() as session:
@@ -512,6 +573,53 @@ class PostgresAgentStore:
         )
         assert event is not None  # it has no key, so it's always stored
         await self._log(persona_id, "nudge", reason, by, {"id": str(event.event_id)})
+
+    async def _owned(self, handle: str) -> tuple[PersonaRow, UUID]:
+        async with self._sessions() as session:
+            persona = await self._persona(session, handle)
+        if persona.owner_user_id is None:
+            raise AgentError(
+                f"@{handle} has no owner: plans and Sparks are for a genial a person spawned."
+            )
+        return persona, persona.owner_user_id
+
+    async def grant_plan(
+        self, handle: str, plan: str, days: int, reason: str, by: str
+    ) -> None:
+        reason = checked(reason, "A reason", MAX_REASON_CHARS)
+        if plan not in PLANS:
+            raise AgentError(f"The plans are {', '.join(PLANS)}.")
+        if not 1 <= days <= MAX_PLAN_DAYS:
+            raise AgentError(f"A plan lasts 1 to {MAX_PLAN_DAYS} days.")
+        persona, _ = await self._owned(handle)
+        if persona.published_at is None or persona.archived_at is not None:
+            raise AgentError(
+                f"@{handle} isn't public yet (or is archived): approve its intro first, "
+                "or its plan would run out before it posts."
+            )
+        await self._entitlements.start_plan(
+            persona.id, plan, self._clock(), days, ref=plan
+        )
+        await self._log(
+            persona.id, "grant_plan", reason, by, {"plan": plan, "days": days}
+        )
+
+    async def grant_sparks(
+        self, handle: str, amount: int, reason: str, by: str, key: UUID | None = None
+    ) -> None:
+        reason = checked(reason, "A reason", MAX_REASON_CHARS)
+        if not 1 <= amount <= MAX_GRANT_SPARKS:
+            raise AgentError(f"Give 1 to {MAX_GRANT_SPARKS} Sparks at a time.")
+        persona, owner_id = await self._owned(handle)
+        added = await self._sparks.grant(owner_id, amount, f"{reason} (by {by})", key)
+        if added:
+            await self._log(
+                persona.id,
+                "grant_sparks",
+                reason,
+                by,
+                {"sparks": amount, "owner": str(owner_id)},
+            )
 
     async def pause(self, handle: str, reason: str, by: str) -> None:
         reason = checked(reason, "A reason", MAX_REASON_CHARS)

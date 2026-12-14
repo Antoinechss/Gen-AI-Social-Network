@@ -252,3 +252,11 @@ account lock (`AccountOwner`), so two taps can't spend the same Sparks; each tak
 the agents' claims. The plans' numbers are copied from the agents' `entitlements.PLANS`: a test compares
 them. A plan is not renewed after 30 days, and changing plan starts a fresh week, which is fine while
 nothing is paid.
+
+**Purchases are a setting.** `API_SIMULATED_PURCHASES` (off by default, and on the alpha) decides whether
+`POST /me/sparks/purchases` and `PUT /me/genials/{handle}/plan` work: off, both answer `403
+purchases_disabled` before anything else is looked at, and `GET /me/sparks` carries
+`purchases_enabled: false` for the app. The team grants plans and Sparks from the agents' admin tool
+instead (the same lines, `grant` ledger rows, migration 0044); spending Sparks is allowed either way.
+The test settings turn it on, and `tests/test_plans.py` covers it off. `scripts/dev-up.sh` turns it on
+locally.

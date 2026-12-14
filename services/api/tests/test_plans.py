@@ -74,7 +74,7 @@ def lines(world: World, persona: UUID) -> list[tuple[Any, ...]]:
 
 def test_a_new_account_has_no_sparks(api: ContractClient, world: World) -> None:
     sam = world.user("sam")
-    assert api.get("/me/sparks", sam.token) == {"balance": 0}
+    assert api.get("/me/sparks", sam.token) == {"balance": 0, "purchases_enabled": True}
 
 
 def test_an_anonymous_device_needs_an_account(
@@ -87,32 +87,42 @@ def test_an_anonymous_device_needs_an_account(
 
 def test_packs_add_up(api: ContractClient, world: World) -> None:
     sam = world.user("sam")
-    assert buy(api, sam, "sparks-10") == {"balance": 10}
-    assert buy(api, sam, "sparks-65") == {"balance": 75}
-    assert api.get("/me/sparks", sam.token) == {"balance": 75}
+    assert buy(api, sam, "sparks-10") == {"balance": 10, "purchases_enabled": True}
+    assert buy(api, sam, "sparks-65") == {"balance": 75, "purchases_enabled": True}
+    assert api.get("/me/sparks", sam.token) == {
+        "balance": 75,
+        "purchases_enabled": True,
+    }
     assert PACKS == {"sparks-10": 10, "sparks-35": 35, "sparks-65": 65}
 
 
 def test_an_unknown_pack_is_refused(api: ContractClient, world: World) -> None:
     sam = world.user("sam")
     buy(api, sam, "sparks-1000", status=422)
-    assert api.get("/me/sparks", sam.token) == {"balance": 0}
+    assert api.get("/me/sparks", sam.token) == {"balance": 0, "purchases_enabled": True}
 
 
 def test_the_same_key_buys_once(api: ContractClient, world: World) -> None:
     sam = world.user("sam")
     key = {"Idempotency-Key": str(uuid4())}
-    assert buy(api, sam, "sparks-10", headers=key) == {"balance": 10}
-    assert buy(api, sam, "sparks-10", headers=key) == {"balance": 10}
+    assert buy(api, sam, "sparks-10", headers=key) == {
+        "balance": 10,
+        "purchases_enabled": True,
+    }
+    assert buy(api, sam, "sparks-10", headers=key) == {
+        "balance": 10,
+        "purchases_enabled": True,
+    }
     assert buy(api, sam, "sparks-10", headers={"Idempotency-Key": str(uuid4())}) == {
-        "balance": 20
+        "balance": 20,
+        "purchases_enabled": True,
     }
 
 
 def test_sparks_are_each_persons_own(api: ContractClient, world: World) -> None:
     sam, ana = world.user("sam"), world.user("ana")
     buy(api, sam, "sparks-35")
-    assert api.get("/me/sparks", ana.token) == {"balance": 0}
+    assert api.get("/me/sparks", ana.token) == {"balance": 0, "purchases_enabled": True}
 
 
 # --- Plans ---
@@ -174,7 +184,8 @@ def test_another_plan_ends_the_running_one(api: ContractClient, world: World) ->
     assert (got["photos_left"], got["videos_left"]) == (2, 0)
     running = world.sql(
         "SELECT source_ref, kind FROM platform.genial_entitlements "
-        "WHERE persona_id = %s AND valid_until > now() ORDER BY kind",
+        "WHERE persona_id = %s AND valid_until > valid_from + interval '29 days' "
+        "ORDER BY kind",  # an ended line lasted seconds: no clock but the rows' own
         persona,
     )
     assert running == [("alive", "photo")]
@@ -339,7 +350,7 @@ def test_an_extra_photo_costs_sparks_and_writes_a_credit(
         ("photo", None, 1, "sparks", "photo for 5 Sparks", True)
     ]
     assert allowance(api, sam)["extra_photos"] == 1
-    assert api.get("/me/sparks", sam.token) == {"balance": 5}
+    assert api.get("/me/sparks", sam.token) == {"balance": 5, "purchases_enabled": True}
 
 
 def test_an_extra_video_costs_forty(api: ContractClient, world: World) -> None:
@@ -409,7 +420,10 @@ def test_only_a_public_genial_of_yours_takes_extras(
     assert (
         order(api, sam, "photo", "waiting_one", status=409)["code"] == "genial_not_live"
     )
-    assert api.get("/me/sparks", sam.token) == {"balance": 35}
+    assert api.get("/me/sparks", sam.token) == {
+        "balance": 35,
+        "purchases_enabled": True,
+    }
 
 
 def test_two_taps_at_once_spend_what_there_is(
@@ -433,7 +447,7 @@ def test_two_taps_at_once_spend_what_there_is(
     with ThreadPoolExecutor(3) as pool:
         codes = sorted(pool.map(tap, range(3)))
     assert codes == [200, 200, 409]
-    assert api.get("/me/sparks", sam.token) == {"balance": 0}
+    assert api.get("/me/sparks", sam.token) == {"balance": 0, "purchases_enabled": True}
 
 
 # --- Nudges ---
@@ -454,7 +468,10 @@ def test_a_nudge_costs_five_and_is_kept(
     persona = genial(world, sam)
     buy(api, sam, "sparks-10")
 
-    assert nudge(api, sam, "  Meets an old friend at the market. ") == {"balance": 5}
+    assert nudge(api, sam, "  Meets an old friend at the market. ") == {
+        "balance": 5,
+        "purchases_enabled": True,
+    }
     assert world.sql(
         "SELECT persona_id, user_id, text, used_at FROM platform.genial_nudges"
     ) == [(persona, sam.id, "Meets an old friend at the market.", None)]
@@ -471,7 +488,10 @@ def test_a_refused_nudge_costs_nothing(
 
     problem = nudge(api, sam, "Dates Taylor.", status=422)
     assert problem["code"] == "spawn_blocked"
-    assert api.get("/me/sparks", sam.token) == {"balance": 10}
+    assert api.get("/me/sparks", sam.token) == {
+        "balance": 10,
+        "purchases_enabled": True,
+    }
     assert world.count("genial_nudges") == 0
 
 
@@ -483,7 +503,10 @@ def test_a_nudge_nobody_judged_is_not_kept(
     buy(api, sam, "sparks-10")
     judge.down = True
     assert nudge(api, sam, status=503)["code"] == "moderation_unavailable"
-    assert api.get("/me/sparks", sam.token) == {"balance": 10}
+    assert api.get("/me/sparks", sam.token) == {
+        "balance": 10,
+        "purchases_enabled": True,
+    }
 
 
 def test_no_judging_without_sparks(
@@ -502,8 +525,8 @@ def test_a_nudge_retry_neither_judges_nor_spends_again(
     genial(world, sam)
     buy(api, sam, "sparks-10")
     key = {"Idempotency-Key": str(uuid4())}
-    assert nudge(api, sam, headers=key) == {"balance": 5}
-    assert nudge(api, sam, headers=key) == {"balance": 5}
+    assert nudge(api, sam, headers=key) == {"balance": 5, "purchases_enabled": True}
+    assert nudge(api, sam, headers=key) == {"balance": 5, "purchases_enabled": True}
     assert len(judge.calls) == 1 and world.count("genial_nudges") == 1
 
 
@@ -515,7 +538,7 @@ def test_a_nudge_is_between_one_and_two_hundred_characters(
     buy(api, sam, "sparks-10")
     nudge(api, sam, "", status=422)
     nudge(api, sam, "x" * 201, status=422)
-    assert nudge(api, sam, "x" * 200) == {"balance": 5}
+    assert nudge(api, sam, "x" * 200) == {"balance": 5, "purchases_enabled": True}
 
 
 def test_a_nudge_for_a_genial_that_is_not_yours_is_a_404(
@@ -526,3 +549,98 @@ def test_a_nudge_for_a_genial_that_is_not_yours_is_a_404(
     buy(api, ana, "sparks-10")
     nudge(api, ana, status=404)
     assert judge.calls == []
+
+
+# --- Purchases off (the alpha): the team grants plans and Sparks ---
+
+
+@pytest.fixture
+def closed(settings: Settings, judge: FakeClassifier) -> Iterator[TestClient]:
+    off = settings.model_copy(update={"simulated_purchases": False})
+    with TestClient(create_app(off, classifier=judge)) as client:
+        yield client
+
+
+def test_no_one_buys_a_plan_or_sparks_when_purchases_are_off(
+    closed: TestClient, world: World
+) -> None:
+    sam = world.user("sam")
+    persona = genial(world, sam)
+    api = ContractClient(closed)
+
+    problem = buy(api, sam, "sparks-10", status=403)
+    assert problem["code"] == "purchases_disabled"
+    assert problem["detail"] == "Plans are granted by the team during the alpha."
+    assert (
+        api.put(
+            "/me/genials/mochi_tea/plan", sam.token, json={"plan": "star"}, status=403
+        )["code"]
+        == "purchases_disabled"
+    )
+    assert world.count("sparks_ledger") == 0 and lines(world, persona) == []
+    assert api.get("/me/sparks", sam.token) == {
+        "balance": 0,
+        "purchases_enabled": False,
+    }
+
+
+def test_purchases_off_says_so_before_anything_else(
+    closed: TestClient, world: World
+) -> None:
+    """Not your genial, or one that isn't public: still the same answer, nothing leaks."""
+    sam, ana = world.user("sam"), world.user("ana")
+    genial(world, sam, live=False)
+    api = ContractClient(closed)
+    for who in (sam, ana):
+        api.put(
+            "/me/genials/mochi_tea/plan", who.token, json={"plan": "star"}, status=403
+        )
+        api.put("/me/genials/nobody/plan", who.token, json={"plan": "star"}, status=403)
+
+
+def test_sparks_the_team_granted_can_still_be_spent(
+    closed: TestClient, world: World, judge: FakeClassifier
+) -> None:
+    sam = world.user("sam")
+    persona = genial(world, sam)
+    world.sql(  # what the admin tool writes (services/agents, ledger reason 'grant')
+        "INSERT INTO platform.sparks_ledger (id, user_id, delta, reason, ref) "
+        "VALUES (%s, %s, 50, 'grant', 'a tester (by antoine)') RETURNING 1",
+        uuid4(),
+        sam.id,
+    )
+    api = ContractClient(closed)
+    assert api.get("/me/sparks", sam.token) == {
+        "balance": 50,
+        "purchases_enabled": False,
+    }
+    got = order(api, sam, "photo")
+    assert got["balance"] == 45 and got["allowance"]["extra_photos"] == 1
+    assert nudge(api, sam) == {"balance": 40, "purchases_enabled": False}
+    assert lines(world, persona) == [
+        ("photo", None, 1, "sparks", "photo for 5 Sparks", True)
+    ]
+
+
+def test_a_plan_the_team_granted_shows_in_the_allowance(
+    closed: TestClient, world: World
+) -> None:
+    sam = world.user("sam")
+    persona = genial(world, sam)
+    world.sql(
+        "INSERT INTO platform.genial_entitlements (id, persona_id, kind, per_week, source, "
+        "source_ref, valid_from, valid_until) VALUES (%s, %s, 'photo', 4, 'plan', 'active', "
+        "now(), now() + interval '30 days'), (%s, %s, 'video', 1, 'plan', 'active', now(), "
+        "now() + interval '30 days') RETURNING 1",
+        uuid4(),
+        persona,
+        uuid4(),
+        persona,
+    )
+    api = ContractClient(closed)
+    [mine] = api.get("/me/genials", sam.token)["items"]
+    assert mine["allowance"]["plan"]["name"] == "active"
+    assert (mine["allowance"]["photos_left"], mine["allowance"]["videos_left"]) == (
+        4,
+        1,
+    )

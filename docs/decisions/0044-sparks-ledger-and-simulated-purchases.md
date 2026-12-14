@@ -28,6 +28,13 @@ will run.
 - **A nudge is kept, not acted on, by the API** (`platform.genial_nudges`): its text, 1 to 200
   characters, is judged as a spawn form (kind `spawn`, fail closed) before any lock, then kept for
   the agents to turn into an event. Until they do, a nudge is paid for and changes nothing.
+- **Simulated purchases are a setting, off by default** (`API_SIMULATED_PURCHASES`, amended the same
+  day, before the alpha opens to spawning): a plan costs real money to post for (a video is about USD
+  3.9), so on the alpha people can't start a plan or buy Sparks: both answer `403 purchases_disabled`,
+  `GET /me/sparks` says `purchases_enabled: false`, and the app shows no Buy. The team grants them
+  from the admin tool (a genial's page, with a reason, logged with who): a plan as the same weekly
+  lines for N days, Sparks as ledger lines with the reason `grant` (migration 0044). Spending Sparks,
+  granted or bought, is unaffected. Local development turns it on.
 - **One `Idempotency-Key` per attempt** on every purchase and spend: the same user and key is done
   once, and a retried nudge is not judged again.
 - **The app's price list stays the app's** (euro prices are display only while nothing is charged);
@@ -37,7 +44,8 @@ will run.
 ## Consequences
 
 - When a payment provider is chosen, a purchase becomes: charge, then the same writes, in one
-  transaction; the ledger gains a `payment` reference and renewals write the next lines.
+  transaction; the ledger gains a `payment` reference and renewals write the next lines. The setting
+  then goes (a purchase is real), and the grants stay for gifts.
 - The balance is a sum over a user's lines: fine for a person's lifetime of purchases; add a running
   balance if it ever is not.
-- Sparks are free while simulated: the alpha's testers can fill their balance at will.
+- Where the setting is on (local development), Sparks are free: anyone can fill their balance at will.

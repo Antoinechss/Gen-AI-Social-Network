@@ -299,6 +299,7 @@ class GenialAllowance(Response):
 
 class Sparks(Response):
     balance: Annotated[int, Field(ge=0)]
+    purchases_enabled: bool
 
 
 class ExtraPost(Response):

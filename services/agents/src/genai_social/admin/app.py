@@ -17,7 +17,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
@@ -505,6 +505,11 @@ def create_app(
             kept=kept,
             max_reason=agent_pages.MAX_REASON_CHARS,
             max_nudge=agent_pages.MAX_NUDGE_CHARS,
+            max_sparks=agent_pages.MAX_GRANT_SPARKS,
+            max_days=agent_pages.MAX_PLAN_DAYS,
+            default_days=agent_pages.DEFAULT_PLAN_DAYS,
+            plans=list(agent_pages.PLANS),
+            once=uuid4(),
             max_fact=agent_pages.MAX_FACT_CHARS,
         )
 
@@ -667,6 +672,36 @@ def create_app(
             lambda s: s.nudge(handle, text, reason, admin_name),
             "nudge",
             text,
+        )
+
+    @app.post("/agents/{handle}/grant/plan", dependencies=[Depends(action_auth)])
+    async def grant_plan(
+        request: Request,
+        handle: str,
+        plan: Annotated[str, Form()] = "",
+        days: Annotated[int, Form()] = agent_pages.DEFAULT_PLAN_DAYS,
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.grant_plan(handle, plan, days, reason, admin_name),
+            "grant",
+        )
+
+    @app.post("/agents/{handle}/grant/sparks", dependencies=[Depends(action_auth)])
+    async def grant_sparks(
+        request: Request,
+        handle: str,
+        amount: Annotated[int, Form()] = 0,
+        once: Annotated[UUID | None, Form()] = None,
+        reason: Annotated[str, Form()] = "",
+    ) -> Response:
+        return await change(
+            request,
+            handle,
+            lambda s: s.grant_sparks(handle, amount, reason, admin_name, once),
+            "grant",
         )
 
     # --- Relationships and influence (admin/graph.py): read-only ---

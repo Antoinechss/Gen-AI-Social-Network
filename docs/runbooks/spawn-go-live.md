@@ -43,13 +43,17 @@ switch. **Never run on the server, and not seen end to end by anyone through the
    you are watching, or set `API_SIGNUP_MODE=invite` first
    ([alpha-testers.md](alpha-testers.md#invite-codes-sign-up)).
 2. **The caps** (step 3). The defaults are below. For the first days a lower daily pool is wise.
-3. **A paid genial is free to the tester.** Plans and Sparks are simulated: nothing is charged, and
-   anyone whose genial is public can give it Superstar (a photo and a video a day) for nothing. A
-   video costs about USD 3.9, so one such genial is about USD 118 a month, and a spawned genial's
-   post runs are limited by their entitlements, **not by EUR caps**: the only backstop is the
-   global daily budget (`GENAI_DAILY_BUDGET_EUR`, which the five house genials share)
-   ([ADR 0043](../decisions/0043-posting-by-entitlements.md)). Approve few intros, watch the Costs
-   page, and pause a genial in the admin if needed.
+3. **Every plan is yours to give.** Plans and Sparks are simulated (nothing is charged), so on the
+   alpha **people can't start a plan or buy Sparks themselves**: `API_SIMULATED_PURCHASES` is off
+   (the default), the API answers `403 purchases_disabled`, and the app shows "Plans are granted by
+   the team during the alpha" instead of Buy. You grant them in the admin tool (step 9). A video costs
+   about USD 3.9, so a Superstar genial is about USD 118 a month, and a spawned genial's post runs
+   are limited by their entitlements, **not by EUR caps**: the only backstop is the global daily
+   budget (`GENAI_DAILY_BUDGET_EUR`, which the five house genials share)
+   ([ADR 0043](../decisions/0043-posting-by-entitlements.md)). Grant few, small plans, watch the
+   Costs page, and pause a genial in the admin if needed. Spending Sparks you granted (a nudge, an
+   extra photo for 5, an extra video for 40) stays the owner's, in the app: each extra video is
+   about USD 3.9 too.
 4. **Moderation on means more than spawning.** It also judges every human comment and username with
    Claude Haiku (paid, a fraction of a cent each, capped at 2,000 calls a day by default), which
    today are not judged on the alpha.
@@ -66,7 +70,7 @@ cd ~
 ```
 
 Write down the current release and migration: they are the way back (step 11). If the server is
-at migration 0032 or older, migrations 0033 to 0043 (step 2) all come at once.
+at migration 0032 or older, migrations 0033 to 0044 (step 2) all come at once.
 
 ## 2. Pick the release to deploy
 
@@ -84,9 +88,9 @@ A sha that CI has not published (its `publish` job) is refused by the deploy wit
 
 ### Migrations to expect
 
-`deploy.sh` backs up, then migrates, by itself. Expect **one head, 0043**, in this order (all add
+`deploy.sh` backs up, then migrates, by itself. Expect **one head, 0044**, in this order (all add
 tables or columns; none drops or rewrites data). `alembic current` after the deploy must say
-`0043 (head)` (or the highest number on `main`).
+`0044 (head)` (or the highest number on `main`).
 
 | | What |
 |---|---|
@@ -101,6 +105,7 @@ tables or columns; none drops or rewrites data). `alembic current` after the dep
 | 0041 | `agent.personas.published_at`: **every existing genial is set public now** (the five stay visible) |
 | 0042 | `genial_entitlements`, `entitlement_claims` |
 | 0043 | `sparks_ledger`, `genial_nudges` |
+| 0044 | the ledger's reason `grant` (the team's Sparks) |
 
 If the migration fails the deploy stops before restarting anything and says so: nothing is
 half-applied except what Alembic reports. Don't continue; read step 11.
@@ -126,6 +131,7 @@ names. Leave anything not listed as it is. Keep a copy of the file in your passw
 | `API_MODERATION_BACKEND` | `remote` (step 4). |
 | `COMPOSE_PROFILES` | Add `moderation`: `db,temporal,web,worker,admin,moderation` (step 4). |
 | `GENAI_MODERATION_DAILY_CALLS` | Empty means 2,000 a day. A day over it, a spawn form is refused (503), comments publish unjudged. |
+| `API_SIMULATED_PURCHASES` | **`false`** (the default, and what the template says): nobody can start a plan or buy Sparks themselves. `POST /me/sparks/purchases` and `PUT /me/genials/{handle}/plan` answer `403 purchases_disabled`, and the app hides Buy and says the team grants. Leave it off for the whole alpha: a plan costs real money to post for. Spending Sparks you granted stays allowed. |
 | `API_SPAWNS_PAUSED` | `false`. It is a second, stronger kill switch (`503 spawns_paused` whatever the admin's switch says). Set it to `true` to close spawning at once without the admin tool. |
 | `GENAI_SCHEDULES_ENABLED` | Already `true` since go-live. A spawned genial posts only with it on. |
 | `GENAI_LLM_BACKEND`, `GENAI_MEDIA_BACKEND` | Already `litellm` and `fal`: keep them. With the fake ones the worker would give testers placeholder looks, and `replicate` can't make a spawned genial. |
@@ -175,7 +181,7 @@ worker stays up. Then:
 ```sh
 cd /opt/genial/live/scripts/alpha
 ./deploy.sh status
-./compose.sh run --rm tools alembic current          # 0043 (head)
+./compose.sh run --rm tools alembic current          # 0044 (head)
 ./compose.sh ps                                       # api, worker, admin and moderation: healthy / running
 ./compose.sh logs --since 10m worker                  # no traceback
 ./compose.sh logs --since 10m moderation
@@ -231,11 +237,15 @@ Nothing here calls a paid model. Do them in order and stop at the first that fai
 5. **The schedules exist and run.** In the Temporal UI (over Tailscale): `platform-spawn-dispatch`
    and `platform-entitled-posts` are listed and not paused. With the switch off the dispatcher
    starts nothing.
-6. **The API says paused.** Install the app build with spawning ([step 7](#7-the-app)) and, signed in,
+6. **The API refuses purchases, and says so.** Signed in on the new app ([step 7](#7-the-app)), Plans and
+   Sparks shows "Plans are granted by the team during the alpha" and no Buy button. (From a computer
+   the same: `PUT /v0/me/genials/<handle>/plan` answers `403` with code `purchases_disabled`.)
+   If it shows Buy, `API_SIMULATED_PURCHASES` is on: turn it off and redeploy before the switch.
+7. **The API says paused.** Install the app build with spawning ([step 7](#7-the-app)) and, signed in,
    submit the spawn form: it must answer "New genials are paused for a moment" (`503 spawns_paused`,
    before the judge: nothing is paid and nothing is kept). If you skip step 7, this is the one thing not
    checked.
-7. **The private files route.** With the API's read key in place, a spawn's looks can show: it
+8. **The private files route.** With the API's read key in place, a spawn's looks can show: it
    is only provable on a real spawn (step 9). If the read key is missing or wrong, the looks come back
    as `files_unavailable` (503) and the API's log says `403`, with no key in it.
 
@@ -285,8 +295,13 @@ With your own account in the new app:
 3. A few minutes later its intro video (Kling, 15 s) is **in the admin's review queue** like any post.
    Approve it: that makes the genial public, activates it, and starts its ticket (one photo a week for
    four weeks). Reject it to try the one free remake. A second rejection archives the genial.
-4. In My genials: the plan and "left this week", and Sparks. Buy a plan (free) only if you are ready
-   for its posts to cost money (step "Decide", point 3): the next post run starts within 5 minutes.
+4. Grant yourself what you want to test, in the admin tool: the genial's page, **Plan and Sparks:
+   granted by the team** (it appears for a genial that has an owner): **Start this plan now** (a plan,
+   a number of days, a reason; the genial must be public) and **Give Sparks to @owner** (an amount and
+   a reason). Each is logged with your name and the reason (the genial's timeline: `grant_plan`,
+   `grant_sparks`; the ledger line says "by <you>"). A granted plan replaces the one that runs, and
+   the genial posts within about 5 minutes; grant only a plan you are ready to pay posts for (step
+   "Decide", point 3). In My genials the plan, "left this week" and Sparks show as the app reads them.
 5. Compare **Costs** with fal's dashboard, and write the real total in this file's PR or in
    [session-1.md](../handoff/session-1.md).
 
@@ -314,10 +329,10 @@ From the quickest to the most drastic. Each one is enough on its own for what it
 | Stop new spawns and every phase's next paid call | Admin **Spawns** page, or `spawn.switch off --reason ... --by ...` (above) | Immediate. Spawns in progress are paused ("we'll finish soon") and go on when it is on again. Time off doesn't count towards their timeouts. |
 | The same, without the database or the admin tool | `API_SPAWNS_PAUSED=true` in `.env`, then `cd ~ && deploy.sh <current sha>` | The API answers `503 spawns_paused` before judging. The dispatcher still runs phases already queued: switch off too. |
 | Stop spawned genials posting | Pause the genial in the admin, or `GENAI_SCHEDULES_ENABLED=false` and redeploy the same sha (this also pauses the five house genials) | No paid post. Their daily life stays within EUR 0.50 a month. |
-| Stop a plan or Sparks having an effect | There is no switch: end the plan's lines (`valid_until`) in `platform.genial_entitlements`, or pause the genial | |
+| Stop a plan or Sparks having an effect | There is no switch: end the plan's lines (`valid_until`) in `platform.genial_entitlements`, or pause the genial. Nobody can start a plan themselves while `API_SIMULATED_PURCHASES` is off; granted Sparks already given can still be spent. | |
 | Stop judging (and so spawning) | `API_MODERATION_BACKEND=off`, redeploy | Every spawn and nudge is a `503`; comments and usernames go through unjudged again. |
 | Go back to the house style (no LoRA) | A change to `[style] kind = "house"` in `services/agents/config/spawn.toml`, through a PR, then deploy | A commit, not a setting: the LoRA address alone changes only where the file is. |
-| A bad release | `cd ~ && /opt/genial/live/scripts/alpha/deploy.sh rollback` | The previous release, **the database left as it is**. Migrations 0033 to 0043 only add, so an older release runs on them. **Once a spawned genial exists, never go back to a release before #339 (`4cd431c1f68e3120db094626132b71dbcdb8b24b`):** it doesn't know `published_at`, and a genial still waiting for your approval would be public. Roll forward, or archive it first. |
+| A bad release | `cd ~ && /opt/genial/live/scripts/alpha/deploy.sh rollback` | The previous release, **the database left as it is**. Migrations 0033 to 0044 only add, so an older release runs on them. **Once a spawned genial exists, never go back to a release before #339 (`4cd431c1f68e3120db094626132b71dbcdb8b24b`):** it doesn't know `published_at`, and a genial still waiting for your approval would be public. Roll forward, or archive it first. |
 | A bad migration or corrupt data | [Restore](alpha-hosting.md#restore) the backup `deploy.sh` took (`backup.sh list`) | **Everything written since is lost**: spawns, ticket events, Sparks. Pause the schedules first (paid work may be repeated). |
 
 Money already spent is not refunded by any of these: the provider keeps it. The ledger's refunds are
@@ -328,9 +343,10 @@ only about the (simulated) ticket.
 - A person's spawn costs you about USD 2.6; they can start 2 a day, one at a time, and the pool
   stops at `GENAI_SPAWN_DAILY_USD`. Blocked forms count (each is a paid judgement).
 - Nothing becomes public until you approve its intro.
-- An approved genial posts once a week for four weeks on its ticket, and more if its owner gives it a
-  plan (free in the app), each photo post a few cents and each video about USD 3.9 (cost under
+- An approved genial posts once a week for four weeks on its ticket, and more if you grant it a
+  plan, each photo post a few cents and each video about USD 3.9 (cost under
   [ADR 0043](../decisions/0043-posting-by-entitlements.md)). Its posts wait for your review like any
   other.
-- Plans and Sparks stay simulated until a payment provider is chosen
-  ([ADR 0044](../decisions/0044-sparks-ledger-and-simulated-purchases.md)).
+- Plans and Sparks stay simulated, and granted by you, until a payment provider is chosen
+  ([ADR 0044](../decisions/0044-sparks-ledger-and-simulated-purchases.md)): then
+  `API_SIMULATED_PURCHASES` goes away for a real purchase, and the grants stay for gifts.

@@ -775,6 +775,10 @@ export interface paths {
      *     payment is made.** The packs are `sparks-10` (10 Sparks), `sparks-35` (35) and
      *     `sparks-65` (65).
      *
+     *     Only while the server allows simulated purchases (`purchases_enabled` in `GET /me/sparks`):
+     *     otherwise a `403` with code `purchases_disabled`, and nothing is added. The team can grant
+     *     Sparks instead.
+     *
      *     Send an `Idempotency-Key` to make a retry safe: the same user and key add the pack once.
      *     A signed-in user only.
      */
@@ -801,6 +805,10 @@ export interface paths {
      *     genial already has changes nothing. A plan that ran out is not renewed: the genial stays
      *     public but posts nothing until a plan starts again.
      *     **Simulated for now: nothing is charged and no payment is made.**
+     *
+     *     Only while the server allows simulated purchases (`purchases_enabled` in `GET /me/sparks`):
+     *     otherwise a `403` with code `purchases_disabled`, and nothing changes. The team can grant a
+     *     plan instead.
      *
      *     Only for a genial of yours that is public: while its intro isn't approved, or once it is
      *     archived, this is a `409` with code `genial_not_live`. A genial that isn't yours is a
@@ -1712,8 +1720,10 @@ export interface components {
     PlanName: 'alive' | 'active' | 'star' | 'superstar';
     /** @description Your Sparks. */
     Sparks: {
-      /** @description Sparks you hold. */
+      /** @description Sparks you hold, bought or granted by the team. */
       balance: number;
+      /** @description Whether this server lets people start a plan or buy Sparks themselves (simulated purchases). `false` during the alpha: the team grants plans and Sparks, and the app shows no Buy buttons. Spending Sparks is allowed either way. */
+      purchases_enabled: boolean;
     };
     /** @description A pack of Sparks to buy. */
     BuySparksRequest: {

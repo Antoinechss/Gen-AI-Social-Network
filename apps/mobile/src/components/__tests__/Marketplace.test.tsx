@@ -37,7 +37,9 @@ it('is one tap from Explore', async () => {
 });
 
 it('is one tap from My genials', async () => {
-  await render(<MyGenialPage genial={mockGenial('a', 0)} width={375} />);
+  await render(<MyGenialPage genial={mockGenial('a', 0)} width={375} />, {
+    wrapper: wrapperFor(createTestQueryClient()),
+  });
   await fireEvent.press(screen.getByRole('button', { name: /Marketplace/ }));
   expect(router.push).toHaveBeenCalledWith('/marketplace');
 });

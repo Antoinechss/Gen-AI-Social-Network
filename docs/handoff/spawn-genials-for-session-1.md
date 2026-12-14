@@ -202,3 +202,25 @@ the rows you read.
   a few days": the next post run of that genial.
 - **`MyGenial.allowance`** (`GET /me/genials`) is counted as `PostgresEntitlements.standing` does: a weekly line
   less this week's unreleased claims, a credit less its claims.
+
+## Contract 0.19.0 (2026-12-13): no self-service purchases on the alpha; the admin grants
+
+The owner's decision: on the alpha testers must not be able to give themselves a plan or Sparks (a video is about
+USD 3.9). I touched `services/agents` for it, small and in your admin tool, so please look at it in the PR:
+
+- **`API_SIMULATED_PURCHASES`** (API setting, off by default and on the alpha): `POST /me/sparks/purchases` and
+  `PUT /me/genials/{handle}/plan` answer `403 purchases_disabled`; `Sparks` gains `purchases_enabled`. Spending
+  Sparks is unchanged. Not your code, but it means **a plan row only comes from the admin tool now**.
+- **Migration 0044**: `platform.sparks_ledger.reason` also allows `grant`.
+- **`PostgresEntitlements.start_plan` / `running_plan`** (`db/entitlements.py`): start a plan now for N days in place of
+  the one that runs (the running plan lines end, a line that began this very instant is replaced). The API does the
+  same in `queries/plans.py`; `source_ref` must stay the plan's key (the API reads it back).
+- **`db/sparks.py` (`PostgresSparks`)**: `balance` and `grant` (a `grant` line, with the form's one-time key).
+- **The admin's genial page** (`admin/agents.py`, `app.py`, `agent.html`): for a genial that has an owner, a section
+  **"Plan and Sparks: granted by the team"** with the owner, their Sparks, the running plan, and two forms:
+  `POST /agents/{handle}/grant/plan` (plan, days 1 to 90, reason; only a public, unarchived genial) and
+  `POST /agents/{handle}/grant/sparks` (1 to 1000, reason, a one-time key so a double click gives once). Each is
+  logged in the decision trace as an admin action (`grant_plan`, `grant_sparks`) with your reason and name; the
+  Sparks ledger line says "<reason> (by <name>)". `AgentStore` gained `grant_plan` and `grant_sparks`, and `Memory`
+  gained `grants`.
+- Nothing about the entitlements' reading or the claims changed.

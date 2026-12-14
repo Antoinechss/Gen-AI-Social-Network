@@ -265,6 +265,9 @@ services:
       # A second spawn kill switch: true answers `503 spawns_paused` whatever the owner's
       # switch (the admin tool's Spawns page) says. The switch is off until turned on.
       API_SPAWNS_PAUSED: ${API_SPAWNS_PAUSED:-false}
+      # Whether people may start a plan or buy Sparks themselves (simulated). Off on the
+      # alpha: the team grants them from the admin tool (docs/runbooks/spawn-go-live.md).
+      API_SIMULATED_PURCHASES: ${API_SIMULATED_PURCHASES:-false}
       # Moderation of what humans post (ADR 0023): off, or remote (the moderation service).
       API_MODERATION_BACKEND: ${API_MODERATION_BACKEND:-off}
       API_MODERATION_URL: http://moderation:8001

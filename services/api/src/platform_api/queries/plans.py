@@ -18,7 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
 from platform_api.context import UserContext
-from platform_api.problems import genial_not_live, not_enough_sparks, not_found
+from platform_api.problems import (
+    genial_not_live,
+    not_enough_sparks,
+    not_found,
+    purchases_disabled,
+)
 from platform_api.tables import (
     EntitlementClaimRow,
     GenialEntitlementRow,
@@ -179,14 +184,24 @@ async def owned_live_genial(session: AsyncSession, user_id: UUID, handle: str) -
     return persona_id
 
 
+def refuse_unless_purchasable(ctx: UserContext) -> None:
+    """The alpha has no purchases: the team grants plans and Sparks (the admin tool)."""
+    if not ctx.services.settings.simulated_purchases:
+        raise purchases_disabled()
+
+
 async def get_sparks(ctx: UserContext) -> schemas.Sparks:
-    return schemas.Sparks(balance=await balance(ctx.session, ctx.me))
+    return schemas.Sparks(
+        balance=await balance(ctx.session, ctx.me),
+        purchases_enabled=ctx.services.settings.simulated_purchases,
+    )
 
 
 async def buy_sparks(
     ctx: UserContext, body: schemas.BuySparksRequest, key: UUID | None
 ) -> schemas.Sparks:
-    """Simulated: the pack is added, nothing is charged."""
+    """Simulated: the pack is added, nothing is charged. Only where the server allows it."""
+    refuse_unless_purchasable(ctx)
     ctx.limit("sparks")
     await _lock_user(ctx.session, ctx.me)
     if not await _replayed(ctx.session, ctx.me, key):
@@ -218,7 +233,8 @@ async def set_plan(
     now: datetime | None = None,
 ) -> schemas.GenialAllowance:
     """Start the plan now, for 30 days, in place of the one that runs. The same plan again
-    changes nothing."""
+    changes nothing. Only where the server allows simulated purchases."""
+    refuse_unless_purchasable(ctx)
     ctx.limit("sparks")
     now = now or datetime.now(UTC)
     await _lock_user(ctx.session, ctx.me)
