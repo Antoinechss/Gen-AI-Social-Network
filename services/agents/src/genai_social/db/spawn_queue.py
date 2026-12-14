@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from genai_social.db.agent_tables import PersonaRow
 from genai_social.db.api_tables import UserRow
 from genai_social.db.engine import Sessions
+from genai_social.db.platform_tables import ReservedHandleRow
 from genai_social.db.spawn_tables import (
     SpawnRow,
     SpawnTicketEventRow,
@@ -176,11 +177,13 @@ class SpawnQueue:
 
     async def taken_handles(self) -> frozenset[str]:
         """Every handle a new genial must not take: the agents', the people's usernames
-        (a genial never takes a person's name) and the ones other spawns reserved."""
+        (a genial never takes a person's name), the handles of purged genials (ADR 0047)
+        and the ones other spawns reserved."""
         async with self._sessions() as session:
             found = [
                 *await session.scalars(select(PersonaRow.handle)),
                 *await session.scalars(select(UserRow.username)),
+                *await session.scalars(select(ReservedHandleRow.handle)),
                 *await session.scalars(
                     select(SpawnRow.handle).where(SpawnRow.handle.is_not(None))
                 ),

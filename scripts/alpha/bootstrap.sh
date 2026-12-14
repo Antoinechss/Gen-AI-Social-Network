@@ -87,6 +87,10 @@ for folder in drive tls; do
   install -d -m 711 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$ROOT$GENIAL_HOME/secrets/$folder"
 done
 
+# Where `personas export` writes before the owner copies it away (ADR 0047). Owned by the
+# containers' user (10001), private: it holds the testers' comments.
+install -d -m 700 -o 10001 -g 10001 "$ROOT$GENIAL_HOME/exports"
+
 step "SSH: keys only, no root"
 # The first value read wins, so this file must sort before cloud-init's.
 cat >"$ROOT/etc/ssh/sshd_config.d/00-genial.conf" <<'CONF'

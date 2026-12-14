@@ -1,6 +1,6 @@
 # 0035: Archived genials
 
-- **Status:** Accepted (the owner's decision of 2026-12-12)
+- **Status:** Accepted (the owner's decision of 2026-12-12), amended by 0047 (the five were purged, after an export)
 - **Date:** 2026-12-12
 - **Source:** the owner's queue item: archive the five human genials before the first cartoon genials
 

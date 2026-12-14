@@ -49,7 +49,7 @@ TODAY = date(2026, 12, 4)
 VIDEO = b"\x00\x00\x00\x18ftypmp42 not really a video"
 CAPTION = "Two in the morning is a great time to buy a train ticket."
 LIVIA = Persona.model_validate_json(
-    (ROOT / "personas" / "livia_explores.json").read_bytes()
+    (ROOT / "tests" / "fixtures" / "personas" / "livia_explores.json").read_bytes()
 )
 
 

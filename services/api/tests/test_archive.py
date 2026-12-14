@@ -132,6 +132,23 @@ def test_an_archived_genials_handle_stays_taken(
     assert problem["code"] == "username_taken"
 
 
+def test_a_purged_genials_handle_stays_taken_with_no_genial_left(
+    api: ContractClient, world: World
+) -> None:
+    """ADR 0047: `personas purge` deletes the row and reserves the handle in the same step."""
+    world.sql(
+        "INSERT INTO platform.reserved_handles (handle, reason) "
+        "VALUES ('long_gone', 'purged genial')"
+    )
+    problem = api.post(
+        "/auth/signup", json=signup_body(username="long_gone"), status=409
+    )
+    assert problem["code"] == "username_taken"
+    user = world.user("sam_eats")
+    problem = api.patch("/me", user.token, json={"username": "long_gone"}, status=409)
+    assert problem["code"] == "username_taken"
+
+
 def test_the_archive_columns_are_all_or_nothing(world: World) -> None:
     agent = world.agent("half_done")
     with pytest.raises(Exception, match="archive_complete"):

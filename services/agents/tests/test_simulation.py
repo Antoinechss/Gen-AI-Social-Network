@@ -201,20 +201,15 @@ def test_the_report_counts_checks() -> None:
     }
 
 
-def test_the_imported_personas_are_the_default() -> None:
+def test_the_seeded_personas_are_the_default_while_none_are_imported() -> None:
+    """The five human genials were purged (ADR 0047), so the repo imports none."""
+    assert imported() == []
     handles = [p.core.handle for p in default_personas()]
-    assert handles == [p.core.handle for p in imported()]
-    assert handles == [
-        "freddy_onset",
-        "livia_explores",
-        "marcus_lim",
-        "mike_bali_surf",
-        "noah_mensah",
-    ]
-    assert [p.core.handle for p in seeded()] == HANDLES
+    assert handles == [p.core.handle for p in seeded()]
+    assert handles == HANDLES
 
 
-def test_14_days_with_the_imported_personas() -> None:
+def test_14_days_with_the_default_personas() -> None:
     personas = default_personas()
     handles = [p.core.handle for p in personas]
     scenario = Scenario(days=14, comments=default_comments(handles, 14))

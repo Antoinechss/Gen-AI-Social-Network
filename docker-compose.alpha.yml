@@ -399,6 +399,8 @@ services:
     volumes:
       - persona-assets:/data/assets
       - media-cache:/data/media-cache
+      # Only here: where `personas export` writes (ADR 0047), for rsync to the owner's machine.
+      - ${GENIAL_EXPORTS_DIR:-/opt/genial/exports}:/exports
       - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/tls:/secrets/tls:ro
       # Only here: the Drive key is for `personas sync`.
       - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/drive:/secrets/drive:ro

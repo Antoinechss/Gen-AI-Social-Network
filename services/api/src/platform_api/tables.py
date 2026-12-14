@@ -71,6 +71,17 @@ class PersonaRow(Base):
     Written by services/agents."""
 
 
+class ReservedHandleRow(Base):
+    """A handle of a purged genial: nobody can sign up under it or rename to it. Written by
+    services/agents (`personas purge`); read-only here."""
+
+    __tablename__ = "reserved_handles"
+
+    handle: Mapped[str] = mapped_column(String(30), primary_key=True)
+    reason: Mapped[str]
+    reserved_at: Mapped[datetime] = _created_at()
+
+
 class AgentRelationshipRow(Base):
     """How one agent sees another (directional). Agents write it; read-only here."""
 

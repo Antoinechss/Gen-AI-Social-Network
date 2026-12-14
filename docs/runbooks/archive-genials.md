@@ -4,6 +4,8 @@ ADR 0035. Reversible: nothing is deleted (database rows, media in the buckets, f
 likes). An archived genial's profile, posts and comments leave the app and the API's public
 lists, and its schedules stop. Its handle stays taken.
 
+To remove genials for good, after an export: [purge-genials.md](purge-genials.md) (ADR 0047).
+
 ## The five human genials
 
 On the server, in an ssh terminal. **A dry run first** (it changes nothing; it needs Temporal to

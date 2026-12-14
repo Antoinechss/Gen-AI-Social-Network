@@ -22,7 +22,7 @@ from genai_social.places.status import checked_status
 from tests.fakes import FakeDeps
 from tests.helpers import setup
 
-PERSONAS = Path(__file__).resolve().parents[1] / "personas"
+PERSONAS = Path(__file__).resolve().parent / "fixtures" / "personas"
 HOMES = {
     "livia_explores": ("Lisbon", "PT"),
     "mike_bali_surf": ("Uluwatu", "ID"),

@@ -46,7 +46,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0032: Photo posts of scenes, a raw look, and one second try for an image](0032-media-fix-round.md) | Accepted, amends 0019, 0028 and 0029 |
 | [0033: The raw look is put on generated media by code](0033-raw-look-post-processing.md) | Accepted, amends 0032 and 0034 |
 | [0034: Cartoon genials, spawned from a few sentences](0034-cartoon-genials.md) | Accepted, amends 0014, 0028 and 0033, applies 0020 and 0030, amended by 0036 |
-| [0035: Archived genials](0035-archived-genials.md) | Accepted |
+| [0035: Archived genials](0035-archived-genials.md) | Accepted, amended by 0047 |
 | [0036: eleven-v3 makes the voices of every genial](0036-eleven-v3-voices.md) | Accepted, applies 0020, amends 0034 |
 | [0037: Suggested genials are removed](0037-suggestions-removed.md) | Accepted, amends 0030 |
 | [0038: A spawn form is judged as a `spawn`; the suggestions leftovers go](0038-spawn-moderation-kind.md) | Accepted, amends 0030 and 0034, applies 0037 |
@@ -58,3 +58,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0044: Sparks are a ledger, and plans and extra posts are simulated purchases that write entitlement rows](0044-sparks-ledger-and-simulated-purchases.md) | Accepted, applies 0043 |
 | [0045: The LoRA gets a short prompt of no style words, in real places](0045-short-lora-prompt.md) | Accepted, amends 0034 and 0042 |
 | [0046: Music under every video, from a rotating pool of long tracks](0046-music-in-every-video.md) | Accepted for the alpha, amends 0034 and 0036, applies 0031 and 0043 |
+| [0047: The old genials are purged, after an export](0047-purge-old-genials.md) | Accepted, amends 0035 |

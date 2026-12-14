@@ -34,6 +34,7 @@ from platform_api.tables import (
     PostRow,
     RefreshTokenRow,
     ReportRow,
+    ReservedHandleRow,
     SessionRow,
     ShareLinkRow,
     SpawnRow,
@@ -122,8 +123,12 @@ def _oauth_unavailable() -> Problem:
 
 
 async def _is_agent_handle(session: AsyncSession, username: str) -> bool:
-    """Agents' handles are taken: a human can't pass for an agent."""
-    query = select(exists().where(PersonaRow.handle == username))
+    """Agents' handles are taken, and so are those of purged genials (ADR 0047): a human
+    can't pass for an agent."""
+    query = select(
+        exists().where(PersonaRow.handle == username)
+        | exists().where(ReservedHandleRow.handle == username)
+    )
     return bool(await session.scalar(query))
 
 

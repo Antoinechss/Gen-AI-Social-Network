@@ -1,5 +1,8 @@
 # Import the team's personas from Drive
 
+> The five human genials imported this way were purged (ADR 0047); `services/agents/personas/`
+> is empty until the next import.
+
 `personas import` reads the shared `Personas/` folder and opens a PR. After you merge it,
 `personas sync` loads the personas into the database. Neither command is automatic, and
 neither deletes a persona. Why it works this way:

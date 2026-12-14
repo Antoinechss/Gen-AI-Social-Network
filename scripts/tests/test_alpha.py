@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = ROOT / "docker-compose.alpha.yml"
 EXAMPLE = ROOT / "alpha.env.example"
 EVERY_ROLE = "db,temporal,web,worker,admin,moderation,tools"
-SET_BY_SCRIPTS = {"IMAGE_TAG", "GENIAL_SECRETS_DIR"}
+SET_BY_SCRIPTS = {"IMAGE_TAG", "GENIAL_SECRETS_DIR", "GENIAL_EXPORTS_DIR"}
 
 spec = importlib.util.spec_from_file_location(
     "check_ports", ROOT / "scripts" / "alpha" / "check_ports.py"

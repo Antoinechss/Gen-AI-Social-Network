@@ -8,6 +8,7 @@
 | make a real (paid) post | [first-real-post.md](first-real-post.md) |
 | turn on real media, or fix a media job | [media.md](media.md) |
 | import the team's personas from Drive | [persona-import.md](persona-import.md) |
+| archive a genial, or export and purge genials for good | [archive-genials.md](archive-genials.md), [purge-genials.md](purge-genials.md) |
 | train and test the house-style LoRA (paid) | [style-lora.md](style-lora.md) |
 | react to high or unexpected costs | [cost-alert.md](cost-alert.md) |
 | replace an API key | [rotate-api-key.md](rotate-api-key.md) |

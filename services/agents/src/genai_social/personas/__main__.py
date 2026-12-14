@@ -1,5 +1,5 @@
-"""`uv run personas import` (dry run unless --apply), `sync`, `approve-voice` and
-`voices`.
+"""`uv run personas import` (dry run unless --apply), `sync`, `approve-voice`, `voices`,
+`archive`/`unarchive`, and `export` and `purge` (ADR 0047).
 
 See docs/runbooks/persona-import.md and docs/runbooks/media.md.
 """
@@ -33,8 +33,12 @@ from genai_social.personas.drive import (
     GoogleDrive,
     ServiceAccountToken,
 )
+from genai_social.personas.export import ExportError
 from genai_social.personas.importer import plan_import, pr_body, repo_files, report
+from genai_social.personas.inventory import InventoryError
 from genai_social.personas.manifest import REPO_FOLDER
+from genai_social.personas.old_runs import Runs
+from genai_social.personas.purge import PurgeError
 from genai_social.personas.repo import RepoError, check_merged, open_pr, read_main
 from genai_social.personas.sync import SyncError, SyncReport, sync
 from genai_social.personas.voices import CannotApprove, approve_voice, list_approvals
@@ -85,7 +89,28 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     archiving.add_argument(
         "--reason", required=True, help="why (kept with the archive)"
     )
+    exporting = commands.add_parser(
+        "export",
+        help="write everything of some genials to a folder, with checksums "
+        "(a dry run without --apply)",
+    )
+    exporting.add_argument("handles", nargs="+")
+    exporting.add_argument("--to", required=True, type=Path, metavar="DIR")
+    exporting.add_argument("--apply", action="store_true", help="write the export")
+    purging = commands.add_parser(
+        "purge",
+        help="delete genials for good, after an export and a backup "
+        "(a dry run without --apply)",
+    )
+    purging.add_argument("handles", nargs="+")
+    purging.add_argument("--export", required=True, type=Path, metavar="DIR")
+    purging.add_argument(
+        "--backup", metavar="NAME", help="the backup made after the export"
+    )
+    purging.add_argument("--apply", action="store_true", help="delete")
     args = parser.parse_args(argv)
+    if args.command == "purge" and args.apply and not args.backup:
+        parser.error("--apply needs --backup NAME (see `backup.sh list`)")
     if args.command in ("archive", "unarchive") and not args.by.strip():
         parser.error("--by needs your name")
     if args.command == "archive" and not args.reason.strip():
@@ -281,6 +306,92 @@ async def run_archive(args: argparse.Namespace, settings: Settings) -> int:
         await engine.dispose()
 
 
+async def _runs(settings: Settings) -> "Runs | None":
+    """Temporal's side of a genial; None when it can't be reached from here."""
+    from genai_social.personas.old_runs import TemporalRuns
+    from genai_social.temporal_client import connect
+
+    try:
+        return TemporalRuns(await connect(settings))
+    except Exception:  # noqa: BLE001 - whatever stops a connection
+        return None
+
+
+async def run_export(args: argparse.Namespace, settings: Settings) -> int:
+    from genai_social.personas import export as exporter
+    from genai_social.personas import inventory
+
+    engine = create_engine(settings.database_url)
+    try:
+        sessions = create_sessions(engine)
+        storage = build_storage(settings)
+        found = await inventory.gather(
+            sessions, args.handles, assets_dir=settings.assets_dir
+        )
+        runs = await _runs(settings)
+        schedules = {}
+        if runs is not None:
+            schedules = {inv.handle: await runs.describe(inv.handle) for inv in found}
+        else:
+            print("Temporal can't be reached from here: schedules are not exported")
+        if not args.apply:
+            exporter.describe(exporter.plan(found, storage), print)
+            print(f"\ndry run: nothing was written. --apply writes it to {args.to}.")
+            return 0
+        manifest = await exporter.export(
+            sessions,
+            storage,
+            settings.assets_dir,
+            args.handles,
+            args.to,
+            schedules=schedules,
+        )
+        files = manifest["files"]
+        total = sum(f["size"] for f in files.values())
+        print(
+            f"exported {len(manifest['genials'])} genial(s): {len(files)} files, {total / 1e6:.1f} MB"
+        )
+        return 0
+    except SQLAlchemyError as exc:
+        raise NotReady(f"the database can't be used: {type(exc).__name__}") from None
+    finally:
+        await engine.dispose()
+
+
+async def run_purge(args: argparse.Namespace, settings: Settings) -> int:
+    from genai_social.personas import purge
+
+    engine = create_engine(settings.database_url)
+    try:
+        sessions = create_sessions(engine)
+        storage = build_storage(settings)
+        runs = await _runs(settings)
+        if args.apply and runs is None:
+            raise NotReady("Temporal can't be reached from here: nothing was deleted")
+        backup = args.backup or "99991231T235959Z"  # a dry run doesn't need one
+        checked = await purge.check(sessions, args.handles, args.export, backup, runs)
+        print(
+            f"purge {len(args.handles)} genial(s){'' if args.apply else ' (dry run)'}:"
+        )
+        purge.describe(checked, runs is not None)
+        if not args.apply:
+            print(
+                "\ndry run: nothing was deleted. --apply (with --backup NAME) deletes."
+            )
+            return 0
+        assert runs is not None
+        public = build_public_media(settings, sessions, storage)
+        result = await purge.apply(
+            sessions, storage, public.sync, settings.assets_dir, checked, runs
+        )
+        failed = bool(result.private_failed) or result.histories[1] > 0
+        return 1 if failed else 0
+    except SQLAlchemyError as exc:
+        raise NotReady(f"the database can't be used: {type(exc).__name__}") from None
+    finally:
+        await engine.dispose()
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     settings = get_settings()
@@ -291,6 +402,10 @@ def main(argv: Sequence[str] | None = None) -> None:
             code = asyncio.run(run_sync(settings))
         elif args.command in ("archive", "unarchive"):
             code = asyncio.run(run_archive(args, settings))
+        elif args.command == "export":
+            code = asyncio.run(run_export(args, settings))
+        elif args.command == "purge":
+            code = asyncio.run(run_purge(args, settings))
         else:
             code = asyncio.run(run_voices(args, settings))
     except (
@@ -300,6 +415,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         RepoError,
         SyncError,
         ArchiveError,
+        InventoryError,
+        ExportError,
+        PurgeError,
     ) as exc:
         sys.exit(f"error: {exc}")
     sys.exit(code)
