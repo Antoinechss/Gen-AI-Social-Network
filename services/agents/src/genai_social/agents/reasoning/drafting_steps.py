@@ -184,10 +184,17 @@ def fit_durations(
 
 
 def split_narration(
-    shots: tuple[ShotDraft, ...], narration: str | None
+    shots: tuple[ShotDraft, ...], narration: str | None, *, silent_last: bool = False
 ) -> tuple[dict[str, object], ...]:
     """The shots with the narration split between them in order, in proportion to their
-    lengths and, where it can, at the end of a sentence."""
+    lengths and, where it can, at the end of a sentence. With `silent_last` the last shot
+    says nothing (the music alone, ADR 0046): the words are split between the others."""
+    if silent_last and len(shots) > 1:
+        *speaking, closing = shots
+        return (
+            *split_narration(tuple(speaking), narration),
+            {"prompt": closing.prompt, "duration_s": closing.duration_s, "says": ""},
+        )
     words = (narration or "").split()
     total = sum(s.duration_s for s in shots)
     parts: list[list[str]] = []
@@ -265,10 +272,11 @@ def _draft_rules(rules: DraftRules) -> str:
         "quotes)."
     )
     return (
-        f"{length} Aim for about {limits.max_words(limits.default_duration_s) - 5} "
-        f"spoken words. The narration must fit: at most {limits.words_per_second:g} words "
-        f"per second, so {limits.max_words(limits.default_duration_s)} words in "
-        f"{limits.default_duration_s:g} seconds.{must}"
+        f"{length} Aim for about {limits.max_spoken_words(limits.default_duration_s) - 5} "
+        f"spoken words. Music runs under every video, so speech fills at most "
+        f"{limits.speech_share_max:.0%} of it: at most "
+        f"{limits.max_spoken_words(limits.default_duration_s)} words in "
+        f"{limits.default_duration_s:g} seconds, and the last shot has no speech.{must}"
     )
 
 
@@ -508,8 +516,9 @@ class WriteSpec(DepsStep):
             else VIDEO_STYLE
         )
         spoken = (
-            "The narration is spread over the shots in order, so what a shot shows "
-            "should fit the words said during it. "
+            "The narration is spread over the shots in order, except the last, which has "
+            "no speech (the music alone, a small swell): so what a shot shows should fit "
+            "the words said during it, and the last shot is a closing image. "
             if draft.narration
             else ""
         )
@@ -552,7 +561,15 @@ class WriteSpec(DepsStep):
         shots = fit_durations(
             visual.shots, round(duration), limits.min_shot_s, limits.max_shot_s
         )
-        fields["shots"] = split_narration(shots, draft.narration)
+        fields["shots"] = split_narration(shots, draft.narration, silent_last=True)
+        problems = limits.speech_problems(
+            len((draft.narration or "").split()),
+            len(shots),
+            sum(1 for s in fields["shots"] if not s["says"]),  # type: ignore[index]
+            duration,
+        )
+        if problems:
+            raise StepFailed("; ".join(problems))
         if draft.narration is None:
             fields |= {
                 "audio": "ambient",

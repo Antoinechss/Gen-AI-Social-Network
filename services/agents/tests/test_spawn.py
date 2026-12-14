@@ -586,7 +586,8 @@ def test_an_intro_can_be_made_from_a_plan_written_by_a_person(tmp_path: Path) ->
     bad = IntroPlan(setting="a street", shots=(shot, shot))  # 10 s, not 15
     with pytest.raises(StepError, match="doesn't fit"):
         run(lab.spawner.intro(made, silent=True, plan=bad))
-    good = IntroPlan(setting="a street", shots=(shot, shot, shot))
+    closing = IntroShot(prompt="a wide shot", says="", duration_s=5)
+    good = IntroPlan(setting="a street", shots=(shot, shot, closing))
     before = list(lab.llm.calls)
     run(lab.spawner.intro(made, silent=True, plan=good))
     assert lab.llm.calls == before  # the model wrote nothing
@@ -600,8 +601,12 @@ def test_an_intro_can_be_made_from_a_plan_written_by_a_person(tmp_path: Path) ->
     clip = tmp_path / "voice.wav"
     clip.write_bytes(b"RIFF....WAVE")
     run(spoken.spawner.attach_voice(other, clip, "x"))
+    # Music plays under every video, so a plan where everybody speaks the whole time is refused.
+    all_speech = IntroPlan(setting="a street", shots=(shot, shot, shot))
+    with pytest.raises(StepError, match="no speech"):
+        run(spoken.spawner.intro(other, plan=all_speech))
     run(spoken.spawner.intro(other, plan=good))
-    assert [s.says for s in other.intro.shots] == ["Ha! Hello."] * 3  # type: ignore[union-attr]
+    assert [s.says for s in other.intro.shots] == ["Ha! Hello.", "Ha! Hello.", ""]  # type: ignore[union-attr]
 
 
 # --- The public request (contract 0.15.0, CreateSpawnRequest) ---

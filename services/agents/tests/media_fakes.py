@@ -251,6 +251,8 @@ def media_prices(name: ProviderName) -> list[Price]:
             per_model[model] = {"images": Decimal("0.03")}
     if models.voice:
         per_model[models.voice] = {"requests": Decimal("0.01")}
+    if models.music:
+        per_model[models.music] = {"requests": Decimal("0.15")}
     return [
         Price.model_validate(
             {"provider": name, "model": model, "effective_from": start, **prices}

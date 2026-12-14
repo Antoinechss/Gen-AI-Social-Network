@@ -276,7 +276,9 @@ class MediaJobRow(Base):
 
     __tablename__ = "media_jobs"
     __table_args__ = (
-        CheckConstraint("kind IN ('image', 'video', 'voice', 'speech')", name="kind"),
+        CheckConstraint(
+            "kind IN ('image', 'video', 'voice', 'speech', 'music')", name="kind"
+        ),
         CheckConstraint(
             "status IN ('sending', 'sent', 'generated', 'stored', 'failed', "
             "'moderated')",
@@ -301,6 +303,63 @@ class MediaJobRow(Base):
     media_uri: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
     can_retry: Mapped[bool] = mapped_column(Boolean, server_default=false())
+
+
+class MusicTrackRow(Base):
+    """A long track of one genial's music pool (ADR 0046): made by the music model, kept in
+    our private storage, and cut into windows for its videos."""
+
+    __tablename__ = "music_tracks"
+    __table_args__ = (Index(None, "persona_id", "created_at"), {"schema": AGENT_SCHEMA})
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    media_uri: Mapped[str] = mapped_column(Text)
+    """Ours (`media://`, mp3): never the provider's temporary URL."""
+    seconds: Mapped[Decimal] = mapped_column(Numeric(8, 2))
+    bpm: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    phase_s: Mapped[Decimal] = mapped_column(Numeric(7, 3))
+    """Where its first beat falls."""
+    bar_db: Mapped[list[float]] = mapped_column(JSONB)
+    """The level of each bar, from the first beat: what makes a window steady."""
+    mood: Mapped[str] = mapped_column(String(16))
+    family: Mapped[str] = mapped_column(String(24))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class MusicWindowRow(Base):
+    """A stretch of a track that was cut for a video, and so is retired: it is never used
+    again. `failed` ones failed their mix's QA and are never used either."""
+
+    __tablename__ = "music_windows"
+    __table_args__ = (
+        CheckConstraint("state IN ('used', 'failed')", name="state"),
+        UniqueConstraint("track_id", "start_s"),
+        Index(None, "persona_id", "created_at"),
+        Index(
+            "uq_music_windows_used_for",
+            "persona_id",
+            "used_for",
+            unique=True,
+            postgresql_where=text("state = 'used'"),
+        ),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    track_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.music_tracks.id", ondelete="CASCADE")
+    )
+    persona_id: Mapped[UUID] = persona_id_column()
+    start_s: Mapped[Decimal] = mapped_column(Numeric(8, 3))
+    length_s: Mapped[Decimal] = mapped_column(Numeric(8, 3))
+    state: Mapped[str] = mapped_column(String(8))
+    used_for: Mapped[str | None] = mapped_column(Text)
+    """The run that used it (a run key), so that a retried run gets its own mix again."""
+    mixed_uri: Mapped[str | None] = mapped_column(Text)
+    master_uri: Mapped[str | None] = mapped_column(Text)
+    """The video without music, kept (ADR 0046): a remake of the mix never pays for it again."""
+    created_at: Mapped[datetime] = created_at_column()
 
 
 class VoiceApprovalRow(Base):

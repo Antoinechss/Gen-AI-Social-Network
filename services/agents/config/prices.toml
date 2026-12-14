@@ -154,3 +154,14 @@ provider = "fal"
 model = "blackforestlabs/flux-3/klein/base/edit-image/lora"
 effective_from = 2026-12-12
 images = 0.035
+
+# Music (ADR 0046), approved by the owner on 2026-12-14. fal's own model page,
+# https://fal.ai/models/fal-ai/minimax-music/v2.6 (llms.txt, read 2026-12-14): "$0.15 per audios",
+# one flat price for a track whatever its length (no duration control; 15 s and 142 s tracks came back).
+# It counts as `video` in the ledger (media's weekly budget), under the step `Music`.
+[[prices]]
+provider = "fal"
+model = "fal-ai/minimax-music/v2.6"
+effective_from = 2026-12-14
+requests = 0.15
+

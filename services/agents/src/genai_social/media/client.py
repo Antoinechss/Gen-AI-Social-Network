@@ -181,6 +181,7 @@ class PaidMediaClient(ABC):
                 (models.image_lora, Units(images=1)),
                 (models.image_lora_with_references, Units(images=1)),
                 (models.voice, Units(requests=1)),
+                (models.music, Units(requests=1)),
             )
             if model
         ]
@@ -203,6 +204,9 @@ class PaidMediaClient(ABC):
 
     def _build_voice(self, clip: Asset) -> Request:
         raise StepFailed(f"{self.provider} can't make voices")
+
+    def _build_music(self, prompt: str) -> Request:
+        raise StepFailed(f"{self.provider} can't make music")
 
     @abstractmethod
     async def _submit(self, request: Request) -> dict[str, str]:
@@ -263,6 +267,17 @@ class PaidMediaClient(ABC):
         job = await self._run(name, request, persona, step)
         if job.media_uri is None:
             job = await self._store(job, spec)
+        assert job.media_uri is not None  # just stored
+        return job.media_uri
+
+    async def music(self, prompt: str, *, persona: Persona, step: str, key: str) -> str:
+        """One music track (ADR 0046) as our own `media://` mp3: a paid job like any other, saved
+        before it is sent and never sent twice. `key` is the work it is for (the same key gets
+        the same job back). Raises StepFailed if the provider can't make music."""
+        request = self._build_music(prompt)
+        job = await self._run(f"{_work_key()}/music/{key}", request, persona, step)
+        if job.media_uri is None:
+            job = await self._store_audio(job)
         assert job.media_uri is not None  # just stored
         return job.media_uri
 
@@ -374,7 +389,9 @@ class PaidMediaClient(ABC):
             started_at=self._clock(),
         )
         return await self._calls.run(
-            category="image" if job.kind == "image" else "video",
+            category="image"
+            if job.kind == "image"
+            else "video",  # music counts as video
             persona_id=persona.core.id,
             tier=None,
             step="CreateVoice" if job.kind == "voice" else step,
@@ -543,6 +560,35 @@ class PaidMediaClient(ABC):
                 self._storage.save, path, f"{job.call_id}.{extension}"
             )
         assert media_name(uri)  # ours, never the provider's
+        job = replace(job, status="stored", media_uri=uri)
+        await self._jobs.save(job)
+        return job
+
+    async def _store_audio(self, job: MediaJob) -> MediaJob:
+        """A music track: downloaded from the provider's hosts and saved as our own mp3. No raw
+        look and no critique: it is only ever heard under a video that is."""
+        assert job.output is not None  # it's generated
+        error: StepFailed | TransientError | None = None
+        with self._storage.incoming() as path:
+            try:
+                await self._http.download(
+                    job.output,
+                    path,
+                    hosts=self._config.output_hosts,
+                    max_bytes=self._generation.max_file_mb * 1_000_000,
+                )
+            except DownloadFailed as exc:
+                message = f"couldn't download {job.provider}'s track: {exc}"
+                error = (
+                    TransientError(message) if exc.transient else StepFailed(message)
+                )
+            if error:
+                raise error
+            if await asyncio.to_thread(extension_of, path) != "mp3":
+                raise StepFailed(f"{job.provider} didn't return an mp3 track")
+            uri = await asyncio.to_thread(
+                self._storage.save, path, f"{job.call_id}.mp3"
+            )
         job = replace(job, status="stored", media_uri=uri)
         await self._jobs.save(job)
         return job

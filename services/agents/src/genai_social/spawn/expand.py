@@ -21,6 +21,8 @@ from genai_social.agents.schemas.persona import (
     Stance,
 )
 from genai_social.agents.schemas.shared import VoiceProfile
+from genai_social.music.config import music_config
+from genai_social.music.sound import card_for
 from genai_social.spawn.form import SpawnForm, who
 
 STEP = "SpawnExpand"
@@ -127,9 +129,23 @@ class PersonaDraft(BaseModel):
         max_length=300,
         description="How the voice sounds: register, pace, mannerisms (laughs, pauses).",
     )
+    sound_family: str = Field(
+        description="The instrument family of the character's music (its signature): one "
+        "of the names listed in the instructions."
+    )
     speaking_pace: Literal["slow", "medium", "fast"] = Field(
         description="Default speaking speed."
     )
+
+    @field_validator("sound_family")
+    @classmethod
+    def _family(cls, value: str) -> str:
+        families = music_config().families
+        if value not in families:
+            raise ValueError(
+                f"sound_family must be one of {sorted(families)}, not {value!r}"
+            )
+        return value
 
     @field_validator("character_description")
     @classmethod
@@ -153,6 +169,7 @@ Write from what the person gave you. Keep their name, their age, their gender, t
 - English only. The character is clearly an adult, as old as the person says (18 or older), and a human-looking cartoon character. Never change the age or the gender they gave. Never a child, an animal or a creature.
 - Never a real person, and never a copy of an existing character, film, game, book, series, studio or brand. If the text points at one, write an original character instead.
 - character_description: ONE short line of about 30 words (never more than 35), what a picture shows and nothing else. It starts with the age and gender, like 'A 24-year-old woman with ...' (the person's own words for the gender), then the hair, one distinctive face detail (a nose, brows, freckles, glasses), and the outfit. Keep the identity details the person gave (hair, glasses, clothes, bag); drop adjectives about style or mood. Never glossy, cute or babyish. No art-style words.
+- sound_family: the instrument family of this character's music (its signature sound), the one that fits their personality, voice and city best. Exactly one of these names: {families}.
 - look_settings: three different real, everyday places in the home city for the first pictures of the character, a few words each (like 'a cobbled street with a yellow tram'), in daylight. The first is where the story starts. No readable signs or shop names, no brands, nobody's home.
 - The story starts where the person's text starts: starter_post_ideas are its first posts, in order, each one short.
 - No real brands, places that are someone's home, or private data.
@@ -183,7 +200,7 @@ async def draft_persona(llm: SpawnLLM, form: SpawnForm) -> PersonaDraft:
         profile="default",
         step=STEP,
         tier="mid",
-        system=SYSTEM,
+        system=SYSTEM.replace("{families}", ", ".join(sorted(music_config().families))),
         prompt=prompt_for(form),
         output_type=PersonaDraft,
     )
@@ -268,5 +285,6 @@ def build_persona(
         ),
         style_key=style_key,
         spoken_style=form.voice,
+        sound=card_for(handle, draft.sound_family, music_config()),
     )
     return Persona(core=core, module=module)

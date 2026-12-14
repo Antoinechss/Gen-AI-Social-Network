@@ -10,6 +10,7 @@ from genai_social.agents.schemas.shared import (
     VoiceProfile,
     asset_handle,
 )
+from genai_social.agents.schemas.sound import SoundCard
 
 
 def _check_reference_image(path: str) -> str:
@@ -77,4 +78,8 @@ class EmbodiedModule(BaseModel):
     spoken_style: str | None = Field(
         default=None,
         description="One line on how it speaks, as its creator wrote it; or null.",
+    )
+    sound: SoundCard | None = Field(
+        default=None,
+        description="Its music's sound card (ADR 0046); null for older personas.",
     )

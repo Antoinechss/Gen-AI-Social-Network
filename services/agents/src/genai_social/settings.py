@@ -216,6 +216,9 @@ class Settings(BaseSettings):
     """GENAI_ADMIN_NAME: who the moderation log says decided. There is one admin
     token, so the tool can't tell two people apart."""
 
+    music_enabled: bool = False
+    """GENAI_MUSIC_ENABLED: put music under every video (ADR 0046). Off until the owner turns it on
+    (the alpha): each new track is a paid call (USD 0.15), and it needs GENAI_MEDIA_BACKEND=fal."""
     schedules_enabled: bool = False
     """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every
     persona's schedules paused, so agents don't act on their own (manual triggers still

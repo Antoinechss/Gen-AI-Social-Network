@@ -86,12 +86,24 @@ def draft(
 
 
 @pytest.mark.parametrize(
-    ("duration", "most"), [(None, 20), (3, 7), (8, 20), (15, 37)], ids=str
+    ("duration", "most"), [(None, 12), (3, 4), (8, 12), (15, 24)], ids=str
 )
 def test_narration_must_fit_the_duration(duration: float | None, most: int) -> None:
+    """Speech fills at most 60% of a video, at 2.7 words a second (ADR 0046)."""
     draft(narration=words(most), duration_s=duration)
-    with pytest.raises(ValidationError, match=f"{most + 1} words, but at most {most}"):
+    with pytest.raises(
+        ValidationError, match=f"{most + 1} words, but speech may fill at most 60%"
+    ):
         draft(narration=words(most + 1), duration_s=duration)
+
+
+def test_the_speech_rule_asks_for_a_silent_shot_once_there_are_shots() -> None:
+    assert LIMITS.speech_problems(10, 4, 1, 25) == []
+    assert LIMITS.speech_problems(0, 4, 0, 25) == []  # nobody speaks: music only anyway
+    [problem] = LIMITS.speech_problems(10, 4, 0, 25)
+    assert "at least 1 shot must have no speech" in problem
+    [too_long] = LIMITS.speech_problems(41, 0, 0, 25)
+    assert "41 words are spoken" in too_long and "40 words" in too_long
 
 
 @pytest.mark.parametrize("duration", [0, 2.9, 15.1, 30])

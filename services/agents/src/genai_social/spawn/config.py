@@ -76,6 +76,7 @@ class IntroConfig(_Strict):
     min_shot_s: int = Field(ge=1)
     max_shot_s: int = Field(ge=1)
     max_spoken_words: int = Field(ge=0)
+    min_silent_shots: int = Field(default=0, ge=0)
 
 
 class SpawnConfig(_Strict):

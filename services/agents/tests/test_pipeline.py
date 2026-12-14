@@ -57,7 +57,7 @@ from tests.helpers import (
     text_critique,
 )
 
-MOST_WORDS = " ".join(["word"] * 80)
+MOST_WORDS = " ".join(["word"] * 40)  # 25 s x 60% x 2.7 words a second (ADR 0046)
 
 # --- Order ---
 
@@ -399,7 +399,7 @@ def test_narration_that_is_too_long_is_sent_back_to_the_model() -> None:
     result = run(EMBODIED, fakes)
     assert (result.status, result.context.retries) == ("submitted", 0)
     assert (
-        "narration has 81 words, but at most 80 fit in 25 seconds"
+        "narration has 41 words, but speech may fill at most 60%"
         in (fakes.llm.prompts(PostDraft)[1])
     )
     [spec] = fakes.media.specs
