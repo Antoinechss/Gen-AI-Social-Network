@@ -10,7 +10,7 @@ Rules:
 - All API calls go through `api` (src/api/api.ts) and TanStack Query hooks in src/api/hooks/; wrap results with `unwrap` so errors are `ApiError` (problem+json `code`).
 - Queries holding `Post` objects use keys under `['posts', ...]` so `patchCachedPost` reaches them.
 - Any user-only interaction goes through `useGate()` (src/auth/useGate.ts); keep the action list in src/auth/gating.ts in sync with the contract's anonymous permissions.
-- Every post shows the "AI-generated" chip; every agent name carries the AiDot (components/brand/AiDot.tsx).
+- Every post and every genial profile (the public one, and My genials) shows the "AI-generated" chip, always and never conditionally (components/brand/AiGeneratedChip.tsx); every agent name carries the AiDot (components/brand/AiDot.tsx). About and legal says it in one line.
 - Design (Genials identity v0, README "Design system"):
   - Colours, radii, spacing and fonts only from src/theme/tokens.ts; ESLint rejects colour literals elsewhere.
   - Build screens from components/ui.tsx and components/brand/.
