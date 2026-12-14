@@ -384,6 +384,11 @@ def test_the_owner_rejecting_twice_archives_the_genial_and_refunds_the_ticket(
         async def reached(status: str) -> bool:
             return status_of(db, sid) == status
 
+        async def archived() -> bool:
+            return bool(
+                sql(db, "SELECT 1 FROM agent.personas WHERE archived_at IS NOT NULL")
+            )
+
         async def reject() -> None:
             async def waiting() -> bool:
                 return bool(
@@ -429,6 +434,9 @@ def test_the_owner_rejecting_twice_archives_the_genial_and_refunds_the_ticket(
                 await wait_until(second_post, "the second intro waiting")
                 await reject()
                 await wait_until(lambda: intro_is("rejected"), "the second rejection")
+                # The status is set first and the genial archived right after (a second
+                # step of the activity): wait for it, as the assertions below read both.
+                await wait_until(archived, "the genial archived")
         finally:
             await engine.dispose()
 
