@@ -28,7 +28,14 @@ from genai_social.db.costs import (
 )
 from genai_social.db.engine import Sessions
 from genai_social.db.platform_tables import PostRow
-from genai_social.llm.budget import CATEGORIES, day_start, week_start
+from genai_social.db.spawn_tables import SpawnRow
+from genai_social.llm.budget import (
+    CATEGORIES,
+    POST_RUN_PREFIX,
+    day_start,
+    month_start,
+    week_start,
+)
 
 DAYS = 30
 """Days in the trend, the tables and the export, today included."""
@@ -49,6 +56,9 @@ class Caps:
     """Every persona's daily cap, instead of its own daily_budget_eur."""
     spawn_daily_usd: Decimal = Decimal(30)
     """The spawn pool's daily cap (docs/plans/spawn-wiring.md), in dollars."""
+    spawned_monthly_eur: Decimal = Decimal("0.50")
+    """What a spawned genial's daily life (replies, reflection) may cost a month: its posts
+    are paid by its entitlements, and no agent budget applies to it."""
 
 
 def level(share: Decimal) -> str:
@@ -282,6 +292,13 @@ class PostgresCostStore:
                     select(PersonaRow).order_by(PersonaRow.handle)
                 )
             }
+            spawned = frozenset(
+                persona_id
+                for persona_id in await session.scalars(
+                    select(SpawnRow.persona_id).where(SpawnRow.persona_id.is_not(None))
+                )
+                if persona_id is not None
+            )
             health = (
                 await session.execute(
                     select(
@@ -294,9 +311,11 @@ class PostgresCostStore:
             ).one()
             return CostReport(
                 totals=await self._totals(session, now, demo),
-                gauges=await self._gauges(session, now, demo, personas),
+                gauges=await self._gauges(session, now, demo, personas, spawned),
                 trend=await _trend(session, since, recent),
-                personas=await _personas(session, recent, personas, self._caps),
+                personas=await _personas(
+                    session, recent, personas, self._caps, spawned
+                ),
                 waste=await _waste(session, recent),
                 post_costs=Decimal(health[3]),
                 runs=await _runs(session, recent, personas),
@@ -392,6 +411,7 @@ class PostgresCostStore:
         now: datetime,
         demo: bool,
         personas: Mapping[UUID, PersonaRow],
+        spawned: frozenset[UUID],
     ) -> list[Gauge]:
         caps, rate = self._caps, self._caps.usd_to_eur
         today = on_day_of(now)
@@ -412,16 +432,44 @@ class PostgresCostStore:
                 )
             ).all()
         }
+        # A spawned genial has no daily or media budget (its posts are paid by its
+        # entitlements): its daily life has a monthly cap. An archived genial has no gauge.
+        life = {
+            persona_id: total
+            for persona_id, total in (
+                await session.execute(
+                    select(Event.persona_id, total_usd())
+                    .where(
+                        Event.demo.is_(demo),
+                        Event.ts >= month_start(now),
+                        not_spawn(),
+                        Event.persona_id.in_(spawned),
+                        or_(
+                            Event.workflow_id.is_(None),
+                            ~Event.workflow_id.startswith(POST_RUN_PREFIX),
+                        ),
+                    )
+                    .group_by(Event.persona_id)
+                )
+            ).all()
+        }
         return [
             Gauge("Everyone, today", Decimal(everyone) * rate, caps.daily_eur),
             Gauge("Media, this week", Decimal(media) * rate, caps.weekly_media_eur),
             *(
                 Gauge(
+                    f"@{persona.handle}, daily life this month",
+                    Decimal(life.get(persona.id, 0)) * rate,
+                    caps.spawned_monthly_eur,
+                )
+                if persona.id in spawned
+                else Gauge(
                     f"@{persona.handle}, today",
                     Decimal(by_persona.get(persona.id, 0)) * rate,
                     _daily_budget(persona, caps),
                 )
                 for persona in personas.values()
+                if persona.archived_at is None
             ),
         ]
 
@@ -474,6 +522,7 @@ async def _personas(
     recent: Conditions,
     personas: Mapping[UUID, PersonaRow],
     caps: Caps,
+    spawned: frozenset[UUID],
 ) -> list[PersonaCosts]:
     query = (
         select(
@@ -487,7 +536,12 @@ async def _personas(
     result = []
     for persona_id, total, published in await session.execute(query):
         persona = personas.get(persona_id)
-        budget = _daily_budget(persona, caps) * DAYS if persona else None
+        # No agent budget applies to a spawned genial: a share of it would mean nothing.
+        budget = (
+            _daily_budget(persona, caps) * DAYS
+            if persona and persona.id not in spawned
+            else None
+        )
         result.append(
             PersonaCosts(
                 name=_name(persona_id, personas),

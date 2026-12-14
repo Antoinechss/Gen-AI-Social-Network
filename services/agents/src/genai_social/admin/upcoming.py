@@ -34,8 +34,11 @@ from genai_social.db.agent_tables import (
     VideoDayRow,
 )
 from genai_social.db.engine import Sessions
+from genai_social.db.entitlements import PostgresEntitlements
 from genai_social.db.platform_tables import PostRow
+from genai_social.db.spawn_tables import SpawnRow
 from genai_social.db.video_days import monday
+from genai_social.entitlements import choose
 
 PARIS = ZoneInfo("Europe/Paris")
 TEMPORAL_TIMEOUT_S = 5.0
@@ -121,6 +124,14 @@ class Planning:
     starter_ideas: tuple[str, ...]
     submitted_posts: int
     waiting_for_review: bool
+    spawned: bool = False
+    """A person spawned it: no post schedule, it posts when its entitlements allow."""
+    published: bool = True
+    """Public: false while its intro waits for the owner's approval."""
+    entitled_left: int = 0
+    """Posts its entitlements allow now (spawned genials only)."""
+    entitled_kind: Format | None = None
+    """What the next claim would make (a Sparks credit first, then by the week's lines)."""
 
 
 @dataclass(frozen=True)
@@ -158,7 +169,7 @@ class PostgresUpcomingStore:
         personas = (
             select(PersonaRow, PersonaPauseRow.persona_id)
             .outerjoin(PersonaPauseRow, PersonaPauseRow.persona_id == PersonaRow.id)
-            .where(PersonaRow.archetype == "embodied")
+            .where(PersonaRow.archetype == "embodied", PersonaRow.archived_at.is_(None))
             .order_by(PersonaRow.handle)
         )
         stories = (
@@ -182,11 +193,19 @@ class PostgresUpcomingStore:
             claimed = [
                 VideoDay(row.persona_id, row.day) for row in await session.scalars(days)
             ]
+            spawned = set(
+                await session.scalars(
+                    select(SpawnRow.persona_id).where(SpawnRow.persona_id.is_not(None))
+                )
+            )
+        entitlements = PostgresEntitlements(self._sessions)
         genials = []
         for row, paused in rows:
             core = row.data["core"]
             story = latest.get(row.id)
             submitted, waiting = counts.get(row.id, (0, 0))
+            lines = await entitlements.lines(row.id, now) if row.id in spawned else []
+            first = choose(lines)
             genials.append(
                 Planning(
                     persona_id=row.id,
@@ -201,6 +220,10 @@ class PostgresUpcomingStore:
                     ),
                     submitted_posts=submitted,
                     waiting_for_review=waiting > 0,
+                    spawned=row.id in spawned,
+                    published=row.published_at is not None,
+                    entitled_left=sum(line.left for line in lines),
+                    entitled_kind=first.kind if first else None,
                 )
             )
         return genials, claimed
@@ -232,9 +255,25 @@ def _idea(genial: Planning) -> tuple[str | None, str]:
     return None, f"{stale}no idea set: the plan picks one"
 
 
+def _entitled_status(genial: Planning) -> tuple[Literal["ok", "close"], str, str]:
+    """A spawned genial has no post schedule: the platform schedule starts its run when
+    its entitlements have room and it is inside its active hours."""
+    if not genial.published:
+        return "close", "Hidden", "its intro waits for the owner's approval"
+    if genial.admin_paused or genial.persona_status != "active":
+        return "close", "Paused", f"persona status: {genial.persona_status}"
+    if genial.entitled_left <= 0:
+        return "close", "No posts left", "its ticket, plan and Sparks are used up"
+    what = "a post waits for review" if genial.waiting_for_review else ""
+    detail = f"{genial.entitled_left} left; starts within minutes of its active hours"
+    return "ok", "Entitled", f"{what}: {detail}" if what else detail
+
+
 def _status(
     genial: Planning, schedule: PostSchedule | None, measured: bool
 ) -> tuple[Literal["ok", "close"], str, str]:
+    if genial.spawned:
+        return _entitled_status(genial)
     if genial.persona_status != "active":
         return "close", "Paused", f"persona status: {genial.persona_status}"
     if not measured:
@@ -274,14 +313,16 @@ def coming_up(
         g.handle: None if schedules is None else schedules.get(g.handle)
         for g in genials
     }
-    times = {g.handle: _runs_at(g, found[g.handle]) for g in genials}
+    times = {
+        g.handle: None if g.spawned else _runs_at(g, found[g.handle]) for g in genials
+    }
     far = datetime.max.replace(tzinfo=UTC)
     ordered = sorted(genials, key=lambda g: (times[g.handle] or far, g.handle))
     claimed = set(video_days)
     lines = []
     for genial in ordered:
         at = times[genial.handle]
-        chosen: Format | None = None
+        chosen: Format | None = genial.entitled_kind if genial.spawned else None
         if at is not None:
             day = at.astimezone(UTC).date()  # the calendar's days are UTC's
             mine = sorted(

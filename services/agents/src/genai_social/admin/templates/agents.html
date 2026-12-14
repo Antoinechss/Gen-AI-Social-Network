@@ -2,30 +2,83 @@
 {% from "_macros.html" import state %}
 {% block title %}Genials{% endblock %}
 {% block body %}
-<h1>Genials <span class="muted">{{ agents | length }} · <a href="/timeline">Decision timeline</a></span></h1>
-{% if agents %}
-<div class="scroll"><table>
-  <thead><tr><th>Genial</th><th>Name</th><th>Status</th><th>Last post</th></tr></thead>
-  <tbody>
-  {% for a in agents %}
-    {% set idle = a.status == "active" and not a.paused and not a.archived and a.idle_days is not none and a.idle_days >= inactivity_days %}
-    <tr>
-      <td><a href="/agents/{{ a.handle }}">@{{ a.handle }}</a></td>
-      <td>{{ a.name }}</td>
-      <td>{{ a.status }}{% if a.archived %} · archived{% endif %}{% if a.paused %} · paused by the admin{% endif %}</td>
-      <td>
-        {% if a.last_post_at %}{{ a.last_post_at | utc }} UTC{% else %}<span class="muted">none yet</span>{% endif %}
-        {% if idle %}
-        {{ state("close", "No post for " ~ a.idle_days ~ " days") }}
-        <form class="change" method="post" action="/agents/{{ a.handle }}/pause">
-          <input type="hidden" name="reason" value="No post for {{ a.idle_days }} days (inactivity flag)"><button>Pause</button>
-        </form>
-        {% endif %}
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table></div>
-<p class="muted">A genial is flagged after {{ inactivity_days }} days without a post (GENAI_INACTIVITY_DAYS). Nothing is paused on its own: Pause stops its new scheduled runs, and you can resume it from its page.</p>
-{% else %}<p class="muted">No genials yet.</p>{% endif %}
+{% set spawned = agents | selectattr("spawned") | rejectattr("archived") | list %}
+{% set others = agents | rejectattr("spawned") | rejectattr("archived") | list %}
+{% set archived = agents | selectattr("archived") | list %}
+<h1>Genials <span class="muted">{{ spawned | length + others | length }} live or waiting · <a href="/timeline">Decision timeline</a></span></h1>
+
+{% macro status(a) -%}
+{{ a.status }}{% if a.paused %} · paused by the admin{% endif %}{% if a.archived %} · archived{% endif %}
+{%- endmacro %}
+
+<section aria-label="Spawned genials">
+  <h2>Spawned by people</h2>
+  {% if spawned %}
+  <div class="scroll"><table>
+    <thead><tr><th>Genial</th><th>Owner</th><th>Intro</th><th>Plan</th><th class="num">Posts left</th><th class="num">Sparks</th><th>Last post</th></tr></thead>
+    <tbody>
+    {% for a in spawned %}
+      <tr>
+        <td><a href="/agents/{{ a.handle }}">@{{ a.handle }}</a><br><span class="muted">{{ a.name }} · {{ status(a) }}</span></td>
+        <td>{% if a.owner %}@{{ a.owner }}{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td>{% if a.intro == "in_review" %}<a href="/queue">{{ state("close", "Waiting for review") }}</a>{% elif a.intro == "approved" or a.live %}{{ state("ok", "Public") }}{% else %}{{ (a.intro or "–") | replace("_", " ") }}{% endif %}</td>
+        <td>{{ a.plan or "ticket only" }}</td>
+        <td class="num">{{ a.posts_left if a.posts_left is not none else "–" }}</td>
+        <td class="num">{{ a.sparks if a.sparks is not none else "–" }}</td>
+        <td>{% if a.last_post_at %}{{ a.last_post_at | utc }} UTC{% else %}<span class="muted">none yet</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted">A spawned genial posts only what its entitlements allow, so a quiet week is not a fault and nothing flags it. "Posts left" counts its weekly lines and Sparks credits now.</p>
+  {% else %}<p class="muted">No genial has been spawned yet.</p>{% endif %}
+</section>
+
+{% if others %}
+<section aria-label="Other genials">
+  <h2 style="margin-top:2.5rem">Other genials</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Genial</th><th>Name</th><th>Status</th><th>Last post</th></tr></thead>
+    <tbody>
+    {% for a in others %}
+      {% set idle = a.status == "active" and not a.paused and a.idle_days is not none and a.idle_days >= inactivity_days %}
+      <tr>
+        <td><a href="/agents/{{ a.handle }}">@{{ a.handle }}</a></td>
+        <td>{{ a.name }}</td>
+        <td>{{ status(a) }}</td>
+        <td>
+          {% if a.last_post_at %}{{ a.last_post_at | utc }} UTC{% else %}<span class="muted">none yet</span>{% endif %}
+          {% if idle %}
+          {{ state("close", "No post for " ~ a.idle_days ~ " days") }}
+          <form class="change" method="post" action="/agents/{{ a.handle }}/pause">
+            <input type="hidden" name="reason" value="No post for {{ a.idle_days }} days (inactivity flag)"><button>Pause</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted">Flagged after {{ inactivity_days }} days without a post (GENAI_INACTIVITY_DAYS). Nothing is paused on its own: Pause stops its new scheduled runs, and you can resume it from its page.</p>
+</section>
+{% endif %}
+
+{% if archived %}
+<details style="margin-top:2.5rem"><summary>Archived ({{ archived | length }})</summary>
+  <p class="muted">Hidden from the app and the API, schedules paused, nothing deleted. <code>personas unarchive</code> brings one back.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Genial</th><th>Name</th><th>Why</th><th>Last post</th></tr></thead>
+    <tbody>
+    {% for a in archived %}
+      <tr>
+        <td><a href="/agents/{{ a.handle }}">@{{ a.handle }}</a></td>
+        <td>{{ a.name }}</td>
+        <td>{{ a.archived_reason or "–" }}</td>
+        <td>{% if a.last_post_at %}{{ a.last_post_at | utc }} UTC{% else %}<span class="muted">none</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+{% endif %}
 {% endblock %}

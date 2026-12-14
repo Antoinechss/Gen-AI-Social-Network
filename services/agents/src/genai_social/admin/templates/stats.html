@@ -21,8 +21,8 @@
 </style>
 <h1>Stats <span class="muted">the last {{ stats.days | length }} days, since {{ stats.since }} · refreshes every 5 minutes</span></h1>
 
-<section aria-label="Alpha pass criteria">
-  <h2>Alpha pass criteria</h2>
+<details aria-label="Alpha pass criteria">
+  <summary>Alpha pass criteria <span class="muted">drafted for the first alpha's five genials; most can't be measured yet</span></summary>
   <div class="scroll"><table class="crit">
     <thead><tr><th>Criterion</th><th>Target</th><th>Now</th><th></th></tr></thead>
     <tbody>
@@ -36,7 +36,7 @@
     {% endfor %}
     </tbody>
   </table></div>
-</section>
+</details>
 
 <section aria-label="Activity">
   <h2 style="margin-top:2.5rem">Activity per day</h2>

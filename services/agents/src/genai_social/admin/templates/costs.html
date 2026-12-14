@@ -99,6 +99,24 @@
   </section>
 </div>
 
+{% if report.spawn %}
+<section style="margin-bottom: 2.5rem">
+  <h2>Spawns</h2>
+  <p class="muted">Making a genial has its own pool, with its own daily cap and a cap per spawn: nothing on this page above counts it, and it never counts against the agents' budgets.
+    Today {{ cost(report.spawn.today, rate) }} · this week {{ cost(report.spawn.week, rate) }} · this month {{ cost(report.spawn.month, rate) }}{% if report.spawn.unsettled %} · {{ report.spawn.unsettled }} unsettled call{{ "s" if report.spawn.unsettled != 1 }}{% endif %}</p>
+  {% if report.spawn.spawns %}
+  <div class="scroll"><table>
+    <thead><tr><th>Spawn</th><th class="num">Calls</th><th class="num">Cost</th><th>Last call</th></tr></thead>
+    <tbody>
+    {% for line in report.spawn.spawns %}
+      <tr><td><code>{{ line.spawn_id }}</code></td><td class="num">{{ line.calls }}</td><td class="num">{{ cost(line.cost, rate) }}</td><td>{{ line.last | utc }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted">No spawn in the last {{ days }} days.</p>{% endif %}
+</section>
+{% endif %}
+
 <details class="more">
   <summary>Details
     {%- if report.mismatches %} · <span class="flag">{{ report.mismatches }} price mismatch{{ "es" if report.mismatches != 1 }}</span>{% endif %}
@@ -124,23 +142,6 @@
   </table></div>
 </section>
 
-{% if report.spawn %}
-<section>
-  <h2>Spawns</h2>
-  <p class="muted">Making a genial has its own pool, with its own daily cap and a cap per spawn: nothing on this page above counts it, and it never counts against the agents' budgets.
-    Today {{ cost(report.spawn.today, rate) }} · this week {{ cost(report.spawn.week, rate) }} · this month {{ cost(report.spawn.month, rate) }}{% if report.spawn.unsettled %} · {{ report.spawn.unsettled }} unsettled call{{ "s" if report.spawn.unsettled != 1 }}{% endif %}</p>
-  {% if report.spawn.spawns %}
-  <div class="scroll"><table>
-    <thead><tr><th>Spawn</th><th class="num">Calls</th><th class="num">Cost</th><th>Last call</th></tr></thead>
-    <tbody>
-    {% for line in report.spawn.spawns %}
-      <tr><td><code>{{ line.spawn_id }}</code></td><td class="num">{{ line.calls }}</td><td class="num">{{ cost(line.cost, rate) }}</td><td>{{ line.last | utc }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
-  {% else %}<p class="muted">No spawn in the last {{ days }} days.</p>{% endif %}
-</section>
-{% endif %}
 
 <section>
   <h2>Totals by category</h2>

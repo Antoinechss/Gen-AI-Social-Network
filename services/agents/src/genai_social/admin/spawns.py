@@ -40,6 +40,9 @@ class SpawnLine:
     failure: str | None
     created_at: datetime
     updated_at: datetime
+    genial: str | None = None
+    """The handle of the genial it made (its page), once it is `spawned`."""
+    intro: str | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,8 @@ class SpawnsOverview:
     switch: SwitchState
     by_status: dict[str, int]
     recent: list[SpawnLine]
+    intros_waiting: int = 0
+    """Intro videos waiting for the owner's review (in the review queue)."""
 
 
 class SpawnAdmin(Protocol):
@@ -68,6 +73,9 @@ class PostgresSpawnAdmin:
                     select(SpawnRow.status, func.count()).group_by(SpawnRow.status)
                 )
             ).all()
+            waiting = await session.scalar(
+                select(func.count()).where(SpawnRow.intro_status == "in_review")
+            )
             rows = (
                 await session.scalars(
                     select(SpawnRow).order_by(SpawnRow.created_at.desc()).limit(RECENT)
@@ -80,6 +88,7 @@ class PostgresSpawnAdmin:
                 switch.enabled, switch.reason, switch.changed_by, switch.changed_at
             ),
             by_status={status: count for status, count in counts},
+            intros_waiting=int(waiting or 0),
             recent=[
                 SpawnLine(
                     id=row.id,
@@ -90,6 +99,8 @@ class PostgresSpawnAdmin:
                     tries=f"{row.tries_used}/{row.tries_max}",
                     ticket=row.ticket,
                     failure=row.failure_reason,
+                    genial=row.handle if row.persona_id else None,
+                    intro=row.intro_status,
                     created_at=row.created_at,
                     updated_at=row.updated_at,
                 )

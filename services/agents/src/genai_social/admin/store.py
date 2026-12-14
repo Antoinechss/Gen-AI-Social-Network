@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, case, select
 
 from genai_social.agents.reasoning.ports import WorkflowRef
 from genai_social.agents.schemas.drafting import PostCritique, SourcedNotes
@@ -19,6 +19,7 @@ from genai_social.agents.workflows.post_workflow import REVIEW_TIMEOUT
 from genai_social.db.agent_tables import PersonaRow
 from genai_social.db.engine import Sessions
 from genai_social.db.platform_tables import PostRow
+from genai_social.db.spawn_tables import SpawnRow
 from genai_social.media.storage import media_name
 
 HISTORY_LIMIT = 50
@@ -43,6 +44,10 @@ class QueueItem:
     """None for posts submitted before specs and sources were recorded."""
     sources: SourcedNotes | None = None
     """None if the post wasn't written from fetched pages, or like `spec`."""
+
+    intro: str | None = None
+    """"first" or "remade" for a spawned genial's intro video: approving it makes the genial
+    public, so the card says so. None for any other post."""
 
     more_media_uris: tuple[str, ...] = ()
     image_alts: tuple[str, ...] = ()
@@ -184,14 +189,24 @@ def _critique(data: dict[str, Any]) -> CritiqueResult | PostCritique:
 
 
 def _pending() -> Select[PostRow, str]:
+    # A spawned genial's post while it is still hidden is its intro: the owner's approval
+    # of it is what publishes the genial. A first rejection leaves one remake.
+    intro = case(
+        (
+            (SpawnRow.id.is_not(None)) & PersonaRow.published_at.is_(None),
+            case((SpawnRow.intro_remakes_left == 0, "remade"), else_="first"),
+        ),
+        else_=None,
+    )
     return (
-        select(PostRow, PersonaRow.handle)
+        select(PostRow, PersonaRow.handle, intro)
         .join(PersonaRow, PersonaRow.id == PostRow.persona_id)
+        .outerjoin(SpawnRow, SpawnRow.persona_id == PersonaRow.id)
         .where(PostRow.status == "pending_review")
     )
 
 
-def _item(post: PostRow, handle: str) -> QueueItem:
+def _item(post: PostRow, handle: str, intro: str | None = None) -> QueueItem:
     workflow = (
         WorkflowRef(post.workflow_id, post.workflow_run_id)
         if post.workflow_id and post.workflow_run_id
@@ -209,6 +224,7 @@ def _item(post: PostRow, handle: str) -> QueueItem:
         rationale=post.rationale,
         critique=_critique(post.critique) if post.critique else None,
         submitted_at=post.created_at,
+        intro=intro,
         workflow=workflow,
         spec=GenerationSpec.model_validate(post.spec) if post.spec else None,
         sources=SourcedNotes.model_validate(post.sources) if post.sources else None,
