@@ -39,7 +39,14 @@ const SERVED: ApiMyGenial = {
   show_credit: false,
   visibility: 'public',
   intro: { status: 'approved', remakes_left: 1 },
-  allowance: { plan: null, photos_left: 1, videos_left: 0, extra_photos: 0, extra_videos: 0 },
+  allowance: {
+    plan: null,
+    ticket: null,
+    photos_left: 1,
+    videos_left: 0,
+    extra_photos: 0,
+    extra_videos: 0,
+  },
   angles: [],
   created_at: '2026-12-12T09:00:00Z',
 };
@@ -216,6 +223,30 @@ describe('the list from the server', () => {
     expect(screen.getByLabelText('Posts: 3')).toBeTruthy();
     expect(screen.getByLabelText('Followers: 9')).toBeTruthy();
     expect(requests).toContain('/me/genials');
+  });
+
+  it('says what the ticket gives and until when', async () => {
+    dev(false);
+    served = [
+      {
+        ...SERVED,
+        allowance: {
+          ...SERVED.allowance,
+          ticket: { photos_per_week: 1, valid_until: '2027-01-11T09:00:00Z' },
+        },
+      },
+    ];
+    await render(<MyGenialScreen />);
+    expect(await screen.findByText('Ticket: 1 photo a week until 11 Jan.')).toBeTruthy();
+    expect(screen.getByText('Left this week: 1 photo and 0 videos.')).toBeTruthy();
+  });
+
+  it('says nothing of a ticket when none runs', async () => {
+    dev(false);
+    served = [SERVED];
+    await render(<MyGenialScreen />);
+    expect(await screen.findByText('Left this week: 1 photo and 0 videos.')).toBeTruthy();
+    expect(screen.queryByText(/^Ticket:/)).toBeNull();
   });
 
   it('shows the profile picture where the API serves no angles yet', async () => {

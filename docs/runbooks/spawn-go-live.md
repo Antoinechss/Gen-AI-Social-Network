@@ -132,6 +132,7 @@ names. Leave anything not listed as it is. Keep a copy of the file in your passw
 | `COMPOSE_PROFILES` | Add `moderation`: `db,temporal,web,worker,admin,moderation` (step 4). |
 | `GENAI_MODERATION_DAILY_CALLS` | Empty means 2,000 a day. A day over it, a spawn form is refused (503), comments publish unjudged. |
 | `API_SIMULATED_PURCHASES` | **`false`** (the default, and what the template says): nobody can start a plan or buy Sparks themselves. `POST /me/sparks/purchases` and `PUT /me/genials/{handle}/plan` answer `403 purchases_disabled`, and the app hides Buy and says the team grants. Leave it off for the whole alpha: a plan costs real money to post for. Spending Sparks you granted stays allowed. |
+| `API_SHARING_ENABLED` | **`false`** (the default, and what the template says): share links are not made, because `API_SHARE_BASE_URL` has no public address that opens anything yet. Both share endpoints answer `403 sharing_disabled` (nothing is counted) and the app hides Share, from `GET /config`. Turn it on only once the link domain exists and opens the post or profile (then also set `API_SHARE_BASE_URL`). |
 | `API_SPAWNS_PAUSED` | `false`. It is a second, stronger kill switch (`503 spawns_paused` whatever the admin's switch says). Set it to `true` to close spawning at once without the admin tool. |
 | `GENAI_SCHEDULES_ENABLED` | Already `true` since go-live. A spawned genial posts only with it on. |
 | `GENAI_LLM_BACKEND`, `GENAI_MEDIA_BACKEND` | Already `litellm` and `fal`: keep them. With the fake ones the worker would give testers placeholder looks, and `replicate` can't make a spawned genial. |
@@ -241,6 +242,8 @@ Nothing here calls a paid model. Do them in order and stop at the first that fai
    Sparks shows "Plans are granted by the team during the alpha" and no Buy button. (From a computer
    the same: `PUT /v0/me/genials/<handle>/plan` answers `403` with code `purchases_disabled`.)
    If it shows Buy, `API_SIMULATED_PURCHASES` is on: turn it off and redeploy before the switch.
+   In the same app there is **no Share** on a post or a profile (`API_SHARING_ENABLED` is off: its
+   links have no public address yet). If Share shows, turn the setting off and redeploy.
 7. **The API says paused.** Install the app build with spawning ([step 7](#7-the-app)) and, signed in,
    submit the spawn form: it must answer "New genials are paused for a moment" (`503 spawns_paused`,
    before the judge: nothing is paid and nothing is kept). If you skip step 7, this is the one thing not

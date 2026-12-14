@@ -224,3 +224,14 @@ USD 3.9). I touched `services/agents` for it, small and in your admin tool, so p
   Sparks ledger line says "<reason> (by <name>)". `AgentStore` gained `grant_plan` and `grant_sparks`, and `Memory`
   gained `grants`.
 - Nothing about the entitlements' reading or the claims changed.
+
+## Contract 0.20.0 (2026-12-14): a share switch, and the ticket on the allowance
+
+Nothing for you to build; this is what changed in the API so you know.
+
+- **`GET /config`** (public) returns `sharing_enabled`. **`API_SHARING_ENABLED`** is off by default and on the alpha:
+  `POST /posts/{id}/share` and `POST /agents/{handle}/share` answer `403 sharing_disabled` before looking anything up
+  (nothing is made or counted), and the app hides Share. The alpha's `API_SHARE_BASE_URL` has no real address yet.
+- **`GenialAllowance.ticket`** (`{photos_per_week, valid_until}` or `null`): the running `source = 'ticket'` photo line,
+  as `ticket_grants` writes it, for "Ticket: 1 photo a week until 12 Jan" in My genials. Nothing about how you write
+  the ticket changed.

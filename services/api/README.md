@@ -47,6 +47,7 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_MEDIA_PUBLIC_URL` | `http://127.0.0.1:8333/genai-public` | where the public bucket is read. The agents' `GENAI_MEDIA_PUBLIC_URL`: set both to the same |
 | `API_MEDIA_DIR`, `API_THUMBNAIL_DIR` | `../agents/.media`, `.thumbnails` | with `local`: the agents' `GENAI_MEDIA_DIR`, and the still images made from videos |
 | `API_SHARE_BASE_URL` | `https://share.example.com` | start of share links |
+| `API_SHARING_ENABLED` | `false` | whether share links are made. Off (the default, and the alpha: its links open nothing yet), both share endpoints answer `403 sharing_disabled`, count nothing, and `GET /config` tells the app to hide Share. `scripts/dev-up.sh` and the test settings turn it on |
 | `API_RATE_LIMITS` | `true` | |
 | `API_MODERATION_BACKEND` | `off` | `remote` asks the moderation server in services/agents (Claude Haiku, our written policy, through the cost ledger); `off` judges nothing (the code rules too). See [ADR 0023](../../docs/decisions/0023-moderation-of-human-content.md) |
 | `API_MODERATION_URL`, `API_MODERATION_TOKEN` | none | where that server is (e.g. `http://moderation:8001`) and its bearer token (the agents' `GENAI_MODERATION_TOKEN`); required with `remote`. The token is never printed or logged |

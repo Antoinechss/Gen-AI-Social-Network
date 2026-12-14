@@ -1,6 +1,7 @@
 import { Share } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { queryKeys } from '@/api/queryKeys';
 import { useAuthStore } from '@/auth/store';
 import { mediaShadow } from '@/theme/shadows';
 import {
@@ -18,10 +19,13 @@ import { PostActions } from '../PostActions';
 
 const POST = makePost();
 
-async function renderActions() {
+async function renderActions(sharing = true) {
   const onOpenComments = jest.fn();
   const onReport = jest.fn();
-  const Wrapper = wrapperFor(createTestQueryClient());
+  const queryClient = createTestQueryClient();
+  // What the root layout fetched (`GET /config`).
+  queryClient.setQueryData(queryKeys.config, { sharing_enabled: sharing });
+  const Wrapper = wrapperFor(queryClient);
   await render(
     <Wrapper>
       <PostActions post={POST} onOpenComments={onOpenComments} onReport={onReport} />
@@ -76,6 +80,27 @@ describe('PostActions for anonymous users', () => {
     expect(requests.map(route)).toEqual([`POST /posts/${POST.id}/share`]);
     expect(requests[0]?.authorization).toBe('Bearer anon-access');
     expect(useAuthStore.getState().signInPrompt).toBeNull();
+  });
+});
+
+describe('PostActions when the server has sharing off', () => {
+  it('has no Share button, and the others stay', async () => {
+    resetAuth(anonymousSession);
+    await renderActions(false);
+    expect(screen.queryByLabelText(/^Share/)).toBeNull();
+    expect(screen.getByLabelText('Like, 10')).toBeTruthy();
+    expect(screen.getByLabelText('Report')).toBeTruthy();
+  });
+
+  it('has none either until the server has said', async () => {
+    resetAuth(anonymousSession);
+    const Wrapper = wrapperFor(createTestQueryClient());
+    await render(
+      <Wrapper>
+        <PostActions post={POST} onOpenComments={jest.fn()} onReport={jest.fn()} />
+      </Wrapper>,
+    );
+    expect(screen.queryByLabelText(/^Share/)).toBeNull();
   });
 });
 

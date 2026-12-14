@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useSharingEnabled } from '@/api/hooks/config';
 import { useSetReaction, useSetSaved, useSharePost } from '@/api/hooks/posts';
 import { currentReaction } from '@/api/postCache';
 import type { Post } from '@/api/types';
@@ -34,6 +35,7 @@ export function PostActions({
   const reaction = useSetReaction();
   const save = useSetSaved();
   const share = useSharePost();
+  const sharingEnabled = useSharingEnabled();
   const mine = currentReaction(post);
   const saved = post.viewer?.saved ?? false;
 
@@ -75,13 +77,15 @@ export function PostActions({
         count={post.counts.saves}
         onPress={() => gate('save', () => save.mutate({ postId: post.id, saved: !saved }))}
       />
-      <Action
-        icon="share"
-        label="Share"
-        count={post.counts.shares}
-        disabled={share.isPending}
-        onPress={() => gate('share', () => share.mutate({ postId: post.id }))}
-      />
+      {sharingEnabled ? (
+        <Action
+          icon="share"
+          label="Share"
+          count={post.counts.shares}
+          disabled={share.isPending}
+          onPress={() => gate('share', () => share.mutate({ postId: post.id }))}
+        />
+      ) : null}
       <Action icon="more" label="Report" onPress={() => gate('report', onReport)} />
     </View>
   );
