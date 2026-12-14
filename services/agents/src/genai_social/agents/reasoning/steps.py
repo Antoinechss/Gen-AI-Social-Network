@@ -27,6 +27,7 @@ from genai_social.agents.reasoning.ports import (
     PipelineDeps,
     ReviewContext,
     StoryStore,
+    TransientError,
     WorkflowRef,
 )
 from genai_social.agents.reasoning.raw_look import image_spec
@@ -51,6 +52,9 @@ from genai_social.agents.schemas.loop import (
 from genai_social.agents.schemas.memory import DecisionRecord, StoryState
 from genai_social.agents.schemas.persona import Persona
 from genai_social.entitlements import run_key
+from genai_social.music.config import music_config
+from genai_social.music.mixer import Shot as MixShot
+from genai_social.music.service import MixRequest, MusicFailed
 
 logger = logging.getLogger(__name__)
 
@@ -536,9 +540,40 @@ class Generate(DepsStep):
                     part=part,
                 )
             )
+        if spec.media_type == "video" and self.deps.music is not None:
+            uris[0] = await self._with_music(ctx, spec, uris[0])
         return ctx.model_copy(
             update={"media_uri": uris[0], "more_media_uris": tuple(uris[1:])}
         )
+
+    async def _with_music(
+        self, ctx: PipelineContext, spec: GenerationSpec, uri: str
+    ) -> str:
+        """The video with music under it (ADR 0046): the pool's next window, mixed locally and
+        checked, the video without music kept. It is made here, right after the video, so that
+        a retried run gets the same mix again and never pays for the video twice. A mix that
+        fails its QA is retried (another window); nothing is submitted without music."""
+        music = self.deps.music
+        assert music is not None
+        shots, start = [], 0.0
+        for shot in spec.shots:
+            shots.append(
+                MixShot(start, float(shot.duration_s), bool(shot.says.strip()))
+            )
+            start += shot.duration_s
+        plan = need(ctx.plan, "plan")
+        request = MixRequest(
+            persona=ctx.persona,
+            video_uri=uri,
+            shots=tuple(shots),
+            speaks=bool(spec.narration_script),
+            mood=music_config().mood_for_beat(plan.beat),
+            work_key=run_key(ctx.persona.core.id),
+        )
+        try:
+            return (await music.add_music(request)).uri
+        except MusicFailed as exc:
+            raise TransientError(str(exc)) from None
 
 
 class Critique(DepsStep):

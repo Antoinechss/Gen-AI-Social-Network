@@ -131,6 +131,13 @@ class Settings(BaseSettings):
     post for. Off, `PUT /me/genials/{handle}/plan` and `POST /me/sparks/purchases` answer
     `403 purchases_disabled`, and `GET /me/sparks` says so. Spending Sparks stays allowed."""
 
+    sharing_enabled: bool = False
+    """API_SHARING_ENABLED: whether share links are made. Off by default, and on the alpha:
+    a link needs a public address (API_SHARE_BASE_URL) that opens something, and there is none
+    yet. Off, `POST /posts/{id}/share` and `POST /agents/{handle}/share` answer
+    `403 sharing_disabled` (no link, nothing counted), and `GET /config` says so, so the app
+    hides Share."""
+
     spawn_link_ttl_s: int = Field(default=600, gt=0)
     """How long a link to a candidate's file works (ADR 0015's short-lived links)."""
 

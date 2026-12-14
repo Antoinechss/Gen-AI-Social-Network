@@ -108,6 +108,7 @@ async def allowances(
     for persona_id in persona_ids:
         left: dict[tuple[bool, Kind], int] = defaultdict(int)  # (is credit, kind)
         plan: schemas.GenialPlan | None = None
+        ticket: schemas.GenialTicket | None = None
         for line in lines:
             if line.persona_id != persona_id:
                 continue
@@ -122,10 +123,20 @@ async def allowances(
                         name=line.source_ref,  # type: ignore[arg-type]
                         valid_until=line.valid_until,
                     )
+                if line.source == "ticket" and kind == "photo" and line.valid_until:
+                    ticket = schemas.GenialTicket(
+                        photos_per_week=(ticket.photos_per_week if ticket else 0)
+                        + line.per_week,
+                        valid_until=max(
+                            line.valid_until,
+                            ticket.valid_until if ticket else line.valid_until,
+                        ),
+                    )
             else:
                 left[(True, kind)] += max(0, (line.credits or 0) - len(taken[line.id]))
         out[persona_id] = schemas.GenialAllowance(
             plan=plan,
+            ticket=ticket,
             photos_left=left[(False, "photo")],
             videos_left=left[(False, "video")],
             extra_photos=left[(True, "photo")],

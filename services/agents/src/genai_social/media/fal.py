@@ -244,6 +244,18 @@ class FalMediaClient(PaidMediaClient):
         body["prompt"] = prompt
         return Request("image", model, body, Units(images=1))
 
+    def _build_music(self, prompt: str) -> Request:
+        """MiniMax Music 2.6: an instrumental track (no vocals, no lyrics). It takes no duration."""
+        if self._config.music is None:
+            return super()._build_music(prompt)
+        body = {
+            "prompt": prompt,
+            "is_instrumental": True,
+            "audio_setting": {"sample_rate": 44100, "bitrate": 256000, "format": "mp3"},
+            "enable_safety_checker": True,
+        }
+        return Request("music", self._config.music, body, Units(requests=1))
+
     def _build_voice(self, clip: Asset) -> Request:
         if self._config.voice is None:
             return super()._build_voice(clip)
@@ -348,6 +360,8 @@ class FalMediaClient(PaidMediaClient):
         found: object = None
         if job.kind == "voice":
             found = data.get("voice_id")
+        elif job.kind == "music" and isinstance(audio := data.get("audio"), dict):
+            found = audio.get("url")
         elif job.kind == "video" and isinstance(video := data.get("video"), dict):
             found = video.get("url")
         elif isinstance(images := data.get("images"), list) and images:

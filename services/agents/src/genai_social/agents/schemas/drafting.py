@@ -178,15 +178,15 @@ class PostDraft(BaseModel):
             return self
         if not rules.has_voice:
             raise ValueError("this persona has no voice: narration must be null")
-        words, most = len(self.narration.split()), limits.max_words(duration)
+        words, most = len(self.narration.split()), limits.max_spoken_words(duration)
         if words == 0:
             raise ValueError("narration is empty: use null for no narration")
         if words > most:
             raise ValueError(
-                f"narration has {words} words, but at most {most} fit in "
-                f"{duration:g} seconds: shorten it, or set a longer duration_s (at "
-                f"most {limits.max_duration_s:g}, for "
-                f"{limits.max_words(limits.max_duration_s)} words)"
+                f"narration has {words} words, but speech may fill at most "
+                f"{limits.speech_share_max:.0%} of a video (music runs under it, and the "
+                f"last shot has no speech): at most {most} words in {duration:g} seconds. "
+                "Shorten it"
             )
         return self
 

@@ -236,6 +236,15 @@ def purchases_disabled() -> Problem:
     )
 
 
+def sharing_disabled() -> Problem:
+    return Problem(
+        403,
+        "sharing_disabled",
+        "Sharing is off",
+        "Sharing is not available yet.",
+    )
+
+
 def genial_not_live() -> Problem:
     return Problem(
         409,

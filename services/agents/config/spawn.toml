@@ -102,5 +102,7 @@ min_shots = 3
 max_shots = 4
 min_shot_s = 3
 max_shot_s = 6
-# Words at 3.2 a second, with room for pauses.
-max_spoken_words = 40
+# Speech fills at most 60% of the video (ADR 0046, config/media.toml): 15 s x 0.6 x 2.7 words a
+# second; and at least one shot has no speech (the music alone). A test keeps this equal to media.toml.
+max_spoken_words = 24
+min_silent_shots = 1

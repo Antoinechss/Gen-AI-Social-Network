@@ -180,6 +180,12 @@ class SignupOptions(Response):
     invite_required: bool
 
 
+class AppConfig(Response):
+    """Switches the app follows (contract 0.20.0)."""
+
+    sharing_enabled: bool
+
+
 def _method(value: Any) -> str | None:
     method = value.get("method") if isinstance(value, dict) else None
     return f"<{method}>" if method in ("email", "oauth") else None
@@ -287,10 +293,16 @@ class GenialPlan(Response):
     valid_until: Timestamp
 
 
+class GenialTicket(Response):
+    photos_per_week: Annotated[int, Field(ge=1)]
+    valid_until: Timestamp
+
+
 class GenialAllowance(Response):
-    """What a genial may still post now (contract 0.18.0)."""
+    """What a genial may still post now (contract 0.18.0; `ticket` 0.20.0)."""
 
     plan: GenialPlan | None
+    ticket: GenialTicket | None
     photos_left: Annotated[int, Field(ge=0)]
     videos_left: Annotated[int, Field(ge=0)]
     extra_photos: Annotated[int, Field(ge=0)]

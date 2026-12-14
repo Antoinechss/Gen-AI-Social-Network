@@ -100,6 +100,10 @@ class IntroRecord(_Record):
     shots: tuple[Shot, ...] = Field(description="The shots, with what each one says.")
     prompt: str = Field(description="The video's shared prompt.")
     media_uri: str = Field(description="Our own URI for the video.")
+    master_uri: str = Field(
+        default="",
+        description="The video without its music (ADR 0046), kept; empty without music.",
+    )
 
 
 class CostLine(_Record):

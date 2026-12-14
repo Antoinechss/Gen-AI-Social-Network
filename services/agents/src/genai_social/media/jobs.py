@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Literal, Protocol
 from uuid import UUID
 
-JobKind = Literal["image", "video", "voice", "speech"]
+JobKind = Literal["image", "video", "voice", "speech", "music"]
 """'speech' is only on jobs from before text to speech was removed (ADR 0028)."""
 JobStatus = Literal["sending", "sent", "generated", "stored", "failed", "moderated"]
 

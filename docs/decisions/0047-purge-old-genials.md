@@ -29,7 +29,7 @@ story, posts with captions and comments, and every media file.
   files of the private bucket (listed from the export, the database no longer knows them), the
   public bucket (media sync), the assets folder, and the closed workflow histories. A run that
   stopped part way is repeated with the same command.
-- **The handle is reserved**, in `platform.reserved_handles` (migration 0045), in the same
+- **The handle is reserved**, in `platform.reserved_handles` (migration 0046), in the same
   transaction that deletes the genial. Sign-up and username changes (services/api) and new
   spawns refuse it, as an archived genial's handle was refused while its row existed.
 - **The persona files leave the repository** (`services/agents/personas/`, and their manifest

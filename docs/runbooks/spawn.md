@@ -57,6 +57,19 @@ its job and never sends one twice. If a job may have been billed and failed, the
 so: check fal's dashboard, then pass `--again` (on `looks`, `angles` or `intro`) to pay for a
 new try. `looks --redo` makes all three looks again.
 
+## Music (ADR 0046)
+
+With `GENAI_MUSIC_ENABLED=true` (and `GENAI_MEDIA_BACKEND=fal`), every video goes out with music under it: the spawn
+intro, and every post video. A genial's **sound card** (an instrument family from `config/music.toml`, a key and a
+tempo) is written with its persona. Its **pool** (`agent.music_tracks`, `agent.music_windows`) holds long tracks
+(MiniMax Music 2.6, USD 0.15 each) cut into beat-aligned windows: a window is used for one video, then retired; a new
+track is made every 3 videos or when none is left. The mix is local ffmpeg with a QA gate (voice at least 15 dB above
+the music on average); a mix that fails is retried with another window, and nothing goes to review without music. The
+video without music is kept (`master_uri`). To see a genial's pool: `SELECT mood, seconds, created_at FROM
+agent.music_tracks WHERE persona_id = '…' ORDER BY created_at DESC`, and the windows used in `agent.music_windows`
+(`state` `failed` = refused by the QA). A track is a paid call in the ledger under the step `Music` (category `video`).
+The plan rule: at least 1 shot with no speech and speech at most 60% of the video.
+
 ## What a spawned genial posts (ADR 0043)
 
 A spawned genial posts only what its entitlement lines allow (`platform.genial_entitlements`): the ticket's

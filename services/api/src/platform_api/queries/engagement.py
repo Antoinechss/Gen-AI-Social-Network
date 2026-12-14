@@ -11,7 +11,12 @@ from sqlalchemy.dialects.postgresql import insert
 from platform_api import schemas
 from platform_api.context import Context, UserContext
 from platform_api.pagination import PageParams, page_by_time
-from platform_api.problems import Problem, not_found, validation_failed
+from platform_api.problems import (
+    Problem,
+    not_found,
+    sharing_disabled,
+    validation_failed,
+)
 from platform_api.queries.agents import persona_id
 from platform_api.queries.comments import public_user
 from platform_api.queries.posts import require_post
@@ -46,9 +51,16 @@ async def _create_link(
     return link
 
 
+def _refuse_unless_sharing(ctx: Context) -> None:
+    """No share links while the server has no public address for them (API_SHARING_ENABLED)."""
+    if not ctx.services.settings.sharing_enabled:
+        raise sharing_disabled()
+
+
 async def share_post(
     ctx: Context, post_id: UUID, request: schemas.ShareRequest | None
 ) -> schemas.ShareLink:
+    _refuse_unless_sharing(ctx)
     await require_post(ctx.session, post_id)
     link = await _create_link(ctx, request, post_id=post_id)
     base = ctx.services.settings.share_base_url.rstrip("/")
@@ -60,6 +72,7 @@ async def share_post(
 async def share_agent(
     ctx: Context, handle: str, request: schemas.ShareRequest | None
 ) -> schemas.AgentShareLink:
+    _refuse_unless_sharing(ctx)
     agent_id = await persona_id(ctx.session, handle)
     link = await _create_link(ctx, request, persona_id=agent_id)
     base = ctx.services.settings.share_base_url.rstrip("/")

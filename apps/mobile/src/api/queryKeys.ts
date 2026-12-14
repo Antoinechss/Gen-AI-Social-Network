@@ -15,6 +15,7 @@ export const queryKeys = {
   agent: (handle: string) => ['agents', handle] as const,
   map: ['map'] as const,
   signupOptions: ['signup-options'] as const,
+  config: ['config'] as const,
 
   myGenials: ['me', 'genials'] as const,
   sparks: ['me', 'sparks'] as const,

@@ -63,6 +63,7 @@ if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when en
     from genai_social.media.config import LoraWeight
     from genai_social.media.frames import Frames
     from genai_social.moderation.judge import Judge
+    from genai_social.music.service import MusicService
     from genai_social.spawn.cartoon_media import CartoonKit
 
 logger = logging.getLogger(__name__)
@@ -219,6 +220,51 @@ def build_media(
     )
 
 
+def build_music(
+    settings: Settings,
+    calls: "PaidCalls | None",
+    jobs: MediaJobs,
+    storage: MediaStorage,
+    sessions: Sessions,
+) -> "MusicService | None":
+    """Music under every video (ADR 0046), or None while GENAI_MUSIC_ENABLED is off or the
+    media is fake. Raises BackendNotReady if the music model has no price, or without ffmpeg."""
+    if not settings.music_enabled or settings.media_backend != "fal" or calls is None:
+        return None
+    from genai_social.db.music import PostgresMusicStore
+    from genai_social.llm.prices import UnknownPrice
+    from genai_social.media.config import load_media_config
+    from genai_social.media.fal import FalMediaClient
+    from genai_social.media.frames import FfmpegFrames, MissingTool
+    from genai_social.media.http import HttpsClient
+    from genai_social.music.config import music_config
+    from genai_social.music.generator import MediaMusicGenerator
+    from genai_social.music.service import PoolMusicService
+
+    config = load_media_config("fal")
+    if config.provider.music is None:
+        raise BackendNotReady("GENAI_MUSIC_ENABLED needs `music` in config/media.toml")
+    try:
+        client = FalMediaClient(
+            api_key=_key(settings.fal_key, "FAL_KEY"),
+            config=config,
+            calls=calls,
+            jobs=jobs,
+            storage=storage,
+            frames=FfmpegFrames(),
+            http=HttpsClient(),
+            assets=settings.assets_dir,
+        )
+    except (UnknownPrice, MissingTool) as exc:
+        raise BackendNotReady(f"GENAI_MUSIC_ENABLED: {exc}") from None
+    return PoolMusicService(
+        config=music_config(),
+        store=PostgresMusicStore(sessions),
+        generator=MediaMusicGenerator(client),
+        storage=storage,
+    )
+
+
 def _cartoon_kit(
     settings: Settings,
     key: SecretStr,
@@ -367,6 +413,9 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             video_days=PostgresVideoDays(sessions),
             entitlements=PostgresEntitlements(sessions),
             nudges=PostgresNudges(sessions),
+            music=build_music(
+                settings, calls, PostgresMediaJobs(sessions), storage, sessions
+            ),
             places=PostgresAgentPlaces(sessions),
             platform=PostgresPlatformClient(sessions),
             personas=personas,

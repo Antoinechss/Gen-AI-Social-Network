@@ -61,6 +61,7 @@ def settings(db: str, media_dir: Path, tmp_path: Path) -> Settings:
         jwt_secret=TEST_SECRET,
         rate_limits=False,
         simulated_purchases=True,  # test_plans.py covers it off
+        sharing_enabled=True,  # test_sharing.py covers it off
         media_storage="local",  # test_public_media.py covers s3
         media_dir=media_dir,
         thumbnail_dir=tmp_path / "thumbnails",

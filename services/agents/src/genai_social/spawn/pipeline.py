@@ -18,11 +18,14 @@ from pydantic import ValidationError
 from genai_social.agents.reasoning.added_prompt import identity_prompt
 from genai_social.agents.reasoning.ports import MediaClient
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, clause
-from genai_social.agents.schemas.loop import GenerationSpec
+from genai_social.agents.schemas.loop import GenerationSpec, Shot
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import VoiceProfile
 from genai_social.media.client import WORK_KEY
 from genai_social.media.storage import MediaStorage
+from genai_social.music.config import music_config
+from genai_social.music.mixer import Shot as MixShot
+from genai_social.music.service import MixRequest, MusicFailed, MusicService
 from genai_social.spawn.check import LookCheck
 from genai_social.spawn.config import SpawnConfig, View
 from genai_social.spawn.expand import (
@@ -96,6 +99,9 @@ class Spawner:
     look_check: Callable[[str], LookCheck] | None = None
     """The look check of a run (by its id): it judges every look and angle before it is
     kept (ADR 0040). None: nothing is checked (runs that don't pay)."""
+    music_for: Callable[[str], MusicService] | None = None
+    """The music of a run (by its id): the intro goes out with music under it (ADR 0046). None:
+    no music (runs that don't pay, and while GENAI_MUSIC_ENABLED is off)."""
     _saving: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     # --- 1 to 3: the form, moderation, the persona file ---
@@ -551,16 +557,47 @@ class Spawner:
             )
             with self._keyed(run, "intro", "video"):
                 uri = await media.generate(spec, persona=run.persona, step="SpawnIntro")
+            master = ""
+            if self.music_for is not None:
+                uri, master = await self._with_music(run, uri, shots, bool(narration))
             run.intro = IntroRecord(
                 silent=silent,
                 seconds=config.seconds,
                 shots=shots,
                 prompt=prompt,
                 media_uri=uri,
+                master_uri=master,
             )
         finally:
             await self._settle(run)
         return run
+
+    async def _with_music(
+        self, run: SpawnRun, uri: str, shots: tuple[Shot, ...], speaks: bool
+    ) -> tuple[str, str]:
+        """The intro with music under it, and the video without it (ADR 0046). The video is paid
+        for and saved first: a mix that fails its QA is a failed step that continues from the
+        saved video when it is run again, with another window."""
+        assert self.music_for is not None
+        start, plan = 0.0, []
+        for shot in shots:
+            plan.append(MixShot(start, float(shot.duration_s), bool(shot.says.strip())))
+            start += shot.duration_s
+        attempt = run.attempts.get("intro", 0)
+        request = MixRequest(
+            persona=run.persona,
+            video_uri=uri,
+            shots=tuple(plan),
+            speaks=speaks,
+            mood=music_config().mood_for_beat("reveal"),
+            work_key=f"spawn/{run.run_id}/intro/{attempt}",
+        )
+        with self._keyed(run, "intro", "music"):
+            try:
+                mixed = await self.music_for(run.run_id).add_music(request)
+            except MusicFailed as exc:
+                raise StepError(f"the intro's music didn't pass: {exc}") from None
+        return mixed.uri, mixed.master_uri
 
     # --- helpers ---
 

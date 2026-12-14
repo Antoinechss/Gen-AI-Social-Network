@@ -14,7 +14,7 @@ P="/opt/genial/live/scripts/alpha/compose.sh run --rm tools python -m genai_soci
 
 ## 0. Before
 
-- The PR of ADR 0047 is deployed (the deploy applies migration 0045 and ships `personas export`
+- The PR of ADR 0047 is deployed (the deploy applies migration 0046 and ships `personas export`
   and `personas purge`).
 - Nothing of these genials runs: archive them first if they are not (`archive-genials.md`).
   The seed genials may not exist on the server: the inventory below says so.
