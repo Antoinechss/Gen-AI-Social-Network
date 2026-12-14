@@ -62,6 +62,14 @@ mkdir -p ~/Downloads/genials-archive
 rsync -avP <server>:/opt/genial/exports/genials-archive/ ~/Downloads/genials-archive/
 ```
 
+Then, back on the server, give the folder back to the admin tool (it runs as user 10001, and
+the purge reads the export to check it: with your user as owner it stops at "Permission
+denied"):
+
+```
+sudo chown -R 10001:10001 /opt/genial/exports
+```
+
 ## 5. Check it on your Mac
 
 ```
@@ -95,7 +103,9 @@ $P purge $H --export /exports/genials-archive
 
 It checks the export (checksums), that nothing changed since it, that no workflow of these genials
 runs, that none is a person's genial, and prints the exact counts that `--apply` would delete:
-rows by table, files, schedules, closed histories, handles reserved. **Stop here and read it.**
+rows by table, files, assets, schedules, closed histories, handles reserved. **Stop here and
+read it.** The assets line counts the files of `assets/personas/<handle>/` now; the export
+recorded the same list, and a purge stops if it differs.
 
 ## 8. Purge, for good (the owner types it)
 
@@ -104,7 +114,8 @@ $P purge $H --export /exports/genials-archive --backup <NAME FROM STEP 6> --appl
 ```
 
 It deletes the schedules, the rows (one transaction: nothing changes if one table would be
-left), the files of both buckets, the assets and the closed workflow histories. Exit code 0 means
+left), the files of both buckets, the assets (the `persona-assets` volume, which the admin tool shares
+with the worker) and the closed workflow histories. Exit code 0 means
 all of it worked; with 1, run the same command again (it skips what is gone).
 
 ## 9. After
@@ -117,8 +128,29 @@ all of it worked; with 1, run the same command again (it skips what is gone).
   `engage-` or `reflect-` schedule of these handles.
 - Remove the export from the server once Drive has it:
   `sudo rm -rf /opt/genial/exports/genials-archive`.
-- Locally: the same commands against your own database, after `uv run alembic upgrade head`
-  (`uv run python -m genai_social.personas ...` from `services/agents`, `--to` any folder).
+- Locally: see "On the local stack" below.
+
+## On the local stack
+
+The same steps against your own database, buckets and Temporal (the stack from `dev-up.sh`
+running), from `services/agents` of the checkout that has your `.env` and has this code:
+
+```
+cd services/agents && uv run alembic upgrade head     # migration 0046: reserved_handles
+H="livia_explores mike_bali_surf marcus_lim noah_mensah freddy_onset fact_orbit mira_moss studio_hands"
+P="uv run python -m genai_social.personas"
+$P export $H --to ~/genials-archive-local              # dry run: drop the handles it says don't exist
+$P export $H --to ~/genials-archive-local --apply
+(cd ../.. && umask 077 && docker compose exec -T postgres pg_dump -U genai -Fc genai > ~/genials-local-backup.dump)
+NAME=$(date -u +%Y%m%dT%H%M%SZ)                        # the purge only checks this name's form and time
+$P purge $H --export ~/genials-archive-local           # dry run: read it
+$P purge $H --export ~/genials-archive-local --backup "$NAME" --apply
+```
+
+The assets are the ones of that checkout's `services/agents/assets/personas/`. Stop the local
+worker first if it runs (a running workflow of these genials stops the purge). `dev/seed.py`
+still creates `fact_orbit`, `mira_moss` and `studio_hands` again when e2e or nightly runs it:
+the reserved handles are only checked by sign-up, renaming and spawns.
 
 ## If something goes wrong
 

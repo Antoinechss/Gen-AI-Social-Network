@@ -281,6 +281,7 @@ class World:
                 dest,
                 backup or later(),
                 self.runs,
+                self.assets,
             )
 
         return run_db(self.db, scenario)
@@ -392,6 +393,21 @@ def test_nothing_is_deleted_without_an_export_that_checks_out(world: World) -> N
     with pytest.raises(purge.PurgeError, match="changed since the export"):
         world.check(dest)
     assert count(world.db, "SELECT count(*) FROM agent.personas") == 3
+
+
+def test_the_dry_run_counts_the_assets_that_the_purge_removes(world: World) -> None:
+    dest = world.export()
+    # A second file in one folder: the export and the dry run must both count it.
+    (world.assets / ASSETS_ROOT / OLD / "ref.png").write_bytes(b"ref")
+    with pytest.raises(purge.PurgeError, match="assets changed since the export"):
+        world.check(dest)
+    (world.assets / ASSETS_ROOT / OLD / "ref.png").unlink()
+
+    lines: list[str] = []
+    purge.describe(world.check(dest), True, lines.append)
+    assert sum("assets: 1 file(s) in" in line for line in lines) == 2
+    result = world.apply(world.check(dest))
+    assert (result.asset_folders, result.asset_files) == (2, 2)
 
 
 def test_a_persons_genial_is_never_purged(world: World) -> None:

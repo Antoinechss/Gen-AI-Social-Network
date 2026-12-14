@@ -369,7 +369,9 @@ async def run_purge(args: argparse.Namespace, settings: Settings) -> int:
         if args.apply and runs is None:
             raise NotReady("Temporal can't be reached from here: nothing was deleted")
         backup = args.backup or "99991231T235959Z"  # a dry run doesn't need one
-        checked = await purge.check(sessions, args.handles, args.export, backup, runs)
+        checked = await purge.check(
+            sessions, args.handles, args.export, backup, runs, settings.assets_dir
+        )
         print(
             f"purge {len(args.handles)} genial(s){'' if args.apply else ' (dry run)'}:"
         )
