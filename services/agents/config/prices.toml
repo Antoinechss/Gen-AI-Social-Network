@@ -124,7 +124,9 @@ model = "fal-ai/qwen-3-tts/voice-design/1.7b"
 effective_from = 2026-12-12
 characters = 0.09
 
-# Lip-sync, per second of video (USD 0.40 and USD 5 a minute; the second rounded up).
+# Lip-sync, per second of video (USD 0.40 and USD 5 a minute; the second rounded up). UNUSED: route B
+# (eleven-v3 voice + lip-sync on the Kling video) was tried on 2026-12-13 and rejected by the owner
+# (ADR 0036, amendment). Kept so that a later test can be priced; nothing in the code calls them.
 [[prices]]
 provider = "fal"
 model = "veed/lipsync"

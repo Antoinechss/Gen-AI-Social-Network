@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from genai_social.agents.reasoning.ports import LLMTier, MediaImage
-from genai_social.agents.schemas.archetypes import EmbodiedModule
+from genai_social.agents.schemas.archetypes import EmbodiedModule, clause
 from genai_social.agents.schemas.persona import (
     HANDLE_PATTERN,
     Cadence,
@@ -139,7 +139,7 @@ class PersonaDraft(BaseModel):
                 f"character_description is {_words(value)} words: at most "
                 f"{MAX_CHARACTER_WORDS}, about 30"
             )
-        return value
+        return clause(value)
 
 
 def _words(text: str) -> int:

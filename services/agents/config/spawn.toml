@@ -66,11 +66,14 @@ action = "leaning on a wall, arms loosely folded, looking toward the camera, cal
 shot_size = "close-up, head and shoulders"
 
 # The reference set that follows the chosen look, in the chosen look's place (a video's element
-# takes the front image and up to 3 more).
+# takes the front image and up to 3 more). Each angle must differ from a look: the looks' poses
+# vary (look 1 is already turned), and the edit model keeps its reference almost unchanged, so a
+# three-quarter angle came back as a copy of the look (SSIM 0.98 in the first paid run). A
+# straight-on, full-length front is always new, and shows the outfit below the waist.
 [[angles]]
-name = "three_quarter"
-action = "turned three-quarters to the left, neutral attitude"
-shot_size = "three-quarter view, waist-up shot"
+name = "front_full"
+action = "facing the camera straight on, standing relaxed with arms at the sides, neutral attitude"
+shot_size = "front view, full-length"
 
 [[angles]]
 name = "side"

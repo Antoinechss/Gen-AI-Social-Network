@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from genai_social.agents.reasoning.added_prompt import identity_prompt
 from genai_social.agents.reasoning.ports import MediaClient
-from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
+from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, clause
 from genai_social.agents.schemas.loop import GenerationSpec
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import VoiceProfile
@@ -603,7 +603,7 @@ class Spawner:
         subject = Subject(
             # The safeguard (ADR 0014) follows the description inside the clause, where the
             # LoRA's prompt was tested; paid media clients refuse a prompt without it.
-            character=f"{persona.module.character_description}, {FICTIONAL_PERSON}",
+            character=f"{clause(persona.module.character_description)}, {FICTIONAL_PERSON}",
             action=view.action,
             setting=setting,
             shot_size=view.shot_size,
