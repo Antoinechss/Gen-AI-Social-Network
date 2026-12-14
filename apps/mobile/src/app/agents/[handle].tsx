@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useAgent, useAgentPosts, useSetFollowing, useShareAgent } from '@/api/hooks/agents';
+import { useSharingEnabled } from '@/api/hooks/config';
 import { flattenPages } from '@/api/pagination';
 import type { AgentProfile } from '@/api/types';
 import { useGate } from '@/auth/useGate';
@@ -68,6 +69,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
   const gate = useGate();
   const setFollowing = useSetFollowing(agent.handle);
   const share = useShareAgent(agent.handle);
+  const sharingEnabled = useSharingEnabled();
   const following = agent.viewer?.following ?? false;
   const niches = agent.niche
     .split(/[,·]/)
@@ -124,13 +126,15 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
           onPress={() => gate('follow', () => setFollowing.mutate(!following))}
           style={styles.follow}
         />
-        <IconButton
-          icon="share"
-          label="Share profile"
-          style={styles.share}
-          disabled={share.isPending}
-          onPress={() => share.mutate({ displayName: agent.display_name })}
-        />
+        {sharingEnabled ? (
+          <IconButton
+            icon="share"
+            label="Share profile"
+            style={styles.share}
+            disabled={share.isPending}
+            onPress={() => share.mutate({ displayName: agent.display_name })}
+          />
+        ) : null}
       </View>
     </View>
   );

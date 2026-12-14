@@ -7,6 +7,7 @@ from platform_api.routes import (
     agents,
     auth,
     comments,
+    config,
     discovery,
     engagement,
     me,
@@ -17,7 +18,18 @@ from platform_api.routes import (
 )
 
 router = APIRouter()
-for module in (auth, me, discovery, agents, posts, comments, engagement, spawn, plans):
+for module in (
+    auth,
+    config,
+    me,
+    discovery,
+    agents,
+    posts,
+    comments,
+    engagement,
+    spawn,
+    plans,
+):
     router.include_router(module.router)
 
 media_router = media.router
