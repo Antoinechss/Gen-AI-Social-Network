@@ -234,6 +234,15 @@ the personas. After it's merged, `uv run personas sync` loads them and their fil
 and details: [runbook](../../docs/runbooks/persona-import.md),
 [ADR 0016](../../docs/decisions/0016-persona-import.md).
 
+`uv run personas export HANDLE... --to DIR` writes everything of some genials to a folder
+(persona, memory, posts with captions, comments and media, costs, a manifest and
+`SHA256SUMS`), and `uv run personas purge HANDLE... --export DIR --backup NAME` then deletes
+them for good: rows, bucket files, assets, schedules and histories, and reserves the handle
+(`platform.reserved_handles`). Both are dry runs without `--apply`; the purge refuses unless the
+export verifies and nothing changed since it. [Runbook](../../docs/runbooks/purge-genials.md),
+[ADR 0047](../../docs/decisions/0047-purge-old-genials.md). The repo's `personas/` folder is
+empty: the old genials' files are test data in `tests/fixtures/personas/`.
+
 ## Map of genials
 
 Each genial has a pin (city or country only) and, once the owner approves it, a one-line

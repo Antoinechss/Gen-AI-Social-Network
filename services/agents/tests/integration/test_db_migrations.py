@@ -86,6 +86,7 @@ EXPECTED_TABLES = {
     ("platform", "views"),
     ("platform", "reports"),
     ("platform", "blocks"),
+    ("platform", "reserved_handles"),
 }
 
 

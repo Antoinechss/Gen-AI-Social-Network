@@ -842,7 +842,11 @@ def test_every_shot_prompt_fits_fals_512_characters_even_for_the_longest_look() 
     from genai_social.agents.schemas.persona import Persona
     from genai_social.media.fal import SHOT_PROMPT_CHARS, FalMediaClient
 
-    data = json.loads(Path("personas/mike_bali_surf.json").read_text())
+    data = json.loads(
+        (
+            Path(__file__).parent / "fixtures" / "personas" / "mike_bali_surf.json"
+        ).read_text()
+    )
     look = identity_prompt(Persona.model_validate(data).module)  # type: ignore[arg-type]
     assert len(look) > 900
     # The most a model may write, and the most words a 10 s shot says.

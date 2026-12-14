@@ -343,3 +343,19 @@ class AgentRelationshipRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class ReservedHandleRow(Base):
+    """A handle nobody can take, whether as a username or as a genial's handle: that of a
+    genial that was purged (ADR 0047). Written by `personas purge`, in the same
+    transaction that deletes the genial, so there is never a moment when it is free."""
+
+    __tablename__ = "reserved_handles"
+    __table_args__ = (
+        CheckConstraint(r"reason ~ '\S'", name="reason"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    handle: Mapped[str] = mapped_column(String(30), primary_key=True)
+    reason: Mapped[str] = mapped_column(Text)
+    reserved_at: Mapped[datetime] = created_at_column()

@@ -13,6 +13,7 @@ SETTINGS_FILE="${GENIAL_SETTINGS_FILE:-$GENIAL_HOME/.env}"
 LIVE="$GENIAL_HOME/live"
 STATE="$GENIAL_HOME/state"
 export GENIAL_SECRETS_DIR="${GENIAL_SECRETS_DIR:-$GENIAL_HOME/secrets}"
+export GENIAL_EXPORTS_DIR="${GENIAL_EXPORTS_DIR:-$GENIAL_HOME/exports}"
 
 fail() {
   echo "$(basename "$0"): $*" >&2
