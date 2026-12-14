@@ -33,6 +33,10 @@ export interface MyGenial {
   live: boolean;
   /** What it may post; `null` for the mock genials kept on this phone. */
   allowance: GenialAllowance | null;
+  /** Its profile picture's address; empty for the mock genials kept on this phone. */
+  avatar: string;
+  /** Its reference angles, as the API links them (empty until the pipeline serves them). */
+  angles: { name: string; uri: string }[];
 }
 
 /** The reference angles of a genial, for the turntable. Mock until the pipeline makes them. */
@@ -107,6 +111,8 @@ export function newGenial(ownerId: string, draft: SpawnDraft): MyGenial {
     showCredit: draft.showCredit,
     live: false,
     allowance: null,
+    avatar: '',
+    angles: [],
   };
 }
 
@@ -128,6 +134,8 @@ export function mockGenial(ownerId: string, seed: number): MyGenial {
     showCredit: true,
     live: true,
     allowance: null,
+    avatar: '',
+    angles: [],
   };
 }
 
@@ -147,6 +155,8 @@ export function fromApi(genial: ApiMyGenial, ownerId: string): MyGenial {
     showCredit: genial.show_credit,
     live: genial.visibility === 'public',
     allowance: genial.allowance,
+    avatar: genial.avatar_url,
+    angles: genial.angles.map((angle) => ({ name: angle.name, uri: angle.image_url })),
   };
 }
 
