@@ -400,6 +400,7 @@ describe('on the alpha, where the team grants plans and Sparks', () => {
       screen.getByText('Sparks and plans are granted by the team during the alpha.'),
     ).toBeTruthy();
     expect(screen.getByText('Granted by the team during the alpha')).toBeTruthy();
+    expect(screen.getByText('No plan yet. The team grants plans during the alpha.')).toBeTruthy();
   });
 });
 

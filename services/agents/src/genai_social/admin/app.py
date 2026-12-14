@@ -273,7 +273,9 @@ def create_app(
             return None
         genials, video_days = await upcoming.planning(now)
         try:
-            runs = await post_schedules.read([g.handle for g in genials])
+            runs = await post_schedules.read(
+                [g.handle for g in genials if not g.spawned]
+            )
         except SchedulesUnavailable:
             logger.warning("can't read the post schedules", exc_info=True)
             runs = None

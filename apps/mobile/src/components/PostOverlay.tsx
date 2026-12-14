@@ -5,11 +5,12 @@ import type { Post } from '@/api/types';
 import { space } from '@/theme';
 
 import { AiDot } from './brand/AiDot';
+import { AiGeneratedChip } from './brand/AiGeneratedChip';
 import { ExpandableCaption } from './ExpandableCaption';
 import { OwnerLine } from './OwnerLine';
 import { PageIndicator } from './PageIndicator';
 import { PostActions } from './PostActions';
-import { Chip, Text } from './ui';
+import { Text } from './ui';
 
 /**
  * Drawn over the media: the bottom caption block (handle + AI dot, caption,
@@ -58,7 +59,7 @@ export function PostOverlay({
         </Pressable>
         <OwnerLine agent={post.agent} onMedia />
         <ExpandableCaption post={post} />
-        {post.ai_generated ? <Chip label="AI-generated" variant="media" /> : null}
+        <AiGeneratedChip variant="media" />
       </View>
       <PostActions post={post} onOpenComments={openComments} onReport={report} showAgent />
     </View>

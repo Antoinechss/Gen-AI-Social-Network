@@ -71,6 +71,7 @@ async def main(argv: Sequence[str] | None = None) -> None:
         usd_to_eur=settings.usd_to_eur,
         persona_daily_eur=settings.persona_daily_budget_eur,
         spawn_daily_usd=settings.spawn_daily_usd,
+        spawned_monthly_eur=settings.spawned_monthly_eur,
     )
     now = datetime.now(UTC)
     engine = create_engine(settings.database_url)

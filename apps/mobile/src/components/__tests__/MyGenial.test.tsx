@@ -218,6 +218,43 @@ describe('the list from the server', () => {
     expect(requests).toContain('/me/genials');
   });
 
+  it('shows the profile picture where the API serves no angles yet', async () => {
+    dev(false);
+    served = [SERVED];
+    await render(<MyGenialScreen />);
+    expect(await screen.findByTestId('look-image-Profile picture')).toBeTruthy();
+    expect(screen.queryByText('Swipe to turn.')).toBeNull();
+    expect(screen.queryByText('Front')).toBeNull();
+  });
+
+  it('shows the angles the API serves, to swipe', async () => {
+    dev(false);
+    served = [
+      {
+        ...SERVED,
+        angles: [
+          { name: 'Front', image_url: 'https://cdn.example.com/front.jpg' },
+          { name: 'Side', image_url: 'https://cdn.example.com/side.jpg' },
+        ],
+      },
+    ];
+    await render(<MyGenialScreen />);
+    expect(await screen.findByTestId('look-image-Front')).toBeTruthy();
+    expect(screen.getByText('Front. Swipe to turn.')).toBeTruthy();
+    expect(screen.getByLabelText('Angle 1 of 2')).toBeTruthy();
+  });
+
+  it('leaves out what a genial has none of: no status, personality or story', async () => {
+    dev(false);
+    served = [{ ...SERVED, status_line: null, personality: '', story_start: '' }];
+    await render(<MyGenialScreen />);
+    expect(await screen.findByRole('header', { name: 'Mochi' })).toBeTruthy();
+    expect(screen.queryByText('NOW')).toBeNull();
+    expect(screen.queryByLabelText(/^Now: /)).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Personality' })).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Story start' })).toBeNull();
+  });
+
   it('asks nothing of the server when signed out', async () => {
     resetAuth(null);
     await render(<MyGenialScreen />);

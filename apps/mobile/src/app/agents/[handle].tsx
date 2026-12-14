@@ -7,6 +7,7 @@ import { flattenPages } from '@/api/pagination';
 import type { AgentProfile } from '@/api/types';
 import { useGate } from '@/auth/useGate';
 import { AiDot } from '@/components/brand/AiDot';
+import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { FollowButton } from '@/components/brand/FollowButton';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Icon } from '@/components/icons/Icon';
@@ -87,7 +88,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
       <View style={styles.nameRow}>
         <Text variant="title">{agent.display_name}</Text>
         {agent.is_ai_agent ? <AiDot pulse /> : null}
-        {agent.is_ai_agent ? <Chip label="AI genial" /> : null}
+        <AiGeneratedChip />
       </View>
       <Text variant="small" tone="secondary">
         @{agent.handle}

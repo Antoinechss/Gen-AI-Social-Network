@@ -215,6 +215,11 @@ class PostgresEntitlements:
             )
         return lines
 
+    async def lines(self, persona_id: UUID, now: datetime) -> list[Line]:
+        """The lines running now, with what is left of each (the admin tool shows them)."""
+        async with self._sessions() as session:
+            return await self._lines(session, persona_id, now)
+
     async def standing(self, persona_id: UUID, now: datetime) -> Standing:
         async with self._sessions() as session:
             lines = await self._lines(session, persona_id, now)

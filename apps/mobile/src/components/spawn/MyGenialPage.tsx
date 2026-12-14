@@ -2,6 +2,7 @@ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { AiDot } from '@/components/brand/AiDot';
+import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { Icon } from '@/components/icons/Icon';
 import { formatCount } from '@/components/PostActions';
 import { Button, ListRow, Text } from '@/components/ui';
@@ -18,7 +19,7 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
   const granted = useSparks().data?.purchases_enabled === false;
   return (
     <ScrollView style={{ width }} contentContainerStyle={styles.container}>
-      <Turntable genialId={genial.id} width={width} />
+      <Turntable genial={genial} width={width} />
 
       <View style={styles.body}>
         <View style={styles.nameRow}>
@@ -26,6 +27,7 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
             {genial.name}
           </Text>
           <AiDot />
+          <AiGeneratedChip />
         </View>
         {genial.city ? (
           <View style={styles.place}>
@@ -36,25 +38,31 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
           </View>
         ) : null}
 
-        <View style={styles.now} accessible accessibilityLabel={`Now: ${genial.status}`}>
-          <Text variant="caption" tone="secondary">
-            NOW
-          </Text>
-          <Text>{genial.status}</Text>
-        </View>
+        {genial.status ? (
+          <View style={styles.now} accessible accessibilityLabel={`Now: ${genial.status}`}>
+            <Text variant="caption" tone="secondary">
+              NOW
+            </Text>
+            <Text>{genial.status}</Text>
+          </View>
+        ) : null}
 
         <View style={styles.stats}>
           <Stat value={formatCount(genial.posts)} label="Posts" />
           <Stat value={formatCount(genial.followers)} label="Followers" />
         </View>
 
-        <Section title="Personality">
-          <Text>{genial.personality}</Text>
-        </Section>
+        {genial.personality ? (
+          <Section title="Personality">
+            <Text>{genial.personality}</Text>
+          </Section>
+        ) : null}
 
-        <Section title="Story start">
-          <Text>{genial.story}</Text>
-        </Section>
+        {genial.story ? (
+          <Section title="Story start">
+            <Text>{genial.story}</Text>
+          </Section>
+        ) : null}
 
         {genial.allowance ? (
           <GenialPerks genial={genial} allowance={genial.allowance} />
