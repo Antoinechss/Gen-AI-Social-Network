@@ -59,7 +59,7 @@ TICKETS = ("held", "consumed", "released", "refunded")
 PHASES = ("looks", "finish", "intro")
 """What the dispatcher starts: one short workflow per queued phase."""
 INTRO_STATUSES = ("pending", "making", "in_review", "remake", "approved", "rejected")
-JOB_KINDS = ("image", "video", "voice", "speech")
+JOB_KINDS = ("image", "video", "voice", "speech", "music")
 JOB_STATUSES = ("sending", "sent", "generated", "stored", "failed", "moderated")
 
 

@@ -29,6 +29,12 @@ class VideoLimits(BaseModel):
     max_duration_s: float = Field(gt=0)
     default_duration_s: float = Field(gt=0)
     words_per_second: float = Field(gt=0)
+    speech_share_max: float = Field(default=0.6, gt=0, le=1)
+    """The most of a video that is speech (ADR 0046): music runs under every video."""
+    spoken_words_per_second: float = Field(default=2.7, gt=0)
+    """How fast a model really speaks: what the speech's length is estimated at."""
+    min_silent_shots: int = Field(default=1, ge=0)
+    """Shots with no speech at all: the music alone, with a small swell."""
     max_visual_chars: int = Field(default=1200, gt=0)
     """For the visual prompts of images too. Less if code adds a lot of text."""
     min_visual_chars: int = Field(default=500, gt=0)
@@ -68,6 +74,31 @@ class VideoLimits(BaseModel):
     def max_words(self, duration_s: float) -> int:
         """How many spoken words fit in a video of this length."""
         return math.floor(duration_s * self.words_per_second)
+
+    def max_spoken_words(self, duration_s: float) -> int:
+        """How many words a video of this length may speak, so that speech is at most
+        `speech_share_max` of it (ADR 0046)."""
+        return math.floor(
+            duration_s * self.speech_share_max * self.spoken_words_per_second
+        )
+
+    def speech_problems(
+        self, words: int, shots: int, silent_shots: int, duration_s: float
+    ) -> list[str]:
+        """Why a video's speech breaks the rule, or nothing. `shots` is 0 where the shots are not
+        known yet (a draft)."""
+        problems = []
+        most = self.max_spoken_words(duration_s)
+        if words > most:
+            problems.append(
+                f"{words} words are spoken, but speech may fill at most "
+                f"{self.speech_share_max:.0%} of {duration_s:g} seconds: {most} words"
+            )
+        if shots and words and silent_shots < self.min_silent_shots:
+            problems.append(
+                f"at least {self.min_silent_shots} shot must have no speech (music only)"
+            )
+        return problems
 
 
 def load_video_limits(path: Path | None = None) -> VideoLimits:

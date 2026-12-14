@@ -120,6 +120,18 @@
           "default": null,
           "description": "One line on how it speaks, as its creator wrote it; or null.",
           "title": "Spoken Style"
+        },
+        "sound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoundCard"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Its music's sound card (ADR 0046); null for older personas."
         }
       },
       "required": [
@@ -375,6 +387,35 @@
         "daily_budget_eur"
       ],
       "title": "PersonaCore",
+      "type": "object"
+    },
+    "SoundCard": {
+      "description": "What a genial sounds like. Static, like the rest of the persona.",
+      "properties": {
+        "family": {
+          "description": "The instrument family, from config/music.toml.",
+          "title": "Family",
+          "type": "string"
+        },
+        "key": {
+          "description": "The musical key, from config/music.toml.",
+          "title": "Key",
+          "type": "string"
+        },
+        "bpm": {
+          "description": "The tempo, inside the genre's band.",
+          "maximum": 200,
+          "minimum": 60,
+          "title": "Bpm",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "family",
+        "key",
+        "bpm"
+      ],
+      "title": "SoundCard",
       "type": "object"
     },
     "Stance": {

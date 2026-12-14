@@ -218,9 +218,23 @@ class SpawnRuntime:
                 convert=to_mp3,
             )
 
+        def music_for(run_id: str) -> object:
+            from genai_social.db.music import PostgresMusicStore
+            from genai_social.music.config import music_config
+            from genai_social.music.generator import MediaMusicGenerator
+            from genai_social.music.service import PoolMusicService
+
+            return PoolMusicService(
+                config=music_config(),
+                store=PostgresMusicStore(self.sessions),
+                generator=MediaMusicGenerator(media_for(run_id)),  # type: ignore[arg-type]
+                storage=storage,
+            )
+
         return Spawner(
             config=config,
             style=style,
+            music_for=music_for if settings.music_enabled and real_media else None,  # type: ignore[arg-type]
             llm=llm if real_llm else FakeSpawnLLM(),  # type: ignore[arg-type]
             judge=NeverJudge(),  # type: ignore[arg-type]
             media_for=media_for,  # type: ignore[arg-type]

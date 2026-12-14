@@ -40,6 +40,7 @@ from genai_social.agents.schemas.memory import (
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.tools.fetch import PageFetcher
 from genai_social.entitlements import Standing
+from genai_social.music.service import MusicService
 from genai_social.places.place import Place
 
 
@@ -709,5 +710,7 @@ class PipelineDeps:
     """What spawned genials may post. Without it, every genial posts by its cadence."""
     nudges: Nudges | None = None
     """What owners nudged their genials with. Without it, plans take no nudges."""
+    music: MusicService | None = None
+    """Puts music under every video (ADR 0046). Without it, videos are posted as the model made them."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     """What time it is for the memory. The simulation sets its own."""

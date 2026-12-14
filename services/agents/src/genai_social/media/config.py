@@ -45,6 +45,8 @@ class ProviderConfig(_Strict):
     voice: str | None = None
     voice_design: str | None = None
     voice_design_fallback: str | None = None
+    music: str | None = None
+    """The music model (ADR 0046): one track per call, longer than any video."""
     image_lora: str | None = None
     image_lora_with_references: str | None = None
     lora_image_sizes: Mapping[str, tuple[int, int]] = Field(default_factory=dict)

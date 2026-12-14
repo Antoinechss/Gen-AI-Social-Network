@@ -10,6 +10,13 @@ max_duration_s = 25
 default_duration_s = 25
 # Narration must fit the video at this speaking speed.
 words_per_second = 3.2
+# Music runs under every video (ADR 0046), so a video is never all speech: at most this share of its
+# length is speech (estimated at the speed a model really speaks at, slower than the limit above: a
+# Kling line of 12 words ran 4.4 s), and at least min_silent_shots shots have no speech at all
+# (music only, a small swell). Checked in the draft, the spec and the intro plan.
+speech_share_max = 0.6
+spoken_words_per_second = 2.7
+min_silent_shots = 1
 min_shots = 3
 max_shots = 5
 min_shot_s = 3
@@ -58,6 +65,9 @@ voice = "fal-ai/kling-video/create-voice"
 # Read on fal on 2026-12-13; prices in prices.toml (effective 2026-12-12).
 voice_design = "fal-ai/elevenlabs/text-to-voice/design/eleven-v3"
 voice_design_fallback = "fal-ai/qwen-3-tts/voice-design/1.7b"
+# Music under every video (docs/decisions/0046-music-in-every-video.md): MiniMax Music 2.6, USD 0.15 a
+# track (prices.toml). It has no duration control: a track is long, and is cut into windows.
+music = "fal-ai/minimax-music/v2.6"
 # The style LoRA's endpoints (docs/plans/style-lora.md, FLUX 3 Klein base): only used when
 # the spawn pipeline's [style] kind is "lora" (config/spawn.toml). Their request is not
 # Kling's: see FalMediaClient. Outputs stay at or under 1 megapixel, the USD 0.035 tier,

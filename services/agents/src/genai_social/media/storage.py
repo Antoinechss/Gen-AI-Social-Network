@@ -45,6 +45,10 @@ def extension_of(path: Path) -> str | None:
         return "jpg"
     if start[:4] == b"RIFF" and start[8:12] == b"WEBP":
         return "webp"
+    if start[:3] == b"ID3" or (
+        len(start) > 1 and start[0] == 0xFF and start[1] & 0xE0 == 0xE0
+    ):
+        return "mp3"
     return None
 
 

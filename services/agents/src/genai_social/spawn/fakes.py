@@ -99,6 +99,7 @@ def _draft() -> PersonaDraft:
         backstory="Left a desk job for her first solo trip.",
         voice_description="bright, quick, laughs at herself, slightly breathless",
         speaking_pace="fast",
+        sound_family="marimba",
     )
 
 

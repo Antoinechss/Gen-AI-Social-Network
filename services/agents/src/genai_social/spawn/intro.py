@@ -70,6 +70,12 @@ class IntroPlan(BaseModel):
             raise ValueError(
                 f"{words} words are spoken, at most {config.max_spoken_words}"
             )
+        silent = sum(1 for s in self.shots if not s.says.strip())
+        if words and silent < config.min_silent_shots:
+            raise ValueError(
+                f"at least {config.min_silent_shots} shot must have no speech (an empty "
+                "`says`): the music plays alone there"
+            )
         return self
 
 
@@ -78,7 +84,7 @@ SYSTEM = """You plan the first video of a new genial, an invented adult cartoon 
 - Vertical video, cuts between the shots, candid and off-centre like a scene from an animated film, not a presentation. Vary the camera: close-up, medium, wide.
 - The character speaks in the first person, with their attitude and their own words: what they say matches their personality and their voice. No catchphrase invented for the occasion, no "welcome to my channel", no greeting that sounds like an AI assistant.
 - Every shot has an action or an expression with attitude. Describe what the camera sees; never the character's looks, never the art style.
-- Short: only what fits the seconds. At most {words} words spoken in all.
+- Short: only what fits the seconds. At most {words} words spoken in all, which is at most 60% of the video: music plays under the whole video, so at least one shot (the last is a good one) has no speech at all, an empty `says`, and is a closing image.
 {silent}"""
 
 

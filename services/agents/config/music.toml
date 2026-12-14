@@ -1,0 +1,112 @@
+# Music under every video (docs/decisions/0046-music-in-every-video.md).
+#
+# Everything a prompt can say is in this file: the genre, the instrument families (the genial's
+# signature), the moods, the keys. A genial's sound card only picks from these lists, so no
+# free text, and no artist's or song's name, ever reaches the music model (the filter at the
+# end is a second line of defence). The music is made by MiniMax Music 2.6 on fal (media.toml,
+# prices.toml); it has no duration control, so long tracks are made and cut into windows.
+
+[genre]
+base = "chill afro-house"
+bpm_min = 112
+bpm_max = 122
+"keys" = ["A minor", "C major", "D minor", "E minor", "F major", "G major"]
+feel = "warm deep bass, a soft four-on-the-floor kick, congas and shakers, spacious and uncluttered in the mid-range so a spoken voice sits on top"
+length = "about two minutes long, a steady groove with gentle variations, no big drops, no risers, no builds"
+avoid = "no vocals, no humming, no choir, no vocal samples, no spoken words"
+
+# The instrument family is the genial's signature: it stays the same in every track it gets.
+[families.marimba]
+instruments = "marimba and kalimba plucks, soft congas, a light shaker"
+[families.nylon]
+instruments = "plucked nylon-string guitar, soft congas, a brushed shaker"
+[families.keys]
+instruments = "warm electric piano chords, a rounded bass, light percussion"
+[families.pads]
+instruments = "airy synth pads, gentle plucks, a soft shaker"
+[families.ukulele]
+instruments = "plucked ukulele, a glockenspiel, a few hand claps"
+[families.steel]
+instruments = "a steel pan melody, light congas, a soft shaker"
+
+# The story's mood for this video (from the plan's beat, `beats` below).
+[moods]
+playful = "light and playful, a little bouncy, a small off-beat stumble now and then"
+bright = "sunny and cheerful, open and airy"
+warm = "warm and friendly, relaxed"
+curious = "curious and light, gently inquisitive"
+calm = "calm and unhurried, soft and spacious"
+wistful = "gently wistful, soft and reflective, never sad"
+
+[beats]
+action = "bright"
+mishap = "playful"
+encounter = "warm"
+reveal = "curious"
+reflection = "calm"
+
+[pool]
+# One window of a track is used for one video, then retired. A new track is made when this many
+# windows were used since the last one, or when no window of the needed length is left.
+videos_per_track = 3
+# Only the newest tracks are used; older ones are retired.
+active_tracks = 2
+# A window is cut on the beat, this much longer than the video (a fade needs the room).
+margin_s = 0.5
+# A track shorter than this is no use as a pool.
+min_track_s = 20
+# Windows must have this much steady energy (lower is steadier, in dB of bar-to-bar change).
+max_bar_spread_db = 4.0
+# How many windows are tried for one video before the mix fails.
+attempts = 2
+
+[mix]
+bed_lufs = -21.0          # the music alone, before ducking
+music_only_bed_lufs = -16.0  # a video nobody speaks in: music is the main sound, no ducking
+duck_db = 19.0            # asked for; about 16 dB is measured
+swell_db = 3.0            # only in silent stretches of at least silent_min_s
+silent_min_s = 0.6
+fade_in_s = 0.5
+fade_out_s = 1.4
+final_lufs = -14.0
+true_peak_db = -1.4       # the limit the mix is held to before it is encoded
+highpass_hz = 110
+pocket_hz = 2000
+pocket_db = -3.5
+# Speech is where the voice is above this (dBFS, 50 ms), gaps up to merge_gap_s kept as one.
+speech_db = -42.0
+merge_gap_s = 0.5
+pre_s = 0.10
+post_s = 0.30
+# When the plan's shots are the gate (the fallback), each speaking shot ducks this much longer:
+# lines run past their shot (the first paid run: 0.6 s).
+timeline_extra_s = 0.9
+
+[qa]
+# The voice must be clearly on top, measured on the two stems (400 ms windows that are speech).
+bed_lufs = [-22.5, -19.5]
+mean_separation_db = 15.0
+worst5_separation_db = 12.0
+worst_separation_db = 10.0
+duck_depth_db = 12.5
+final_lufs = [-15.0, -13.0]
+true_peak_max_db = -0.9
+min_speaking_windows = 30
+
+[filter]
+# Free text never reaches the model, so these are a second line of defence: a prompt with one of
+# them is refused. Not complete, and not the protection (that is the closed vocabulary above).
+phrases = ["in the style of", "sounds like", "style of", "cover of", "remix of", "version of", "feat.", "featuring", "inspired by", "reminiscent of", "à la", "a la "]
+artists = [
+  "beatles", "rolling stones", "led zeppelin", "pink floyd", "queen", "abba", "madonna", "prince",
+  "michael jackson", "beyonce", "rihanna", "taylor swift", "ed sheeran", "adele", "drake", "eminem",
+  "kanye", "coldplay", "radiohead", "nirvana", "metallica", "u2", "oasis", "daft punk", "avicii",
+  "calvin harris", "david guetta", "tiesto", "swedish house mafia", "burial", "bonobo", "four tet",
+  "black coffee", "dj maphorisa", "major lazer", "disclosure", "jamie xx", "fred again", "skrillex",
+  "deadmau5", "kygo", "martin garrix", "bob marley", "fela kuti", "burna boy", "wizkid", "davido",
+  "tems", "rema", "tyla", "master kg", "kabza de small", "dj snake", "shakira", "bad bunny",
+  "justin bieber", "ariana grande", "dua lipa", "the weeknd", "bruno mars", "billie eilish",
+  "post malone", "travis scott", "frank ocean", "kendrick lamar", "jay-z", "lana del rey",
+  "studio ghibli", "joe hisaishi", "hans zimmer", "john williams", "disney", "pixar", "nintendo",
+  "spotify", "tiktok", "youtube",
+]

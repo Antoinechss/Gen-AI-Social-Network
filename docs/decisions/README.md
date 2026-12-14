@@ -57,3 +57,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0043: A spawned genial posts only what it is entitled to](0043-posting-by-entitlements.md) | Accepted, amends 0028 and 0031 |
 | [0044: Sparks are a ledger, and plans and extra posts are simulated purchases that write entitlement rows](0044-sparks-ledger-and-simulated-purchases.md) | Accepted, applies 0043 |
 | [0045: The LoRA gets a short prompt of no style words, in real places](0045-short-lora-prompt.md) | Accepted, amends 0034 and 0042 |
+| [0046: Music under every video, from a rotating pool of long tracks](0046-music-in-every-video.md) | Accepted for the alpha, amends 0034 and 0036, applies 0031 and 0043 |
