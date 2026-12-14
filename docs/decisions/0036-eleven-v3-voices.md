@@ -64,6 +64,29 @@ was not kept.
   `approve-voice`, typed by the owner. This is **not in force**: the ADR that changes ADR 0020 is written
   when `POST /spawn/genials` is wired. Until then `spawn approve-voice` is the only approval.
 
+## Amendment (2026-12-13, after the first paid run): route A is locked, route B is rejected
+
+The intro's voice sounded more AI-like than the eleven-v3 sample, so the owner had one alternative tried on
+the same intro video (no new Kling video):
+
+- **Route A (kept):** Kling speaks the lines with `create-voice` from the picked designed sample
+  (ADR 0020, 0039). Nothing changes in the pipeline.
+- **Route B (rejected after listening):** eleven-v3 speaks the three lines with the designed voice saved
+  permanently from sample 3 (`fal-ai/elevenlabs/text-to-voice/create`, then `fal-ai/elevenlabs/tts/eleven-v3`),
+  and `veed/lipsync` puts them on the existing video. It worked technically (the picture is unchanged and the
+  mouth follows the audio) but the owner did not prefer it. Its costs, from the price book (fal gives no price
+  for these calls): create-voice at most USD 0.05 (no published price), three lines of 194 characters about
+  USD 0.019, 16 s of lip-sync USD 0.107: about USD 0.13 per intro. It also replaced Kling's audio track and
+  could not keep each line inside its 4 s shot (the lines run 3.6 to 5.3 s).
+- **Route B is not in the production path and never was in code**: it ran as a one-off script outside the
+  repository. Nothing in `config/media.toml` or the code calls an ElevenLabs TTS, `text-to-voice/create` or a
+  lip-sync model. Their prices stay in `config/prices.toml`, marked unused, so that a later test can be priced.
+  The ids stay in the fal key's model list, unused: `fal-ai/elevenlabs/tts/eleven-v3`,
+  `fal-ai/elevenlabs/text-to-voice/create`, `veed/lipsync`, `fal-ai/sync-lipsync/v2/pro` (fallback, not
+  automatic: USD 0.0834 a second).
+- **One thing is left in the provider's workspace:** the voice "Livia (livia_lost_again)", saved by the test
+  (id `RBGO3xMpmmKkzV6q71qq`). It cannot be deleted from here and nothing uses it.
+
 ## Consequences
 
 - No paid call was made to write this: the first real one is a `spawn voices --max-usd`, after

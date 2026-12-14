@@ -82,5 +82,12 @@ Terminal: `failed` (+`failure_reason`), `expired`. Closing the app changes nothi
 **Decided, round 2:** expiry 72 h, candidate files deleted after 7 days, form text blanked after 30 days; push when the looks are ready; `Idempotency-Key` on `POST`; signed links 10 min through the media route (ADR 0015); ticket weeks start at the owner's approval of the intro; a lapsed plan is quiet but visible; Sparks extras are one-off posts within 24 h; a rejected intro gets one free remake, then the genial is archived and the ticket refunded; demo losses accepted, prices revisited after real costs. **Videos are 25 s** (the owner's pricing doc): ~USD 3.9 each at USD 0.157 a second, a Superstar daily video ~USD 118 a month.
 
 **Still TODO (not blocking PRs 0 to 4):**
-1. Prices for the paid run, measured after the key rotation: FLUX edit-image (angles), the FLUX inference ids, the look check's real cost.
+1. Prices for the paid run: the look check's real cost is measured (about USD 0.0037 a check, claude-sonnet-5-5); still to read on fal's usage page: FLUX edit-image (angles; the price book has the USD 0.035 floor, input megapixels not counted), the FLUX inference ids, the ElevenLabs create-voice call (unpriced, route B, rejected).
 2. `config/media.toml` said agent videos are 30 s (ADR 0031): aligned to 25 s with the entitlements (PR 5c, ADR 0043).
+
+## 9. The first paid run (2026-12-13), and what it decided
+
+- **Run 1 (USD 0.2571) failed `looks_failed`:** the form's stored shape was not the shape the phase read (fixed), and all six looks, then all three redraws, were rejected by the look check; the pictures were generic animated-film faces. A free diagnosis showed the LoRA was applied (fal reported its download) and the prompt was the cause; a 3-image A/B (USD 0.105) picked a short prompt with no style words (ADR 0045).
+- **Run 2 (USD 2.617 in all: stage 1 USD 0.1374, stage 2 USD 2.4795):** all three looks and angles passed the check on the first draw; the intro (Kling, 15 s, `create-voice`) reached the admin queue (`in_review`) inside the USD 3.25 cap with the remake allowance at 0. Voice 3 was picked, which is the approval (ADR 0039).
+- **Voice route:** route A (Kling speaks with `create-voice`) is locked; route B (eleven-v3 TTS + lip-sync) was tried at about USD 0.13 and rejected (ADR 0036, amendment).
+- **Follow-ups done:** the three-quarter angle was a copy of the look (SSIM 0.98) and became a straight-on full-length front; the intro plan's second call was a validation retry, and retries now log the rule that was broken.
