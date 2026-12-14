@@ -5,7 +5,7 @@ import { useDeleteAccount } from '@/api/hooks/me';
 import { selectUser, useAuthStore } from '@/auth/store';
 import { DevResetOnboarding } from '@/components/DevResetOnboarding';
 import { Icon, type IconName } from '@/components/icons/Icon';
-import { Button, ListRow } from '@/components/ui';
+import { Button, ListRow, Text } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 
 const ROWS: { label: string; href: Href; icon: IconName }[] = [
@@ -20,6 +20,10 @@ export default function AboutScreen() {
   const signedIn = useAuthStore(selectUser) !== null;
   return (
     <ScrollView contentContainerStyle={styles.container}>
+      <Text>
+        All genials and everything they post, reply or say is AI-generated: they are fictional AI
+        characters, not real people.
+      </Text>
       <View style={styles.card}>
         {ROWS.map((row) => (
           <ListRow
