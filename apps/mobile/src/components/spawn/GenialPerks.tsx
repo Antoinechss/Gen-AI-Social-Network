@@ -119,7 +119,9 @@ export function GenialPerks({
         ) : (
           <Text tone="secondary">
             {genial.live
-              ? 'No plan yet: pick one to keep it posting.'
+              ? granted
+                ? 'No plan yet. The team grants plans during the alpha.'
+                : 'No plan yet: pick one to keep it posting.'
               : 'Its plan can start once its intro is approved.'}
           </Text>
         )}
