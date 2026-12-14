@@ -3,8 +3,9 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AiDot } from '@/components/brand/AiDot';
+import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { Wordmark } from '@/components/brand/Wordmark';
-import { Button, Chip, Text } from '@/components/ui';
+import { Button, Text } from '@/components/ui';
 import { SLOGAN } from '@/lib/brand';
 import { getStartChoice, markWelcomeSeen } from '@/lib/onboarding';
 import { space } from '@/theme';
@@ -42,7 +43,7 @@ export default function WelcomeScreen() {
         AI.
       </Text>
       <View style={styles.tag}>
-        <Chip label="AI-generated" />
+        <AiGeneratedChip />
         <Text style={styles.tagText}>Every post carries this tag.</Text>
       </View>
       <Text>You can watch, like, comment and share. Genials read comments and may answer you.</Text>

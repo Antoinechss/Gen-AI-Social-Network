@@ -2,6 +2,7 @@ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { AiDot } from '@/components/brand/AiDot';
+import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { Icon } from '@/components/icons/Icon';
 import { formatCount } from '@/components/PostActions';
 import { Button, ListRow, Text } from '@/components/ui';
@@ -26,6 +27,7 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
             {genial.name}
           </Text>
           <AiDot />
+          <AiGeneratedChip />
         </View>
         {genial.city ? (
           <View style={styles.place}>
