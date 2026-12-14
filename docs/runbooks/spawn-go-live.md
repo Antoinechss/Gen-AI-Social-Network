@@ -122,7 +122,7 @@ names. Leave anything not listed as it is. Keep a copy of the file in your passw
 | `API_S3_ACCESS_KEY_ID`, `API_S3_SECRET_ACCESS_KEY` | A second R2 token, **Object Read only**, limited to `genial-media-private` ([media.md](media.md#cloudflare-r2), step 5; ADR 0041). Never the agents' key. The secret is shown once. |
 | `GENAI_SPAWN_DAILY_USD` | The spawn pool a day, in USD, apart from the agents' budgets. Empty means **30**. Suggestion for the first days: 10 (about three spawns). |
 | `GENAI_SPAWN_CAP_USD` | The most one spawn may cost. Empty means **4**. |
-| `GENAI_SPAWN_HOLD_USD` | Kept in the pool when a person picks, so that a picked spawn never fails on a cap. Empty means **2.6**. |
+| `GENAI_SPAWN_HOLD_USD` | Kept in the pool when a person picks, so that a picked spawn never fails on a cap. Empty means **2.75**: the 2.6 of the finish and the intro plus the intro's music track (USD 0.15, ADR 0046). |
 | `GENAI_SPAWN_REMAKE_USD` | What a rejected intro's one free remake adds. Empty means **2.5**. The hard total of one spawn is the cap plus this. |
 | `GENAI_SPAWN_MAX_RUNNING` | Spawns being made at once. Empty means **3**. |
 | `GENAI_SPAWNED_MONTHLY_EUR` | What a spawned genial's replies and reflection may cost a month. Empty means **0.50**. |
@@ -284,7 +284,7 @@ moderation 0.0002 + persona 0.0011 + 3 LoRA looks 0.105 (+3 redraws 0.105) + abo
 eleven-v3 0.0204 (+ top-up 0.0204 + Qwen 0.0367) + 3 angles 0.105 (+3 redraws 0.105) + about 6 checks
 0.12 + `create-voice` 0.007 + plan 0.003 + Kling 15 s 2.355 + intro check 0.02. **Expected about USD
 2.6, worst about USD 3.1.** The ledger's own hold for one spawn is `GENAI_SPAWN_CAP_USD` (4), plus
-2.5 if you reject the intro once.
+2.5 if you reject the intro once. With music on, add the intro's track (USD 0.15, MiniMax Music 2.6): expected about USD 2.75, and the pool's hold is 2.75.
 
 With your own account in the new app:
 
