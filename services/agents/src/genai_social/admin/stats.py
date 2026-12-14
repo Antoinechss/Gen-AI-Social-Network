@@ -366,6 +366,11 @@ class PostgresStatsStore:
             .outerjoin(likes, likes.c.p == PersonaRow.id)
             .outerjoin(comments, comments.c.p == PersonaRow.id)
             .outerjoin(views, views.c.p == PersonaRow.id)
+            # Public genials only: an archived one has left the app, a hidden one has no
+            # audience yet.
+            .where(
+                PersonaRow.archived_at.is_(None), PersonaRow.published_at.is_not(None)
+            )
             .order_by(handle)
         )
         return tuple(

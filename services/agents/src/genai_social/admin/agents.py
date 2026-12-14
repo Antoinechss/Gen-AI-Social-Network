@@ -12,7 +12,7 @@ interpreted.
 
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -48,6 +48,11 @@ from genai_social.db.entitlements import PostgresEntitlements
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.platform_tables import PostRow
 from genai_social.db.sparks import PostgresSparks
+from genai_social.db.spawn_tables import (
+    EntitlementClaimRow,
+    GenialEntitlementRow,
+    SpawnRow,
+)
 from genai_social.db.story import PostgresStoryStore
 from genai_social.entitlements import PLANS
 
@@ -60,6 +65,7 @@ VERSIONS = 20
 DECISIONS = 100
 MAX_REASON_CHARS = 500
 MAX_NUDGE_CHARS = 500
+CLAIMS = 10
 MAX_GRANT_SPARKS = 1000
 MAX_PLAN_DAYS = 90
 DEFAULT_PLAN_DAYS = 30
@@ -94,6 +100,44 @@ class AgentLine:
     idle_days: int | None = None
     """Whole days since its latest published post, or since it was created if it has
     none: what the inactivity flag reads (None: not measured)."""
+    archived_reason: str | None = None
+    live: bool = False
+    """Public (its intro was approved) and not archived."""
+    spawned: bool = False
+    """A person spawned it (a `platform.spawns` row points at it): it posts from its
+    entitlements, not from a cadence."""
+    owner: str | None = None
+    """The owner's username, for a spawned genial."""
+    intro: str | None = None
+    """Its intro's state (`platform.spawns.intro_status`), for a spawned genial."""
+    plan: str | None = None
+    sparks: int | None = None
+    """The owner's Sparks now."""
+    posts_left: int | None = None
+    """Posts its entitlements allow now, weekly lines and credits together."""
+
+
+@dataclass(frozen=True)
+class EntitlementLine:
+    kind: str
+    source: str
+    ref: str | None
+    per_week: int | None
+    """Weekly lines. A credit line (Sparks) has `credits`."""
+    credits: int | None
+    left: int | None
+    """In the current week, or of the credits; None for a line that has ended."""
+    valid_from: datetime
+    valid_until: datetime | None
+    running: bool
+
+
+@dataclass(frozen=True)
+class ClaimLine:
+    kind: str
+    source: str
+    claimed_at: datetime
+    released_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -110,6 +154,14 @@ class Grants:
     plan_until: datetime | None
     live: bool
     """Public and not archived: a plan can start only then (the same rule as the API's)."""
+    intro: str | None = None
+    """The spawn's intro state, and when the spawn was made."""
+    spawned_at: datetime | None = None
+    lines: Sequence["EntitlementLine"] = ()
+    """What it may post: the lines running now, then the ones that ended in the last 30
+    days."""
+    claims: Sequence["ClaimLine"] = ()
+    """Its latest post runs' claims."""
 
 
 @dataclass(frozen=True)
@@ -291,6 +343,8 @@ def _line(
         archived=row.archived_at is not None,
         last_post_at=last_post_at,
         idle_days=idle,
+        archived_reason=row.archived_reason,
+        live=row.published_at is not None and row.archived_at is None,
     )
 
 
@@ -324,11 +378,53 @@ class PostgresAgentStore:
                 .outerjoin(last, last.c.persona_id == PersonaRow.id)
                 .order_by(PersonaRow.handle)
             )
-            now = self._clock()
-            return [
-                _line(row, paused is not None, last_post_at, now)
-                for row, paused, last_post_at in rows
-            ]
+            personas = rows.all()
+            intros = {
+                persona_id: intro
+                for persona_id, intro in await session.execute(
+                    select(SpawnRow.persona_id, SpawnRow.intro_status).where(
+                        SpawnRow.persona_id.is_not(None)
+                    )
+                )
+            }
+            owner_ids = [p.owner_user_id for p, _, _ in personas if p.owner_user_id]
+            owners = {
+                user_id: username
+                for user_id, username in await session.execute(
+                    select(UserRow.id, UserRow.username).where(
+                        UserRow.id.in_(owner_ids)
+                    )
+                )
+            }
+        now = self._clock()
+        lines = []
+        for row, paused, last_post_at in personas:
+            line = _line(row, paused is not None, last_post_at, now)
+            if row.id in intros:
+                line = await self._spawned(line, row, intros[row.id], owners, now)
+            lines.append(line)
+        return lines
+
+    async def _spawned(
+        self,
+        line: AgentLine,
+        row: PersonaRow,
+        intro: str | None,
+        owners: dict[UUID, str],
+        now: datetime,
+    ) -> AgentLine:
+        owner_id = row.owner_user_id
+        plan = await self._entitlements.running_plan(row.id, now)
+        standing = await self._entitlements.standing(row.id, now)
+        return replace(
+            line,
+            spawned=True,
+            owner=owners.get(owner_id) if owner_id else None,
+            intro=intro,
+            plan=plan[0] if plan else None,
+            sparks=await self._sparks.balance(owner_id) if owner_id else None,
+            posts_left=standing.left,
+        )
 
     async def _persona(self, session: AsyncSession, handle: str) -> PersonaRow:
         row = await session.scalar(
@@ -445,7 +541,9 @@ class PostgresAgentStore:
     ) -> Grants | None:
         if owner is None:
             return None
-        plan = await self._entitlements.running_plan(persona.id, self._clock())
+        now = self._clock()
+        plan = await self._entitlements.running_plan(persona.id, now)
+        spawn, lines, claims = await self._entitlement_view(persona.id, now)
         return Grants(
             owner_id=owner.id,
             owner=owner.username,
@@ -453,6 +551,70 @@ class PostgresAgentStore:
             plan=plan[0] if plan else None,
             plan_until=plan[1] if plan else None,
             live=persona.published_at is not None and persona.archived_at is None,
+            intro=spawn.intro_status if spawn else None,
+            spawned_at=spawn.created_at if spawn else None,
+            lines=lines,
+            claims=claims,
+        )
+
+    async def _entitlement_view(
+        self, persona_id: UUID, now: datetime
+    ) -> tuple[SpawnRow | None, list[EntitlementLine], list[ClaimLine]]:
+        """The spawn behind a genial, its entitlement lines (running now first, then
+        the ones that ended in the last 30 days) and its latest claims. Reads only."""
+        left = {
+            line.id: line.left
+            for line in await self._entitlements.lines(persona_id, now)
+        }
+        async with self._sessions() as session:
+            spawn = await session.scalar(
+                select(SpawnRow).where(SpawnRow.persona_id == persona_id).limit(1)
+            )
+            rows = (
+                await session.scalars(
+                    select(GenialEntitlementRow)
+                    .where(
+                        GenialEntitlementRow.persona_id == persona_id,
+                        (GenialEntitlementRow.valid_until.is_(None))
+                        | (GenialEntitlementRow.valid_until > now - FAILURE_WINDOW),
+                    )
+                    .order_by(GenialEntitlementRow.valid_from.desc())
+                )
+            ).all()
+            claims = (
+                await session.execute(
+                    select(EntitlementClaimRow, GenialEntitlementRow.source)
+                    .join(
+                        GenialEntitlementRow,
+                        GenialEntitlementRow.id == EntitlementClaimRow.entitlement_id,
+                    )
+                    .where(EntitlementClaimRow.persona_id == persona_id)
+                    .order_by(EntitlementClaimRow.claimed_at.desc())
+                    .limit(CLAIMS)
+                )
+            ).all()
+        lines = [
+            EntitlementLine(
+                kind=row.kind,
+                source=row.source,
+                ref=row.source_ref,
+                per_week=row.per_week,
+                credits=row.credits,
+                left=left.get(row.id),
+                valid_from=row.valid_from,
+                valid_until=row.valid_until,
+                running=row.id in left,
+            )
+            for row in rows
+        ]
+        lines.sort(key=lambda line: not line.running)
+        return (
+            spawn,
+            lines,
+            [
+                ClaimLine(c.kind, source, c.claimed_at, c.released_at)
+                for c, source in claims
+            ],
         )
 
     async def _id(self, handle: str) -> UUID:

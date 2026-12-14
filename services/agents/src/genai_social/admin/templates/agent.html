@@ -10,8 +10,11 @@
   form.change textarea, form.change input[type=text] { flex: 1 1 20rem; font: inherit; color: inherit; border: 1px solid var(--control); border-radius: 6px; padding: .5rem .75rem; }
   form.change textarea.json { flex-basis: 100%; min-height: 22rem; font-family: system-ui, sans-serif; }
 </style>
-<h1>@{{ m.agent.handle }} <span class="muted">{{ m.agent.name }} · {{ m.agent.status }} · <a href="/timeline?agent={{ m.agent.handle }}">Decisions</a></span></h1>
+<h1>@{{ m.agent.handle }} <span class="muted">{{ m.agent.name }} · {{ m.agent.status }} · <a href="/timeline?agent={{ m.agent.handle }}">Decisions</a>{% if has_graph %} · <a href="/graph">Relationships</a>{% endif %}</span></h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if m.agent.archived %}
+<p>{{ state("reached", "Archived") }} <span class="muted">Hidden from the app and the API, schedules paused{% if m.agent.archived_reason %}: {{ m.agent.archived_reason }}{% endif %}. Nothing is deleted: <code>personas unarchive</code> brings it back, and it can't be resumed here.</span></p>
+{% endif %}
 
 {% macro reason() -%}
 <input type="text" name="reason" required maxlength="{{ max_reason }}" placeholder="Reason (logged)" aria-label="Reason">
@@ -93,7 +96,28 @@
   <details {% if failed == "grant" %}open{% endif %}><summary>Plan and Sparks: granted by the team</summary>
     <p class="muted">The alpha has no purchases: people can't start a plan or buy Sparks themselves. A plan costs real money to post for (a video is about USD 3.9), so each grant is yours, and logged with its reason.</p>
     <p>Owner: @{{ m.grants.owner }}. Sparks: {{ m.grants.sparks }}.
-      Plan: {% if m.grants.plan %}{{ m.grants.plan }}, until {{ m.grants.plan_until | utc }} UTC{% else %}none{% endif %}.</p>
+      Plan: {% if m.grants.plan %}{{ m.grants.plan }}, until {{ m.grants.plan_until | utc }} UTC{% else %}none{% endif %}.
+      {% if m.grants.intro %}Intro: {{ m.grants.intro | replace("_", " ") }}{% if m.grants.intro == "in_review" %} (<a href="/queue">review queue</a>){% endif %}.{% endif %}</p>
+    {% if m.grants.lines %}
+    <div class="scroll"><table>
+      <thead><tr><th>Entitlement</th><th>From</th><th>Allows</th><th class="num">Left now</th><th>Runs until (UTC)</th></tr></thead>
+      <tbody>
+      {% for line in m.grants.lines %}
+        <tr{% if not line.running %} class="muted"{% endif %}>
+          <td>{{ line.kind }} · {{ line.source }}{% if line.ref and line.source != "sparks" %} <span class="muted">{{ line.ref | truncate(24) }}</span>{% endif %}</td>
+          <td class="when">{{ line.valid_from | utc }}</td>
+          <td>{% if line.per_week %}{{ line.per_week }} a week{% else %}{{ line.credits }} credit{{ "" if line.credits == 1 else "s" }}{% endif %}</td>
+          <td class="num">{% if line.running %}{{ line.left }}{% else %}ended{% endif %}</td>
+          <td class="when">{% if line.valid_until %}{{ line.valid_until | utc }}{% else %}until used{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="muted">No entitlement line: it can't post until its intro is approved.</p>{% endif %}
+    {% if m.grants.claims %}
+    <p class="muted">Latest post runs' claims:
+      {% for c in m.grants.claims %}{{ c.claimed_at | utc }} {{ c.kind }} ({{ c.source }}){% if c.released_at %}, released{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% endif %}
     {% if m.grants.live %}
     <form class="change" method="post" action="/agents/{{ m.agent.handle }}/grant/plan">
       <select name="plan" aria-label="Plan">{% for p in plans %}<option value="{{ p }}" {% if m.grants.plan == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
