@@ -70,6 +70,7 @@ async def check(
     export_dir: Path,
     backup: str,
     runs: Runs | None,
+    assets_dir: Path,
 ) -> Checked:
     """Every guard. Raises PurgeError (or ExportError) on the first that fails."""
     wanted = list(dict.fromkeys(handles))
@@ -77,6 +78,11 @@ async def check(
         manifest = verify(export_dir)
     except ExportError as exc:
         raise PurgeError(str(exc)) from None
+    except OSError as exc:
+        raise PurgeError(
+            f"can't read the export {export_dir}: {type(exc).__name__}. The admin tool runs as "
+            "user 10001: `sudo chown -R 10001:10001 /opt/genial/exports`"
+        ) from None
     exported = manifest["genials"]
     if unexported := [h for h in wanted if h not in exported]:
         raise PurgeError(f"not in the export: {', '.join(unexported)}")
@@ -93,7 +99,9 @@ async def check(
                 {"h": wanted},
             )
         )
-    present = await inventory.gather(sessions, [h for h in wanted if h in existing])
+    present = await inventory.gather(
+        sessions, [h for h in wanted if h in existing], assets_dir=assets_dir
+    )
     for inv in present:
         _guard(inv, exported[inv.handle])
     if shared := await inventory.shared_media(sessions, present):
@@ -114,6 +122,11 @@ async def check(
 def _guard(inv: Inventory, recorded: dict[str, Any]) -> None:
     if inv.owned:
         raise PurgeError(f"@{inv.handle} is a person's genial: it is never purged")
+    if list(inv.assets) != recorded["assets"]:
+        raise PurgeError(
+            f"@{inv.handle}'s assets changed since the export "
+            f"({len(recorded['assets'])} file(s) then, {len(inv.assets)} now): export again"
+        )
     if inv.essential() != recorded["essential"]:
         changed = [
             f"{k}: {recorded['essential'].get(k)} -> {v}"
@@ -148,7 +161,11 @@ def describe(
         )
     for handle in checked.gone:
         n = len(exported[handle]["media"])
-        out(f"@{handle}: already out of the database; {n} file(s) left to remove")
+        out(
+            f"@{handle}: already out of the database; {n} bucket file(s) left to remove, "
+            f"assets folder removed if still there ({len(exported[handle]['assets'])} file(s) "
+            "were exported)"
+        )
     if runs_known:
         for handle, found in checked.schedules.items():
             out(
@@ -233,6 +250,7 @@ class Result:
     private_failed: list[str] = field(default_factory=list)
     public: MediaSyncResult | None = None
     asset_folders: int = 0
+    asset_files: int = 0
     schedules: int = 0
     histories: tuple[int, int] = (0, 0)
 
@@ -275,9 +293,15 @@ async def apply(
     for handle in handles:
         folder = assets_dir / ASSETS_ROOT / handle
         if folder.is_dir():
+            files = sum(1 for path in folder.rglob("*") if path.is_file())
             shutil.rmtree(folder)
+            if folder.exists():
+                raise PurgeError(f"{folder} is still there after removing it")
             result.asset_folders += 1
-    out(f"assets folders removed: {result.asset_folders}")
+            result.asset_files += files
+    out(
+        f"assets: {result.asset_files} file(s) in {result.asset_folders} folder(s) removed"
+    )
     for handle in handles:
         deleted, failed = await runs.delete_closed(handle)
         result.histories = (result.histories[0] + deleted, result.histories[1] + failed)
