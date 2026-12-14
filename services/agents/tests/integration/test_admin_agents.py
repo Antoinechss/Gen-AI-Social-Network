@@ -1,6 +1,6 @@
 """The agent pages and the decision timeline, over real memory (issue #105)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -349,3 +349,172 @@ def test_the_agent_page_pauses_and_resumes(db: str) -> None:
         done = http.post(f"/agents/{HANDLE}/resume", data={"reason": "Go"})
         assert done.status_code == 303
     assert switch.calls == [("pause", HANDLE), ("resume", HANDLE, "active")]
+
+
+# --- Grants: the alpha has no purchases, the team gives plans and Sparks ---
+
+
+def owned(db: str) -> str:
+    """The persona is a spawned genial of a user, public."""
+    user = str(uuid4())
+    sql(db, "INSERT INTO platform.users (id, username) VALUES (%s, 'sam')", user)
+    sql(db, "UPDATE agent.personas SET owner_user_id = %s", user)
+    return user
+
+
+def test_the_team_grants_a_plan_and_sparks_with_a_reason(db: str) -> None:
+    run_db(db, remember)
+    user = owned(db)
+
+    async def scenario(sessions: Sessions) -> None:
+        _, agents = stores(sessions)
+        memory = await agents.memory(HANDLE)
+        assert memory.grants is not None
+        assert (memory.grants.owner, memory.grants.sparks, memory.grants.plan) == (
+            "sam",
+            0,
+            None,
+        )
+        await agents.grant_plan(HANDLE, "star", 30, "A tester", "antoine")
+        await agents.grant_sparks(HANDLE, 50, "A tester", "antoine")
+        grants = (await agents.memory(HANDLE)).grants
+        assert grants is not None and (grants.sparks, grants.plan) == (50, "star")
+        assert grants.plan_until == NOW + timedelta(days=30)
+        # A plan replaces the one that runs: only the new lines are running.
+        later = NOW + timedelta(days=1)
+        story = PostgresStoryStore(sessions, FakeEmbedder())
+        tomorrow = PostgresAgentStore(sessions, story, clock=lambda: later)
+        await tomorrow.grant_plan(HANDLE, "alive", 7, "Smaller", "antoine")
+        grants = (await tomorrow.memory(HANDLE)).grants
+        assert grants is not None and grants.plan == "alive"
+        assert grants.plan_until == later + timedelta(days=7)
+        # The same instant again: the line that never ran is replaced, not ended.
+        await tomorrow.grant_plan(HANDLE, "superstar", 7, "Bigger", "antoine")
+
+    run_db(db, scenario)
+    assert sql(
+        db,
+        "SELECT kind, per_week, source, source_ref, valid_until > %s FROM "
+        "platform.genial_entitlements ORDER BY source_ref, kind",
+        NOW + timedelta(days=1),
+    ) == [
+        # Star ended when the next plan started; alive began the same instant as
+        # superstar, so it never ran and is gone.
+        ("photo", 7, "plan", "star", False),
+        ("video", 3, "plan", "star", False),
+        ("photo", 7, "plan", "superstar", True),
+        ("video", 7, "plan", "superstar", True),
+    ]
+    assert sql(db, "SELECT delta, reason, ref FROM platform.sparks_ledger") == [
+        (50, "grant", "A tester (by antoine)")
+    ]
+    assert sql(
+        db,
+        "SELECT step, actor, reasoning FROM agent.decision_trace "
+        "WHERE step LIKE 'grant_%' ORDER BY step, reasoning",
+    ) == [
+        ("grant_plan", "antoine", "A tester"),
+        ("grant_plan", "antoine", "Bigger"),
+        ("grant_plan", "antoine", "Smaller"),
+        ("grant_sparks", "antoine", "A tester"),
+    ]
+    assert user
+
+
+def test_a_grant_needs_a_reason_an_owner_and_sensible_numbers(db: str) -> None:
+    run_db(db, remember)
+
+    async def scenario(sessions: Sessions) -> None:
+        _, agents = stores(sessions)
+        assert (await agents.memory(HANDLE)).grants is None
+        with pytest.raises(AgentError, match="no owner"):
+            await agents.grant_sparks(HANDLE, 5, "Why", "antoine")
+        with pytest.raises(AgentError, match="no owner"):
+            await agents.grant_plan(HANDLE, "star", 30, "Why", "antoine")
+
+    run_db(db, scenario)
+    owned(db)
+
+    async def after(sessions: Sessions) -> None:
+        _, agents = stores(sessions)
+        for call in (
+            agents.grant_sparks(HANDLE, 5, " ", "antoine"),
+            agents.grant_sparks(HANDLE, 0, "Why", "antoine"),
+            agents.grant_sparks(HANDLE, 1001, "Why", "antoine"),
+            agents.grant_plan(HANDLE, "gold", 30, "Why", "antoine"),
+            agents.grant_plan(HANDLE, "star", 0, "Why", "antoine"),
+            agents.grant_plan(HANDLE, "star", 91, "Why", "antoine"),
+        ):
+            with pytest.raises(AgentError):
+                await call
+
+    run_db(db, after)
+    assert sql(db, "SELECT count(*) FROM platform.sparks_ledger") == [(0,)]
+    assert sql(db, "SELECT count(*) FROM platform.genial_entitlements") == [(0,)]
+
+
+def test_a_plan_waits_for_a_genial_that_is_public(db: str) -> None:
+    run_db(db, remember)
+    owned(db)
+    sql(db, "UPDATE agent.personas SET published_at = NULL")
+
+    async def scenario(sessions: Sessions) -> None:
+        _, agents = stores(sessions)
+        memory = await agents.memory(HANDLE)
+        assert memory.grants is not None and not memory.grants.live
+        with pytest.raises(AgentError, match="intro"):
+            await agents.grant_plan(HANDLE, "star", 30, "Why", "antoine")
+        await agents.grant_sparks(HANDLE, 5, "Why", "antoine")  # Sparks are the owner's
+
+    run_db(db, scenario)
+    assert sql(db, "SELECT count(*) FROM platform.genial_entitlements") == [(0,)]
+
+
+def test_the_grant_forms_work_once_and_escape(db: str) -> None:
+    run_db(db, remember)
+    owned(db)
+    engine = create_engine(db)
+    _, agents = stores(create_sessions(engine))
+    app = create_app(
+        token=TOKEN,
+        store=FakeStore(),
+        signaller=FakeSignaller(),
+        costs=FakeCostStore(EMPTY),
+        caps=CAPS,
+        agents=agents,
+        admin_name="antoine",
+    )
+    auth = {"Authorization": f"Bearer {TOKEN}"}
+    with TestClient(app, headers=auth, follow_redirects=False) as http:
+        page = http.get(f"/agents/{HANDLE}").text
+        assert "Give Sparks to @sam" in page and "Start this plan now" in page
+        once = str(uuid4())
+        sparks = {"amount": "20", "once": once, "reason": "Welcome"}
+        missing = http.post(f"/agents/{HANDLE}/grant/sparks", data={"amount": "20"})
+        assert missing.status_code == 422 and "A reason is required" in missing.text
+        for _ in range(2):  # a double click
+            done = http.post(f"/agents/{HANDLE}/grant/sparks", data=sparks)
+            assert (done.status_code, done.headers["location"]) == (
+                303,
+                f"/agents/{HANDLE}",
+            )
+        plan = http.post(
+            f"/agents/{HANDLE}/grant/plan",
+            data={"plan": "active", "days": "30", "reason": "Welcome"},
+        )
+        assert plan.status_code == 303
+        bad = http.post(
+            f"/agents/{HANDLE}/grant/plan",
+            data={"plan": "gold", "days": "30", "reason": "Welcome"},
+        )
+        assert bad.status_code == 422 and "The plans are" in bad.text
+        page = http.get(f"/agents/{HANDLE}").text
+        assert "Sparks: 20" in page and "Plan: active" in page
+        unauthorised = http.post(
+            f"/agents/{HANDLE}/grant/sparks",
+            data=sparks,
+            headers={"Authorization": "Bearer wrong"},
+        )
+        assert unauthorised.status_code == 401
+        assert http.post("/agents/nobody/grant/sparks", data=sparks).status_code == 404
+    assert sql(db, "SELECT sum(delta) FROM platform.sparks_ledger") == [(20,)]

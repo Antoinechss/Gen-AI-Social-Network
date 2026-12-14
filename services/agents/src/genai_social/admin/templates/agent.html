@@ -88,6 +88,30 @@
   </details>
 </section>
 
+{% if m.grants %}
+<section class="layer">
+  <details {% if failed == "grant" %}open{% endif %}><summary>Plan and Sparks: granted by the team</summary>
+    <p class="muted">The alpha has no purchases: people can't start a plan or buy Sparks themselves. A plan costs real money to post for (a video is about USD 3.9), so each grant is yours, and logged with its reason.</p>
+    <p>Owner: @{{ m.grants.owner }}. Sparks: {{ m.grants.sparks }}.
+      Plan: {% if m.grants.plan %}{{ m.grants.plan }}, until {{ m.grants.plan_until | utc }} UTC{% else %}none{% endif %}.</p>
+    {% if m.grants.live %}
+    <form class="change" method="post" action="/agents/{{ m.agent.handle }}/grant/plan">
+      <select name="plan" aria-label="Plan">{% for p in plans %}<option value="{{ p }}" {% if m.grants.plan == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+      <input type="number" name="days" min="1" max="{{ max_days }}" value="{{ default_days }}" aria-label="Days">
+      {{ reason() }}<button>Start this plan now</button>
+    </form>
+    <p class="muted">It replaces the plan that runs, now, for that many days; the genial posts within about 5 minutes.</p>
+    {% else %}<p class="muted">A plan can start once its intro is approved (it must be public).</p>{% endif %}
+    <form class="change" method="post" action="/agents/{{ m.agent.handle }}/grant/sparks">
+      <input type="hidden" name="once" value="{{ once }}">
+      <input type="number" name="amount" min="1" max="{{ max_sparks }}" required aria-label="Sparks">
+      {{ reason() }}<button>Give Sparks to @{{ m.grants.owner }}</button>
+    </form>
+    <p class="muted">Spending them (a nudge, an extra photo or video) stays the owner's, in the app.</p>
+  </details>
+</section>
+{% endif %}
+
 <details class="layer"><summary>Persona core</summary>
   {% for key, value in m.core.items() %}<p class="item"><span class="muted">{{ key }}</span><br>{{ value if value is string else (value | tojson) }}</p>{% endfor %}
 </details>

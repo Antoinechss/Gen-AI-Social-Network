@@ -2,10 +2,10 @@
 (ADR 0043). One claim at a time per database, under an advisory lock, like the cost ledger."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from genai_social.db.agent_tables import PersonaPauseRow, PersonaRow
@@ -21,6 +21,7 @@ from genai_social.entitlements import (
     Line,
     Standing,
     choose,
+    plan_grants,
     ticket_grants,
     week_of,
 )
@@ -120,6 +121,57 @@ class PostgresEntitlements:
         async with self._sessions.begin() as session:
             for grant in grants:
                 session.add(_row(persona_id, grant))
+
+    async def start_plan(
+        self, persona_id: UUID, plan: str, now: datetime, days: int, ref: str
+    ) -> None:
+        """Start `plan` now for `days`, in place of the one that runs (its lines end now,
+        not deleted: the claims on them stay true). What the API does for a purchase, and
+        the admin tool for a grant; `ref` is for people to read, and must stay the plan's
+        name, which the API reads back."""
+        async with self._sessions.begin() as session:
+            running = [
+                GenialEntitlementRow.persona_id == persona_id,
+                GenialEntitlementRow.source == "plan",
+                *_running(now),
+            ]
+            # A line that only began this instant never ran: it can't end at its start.
+            await session.execute(
+                delete(GenialEntitlementRow).where(
+                    *running, GenialEntitlementRow.valid_from >= now
+                )
+            )
+            await session.execute(
+                update(GenialEntitlementRow)
+                .where(*running, GenialEntitlementRow.valid_from < now)
+                .values(valid_until=now)
+            )
+            for grant in plan_grants(plan, now, now + timedelta(days=days), ref):
+                session.add(_row(persona_id, grant))
+
+    async def running_plan(
+        self, persona_id: UUID, now: datetime
+    ) -> tuple[str, datetime] | None:
+        """The plan that runs now (its name and when it ends), if any."""
+        async with self._sessions() as session:
+            row = (
+                await session.execute(
+                    select(
+                        GenialEntitlementRow.source_ref,
+                        func.max(GenialEntitlementRow.valid_until),
+                    )
+                    .where(
+                        GenialEntitlementRow.persona_id == persona_id,
+                        GenialEntitlementRow.source == "plan",
+                        *_running(now),
+                    )
+                    .group_by(GenialEntitlementRow.source_ref)
+                    .limit(1)
+                )
+            ).first()
+        if row is None or row[0] is None or row[1] is None:
+            return None
+        return row[0], row[1]
 
     async def _lines(
         self, session: AsyncSession, persona_id: UUID, now: datetime
