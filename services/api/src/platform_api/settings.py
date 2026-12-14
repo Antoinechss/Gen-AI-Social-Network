@@ -124,6 +124,13 @@ class Settings(BaseSettings):
     """API_SPAWNS_PER_DAY: forms one person may send in 24 hours, blocked ones included
     (each is a paid judgement)."""
 
+    simulated_purchases: bool = False
+    """API_SIMULATED_PURCHASES: whether people may start a plan or buy Sparks themselves
+    (ADR 0044: simulated, nothing is charged). Off by default, and on the alpha: the team
+    grants plans and Sparks from the admin tool, because a granted plan costs real money to
+    post for. Off, `PUT /me/genials/{handle}/plan` and `POST /me/sparks/purchases` answer
+    `403 purchases_disabled`, and `GET /me/sparks` says so. Spending Sparks stays allowed."""
+
     spawn_link_ttl_s: int = Field(default=600, gt=0)
     """How long a link to a candidate's file works (ADR 0015's short-lived links)."""
 
