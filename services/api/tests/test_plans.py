@@ -133,6 +133,7 @@ def test_a_genial_starts_with_no_plan(api: ContractClient, world: World) -> None
     genial(world, sam)
     assert allowance(api, sam) == {
         "plan": None,
+        "ticket": None,
         "photos_left": 0,
         "videos_left": 0,
         "extra_photos": 0,
@@ -270,6 +271,24 @@ def test_the_ticket_is_a_weekly_photo_but_not_a_plan(
     )
     got = allowance(api, sam)
     assert got["plan"] is None and got["photos_left"] == 1
+    # What My genials says: "1 photo a week until <date>".
+    assert got["ticket"]["photos_per_week"] == 1
+    until = datetime.fromisoformat(got["ticket"]["valid_until"])
+    assert timedelta(days=27) < until - datetime.now(UTC) <= timedelta(days=28)
+
+
+def test_no_ticket_when_none_runs(api: ContractClient, world: World) -> None:
+    sam = world.user("sam")
+    persona = genial(world, sam)
+    assert allowance(api, sam)["ticket"] is None
+    world.sql(  # a ticket that ended
+        "INSERT INTO platform.genial_entitlements (id, persona_id, kind, per_week, source, "
+        "source_ref, valid_from, valid_until) VALUES (%s, %s, 'photo', 1, 'ticket', 'x', "
+        "now() - interval '40 days', now() - interval '12 days') RETURNING 1",
+        uuid4(),
+        persona,
+    )
+    assert allowance(api, sam)["ticket"] is None
 
 
 def test_only_the_owner_can_start_a_plan(api: ContractClient, world: World) -> None:

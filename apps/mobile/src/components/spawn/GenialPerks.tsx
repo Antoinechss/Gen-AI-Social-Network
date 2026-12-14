@@ -21,6 +21,10 @@ const MAX_NUDGE = 200;
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
+/** "12 Jan". */
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
 /** "6 photos and 3 videos". */
 function left(a: GenialAllowance): string {
   return `${count(a.photos_left, 'photo')} and ${count(a.videos_left, 'video')}`;
@@ -109,12 +113,7 @@ export function GenialPerks({
         </Text>
         {plan ? (
           <Text>
-            {planName}, until{' '}
-            {new Date(plan.valid_until).toLocaleDateString('en-GB', {
-              day: 'numeric',
-              month: 'short',
-            })}
-            .
+            {planName}, until {shortDate(plan.valid_until)}.
           </Text>
         ) : (
           <Text tone="secondary">
@@ -125,6 +124,12 @@ export function GenialPerks({
               : 'Its plan can start once its intro is approved.'}
           </Text>
         )}
+        {allowance.ticket ? (
+          <Text tone="secondary">
+            Ticket: {count(allowance.ticket.photos_per_week, 'photo')} a week until{' '}
+            {shortDate(allowance.ticket.valid_until)}.
+          </Text>
+        ) : null}
         {genial.live ? <Text tone="secondary">Left this week: {left(allowance)}.</Text> : null}
         {extras.length > 0 ? (
           <Text tone="secondary">Extra posts on their way: {extras.join(' and ')}.</Text>

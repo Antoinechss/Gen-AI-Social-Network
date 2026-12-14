@@ -37,6 +37,7 @@ jest.mock('expo-router', () => ({
 const USER = userSession.kind === 'user' ? userSession.user.id : '';
 const NO_ALLOWANCE = {
   plan: null,
+  ticket: null,
   photos_left: 0,
   videos_left: 0,
   extra_photos: 0,
@@ -103,6 +104,7 @@ class Server {
       genial.allowance = {
         ...genial.allowance,
         plan: { name: plan, valid_until: '2027-01-12T09:00:00Z' },
+        ticket: null,
         photos_left: plan === 'star' ? 7 : 2,
         videos_left: plan === 'star' ? 3 : 0,
       };
@@ -243,6 +245,7 @@ describe('the plans screen', () => {
       allowance: {
         ...NO_ALLOWANCE,
         plan: { name: 'superstar', valid_until: '2027-01-12T09:00:00Z' },
+        ticket: null,
       },
     });
     await renderWithClient(<PlansScreen />);
@@ -417,6 +420,7 @@ describe('My genials', () => {
     const genial = shown({
       allowance: {
         plan: { name: 'star', valid_until: '2027-01-12T09:00:00Z' },
+        ticket: null,
         photos_left: 6,
         videos_left: 1,
         extra_photos: 1,

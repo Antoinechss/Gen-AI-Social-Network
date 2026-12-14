@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { router, SplashScreen, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
+import { useLoadAppConfig } from '@/api/hooks/config';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
 import { useAuthStore } from '@/auth/store';
@@ -55,6 +56,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <StatusBar style="auto" />
+      <AppConfigLoader />
       <SignInPromptHost />
       <Stack
         screenOptions={{
@@ -162,6 +164,12 @@ export default function RootLayout() {
  * Turns `promptSignIn(action)` from anywhere (including mutations' onError) into a
  * navigation to the prompt sheet, which also shows above other sheets.
  */
+/** Fetches what the server lets the app offer, once the query client is there. */
+function AppConfigLoader() {
+  useLoadAppConfig();
+  return null;
+}
+
 function SignInPromptHost() {
   const action = useAuthStore((s) => s.signInPrompt);
   const dismiss = useAuthStore((s) => s.dismissSignInPrompt);

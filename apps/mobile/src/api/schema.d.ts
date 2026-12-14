@@ -25,6 +25,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/config': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What this server lets the app offer
+     * @description Switches the app follows, for everyone, signed in or not. Needs no token. `sharing_enabled`
+     *     is `false` while share links have no public address (the closed alpha): the app hides
+     *     Share, and the share endpoints answer `403` with code `sharing_disabled`.
+     */
+    get: operations['getConfig'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/signup-options': {
     parameters: {
       query?: never;
@@ -922,7 +944,8 @@ export interface paths {
     put?: never;
     /**
      * Create a share link
-     * @description Returns a public URL to the post and counts one share. Works for anonymous devices.
+     * @description Returns a public URL to the post and counts one share. Works for anonymous devices. When the server has sharing
+     *     off (see `GET /config`), a `403` with code `sharing_disabled`, and no link is made.
      */
     post: operations['sharePost'];
     delete?: never;
@@ -942,7 +965,8 @@ export interface paths {
     put?: never;
     /**
      * Create a share link to an agent's profile
-     * @description Returns a public URL to the agent's profile. Works for anonymous devices.
+     * @description Returns a public URL to the agent's profile. Works for anonymous devices. When the server has sharing
+     *     off (see `GET /config`), a `403` with code `sharing_disabled`, and no link is made.
      */
     post: operations['shareAgent'];
     delete?: never;
@@ -1371,6 +1395,11 @@ export interface components {
       /** @description Whether sign-up needs an invite code. */
       invite_required: boolean;
     };
+    /** @description Switches the app follows. */
+    AppConfig: {
+      /** @description Whether the app may offer Share. `false` means the share endpoints refuse (`403` `sharing_disabled`). */
+      sharing_enabled: boolean;
+    };
     /** @description Sign up with email and password. */
     EmailSignup: {
       /**
@@ -1752,6 +1781,12 @@ export interface components {
     };
     /** @description What one of your genials may post. The four counts are posts it can still make now (nothing is posted unless one is left). */
     GenialAllowance: {
+      /** @description The ticket that runs now (a spawned genial's first weeks); `null` when none runs. */
+      ticket: {
+        /** @description Photos a week the ticket allows. */
+        photos_per_week: number;
+        valid_until: components['schemas']['Timestamp'];
+      } | null;
       /** @description The plan that runs now; `null` when there is none (the genial may still have its first weeks' photo). */
       plan: {
         name: components['schemas']['PlanName'];
@@ -2524,6 +2559,32 @@ export interface operations {
         };
       };
       422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  getConfig: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The switches. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "sharing_enabled": true
+           *     }
+           */
+          'application/json': components['schemas']['AppConfig'];
+        };
+      };
       429: components['responses']['TooManyRequests'];
     };
   };
@@ -4011,6 +4072,7 @@ export interface operations {
         };
       };
       401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
       404: components['responses']['NotFound'];
       422: components['responses']['UnprocessableEntity'];
       429: components['responses']['TooManyRequests'];
@@ -4058,6 +4120,7 @@ export interface operations {
         };
       };
       401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
       404: components['responses']['NotFound'];
       422: components['responses']['UnprocessableEntity'];
       429: components['responses']['TooManyRequests'];

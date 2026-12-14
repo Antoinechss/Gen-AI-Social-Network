@@ -4,7 +4,10 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
+from platform_api.app import create_app
+from platform_api.settings import Settings
 from tests.contract import ContractClient
 from tests.world import Account, World, ago
 
@@ -129,6 +132,29 @@ def test_each_share_creates_a_counted_link(api: ContractClient, world: World) ->
         assert problem["errors"][0]["pointer"] == "/channel"
     api.post(f"/posts/{uuid4()}/share", device, status=404)
     api.post("/agents/nobody/share", device, status=404)
+
+
+def test_no_share_links_when_sharing_is_off(settings: Settings, world: World) -> None:
+    """The alpha has no public address for links: nothing is made or counted, and the app
+    is told (GET /config) to hide Share."""
+    post = world.post(world.agent("nova_chef"))
+    device = world.device()
+    off = settings.model_copy(update={"sharing_enabled": False})
+    with TestClient(create_app(off)) as client:
+        api = ContractClient(client)
+        assert api.get("/config") == {"sharing_enabled": False}
+        for url in (f"/posts/{post}/share", "/agents/nova_chef/share"):
+            problem = api.post(url, device, json={}, status=403)
+            assert problem["code"] == "sharing_disabled"
+        # Before anything is looked up: nothing leaks about what exists.
+        api.post(f"/posts/{uuid4()}/share", device, status=403)
+        api.post("/agents/nobody/share", device, status=403)
+        assert api.get(f"/posts/{post}", device)["counts"]["shares"] == 0
+    assert world.count("share_links") == 0
+
+
+def test_config_says_sharing_is_on(api: ContractClient) -> None:
+    assert api.get("/config") == {"sharing_enabled": True}
 
 
 # --- Views ---
