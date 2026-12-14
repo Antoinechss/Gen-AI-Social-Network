@@ -5,7 +5,16 @@ import PlansScreen from '@/app/plans';
 import type { ApiMyGenial } from '@/api/types';
 import { MyGenialPage } from '@/components/spawn/MyGenialPage';
 import { SpawnForm } from '@/components/spawn/SpawnForm';
-import { DEMO_NOTE, PACKS, PLANS, SPARKS_LINE, SPARK_COSTS, SPAWN_TICKET, euro } from '@/lib/plans';
+import {
+  DEMO_NOTE,
+  GRANTED_NOTE,
+  PACKS,
+  PLANS,
+  SPARKS_LINE,
+  SPARK_COSTS,
+  SPAWN_TICKET,
+  euro,
+} from '@/lib/plans';
 import { EMPTY_DRAFT } from '@/lib/spawn/draft';
 import { fromApi, mockGenial } from '@/lib/spawn/myGenials';
 import {
@@ -37,6 +46,8 @@ const NO_ALLOWANCE = {
 /** The server's side of plans and Sparks: one balance, and the genials with their allowance. */
 class Server {
   balance = 0;
+  /** `purchases_enabled`: false is the alpha, where the team grants. */
+  purchases = true;
   genials: ApiMyGenial[] = [];
   handled: RecordedRequest[] = [];
   refuse: ReturnType<typeof problem> | null = null;
@@ -65,6 +76,10 @@ class Server {
     });
   }
 
+  sparks() {
+    return { balance: this.balance, purchases_enabled: this.purchases };
+  }
+
   handler = (req: RecordedRequest) => {
     this.handled.push(req);
     const body = req.body as Record<string, string> | undefined;
@@ -72,11 +87,11 @@ class Server {
       case 'GET /me/genials':
         return { body: { items: this.genials, next_cursor: null } };
       case 'GET /me/sparks':
-        return { body: { balance: this.balance } };
+        return { body: this.sparks() };
       case 'POST /me/sparks/purchases':
         if (this.refuse) return this.refuse;
         this.balance += Number(body?.pack?.split('-')[1]);
-        return { body: { balance: this.balance } };
+        return { body: this.sparks() };
       default:
     }
     const [, handle, what] = /^\/me\/genials\/([^/]+)\/([^/]+)$/.exec(req.path) ?? [];
@@ -99,7 +114,7 @@ class Server {
       return { body: { balance: this.balance, allowance: genial.allowance } };
     }
     this.balance -= 5;
-    return { body: { balance: this.balance } };
+    return { body: this.sparks() };
   };
 
   count(path: string) {
@@ -277,12 +292,14 @@ describe('the plans screen', () => {
       if (input.method === 'POST') {
         keys.push(input.headers.get('Idempotency-Key'));
         if (replies.shift() === 'lost') throw new TypeError('Network request failed');
-        return new Response(JSON.stringify({ balance: 10 }), {
+        return new Response(JSON.stringify({ balance: 10, purchases_enabled: true }), {
           headers: { 'Content-Type': 'application/json' },
         });
       }
       const body =
-        url.pathname === '/me/sparks' ? { balance: 0 } : { items: [], next_cursor: null };
+        url.pathname === '/me/sparks'
+          ? { balance: 0, purchases_enabled: true }
+          : { items: [], next_cursor: null };
       return new Response(JSON.stringify(body), {
         headers: { 'Content-Type': 'application/json' },
       });
@@ -317,6 +334,72 @@ describe('the plans screen', () => {
     await renderWithClient(<PlansScreen />);
     await fireEvent.press(screen.getByRole('button', { name: /^Buy 10 Sparks/ }));
     expect(server.handled.filter((r) => r.method !== 'GET')).toEqual([]);
+  });
+});
+
+describe('on the alpha, where the team grants plans and Sparks', () => {
+  beforeEach(() => {
+    server.purchases = false;
+  });
+
+  it('shows no Buy, and says who grants', async () => {
+    server.add('mochi_tea');
+    await renderWithClient(<PlansScreen />);
+    expect(await screen.findByText(GRANTED_NOTE)).toBeTruthy();
+    expect(screen.queryByText(DEMO_NOTE)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Buy/ })).toBeNull();
+    expect(screen.queryByText('Chosen')).toBeNull();
+    // The plans and packs are still listed, with their prices.
+    for (const plan of PLANS) expect(screen.getByText(`${euro(plan.cents)}/month`)).toBeTruthy();
+    expect(
+      screen.getByText('Ask the team if you need Sparks or a plan for your genial.'),
+    ).toBeTruthy();
+  });
+
+  it('shows the plan the team granted, without the demo wording', async () => {
+    server.add('mochi_tea', {
+      allowance: { ...NO_ALLOWANCE, plan: { name: 'star', valid_until: '2027-01-12T09:00:00Z' } },
+    });
+    server.balance = 12;
+    await renderWithClient(<PlansScreen />);
+    expect(await screen.findByText('Mochi has this plan, until 12 Jan.')).toBeTruthy();
+    expect(screen.getByText('You have 12 Sparks.')).toBeTruthy();
+  });
+
+  it('sends nothing, and shows no Buy while it does not know yet', async () => {
+    server.add('mochi_tea');
+    mockFetch(() => new Promise(() => undefined)); // the server never answers
+    await renderWithClient(<PlansScreen />);
+    expect(screen.queryByRole('button', { name: /^Buy/ })).toBeNull();
+  });
+
+  it('still asks a visitor to sign in', async () => {
+    resetAuth(null);
+    await renderWithClient(<PlansScreen />);
+    expect(screen.getByRole('button', { name: /^Buy 10 Sparks/ })).toBeTruthy();
+  });
+
+  it('keeps spending Sparks the team granted, and does not send them to buy more', async () => {
+    server.balance = 3;
+    server.add('mochi_tea');
+    server.refuse = {
+      status: 409,
+      body: {
+        type: 'https://docs.example.com/problems/not-enough-sparks',
+        title: 'Not enough Sparks',
+        status: 409,
+        code: 'not_enough_sparks',
+        detail: 'This costs 5 Sparks and you have 3.',
+      },
+    } as ReturnType<typeof problem>;
+    await renderWithClient(<MyGenialPage genial={fromApi(server.genials[0]!, USER)} width={375} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Extra photo, 5 Sparks' }));
+    expect(await screen.findByText('This costs 5 Sparks and you have 3.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Get Sparks' })).toBeNull();
+    expect(
+      screen.getByText('Sparks and plans are granted by the team during the alpha.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Granted by the team during the alpha')).toBeTruthy();
   });
 });
 

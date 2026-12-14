@@ -76,6 +76,9 @@ export const SPAWN_TICKET = {
 
 export const DEMO_NOTE = 'Demo: no payment';
 
+/** What the alpha says instead of Buy: the team grants plans and Sparks (`purchases_enabled`). */
+export const GRANTED_NOTE = 'Plans are granted by the team during the alpha.';
+
 /** "€3.99". */
 export function euro(cents: number): string {
   return `€${(cents / 100).toFixed(2)}`;

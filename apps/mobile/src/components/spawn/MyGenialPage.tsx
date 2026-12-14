@@ -5,6 +5,8 @@ import { AiDot } from '@/components/brand/AiDot';
 import { Icon } from '@/components/icons/Icon';
 import { formatCount } from '@/components/PostActions';
 import { Button, ListRow, Text } from '@/components/ui';
+import { useSparks } from '@/api/hooks/plans';
+import { DEMO_NOTE } from '@/lib/plans';
 import type { MyGenial } from '@/lib/spawn/myGenials';
 import { colors, radius, space } from '@/theme';
 
@@ -13,6 +15,7 @@ import { Turntable } from './Turntable';
 
 /** One spawned genial: its look, who it is, how it is doing, and what you can do. */
 export function MyGenialPage({ genial, width }: { genial: MyGenial; width: number }) {
+  const granted = useSparks().data?.purchases_enabled === false;
   return (
     <ScrollView style={{ width }} contentContainerStyle={styles.container}>
       <Turntable genialId={genial.id} width={width} />
@@ -75,7 +78,7 @@ export function MyGenialPage({ genial, width }: { genial: MyGenial; width: numbe
 
         <ListRow
           title="Plans and Sparks"
-          subtitle="Demo: no payment"
+          subtitle={granted ? 'Granted by the team during the alpha' : DEMO_NOTE}
           left={<Icon name="spark" size={20} color={colors.text.primary} />}
           onPress={() =>
             router.push(

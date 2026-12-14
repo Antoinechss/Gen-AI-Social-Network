@@ -37,6 +37,7 @@ export function GenialPerks({
   const gate = useGate();
   const sparks = useSparks();
   const balance = sparks.data?.balance;
+  const granted = sparks.data?.purchases_enabled === false;
   const [message, setMessage] = useState<string | null>(null);
   const [needMore, setNeedMore] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -195,7 +196,7 @@ export function GenialPerks({
           {message}
         </Text>
       ) : null}
-      {needMore ? (
+      {needMore && !granted ? (
         <Button
           title="Get Sparks"
           variant="secondary"
@@ -203,7 +204,9 @@ export function GenialPerks({
         />
       ) : null}
       <Text variant="small" tone="secondary">
-        {DEMO_NOTE}: Sparks are free for now.
+        {granted
+          ? 'Sparks and plans are granted by the team during the alpha.'
+          : `${DEMO_NOTE}: Sparks are free for now.`}
       </Text>
     </>
   );
