@@ -104,8 +104,9 @@ none, and eleven-v3 picks one when the prompt has none.
   request for a slow voice in the person's own line drops it (`[voice] slow_words`: slow, sleepy, whisper,
   hushed, tired, lazy, drawl, monotone...; "calm", "low" and "unhurried" are not on the list).
 - **The same delivery is sent to Kling** for every speaking shot of the intro and of the posts
-  (`[video] delivery` in `config/media.toml`): a line of its own, `Delivery: speaks quickly and
-  energetically, ...`, after `@Element1 says: "..."`, which keeps its form. It is left out of a shot where
+  (`[video] delivery` in `config/media.toml`, a shorter wording than the voice prompt's, to leave room
+  for the place): a line of its own, `Delivery: speaks quickly and energetically, like a creator talking to camera,
+  never sleepy or monotone.`, after `@Element1 says: "..."`, which keeps its form. It is left out of a shot where
   it would not fit the 512 characters (the words and the action come first), and from a shot nobody speaks
   in. It does not look at the persona's `speaking_pace`.
 - **The sample says a line written for the character**, not one text for everybody. The cheap model

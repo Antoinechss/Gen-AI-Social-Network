@@ -301,6 +301,78 @@ def test_a_failed_intro_stays_without_one_and_is_never_sent_again(
     )
 
 
+def test_the_owner_resumes_a_failed_intro_from_its_stored_video_without_paying_it_again(
+    db: str, tmp_path: Path
+) -> None:
+    """Elias: the video was made and paid, then the intro failed. The command shows what was
+    paid, checks the video is stored, and queues the phase; it never queues one that has no
+    stored video (that would pay again)."""
+    from genai_social.agents.reasoning.context import StepFailed
+    from genai_social.spawn import redo_intro
+    from tests.integration.spawn_helpers import fake_spawner
+
+    sid = spawn(db, user(db))
+    storage = LocalMediaStorage(tmp_path / "media")
+    lines: list[str] = []
+
+    class Broken(FakeSpawnMedia):
+        async def generate(self, *args: object, **kwargs: object) -> str:
+            raise StepFailed("the provider failed")
+
+    async def command(sessions: Sessions, *argv: str) -> int:
+        return await redo_intro.run(
+            sessions, storage, [str(sid), *argv], lines.append, lambda: NOW
+        )
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = await made_genial(sessions, tmp_path, db, sid)
+        made = fake_spawner(sessions, tmp_path)
+        broken = Broken(storage)
+        made.media_for = lambda run_id: broken
+        runner = phases(sessions, tmp_path, importer=importer, spawner=made)
+        assert await runner.run(sid, "intro", 2) == "failed"
+        # No stored video: it would have to be paid again, so nothing is queued.
+        assert await command(sessions, "--go") == 1
+        assert "No stored intro video" in "\n".join(lines)
+        assert row_of(db, sid, "intro_status", "queued_phase") == ("pending", None)
+        # The video was made and stored (as the media client leaves it).
+        with storage.incoming() as incoming:
+            incoming.write_bytes(b"mp4")
+            uri = storage.save(incoming, f"{uuid4()}.mp4")
+        sql(
+            db,
+            "INSERT INTO platform.spawn_jobs (call_id, spawn_id, key, provider, model, kind, "
+            "started_at, status, media_uri) VALUES (%s, %s, 'k', 'fal', 'kling', 'video', %s, "
+            "'stored', %s)",
+            uuid4(),
+            sid,
+            NOW,
+            uri,
+        )
+        assert await command(sessions) == 0  # the report only
+        assert "does not send Kling again" in "\n".join(lines)
+        assert row_of(db, sid, "queued_phase") == (None,)
+        assert await command(sessions, "--go") == 0
+        assert await command(sessions, "--go") == 1  # already queued: not twice
+        assert row_of(db, sid, "intro_status", "queued_phase", "phase_seq") == (
+            "making",
+            "intro",
+            3,
+        )
+        # The worker's phase, with the media that works: the intro goes to review.
+        outcome = await phases(sessions, tmp_path, importer=importer).run(
+            sid, "intro", 3
+        )
+        assert outcome == "done"
+
+    run_db(db, scenario)
+    assert row_of(db, sid, "status", "intro_status", "ticket") == (
+        "spawned",
+        "in_review",
+        "consumed",
+    )
+
+
 def test_a_first_rejection_means_a_free_remake_and_a_second_archives_and_refunds(
     db: str, tmp_path: Path
 ) -> None:

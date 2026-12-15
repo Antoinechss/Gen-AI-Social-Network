@@ -32,3 +32,23 @@ A video that is only speech and picture feels flat. The owner wants music under 
 - **Commercial use.** MiniMax's consumer Music Creation Terms do not say who owns the output; its app terms say personal, non-commercial use only; its Open Platform (API) terms could not be read, and fal's terms grant use "for your own personal or internal business use" and put output at the customer's risk. The owner approved the music for the alpha and will get written confirmation from MiniMax and fal that the API output may be published commercially on a public platform before launch. Until then music is not cleared for a public app.
 - House genials get a derived card; they could be given a chosen family later (a persona-file change, so by the owner).
 - The pool's cadence (3 videos a track), the mood mapping and the QA limits are numbers in `config/music.toml`: they are meant to be tuned on real listening.
+
+## Amendment (2026-12-15, after the first real intro with music): music never fails a spawn or a post
+
+Elias's intro video was made and paid for (Kling), then the QA refused the mix twice (the voice was 7.5 dB, then
+4.6 dB above the music in the worst window, and the true peak was -0.8 dBFS after AAC), and the step failed the
+spawn. Music is an extra, never a reason to lose a paid video:
+
+- **A refused mix is mixed again** from the same window (`mixer.mix`, `[mix] retries` in `config/music.toml`):
+  first with a bed 3 dB lower, a duck 4 dB stronger and 0.5 dB more room under the peak, then 6 dB, 8 dB and 1 dB.
+  When the speech is dense (over 55% of the video, as the quick delivery of ADR 0036 makes it) the strongest
+  retry follows the first mix directly. A duck beyond the compressor's 19 dB (its ratio stops at 20:1) is a second,
+  smooth gain step inside the speech. The limiter's peak is -2.0 dBFS (AAC adds up to 1 dB; the QA still holds -0.9).
+- **Then another window** (`pool.attempts`), as before.
+- **Then no music**: the intro and the post are the video without music, a warning says so
+  (`the intro goes without music`, `published without music`), and nothing else changes. That also covers the music
+  model failing or being refused by a budget or a cap. Only the spawns switch being off pauses the phase (the music
+  is made when it is on again). The video without music is what was stored first; no new video is ever paid for.
+- **Resuming a spawn that failed this way** (before this change): `python -m genai_social.spawn.redo_intro <id>`
+  (docs/runbooks/spawn-go-live.md) shows what was paid, checks that the stored video is there, and with `--go`
+  queues the intro phase again, which continues from the saved video job.

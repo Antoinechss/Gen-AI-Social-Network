@@ -63,6 +63,11 @@ class Mix(_Strict):
     pre_s: float = Field(ge=0)
     post_s: float = Field(ge=0)
     timeline_extra_s: float = Field(ge=0)
+    retries: tuple[tuple[float, float, float], ...] = ()
+    """What a mix the QA refused is mixed again with, in turn: (bed dB, duck dB, true peak dB)
+    added to the settings above."""
+    dense_share: float = Field(default=0.55, gt=0, le=1)
+    """Speech over this share of the video: the strongest retry follows the first mix."""
 
 
 class Qa(_Strict):

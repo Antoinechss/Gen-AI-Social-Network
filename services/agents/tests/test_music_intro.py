@@ -1,15 +1,17 @@
 """The intro goes out with music under it (ADR 0046): the mixed video is the intro, the video
-without music is kept, and a mix that fails its QA fails the step so it is run again."""
+without music is kept, and music that fails (the QA, the model, a cap) never fails the spawn."""
 
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.music.config import load_music_config
 from genai_social.music.service import MixedVideo, MixRequest, MusicFailed
+from genai_social.spawn.calls import SpawnsPaused
 from genai_social.spawn.intro import IntroPlan, IntroShot
-from genai_social.spawn.pipeline import StepError
 from tests.spawn_helpers import Lab, form, run
 
 MIXED, MASTER = "media://" + "3" * 36 + ".mp4", "media://" + "4" * 36 + ".mp4"
@@ -70,13 +72,30 @@ def test_the_shots_that_speak_are_told_to_the_mix(tmp_path: Path) -> None:
     assert [s.speaks for s in request.shots] == [True, True, False]
 
 
-def test_a_mix_that_fails_its_qa_fails_the_step_and_keeps_no_intro(
+def test_a_mix_that_fails_its_qa_never_fails_the_spawn_the_intro_goes_without_music(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Elias's intro was paid for, then refused twice by the QA, and the spawn failed: now the
+    video without music is the intro, and the log says so."""
+    for error in (
+        MusicFailed("the music didn't pass its QA"),
+        StepFailed("the music model refused"),
+        BudgetExceeded("the cap"),
+    ):
+        lab, made = ready(tmp_path / type(error).__name__, FakeMusic(error))
+        run(lab.spawner.intro(made, silent=True, plan=PLAN))
+        assert made.intro is not None
+        assert made.intro.media_uri != MIXED and made.intro.master_uri == ""
+    assert "the intro goes without music" in caplog.text
+
+
+def test_a_paused_switch_still_pauses_the_phase_instead_of_dropping_the_music(
     tmp_path: Path,
 ) -> None:
-    lab, made = ready(tmp_path, FakeMusic(MusicFailed("the music didn't pass its QA")))
-    with pytest.raises(StepError, match="music didn't pass"):
+    lab, made = ready(tmp_path, FakeMusic(SpawnsPaused("off")))
+    with pytest.raises(SpawnsPaused):
         run(lab.spawner.intro(made, silent=True, plan=PLAN))
-    assert made.intro is None  # nothing goes to review without music
+    assert made.intro is None
 
 
 def test_without_music_the_intro_is_as_the_model_made_it(tmp_path: Path) -> None:
