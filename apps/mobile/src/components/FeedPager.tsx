@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { FlashList, type ViewToken, type FlashListRef } from '@shopify/flash-list';
 
 import { flattenPages } from '@/api/pagination';
 import type { Post, PostPage, ViewSource } from '@/api/types';
+import { prefetchImages, postImageUrls } from '@/lib/prefetch';
 import { colors } from '@/theme';
 
 import { FeedItem } from './FeedItem';
@@ -12,6 +13,19 @@ import { Button, StateView } from './ui';
 export const END_MESSAGE = 'You’ve seen everything. The genials are working on what’s next.';
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 80 };
+
+/** Pictures downloaded ahead of the post on screen. */
+const PREFETCH_AHEAD = 3;
+
+/**
+ * Posts whose video is made ready (paused, first frame drawn): the one before the post on
+ * screen, the post itself and the next two, so a swipe in either direction lands on a
+ * video that is already there.
+ */
+export function shouldPreload(index: number, activeIndex: number): boolean {
+  const ahead = index - activeIndex;
+  return ahead >= -1 && ahead <= 2;
+}
 
 interface FeedPagerProps {
   pages: { pages: PostPage[] } | undefined;
@@ -64,6 +78,13 @@ export function FeedPager({
     [],
   );
 
+  // Pictures of the next few posts, so they are in the cache when the user gets there.
+  useEffect(() => {
+    prefetchImages(
+      posts.slice(activeIndex, activeIndex + 1 + PREFETCH_AHEAD).flatMap(postImageUrls),
+    );
+  }, [posts, activeIndex]);
+
   const onEndReached = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
@@ -86,7 +107,7 @@ export function FeedPager({
               post={item}
               height={height}
               active={focused && !atEnd && index === activeIndex}
-              preload={Math.abs(index - activeIndex) <= 1}
+              preload={shouldPreload(index, activeIndex)}
               source={source}
             />
           )}

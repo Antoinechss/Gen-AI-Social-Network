@@ -1,18 +1,19 @@
-import { useEffect } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 import type { Media, PostImage } from '@/api/types';
 import { colors } from '@/theme';
 
+import { Photo } from './Photo';
 import { PhotoCarousel } from './PhotoCarousel';
 
 interface PostMediaProps {
   media: Media;
   /** The post is the one on screen: play the video. */
   active: boolean;
-  /** Load the video (active or adjacent item); others show only the thumbnail. */
+  /** Get the video ready (the post is on screen or just ahead of it); others show only the poster. */
   preload: boolean;
   onProgress?: (position: number, duration: number) => void;
   /** A photo post's images; without them it shows `media`. */
@@ -28,30 +29,52 @@ export function PostMedia({ media, active, preload, onProgress, images, onPage }
       </View>
     );
   }
+  if (media.type === 'image') {
+    return (
+      <View style={styles.container}>
+        <Photo
+          uri={media.url}
+          placeholderUri={media.thumbnail_url}
+          fit="contain"
+          priority="high"
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
+    );
+  }
   return (
     <View style={styles.container}>
-      <Image
-        source={{ uri: media.type === 'image' ? media.url : media.thumbnail_url }}
-        style={StyleSheet.absoluteFill}
-        resizeMode={media.type === 'image' ? 'contain' : 'cover'}
-        accessibilityIgnoresInvertColors
-      />
-      {media.type === 'video' && preload ? (
-        <VideoMedia url={media.url} active={active} onProgress={onProgress} />
-      ) : null}
+      {preload ? (
+        <VideoMedia
+          url={media.url}
+          poster={media.thumbnail_url}
+          active={active}
+          onProgress={onProgress}
+        />
+      ) : (
+        <Photo uri={media.thumbnail_url} style={StyleSheet.absoluteFill} />
+      )}
     </View>
   );
 }
 
+/**
+ * The player is made as soon as the post is near (paused), so it has its first frame and
+ * some seconds buffered when it becomes the one on screen. The poster stays over the video
+ * until that frame is drawn, so there is never a black frame between them.
+ */
 function VideoMedia({
   url,
+  poster,
   active,
   onProgress,
 }: {
   url: string;
+  poster: string;
   active: boolean;
   onProgress?: (position: number, duration: number) => void;
 }) {
+  const [ready, setReady] = useState(false);
   const player = useVideoPlayer(url, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.5;
@@ -67,12 +90,25 @@ function VideoMedia({
   });
 
   return (
-    <VideoView
-      player={player}
-      style={StyleSheet.absoluteFill}
-      contentFit="cover"
-      nativeControls={false}
-    />
+    <>
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        nativeControls={false}
+        useExoShutter={false}
+        onFirstFrameRender={() => setReady(true)}
+      />
+      {ready ? null : (
+        <Photo
+          testID="video-poster"
+          uri={poster}
+          priority="high"
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+    </>
   );
 }
 
