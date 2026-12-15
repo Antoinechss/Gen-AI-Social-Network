@@ -617,3 +617,88 @@ class InviteCodeRow(Base):
     revoked_by: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
+
+
+# --- Spawner codes (ADR 0048) ---
+
+
+class SpawnerCodeRow(Base):
+    """A tester code: one person, once. Made and revoked (while unused) in the admin tool,
+    redeemed by services/api. Kept in plain text: the owner sends them by hand."""
+
+    __tablename__ = "spawner_codes"
+    __table_args__ = (
+        CheckConstraint("code ~ '^GNL-[A-Z0-9]{4}-[A-Z0-9]{4}$'", name="code"),
+        CheckConstraint(
+            "redeemed_by IS NULL OR redeemed_at IS NOT NULL", name="redeemed"
+        ),
+        CheckConstraint("num_nulls(revoked_at, revoked_by) IN (0, 2)", name="revoked"),
+        CheckConstraint(
+            "redeemed_at IS NULL OR revoked_at IS NULL", name="unused_when_revoked"
+        ),
+        UniqueConstraint("code"),
+        Index(None, "redeemed_by"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(Text)
+    label: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+    redeemed_by: Mapped[UUID | None] = mapped_column(_fk("users.id", "SET NULL"))
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[str | None] = mapped_column(Text)
+
+
+class SpawnerRow(Base):
+    """A user who may spawn: one row. Their allowance is 1 plus `bonus`; what is left is
+    derived from the spawns' tickets, never counted here (ADR 0048)."""
+
+    __tablename__ = "spawners"
+    __table_args__ = (
+        _one_of("source", "code", "admin"),
+        CheckConstraint("bonus >= 0", name="bonus"),
+        SCHEMA,
+    )
+
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    source: Mapped[str] = mapped_column(Text)
+    code_id: Mapped[UUID | None] = mapped_column(_fk("spawner_codes.id", "SET NULL"))
+    bonus: Mapped[int] = mapped_column(Integer, server_default="0")
+    since: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class SpawnerGrantRow(Base):
+    """What the owner granted, and why: a spawner made without a code, or extra spawns."""
+
+    __tablename__ = "spawner_grants"
+    __table_args__ = (
+        _one_of("kind", "spawner", "bonus"),
+        CheckConstraint(r"reason ~ '\S'", name="reason"),
+        Index(None, "user_id", "created_at"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    kind: Mapped[str] = mapped_column(Text)
+    delta: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(Text)
+    granted_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class SpawnerCodeAttemptRow(Base):
+    """One try at redeeming a code, for the limit of 5 wrong tries an hour. No code text."""
+
+    __tablename__ = "spawner_code_attempts"
+    __table_args__ = (Index(None, "user_id", "created_at"), SCHEMA)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    ok: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = created_at_column()

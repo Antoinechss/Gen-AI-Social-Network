@@ -22,6 +22,7 @@ from platform_api.queries import (
     posts,
     push,
     restrictions,
+    spawners,
 )
 
 router = APIRouter(prefix="/me")
@@ -30,6 +31,13 @@ router = APIRouter(prefix="/me")
 @router.get("")
 async def get_me(ctx: SelfReader) -> schemas.Me:
     return await accounts.get_me(ctx)
+
+
+@router.post("/spawner-code")
+async def redeem_spawner_code(
+    body: schemas.RedeemSpawnerCodeRequest, ctx: UserWriter
+) -> schemas.Me:
+    return await spawners.redeem(ctx, body.code)
 
 
 @router.patch("")

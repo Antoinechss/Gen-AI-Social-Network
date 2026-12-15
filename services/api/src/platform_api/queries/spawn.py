@@ -26,10 +26,13 @@ from platform_api.problems import (
     rate_limited,
     spawn_blocked,
     spawn_expired,
+    spawn_limit_reached,
     spawn_not_ready,
+    spawner_code_required,
     spawns_paused,
     validation_failed,
 )
+from platform_api.queries import spawners
 from platform_api.queries.agents import avatar_columns, core_field, summary
 from platform_api.tables import (
     PersonaRow,
@@ -128,9 +131,10 @@ async def precheck(
     """What costs nothing, before the form is judged (a paid call): the spawn an earlier
     request with this key made (returned: nothing more is done), the answer to a form
     with this key that was blocked (given again, not judged again or counted again), the
-    kill switch (`paused`, the setting `API_SPAWNS_PAUSED`, as a fallback, or the switch in
-    the database), the one active spawn, and the forms already sent today. Raises a
-    Problem."""
+    spawner check (a tester code, ADR 0048), the kill switch (`paused`, the setting
+    `API_SPAWNS_PAUSED`, as a fallback, or the switch in the database), the one active spawn,
+    the genial left to spawn, and the forms already
+    sent today. Raises a Problem."""
     if (spawn_id := await existing(session, user_id, key)) is not None:
         return spawn_id
     if key is not None:
@@ -146,10 +150,15 @@ async def precheck(
         )
         if refusal is not None:
             raise spawn_blocked(refusal)
+    is_spawner, left = await spawners.spawns_left(session, user_id)
+    if not is_spawner:
+        raise spawner_code_required()
     if paused or not await spawns_enabled(session):
         raise spawns_paused()
     if (active := await _active(session, user_id)) is not None:
         raise active_spawn(active)
+    if left < 1:
+        raise spawn_limit_reached()
     now = datetime.now(UTC)
     sent = list(
         await session.scalars(

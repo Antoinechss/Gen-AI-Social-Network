@@ -51,6 +51,17 @@ class World:
         token = self.tokens.issue(Identity("user", user_id), 600)
         return Account(user_id, username, token)
 
+    def spawner(self, username: str, bonus: int = 0) -> Account:
+        """A signed-in user who may spawn (ADR 0048)."""
+        account = self.user(username)
+        self.sql(
+            "INSERT INTO platform.spawners (user_id, source, bonus) "
+            "VALUES (%s, 'admin', %s)",
+            account.id,
+            bonus,
+        )
+        return account
+
     def device(self) -> str:
         """An anonymous device's access token."""
         device_id = uuid4()
