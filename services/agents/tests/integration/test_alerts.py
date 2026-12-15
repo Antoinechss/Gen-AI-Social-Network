@@ -258,3 +258,105 @@ def test_the_digest_goes_out_once_a_day_from_its_hour_and_only_when_asked(
         assert quiet.sent == []  # off unless asked
 
     run_db(db, scenario)
+
+
+def test_the_first_sweep_records_every_kind_of_problem_and_tells_none(db: str) -> None:
+    """Whatever is wrong when alerts are first turned on is on the Generation page, not on the
+    phone: a failed job, a stuck job, a failed spawn, an intro that could not be made, a failed
+    run. The second sweep tells nothing either; the next new failure is told."""
+    notifier = FakeNotifier()
+    owner = user(db)
+    failed = spawn(
+        db,
+        owner,
+        name="Mochi",
+        status="failed",
+        failure_reason="provider_error",
+        queued_phase=None,
+    )
+    waiting = spawn(
+        db,
+        owner,
+        name="Elias",
+        status="spawned",
+        intro_status="pending",
+        queued_phase=None,
+    )
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
+        sql(db, "UPDATE platform.spawns SET updated_at = %s WHERE id = %s",
+            NOW - timedelta(minutes=20), failed)  # fmt: skip
+        sql(db, "UPDATE platform.spawns SET persona_id = %s, updated_at = %s WHERE id = %s",
+            PID, NOW - timedelta(minutes=20), waiting)  # fmt: skip
+        job(db, "failed", at=NOW - timedelta(minutes=30), error="403 forbidden")
+        became_stuck = NOW - timedelta(minutes=10)
+        job(
+            db,
+            "sent",
+            kind="video",
+            at=became_stuck - timedelta(seconds=CONFIG.expected_s.video),
+        )
+        sql(db, "INSERT INTO agent.cost_events (id, ts, category, provider, model, step, persona_id, "
+            "run_id, cost_usd, outcome, demo, workflow_id) VALUES (%s, %s, 'llm', 'x', 'm', 'Plan', %s, "
+            "'run-old', 0.01, 'failed', false, 'wf')", uuid4(), NOW - timedelta(minutes=15), PID)  # fmt: skip
+        assert await sweep(sessions, notifier).run(NOW) == 0
+        assert notifier.sent == []
+        keys = {str(k) for (k,) in sql(db, "SELECT key FROM agent.alerts_sent")}
+        assert {"baseline"} < keys
+        assert {k.split(":")[0] for k in keys} >= {
+            "job",
+            "stuck",
+            "spawn",
+            "intro",
+            "run",
+            "baseline",
+        }
+        # The next sweep: still nothing, though every one of them is still there.
+        assert await sweep(sessions, notifier).run(NOW + timedelta(minutes=2)) == 0
+        job(db, "failed", at=NOW + timedelta(minutes=3), error="500")
+        assert await sweep(sessions, notifier).run(NOW + timedelta(minutes=4)) == 1
+
+    run_db(db, scenario)
+
+
+def test_a_job_that_has_been_stuck_for_hours_is_never_told(db: str) -> None:
+    """The old `create-voice` row: stuck for 345 minutes when alerts came on. It is on the
+    Generation page; it is not an alert, whether or not the baseline had caught it."""
+    notifier = FakeNotifier()
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
+        assert await sweep(sessions, notifier).run(NOW) == 0  # the baseline
+        job(db, "sent", kind="video", at=NOW - timedelta(hours=6))
+        job(db, "sent", kind="image", at=NOW - timedelta(hours=5))
+        assert await sweep(sessions, notifier).run(NOW + timedelta(minutes=2)) == 0
+        # One that became stuck a few minutes ago is told, once.
+        job(
+            db,
+            "sent",
+            kind="video",
+            at=NOW - timedelta(seconds=CONFIG.expected_s.video + 120),
+        )
+        assert await sweep(sessions, notifier).run(NOW + timedelta(minutes=4)) == 1
+        assert notifier.sent[0][0].startswith("Stuck: ")
+
+    run_db(db, scenario)
+
+
+def test_a_voice_row_left_generated_never_shows_up_as_stuck(db: str) -> None:
+    notifier = FakeNotifier()
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
+        assert await sweep(sessions, notifier).run(NOW) == 0
+        job(
+            db,
+            "generated",
+            kind="voice",
+            at=NOW - timedelta(seconds=CONFIG.expected_s.voice + 60),
+        )
+        assert await sweep(sessions, notifier).run(NOW + timedelta(minutes=2)) == 0
+
+    run_db(db, scenario)
+    assert notifier.sent == []

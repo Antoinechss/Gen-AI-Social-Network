@@ -301,6 +301,18 @@ cd /opt/genial/live/scripts/alpha
 It refuses a spawn with no stored video (that would pay again). Only the music can cost (USD 0.15 for a new track,
 when the pool has no free window); it goes to your review queue when the spawns switch is on.
 
+### The whole picture of a genial made before it existed
+
+A spawned genial made now has its whole picture (the look, uncropped) for the large view of its profile; one made
+earlier shows the square avatar until this has run (free: it re-encodes a file we already have and puts it in our
+buckets). Safe to repeat.
+
+```sh
+cd /opt/genial/live/scripts/alpha
+./compose.sh run --rm tools python -m genai_social.spawn.pictures          # who has none
+./compose.sh run --rm tools python -m genai_social.spawn.pictures --go     # make them (and publish the public ones)
+```
+
 ### Fixing a genial's pin by hand
 
 A genial's map pin and its profile place are one row. If a city did not resolve (the agents' log says

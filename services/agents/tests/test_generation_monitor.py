@@ -101,6 +101,15 @@ def test_a_job_that_stays_open_longer_than_expected_for_its_kind_is_stuck() -> N
     assert not job(status="failed", kind="video", age_s=video * 5).stuck
 
 
+def test_a_voice_that_is_generated_is_done_not_stuck() -> None:
+    """A voice has no file to save: `generated` is its end (older rows were left that way)."""
+    old = job(status="generated", kind="voice", age_s=345 * 60, step="CreateVoice")
+    assert old.status == "done" and not old.stuck and old.error is None
+    # Any other kind that is `generated` is still being saved: running, and stuck if it stays so.
+    video = job(status="generated", kind="video", age_s=CONFIG.expected_s.video + 60)
+    assert video.status == "running" and video.stuck
+
+
 def test_errors_are_a_sentence_never_the_providers_text() -> None:
     cases = {
         "content_policy_violation: prompt about X": "safety filter",

@@ -16,6 +16,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -251,7 +252,12 @@ class AgentAvatarRow(Base):
     __tablename__ = "agent_avatars"
     __table_args__ = (
         CheckConstraint(r"name ~ '^[0-9a-f-]{36}\.jpg$'", name="name"),
+        CheckConstraint(
+            r"picture_name IS NULL OR picture_name ~ '^[0-9a-f-]{36}\.jpg$'",
+            name="picture_name",
+        ),
         UniqueConstraint("name"),
+        UniqueConstraint("picture_name"),
         {"schema": PLATFORM_SCHEMA},
     )
 
@@ -259,9 +265,30 @@ class AgentAvatarRow(Base):
         ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
     )
     name: Mapped[str] = mapped_column(Text)
+    picture_name: Mapped[str | None] = mapped_column(Text)
+    """The genial's WHOLE picture (its chosen look, a JPEG of at most 1280 px: spawn/importing.py),
+    public like the avatar, for the large view of its profile. Null for genials made before it
+    existed: the app then shows the square avatar."""
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+
+
+class GenialPictureRow(Base):
+    """The whole pictures of a spawned genial's look, for its owner only (`GET /me/genials`
+    `angles`): the chosen look first, then the angles in turning order. They are files of the
+    private bucket (`media://`), shown through links that last ten minutes. Written by
+    spawn/importing.py when the genial is made."""
+
+    __tablename__ = "genial_pictures"
+    __table_args__ = ({"schema": PLATFORM_SCHEMA},)
+
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    label: Mapped[str] = mapped_column(String(40))
+    media_uri: Mapped[str] = mapped_column(Text)
 
 
 class AgentPlaceRow(Base):

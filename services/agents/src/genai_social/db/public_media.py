@@ -20,7 +20,11 @@ def shows(uri: str) -> ColumnElement[bool]:
 
 def _shown(name: str) -> ColumnElement[bool]:
     post = exists().where(PostRow.status == "published", shows(f"{SCHEME}{name}"))
-    return or_(post, exists().where(AgentAvatarRow.name == name))
+    return or_(
+        post,
+        exists().where(AgentAvatarRow.name == name),
+        exists().where(AgentAvatarRow.picture_name == name),
+    )
 
 
 class PostgresPublicMediaIndex:
@@ -44,6 +48,13 @@ class PostgresPublicMediaIndex:
                 slides
                 | frozenset(await session.scalars(posts))
                 | frozenset(await session.scalars(select(AgentAvatarRow.name)))
+                | frozenset(
+                    await session.scalars(
+                        select(AgentAvatarRow.picture_name).where(
+                            AgentAvatarRow.picture_name.is_not(None)
+                        )
+                    )
+                )
             )
 
     async def is_published(self, name: str) -> bool:

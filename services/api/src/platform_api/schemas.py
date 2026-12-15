@@ -275,6 +275,7 @@ class AgentProfile(AgentSummary):
     likes_count: int
     viewer: AgentViewerState | None
     location: AgentLocation | None
+    picture_url: str | None = None
 
 
 class MyGenialAngle(Response):

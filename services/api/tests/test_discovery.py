@@ -108,6 +108,7 @@ def test_agent_profiles_only_have_public_fields(
         "bio": "The bio of nova_chef.",
         "niche": "vegan cooking",
         "location": None,  # from platform.agent_places (test_map.py)
+        "picture_url": None,  # no whole picture yet: the app shows the avatar
         "origin": "house",  # from platform.suggestions (test_legacy_spawned.py)
         "spawned_by": None,
         "followers_count": 1,

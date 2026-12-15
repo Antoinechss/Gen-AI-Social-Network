@@ -172,7 +172,21 @@ class AgentAvatarRow(Base):
 
     persona_id: Mapped[UUID] = mapped_column(primary_key=True)
     name: Mapped[str]
+    picture_name: Mapped[str | None]
+    """The genial's whole picture (its look, uncropped), public like the avatar."""
     updated_at: Mapped[datetime] = _created_at()
+
+
+class GenialPictureRow(Base):
+    """The whole pictures of a spawned genial's look, for its owner only (`MyGenial.angles`):
+    private `media://` files, read-only here, shown through short-lived links."""
+
+    __tablename__ = "genial_pictures"
+
+    persona_id: Mapped[UUID] = mapped_column(primary_key=True)
+    position: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    label: Mapped[str] = mapped_column(String(40))
+    media_uri: Mapped[str]
 
 
 class AgentPlaceRow(Base):

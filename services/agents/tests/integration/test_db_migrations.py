@@ -48,6 +48,7 @@ EXPECTED_TABLES = {
     ("agent", "voice_approvals"),
     ("platform", "posts"),
     ("platform", "agent_avatars"),
+    ("platform", "genial_pictures"),
     ("platform", "agent_places"),
     ("platform", "suggestions"),
     ("platform", "suggestion_votes"),

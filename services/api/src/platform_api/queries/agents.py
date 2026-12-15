@@ -35,6 +35,7 @@ from platform_api.tables import (
     AgentPlaceRow,
     AgentRelationshipRow,
     FollowRow,
+    GenialPictureRow,
     PersonaRow,
     PostRow,
     PublicMediaRow,
@@ -54,9 +55,10 @@ def core_field(persona: Any, name: str) -> ColumnElement[str]:
     return field
 
 
-def avatar_columns(persona: Any, prefix: str = "") -> tuple[Label[Any], Label[Any]]:
-    """The name of a persona's avatar, and whether it is in the public bucket, as the
-    columns `<prefix>avatar` and `<prefix>avatar_listed`. For MediaUrls.avatar."""
+def avatar_columns(persona: Any, prefix: str = "") -> tuple[Label[Any], ...]:
+    """The name of a persona's avatar and of its whole picture, and whether each is in the
+    public bucket, as the columns `<prefix>avatar`, `<prefix>avatar_listed`, `<prefix>picture`
+    and `<prefix>picture_listed`. For MediaUrls.avatar and MediaUrls.picture."""
     own = AgentAvatarRow.persona_id == persona.id
     name = select(AgentAvatarRow.name).where(own).correlate(persona).scalar_subquery()
     listed = (
@@ -64,7 +66,23 @@ def avatar_columns(persona: Any, prefix: str = "") -> tuple[Label[Any], Label[An
         .where(own, PublicMediaRow.name == AgentAvatarRow.name)
         .correlate(persona)
     )
-    return name.label(f"{prefix}avatar"), listed.label(f"{prefix}avatar_listed")
+    picture = (
+        select(AgentAvatarRow.picture_name)
+        .where(own)
+        .correlate(persona)
+        .scalar_subquery()
+    )
+    picture_listed = (
+        exists()
+        .where(own, PublicMediaRow.name == AgentAvatarRow.picture_name)
+        .correlate(persona)
+    )
+    return (
+        name.label(f"{prefix}avatar"),
+        listed.label(f"{prefix}avatar_listed"),
+        picture.label(f"{prefix}picture"),
+        picture_listed.label(f"{prefix}picture_listed"),
+    )
 
 
 def owner_columns(
@@ -229,6 +247,7 @@ def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
             schemas.AgentViewerState(following=row.following) if ctx.user_id else None
         ),
         location=_location(row.city, row.country, row.country_name),
+        picture_url=ctx.media.picture(row.picture, bool(row.picture_listed)),
         origin="spawned" if spawned else "house",
         spawned_by=spawned_by,
     )
@@ -279,17 +298,51 @@ async def list_mine(
     rows, next_cursor = await page_by_time(
         ctx.session, query, PersonaRow.created_at, PersonaRow.id, page
     )
-    allowance = await plans.allowances(
-        ctx.session, [row.id for row in rows], datetime.now(UTC)
-    )
+    ids = [row.id for row in rows]
+    allowance = await plans.allowances(ctx.session, ids, datetime.now(UTC))
+    pictures = await _pictures(ctx, ids)
     return schemas.Page(
-        items=[_mine(ctx, row, allowance[row.id]) for row in rows],
+        items=[
+            _mine(ctx, row, allowance[row.id], pictures.get(row.id, [])) for row in rows
+        ],
         next_cursor=next_cursor,
     )
 
 
+async def _pictures(
+    ctx: UserContext, persona_ids: list[UUID]
+) -> dict[UUID, list[schemas.MyGenialAngle]]:
+    """The owner's whole pictures of each genial, in turning order, as links that last ten
+    minutes (the spawn's own mechanism): from the moment the genial exists, hidden or public."""
+    if not persona_ids:
+        return {}
+    found = (
+        await ctx.session.execute(
+            select(
+                GenialPictureRow.persona_id,
+                GenialPictureRow.label,
+                GenialPictureRow.media_uri,
+            )
+            .where(GenialPictureRow.persona_id.in_(persona_ids))
+            .order_by(GenialPictureRow.persona_id, GenialPictureRow.position)
+        )
+    ).all()
+    out: dict[UUID, list[schemas.MyGenialAngle]] = {}
+    links = ctx.services.spawn_links
+    for persona, label, uri in found:
+        url = links.url(ctx.media.origin, uri)
+        if url is not None:
+            out.setdefault(persona, []).append(
+                schemas.MyGenialAngle(name=label, image_url=url)
+            )
+    return out
+
+
 def _mine(
-    ctx: Context, row: Row[Any], allowance: schemas.GenialAllowance
+    ctx: Context,
+    row: Row[Any],
+    allowance: schemas.GenialAllowance,
+    angles: list[schemas.MyGenialAngle],
 ) -> schemas.MyGenial:
     # `personality` is what the form saves now; older records kept three traits.
     traits = row.spawn_traits
@@ -322,7 +375,7 @@ def _mine(
             else row.intro_remakes_left,
         ),
         allowance=allowance,
-        angles=[],
+        angles=angles,
         created_at=row.created_at,
     )
 

@@ -102,9 +102,11 @@ class GenJob:
         return "/spawns" if self.source == "spawn" else None
 
 
-def status_of(raw: str) -> Status:
+def status_of(raw: str, kind: str = "") -> Status:
     if raw == "sending":
         return "queued"
+    if raw == "generated" and kind == "voice":
+        return "done"  # a voice is an id, with no file to save: `generated` is its end
     if raw in ("sent", "generated"):
         return "running"
     if raw in FAILED:
@@ -142,10 +144,12 @@ def make_job(
     now: datetime,
     config: MonitorConfig,
 ) -> GenJob:
-    status = status_of(raw_status)
+    status = status_of(raw_status, kind)
     expected = config.expected_s.seconds(kind)
     finished = settled_at if status in ("done", "failed") else None
-    stuck = raw_status in OPEN and now - started_at > timedelta(seconds=expected)
+    stuck = status in ("queued", "running") and now - started_at > timedelta(
+        seconds=expected
+    )
     return GenJob(
         call_id=call_id,
         source=source,
