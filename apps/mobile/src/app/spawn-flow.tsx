@@ -18,6 +18,7 @@ import { SpawnDone } from '@/components/spawn/SpawnDone';
 import { SpawnEnded } from '@/components/spawn/SpawnEnded';
 import { SpawnerCodeStep } from '@/components/spawn/SpawnerCodeStep';
 import { SpawnForm } from '@/components/spawn/SpawnForm';
+import { StepIn } from '@/components/spawn/StepIn';
 import { SpawnWaiting } from '@/components/spawn/SpawnWaiting';
 import { EmptyState, ErrorState, Loading } from '@/components/ui';
 import { uuidv4 } from '@/lib/uuid';
@@ -168,13 +169,15 @@ export default function SpawnFlowScreen() {
       );
     }
     return (
-      <SpawnForm
-        initial={saved}
-        onSubmit={submit}
-        submitting={create.isPending}
-        error={formError}
-        canRetry={formRetry}
-      />
+      <StepIn>
+        <SpawnForm
+          initial={saved}
+          onSubmit={submit}
+          submitting={create.isPending}
+          error={formError}
+          canRetry={formRetry}
+        />
+      </StepIn>
     );
   }
 
@@ -186,11 +189,13 @@ export default function SpawnFlowScreen() {
 
   if (current.status === 'creating' || current.status === 'spawning') {
     return (
-      <SpawnWaiting
-        spawn={current}
-        trouble={spawn.isError ? describeError(spawn.error).message : null}
-        onRetry={() => void spawn.refetch()}
-      />
+      <StepIn>
+        <SpawnWaiting
+          spawn={current}
+          trouble={spawn.isError ? describeError(spawn.error).message : null}
+          onRetry={() => void spawn.refetch()}
+        />
+      </StepIn>
     );
   }
   if (current.status === 'looks_ready') {
