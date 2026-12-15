@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { useChooseSpawn, useCreateSpawn, useRetryLooks, useSpawn } from '@/api/hooks/spawn';
+import {
+  useChooseSpawn,
+  useCreateSpawn,
+  useRetryLooks,
+  useRetryVoices,
+  useSpawn,
+} from '@/api/hooks/spawn';
 import { ApiError, describeError } from '@/api/errors';
 import { queryKeys } from '@/api/queryKeys';
 import { selectUser, useAuthStore } from '@/auth/store';
@@ -38,6 +44,9 @@ export default function SpawnFlowScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [formRetry, setFormRetry] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
+  // The voices' ids when new ones were asked for: if they are the same once the spawn is back
+  // to picking, the new voices could not be made.
+  const [askedVoices, setAskedVoices] = useState<string[] | null>(null);
   // One key per attempt: sending the same form again after a failed connection reuses it.
   const key = useRef(uuidv4());
   const alive = useRef(true);
@@ -61,6 +70,7 @@ export default function SpawnFlowScreen() {
   const spawn = useSpawn(spawnId ?? null);
   const create = useCreateSpawn();
   const retry = useRetryLooks(spawnId ?? '');
+  const retryVoices = useRetryVoices(spawnId ?? '');
   const choose = useChooseSpawn(spawnId ?? '');
   const status = spawn.data?.status;
 
@@ -153,14 +163,32 @@ export default function SpawnFlowScreen() {
     return (
       <PickLook
         spawn={current}
-        busy={retry.isPending || choose.isPending}
+        busy={retry.isPending || retryVoices.isPending || choose.isPending}
         error={pickError}
+        voicesUnchanged={
+          askedVoices !== null &&
+          !retryVoices.isPending &&
+          askedVoices.length === current.voices.length &&
+          askedVoices.every((id, i) => id === current.voices[i]?.id)
+        }
         onTryAgain={() => {
           setPickError(null);
+          setAskedVoices(null);
           retry.mutate(undefined, { onError: (e) => setPickError(refusalOf(e).message) });
+        }}
+        onNewVoices={() => {
+          setPickError(null);
+          setAskedVoices(current.voices.map((voice) => voice.id));
+          retryVoices.mutate(undefined, {
+            onError: (e) => {
+              setAskedVoices(null);
+              setPickError(refusalOf(e).message);
+            },
+          });
         }}
         onConfirm={(pick) => {
           setPickError(null);
+          setAskedVoices(null);
           choose.mutate(pick, { onError: (e) => setPickError(refusalOf(e).message) });
         }}
       />

@@ -54,25 +54,27 @@ const base = {
   voices: [] as unknown[],
   tries_used: 0,
   tries_max: 3,
+  new_voices_left: 2,
   chosen_look_id: null,
   chosen_voice_id: null,
   ticket: 'held',
   genial: null,
   created_at: '2026-12-12T09:00:00Z',
 };
-const looksReady = (set = 1) => ({
+const looksReady = (set = 1, voiceSet = 1) => ({
   ...base,
   status: 'looks_ready',
   step: null,
   expires_at: '2026-12-15T09:02:00Z',
   tries_used: set,
+  new_voices_left: 3 - voiceSet,
   looks: LOOKS.map((id, i) => ({
     id: set === 1 ? id : id.replace(/^./, String(set)),
     image_url: `http://127.0.0.1:4011/look-${set}-${i}.jpg`,
   })),
   voices: VOICES.map((id, i) => ({
-    id,
-    audio_url: `http://127.0.0.1:4011/voice-${i}.mp3`,
+    id: voiceSet === 1 ? id : id.replace(/^./, String(voiceSet)),
+    audio_url: `http://127.0.0.1:4011/voice-${voiceSet}-${i}.mp3`,
     duration_s: 4,
   })),
 });
@@ -95,6 +97,9 @@ function fakeApi() {
       case `POST /spawn/genials/${SPAWN}/looks`:
         server.current = { ...base, tries_used: 1 };
         return { status: 202, body: server.current };
+      case `POST /spawn/genials/${SPAWN}/voices`:
+        server.current = { ...base, step: 'making_voices', looks: looksReady().looks };
+        return server.reply ?? { status: 202, body: server.current };
       case `PUT /spawn/genials/${SPAWN}/choice`:
         server.current = {
           ...base,
@@ -447,6 +452,64 @@ describe('the flow', () => {
     expect(screen.queryByText('Look 3 of 3')).toBeNull();
     await fireEvent.press(screen.getByRole('radio', { name: 'Voice 1' }));
     expect(screen.getByRole('button', { name: 'Use this look and voice' })).toBeDisabled();
+  });
+
+  it('asks for new voices, keeps the look, clears the voice pick, and counts the tries', async () => {
+    const { server, requests } = await create();
+    server.current = looksReady();
+    await wait(POLL_MS);
+    expect(screen.getByText('2 tries left for new voices. The looks stay the same.')).toBeTruthy();
+    await chooseLook(2);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Voice 1' }));
+    await press('Try new voices');
+    await wait(0);
+    expect(requests.some((r) => route(r) === `POST /spawn/genials/${SPAWN}/voices`)).toBe(true);
+    expect(screen.getByText('Recording the voices…')).toBeTruthy();
+    server.current = looksReady(1, 2);
+    await wait(POLL_MS);
+    expect(screen.getByText('1 try left for new voices. The looks stay the same.')).toBeTruthy();
+    // The new voices are new choices: the old pick no longer counts, the look is still picked.
+    expect(screen.getByRole('button', { name: 'Use this look and voice' })).toBeDisabled();
+    expect(screen.queryByText(/could not be changed/)).toBeNull();
+    // The looks were not made again.
+    expect(requests.some((r) => route(r) === `POST /spawn/genials/${SPAWN}/looks`)).toBe(false);
+  });
+
+  it('hides the button once no new voices are left', async () => {
+    const { server } = await create();
+    server.current = looksReady(1, 3);
+    await wait(POLL_MS);
+    expect(screen.getByRole('radio', { name: 'Voice 1' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try new voices' })).toBeNull();
+  });
+
+  it('says so when the new voices could not be made and the old ones are back', async () => {
+    const { server } = await create();
+    server.current = looksReady();
+    await wait(POLL_MS);
+    await press('Try new voices');
+    await wait(0);
+    // The spawn is back to picking with the same voices, one try fewer.
+    server.current = looksReady(1, 2);
+    server.current.voices = looksReady().voices;
+    await wait(POLL_MS);
+    expect(
+      screen.getByText('The voices could not be changed this time. These are the ones you had.'),
+    ).toBeTruthy();
+    expect(screen.getByText('1 try left for new voices. The looks stay the same.')).toBeTruthy();
+  });
+
+  it('shows why new voices were refused, and the button works again', async () => {
+    const { server } = await create();
+    server.current = looksReady();
+    await wait(POLL_MS);
+    server.reply = problem(409, 'no_tries_left');
+    await press('Try new voices');
+    await wait(0);
+    expect(screen.getByText('No tries left. Pick one of these.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try new voices' })).toBeEnabled();
+    expect(screen.queryByText(/could not be changed/)).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Voice 1' })).toBeTruthy();
   });
 
   it('says spawning is paused, and that it will finish soon', async () => {
