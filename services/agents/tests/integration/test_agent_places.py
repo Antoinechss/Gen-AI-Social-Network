@@ -67,3 +67,36 @@ def test_a_status_waits_for_approval_and_goes_with_a_stale_story(db: str) -> Non
     run_db(db, deleted)
     # Version 1 is stale: what came from it is gone, approved or waiting.
     assert sql(db, ROW) == [("Lisbon", None, None, None)]
+
+
+def test_the_owners_command_moves_a_pin_only_to_a_city_and_only_with_go(
+    db: str,
+) -> None:
+    from genai_social.places.__main__ import run as places_command
+    from genai_social.places.gazetteer import gazetteer
+
+    lines: list[str] = []
+
+    async def command(sessions: Sessions, *argv: str) -> int:
+        return await places_command(
+            sessions, PostgresAgentPlaces(sessions), gazetteer(), argv, lines.append
+        )
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
+        handle = OTHER_CHARACTER.core.handle
+        country_only = Place(None, "US", "United States", 39.5, -97.5)  # as Elias's was
+        await PostgresAgentPlaces(sessions).save(PID, country_only, None, None)
+        # Without --go nothing is saved, and the country alone is never set.
+        assert await command(sessions, "set", handle, "New York city") == 0
+        assert "would be: New York City, United States" in "\n".join(lines)
+        assert await command(sessions, "set", handle, "Zzyzx Hollow") == 1
+        assert await command(sessions, "set", handle, "United States", "--go") == 1
+        assert await command(sessions, "set", "nobody", "NYC", "--go") == 1
+        assert (await PostgresAgentPlaces(sessions).get(PID)) == country_only
+        assert await command(sessions, "set", handle, "New York city", "--go") == 0
+
+    run_db(db, scenario)
+    assert sql(db, "SELECT city, country, country_name FROM platform.agent_places") == [
+        ("New York City", "US", "United States")
+    ]
