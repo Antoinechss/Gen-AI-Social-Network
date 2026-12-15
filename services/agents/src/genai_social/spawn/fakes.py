@@ -18,6 +18,7 @@ from genai_social.spawn.config import IntroConfig
 from genai_social.spawn.expand import PersonaDraft
 from genai_social.spawn.intro import IntroPlan, IntroShot
 from genai_social.spawn.run import CostLine
+from genai_social.spawn.voice_line import VoiceLine
 from genai_social.spawn.voices import Sample
 
 
@@ -68,7 +69,15 @@ class FakeSpawnLLM:
             config = (validation_context or {}).get("intro")
             assert isinstance(config, IntroConfig)
             return output_type.model_validate(_plan(config))
+        if output_type is VoiceLine:
+            return output_type.model_validate({"text": FAKE_VOICE_LINE})
         raise NotImplementedError(output_type.__name__)
+
+
+FAKE_VOICE_LINE = (
+    "Okay, so the map said left, and I went left, and now there is a goat. A very "
+    "confident goat. Honestly, I think he knows the way better than I do. Ha!"
+)
 
 
 def _draft() -> PersonaDraft:

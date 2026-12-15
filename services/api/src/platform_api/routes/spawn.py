@@ -40,6 +40,12 @@ async def request_spawn_looks(spawn_id: UUID, ctx: UserWriter) -> schemas.Spawn:
     return await spawn.request_looks(ctx, spawn_id)
 
 
+@router.post("/spawn/genials/{spawn_id}/voices", status_code=202)
+async def request_spawn_voices(spawn_id: UUID, ctx: UserWriter) -> schemas.Spawn:
+    ctx.limit("spawn_action")
+    return await spawn.request_voices(ctx, spawn_id)
+
+
 @router.put("/spawn/genials/{spawn_id}/choice")
 async def choose_spawn(
     spawn_id: UUID, body: schemas.ChooseSpawnRequest, ctx: UserWriter

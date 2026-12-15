@@ -270,6 +270,21 @@ Nothing here calls a paid model. Do them in order and stop at the first that fai
    can show: it is only provable on a real spawn (step 9). If the read key is missing or wrong, the looks come back
    as `files_unavailable` (503) and the API's log says `403`, with no key in it.
 
+### New voices for a spawn that waits at the pick
+
+The person's button is `POST /spawn/genials/{id}/voices` (twice at most). Until the app has it, the owner can
+do the same from the server, with the estimate first (nothing is paid by this command: the worker makes the
+call when the switch is on):
+
+```sh
+cd /opt/genial/live/scripts/alpha
+./compose.sh run --rm tools python -m genai_social.spawn.redo_voices <spawn id>          # the estimate only
+./compose.sh run --rm tools python -m genai_social.spawn.redo_voices <spawn id> --go     # after your go
+```
+
+The spawn goes `creating`, then back to `looks_ready` in about a minute with three new voices (the looks
+are kept) and the person reloads the pick screen. `./compose.sh logs --since 5m worker` has no traceback.
+
 ## 7. The app
 
 The app last published to testers (`7a4272b`, session-2.md) has none of spawning, plans or Sparks. **Publishing is your

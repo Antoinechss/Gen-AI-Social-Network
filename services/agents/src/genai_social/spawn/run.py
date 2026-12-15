@@ -131,6 +131,9 @@ class SpawnRun(BaseModel):
     angles: list[AngleImage] = Field(default_factory=list)
     voice_options: list[VoiceOption] = Field(default_factory=list)
     voice_picked: int | None = None
+    voice_text: str = ""
+    """The line every voice sample says, written for this character when the samples are first
+    made (spawn/voice_line.py), and the same in every new set. Empty in a run made before."""
     voice: VoiceRecord | None = None
     intro_plan: IntroPlan | None = None
     intro_plan_silent: bool = False

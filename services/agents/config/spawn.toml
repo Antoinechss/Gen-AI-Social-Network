@@ -92,9 +92,25 @@ shot_size = "back view, waist-up shot"
 [voice]
 # The most samples kept from the answer.
 samples = 3
-# Every sample says the same lines (laughing, hesitating, shouting), as in the bake-off.
-# eleven-v3 takes 100 to 1000 characters, and is priced by them.
-text = "Ha! No, okay, wait, hold on. I was, um... I was going to say something clever, and now I, uh... it's gone. Completely gone. Hahaha! Hey! HEY! Stop right there! That is NOT what I ordered, and you know it!"
+# What every sample says is ONE short line in the character's own voice, written from the persona
+# (personality and story start) by the cheap model, once per spawn: the samples are then
+# comparable. eleven-v3 takes 100 to 1000 characters, and is priced by them.
+line_min_chars = 110
+line_max_chars = 320
+# Used only if no valid line could be written (a model failure): a neutral line, no one's.
+text = "Ha! No, okay, wait, hold on. I was, um... I was going to say something clever, and now I, uh... it's gone. Completely gone. Hahaha! Okay, okay, let me start again, because this is actually a good story."
+# eleven-v3 picks an accent when the prompt has none (the first real spawn got an Indian one): the
+# prompt always states one. The default is used unless the person's voice line names an accent:
+# the word "accent", or one of these.
+default_accent = "American English"
+accent_words = [
+  "accent", "american", "british", "scottish", "irish", "welsh", "australian",
+  "new zealand", "south african", "canadian", "indian", "pakistani", "nigerian", "kenyan",
+  "jamaican", "caribbean", "french", "spanish", "italian", "german", "dutch", "swedish",
+  "russian", "polish", "greek", "turkish", "arabic", "brazilian", "portuguese", "mexican",
+  "argentinian", "chinese", "japanese", "korean", "filipino", "cockney", "southern",
+  "texan", "new york", "brooklyn", "boston", "midwestern", "yorkshire", "geordie",
+]
 
 [intro]
 seconds = 15

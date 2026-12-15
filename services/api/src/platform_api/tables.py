@@ -496,6 +496,7 @@ class SpawnRow(Base):
     handle: Mapped[str | None] = mapped_column(String(30))
     tries_used: Mapped[int] = mapped_column(SmallInteger, server_default="0")
     tries_max: Mapped[int] = mapped_column(SmallInteger, server_default="3")
+    voice_tries_left: Mapped[int] = mapped_column(SmallInteger, server_default="2")
     chosen_look_id: Mapped[UUID | None]
     chosen_voice_id: Mapped[UUID | None]
     ticket: Mapped[str] = mapped_column(String(8), server_default="held")

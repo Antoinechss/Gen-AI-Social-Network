@@ -87,6 +87,31 @@ the same intro video (no new Kling video):
 - **One thing is left in the provider's workspace:** the voice "Livia (livia_lost_again)", saved by the test
   (id `RBGO3xMpmmKkzV6q71qq`). It cannot be deleted from here and nothing uses it.
 
+## Amendment (2026-12-15, after the first real spawn): an accent in every prompt, a line written for the character, new voices
+
+The three samples of the first real spawn (Elias) all had an Indian accent: the form's voice line named
+none, and eleven-v3 picks one when the prompt has none.
+
+- **An accent is always stated.** The voice prompt ends with "Speaks with a American English accent." unless
+  the person's own voice line names one (the word "accent", or a nationality or region from
+  `[voice] accent_words` in `config/spawn.toml`). The default is `[voice] default_accent`. Only the person's
+  own line decides: the persona file's description (written by the model) does not.
+- **The sample says a line written for the character**, not one text for everybody. The cheap model
+  (`SpawnVoiceLine`, about USD 0.001, on the spawn's own cap) writes two or three short spoken sentences from
+  the persona's personality, traits and tone and the start of its story (`spawn/voice_line.py`), 110 to 320
+  characters, with no real person, brand, address or markup (the schema checks the last two). It is written
+  once and kept in the run (`voice_text`): every sample, and every new set, says the same line, so they can be
+  compared. If no valid line comes back, the neutral `[voice] text` is used: a model failure never stops the
+  voices. The estimate prices the longest line (320 characters: USD 0.032 a call).
+- **New voices.** `POST /spawn/genials/{id}/voices` (contract 0.21.0) replaces the three samples with a new set
+  while the spawn is `looks_ready`, twice at most (`new_voices_left`, from 2): the `voices` phase makes one
+  more call of the same model for the same line, under a job key made from the phase's own number (a phase
+  run again by Temporal continues the call; it never pays twice). The looks and their tries are not touched.
+  It costs what a voice call costs, on the spawn's cap (USD 4, plus the remake's allowance). If the call
+  fails, the spawn goes back to the pick with the voices it had (the try is spent), and is neither failed nor
+  refunded. For a spawn that waits and has no app button yet, `python -m genai_social.spawn.redo_voices <id>`
+  prints the estimate, and `--go` queues the same phase (docs/runbooks/spawn-go-live.md).
+
 ## Consequences
 
 - No paid call was made to write this: the first real one is a `spawn voices --max-usd`, after

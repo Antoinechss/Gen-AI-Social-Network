@@ -341,6 +341,7 @@ async def view(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
         voices=voices,
         tries_used=row.tries_used,
         tries_max=row.tries_max,
+        new_voices_left=row.voice_tries_left,
         chosen_look_id=row.chosen_look_id,
         chosen_voice_id=row.chosen_voice_id,
         ticket=row.ticket,  # type: ignore[arg-type]
@@ -391,6 +392,27 @@ async def request_looks(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
     if row.tries_used >= row.tries_max:
         raise no_tries_left()
     await _queue(session, row.id, "looks", status="creating")
+    return await view(ctx, spawn_id)
+
+
+async def request_voices(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
+    """Try again: three new voices (the looks are kept). Queues the `voices` phase, and
+    uses one of the spawn's `voice_tries_left`; what the phase pays is on the spawn's cap."""
+    session = ctx.session
+    row = await _mine(session, ctx.me, spawn_id, lock=True)
+    if row.status == "expired" or (row.status == "looks_ready" and _expired(row)):
+        raise spawn_expired()
+    if row.status != "looks_ready":
+        raise spawn_not_ready()
+    if row.voice_tries_left <= 0:
+        raise no_tries_left()
+    await _queue(
+        session,
+        row.id,
+        "voices",
+        status="creating",
+        voice_tries_left=row.voice_tries_left - 1,
+    )
     return await view(ctx, spawn_id)
 
 

@@ -268,6 +268,57 @@ class SpawnQueue:
             )
         return bool(done.rowcount)  # type: ignore[attr-defined]
 
+    async def voices_ready(self, spawn_id: UUID, seq: int, now: datetime) -> bool:
+        """The new voices are made (or could not be, and the old ones stay): back to the pick,
+        with a new 72 hours. The looks' tries are not used. False if the API queued something
+        else meanwhile."""
+        async with self._sessions.begin() as session:
+            done = await session.execute(
+                update(SpawnRow)
+                .where(
+                    SpawnRow.id == spawn_id,
+                    SpawnRow.phase_seq == seq,
+                    SpawnRow.status == "creating",
+                )
+                .values(
+                    status="looks_ready",
+                    step=None,
+                    expires_at=now + EXPIRES_AFTER,
+                    queued_phase=None,
+                    claimed_at=None,
+                    updated_at=now,
+                )
+            )
+        return bool(done.rowcount)  # type: ignore[attr-defined]
+
+    async def request_voices(self, spawn_id: UUID, now: datetime) -> str:
+        """What `POST /spawn/genials/{id}/voices` does, for the owner's own command
+        (`spawn.redo_voices`): `queued`, or why not (`not_ready`, `expired`, `no_tries_left`).
+        One statement; the API's `request_voices` is the same change."""
+        async with self._sessions.begin() as session:
+            row = await session.get(SpawnRow, spawn_id, with_for_update=True)
+            if row is None or row.status != "looks_ready":
+                return "not_ready"
+            if row.expires_at is not None and row.expires_at <= now:
+                return "expired"
+            if row.voice_tries_left <= 0:
+                return "no_tries_left"
+            await session.execute(
+                update(SpawnRow)
+                .where(SpawnRow.id == spawn_id)
+                .values(
+                    status="creating",
+                    step="queued",
+                    expires_at=None,
+                    queued_phase="voices",
+                    phase_seq=SpawnRow.phase_seq + 1,
+                    claimed_at=None,
+                    updated_at=now,
+                    voice_tries_left=row.voice_tries_left - 1,
+                )
+            )
+        return "queued"
+
     async def spawned(
         self, spawn_id: UUID, seq: int, persona_id: UUID, now: datetime
     ) -> bool:

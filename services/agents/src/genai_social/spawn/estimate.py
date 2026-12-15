@@ -121,7 +121,13 @@ def estimate(
         )
         lines += _checked(models, prices, from_reference, count, real_llm, "angle")
     elif command == "voices" and real_media and media.voice_design:
-        units = Units(characters=len(config.voice.text))
+        units = Units(
+            characters=config.voice.line_max_chars
+        )  # the line is at most this
+        if real_llm and (run is None or not run.voice_text):
+            lines.append(
+                models("SpawnVoiceLine", "cheap", "write the line the samples say")
+            )
         lines.append(
             _fal(prices, media.voice_design, units, "design the voice samples", 1)
         )

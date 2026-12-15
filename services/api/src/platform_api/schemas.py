@@ -424,7 +424,7 @@ class Spawn(Response):
     voices: list[SpawnVoice]
     tries_used: int
     tries_max: int
-    new_voices_left: int = 2
+    new_voices_left: int
     chosen_look_id: UUID | None
     chosen_voice_id: UUID | None
     ticket: SpawnTicket
