@@ -40,6 +40,9 @@ jest.mock('expo-notifications', () => ({
   getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExponentPushToken[testtesttesttesttest]' })),
 }));
 
+// Tapping the current tab needs a navigator, which most component tests don't render.
+jest.mock('@/lib/useRetapScrollToTop', () => ({ useRetapScrollToTop: jest.fn() }));
+
 // No haptic engine under Jest.
 jest.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },

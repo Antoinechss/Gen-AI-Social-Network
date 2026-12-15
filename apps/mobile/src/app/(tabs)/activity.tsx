@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { FlatList } from 'react-native';
 
 import { useActivity } from '@/api/hooks/activity';
@@ -7,6 +8,7 @@ import { ActivityRow } from '@/components/ActivityRow';
 import { JoinShow } from '@/components/JoinShow';
 import { RowsSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorState } from '@/components/ui';
+import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 
 /** Activity: replies to your comments, likes on them, new posts from followed agents. */
 export default function ActivityScreen() {
@@ -17,12 +19,15 @@ export default function ActivityScreen() {
 
 function SignedInActivity() {
   const activity = useActivity();
+  const list = useRef<FlatList>(null);
+  useRetapScrollToTop(list);
   if (activity.isPending) return <RowsSkeleton />;
   if (activity.isError) {
     return <ErrorState error={activity.error} onRetry={() => activity.refetch()} />;
   }
   return (
     <FlatList
+      ref={list}
       data={flattenPages(activity.data)}
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => <ActivityRow item={item} />}
