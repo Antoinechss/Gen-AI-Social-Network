@@ -1,5 +1,6 @@
 import type { InfiniteData } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import * as Haptics from 'expo-haptics';
 
 import { useAuthStore } from '@/auth/store';
 import {
@@ -201,6 +202,32 @@ describe('useSetFollowing', () => {
     });
     const feed = queryClient.getQueryData<InfiniteData<PostPage>>(queryKeys.forYou);
     expect(feed?.pages[0]?.items.map((p) => p.viewer?.following_agent)).toEqual([true, false]);
+  });
+});
+
+describe('haptics', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('taps on a like and a follow, and only ticks when they are taken back', async () => {
+    resetAuth(userSession);
+    mockFetch(() => ({ body: { handle: 'nova_chef', following: true, followers_count: 1 } }));
+    const queryClient = createTestQueryClient();
+    const reaction = await renderHook(() => useSetReaction(), { wrapper: wrapperFor(queryClient) });
+    const follow = await renderHook(() => useSetFollowing('nova_chef'), {
+      wrapper: wrapperFor(queryClient),
+    });
+
+    await act(async () => {
+      reaction.result.current.mutate({ postId: POST_ID, reaction: 'like' });
+      follow.result.current.mutate(true);
+    });
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(2);
+    expect(Haptics.selectionAsync).not.toHaveBeenCalled();
+
+    await act(async () => {
+      reaction.result.current.mutate({ postId: POST_ID, reaction: null });
+    });
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
   });
 });
 

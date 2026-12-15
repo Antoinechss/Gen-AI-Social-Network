@@ -1,12 +1,14 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { haptic } from '@/lib/haptics';
 import { useOwnedGenials } from '@/lib/spawn/myGenials';
 import { colors, space, touchTarget } from '@/theme';
 
 import { Icon, type IconName } from '../icons/Icon';
 import { GradientView } from './GradientView';
+import { Tap } from '@/components/ui';
 
 const ITEMS: Record<string, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'home' },
@@ -43,7 +45,7 @@ export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) 
         if (!item || (route.name === 'genial' && !owns)) return null;
         const active = index === state.index;
         return (
-          <Pressable
+          <Tap
             key={route.key}
             accessibilityRole="tab"
             accessibilityLabel={item.label}
@@ -54,7 +56,10 @@ export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) 
                 target: route.key,
                 canPreventDefault: true,
               });
-              if (!active && !event.defaultPrevented) navigateToTab(route.key);
+              if (!active && !event.defaultPrevented) {
+                haptic.select();
+                navigateToTab(route.key);
+              }
             }}
             style={styles.item}
           >
@@ -68,7 +73,7 @@ export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) 
             <View style={styles.underlineSlot}>
               {active ? <GradientView style={styles.underline} /> : null}
             </View>
-          </Pressable>
+          </Tap>
         );
       })}
     </View>

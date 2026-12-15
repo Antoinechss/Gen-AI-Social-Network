@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 
@@ -11,6 +11,7 @@ import { Icon } from '@/components/icons/Icon';
 import { JoinShow } from '@/components/JoinShow';
 import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
 import { SLOGAN } from '@/lib/brand';
+import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, radius, space } from '@/theme';
 
 export default function MeScreen() {
@@ -82,9 +83,11 @@ function SignedInMe() {
   const storedUser = useAuthStore(selectUser);
   const me = useMe();
   const user = me.data ?? storedUser;
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useRetapScrollToTop(scroll);
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView ref={scroll} contentContainerStyle={styles.container}>
       {user ? <UsernameEditor username={user.username} /> : null}
       <Text variant="small" tone="secondary" style={styles.slogan}>
         {SLOGAN}

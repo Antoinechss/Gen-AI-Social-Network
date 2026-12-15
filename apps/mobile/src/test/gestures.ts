@@ -29,6 +29,7 @@ export function event(
     previousTimeStamp: earlier,
   }));
   return {
+    persist: () => undefined,
     nativeEvent: { touches, changedTouches: touches, identifier: 0, timestamp: clock },
     touchHistory: {
       indexOfSingleActiveTouch: touches.length === 1 ? 0 : -1,

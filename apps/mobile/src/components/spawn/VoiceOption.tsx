@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useEventListener } from 'expo';
 import { useVideoPlayer } from 'expo-video';
 
 import { Icon } from '@/components/icons/Icon';
-import { Text } from '@/components/ui';
+import { Text, Tap } from '@/components/ui';
+import { haptic } from '@/lib/haptics';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 /**
@@ -45,20 +46,23 @@ export function VoiceOption({
   const label = `Voice ${index}`;
   return (
     <View style={[styles.row, selected && styles.rowOn]}>
-      <Pressable
+      <Tap
         accessibilityRole="button"
         accessibilityLabel={playing ? `Stop ${label}` : `Play ${label}`}
         onPress={() => onPlayingChange(!playing)}
         style={styles.play}
       >
         <Icon name={playing ? 'pause' : 'play'} size={20} color={colors.text.primary} filled />
-      </Pressable>
-      <Pressable
+      </Tap>
+      <Tap
         accessibilityRole="radio"
         accessibilityLabel={label}
         accessibilityState={{ selected, disabled }}
         disabled={disabled}
-        onPress={onSelect}
+        onPress={() => {
+          haptic.select();
+          onSelect();
+        }}
         style={styles.choose}
       >
         <Text variant="bodyStrong">{label}</Text>
@@ -66,7 +70,7 @@ export function VoiceOption({
           {Math.max(1, Math.round(seconds))} s
         </Text>
         {selected ? <Icon name="check" size={20} color={colors.text.primary} /> : null}
-      </Pressable>
+      </Tap>
     </View>
   );
 }

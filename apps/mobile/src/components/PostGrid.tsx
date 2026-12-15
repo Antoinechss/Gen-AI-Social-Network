@@ -1,18 +1,19 @@
-import type { ReactElement } from 'react';
-import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
-import { FlashList } from '@shopify/flash-list';
+import { useRef, type ReactElement } from 'react';
+import { Dimensions, StyleSheet, View } from 'react-native';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { queryKeys } from '@/api/queryKeys';
 import type { Post, ViewSource } from '@/api/types';
+import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, space } from '@/theme';
 
 import { Icon } from './icons/Icon';
 import { Photo } from './Photo';
 import { formatCount } from './PostActions';
-import { Text } from './ui';
+import { Text, Tap } from './ui';
 
 const COLUMNS = 3;
 export const GRID_GAP = 3;
@@ -32,8 +33,11 @@ interface PostGridProps {
 /** 3-column thumbnail grid (3px gaps, like count on each tile); tapping opens the post. */
 export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }: PostGridProps) {
   const queryClient = useQueryClient();
+  const list = useRef<FlashListRef<Post>>(null);
+  useRetapScrollToTop(list);
   return (
     <FlashList
+      ref={list}
       data={posts}
       numColumns={COLUMNS}
       keyExtractor={(post) => post.id}
@@ -42,7 +46,8 @@ export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }:
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
       renderItem={({ item, index }) => (
-        <Pressable
+        <Tap
+          pressedOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel={`${item.media.type === 'video' ? 'Video' : 'Image'}: ${item.caption}, ${item.counts.likes} likes`}
           onPress={() => {
@@ -73,7 +78,7 @@ export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }:
               {formatCount(item.counts.likes)}
             </Text>
           </View>
-        </Pressable>
+        </Tap>
       )}
     />
   );

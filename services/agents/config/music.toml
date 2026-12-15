@@ -69,7 +69,7 @@ silent_min_s = 0.6
 fade_in_s = 0.5
 fade_out_s = 1.4
 final_lufs = -14.0
-true_peak_db = -1.4       # the limit the mix is held to before it is encoded
+true_peak_db = -2.0       # the limit the mix is held to before it is encoded (AAC adds up to 1 dB)
 highpass_hz = 110
 pocket_hz = 2000
 pocket_db = -3.5
@@ -81,6 +81,12 @@ post_s = 0.30
 # When the plan's shots are the gate (the fallback), each speaking shot ducks this much longer:
 # lines run past their shot (the first paid run: 0.6 s).
 timeline_extra_s = 0.9
+# A mix the QA refused is mixed again, from the same window, with these changes in turn:
+# [bed dB, duck dB, true peak dB] (a lower bed, a stronger duck, more room under the peak). When the
+# voice is dense (speech over `dense_share` of the video: the quick delivery of ADR 0036), the
+# strongest one is tried straight after the first.
+retries = [[-3.0, 4.0, -0.5], [-6.0, 8.0, -1.0]]
+dense_share = 0.55
 
 [qa]
 # The voice must be clearly on top, measured on the two stems (400 ms windows that are speech).

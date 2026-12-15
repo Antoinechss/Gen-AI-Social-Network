@@ -380,6 +380,29 @@ class SpawnQueue:
                 )
             )
 
+    async def retry_intro(self, spawn_id: UUID, now: datetime) -> str:
+        """Queue the intro phase again for a genial whose intro could not be made (`pending`:
+        see `intro_failed`): `queued`, or `not_failed` for anything else. Nothing is paid
+        again for what was made: the video job is saved, and the phase continues from it."""
+        async with self._sessions.begin() as session:
+            done = await session.execute(
+                update(SpawnRow)
+                .where(
+                    SpawnRow.id == spawn_id,
+                    SpawnRow.status == "spawned",
+                    SpawnRow.intro_status == "pending",
+                    SpawnRow.queued_phase.is_(None),
+                )
+                .values(
+                    intro_status="making",
+                    queued_phase="intro",
+                    phase_seq=SpawnRow.phase_seq + 1,
+                    claimed_at=None,
+                    updated_at=now,
+                )
+            )
+        return "queued" if done.rowcount else "not_failed"  # type: ignore[attr-defined]
+
     async def intro_approved(self, spawn_id: UUID, now: datetime) -> None:
         async with self._sessions.begin() as session:
             await session.execute(

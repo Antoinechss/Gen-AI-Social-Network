@@ -1,10 +1,10 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 
 import type { AgentSummary } from '@/api/types';
 import { HOUSE_LABEL, ownershipOf } from '@/lib/ownership';
 
-import { Text } from './ui';
+import { Text, Tap } from './ui';
 
 /**
  * "Spawned by @username" (opens that person's page) or "Genials original". A genial whose
@@ -29,7 +29,7 @@ export function OwnerLine({
   }
   const { username, created_at } = ownership.owner;
   return (
-    <Pressable
+    <Tap
       accessibilityRole="link"
       accessibilityLabel={`Spawned by @${username}, open profile`}
       hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
@@ -44,7 +44,7 @@ export function OwnerLine({
           @{username}
         </Text>
       </Text>
-    </Pressable>
+    </Tap>
   );
 }
 

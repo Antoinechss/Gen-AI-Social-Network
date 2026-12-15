@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useAgent, useAgentPosts, useSetFollowing, useShareAgent } from '@/api/hooks/agents';
@@ -16,7 +16,7 @@ import { OwnerLine } from '@/components/OwnerLine';
 import { formatCount } from '@/components/PostActions';
 import { PostGrid } from '@/components/PostGrid';
 import { GridSkeleton, ProfileSkeleton } from '@/components/Skeleton';
-import { Avatar, Chip, EmptyState, ErrorState, IconButton, Text } from '@/components/ui';
+import { Avatar, Chip, EmptyState, ErrorState, IconButton, Tap, Text } from '@/components/ui';
 import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
 import { placeName } from '@/lib/map/place';
 import { colors, radius, space, touchTarget } from '@/theme';
@@ -107,7 +107,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
       ) : null}
 
       {agent.location ? (
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel={`${placeName(agent.location)}, open the map`}
           onPress={() => router.push('/map')}
@@ -117,7 +117,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
           <Text variant="small" tone="secondary">
             {placeName(agent.location)}
           </Text>
-        </Pressable>
+        </Tap>
       ) : null}
 
       <View style={styles.actions}>

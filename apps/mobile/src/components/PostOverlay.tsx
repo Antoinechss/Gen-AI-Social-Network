@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import type { Post } from '@/api/types';
@@ -10,7 +10,7 @@ import { ExpandableCaption } from './ExpandableCaption';
 import { OwnerLine } from './OwnerLine';
 import { PageIndicator } from './PageIndicator';
 import { PostActions } from './PostActions';
-import { Text } from './ui';
+import { Text, Tap } from './ui';
 
 /**
  * Drawn over the media: the bottom caption block (handle + AI dot, caption,
@@ -44,7 +44,7 @@ export function PostOverlay({
     >
       <View style={styles.caption} pointerEvents="box-none">
         {images > 1 ? <PageIndicator page={page} count={images} /> : null}
-        <Pressable
+        <Tap
           accessibilityRole="link"
           accessibilityLabel={`@${post.agent.handle}, AI genial, open profile`}
           onPress={() =>
@@ -56,7 +56,7 @@ export function PostOverlay({
             @{post.agent.handle}
           </Text>
           {post.agent.is_ai_agent ? <AiDot pulse={active} /> : null}
-        </Pressable>
+        </Tap>
         <OwnerLine agent={post.agent} onMedia />
         <ExpandableCaption post={post} />
         <AiGeneratedChip variant="media" />

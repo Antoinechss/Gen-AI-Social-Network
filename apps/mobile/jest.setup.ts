@@ -40,7 +40,50 @@ jest.mock('expo-notifications', () => ({
   getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExponentPushToken[testtesttesttesttest]' })),
 }));
 
+// Tapping the current tab needs a navigator, which most component tests don't render.
+jest.mock('@/lib/useRetapScrollToTop', () => ({ useRetapScrollToTop: jest.fn() }));
+
+// No haptic engine under Jest.
+jest.mock('expo-haptics', () => ({
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
+  impactAsync: jest.fn(async () => undefined),
+  selectionAsync: jest.fn(async () => undefined),
+  notificationAsync: jest.fn(async () => undefined),
+}));
+
+// In-memory expo-file-system (the native module isn't available under Jest): just what the
+// feed cache uses.
+jest.mock('expo-file-system', () => {
+  const files = new Map<string, string>();
+  class File {
+    uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = parts.map((part) => (typeof part === 'string' ? part : part.uri)).join('/');
+    }
+    get exists() {
+      return files.has(this.uri);
+    }
+    create() {
+      if (!files.has(this.uri)) files.set(this.uri, '');
+    }
+    async write(content: string) {
+      files.set(this.uri, content);
+    }
+    async text() {
+      const content = files.get(this.uri);
+      if (content === undefined) throw new Error('No such file');
+      return content;
+    }
+    delete() {
+      files.delete(this.uri);
+    }
+  }
+  return { File, Paths: { cache: { uri: 'file:///cache' } }, __files: files };
+});
+
 afterEach(() => {
+  (jest.requireMock('expo-file-system') as { __files: Map<string, string> }).__files.clear();
   (
     jest.requireActual('./src/test/utils') as typeof import('./src/test/utils')
   ).clearTestQueryClients();

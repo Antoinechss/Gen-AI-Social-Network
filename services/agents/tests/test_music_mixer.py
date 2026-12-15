@@ -72,6 +72,70 @@ def test_a_mix_where_the_voice_is_not_clearly_on_top_is_refused(tmp_path: Path) 
     assert any("duck depth" in f or "voice minus music" in f for f in report.failures())
 
 
+def loud(retries: tuple[tuple[float, float, float], ...]) -> "object":
+    """A bed 12 dB louder than the recipe (a loud track), with the given retries."""
+    mix = CONFIG.mix.model_copy(
+        update={"bed_lufs": CONFIG.mix.bed_lufs + 12, "retries": retries}
+    )
+    return CONFIG.model_copy(update={"mix": mix})
+
+
+@needs_ffmpeg
+def test_a_loud_track_that_fails_is_mixed_again_with_a_lower_bed(
+    tmp_path: Path,
+) -> None:
+    video = make_video(tmp_path / "v.mp4", 15, [(0.0, 8.0)])
+    music = make_track(tmp_path / "m.wav", 30)
+    refused = mixer.mix(
+        video, music, tmp_path / "a.mp4", shots=SHOTS, speaks=True,
+        config=loud(()),  # type: ignore[arg-type]
+    )  # fmt: skip
+    assert not refused.ok and refused.attempt == 0
+    again = mixer.mix(
+        video, music, tmp_path / "b.mp4", shots=SHOTS, speaks=True,
+        config=loud(CONFIG.mix.retries),  # type: ignore[arg-type]
+    )  # fmt: skip
+    assert again.ok, again.failures()
+    assert again.attempt >= 1  # the recipe was not enough, a retry was
+    assert lufs(tmp_path / "b.mp4")[1] <= -0.9
+
+
+@needs_ffmpeg
+def test_dense_speech_goes_straight_to_the_strongest_retry(tmp_path: Path) -> None:
+    video = make_video(tmp_path / "v.mp4", 15, [(0.0, 13.0)])  # 87% speech
+    music = make_track(tmp_path / "m.wav", 30)
+    shots = (Shot(0, 5, True), Shot(5, 5, True), Shot(10, 5, True))
+    report = mixer.mix(
+        video, music, tmp_path / "out.mp4", shots=shots, speaks=True,
+        config=loud(CONFIG.mix.retries),  # type: ignore[arg-type]
+    )  # fmt: skip
+    assert report.ok, report.failures()
+    assert report.attempt == len(CONFIG.mix.retries)  # not the first retry: the last
+
+
+@needs_ffmpeg
+def test_a_duck_beyond_the_compressors_is_made_by_a_smooth_extra_gain(
+    tmp_path: Path,
+) -> None:
+    video = make_video(tmp_path / "v.mp4", 15, [(0.0, 8.0)])
+    music = make_track(tmp_path / "m.wav", 30)
+    depths = []
+    for duck in (19.0, 27.0):
+        config = CONFIG.model_copy(
+            update={"mix": CONFIG.mix.model_copy(update={"duck_db": duck})}
+        )
+        report = mixer.mix(
+            video,
+            music,
+            tmp_path / f"{duck}.mp4",
+            shots=SHOTS,
+            speaks=True,
+            config=config,
+        )
+        depths.append(report.checks["duck depth in speech (dB)"].value)
+    assert depths[1] >= depths[0] + 4  # the extra 8 dB is mostly there
+
+
 @needs_ffmpeg
 def test_a_video_with_no_speech_gets_music_alone_without_ducking(
     tmp_path: Path,
