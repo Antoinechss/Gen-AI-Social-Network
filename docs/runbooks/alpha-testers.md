@@ -42,15 +42,11 @@ ones when you like.
 2. Organization settings > **Members** > invite that address with the **Viewer** role.
 3. They accept, sign in inside Expo Go, and open the QR code.
 
-## Invite codes (sign-up)
-While `API_SIGNUP_MODE=invite` on the server, creating an account needs a code
-([plan](../plans/invite-codes.md)). Watching needs none.
-
-1. **First** publish an app build with the "Invite code" field (older builds can't send one).
-2. Admin tool, **Invites**: one line per tester, each makes one code. Codes are shown once.
-   Send each tester theirs. A code works for one account, for 30 days; revoke it there.
-3. On the server, set `API_SIGNUP_MODE=invite` in `/opt/genial/.env` and deploy the current
-   release again. To open sign-up again, set `open` and deploy.
+## Sign-up and spawner codes
+Creating an account is open to everyone and needs no code (the old sign-up invite codes were
+removed with contract 0.22.0). Every signed-in person can watch, like and comment. Only a
+**spawner** can spawn a genial: someone who redeemed a tester code, or was made a spawner in
+the admin tool (**Spawner codes**).
 
 ## What has been tried
 - **iPhone, 2026-12-03:** Expo Go signed in to a second account (a Viewer in `genial-social`),

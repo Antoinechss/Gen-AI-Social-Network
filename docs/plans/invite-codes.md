@@ -1,6 +1,6 @@
 # Plan: invite-code sign-up for the closed alpha
 
-**Status: plan only, nothing built** (#197). Written 2026-12-04 from `main` at 17bc661
+**Status: retired.** Built (#234 to #238), never turned on, and removed with contract 0.22.0: sign-up is open to everyone. Tester access to *spawning* is now by spawner code ([ADR 0048](../decisions/0048-spawner-codes.md)). The `platform.invite_codes` table stays until a migration drops it. Original status: plan only (#197). Written 2026-12-04 from `main` at 17bc661
 (contract 0.10.0). The owner's decisions of 2026-12-04 are included. No payments, no paid calls.
 
 ## Decided

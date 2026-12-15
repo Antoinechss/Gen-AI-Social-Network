@@ -28,7 +28,7 @@ router = APIRouter(prefix="/me")
 
 
 @router.get("")
-async def get_me(ctx: SelfReader) -> schemas.PublicUser:
+async def get_me(ctx: SelfReader) -> schemas.Me:
     return await accounts.get_me(ctx)
 
 

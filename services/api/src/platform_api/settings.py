@@ -141,10 +141,6 @@ class Settings(BaseSettings):
     spawn_link_ttl_s: int = Field(default=600, gt=0)
     """How long a link to a candidate's file works (ADR 0015's short-lived links)."""
 
-    signup_mode: Literal["open", "invite"] = "open"
-    """API_SIGNUP_MODE: `invite` asks for an invite code to create an account (the
-    closed alpha). The admin tool makes the codes."""
-
     def check(self) -> None:
         """Raise InvalidConfiguration if the API can't run with these settings."""
         if self.moderation_backend == "remote" and not (
