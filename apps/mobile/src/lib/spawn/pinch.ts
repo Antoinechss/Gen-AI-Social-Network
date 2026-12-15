@@ -2,6 +2,8 @@
 
 export const MIN_SCALE = 1;
 export const MAX_SCALE = 4;
+/** How far a double tap zooms in. */
+export const DOUBLE_TAP_SCALE = 2.5;
 /** Below this a released pinch snaps back to the whole picture. */
 export const SNAP_SCALE = 1.08;
 
