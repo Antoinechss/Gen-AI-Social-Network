@@ -252,3 +252,20 @@ def test_appealing_while_the_account_is_erased(http: TestClient, world: World) -
         )
         assert erased == 202 and appealed in (202, 401), f"round {round_}"
     assert world.count("restrictions") == 0
+
+
+def test_one_spawner_code_makes_one_spawner(http: TestClient, world: World) -> None:
+    for round_ in range(ROUNDS):
+        text = f"GNL-AB{round_}Z-9Q2W"
+        world.sql(
+            "INSERT INTO platform.spawner_codes (id, code, created_by) "
+            "VALUES (gen_random_uuid(), %s, 'owner')",
+            text,
+        )
+        users = [world.user(f"racer_{round_}_{n}") for n in range(3)]
+        calls = [
+            request(http, "POST", "/me/spawner-code", u.token, {"code": text})
+            for u in users
+        ]
+        assert sorted(race(*calls)) == [200, 409, 409]
+        assert world.count("spawners", "code_id IS NOT NULL") == round_ + 1

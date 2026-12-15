@@ -20,6 +20,7 @@ from platform_api.problems import (
     username_taken,
     validation_failed,
 )
+from platform_api.queries import spawners
 from platform_api.queries.comments import erase_comments, public_user
 from platform_api.restrictions import is_banned
 from platform_api.security import Identity, new_refresh_token, refresh_token_hash
@@ -316,9 +317,7 @@ async def log_out(session: AsyncSession, identity: Identity, token: SecretStr) -
 
 
 async def get_me(ctx: UserContext) -> schemas.Me:
-    # Provisional: the spawner tables come with the next PR (contract 0.22.0).
-    user = public_user(await ctx.session.get_one(UserRow, ctx.me))
-    return schemas.Me(**user.model_dump(), is_spawner=False, spawns_left=0)
+    return await spawners.me(ctx.session, ctx.me)
 
 
 async def update_username(

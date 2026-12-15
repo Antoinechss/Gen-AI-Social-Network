@@ -617,6 +617,60 @@ class InviteCodeRow(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class SpawnerCodeRow(Base):
+    """A tester code (ADR 0048): one person, once. Made in the admin tool."""
+
+    __tablename__ = "spawner_codes"
+
+    id: Mapped[UUID] = _id()
+    code: Mapped[str]
+    label: Mapped[str | None]
+    created_by: Mapped[str]
+    created_at: Mapped[datetime] = _created_at()
+    redeemed_by: Mapped[UUID | None]
+    redeemed_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+    revoked_by: Mapped[str | None]
+
+
+class SpawnerRow(Base):
+    """A user who may spawn. The allowance is 1 plus `bonus`; what is left is derived from
+    the spawns' tickets (queries/spawners.py)."""
+
+    __tablename__ = "spawners"
+
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    source: Mapped[str]
+    code_id: Mapped[UUID | None]
+    bonus: Mapped[int] = mapped_column(Integer, server_default="0")
+    since: Mapped[datetime] = _created_at()
+
+
+class SpawnerCodeAttemptRow(Base):
+    """One try at redeeming a code, for the limit of wrong tries. No code text."""
+
+    __tablename__ = "spawner_code_attempts"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    ok: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SpawnerGrantRow(Base):
+    """What the owner granted, and why. Written by the admin tool only."""
+
+    __tablename__ = "spawner_grants"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    kind: Mapped[str]
+    delta: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str]
+    granted_by: Mapped[str]
+    created_at: Mapped[datetime] = _created_at()
+
+
 class GenialEntitlementRow(Base):
     """What a spawned genial may post: a weekly line (`per_week`) or a one-off credit line
     (`credits`, Sparks). Written by the API for purchases (simulated for now) and by the

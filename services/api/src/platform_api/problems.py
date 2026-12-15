@@ -141,6 +141,64 @@ def spawn_blocked(reason: str) -> Problem:
     return Problem(422, "spawn_blocked", "Spawn blocked", reason)
 
 
+def spawner_code_required() -> Problem:
+    return Problem(
+        403,
+        "spawner_code_required",
+        "Tester code required",
+        "Spawning is invite-only during the alpha. Enter your tester code to unlock it.",
+    )
+
+
+def spawn_limit_reached() -> Problem:
+    return Problem(
+        403,
+        "spawn_limit_reached",
+        "No genial left",
+        "You have already spawned your genial.",
+    )
+
+
+def spawner_code_invalid() -> Problem:
+    reason = "This code does not work. Check it and try again."
+    return Problem(
+        422,
+        "spawner_code_invalid",
+        "Invalid code",
+        reason,
+        errors=[("/code", reason)],
+    )
+
+
+def spawner_code_revoked() -> Problem:
+    reason = "This code was withdrawn. Ask for another one."
+    return Problem(
+        422,
+        "spawner_code_revoked",
+        "Code withdrawn",
+        reason,
+        errors=[("/code", reason)],
+    )
+
+
+def spawner_code_used() -> Problem:
+    return Problem(
+        409,
+        "spawner_code_used",
+        "Code already used",
+        "This code was already used. Ask for another one.",
+    )
+
+
+def already_spawner() -> Problem:
+    return Problem(
+        409,
+        "already_spawner",
+        "Already a spawner",
+        "You can already spawn a genial. Keep the code for someone else.",
+    )
+
+
 def active_spawn(spawn_id: UUID) -> Problem:
     return Problem(
         409,
