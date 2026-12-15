@@ -26,6 +26,9 @@ jest.mock('expo-video', () => ({
   useVideoPlayer: () => ({ play: jest.fn(), pause: jest.fn(), replay: jest.fn() }),
   VideoView: () => null,
 }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 jest.mock('expo', () => ({ ...jest.requireActual('expo'), useEventListener: jest.fn() }));
 
 const SPAWN = '2a4c6e80-1b3d-4f5a-9c7e-8d0f1a3b5c7e';
@@ -121,6 +124,11 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+// A look opens full screen when tapped; choosing it there selects it and closes.
+async function chooseLook(n: number) {
+  await press(`Look ${n}`);
+  await press(`Choose look ${n}`);
+}
 const type = (label: string, text: string) =>
   fireEvent.changeText(screen.getByLabelText(label), text);
 const submit = () => screen.getByRole('button', { name: 'Create my genial' });
@@ -429,6 +437,18 @@ describe('the flow', () => {
     expect(screen.getByText('2 tries left. The voices stay the same.')).toBeTruthy();
   });
 
+  it('opens a look full screen when tapped, and closing it picks nothing', async () => {
+    const { server } = await create();
+    server.current = looksReady();
+    await wait(POLL_MS);
+    await press('Look 3');
+    expect(screen.getByText('Look 3 of 3')).toBeTruthy();
+    await press('Close');
+    expect(screen.queryByText('Look 3 of 3')).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Voice 1' }));
+    expect(screen.getByRole('button', { name: 'Use this look and voice' })).toBeDisabled();
+  });
+
   it('says spawning is paused, and that it will finish soon', async () => {
     const { server } = await create();
     server.current = { ...base, step: 'paused' };
@@ -440,7 +460,7 @@ describe('the flow', () => {
     const { server, requests } = await create();
     server.current = looksReady();
     await wait(POLL_MS);
-    await press('Look 2');
+    await chooseLook(2);
     expect(screen.getByRole('button', { name: 'Use this look and voice' })).toBeDisabled();
     await fireEvent.press(screen.getByRole('radio', { name: 'Voice 1' }));
     await press('Use this look and voice');
@@ -479,7 +499,7 @@ describe('the flow', () => {
     const { server, requests } = await create();
     server.current = looksReady();
     await wait(POLL_MS);
-    await press('Look 1');
+    await chooseLook(1);
     await press('Try new looks');
     await wait(0);
     expect(requests.some((r) => route(r) === `POST /spawn/genials/${SPAWN}/looks`)).toBe(true);
@@ -705,7 +725,7 @@ describe('a network that goes quiet', () => {
     await saveActiveSpawn(userId, SPAWN);
     await openForm();
     await wait(0);
-    await press('Look 1');
+    await chooseLook(1);
     await fireEvent.press(screen.getByRole('radio', { name: 'Voice 1' }));
     server.hang.add(`PUT /spawn/genials/${SPAWN}/choice`);
     await press('Use this look and voice');

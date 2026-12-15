@@ -6,6 +6,7 @@ import { Button, Text } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 
 import { LookImage } from './LookImage';
+import { LookViewer } from './LookViewer';
 import { VoiceOption } from './VoiceOption';
 
 /**
@@ -29,6 +30,8 @@ export function PickLook({
   const [look, setLook] = useState<string | null>(null);
   const [voice, setVoice] = useState<string | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
+  // The look open full screen, by position.
+  const [viewing, setViewing] = useState<number | null>(null);
   // New looks have new ids: a pick of an old one no longer counts.
   const lookId = spawn.looks.some((l) => l.id === look) ? look : null;
   const voiceId = spawn.voices.some((v) => v.id === voice) ? voice : null;
@@ -41,7 +44,7 @@ export function PickLook({
         <Text variant="title" accessibilityRole="header">
           Pick {spawn.name}’s look and voice
         </Text>
-        <Text tone="secondary">Choose the look that feels right, then the voice.</Text>
+        <Text tone="secondary">Tap a look to see it full screen, then choose the voice.</Text>
         <View style={styles.row}>
           {spawn.looks.map((candidate, i) => {
             const on = candidate.id === lookId;
@@ -50,9 +53,10 @@ export function PickLook({
                 key={candidate.id}
                 accessibilityRole="button"
                 accessibilityLabel={`Look ${i + 1}`}
+                accessibilityHint="Opens it full screen"
                 accessibilityState={{ selected: on, disabled: busy }}
                 disabled={busy}
-                onPress={() => setLook(candidate.id)}
+                onPress={() => setViewing(i)}
                 style={[styles.option, on && styles.optionOn, busy && styles.busy]}
               >
                 <LookImage uri={candidate.image_url} label={`Look ${i + 1}`} />
@@ -105,6 +109,18 @@ export function PickLook({
           </Text>
         ) : null}
       </View>
+      {viewing !== null ? (
+        <LookViewer
+          looks={spawn.looks}
+          start={viewing}
+          chosenId={lookId}
+          onChoose={(id) => {
+            setLook(id);
+            setViewing(null);
+          }}
+          onClose={() => setViewing(null)}
+        />
+      ) : null}
     </ScrollView>
   );
 }
