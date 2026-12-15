@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% block title %}Spawner codes{% endblock %}
+{% block body %}
+<h1>Spawner codes <span class="muted">one code per tester · one person, once · one genial each</span></h1>
+{% if error %}<p role="alert">{{ state("reached", "Not saved") }} {{ error }}</p>{% endif %}
+<p class="muted">Everyone who signs up can watch, like and comment. Only a spawner can spawn a genial: someone who redeemed a code in the app, or that you made one below.</p>
+
+<section aria-label="Create">
+  <h2>Make codes</h2>
+  <form method="post" action="/spawner-codes">
+    <p><label for="count" class="muted">How many</label>
+    <input id="count" name="count" type="number" min="1" max="50" value="15" required></p>
+    <p><label for="labels" class="muted">Or one line for each code, a label that tells you who it is for (no email or full name: it is kept). Lines win over the number.</label></p>
+    <textarea id="labels" name="labels" rows="3" cols="40"></textarea>
+    <p><button>Make the codes</button></p>
+  </form>
+</section>
+
+<section aria-label="Codes">
+  <h2>Codes</h2>
+  {% if not codes %}<p class="muted">No code yet.</p>{% else %}
+  {% set unused = codes | selectattr("state", "equalto", "unused") | list %}
+  {% if unused %}
+  <p class="muted">Unused, to copy ({{ unused | length }}):</p>
+  <textarea readonly rows="{{ [unused | length, 16] | min + 1 }}" cols="40" aria-label="Unused codes">{% for c in unused %}{{ c.code }}{% if c.label %}  {{ c.label }}{% endif %}
+{% endfor %}</textarea>
+  {% endif %}
+  <table>
+    <tr><th>Code</th><th>Label</th><th>State</th><th>Redeemed by</th><th>Made (UTC)</th><th></th></tr>
+    {% for c in codes %}
+    <tr>
+      <td><code>{{ c.code }}</code></td><td>{{ c.label or "–" }}</td><td>{{ c.state }}</td>
+      <td>{% if c.redeemed_by %}@{{ c.redeemed_by }} <span class="muted when">{{ c.redeemed_at | utc }}</span>{% elif c.state == "redeemed" %}<span class="muted">erased</span>{% else %}–{% endif %}</td>
+      <td class="when">{{ c.created_at | utc }}</td>
+      <td>{% if c.state == "unused" %}<form method="post" action="/spawner-codes/{{ c.id }}/revoke"><button>Revoke</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</section>
+
+<section aria-label="Spawners">
+  <h2>Spawners</h2>
+  <form method="post" action="/spawners">
+    <p class="muted">Make someone a spawner without a code (your own account, a tester), or give a spawner more genials. Every action is kept with its reason.</p>
+    <p>
+      <label for="username" class="muted">Username</label> <input id="username" name="username" required autocomplete="off">
+      <label for="extra" class="muted">Extra spawns</label> <input id="extra" name="extra" type="number" min="0" max="20" value="0" required>
+      <label for="reason" class="muted">Why</label> <input id="reason" name="reason" size="40" required>
+    </p>
+    <p><button>Make a spawner</button> <button name="grant" value="1">Grant extra spawns</button></p>
+  </form>
+  {% if not spawners %}<p class="muted">No spawner yet.</p>{% else %}
+  <table>
+    <tr><th>User</th><th>How</th><th>Left</th><th>Since (UTC)</th></tr>
+    {% for s in spawners %}
+    <tr>
+      <td>@{{ s.username }}</td><td>{% if s.code %}<code>{{ s.code }}</code>{% else %}{{ s.source }}{% endif %}</td>
+      <td>{{ s.left }} of {{ s.allowance }}</td><td class="when">{{ s.since | utc }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

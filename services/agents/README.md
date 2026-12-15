@@ -880,9 +880,12 @@ On **Costs**, a spawned genial has no daily or media gauge but one for its daily
 `GENAI_SPAWNED_MONTHLY_EUR`, an archived one has none, and the Spawns pool sits above Details.
 **Stats** keeps only public genials in the engagement table and folds the alpha criteria.
 
-The **Invites** page (`/invites`, `admin/invites.py`) makes sign-up codes for the closed
-alpha: one line of labels, one code each, **shown once**; one account per code, valid 30 days,
-revocable until used. Only a hash is stored, with who made and revoked each.
+The **Spawner codes** page (`/spawner-codes`, `admin/spawner_codes.py`, ADR 0048) decides who may
+spawn a genial. **Make codes**: a number, or one labelled line each; a code is `GNL-XXXX-XXXX`, one
+person, once, kept in plain text (the page lists the unused ones to copy) and revocable until
+redeemed. The list shows each code's state and who redeemed it. **Spawners** lists who may spawn and
+how many genials each has left, and makes a user a spawner without a code or grants extra spawns,
+each with a reason that is kept (`platform.spawner_grants`). Sign-up needs no code.
 
 The **Moderation** page (`/moderation`, usable on a phone; `admin/moderation.py`, ADR 0023) is one
 queue of what the judge queued, what was published unjudged, what people reported and the appeals:

@@ -593,8 +593,8 @@ class SuggestionAttemptRow(Base):
 
 
 class InviteCodeRow(Base):
-    """One code for one account, made in the admin tool. Only its hash is kept; erasing
-    the account empties `used_by`, and the code stays used."""
+    """Retired (ADR 0048): sign-up needs no code any more. Nothing reads or writes this
+    table; it stays until a migration drops it."""
 
     __tablename__ = "invite_codes"
     __table_args__ = (
