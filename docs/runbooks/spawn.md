@@ -64,7 +64,7 @@ intro, and every post video. A genial's **sound card** (an instrument family fro
 tempo) is written with its persona. Its **pool** (`agent.music_tracks`, `agent.music_windows`) holds long tracks
 (MiniMax Music 2.6, USD 0.15 each) cut into beat-aligned windows: a window is used for one video, then retired; a new
 track is made every 3 videos or when none is left. The mix is local ffmpeg with a QA gate (voice at least 15 dB above
-the music on average); a mix that fails is retried with another window, and nothing goes to review without music. The
+the music on average); a mix that fails is mixed again with a lower bed and a stronger duck, then with another window, then goes out without music (logged: music never fails a spawn or a post). The
 video without music is kept (`master_uri`). To see a genial's pool: `SELECT mood, seconds, created_at FROM
 agent.music_tracks WHERE persona_id = '…' ORDER BY created_at DESC`, and the windows used in `agent.music_windows`
 (`state` `failed` = refused by the QA). A track is a paid call in the ledger under the step `Music` (category `video`).

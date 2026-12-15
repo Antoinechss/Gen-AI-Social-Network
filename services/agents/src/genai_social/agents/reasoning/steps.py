@@ -27,7 +27,6 @@ from genai_social.agents.reasoning.ports import (
     PipelineDeps,
     ReviewContext,
     StoryStore,
-    TransientError,
     WorkflowRef,
 )
 from genai_social.agents.reasoning.raw_look import image_spec
@@ -54,7 +53,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.entitlements import run_key
 from genai_social.music.config import music_config
 from genai_social.music.mixer import Shot as MixShot
-from genai_social.music.service import MixRequest, MusicFailed
+from genai_social.music.service import MixRequest
 
 logger = logging.getLogger(__name__)
 
@@ -552,7 +551,9 @@ class Generate(DepsStep):
         """The video with music under it (ADR 0046): the pool's next window, mixed locally and
         checked, the video without music kept. It is made here, right after the video, so that
         a retried run gets the same mix again and never pays for the video twice. A mix that
-        fails its QA is retried (another window); nothing is submitted without music."""
+        fails its QA is mixed again with a lower bed and tried with another window; if it still
+        fails, or the music itself fails, the video is published without music (and logged):
+        music never fails a post."""
         music = self.deps.music
         assert music is not None
         shots, start = [], 0.0
@@ -572,8 +573,16 @@ class Generate(DepsStep):
         )
         try:
             return (await music.add_music(request)).uri
-        except MusicFailed as exc:
-            raise TransientError(str(exc)) from None
+        except Exception as exc:  # noqa: BLE001  (music never costs a post its paid video)
+            # The QA refused the mix (after its retries and another window), or the music model
+            # failed or was refused by a budget: the video without music is what is published.
+            logger.warning(
+                "@%s: published without music (%s): %s",
+                ctx.persona.core.handle,
+                type(exc).__name__,
+                exc,
+            )
+            return uri
 
 
 class Critique(DepsStep):

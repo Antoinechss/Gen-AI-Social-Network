@@ -25,7 +25,8 @@ from genai_social.media.client import WORK_KEY
 from genai_social.media.storage import MediaStorage
 from genai_social.music.config import music_config
 from genai_social.music.mixer import Shot as MixShot
-from genai_social.music.service import MixRequest, MusicFailed, MusicService
+from genai_social.music.service import MixRequest, MusicService
+from genai_social.spawn.calls import SpawnsPaused
 from genai_social.spawn.check import LookCheck
 from genai_social.spawn.config import SpawnConfig, View
 from genai_social.spawn.expand import (
@@ -598,8 +599,8 @@ class Spawner:
         self, run: SpawnRun, uri: str, shots: tuple[Shot, ...], speaks: bool
     ) -> tuple[str, str]:
         """The intro with music under it, and the video without it (ADR 0046). The video is paid
-        for and saved first: a mix that fails its QA is a failed step that continues from the
-        saved video when it is run again, with another window."""
+        for and saved first. A mix the QA refuses (after its retries, and another window), or a
+        music model that fails, never fails the spawn: the intro is the video without music."""
         assert self.music_for is not None
         start, plan = 0.0, []
         for shot in shots:
@@ -617,8 +618,18 @@ class Spawner:
         with self._keyed(run, "intro", "music"):
             try:
                 mixed = await self.music_for(run.run_id).add_music(request)
-            except MusicFailed as exc:
-                raise StepError(f"the intro's music didn't pass: {exc}") from None
+            except SpawnsPaused:
+                raise  # the switch is off: the phase waits, and makes the music when it is on
+            except Exception as exc:  # noqa: BLE001  (music never fails a spawn)
+                # The QA refused the mix (after its retries and another window), or the music
+                # model failed or was refused by the cap: the intro is the video without music.
+                logger.warning(
+                    "spawn %s: the intro goes without music (%s): %s",
+                    run.run_id,
+                    type(exc).__name__,
+                    exc,
+                )
+                return uri, ""
         return mixed.uri, mixed.master_uri
 
     # --- helpers ---
