@@ -663,7 +663,7 @@ export interface paths {
      * @description Where a spawn stands, and what the app shows for each `status`:
      *
      *     - `creating`: the looks and voices are being made. Show progress from `step`, and poll.
-     *     - `looks_ready`: pick one look and one voice (or ask for new looks) before `expires_at`.
+     *     - `looks_ready`: pick one look and one voice (or ask for new looks, or new voices) before `expires_at`.
      *     - `spawning`: the pick is made and the genial is being set up. Show progress from
      *       `step`, and poll.
      *     - `spawned`: the genial exists, in `genial`. It stays hidden (`MyGenial.visibility`)
@@ -703,6 +703,33 @@ export interface paths {
      *     with the spawn in status `creating`.
      */
     post: operations['requestSpawnLooks'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/spawn/genials/{spawn_id}/voices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Try again, with three new voices
+     * @description Replaces the voice samples with a new set of three, made from the same description. A
+     *     spawn may ask for new voices `new_voices_left` more times (it shows in the spawn; at 0
+     *     this is a `409` with code `no_tries_left`). Only while the spawn is `looks_ready` (otherwise
+     *     a `409` with code `spawn_not_ready`, or `spawn_expired`). The looks are kept: only the
+     *     voices are made again, and it is paid from the spawn's own budget, not the person's.
+     *     Answers with the spawn in status `creating`; poll it until `looks_ready`. If the new voices
+     *     could not be made, the spawn goes back to `looks_ready` with the voices it had, and
+     *     `new_voices_left` is still one less.
+     */
+    post: operations['requestSpawnVoices'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1653,12 +1680,14 @@ export interface components {
       name: string;
       /** @description The current candidate looks (three when `looks_ready`, empty while `creating` the first set). After the pick, only the chosen one. */
       looks: components['schemas']['SpawnLook'][];
-      /** @description The current voice samples (three when `looks_ready`, empty before). After the pick, only the chosen one. New looks keep the same voices. */
+      /** @description The current voice samples (three when `looks_ready`, empty before). After the pick, only the chosen one. New looks keep the same voices; new voices replace them. */
       voices: components['schemas']['SpawnVoice'][];
       /** @description Sets of looks made so far, the first included. */
       tries_used: number;
       /** @description Sets of looks a spawn may have in all. */
       tries_max: number;
+      /** @description How many more times the person may ask for new voices (`POST /spawn/genials/{spawn_id}/voices`). A spawn starts with 2. At 0 the app hides the button. */
+      new_voices_left: number;
       /**
        * Format: uuid
        * @description The look picked; `null` until then.
@@ -3698,6 +3727,37 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Accepted. The new looks are being made. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Spawn'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['NotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  requestSpawnVoices: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /**
+         * @description Spawn id.
+         * @example 2a4c6e80-1b3d-4f5a-9c7e-8d0f1a3b5c7e
+         */
+        spawn_id: components['parameters']['SpawnId'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Accepted. The new voices are being made. */
       202: {
         headers: {
           [name: string]: unknown;
