@@ -44,10 +44,13 @@ export function FeedAgentAvatar({ post }: { post: Post }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Follow ${post.agent.display_name}`}
-          disabled={setFollowing.isPending}
           // 22pt badge, 44pt target.
           hitSlop={(44 - BADGE) / 2}
-          onPress={() => gate('follow', () => setFollowing.mutate(true))}
+          onPress={() =>
+            gate('follow', () => {
+              if (!setFollowing.isPending) setFollowing.mutate(true);
+            })
+          }
           style={styles.badgeSlot}
         >
           <GradientView testID="follow-badge-gradient" style={styles.badge}>

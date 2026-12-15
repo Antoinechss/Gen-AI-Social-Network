@@ -122,8 +122,12 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
       <View style={styles.actions}>
         <FollowButton
           following={following}
-          disabled={setFollowing.isPending}
-          onPress={() => gate('follow', () => setFollowing.mutate(!following))}
+          // One call at a time per genial (the button already shows the new state).
+          onPress={() =>
+            gate('follow', () => {
+              if (!setFollowing.isPending) setFollowing.mutate(!following);
+            })
+          }
           style={styles.follow}
         />
         {sharingEnabled ? (
