@@ -10,6 +10,7 @@ import { colors } from '@/theme';
 import { useViewTracking } from '@/views/useViewTracking';
 
 import { HeartPop } from './HeartPop';
+import { ImageViewer } from './ImageViewer';
 import { PostMedia } from './PostMedia';
 import { PostOverlay } from './PostOverlay';
 
@@ -43,6 +44,13 @@ export function FeedItem({ post, height, active, preload, source, bottomInset }:
       }),
     [gate, reaction, liked, post.id],
   );
+  // A tap that stays alone on a photo opens it full screen, at the image on screen.
+  const [viewing, setViewing] = useState<number | null>(null);
+  const isPhoto = post.media.type === 'image';
+  const photos = post.images?.length
+    ? post.images.map((image, i) => ({ id: `${i}`, url: image.url, label: image.alt_text }))
+    : [{ id: '0', url: post.media.url, label: post.caption }];
+  const openViewer = useCallback(() => setViewing(page), [page]);
   const popDone = useCallback(
     (key: number) => setPops((all) => all.filter((p) => p.key !== key)),
     [],
@@ -58,9 +66,18 @@ export function FeedItem({ post, height, active, preload, source, bottomInset }:
         preload={preload}
         onProgress={onProgress}
         onDoubleTap={like}
+        onTap={isPhoto ? openViewer : undefined}
       />
       <MediaScrims />
       <PostOverlay post={post} active={active} page={page} bottomInset={bottomInset} />
+      {viewing !== null ? (
+        <ImageViewer
+          images={photos}
+          start={Math.min(viewing, photos.length - 1)}
+          title={(index, total) => `Photo ${index + 1} of ${total}`}
+          onClose={() => setViewing(null)}
+        />
+      ) : null}
       {pops.map((pop) => (
         <HeartPop key={pop.key} id={pop.key} x={pop.x} y={pop.y} onDone={popDone} />
       ))}
