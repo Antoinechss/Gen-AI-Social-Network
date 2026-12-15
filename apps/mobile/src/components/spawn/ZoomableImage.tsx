@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 
-import { Tap } from '@/components/ui';
 import { useTaps } from '@/lib/useTaps';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
@@ -31,6 +30,10 @@ function touching(event: GestureResponderEvent | undefined): number {
 }
 
 const AnimatedImage = Animated.createAnimatedComponent(ExpoImage);
+
+/** A touch that moves less than this (points) and ends within TAP_MS is a tap. */
+const TAP_SLOP = 10;
+const TAP_MS = 300;
 
 /** How long a double tap's zoom takes. */
 const ZOOM_MS = 220;
@@ -61,6 +64,8 @@ class ZoomPad {
   private dragging = false;
   private pinched = false;
   private reduceMotion = false;
+  // A single finger that went down and has not moved or been joined yet: a tap in the making.
+  private tapFrom: { x: number; y: number; at: number } | null = null;
 
   readonly responder = PanResponder.create({
     // Two fingers are always ours (a pinch); one finger when zoomed (a pan) or going down on
@@ -91,6 +96,29 @@ class ZoomPad {
 
   setFrame(width: number, height: number) {
     this.frame = { width, height };
+  }
+
+  /**
+   * Raw touches, not the responder: a tap is told from a drag here because anything wrapped
+   * round the picture to hear taps would hold the responder, and a child (this picture's
+   * pinch, pan and swipe down) can't take a touch from its parent.
+   */
+  touchStart(event: GestureResponderEvent) {
+    const touches = event.nativeEvent.touches;
+    const first = touches[0];
+    this.tapFrom =
+      touches.length === 1 && first ? { x: first.pageX, y: first.pageY, at: Date.now() } : null;
+  }
+
+  /** Where a tap ended, in the picture's own coordinates, or null if this was a drag or a pinch. */
+  touchEnd(event: GestureResponderEvent): Point | null {
+    const from = this.tapFrom;
+    this.tapFrom = null;
+    const to = event.nativeEvent.changedTouches[0];
+    if (!from || !to) return null;
+    const moved = distance({ x: from.x, y: from.y }, { x: to.pageX, y: to.pageY });
+    if (moved > TAP_SLOP || Date.now() - from.at > TAP_MS) return null;
+    return { x: to.locationX, y: to.locationY };
   }
 
   setReduceMotion(reduce: boolean) {
@@ -216,7 +244,11 @@ export function ZoomableImage({
   const [pad] = useState(() => new ZoomPad());
   const reduceMotion = usePrefersReducedMotion();
   useEffect(() => pad.setReduceMotion(reduceMotion), [pad, reduceMotion]);
-  const press = useTaps({ onDoubleTap: (x, y) => pad.toggleZoomAt(x, y) });
+  const taps = useTaps({ onDoubleTap: (x, y) => pad.toggleZoomAt(x, y) });
+  const onTouchEnd = (event: GestureResponderEvent) => {
+    const at = pad.touchEnd(event);
+    if (at) taps({ nativeEvent: { locationX: at.x, locationY: at.y } } as GestureResponderEvent);
+  };
   useEffect(() => {
     pad.listen(onZoomChange, onDismiss);
   }, [pad, onZoomChange, onDismiss]);
@@ -230,25 +262,28 @@ export function ZoomableImage({
   };
 
   return (
-    // The Tap sees double taps; the frame inside takes the pinches, pans and swipes down.
-    <Tap accessible={false} pressedOpacity={1} onPress={press} style={styles.frame}>
-      <View style={styles.frame} onLayout={onLayout} {...pad.responder.panHandlers}>
-        <AnimatedImage
-          testID={`zoom-image-${label}`}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={label}
-          source={{ uri }}
-          contentFit="contain"
-          cachePolicy={isPrivate ? 'memory' : 'memory-disk'}
-          transition={reduceMotion ? 0 : 180}
-          style={[
-            StyleSheet.absoluteFill,
-            { transform: [{ translateX: pad.x }, { translateY: pad.y }, { scale: pad.scale }] },
-          ]}
-        />
-      </View>
-    </Tap>
+    <View
+      style={styles.frame}
+      onLayout={onLayout}
+      onTouchStart={(event) => pad.touchStart(event)}
+      onTouchEnd={onTouchEnd}
+      {...pad.responder.panHandlers}
+    >
+      <AnimatedImage
+        testID={`zoom-image-${label}`}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={label}
+        source={{ uri }}
+        contentFit="contain"
+        cachePolicy={isPrivate ? 'memory' : 'memory-disk'}
+        transition={reduceMotion ? 0 : 180}
+        style={[
+          StyleSheet.absoluteFill,
+          { transform: [{ translateX: pad.x }, { translateY: pad.y }, { scale: pad.scale }] },
+        ]}
+      />
+    </View>
   );
 }
 
