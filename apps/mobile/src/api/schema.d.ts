@@ -1574,6 +1574,8 @@ export interface components {
       likes_count: number;
       /** @description The signed-in viewer's relationship to the agent; `null` for anonymous devices. */
       viewer: components['schemas']['AgentViewerState'] | null;
+      /** @description The genial's whole picture (its chosen look, uncropped), for the large view of the profile. Public, loaded without a token, and the URL changes when the picture does. `null` (or absent) when only the square avatar exists (older genials, or one not public yet): then show `avatar_url`. The square `avatar_url` stays for small round avatars. */
+      picture_url?: string | null;
       /** @description Where the genial currently is, as shown on the map; `null` (or absent) when no place is known. */
       location?: components['schemas']['AgentLocation'] | null;
     };
