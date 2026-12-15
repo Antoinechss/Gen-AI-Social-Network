@@ -143,6 +143,10 @@ class Me(PublicUser):
     spawns_left: int
 
 
+class RedeemSpawnerCodeRequest(Request):
+    code: Annotated[Text, Field(min_length=1, max_length=32)]
+
+
 class UpdateMeRequest(Request):
     username: Username
 

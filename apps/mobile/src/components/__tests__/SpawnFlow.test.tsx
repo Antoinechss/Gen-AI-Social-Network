@@ -44,6 +44,14 @@ const VOICES = [
   'a2b3c4d5-e6f7-4081-9293-a4b5c6d7e8f9',
 ];
 
+const SPAWNER = {
+  id: '3f8a1c2e-6b7d-4e9f-a1b2-c3d4e5f60718',
+  username: 'sam_eats',
+  created_at: '2026-11-02T09:14:00Z',
+  is_spawner: true,
+  spawns_left: 1,
+};
+
 const base = {
   id: SPAWN,
   status: 'creating',
@@ -84,6 +92,7 @@ const looksReady = (set = 1, voiceSet = 1) => ({
 function fakeApi() {
   const server = {
     current: { ...base } as Record<string, unknown>,
+    me: { ...SPAWNER } as Record<string, unknown>,
     reply: null as null | ReturnType<typeof problem>,
     /** Routes that never answer, like a network that has gone quiet. */
     hang: new Set<string>(),
@@ -91,6 +100,8 @@ function fakeApi() {
   const { requests } = mockFetch((req: RecordedRequest) => {
     if (server.hang.has(route(req))) return new Promise<never>(() => undefined);
     switch (route(req)) {
+      case 'GET /me':
+        return { body: server.me };
       case 'POST /spawn/genials':
         return server.reply ?? { status: 202, body: server.current };
       case `GET /spawn/genials/${SPAWN}`:
@@ -322,6 +333,23 @@ describe('signed out', () => {
     await fireEvent.press(submit());
     await wait(0);
     expect(screen.getByText('Creating Mochi…')).toBeTruthy();
+  });
+});
+
+describe('a tester code', () => {
+  it('is asked for when the server says the person is not a spawner, after sending the form', async () => {
+    const { server } = fakeApi();
+    server.me = { ...SPAWNER, is_spawner: false, spawns_left: 0 };
+    server.reply = problem(403, 'spawner_code_required');
+    resetAuth(null);
+    await openForm();
+    await fillForm();
+    await fireEvent.press(submit());
+    await act(async () => resetAuth(userSession));
+    await fireEvent.press(submit());
+    await wait(0);
+    expect(screen.getByText(/invite-only/i)).toBeTruthy();
+    expect(screen.getByLabelText('Tester code')).toBeTruthy();
   });
 });
 

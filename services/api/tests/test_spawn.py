@@ -127,7 +127,7 @@ def ready(
 def test_a_form_is_kept_queued_with_a_held_ticket(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     created = spawn(api, sam.token, form={"show_credit": False})
 
     assert created["status"] == "creating"
@@ -186,7 +186,7 @@ def test_an_anonymous_device_needs_an_account(
 
 
 def test_a_banned_account_cannot_spawn(api: ContractClient, world: World) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     world.restriction(sam.id)
     assert spawn(api, sam.token, status=403)["code"] == "account_banned"
 
@@ -217,7 +217,7 @@ def test_a_form_the_pipeline_would_refuse_is_a_422_before_any_judgement(
     form: dict[str, Any],
     pointer: str,
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     problem = spawn(api, sam.token, status=422, form=form)
     assert problem["code"] == "validation_failed"
     assert pointer in [error["pointer"] for error in problem["errors"]]
@@ -228,7 +228,7 @@ def test_a_form_the_pipeline_would_refuse_is_a_422_before_any_judgement(
 def test_a_blocked_form_is_refused_with_a_fixed_reason_and_not_kept(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     judge.table["Taylor"] = Verdict("block", ("real_person",))
     problem = spawn(api, sam.token, status=422, form={"name": "Taylor"})
     assert problem["code"] == "spawn_blocked"
@@ -243,7 +243,7 @@ def test_a_blocked_form_is_refused_with_a_fixed_reason_and_not_kept(
 def test_a_form_that_needs_a_person_to_look_is_refused_too(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     judge.table["Mochi"] = Verdict("queue", ("brand",))
     problem = spawn(api, sam.token, status=422)
     assert problem["code"] == "spawn_blocked"
@@ -254,7 +254,7 @@ def test_a_form_that_needs_a_person_to_look_is_refused_too(
 def test_a_street_address_is_blocked_by_code_without_a_paid_call(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     problem = spawn(
         api, sam.token, status=422, form={"story": "Lives at 12 Baker Street."}
     )
@@ -268,7 +268,7 @@ def test_a_street_address_is_blocked_by_code_without_a_paid_call(
 def test_a_judge_that_is_down_is_a_503_not_a_refusal(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     judge.down = True
     problem = spawn(api, sam.token, status=503)
     assert problem["code"] == "moderation_unavailable"
@@ -280,7 +280,7 @@ def test_a_judge_that_is_down_is_a_503_not_a_refusal(
 def test_with_no_judge_configured_nothing_is_made(
     settings: Settings, world: World
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     with TestClient(create_app(settings)) as http:  # moderation off
         problem = spawn(ContractClient(http), sam.token, status=503)
     assert problem["code"] == "moderation_unavailable"
@@ -289,7 +289,7 @@ def test_with_no_judge_configured_nothing_is_made(
 def test_the_kill_switch_answers_before_anything_is_judged_or_kept(
     settings: Settings, world: World, judge: FakeClassifier
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     paused = settings.model_copy(update={"spawns_paused": True})
     with TestClient(create_app(paused, classifier=judge)) as http:
         problem = spawn(ContractClient(http), sam.token, status=503)
@@ -302,7 +302,7 @@ def test_the_owners_switch_in_the_database_pauses_spawning(
     api: ContractClient, world: World, judge: FakeClassifier, state: str
 ) -> None:
     """Off, or no row at all, is off: nothing is judged (a paid call) or kept."""
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     if state == "off":
         world.sql("UPDATE platform.switches SET enabled = false WHERE name = 'spawns'")
     else:
@@ -322,7 +322,7 @@ def test_the_owners_switch_in_the_database_pauses_spawning(
 def test_a_spawn_made_before_the_switch_went_off_is_still_readable_and_replayed(
     api: ContractClient, world: World
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     key = str(uuid4())
     created = spawn(api, sam.token, headers={"Idempotency-Key": key})
     world.sql("UPDATE platform.switches SET enabled = false WHERE name = 'spawns'")
@@ -335,7 +335,7 @@ def test_a_spawn_made_before_the_switch_went_off_is_still_readable_and_replayed(
 def test_one_spawn_at_a_time(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam, ana = world.user("sam"), world.user("ana")
+    sam, ana = world.spawner("sam"), world.spawner("ana")
     first = spawn(api, sam.token)
     problem = spawn(api, sam.token, status=409)
     assert problem["code"] == "active_spawn" and problem["detail"] == first["id"]
@@ -352,7 +352,7 @@ def test_one_spawn_at_a_time(
 def test_two_forms_a_day_blocked_ones_included(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     judge.table["Mochi"] = Verdict("block", ("brand",))
     spawn(api, sam.token, status=422)
     spawn(api, sam.token, status=422)
@@ -370,7 +370,7 @@ def test_two_forms_a_day_blocked_ones_included(
 def test_the_same_key_after_a_block_gets_the_stored_answer_without_a_new_judgement(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     key = str(uuid4())
     headers = {"Idempotency-Key": key}
     judge.table["Mochi"] = Verdict("block", ("real_person",))
@@ -395,7 +395,7 @@ def test_the_same_key_after_a_block_gets_the_stored_answer_without_a_new_judgeme
 def test_a_blocked_key_is_only_the_senders(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam, ana = world.user("sam"), world.user("ana")
+    sam, ana = world.spawner("sam"), world.spawner("ana")
     key = str(uuid4())
     judge.table["Mochi"] = Verdict("block", ("brand",))
     spawn(api, sam.token, status=422, headers={"Idempotency-Key": key})
@@ -406,7 +406,7 @@ def test_a_blocked_key_is_only_the_senders(
 def test_the_same_key_returns_the_same_spawn_in_any_state(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
-    sam, ana = world.user("sam"), world.user("ana")
+    sam, ana = world.spawner("sam"), world.spawner("ana")
     key = str(uuid4())
     headers = {"Idempotency-Key": key}
     first = spawn(api, sam.token, headers=headers)
@@ -427,7 +427,7 @@ def test_the_same_key_returns_the_same_spawn_in_any_state(
 def test_the_same_key_sent_at_the_same_time_makes_one_spawn(
     http: TestClient, world: World
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     barrier = Barrier(3)
     key = str(uuid4())
 
@@ -451,7 +451,7 @@ def test_the_same_key_sent_at_the_same_time_makes_one_spawn(
 
 
 def test_only_the_owner_can_read_a_spawn(api: ContractClient, world: World) -> None:
-    sam, ana = world.user("sam"), world.user("ana")
+    sam, ana = world.spawner("sam"), world.spawner("ana")
     created = spawn(api, sam.token)
     assert api.get(f"/spawn/genials/{created['id']}", sam.token)["id"] == created["id"]
     for token in (ana.token, sam.token):
@@ -464,7 +464,7 @@ def test_only_the_owner_can_read_a_spawn(api: ContractClient, world: World) -> N
 def test_a_spawn_with_looks_ready_shows_three_looks_and_three_voices_as_links(
     api: ContractClient, world: World, media_dir: Path, http: TestClient
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, looks, voices = ready(api, world, media_dir, sam.token)
     shown = api.get(f"/spawn/genials/{spawn_id}", sam.token)
     assert shown["status"] == "looks_ready" and shown["step"] is None
@@ -484,7 +484,7 @@ def test_a_spawn_with_looks_ready_shows_three_looks_and_three_voices_as_links(
 def test_what_is_not_ready_or_not_checked_is_not_shown(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, looks, voices = ready(api, world, media_dir, sam.token)
     # An unchecked look, a replaced one, a deleted one and more voices than are offered.
     world.sql(
@@ -543,7 +543,7 @@ def test_the_states_a_spawn_ends_in_or_waits_in(
     columns: str,
     expected: dict[str, Any],
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id = spawn(api, sam.token)["id"]
     world.sql(f"UPDATE platform.spawns SET {columns} WHERE id = %s", spawn_id)
     shown = api.get(f"/spawn/genials/{spawn_id}", sam.token)
@@ -559,7 +559,7 @@ def test_a_spawned_genial_is_credited_only_if_the_owner_wants(
     credit: bool,
     name: str | None,
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id = spawn(api, sam.token, form={"show_credit": credit})["id"]
     looks, voices = candidates(world, media_dir, spawn_id)
     mochi = world.agent("mochi_tea")
@@ -588,7 +588,7 @@ def test_a_link_works_only_for_its_file_and_for_ten_minutes(
     http: TestClient,
     settings: Settings,
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, _, _ = ready(api, world, media_dir, sam.token)
     url = api.get(f"/spawn/genials/{spawn_id}", sam.token)["looks"][0]["image_url"]
     path = url.removeprefix("http://testserver")
@@ -616,7 +616,7 @@ def test_a_link_works_only_for_its_file_and_for_ten_minutes(
 def test_try_again_queues_the_looks_again(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, _, _ = ready(api, world, media_dir, sam.token)
     again = api.post(f"/spawn/genials/{spawn_id}/looks", sam.token, status=202)
     assert (again["status"], again["step"]) == ("creating", "queued")
@@ -632,7 +632,7 @@ def test_try_again_queues_the_looks_again(
 
 
 def test_three_sets_in_all(api: ContractClient, world: World, media_dir: Path) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, _, _ = ready(api, world, media_dir, sam.token)
     world.sql("UPDATE platform.spawns SET tries_used = 3 WHERE id = %s", spawn_id)
     problem = api.post(f"/spawn/genials/{spawn_id}/looks", sam.token, status=409)
@@ -642,7 +642,7 @@ def test_three_sets_in_all(api: ContractClient, world: World, media_dir: Path) -
 def test_try_again_after_expiry_and_for_a_stranger(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam, ana = world.user("sam"), world.user("ana")
+    sam, ana = world.spawner("sam"), world.spawner("ana")
     spawn_id, _, _ = ready(api, world, media_dir, sam.token)
     api.post(f"/spawn/genials/{spawn_id}/looks", ana.token, status=404)
     looks_ready(world, spawn_id, hours=-1)  # its 72 hours have gone
@@ -656,7 +656,7 @@ def test_try_again_after_expiry_and_for_a_stranger(
 def test_new_voices_queue_the_voices_phase_and_keep_the_looks_tries(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, looks, _ = ready(api, world, media_dir, sam.token)
     before = api.get(f"/spawn/genials/{spawn_id}", sam.token)
     assert (before["new_voices_left"], len(before["looks"])) == (2, len(looks))
@@ -677,7 +677,7 @@ def test_new_voices_queue_the_voices_phase_and_keep_the_looks_tries(
 def test_two_new_sets_of_voices_in_all(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, _, _ = ready(api, world, media_dir, sam.token)
     world.sql("UPDATE platform.spawns SET voice_tries_left = 0 WHERE id = %s", spawn_id)
     problem = api.post(f"/spawn/genials/{spawn_id}/voices", sam.token, status=409)
@@ -689,7 +689,7 @@ def test_two_new_sets_of_voices_in_all(
 def test_new_voices_after_expiry_and_for_a_stranger(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam, ana = world.user("sam"), world.user("ana")
+    sam, ana = world.spawner("sam"), world.spawner("ana")
     spawn_id, _, _ = ready(api, world, media_dir, sam.token)
     api.post(f"/spawn/genials/{spawn_id}/voices", ana.token, status=404)
     looks_ready(world, spawn_id, hours=-1)  # its 72 hours have gone
@@ -703,7 +703,7 @@ def test_new_voices_after_expiry_and_for_a_stranger(
 def test_the_pick_approves_the_voice_and_queues_the_finish(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, looks, voices = ready(api, world, media_dir, sam.token)
     picked = api.put(
         f"/spawn/genials/{spawn_id}/choice",
@@ -736,7 +736,7 @@ def test_the_pick_approves_the_voice_and_queues_the_finish(
 def test_the_same_pick_twice_is_the_same_answer(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, looks, voices = ready(api, world, media_dir, sam.token)
     pick = {"look_id": looks[0], "voice_id": voices[0]}
     first = api.put(f"/spawn/genials/{spawn_id}/choice", sam.token, json=pick)
@@ -754,7 +754,7 @@ def test_the_same_pick_twice_is_the_same_answer(
 def test_two_taps_at_once_pick_once(
     http: TestClient, world: World, media_dir: Path
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     api = ContractClient(http)
     spawn_id, looks, voices = ready(api, world, media_dir, sam.token)
     barrier = Barrier(3)
@@ -778,7 +778,7 @@ def test_two_taps_at_once_pick_once(
 def test_a_pick_that_is_not_on_offer_is_a_422(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam = world.user("sam")
+    sam = world.spawner("sam")
     spawn_id, looks, voices = ready(api, world, media_dir, sam.token)
     problem = api.put(
         f"/spawn/genials/{spawn_id}/choice",
@@ -800,7 +800,7 @@ def test_a_pick_that_is_not_on_offer_is_a_422(
 def test_a_pick_too_soon_too_late_or_by_a_stranger(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam, ana = world.user("sam"), world.user("ana")
+    sam, ana = world.spawner("sam"), world.spawner("ana")
     spawn_id = spawn(api, sam.token)["id"]
     looks, voices = candidates(world, media_dir, spawn_id)
     pick = {"look_id": looks[0], "voice_id": voices[0]}
@@ -828,7 +828,7 @@ def test_a_pick_too_soon_too_late_or_by_a_stranger(
 def test_erasing_the_account_ends_its_spawn(
     api: ContractClient, world: World, media_dir: Path
 ) -> None:
-    sam, ana = world.user("sam"), world.user("ana")
+    sam, ana = world.spawner("sam"), world.spawner("ana")
     spawn_id, _, _ = ready(api, world, media_dir, sam.token)
     kept = spawn(api, ana.token)["id"]
     api.delete("/me", sam.token, status=202)

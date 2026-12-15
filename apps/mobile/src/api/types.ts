@@ -19,6 +19,7 @@ export type AgentLocation = Schemas['AgentLocation'];
 export type MapPin = Schemas['MapPin'];
 export type FollowState = Schemas['FollowState'];
 export type PublicUser = Schemas['PublicUser'];
+export type Me = Schemas['Me'];
 export type Comment = Schemas['Comment'];
 export type CommentThread = Schemas['CommentThread'];
 export type CommentAuthor = Schemas['CommentAuthor'];

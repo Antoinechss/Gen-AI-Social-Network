@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 
+import { useMe } from '@/api/hooks/me';
 import {
   useChooseSpawn,
   useCreateSpawn,
@@ -15,9 +16,10 @@ import { selectUser, useAuthStore } from '@/auth/store';
 import { PickLook } from '@/components/spawn/PickLook';
 import { SpawnDone } from '@/components/spawn/SpawnDone';
 import { SpawnEnded } from '@/components/spawn/SpawnEnded';
+import { SpawnerCodeStep } from '@/components/spawn/SpawnerCodeStep';
 import { SpawnForm } from '@/components/spawn/SpawnForm';
 import { SpawnWaiting } from '@/components/spawn/SpawnWaiting';
-import { ErrorState, Loading } from '@/components/ui';
+import { EmptyState, ErrorState, Loading } from '@/components/ui';
 import { uuidv4 } from '@/lib/uuid';
 import type { SpawnDraft } from '@/lib/spawn/draft';
 import { clearDraft, loadDraft } from '@/lib/spawn/draftStore';
@@ -43,6 +45,8 @@ export default function SpawnFlowScreen() {
   const [openedSignedIn] = useState(ownerId !== undefined);
   const [formError, setFormError] = useState<string | null>(null);
   const [formRetry, setFormRetry] = useState(false);
+  // The server said this person can't spawn (yet): from then on `GET /me` decides the screen.
+  const [refused, setRefused] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   // The voices' ids when new ones were asked for: if they are the same once the spawn is back
   // to picking, the new voices could not be made.
@@ -67,6 +71,7 @@ export default function SpawnFlowScreen() {
     });
   }, [ownerId]);
 
+  const me = useMe();
   const spawn = useSpawn(spawnId ?? null);
   const create = useCreateSpawn();
   const retry = useRetryLooks(spawnId ?? '');
@@ -109,6 +114,12 @@ export default function SpawnFlowScreen() {
             follow(refusal.activeSpawnId);
             return;
           }
+          // Not a spawner (or no genial left) after all: what `GET /me` says changes the screen.
+          if (refusal.needsCode || refusal.limitReached) {
+            setRefused(true);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+            return;
+          }
           setFormError(refusal.message);
           setFormRetry(refusal.retryable);
           // A refused form is another attempt once it is changed; a lost connection isn't.
@@ -133,6 +144,29 @@ export default function SpawnFlowScreen() {
   if (saved === null || (openedSignedIn && !looked)) return <Loading />;
 
   if (spawnId === null || unknown) {
+    // Spawning is for testers (ADR 0048): a watcher is asked for the code, and someone who has
+    // used their genial is told so. If `GET /me` fails the form is shown: the server decides.
+    // Someone who signed in from the form keeps it as it is: the server's answer decides.
+    const gated = openedSignedIn || refused;
+    if (openedSignedIn && me.isPending) return <Loading />;
+    if (gated && me.data && !me.data.is_spawner) {
+      return (
+        <SpawnerCodeStep
+          onUnlocked={() => {
+            setRefused(false);
+            void loadDraft().then((value) => alive.current && setSaved(value));
+          }}
+        />
+      );
+    }
+    if (gated && me.data && me.data.spawns_left < 1) {
+      return (
+        <EmptyState
+          icon="glitch"
+          message="You’ve already spawned your genial. Your testing slot is used."
+        />
+      );
+    }
     return (
       <SpawnForm
         initial={saved}
