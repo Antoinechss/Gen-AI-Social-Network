@@ -1,10 +1,19 @@
-import { Dimensions } from 'react-native';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { LookViewer } from '@/components/spawn/LookViewer';
+import { event, one, send } from '@/test/gestures';
+import { space, touchTarget } from '@/theme';
 
+// An iPhone with a notch: 390 x 844 points, 59 above and 34 below.
+const PHONE = { width: 390, height: 844 };
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+  useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
+}));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ ...PHONE, scale: 3, fontScale: 1 }),
 }));
 
 const LOOKS = [
@@ -31,7 +40,7 @@ async function open(props: Partial<React.ComponentProps<typeof LookViewer>> = {}
 
 const swipeTo = (page: number) =>
   fireEvent(screen.getByTestId('look-pager'), 'momentumScrollEnd', {
-    nativeEvent: { contentOffset: { x: page * Dimensions.get('window').width, y: 0 } },
+    nativeEvent: { contentOffset: { x: page * PHONE.width, y: 0 } },
   });
 
 describe('LookViewer', () => {
@@ -69,6 +78,35 @@ describe('LookViewer', () => {
   it('closes to return to the pick screen', async () => {
     const { onClose } = await open();
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the close button below the notch, big enough to hit', async () => {
+    await open();
+    const top = StyleSheet.flatten(screen.getByTestId('viewer-top').props.style);
+    expect(top.paddingTop).toBe(59 + space.sm);
+    const close = StyleSheet.flatten(
+      screen.getByRole('button', { name: 'Close' }).props.style as ViewStyle,
+    );
+    expect(close?.width).toBeGreaterThanOrEqual(touchTarget);
+    expect(close?.height).toBeGreaterThanOrEqual(touchTarget);
+    // The choose button clears the home bar the same way.
+    const bottom = StyleSheet.flatten(screen.getByTestId('viewer-bottom').props.style);
+    expect(bottom.paddingBottom).toBe(34 + space.lg);
+  });
+
+  it('closes with the system back (Android) or the modal’s own request to close', async () => {
+    const { onClose } = await open();
+    screen.getByTestId('look-viewer').props.onRequestClose();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when the look on screen is swiped down', async () => {
+    const { onClose } = await open();
+    const frame = screen.getByTestId('zoom-image-Look 1').parent!;
+    await send(frame, 'responderGrant', event(one(200)));
+    await send(frame, 'responderMove', event(one(480), { before: one(200), ms: 150 }));
+    await send(frame, 'responderRelease', event(one(480), { before: one(200), down: false }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

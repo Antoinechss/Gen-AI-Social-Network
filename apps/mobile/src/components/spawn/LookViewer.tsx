@@ -9,13 +9,16 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icons/Icon';
 import { Button, Text } from '@/components/ui';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 import { ZoomableImage } from './ZoomableImage';
+
+/** The least room kept above the buttons: the status bar, if the phone reported no inset. */
+const MIN_TOP = 20;
 
 export type ViewerLook = { id: string; image_url?: string };
 
@@ -38,6 +41,43 @@ export function LookViewer({
   onChoose: (id: string) => void;
   onClose: () => void;
 }) {
+  return (
+    <Modal
+      testID="look-viewer"
+      visible
+      animationType="fade"
+      statusBarTranslucent
+      // Android's back button, and the system's way of closing a modal.
+      onRequestClose={onClose}
+      supportedOrientations={['portrait', 'landscape']}
+    >
+      {/* A modal is its own window: it measures its own notch and home bar. */}
+      <SafeAreaProvider>
+        <Viewer
+          looks={looks}
+          start={start}
+          chosenId={chosenId}
+          onChoose={onChoose}
+          onClose={onClose}
+        />
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function Viewer({
+  looks,
+  start,
+  chosenId,
+  onChoose,
+  onClose,
+}: {
+  looks: ViewerLook[];
+  start: number;
+  chosenId: string | null;
+  onChoose: (id: string) => void;
+  onClose: () => void;
+}) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(start);
@@ -55,66 +95,67 @@ export function LookViewer({
   const label = `Look ${index + 1}`;
 
   return (
-    <Modal
-      visible
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onClose}
-      supportedOrientations={['portrait', 'landscape']}
-    >
-      <View style={styles.screen}>
-        <ScrollView
-          ref={pager}
-          horizontal
-          pagingEnabled
-          scrollEnabled={!zoomed}
-          showsHorizontalScrollIndicator={false}
-          contentOffset={{ x: start * width, y: 0 }}
-          onLayout={() => pager.current?.scrollTo({ x: start * width, y: 0, animated: false })}
-          onMomentumScrollEnd={settle}
-          testID="look-pager"
-        >
-          {looks.map((look, i) => (
-            <View key={look.id} style={{ width }}>
-              {look.image_url ? (
-                <ZoomableImage
-                  uri={look.image_url}
-                  label={`Look ${i + 1}`}
-                  active={i === index}
-                  onZoomChange={(on) => {
-                    if (i === index) setZoomed(on);
-                  }}
-                />
-              ) : null}
-            </View>
-          ))}
-        </ScrollView>
-        <View style={[styles.top, { paddingTop: insets.top + space.sm }]} pointerEvents="box-none">
-          <View style={styles.counter}>
-            <Text variant="bodyStrong" tone="onMedia" accessibilityLiveRegion="polite">
-              {`Look ${index + 1} of ${looks.length}`}
-            </Text>
+    <View style={styles.screen}>
+      <ScrollView
+        ref={pager}
+        horizontal
+        pagingEnabled
+        scrollEnabled={!zoomed}
+        showsHorizontalScrollIndicator={false}
+        contentOffset={{ x: start * width, y: 0 }}
+        onLayout={() => pager.current?.scrollTo({ x: start * width, y: 0, animated: false })}
+        onMomentumScrollEnd={settle}
+        testID="look-pager"
+      >
+        {looks.map((look, i) => (
+          <View key={look.id} style={{ width }}>
+            {look.image_url ? (
+              <ZoomableImage
+                uri={look.image_url}
+                label={`Look ${i + 1}`}
+                active={i === index}
+                onZoomChange={(on) => {
+                  if (i === index) setZoomed(on);
+                }}
+                onDismiss={onClose}
+              />
+            ) : null}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            onPress={onClose}
-            style={styles.close}
-          >
-            <Icon name="close" size={22} color={colors.text.onMedia} />
-          </Pressable>
+        ))}
+      </ScrollView>
+      <View
+        testID="viewer-top"
+        style={[styles.top, { paddingTop: Math.max(insets.top, MIN_TOP) + space.sm }]}
+        pointerEvents="box-none"
+      >
+        <View style={styles.counter}>
+          <Text variant="bodyStrong" tone="onMedia" accessibilityLiveRegion="polite">
+            {`Look ${index + 1} of ${looks.length}`}
+          </Text>
         </View>
-        <View style={[styles.bottom, { paddingBottom: insets.bottom + space.lg }]}>
-          <Button
-            title={chosen ? `${label} chosen` : `Choose ${label.toLowerCase()}`}
-            variant="secondary"
-            onPress={() => {
-              if (current) onChoose(current.id);
-            }}
-          />
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={onClose}
+          hitSlop={space.sm}
+          style={styles.close}
+        >
+          <Icon name="close" size={24} color={colors.text.onMedia} />
+        </Pressable>
       </View>
-    </Modal>
+      <View
+        testID="viewer-bottom"
+        style={[styles.bottom, { paddingBottom: insets.bottom + space.lg }]}
+      >
+        <Button
+          title={chosen ? `${label} chosen` : `Choose ${label.toLowerCase()}`}
+          variant="secondary"
+          onPress={() => {
+            if (current) onChoose(current.id);
+          }}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -138,11 +179,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.mediaChip.bg,
   },
   close: {
-    width: touchTarget,
-    height: touchTarget,
+    width: touchTarget + space.xs,
+    height: touchTarget + space.xs,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.mediaChip.border,
     backgroundColor: colors.mediaChip.bg,
   },
   bottom: {

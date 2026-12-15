@@ -37,3 +37,16 @@ export function clampPan(value: number, size: number, scale: number): number {
 export function isZoomed(scale: number): boolean {
   return scale > SNAP_SCALE;
 }
+
+/** A swipe down this far (points), or this fast (points per ms), closes the viewer. */
+export const DISMISS_DISTANCE = 120;
+export const DISMISS_SPEED = 0.8;
+
+/** One finger going mostly down: the start of a swipe-down, not of a swipe sideways. */
+export function isDownwardDrag(dx: number, dy: number): boolean {
+  return dy > 10 && dy > Math.abs(dx) * 1.5;
+}
+
+export function shouldDismiss(dy: number, vy: number): boolean {
+  return dy > DISMISS_DISTANCE || (dy > 20 && vy > DISMISS_SPEED);
+}
