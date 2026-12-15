@@ -78,6 +78,11 @@ export const colors = {
   },
   /** Grid tiles and avatars while their image loads. */
   placeholder: '#D9D7D2',
+  /** The grey shapes shown while a screen loads: on the light screens, and over dark media. */
+  skeleton: {
+    base: '#E3E1DC',
+    onMedia: 'rgba(255,255,255,0.14)',
+  },
   /**
    * Behind text drawn over media. At `scrimAlpha` black, white text keeps 4.5:1
    * even over a pure white frame (checked in tokens.test.ts).
