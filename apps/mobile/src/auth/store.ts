@@ -30,5 +30,8 @@ export const useAuthStore = create<AuthState>()((set) => ({
   dismissSignInPrompt: () => set({ signInPrompt: null }),
 }));
 
+/** Who is using the app, as a string that changes when they sign in or out; null before a session. */
+export const selectIdentity = (s: AuthState) =>
+  s.session ? (s.session.kind === 'user' ? `user:${s.session.user.id}` : 'anonymous') : null;
 export const selectKind = (s: AuthState) => s.session?.kind ?? null;
 export const selectUser = (s: AuthState) => (s.session?.kind === 'user' ? s.session.user : null);

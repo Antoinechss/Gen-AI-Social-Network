@@ -6,7 +6,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useLoadAppConfig } from '@/api/hooks/config';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
-import { useAuthStore } from '@/auth/store';
+import { selectIdentity, useAuthStore } from '@/auth/store';
+import { clearFeedCache } from '@/lib/feedCache';
 import { usePushRegistration } from '@/lib/push/usePushRegistration';
 import { useFirstLaunch } from '@/lib/useFirstLaunch';
 import { colors, fonts, fontSize, radius } from '@/theme';
@@ -35,9 +36,7 @@ export default function RootLayout() {
   }, [fontsReady, status]);
 
   // Viewer state (likes, saves, follows) depends on who is signed in: refetch on change.
-  const identity = useAuthStore((s) =>
-    s.session ? (s.session.kind === 'user' ? `user:${s.session.user.id}` : 'anonymous') : null,
-  );
+  const identity = useAuthStore(selectIdentity);
   // Compare with the last known identity: first launch (none -> anonymous) needs no
   // reset, and sign-out passes through "no session" before the new anonymous one.
   const lastIdentity = useRef<string | null>(null);
@@ -45,6 +44,8 @@ export default function RootLayout() {
     if (identity === null) return;
     if (lastIdentity.current !== null && lastIdentity.current !== identity) {
       void queryClient.resetQueries();
+      // The saved feed carries the last person's likes and follows.
+      void clearFeedCache();
     }
     lastIdentity.current = identity;
   }, [identity, queryClient]);
