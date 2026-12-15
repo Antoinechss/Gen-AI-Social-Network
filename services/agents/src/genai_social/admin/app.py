@@ -28,7 +28,6 @@ from genai_social.admin.agents import AgentError, AgentStore, Deletable, NoSuchA
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
 from genai_social.admin.graph import DASHES, GraphStore
-from genai_social.admin.invites import InviteStore, NewCode
 from genai_social.admin.moderation import (
     LABELS,
     MAX_REASON_CHARS,
@@ -40,6 +39,7 @@ from genai_social.admin.moderation import (
 )
 from genai_social.admin.places import PlaceReview, StatusChanged
 from genai_social.admin.signals import ReviewSignaller, ScheduleSwitch, SignalFailed
+from genai_social.admin.spawner_codes import SpawnerStore
 from genai_social.admin.spawns import MAX_REASON, SpawnAdmin
 from genai_social.admin.stats import StatsStore, line_chart
 from genai_social.admin.store import ReviewStore
@@ -159,7 +159,7 @@ def create_app(
     places: PlaceReview | None = None,
     upcoming: UpcomingStore | None = None,
     post_schedules: PostSchedules | None = None,
-    invites: InviteStore | None = None,
+    spawner_codes: SpawnerStore | None = None,
     spawns: SpawnAdmin | None = None,
     stats: StatsStore | None = None,
     moderation: ModerationStore | None = None,
@@ -219,7 +219,7 @@ def create_app(
             "htmx_url": HTMX_URL,
             "htmx_integrity": HTMX_INTEGRITY,
             "has_today": today is not None,
-            "has_invites": invites is not None,
+            "has_spawner_codes": spawner_codes is not None,
             "has_spawns": spawns is not None,
             "has_stats": stats is not None,
             "has_moderation": moderation is not None,
@@ -359,50 +359,71 @@ def create_app(
             return await spawns_view(request, 422, str(exc))
         return RedirectResponse("/spawns", status_code=303)
 
-    async def invites_view(
-        request: Request,
-        status_code: int = 200,
-        error: str | None = None,
-        made: list[NewCode] | None = None,
+    async def spawner_codes_view(
+        request: Request, status_code: int = 200, error: str | None = None
     ) -> Response:
-        if invites is None:
+        if spawner_codes is None:
             return Response("not available", status_code=404)
         return render(
             request,
-            "invites.html",
+            "spawner_codes.html",
             status_code,
-            invites=await invites.invites(clock()),
-            made=made,
+            codes=await spawner_codes.codes(),
+            spawners=await spawner_codes.spawners(),
             error=error,
         )
 
-    @app.get("/invites", dependencies=[Depends(page_auth)])
-    async def invites_page(request: Request) -> Response:
-        """Invite codes for sign-up (docs/plans/invite-codes.md)."""
-        return await invites_view(request)
+    @app.get("/spawner-codes", dependencies=[Depends(page_auth)])
+    async def spawner_codes_page(request: Request) -> Response:
+        """Tester codes and spawners (ADR 0048)."""
+        return await spawner_codes_view(request)
 
-    @app.post("/invites", dependencies=[Depends(action_auth)])
-    async def create_invites(
-        request: Request, labels: Annotated[str, Form()] = ""
+    @app.post("/spawner-codes", dependencies=[Depends(action_auth)])
+    async def create_spawner_codes(
+        request: Request,
+        count: Annotated[int, Form()] = 1,
+        labels: Annotated[str, Form()] = "",
     ) -> Response:
-        if invites is None:
+        if spawner_codes is None:
             return Response("not available", status_code=404)
+        lines = [line for line in labels.splitlines() if line.strip()]
         try:
-            made = await invites.create(labels.splitlines(), admin_name, clock())
-        except ReasonRequired as exc:
-            return await invites_view(request, 422, str(exc))
-        # No redirect: the codes can only be shown now.
-        return await invites_view(request, made=made)
-
-    @app.post("/invites/{invite_id}/revoke", dependencies=[Depends(action_auth)])
-    async def revoke_invite(request: Request, invite_id: UUID) -> Response:
-        if invites is None:
-            return Response("not available", status_code=404)
-        try:
-            await invites.revoke(invite_id, admin_name, clock())
+            await spawner_codes.create(
+                lines or [None] * max(0, count), admin_name, clock()
+            )
         except ModerationError as exc:
-            return await invites_view(request, 409, str(exc))
-        return RedirectResponse("/invites", status_code=303)
+            return await spawner_codes_view(request, 422, str(exc))
+        return RedirectResponse("/spawner-codes", status_code=303)
+
+    @app.post("/spawner-codes/{code_id}/revoke", dependencies=[Depends(action_auth)])
+    async def revoke_spawner_code(request: Request, code_id: UUID) -> Response:
+        if spawner_codes is None:
+            return Response("not available", status_code=404)
+        try:
+            await spawner_codes.revoke(code_id, admin_name, clock())
+        except ModerationError as exc:
+            return await spawner_codes_view(request, 409, str(exc))
+        return RedirectResponse("/spawner-codes", status_code=303)
+
+    @app.post("/spawners", dependencies=[Depends(action_auth)])
+    async def make_spawner(
+        request: Request,
+        username: Annotated[str, Form()],
+        reason: Annotated[str, Form()],
+        extra: Annotated[int, Form()] = 0,
+        grant: Annotated[str, Form()] = "",
+    ) -> Response:
+        """Makes a user a spawner without a code, or (`grant`) gives a spawner more spawns."""
+        if spawner_codes is None:
+            return Response("not available", status_code=404)
+        try:
+            if grant:
+                await spawner_codes.grant(username, extra, reason, admin_name)
+            else:
+                await spawner_codes.make_spawner(username, extra, reason, admin_name)
+        except ModerationError as exc:
+            return await spawner_codes_view(request, 422, str(exc))
+        return RedirectResponse("/spawner-codes", status_code=303)
 
     @app.get("/stats", dependencies=[Depends(page_auth)])
     async def stats_page(request: Request) -> Response:
