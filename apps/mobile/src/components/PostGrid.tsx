@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Dimensions, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -10,6 +10,7 @@ import type { Post, ViewSource } from '@/api/types';
 import { colors, space } from '@/theme';
 
 import { Icon } from './icons/Icon';
+import { Photo } from './Photo';
 import { formatCount } from './PostActions';
 import { Text } from './ui';
 
@@ -55,7 +56,11 @@ export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }:
             index >= COLUMNS && styles.gapTop,
           ]}
         >
-          <Image source={{ uri: item.media.thumbnail_url }} style={StyleSheet.absoluteFill} />
+          <Photo
+            uri={item.media.thumbnail_url}
+            recyclingKey={item.id}
+            style={StyleSheet.absoluteFill}
+          />
           <LinearGradient
             pointerEvents="none"
             colors={[colors.scrimClear, colors.scrim]}

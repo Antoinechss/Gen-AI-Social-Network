@@ -5,7 +5,6 @@
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   Text as RNText,
   TextInput,
@@ -24,6 +23,7 @@ import { colors, fonts, fontSize, radius, space, stateIconSize, touchTarget } fr
 
 import { GradientView } from './brand/GradientView';
 import { Icon, type IconName } from './icons/Icon';
+import { Photo } from './Photo';
 
 // ---------------------------------------------------------------- text
 
@@ -195,13 +195,7 @@ export function Avatar({
 }) {
   const box = { width: size, height: size, borderRadius: avatarRadius(size) };
   if (uri) {
-    return (
-      <Image
-        source={{ uri }}
-        style={[styles.avatar, box, style as never]}
-        accessibilityIgnoresInvertColors
-      />
-    );
+    return <Photo uri={uri} style={[styles.avatar, box, style as never]} />;
   }
   return (
     <View style={[styles.avatar, styles.avatarInitial, box, style]}>
