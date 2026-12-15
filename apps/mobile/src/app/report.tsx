@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useReport } from '@/api/hooks/reports';
 import type { ReportReason } from '@/api/types';
-import { Button, Text, TextField } from '@/components/ui';
+import { Button, Text, TextField, Tap } from '@/components/ui';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 const REASONS: Record<ReportReason, string> = {
@@ -84,7 +84,7 @@ export default function ReportScreen() {
         {offered.map((key) => {
           const selected = reason === key;
           return (
-            <Pressable
+            <Tap
               key={key}
               accessibilityRole="radio"
               accessibilityState={{ selected }}
@@ -92,7 +92,7 @@ export default function ReportScreen() {
               style={[styles.option, selected && styles.selected]}
             >
               <Text variant={selected ? 'bodyStrong' : 'body'}>{REASONS[key]}</Text>
-            </Pressable>
+            </Tap>
           );
         })}
       </View>

@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { useSetFollowing } from '@/api/hooks/agents';
@@ -9,7 +9,7 @@ import { mediaShadow } from '@/theme/shadows';
 
 import { GradientView } from './brand/GradientView';
 import { Icon } from './icons/Icon';
-import { Avatar } from './ui';
+import { Avatar, Tap } from './ui';
 
 const AVATAR = 48;
 const BADGE = 22;
@@ -26,7 +26,7 @@ export function FeedAgentAvatar({ post }: { post: Post }) {
 
   return (
     <View style={styles.container}>
-      <Pressable
+      <Tap
         accessibilityRole="link"
         accessibilityLabel={`${post.agent.display_name}, open profile`}
         onPress={() =>
@@ -39,9 +39,9 @@ export function FeedAgentAvatar({ post }: { post: Post }) {
           size={AVATAR}
           style={styles.avatar}
         />
-      </Pressable>
+      </Tap>
       {following ? null : (
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel={`Follow ${post.agent.display_name}`}
           // 22pt badge, 44pt target.
@@ -56,7 +56,7 @@ export function FeedAgentAvatar({ post }: { post: Post }) {
           <GradientView testID="follow-badge-gradient" style={styles.badge}>
             <Icon name="plus" size={14} color={colors.text.onGradient} strokeWidth={3} />
           </GradientView>
-        </Pressable>
+        </Tap>
       )}
     </View>
   );

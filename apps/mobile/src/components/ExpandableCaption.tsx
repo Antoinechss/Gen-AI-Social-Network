@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import type { Post } from '@/api/types';
 import { space } from '@/theme';
 
 import { MentionText } from './MentionText';
-import { Text } from './ui';
+import { Text, Tap } from './ui';
 
 const COLLAPSED_LINES = 3;
 const LONG_CAPTION = 120;
@@ -60,17 +60,17 @@ export function ExpandableCaption({
           {text}
         </ScrollView>
       ) : (
-        <Pressable
+        <Tap
           // Tapping the text opens it too; screen readers get the "more" button below.
           accessible={false}
           onPress={toggle}
           disabled={!expandable}
         >
           {text}
-        </Pressable>
+        </Tap>
       )}
       {expandable ? (
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel={expanded ? 'Caption, show less' : 'Caption, show more'}
           accessibilityState={{ expanded }}
@@ -81,7 +81,7 @@ export function ExpandableCaption({
           <Text variant="smallStrong" tone="onMedia">
             {expanded ? 'less' : 'more'}
           </Text>
-        </Pressable>
+        </Tap>
       ) : null}
     </View>
   );

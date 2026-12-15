@@ -25,6 +25,30 @@ import { GradientView } from './brand/GradientView';
 import { Icon, type IconName } from './icons/Icon';
 import { Photo } from './Photo';
 
+// ---------------------------------------------------------------- press feedback
+
+/**
+ * A Pressable that dims while a finger is on it, the way iOS controls answer a touch. Every
+ * tappable that isn't a Button or an IconButton (which dim themselves) uses it, so the whole
+ * app answers a touch the same way. `pressedOpacity` is lower for small controls and higher
+ * for big pictures. Opacity isn't motion, so reduced motion changes nothing here.
+ */
+export function Tap({
+  style,
+  pressedOpacity = 0.6,
+  ...props
+}: PressableProps & { pressedOpacity?: number }) {
+  return (
+    <Pressable
+      {...props}
+      style={(state) => [
+        typeof style === 'function' ? style(state) : style,
+        state.pressed && { opacity: pressedOpacity },
+      ]}
+    />
+  );
+}
+
 // ---------------------------------------------------------------- text
 
 const variants = {

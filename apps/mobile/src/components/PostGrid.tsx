@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -12,7 +12,7 @@ import { colors, space } from '@/theme';
 import { Icon } from './icons/Icon';
 import { Photo } from './Photo';
 import { formatCount } from './PostActions';
-import { Text } from './ui';
+import { Text, Tap } from './ui';
 
 const COLUMNS = 3;
 export const GRID_GAP = 3;
@@ -42,7 +42,8 @@ export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }:
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
       renderItem={({ item, index }) => (
-        <Pressable
+        <Tap
+          pressedOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel={`${item.media.type === 'video' ? 'Video' : 'Image'}: ${item.caption}, ${item.counts.likes} likes`}
           onPress={() => {
@@ -73,7 +74,7 @@ export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }:
               {formatCount(item.counts.likes)}
             </Text>
           </View>
-        </Pressable>
+        </Tap>
       )}
     />
   );

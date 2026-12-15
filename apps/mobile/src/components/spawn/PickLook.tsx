@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { Spawn } from '@/api/types';
-import { Button, Text } from '@/components/ui';
+import { Button, Text, Tap } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 
 import { LookImage } from './LookImage';
@@ -54,7 +54,7 @@ export function PickLook({
           {spawn.looks.map((candidate, i) => {
             const on = candidate.id === lookId;
             return (
-              <Pressable
+              <Tap
                 key={candidate.id}
                 accessibilityRole="button"
                 accessibilityLabel={`Look ${i + 1}`}
@@ -65,7 +65,7 @@ export function PickLook({
                 style={[styles.option, on && styles.optionOn, busy && styles.busy]}
               >
                 <LookImage uri={candidate.image_url} label={`Look ${i + 1}`} />
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
