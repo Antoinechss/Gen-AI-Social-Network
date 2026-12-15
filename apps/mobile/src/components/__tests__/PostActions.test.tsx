@@ -1,5 +1,5 @@
 import { Share } from 'react-native';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { queryKeys } from '@/api/queryKeys';
 import { useAuthStore } from '@/auth/store';
@@ -141,5 +141,48 @@ describe('PostActions for signed-in users', () => {
     const { onReport } = await renderActions();
     await fireEvent.press(screen.getByLabelText('Report'));
     expect(onReport).toHaveBeenCalled();
+  });
+});
+
+describe('the pop of a switched-on action', () => {
+  const viewer = { liked: false, disliked: false, saved: false, following_agent: false };
+  const iconScale = () =>
+    screen.getAllByTestId('action-icon')[0]!.props.jestAnimatedStyle?.value?.transform?.[0]?.scale;
+
+  async function show(liked: boolean) {
+    const Wrapper = wrapperFor(createTestQueryClient());
+    const tree = (isLiked: boolean) => (
+      <Wrapper>
+        <PostActions
+          post={makePost({ viewer: { ...viewer, liked: isLiked } })}
+          onOpenComments={jest.fn()}
+          onReport={jest.fn()}
+        />
+      </Wrapper>
+    );
+    const view = await render(tree(liked));
+    return { switchTo: (isLiked: boolean) => view.rerender(tree(isLiked)) };
+  }
+
+  beforeEach(() => {
+    resetAuth(userSession);
+    jest.useFakeTimers();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('springs up when the like goes on, then settles', async () => {
+    const { switchTo } = await show(false);
+    expect(iconScale()).toBe(1);
+    await switchTo(true);
+    await act(async () => void jest.advanceTimersByTime(120));
+    expect(iconScale()).toBeGreaterThan(1.05);
+    await act(async () => void jest.advanceTimersByTime(12000));
+    expect(iconScale()).toBeCloseTo(1, 1);
+  });
+
+  it('does not pop for a post that is already liked when it appears', async () => {
+    await show(true);
+    await act(async () => void jest.advanceTimersByTime(300));
+    expect(iconScale()).toBe(1);
   });
 });

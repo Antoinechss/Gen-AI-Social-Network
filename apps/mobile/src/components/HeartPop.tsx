@@ -58,8 +58,8 @@ export function HeartPop({
       ),
     );
     scale.value = withSequence(
-      withSpring(1.25, { damping: 6, stiffness: 260 }),
-      withSpring(1, { damping: 12, stiffness: 220 }),
+      withTiming(1.25, { duration: 110 }),
+      withSpring(1, { damping: 8, stiffness: 240 }),
     );
   }, [reduceMotion, onDone, id, opacity, scale]);
 
