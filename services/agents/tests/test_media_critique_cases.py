@@ -73,6 +73,7 @@ def test_output_caps_are_for_real_steps_and_never_raise_a_models_cap() -> None:
         "Moderation",
         "SpawnExpand",
         "SpawnIntroPlan",
+        "SpawnIntroScript",
         "SpawnLookCheck",
         "SpawnVoiceLine",
     }

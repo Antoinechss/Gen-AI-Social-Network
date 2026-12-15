@@ -152,6 +152,10 @@ def estimate(
             )
     elif command == "intro" and run is not None:
         if real_llm and not plan_given and run.intro_plan is None:
+            if not silent and not run.intro_script:
+                lines.append(
+                    models("SpawnIntroScript", "frontier", "write the intro's script")
+                )
             lines.append(models("SpawnIntroPlan", "mid", "plan the intro's shots"))
         if real_media:
             seconds = Decimal(config.intro.seconds)

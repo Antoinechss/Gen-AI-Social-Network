@@ -125,6 +125,28 @@ none, and eleven-v3 picks one when the prompt has none.
   refunded. For a spawn that waits and has no app button yet, `python -m genai_social.spawn.redo_voices <id>`
   prints the estimate, and `--go` queues the same phase (docs/runbooks/spawn-go-live.md).
 
+## Amendment (2026-12-15, third): what a genial says is ONE monologue, written whole, checked, then split
+
+The first real intro's lines were disconnected infinitive fragments with no meaning and no link between them: the
+plan model wrote each shot's words separately, in one answer with the shots. Now (`agents/script.py`,
+`spawn/script.py`, `spawn/intro.py`):
+
+- **The script comes first.** A better model (`frontier`, step `SpawnIntroScript`, about a cent or two) writes ONE
+  short first-person monologue in natural everyday English: a hook, the reason, a punchline; 2 to 4 complete
+  sentences, each linked to the one before, within the spoken-word budget (24 words, at 2.7 a second). The plan's model
+  then only says what each shot shows and which shots speak (`IntroPlanDraft`); **code** spreads the script's whole
+  sentences over the speaking shots in proportion to their length (`script.spread`), so the model cannot break the
+  words into fragments again. The script is kept in the run (`intro_script`): a step run again does not pay twice.
+- **A cheap check before any video is paid for** (`script_problems`, no model): every sentence 3 to 25 words, a capital
+  letter and an end mark, no infinitive or -ing fragment, a subject or a verb, and (for the intro) 2 or more sentences
+  that follow from each other ('so', 'but', 'because', 'that's why', or an 'it'/'that' pointing back). A refused
+  script goes back to the model with the reasons (a cent), never to Kling. The check is a heuristic: it can refuse a
+  fine sentence, which only costs a retry.
+- **Posts** write their narration the same way: one monologue, told so in the draft's prompt, by the `frontier` model
+  for a spoken video (it was `mid`: the words are what a video is judged on; a few cents more a video), checked for
+  fragments in `PostDraft` (the link between sentences is not required of a post: its narration may be facts), and
+  split between the shots by code as before.
+
 ## Consequences
 
 - No paid call was made to write this: the first real one is a `spawn voices --max-usd`, after
