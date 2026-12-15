@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+from psycopg.types.json import Jsonb
 from sqlalchemy import select
 
 from genai_social.db.agent_tables import MediaVoiceRow, PersonaRow
@@ -17,6 +18,7 @@ from genai_social.media.storage import LocalMediaStorage
 from genai_social.spawn.fakes import FakeSpawnMedia
 from genai_social.spawn.importing import SpawnImporter
 from genai_social.spawn.pg_store import PostgresSpawnStore
+from tests.helpers import OTHER_CHARACTER
 from tests.integration.db import run_db, sql
 from tests.integration.spawn_helpers import NOW, row_of, spawn, user
 from tests.integration.test_spawn_phases import LIMITS, phases, pick, switch_on
@@ -181,10 +183,118 @@ def test_publishing_makes_it_visible_publishes_the_avatar_and_hands_over_the_voi
     run_db(db, scenario)
     [(published,)] = sql(db, "SELECT published_at FROM agent.personas")
     assert published == NOW
-    assert len(public.published) == 2 and all(
+    # The avatar and the whole picture, made public (twice: publishing it again is safe).
+    assert len(public.published) == 4 and all(
         u.endswith(".jpg") for u in public.published
     )
+    assert len(set(public.published)) == 2
+    [(avatar, picture)] = sql(
+        db, "SELECT name, picture_name FROM platform.agent_avatars"
+    )
+    assert picture is not None and avatar != picture
+    assert {f"media://{avatar}", f"media://{picture}"} == set(public.published)
     assert sql(db, "SELECT count(*) FROM agent.voice_approvals") == [(0,)]
+
+
+def test_the_owner_gets_the_whole_pictures_and_the_profile_a_whole_public_one(
+    db: str, tmp_path: Path
+) -> None:
+    """The handoff of 2026-12-15: the genial's picture was a square crop of a full-length look."""
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        await finished(sessions, tmp_path, db, sid, importer_for(sessions, tmp_path))
+
+    run_db(db, scenario)
+    rows = sql(
+        db,
+        "SELECT position, label, media_uri FROM platform.genial_pictures ORDER BY position",
+    )
+    # The chosen look whole, then the angles in turning order, all private `media://` files.
+    assert [(n, label) for n, label, _ in rows] == [
+        (0, "Front"), (1, "Full length"), (2, "Side"), (3, "Back"),
+    ]  # fmt: skip
+    assert all(str(uri).startswith("media://") for _, _, uri in rows)
+    assert len({uri for _, _, uri in rows}) == 4
+    [(picture,)] = sql(db, "SELECT picture_name FROM platform.agent_avatars")
+    assert picture and str(picture).endswith(".jpg")
+    # The whole picture is in our storage (the crop is tested on a tall picture, in test_frames).
+    assert (
+        LocalMediaStorage(tmp_path / "media").path(f"media://{picture}").stat().st_size
+        > 0
+    )
+
+
+def test_the_command_makes_the_whole_picture_of_a_genial_made_before_it_existed(
+    db: str, tmp_path: Path
+) -> None:
+    from genai_social.spawn import pictures
+
+    sid = spawn(db, user(db))
+    public = Public()
+    lines: list[str] = []
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = importer_for(sessions, tmp_path)
+        await finished(sessions, tmp_path, db, sid, importer)
+        sql(
+            db, "UPDATE platform.agent_avatars SET picture_name = NULL"
+        )  # as an older genial
+        sql(db, "UPDATE agent.personas SET published_at = now()")  # and a public one
+        assert await pictures.run(sessions, importer, public, [], lines.append) == 0  # type: ignore[arg-type]
+        assert sql(db, "SELECT picture_name FROM platform.agent_avatars") == [(None,)]
+        assert "Nothing was made" in "\n".join(lines) and public.published == []
+        assert (
+            await pictures.run(sessions, importer, public, ["--go"], lines.append)  # type: ignore[arg-type]
+            == 0
+        )
+        assert await pictures.run(sessions, importer, public, [], lines.append) == 0  # type: ignore[arg-type]
+
+    run_db(db, scenario)
+    [(picture,)] = sql(db, "SELECT picture_name FROM platform.agent_avatars")
+    assert picture and public.published == [f"media://{picture}"]
+    assert "every spawned genial has its whole picture" in lines[-1]
+
+
+def test_the_migration_fills_the_pictures_of_the_genials_already_made(db: str) -> None:
+    """From the state the spawn saved: the picked look, then the angles. And a voice job that was
+    left `generated` is `stored`."""
+    import importlib.util
+
+    from sqlalchemy import create_engine as sync_engine
+
+    from tests.integration.db import ROOT, libpq
+
+    spec = importlib.util.spec_from_file_location(
+        "m0050", ROOT / "migrations" / "versions" / "0050_whole_pictures.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
+
+    run_db(db, scenario)
+    look, angle = f"media://{uuid4()}.png", f"media://{uuid4()}.png"
+    state = {
+        "picked": 2,
+        "looks": [
+            {"index": 1, "media_uri": f"media://{uuid4()}.png"},
+            {"index": 2, "media_uri": look},
+        ],
+        "angles": [{"name": "front_full", "media_uri": angle}],
+    }
+    sql(db, "UPDATE platform.spawns SET persona_id = %s, state = %s WHERE id = %s",
+        OTHER_CHARACTER.core.id, Jsonb(state), sid)  # fmt: skip
+    engine = sync_engine(libpq(db).replace("postgresql://", "postgresql+psycopg://"))
+    with engine.begin() as connection:
+        module._backfill(connection)
+        module._backfill(connection)  # safe to repeat
+    assert sql(db, "SELECT position, label, media_uri FROM platform.genial_pictures ORDER BY position") == [
+        (0, "Front", look), (1, "Full length", angle),
+    ]  # fmt: skip
 
 
 def test_an_archived_genial_is_never_published(db: str, tmp_path: Path) -> None:

@@ -124,6 +124,23 @@ def square_jpeg(path: Path, side: int) -> bytes:
     return data
 
 
+def whole_jpeg(path: Path, max_side: int) -> bytes:
+    """The whole image (never cropped), scaled down so that neither side is above `max_side` and
+    encoded again: nothing of the file but its pixels is kept. Raises StepFailed."""
+    scale = (
+        f"scale='min({max_side},iw)':'min({max_side},ih)'"
+        ":force_original_aspect_ratio=decrease"
+    )
+    data = _run(
+        "ffmpeg", *LOCAL_ONLY, "-i", f"file:{path}", "-frames:v", "1",
+        "-vf", scale, "-map_metadata", "-1", "-f", "image2pipe", "-c:v", "mjpeg",
+        "-q:v", "3", "pipe:1",
+    )  # fmt: skip
+    if not data:
+        raise StepFailed("ffmpeg found no image in the file")
+    return data
+
+
 def _video_info(path: Path) -> VideoInfo:
     output = _run(
         "ffprobe", *LOCAL_ONLY, "-of", "json",

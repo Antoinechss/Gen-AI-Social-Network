@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid5
 
-from sqlalchemy import and_, select, update
+from sqlalchemy import and_, delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,14 +33,14 @@ from genai_social.db.agent_tables import MediaVoiceRow, PersonaRow
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PERSONA_SCHEMA_VERSION
 from genai_social.db.places import PostgresAgentPlaces
-from genai_social.db.platform_tables import AgentAvatarRow
+from genai_social.db.platform_tables import AgentAvatarRow, GenialPictureRow
 from genai_social.db.spawn_queue import SpawnView
 from genai_social.db.spawn_tables import (
     SpawnApprovalRow,
     SpawnMediaVoiceRow,
     SpawnRow,
 )
-from genai_social.media.frames import square_jpeg
+from genai_social.media.frames import square_jpeg, whole_jpeg
 from genai_social.media.storage import SCHEME, MediaStorage
 from genai_social.places.gazetteer import gazetteer
 from genai_social.spawn.run import SpawnRun
@@ -48,6 +48,14 @@ from genai_social.spawn.run import SpawnRun
 logger = logging.getLogger(__name__)
 
 AVATAR_SIDE = 512
+PICTURE_SIDE = 1280
+"""The whole picture is at most this many pixels on a side (a phone shows it full screen)."""
+ANGLE_LABELS = {
+    "front_full": "Full length",
+    "three_quarter": "Three-quarter",
+    "side": "Side",
+    "back": "Back",
+}
 FRONT = "front.png"
 
 
@@ -73,6 +81,7 @@ class SpawnImporter:
         await asyncio.to_thread(self._files, run)
         await self._persona(persona, spawn, run)
         await self._avatar(persona)
+        await self._pictures(persona, run)
         await self._place(persona, run)
         return persona.core.id
 
@@ -135,6 +144,59 @@ class SpawnImporter:
                     set_={"name": name, "updated_at": row.excluded.updated_at},
                 )
             )
+        await self.make_picture(persona)
+
+    async def make_picture(self, persona: Persona) -> str:
+        """The genial's WHOLE picture, for the large view of its profile (the avatar stays the
+        square crop, for small round avatars): its chosen look, scaled down and encoded again,
+        in our storage and named in `agent_avatars.picture_name`. Public at the approval, with
+        the avatar. Safe to repeat. Returns its name."""
+        front = self._assets / ASSETS_ROOT / persona.core.handle / FRONT
+        data = await asyncio.to_thread(whole_jpeg, front, PICTURE_SIDE)
+        name = f"{uuid5(persona.core.id, 'picture-' + hashlib.sha256(data).hexdigest())}.jpg"
+        with self._storage.incoming() as incoming:
+            incoming.write_bytes(data)
+            self._storage.save(incoming, name)
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(AgentAvatarRow)
+                .where(AgentAvatarRow.persona_id == persona.core.id)
+                .values(picture_name=name)
+            )
+        return name
+
+    # --- The owner's whole pictures: the look, then the angles ---
+
+    async def _pictures(self, persona: Persona, run: SpawnRun) -> None:
+        """What `GET /me/genials` shows the owner as `angles`, from the moment the genial exists:
+        the chosen look whole, then the angles in turning order (private files, shown through
+        links that last ten minutes). Safe to repeat: it replaces them."""
+        rows: list[tuple[str, str]] = []
+        picked = next((look for look in run.looks if look.index == run.picked), None)
+        if picked is not None:
+            rows.append(("Front", picked.media_uri))
+        rows += [
+            (
+                ANGLE_LABELS.get(angle.name, angle.name.replace("_", " ").capitalize()),
+                angle.media_uri,
+            )
+            for angle in run.angles
+        ]
+        async with self._sessions.begin() as session:
+            await session.execute(
+                delete(GenialPictureRow).where(
+                    GenialPictureRow.persona_id == persona.core.id
+                )
+            )
+            for position, (label, uri) in enumerate(rows):
+                session.add(
+                    GenialPictureRow(
+                        persona_id=persona.core.id,
+                        position=position,
+                        label=label[:40],
+                        media_uri=uri,
+                    )
+                )
 
     # --- The place: a city or a country, never more precise ---
 
@@ -179,15 +241,20 @@ class SpawnImporter:
                 # entitled to (ADR 0043).
                 .values(published_at=self._clock(), status="active")
             )
-            avatar = await session.scalar(
-                select(AgentAvatarRow.name).where(
-                    AgentAvatarRow.persona_id == persona_id
+            names = (
+                await session.execute(
+                    select(AgentAvatarRow.name, AgentAvatarRow.picture_name).where(
+                        AgentAvatarRow.persona_id == persona_id
+                    )
                 )
-            )
+            ).one_or_none()
             await self._hand_over_voice(session, persona_id)
-        if avatar is not None:  # a failure is repaired by the media sync
-            with contextlib.suppress(Exception):
-                await public.publish(f"{SCHEME}{avatar}")
+        for name in (
+            names or ()
+        ):  # the avatar, and the whole picture: a failure is repaired
+            if name is not None:  # by the media sync
+                with contextlib.suppress(Exception):
+                    await public.publish(f"{SCHEME}{name}")
         return bool(done.rowcount)  # type: ignore[attr-defined]
 
     async def _hand_over_voice(self, session: AsyncSession, persona_id: UUID) -> None:

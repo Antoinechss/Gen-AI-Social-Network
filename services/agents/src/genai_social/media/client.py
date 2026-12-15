@@ -338,6 +338,10 @@ class PaidMediaClient(ABC):
         job = await self._run(f"{key}/voice", request, persona, step)
         assert job.output is not None  # it's generated
         await self._jobs.save_voice(self.provider, clip.sha256, job.output)
+        # A voice has no file to save, so the job is finished here: left `generated`, the
+        # Generation page took it for a job that never came back (and the alerts told it).
+        if job.status == "generated":
+            await self._jobs.save(replace(job, status="stored"))
         return job.output
 
     def _check(self, request: Request) -> None:

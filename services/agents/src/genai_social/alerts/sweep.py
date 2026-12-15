@@ -59,6 +59,10 @@ def job_alerts(jobs: list[GenJob], now: datetime, since: datetime) -> list[Alert
     found = []
     for job in needs_a_look(jobs):
         if job.stuck:
+            # Only a job that became stuck since `since`: older is old news, never told (a job
+            # that has been open for hours is on the Generation page, not on the phone).
+            if job.started_at + timedelta(seconds=job.expected_s) < since:
+                continue
             minutes = job.seconds(now) / 60
             found.append(
                 Alert(
@@ -121,10 +125,12 @@ class AlertSweep:
         since = now - timedelta(hours=rules.lookback_hours)
         events = await self._events(now, since)
         if not await self._primed():
-            await self._claim_all([a.key for a in events])
-            await self._claim(BASELINE, "digest")
+            # The first sweep ever: whatever is already wrong (a failure, a stuck job, a failed
+            # spawn, a failed run, of any kind) is recorded and not told, in ONE statement with
+            # the baseline mark, so that a restart half way can't leave it half done.
+            await self._prime([a.key for a in events])
             logger.info(
-                "alerts: baseline kept, %d earlier failure(s) not told", len(events)
+                "alerts: baseline kept, %d earlier problem(s) not told", len(events)
             )
             return 0
         sent = 0
@@ -231,9 +237,15 @@ class AlertSweep:
             )
         return claimed is not None
 
-    async def _claim_all(self, keys: list[str]) -> None:
-        for key in keys:
-            await self._claim(key, "baseline")
+    async def _prime(self, keys: list[str]) -> None:
+        rows = [{"key": key, "kind": "baseline"} for key in keys]
+        rows.append({"key": BASELINE, "kind": "digest"})
+        async with self._sessions.begin() as session:
+            await session.execute(
+                insert(AlertSentRow)
+                .values(rows)
+                .on_conflict_do_nothing(index_elements=["key"])
+            )
 
     async def _release(self, key: str) -> None:
         async with self._sessions.begin() as session:

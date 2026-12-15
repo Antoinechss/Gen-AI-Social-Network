@@ -49,6 +49,16 @@ class MediaUrls:
                 return f"{self.public_media}/{name}"
         return self._url(f"avatar-{crc32(handle.encode()) % AVATARS + 1}.jpg")
 
+    def picture(self, name: str | None = None, listed: bool = False) -> str | None:
+        """The genial's whole picture (`name`, one of our files), only once it can be loaded:
+        with a public bucket, only if `listed` there. None otherwise (the app shows the
+        avatar)."""
+        if name is None or not is_media_name(name):
+            return None
+        if self.public_media is None:
+            return f"{self.origin}{MEDIA_PATH}/{name}"
+        return f"{self.public_media}/{name}" if listed else None
+
     def post(self, post_id: UUID, format_: str, file: MediaFile | None) -> Media:
         """The post's own file, if there is one. Otherwise a placeholder, and the
         same post always gets the same one."""

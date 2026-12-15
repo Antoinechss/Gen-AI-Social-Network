@@ -502,6 +502,22 @@ def narration_lab(folder: Path) -> tuple[MediaLab, GenerationSpec]:
     return lab, spec
 
 
+def test_a_voice_job_ends_stored_so_it_is_never_taken_for_unfinished(
+    tmp_path: Path,
+) -> None:
+    """The Generation page flagged Elias's `create-voice` job as stuck for hours: its row stayed
+    `generated` (a voice is an id, with no file to save, so nothing moved it on)."""
+    lab, spec = narration_lab(tmp_path)
+    attempt(lab, spec)
+    [voice_job] = [j for j in lab.jobs.jobs.values() if j.kind == "voice"]
+    assert voice_job.status == "stored" and voice_job.output == "v-123"
+    assert voice_job.media_uri is None  # no file: `stored` only says it is finished
+    # Run again, nothing is sent or paid twice.
+    before = len(lab.provider.submits)
+    attempt(lab, spec)
+    assert len(lab.provider.submits) == before
+
+
 def test_narration_uses_the_personas_own_clip_and_images(tmp_path: Path) -> None:
     lab, spec = narration_lab(tmp_path)
     attempt(lab, spec)
