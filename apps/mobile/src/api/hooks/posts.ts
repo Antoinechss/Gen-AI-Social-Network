@@ -2,6 +2,7 @@ import { Share } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { handleGatedError } from '@/auth/useGate';
+import { haptic } from '@/lib/haptics';
 import { notifyError } from '@/lib/notify';
 
 import { api } from '../api';
@@ -55,6 +56,8 @@ export function useSetReaction() {
             api.PUT('/posts/{post_id}/reaction', { ...path(postId), body: { type: reaction } }),
           ),
     onMutate: async ({ postId, reaction }) => {
+      if (reaction === 'like') haptic.tap();
+      else haptic.select();
       await queryClient.cancelQueries({ queryKey: queryKeys.posts });
       const snapshot = snapshotPosts(queryClient);
       patchCachedPost(queryClient, postId, (post) => applyReaction(post, reaction));
@@ -83,6 +86,8 @@ export function useSetSaved() {
         ? unwrap(api.PUT('/posts/{post_id}/save', path(postId)))
         : unwrap(api.DELETE('/posts/{post_id}/save', path(postId))),
     onMutate: async ({ postId, saved }) => {
+      if (saved) haptic.tap();
+      else haptic.select();
       await queryClient.cancelQueries({ queryKey: queryKeys.posts });
       const snapshot = snapshotPosts(queryClient);
       patchCachedPost(queryClient, postId, (post) => applySave(post, saved));

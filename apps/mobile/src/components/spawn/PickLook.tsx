@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { Spawn } from '@/api/types';
 import { Button, Text, Tap } from '@/components/ui';
+import { haptic } from '@/lib/haptics';
 import { colors, radius, space } from '@/theme';
 
 import { LookImage } from './LookImage';
@@ -113,7 +114,9 @@ export function PickLook({
           title={busy ? 'One moment…' : 'Use this look and voice'}
           disabled={lookId === null || voiceId === null || busy}
           onPress={() => {
-            if (lookId && voiceId) onConfirm({ look_id: lookId, voice_id: voiceId });
+            if (!lookId || !voiceId) return;
+            haptic.success();
+            onConfirm({ look_id: lookId, voice_id: voiceId });
           }}
         />
         <Button
@@ -140,6 +143,7 @@ export function PickLook({
           start={viewing}
           chosenId={lookId}
           onChoose={(id) => {
+            haptic.select();
             setLook(id);
             setViewing(null);
           }}
