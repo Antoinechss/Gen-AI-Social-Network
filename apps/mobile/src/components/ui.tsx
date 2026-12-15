@@ -2,7 +2,7 @@
  * Genials UI kit v0. Screens compose these; colours, radii and type come from
  * src/theme/tokens.ts only.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -18,7 +18,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import Animated from 'react-native-reanimated';
+
 import { describeError } from '@/api/errors';
+import { usePressSpring } from '@/lib/usePressSpring';
 import { colors, fonts, fontSize, radius, space, stateIconSize, touchTarget } from '@/theme';
 
 import { GradientView } from './brand/GradientView';
@@ -27,24 +30,40 @@ import { Photo } from './Photo';
 
 // ---------------------------------------------------------------- press feedback
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 /**
- * A Pressable that dims while a finger is on it, the way iOS controls answer a touch. Every
- * tappable that isn't a Button or an IconButton (which dim themselves) uses it, so the whole
- * app answers a touch the same way. `pressedOpacity` is lower for small controls and higher
- * for big pictures. Opacity isn't motion, so reduced motion changes nothing here.
+ * A Pressable that answers a touch the way iOS controls do: it dims while a finger is on it
+ * and gives a little (shrinks a touch, springs back). Every tappable is a `Tap`, or a Button or
+ * IconButton (built on it), so the whole app answers alike. `pressedOpacity` is lower for small
+ * controls and higher for big pictures; `pressedScale` is 1 for things that must not move.
+ * Under reduced motion only the dimming remains.
  */
 export function Tap({
   style,
   pressedOpacity = 0.6,
+  pressedScale = 0.97,
+  onPressIn,
+  onPressOut,
   ...props
-}: PressableProps & { pressedOpacity?: number }) {
+}: PressableProps & { pressedOpacity?: number; pressedScale?: number }) {
+  const [pressed, setPressed] = useState(false);
+  const spring = usePressSpring(pressedScale);
+  const resolved = typeof style === 'function' ? style({ pressed, hovered: false }) : style;
   return (
-    <Pressable
+    <AnimatedPressable
       {...props}
-      style={(state) => [
-        typeof style === 'function' ? style(state) : style,
-        state.pressed && { opacity: pressedOpacity },
-      ]}
+      onPressIn={(event) => {
+        setPressed(true);
+        spring.pressIn();
+        onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        setPressed(false);
+        spring.pressOut();
+        onPressOut?.(event);
+      }}
+      style={[resolved, pressed && { opacity: pressedOpacity }, spring.style]}
     />
   );
 }
@@ -122,15 +141,15 @@ export function Button({
     </>
   );
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       {...props}
-      style={({ pressed }) => [
+      style={[
         styles.button,
         variant === 'primary' && styles.buttonPrimary,
         variant === 'secondary' && styles.buttonSecondary,
         variant === 'danger' && styles.buttonDanger,
-        (pressed || props.disabled) && styles.pressed,
+        props.disabled && styles.pressed,
         style,
       ]}
     >
@@ -142,7 +161,7 @@ export function Button({
         />
       ) : null}
       {content}
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -164,14 +183,15 @@ export function IconButton({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
+      pressedScale={0.9}
       {...props}
-      style={({ pressed }) => [styles.iconButton, pressed && styles.pressed, style]}
+      style={[styles.iconButton, style]}
     >
       <Icon name={icon} size={size} color={color} filled={filled} />
-    </Pressable>
+    </Tap>
   );
 }
 
