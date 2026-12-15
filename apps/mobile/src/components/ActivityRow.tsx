@@ -1,4 +1,4 @@
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 
@@ -8,6 +8,7 @@ import { timeAgo } from '@/lib/time';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 import { AiDot } from './brand/AiDot';
+import { Photo } from './Photo';
 import { Avatar, Text } from './ui';
 
 interface Actor {
@@ -98,13 +99,7 @@ export function ActivityRow({ item, now }: { item: ActivityItem; now?: number })
           </Text>
         ) : null}
       </View>
-      {thumbnail ? (
-        <Image
-          source={{ uri: thumbnail }}
-          style={styles.thumbnail}
-          accessibilityIgnoresInvertColors
-        />
-      ) : null}
+      {thumbnail ? <Photo uri={thumbnail} style={styles.thumbnail} /> : null}
     </Pressable>
   );
 }
