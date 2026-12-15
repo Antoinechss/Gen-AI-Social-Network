@@ -1,0 +1,103 @@
+"""The line every voice sample of a spawn says (ADR 0036, amended 2026-12-15).
+
+One short line in the character's own voice, written from the persona (its personality and the
+start of its story) by the cheap model, once per spawn: the three samples, and the new ones the
+person may ask for, all say it, so they can be compared. It replaces one generic text that
+every character used to say. If no valid line can be written, the configured neutral text is
+used (a model failure never stops the voices).
+"""
+
+import logging
+import re
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.schemas.persona import Persona
+from genai_social.spawn.config import VoiceConfig
+from genai_social.spawn.expand import SpawnLLM
+from genai_social.spawn.form import EMAIL, HANDLE_AT, PHONE, URL, SpawnForm
+
+logger = logging.getLogger(__name__)
+
+STEP = "SpawnVoiceLine"
+"""The name in the cost ledger, and the cap on its output in config/llm_models.toml."""
+
+SYSTEM = """You write the few sentences a fictional cartoon character says, out loud, in a voice test.
+
+Write ONE short spoken line, 2 or 3 sentences, between {low} and {high} characters, in the first
+person, in this character's own way of speaking, about something from their story. Let a little
+emotion in it (a laugh, a hesitation, surprise), written as plain words, never as stage
+directions or in brackets. It is read aloud: no emoji, no hashtags, no lists.
+
+Never name a real person, a brand, a company, a product, a song or a film, and never give a
+website, a handle or a number. Do not describe the voice or the accent. Answer with the line only."""
+
+
+class VoiceLine(BaseModel):
+    """What the model writes."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    text: str = Field(
+        description="The spoken line: 2 or 3 short sentences in the character's voice, "
+        "plain words only."
+    )
+
+    @field_validator("text")
+    @classmethod
+    def _spoken(cls, text: str) -> str:
+        text = " ".join(text.split())
+        if any(pattern.search(text) for pattern in (URL, EMAIL, PHONE, HANDLE_AT)):
+            raise ValueError("a spoken line has no address, handle or number")
+        if any(mark in text for mark in "[]{}<>#*_"):
+            raise ValueError("a spoken line has no markup or stage directions")
+        return text
+
+
+def names_accent(voice_line: str, config: VoiceConfig) -> bool:
+    """Whether the person's own voice line already names an accent (or where the voice is
+    from), in which case none is added to the prompt."""
+    words = "|".join(re.escape(word) for word in config.accent_words)
+    return re.search(rf"\b(?:{words})\b", voice_line, re.IGNORECASE) is not None
+
+
+def prompt_for(persona: Persona, form: SpawnForm) -> str:
+    traits = ", ".join(persona.core.personality_traits)
+    return (
+        f"Character: {form.name}.\n"
+        f"Personality: {form.personality}\n"
+        f"Traits: {traits}\n"
+        f"Tone: {persona.core.tone}\n"
+        f"The start of their story: {form.story}\n"
+    )
+
+
+def fits(line: VoiceLine, config: VoiceConfig) -> bool:
+    return config.line_min_chars <= len(line.text) <= config.line_max_chars
+
+
+async def write_line(
+    llm: SpawnLLM, persona: Persona, form: SpawnForm, config: VoiceConfig
+) -> str:
+    """The line for this character, or the neutral text if the model could not write a valid
+    one (budget and transient errors are raised: they are not a reason to change the text)."""
+    try:
+        line = await llm.generate_for(
+            persona_id=None,
+            profile="default",
+            step=STEP,
+            tier="cheap",
+            system=SYSTEM.format(low=config.line_min_chars, high=config.line_max_chars),
+            prompt=prompt_for(persona, form),
+            output_type=VoiceLine,
+        )
+    except StepFailed as exc:
+        logger.warning("no voice line written (%s): the neutral text is used", exc)
+        return config.text
+    if not fits(line, config):
+        logger.warning(
+            "the voice line is %d characters: the neutral text is used", len(line.text)
+        )
+        return config.text
+    return line.text

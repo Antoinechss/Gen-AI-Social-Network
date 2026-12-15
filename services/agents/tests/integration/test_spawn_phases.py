@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.ports import TransientError
 from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions
@@ -205,6 +206,107 @@ def test_try_again_makes_three_new_looks_and_keeps_the_voices(
         db,
         "SELECT set_number, current, count(*) FROM platform.spawn_looks GROUP BY 1, 2 ORDER BY 1",
     ) == [(1, False, 3), (2, True, 3)]
+
+
+class DesignerThatFailsAfterTheFirst:
+    """The voice model answers once, then fails for good."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+
+    async def design(self, prompt: str, text: str, *, attempt: int, limit: int) -> Any:
+        if attempt:
+            raise StepFailed("the voice model refused")
+        return await self.inner.design(prompt, text, attempt=attempt, limit=limit)
+
+
+def test_new_voices_make_three_new_voices_and_keep_the_looks(
+    db: str, tmp_path: Path
+) -> None:
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        await switch_on(sessions)
+        queue = SpawnQueue(sessions)
+        await phases(sessions, tmp_path).run(sid, "looks", 0)
+        looks = sql(db, "SELECT id FROM platform.spawn_looks ORDER BY position")
+        voices = sql(db, "SELECT id FROM platform.spawn_voices ORDER BY position")
+        assert await queue.request_voices(sid, NOW) == "queued"  # POST .../voices
+        assert row_of(db, sid, "status", "queued_phase", "voice_tries_left") == (
+            "creating",
+            "voices",
+            1,
+        )
+        assert await phases(sessions, tmp_path).run(sid, "voices", 1) == "done"
+        assert await phases(sessions, tmp_path).run(sid, "voices", 1) == "stale"
+        assert sql(db, "SELECT id FROM platform.spawn_looks ORDER BY position") == looks
+        new = sql(db, "SELECT id FROM platform.spawn_voices ORDER BY position")
+        assert len(new) == 3 and not set(new) & set(voices)  # replaced, not added
+
+    run_db(db, scenario)
+    # Back at the pick, for another 72 hours; the looks' tries are not touched.
+    assert row_of(
+        db, sid, "status", "step", "tries_used", "queued_phase", "voice_tries_left"
+    ) == ("looks_ready", None, 1, None, 1)
+    [expires] = row_of(db, sid, "expires_at")
+    assert expires == NOW + timedelta(hours=72)
+    [(state,)] = sql(db, "SELECT state FROM platform.spawns")
+    assert state["voice_text"] and state["attempts"]["voices"] == 1  # type: ignore[index]
+
+
+def test_voices_that_could_not_be_made_leave_the_pick_as_it_was(
+    db: str, tmp_path: Path
+) -> None:
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        await switch_on(sessions)
+        made = fake_spawner(sessions, tmp_path)
+        made.designer = lambda run_id: DesignerThatFailsAfterTheFirst(  # type: ignore[assignment,return-value]
+            fake_spawner(sessions, tmp_path).designer(run_id)  # type: ignore[misc]
+        )
+        await phases(sessions, tmp_path, spawner=made).run(sid, "looks", 0)
+        before = sql(db, "SELECT id FROM platform.spawn_voices ORDER BY position")
+        await SpawnQueue(sessions).request_voices(sid, NOW)
+        assert (
+            await phases(sessions, tmp_path, spawner=made).run(sid, "voices", 1)
+            == "done"
+        )
+        assert (
+            sql(db, "SELECT id FROM platform.spawn_voices ORDER BY position") == before
+        )
+
+    run_db(db, scenario)
+    # Not failed and not refunded: the spawner has what it had, and the try is spent.
+    assert row_of(db, sid, "status", "ticket", "voice_tries_left") == (
+        "looks_ready",
+        "held",
+        1,
+    )
+
+
+def test_new_voices_are_only_asked_for_at_the_pick_and_twice(
+    db: str, tmp_path: Path
+) -> None:
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        await switch_on(sessions)
+        queue = SpawnQueue(sessions)
+        assert await queue.request_voices(sid, NOW) == "not_ready"  # still creating
+        await phases(sessions, tmp_path).run(sid, "looks", 0)
+        for seq in (1, 2):
+            assert await queue.request_voices(sid, NOW) == "queued"
+            assert await phases(sessions, tmp_path).run(sid, "voices", seq) == "done"
+        assert await queue.request_voices(sid, NOW) == "no_tries_left"
+        assert await queue.request_voices(sid, NOW + timedelta(days=4)) == "expired"
+
+    run_db(db, scenario)
+    assert row_of(db, sid, "status", "voice_tries_left", "tries_used") == (
+        "looks_ready",
+        0,
+        1,
+    )
 
 
 def test_looks_that_never_pass_the_check_fail_the_spawn_and_refund_it(

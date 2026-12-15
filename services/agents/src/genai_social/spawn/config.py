@@ -66,7 +66,15 @@ class VoiceConfig(_Strict):
     samples: int = Field(ge=1, le=5)
     """The most samples kept from the provider's answer."""
     text: str = Field(min_length=100, max_length=1000)
-    """What every sample says (eleven-v3 takes 100 to 1000 characters)."""
+    """What the samples say only if no line could be written for the character (eleven-v3
+    takes 100 to 1000 characters)."""
+    line_min_chars: int = Field(ge=100, le=1000)
+    line_max_chars: int = Field(ge=100, le=1000)
+    """The length of the line written for the character."""
+    default_accent: str = Field(min_length=3)
+    """The accent the voice prompt states when the person's voice line names none."""
+    accent_words: tuple[str, ...] = Field(min_length=1)
+    """What in the person's voice line counts as naming an accent."""
 
 
 class IntroConfig(_Strict):

@@ -56,8 +56,9 @@ STEPS = (
 )
 FAILURES = ("looks_failed", "provider_error", "timed_out", "busy", "cancelled")
 TICKETS = ("held", "consumed", "released", "refunded")
-PHASES = ("looks", "finish", "intro")
-"""What the dispatcher starts: one short workflow per queued phase."""
+PHASES = ("looks", "finish", "intro", "voices")
+"""What the dispatcher starts: one short workflow per queued phase. `voices` makes a new set of
+voice samples (the spawner asked for new voices)."""
 INTRO_STATUSES = ("pending", "making", "in_review", "remake", "approved", "rejected")
 JOB_KINDS = ("image", "video", "voice", "speech", "music")
 JOB_STATUSES = ("sending", "sent", "generated", "stored", "failed", "moderated")
@@ -115,6 +116,7 @@ class SpawnRow(Base):
         ),
         CheckConstraint("tries_used BETWEEN 0 AND tries_max", name="tries"),
         CheckConstraint("tries_max >= 1", name="tries_max"),
+        CheckConstraint("voice_tries_left >= 0", name="voice_tries"),
         CheckConstraint("intro_remakes_left BETWEEN 0 AND 1", name="remakes"),
         CheckConstraint("extra_cap_usd >= 0", name="extra_cap"),
         # One active spawn a user: the insert and the check are one statement.
@@ -169,6 +171,8 @@ class SpawnRow(Base):
     """Reserved when the persona is drafted, against agents and people."""
     tries_used: Mapped[int] = mapped_column(SmallInteger, server_default="0")
     tries_max: Mapped[int] = mapped_column(SmallInteger, server_default="3")
+    voice_tries_left: Mapped[int] = mapped_column(SmallInteger, server_default="2")
+    """How many more times the spawner may ask for new voices (contract `new_voices_left`)."""
     chosen_look_id: Mapped[UUID | None] = mapped_column(
         _fk("spawn_looks.id", "SET NULL", use_alter=True)
     )

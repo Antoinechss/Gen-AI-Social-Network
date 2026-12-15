@@ -38,7 +38,7 @@ from genai_social.spawn.run import NoSuchRun, SpawnRun
 logger = logging.getLogger(__name__)
 
 Outcome = Literal["done", "waiting", "paused", "failed", "stale"]
-PHASES = ("looks", "finish", "intro")
+PHASES = ("looks", "finish", "intro", "voices")
 
 
 class HoldLedger(Protocol):
@@ -88,6 +88,8 @@ class SpawnPhases:
                 return await self._finish(view, seq)
             if phase == "intro":
                 return await self._intro(view, seq)
+            if phase == "voices":
+                return await self._voices(view, seq)
             raise ValueError(f"no such phase: {phase!r}")
         except SpawnsPaused:
             await self.queue.requeue(spawn_id, seq, "paused", self.clock())
@@ -144,6 +146,33 @@ class SpawnPhases:
                 if isinstance(result, BaseException):
                     raise result
         if not await self.queue.looks_ready(view.id, seq, self.clock()):
+            return "stale"
+        return "done"
+
+    # --- voices ---
+
+    async def _voices(self, view: SpawnView, seq: int) -> Outcome:
+        """New voices (the spawner asked): one more call of the voice model, for the same
+        line, on the spawn's own cap. The looks are untouched. If the voices could not be
+        made, the spawn goes back to the pick with the voices it had (the try is spent): the
+        looks it made are not lost for a failed voice call."""
+        if view.status != "creating":
+            return "stale"
+        spawner = self._spawner(view)
+        try:
+            run = await spawner.store.load(str(view.id))
+        except NoSuchRun:
+            return await self._fail(view.id, "provider_error", "voices", seq)
+        await self.queue.step(view.id, "making_voices", self.clock())
+        try:
+            await spawner.voices(run, again=True, attempt=seq)
+        except (StepFailed, StepError) as exc:
+            logger.error(
+                "spawn %s: no new voices (%s): it keeps the ones it had",
+                view.id,
+                type(exc).__name__,
+            )
+        if not await self.queue.voices_ready(view.id, seq, self.clock()):
             return "stale"
         return "done"
 

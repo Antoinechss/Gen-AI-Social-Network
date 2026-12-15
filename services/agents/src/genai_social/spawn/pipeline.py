@@ -50,6 +50,7 @@ from genai_social.spawn.run import (
     spawn_uuid,
 )
 from genai_social.spawn.style import StyleStep, Subject
+from genai_social.spawn.voice_line import names_accent, write_line
 from genai_social.spawn.voices import VoiceDesigner
 
 logger = logging.getLogger(__name__)
@@ -352,25 +353,36 @@ class Spawner:
 
     # --- 6: the voice: samples to pick from, or a clip of one's own ---
 
-    async def voices(self, run: SpawnRun, *, again: bool = False) -> SpawnRun:
+    async def voices(
+        self, run: SpawnRun, *, again: bool = False, attempt: int | None = None
+    ) -> SpawnRun:
         """Samples of a voice made from the form's one-line description (ADR 0036):
         eleven-v3, up to `voice.samples` from one call, and Qwen only if it fails. The
         spawner listens and picks one (`pick_voice`). `again` pays for a new call; a
-        step that is done is never paid twice."""
+        step that is done is never paid twice. `attempt` (the server's phase number) is the
+        attempt itself instead of one more than the last: the phase that asks for new voices
+        can be run again by Temporal and then continues the same job."""
         if self.designer is None:
             raise StepError("this backend can't design a voice")
         if run.voice is not None:
             raise StepError("a voice is picked already")
         if run.voice_options and not again:
             raise StepError("the samples are made: pick one, or pass --again")
-        if again:
+        if attempt is not None:
+            run.attempts["voices"] = attempt
+        elif again:
             self._new_attempt(run, "voices")
         self._paying(run, "voices")
         voice = self.config.voice
         try:
+            if not run.voice_text:
+                run.voice_text = await write_line(
+                    self.llm, run.persona, run.form, voice
+                )
+                await self._settle(run)  # paid for: never written (and paid) twice
             made = await self.designer(run.run_id).design(
                 self._voice_prompt(run),
-                voice.text,
+                run.voice_text,
                 attempt=run.attempts.get("voices", 0),
                 limit=voice.samples,
             )
@@ -437,16 +449,22 @@ class Spawner:
         await self.store.save(run)
         return run
 
-    @staticmethod
-    def _voice_prompt(run: SpawnRun) -> str:
+    def _voice_prompt(self, run: SpawnRun) -> str:
         """The age and gender, then the person's own voice line; the persona file's
         longer description is added when that is too short for the model (20
-        characters)."""
+        characters). Always ends with an accent: the person's own if the voice line names
+        one, else the default (eleven-v3 picks one at random, and gave an Indian accent to
+        the first real spawn)."""
+        voice = self.config.voice
         lead = who(run.form)
         line = run.form.voice.strip()
         prompt = f"{lead}. {line}" if lead else line
         if len(prompt) < MIN_VOICE_PROMPT:
             prompt = f"{prompt}. {run.persona.module.voice.voice_description}"
+        if not names_accent(line, voice):
+            prompt = (
+                f"{prompt.rstrip('. ')}. Speaks with a {voice.default_accent} accent."
+            )
         return prompt
 
     async def attach_voice(self, run: SpawnRun, clip: Path, source: str) -> SpawnRun:

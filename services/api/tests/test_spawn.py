@@ -134,6 +134,7 @@ def test_a_form_is_kept_queued_with_a_held_ticket(
     assert (created["step"], created["failure_reason"]) == ("queued", None)
     assert created["looks"] == [] and created["voices"] == []
     assert (created["tries_used"], created["tries_max"]) == (0, 3)
+    assert created["new_voices_left"] == 2
     assert (created["ticket"], created["genial"]) == ("held", None)
     status, step, phase, seq, claimed, verdict, show, key = row(
         world,
@@ -646,6 +647,53 @@ def test_try_again_after_expiry_and_for_a_stranger(
     api.post(f"/spawn/genials/{spawn_id}/looks", ana.token, status=404)
     looks_ready(world, spawn_id, hours=-1)  # its 72 hours have gone
     problem = api.post(f"/spawn/genials/{spawn_id}/looks", sam.token, status=409)
+    assert problem["code"] == "spawn_expired"
+
+
+# --- POST /spawn/genials/{id}/voices ---
+
+
+def test_new_voices_queue_the_voices_phase_and_keep_the_looks_tries(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    sam = world.user("sam")
+    spawn_id, looks, _ = ready(api, world, media_dir, sam.token)
+    before = api.get(f"/spawn/genials/{spawn_id}", sam.token)
+    assert (before["new_voices_left"], len(before["looks"])) == (2, len(looks))
+    again = api.post(f"/spawn/genials/{spawn_id}/voices", sam.token, status=202)
+    assert (again["status"], again["step"]) == ("creating", "queued")
+    assert again["voices"] == [] and again["new_voices_left"] == 1
+    assert again["tries_used"] == before["tries_used"]  # the looks' tries are not used
+    assert row(world, spawn_id, "queued_phase", "phase_seq", "expires_at") == (
+        "voices",
+        1,
+        None,
+    )
+    # It is creating now, so asking again is too early.
+    problem = api.post(f"/spawn/genials/{spawn_id}/voices", sam.token, status=409)
+    assert problem["code"] == "spawn_not_ready"
+
+
+def test_two_new_sets_of_voices_in_all(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    sam = world.user("sam")
+    spawn_id, _, _ = ready(api, world, media_dir, sam.token)
+    world.sql("UPDATE platform.spawns SET voice_tries_left = 0 WHERE id = %s", spawn_id)
+    problem = api.post(f"/spawn/genials/{spawn_id}/voices", sam.token, status=409)
+    assert problem["code"] == "no_tries_left"
+    seen = api.get(f"/spawn/genials/{spawn_id}", sam.token)
+    assert seen["new_voices_left"] == 0
+
+
+def test_new_voices_after_expiry_and_for_a_stranger(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    sam, ana = world.user("sam"), world.user("ana")
+    spawn_id, _, _ = ready(api, world, media_dir, sam.token)
+    api.post(f"/spawn/genials/{spawn_id}/voices", ana.token, status=404)
+    looks_ready(world, spawn_id, hours=-1)  # its 72 hours have gone
+    problem = api.post(f"/spawn/genials/{spawn_id}/voices", sam.token, status=409)
     assert problem["code"] == "spawn_expired"
 
 

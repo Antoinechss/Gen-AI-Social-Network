@@ -20,7 +20,7 @@ from genai_social.settings import Settings
 from genai_social.spawn.__main__ import parse_args, run_command
 from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.estimate import estimate
-from genai_social.spawn.fakes import FakeVoiceDesigner
+from genai_social.spawn.fakes import FAKE_VOICE_LINE, FakeVoiceDesigner
 from genai_social.spawn.pipeline import StepError
 from genai_social.spawn.run import RunStore
 from genai_social.spawn.voices import (
@@ -273,11 +273,19 @@ def test_the_spawner_listens_and_picks_one(tmp_path: Path) -> None:
     assert [o.index for o in made.voice_options] == [1, 2, 3]
     [asked] = designers.designers[made.run_id].asked
     # the age and gender the person gave, then their own voice line
-    assert (
-        asked[0]
-        == "A 24-year-old woman. bright, quick, laughs at herself, slightly breathless"
+    # and always an accent: eleven-v3 picks one at random otherwise
+    assert asked[0] == (
+        "A 24-year-old woman. bright, quick, laughs at herself, slightly breathless. "
+        "Speaks with a American English accent."
     )
-    assert asked[1] == lab.config.voice.text and made.voice is None
+    # the line is written for this character, once, and kept in the run
+    assert asked[1] == FAKE_VOICE_LINE == made.voice_text and made.voice is None
+    assert (
+        lab.config.voice.line_min_chars
+        <= len(asked[1])
+        <= lab.config.voice.line_max_chars
+    )
+    assert lab.llm.calls.count("SpawnVoiceLine") == 1
     run(lab.spawner.pick_voice(made, 2))
     assert made.voice_picked == 2 and made.voice is not None
     assert "sample 2" in made.voice.source
@@ -318,7 +326,8 @@ def test_the_voice_prompt_has_the_age_and_the_gender_of_any_kind(
     made = run(lab.spawner.new(form(age=31, gender="non-binary", voice="dry and slow")))
     run(lab.spawner.voices(made))
     assert designers.designers[made.run_id].asked[0][0] == (
-        "A 31-year-old non-binary person. dry and slow"
+        "A 31-year-old non-binary person. dry and slow. "
+        "Speaks with a American English accent."
     )
 
 
@@ -331,8 +340,9 @@ def test_a_prompt_too_short_for_the_model_gets_the_longer_description(
         age=18, gender="m", voice="x"
     )  # "A 18-year-old m. x": 18 characters
     prompt = lab.spawner._voice_prompt(made)
-    assert prompt.endswith(made.persona.module.voice.voice_description)
+    assert made.persona.module.voice.voice_description in prompt
     assert prompt.startswith("A 18-year-old m. x. ")
+    assert prompt.endswith("Speaks with a American English accent.")
 
 
 def test_a_backend_without_a_designer_says_so(tmp_path: Path) -> None:
@@ -340,6 +350,44 @@ def test_a_backend_without_a_designer_says_so(tmp_path: Path) -> None:
     made = run(lab.spawner.new(form()))
     with pytest.raises(StepError, match="can't design"):
         run(lab.spawner.voices(made))
+
+
+def test_an_accent_the_person_named_is_not_overridden(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    for line in (
+        "a soft Scottish accent, calm",
+        "bright, with a Brazilian lilt",
+        "slow, dry, southern drawl",
+        "ACCENT: none really, just quick",
+    ):
+        made.form = form(voice=line)
+        prompt = lab.spawner._voice_prompt(made)
+        assert "American English" not in prompt and line in prompt
+    for line in (
+        "bright, quick, laughs at herself",
+        "warm and unhurried, English teacher",
+    ):
+        made.form = form(voice=line)
+        assert lab.spawner._voice_prompt(made).endswith(
+            "Speaks with a American English accent."
+        )
+
+
+def test_new_voices_say_the_same_line_and_a_phase_run_twice_pays_once(
+    tmp_path: Path,
+) -> None:
+    lab, designers = lab_with_designer(tmp_path)
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.voices(made))
+    first = made.voice_text
+    run(lab.spawner.voices(made, again=True, attempt=4))  # the phase with number 4
+    run(lab.spawner.voices(made, again=True, attempt=4))  # run again by Temporal
+    asked = designers.designers[made.run_id].asked
+    assert [a[2] for a in asked] == [0, 4, 4]  # the same attempt: the same job key
+    assert {a[1] for a in asked} == {first}  # one line, written once
+    assert lab.llm.calls.count("SpawnVoiceLine") == 1
+    assert made.attempts["voices"] == 4 and made.voice_picked is None
 
 
 # --- the estimate ---
@@ -354,9 +402,10 @@ def test_the_estimate_lists_eleven_and_the_fallback_that_may_not_run() -> None:
         f"fal/{QWEN}",
     ]
     assert [line.count for line in lines] == [1, 1, 2]
-    assert lines[0].each_usd == Decimal("0.0204") and "only if" not in lines[0].what
+    # priced by the characters: the longest line the character can be given
+    assert lines[0].each_usd == Decimal("0.032") and "only if" not in lines[0].what
     assert "top-up" in lines[1].what and "only if" in lines[1].what
-    assert lines[2].each_usd == Decimal("0.01836") and "only if" in lines[2].what
+    assert lines[2].each_usd == Decimal("0.0288") and "only if" in lines[2].what
     assert estimate("voices", None, load_spawn_config(), Settings()) == []  # fake
 
 
@@ -389,9 +438,9 @@ def test_voices_without_a_cap_prints_the_estimate_and_sends_nothing(
     assert command(tmp_path, "new", str(form_file))[0] == 0
     code, lines = command(tmp_path, "--paid", "voices", media_backend="fal")
     text = "\n".join(lines)
-    assert code == 2 and f"fal/{ELEVEN}: 1 call(s) x USD 0.0204" in text
+    assert code == 2 and f"fal/{ELEVEN}: 1 call(s) x USD 0.0320" in text
     assert f"fal/{QWEN}: 2 call(s)" in text and "top-up" in text
-    assert "estimated total: USD 0.0775" in text  # the worst case, every "only if"
+    assert "estimated total: USD 0.1216" in text  # the worst case, every "only if"
     assert "--max-usd" in text
     state = run(RunStore(tmp_path / "runs").load(RunStore(tmp_path / "runs").latest()))
     assert state.voice_options == []  # nothing was sent
