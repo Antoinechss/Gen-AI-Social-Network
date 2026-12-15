@@ -21,7 +21,7 @@ from genai_social.agents.schemas.drafting import (
     TextCritique,
 )
 from genai_social.agents.schemas.loop import GenerationSpec, MediaType
-from tests.helpers import text_critique
+from tests.helpers import spoken, text_critique
 
 LIMITS = VideoLimits(
     provider="a-range",
@@ -34,7 +34,7 @@ LIMITS = VideoLimits(
 
 
 def words(count: int) -> str:
-    return " ".join(["word"] * count)
+    return spoken(count)
 
 
 # --- Limits ---

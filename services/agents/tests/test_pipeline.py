@@ -54,10 +54,11 @@ from tests.helpers import (
     plan,
     run,
     setup,
+    spoken,
     text_critique,
 )
 
-MOST_WORDS = " ".join(["word"] * 40)  # 25 s x 60% x 2.7 words a second (ADR 0046)
+MOST_WORDS = spoken(40)  # 25 s x 60% x 2.7 words a second (ADR 0046)
 
 # --- Order ---
 
@@ -129,7 +130,7 @@ def test_only_the_fact_check_final_spec_and_media_critique_use_frontier() -> Non
         "FindPages1": "mid",
         "FindPages2": "mid",
         "GroundedResearch": "mid",
-        "DraftText": "mid",
+        "DraftText": "frontier",  # a spoken video: a better model writes what is said
         "FactCheck": "frontier",
         "WriteSpec": "frontier",
         "TextCritique": "mid",
@@ -265,10 +266,10 @@ def test_the_fact_check_only_sees_the_quotes_and_the_words() -> None:
 
 
 def test_the_text_critique_sees_the_plan_words_and_spec_but_no_media() -> None:
-    fakes = setup(EMBODIED, PostDraft(caption="Final words.", narration="Hello all."))
+    fakes = setup(EMBODIED, PostDraft(caption="Final words.", narration=SPOKEN_LINE))
     run(EMBODIED, fakes)
     [prompt] = fakes.llm.prompts(TextCritique)
-    for seen in (plan().angle, "Final words.", "Hello all.", VISUAL.prompt):
+    for seen in (plan().angle, "Final words.", SPOKEN_LINE, VISUAL.prompt):
         assert seen in prompt
     assert "fake://media" not in prompt
     assert plan().caption_draft not in prompt  # replaced by the final caption
@@ -408,14 +409,14 @@ def test_narration_that_is_too_long_is_sent_back_to_the_model() -> None:
 
 def test_the_voice_always_comes_from_the_persona() -> None:
     persona = EMBODIED
-    fakes = setup(persona, PostDraft(caption="c", narration="Hello.", duration_s=25))
+    fakes = setup(persona, PostDraft(caption="c", narration=SPOKEN_LINE, duration_s=25))
     run(persona, fakes)
     [spec] = fakes.media.specs
     assert spec.voice == persona.module.voice
     assert spec.voice is not None and spec.voice.voice_id == VOICE["voice_id"]
     assert (spec.audio, spec.narration_script, spec.duration_s) == (
         "narration",
-        "Hello.",
+        SPOKEN_LINE,
         25,
     )
 

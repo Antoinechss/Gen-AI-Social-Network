@@ -8,6 +8,7 @@ import hashlib
 import logging
 from typing import cast
 
+from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.reasoning.added_prompt import added_prompt
 from genai_social.agents.reasoning.claims import check_claims
 from genai_social.agents.reasoning.context import (
@@ -40,6 +41,7 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import GenerationSpec, PostPlan, Slide
 from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.script import SCRIPT_BRIEF
 
 logger = logging.getLogger(__name__)
 
@@ -292,6 +294,15 @@ CHARS_PER_WORD = 6
 """With its space, in a visual description."""
 
 
+def _script_brief(limits: VideoLimits) -> str:
+    """How the narration is written (agents/script.py): one monologue, then split by code."""
+    return "The narration is " + SCRIPT_BRIEF.format(
+        sentences="2 to 4",
+        words=limits.max_spoken_words(limits.default_duration_s),
+        rate=limits.spoken_words_per_second,
+    )
+
+
 class DraftText(DepsStep):
     """Write the final caption and narration."""
 
@@ -306,10 +317,12 @@ class DraftText(DepsStep):
             limits=limits,
             style=style,
         )
+        spoken_video = rules.has_voice and plan.format == "video"
         parts = [
             "Write the final caption and narration of this post.",
             style.caption,
             f"{SPOKEN_STYLE} {AVOID}" if rules.has_voice else AVOID,
+            _script_brief(limits) if spoken_video else "",
             f"Plan (JSON):\n{_plan_json(plan)}",
             f"Rough caption, to improve: {plan.caption_draft}",
             _draft_rules(rules),
@@ -333,7 +346,8 @@ class DraftText(DepsStep):
         draft = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
-            tier="mid",
+            # What is said out loud is what a video is judged on: a better model writes it.
+            tier="frontier" if spoken_video else "mid",
             system=persona_system_prompt(ctx.persona),
             prompt="\n".join(part for part in parts if part),
             output_type=PostDraft,

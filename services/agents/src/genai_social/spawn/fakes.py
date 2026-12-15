@@ -16,8 +16,9 @@ from genai_social.moderation.schema import Kind, SpawnVerdict, Verdict
 from genai_social.spawn.check import LookVerdict
 from genai_social.spawn.config import IntroConfig
 from genai_social.spawn.expand import PersonaDraft
-from genai_social.spawn.intro import IntroPlan, IntroShot
+from genai_social.spawn.intro import DraftShot, IntroPlan, IntroPlanDraft, IntroShot
 from genai_social.spawn.run import CostLine
+from genai_social.spawn.script import Monologue
 from genai_social.spawn.voice_line import VoiceLine
 from genai_social.spawn.voices import Sample
 
@@ -65,6 +66,12 @@ class FakeSpawnLLM:
         self.calls.append(step)
         if output_type is PersonaDraft:
             return output_type.model_validate(_draft())
+        if output_type is Monologue:
+            return output_type.model_validate({"text": FAKE_SCRIPTS[0]})
+        if output_type is IntroPlanDraft:
+            config = (validation_context or {}).get("intro")
+            assert isinstance(config, IntroConfig)
+            return output_type.model_validate(_plan_draft(config))
         if output_type is IntroPlan:
             config = (validation_context or {}).get("intro")
             assert isinstance(config, IntroConfig)
@@ -109,6 +116,37 @@ def _draft() -> PersonaDraft:
         voice_description="bright, quick, laughs at herself, slightly breathless",
         speaking_pace="fast",
         sound_family="marimba",
+    )
+
+
+FAKE_SCRIPTS = (
+    (
+        "I took the wrong tram again. It was packed, so I stayed on anyway. "
+        "Honestly, it was the best ride of my week."
+    ),
+    (
+        "I told everyone I was a morning person. That was a lie, because I missed my alarm. "
+        "So now I call it brunch."
+    ),
+    (
+        "My map said left, so I went left. Now there is a goat, and he looks very sure. "
+        "That's why I follow the goat."
+    ),
+)
+"""Three scripts as the cheap path writes them (offline): complete sentences, linked, a hook,
+a reason and a punchline, each within the intro's 24 words (the check is agents/script.py)."""
+
+
+def _plan_draft(config: IntroConfig) -> IntroPlanDraft:
+    count = config.min_shots
+    base, extra = divmod(config.seconds, count)
+    lengths = [base + (1 if n < extra else 0) for n in range(count)]
+    return IntroPlanDraft(
+        setting="a narrow old street",
+        shots=tuple(
+            DraftShot(prompt=f"shot {n}", speaks=n < count, duration_s=s)
+            for n, s in enumerate(lengths, start=1)
+        ),
     )
 
 

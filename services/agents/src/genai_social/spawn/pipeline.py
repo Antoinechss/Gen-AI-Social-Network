@@ -50,6 +50,7 @@ from genai_social.spawn.run import (
     VoiceRecord,
     spawn_uuid,
 )
+from genai_social.spawn.script import write_monologue
 from genai_social.spawn.style import StyleStep, Subject
 from genai_social.spawn.voice_line import asks_for_slow, names_accent, write_line
 from genai_social.spawn.voices import VoiceDesigner
@@ -554,7 +555,22 @@ class Spawner:
                     )
                 run.intro_plan, run.intro_plan_silent = plan, silent
             elif run.intro_plan is None or run.intro_plan_silent != silent:
-                made = await plan_intro(self.llm, run.persona, config, silent=silent)
+                if not silent and not run.intro_script:
+                    # The words first, whole, by a better model and checked: only then the
+                    # shots, which they are spread over (spawn/script.py).
+                    run.intro_script = await write_monologue(
+                        self.llm, run.persona, config
+                    )
+                    await self._settle(
+                        run
+                    )  # kept: running the step again doesn't pay again
+                made = await plan_intro(
+                    self.llm,
+                    run.persona,
+                    config,
+                    silent=silent,
+                    script=run.intro_script,
+                )
                 run.intro_plan, run.intro_plan_silent = made, silent
                 await self._settle(
                     run
