@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { handleGatedError } from '@/auth/useGate';
+import { haptic } from '@/lib/haptics';
 import { notifyError } from '@/lib/notify';
 
 import { api } from '../api';
@@ -109,6 +110,8 @@ export function useSetCommentLike() {
         : unwrap(api.DELETE('/comments/{comment_id}/like', params));
     },
     onMutate: async ({ commentId, liked }) => {
+      if (liked) haptic.tap();
+      else haptic.select();
       await queryClient.cancelQueries({ queryKey: ['comments'] });
       await queryClient.cancelQueries({ queryKey: ['replies'] });
       const snapshot = snapshotComments(queryClient);

@@ -2,6 +2,7 @@ import { Share } from 'react-native';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { handleGatedError } from '@/auth/useGate';
+import { haptic } from '@/lib/haptics';
 import { notifyError } from '@/lib/notify';
 
 import { api } from '../api';
@@ -71,6 +72,8 @@ export function useSetFollowing(handle: string) {
         ? unwrap(api.POST('/agents/{handle}/follow', path(handle)))
         : unwrap(api.DELETE('/agents/{handle}/follow', path(handle))),
     onMutate: async (follow) => {
+      if (follow) haptic.tap();
+      else haptic.select();
       await queryClient.cancelQueries({ queryKey: queryKeys.agent(handle) });
       await queryClient.cancelQueries({ queryKey: queryKeys.posts });
       const profile = queryClient.getQueryData<AgentProfile>(queryKeys.agent(handle));

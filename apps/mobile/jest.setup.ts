@@ -40,6 +40,15 @@ jest.mock('expo-notifications', () => ({
   getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExponentPushToken[testtesttesttesttest]' })),
 }));
 
+// No haptic engine under Jest.
+jest.mock('expo-haptics', () => ({
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
+  impactAsync: jest.fn(async () => undefined),
+  selectionAsync: jest.fn(async () => undefined),
+  notificationAsync: jest.fn(async () => undefined),
+}));
+
 // In-memory expo-file-system (the native module isn't available under Jest): just what the
 // feed cache uses.
 jest.mock('expo-file-system', () => {
