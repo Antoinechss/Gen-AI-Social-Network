@@ -40,6 +40,8 @@ interface FeedPagerProps {
   onRefresh: () => void;
   /** The post to open on; the first one without it, or if it isn't there. */
   startAt?: string;
+  /** The reader went past the first post. */
+  onMoved?: () => void;
 }
 
 /** Vertical full-screen paging; only the visible post plays, its neighbours preload. */
@@ -53,6 +55,7 @@ export function FeedPager({
   refreshing,
   onRefresh,
   startAt,
+  onMoved,
 }: FeedPagerProps) {
   const [height, setHeight] = useState(0);
   // Ranked pages can repeat a post (and Prism returns the same page every time).
@@ -72,10 +75,16 @@ export function FeedPager({
   useRetapScrollToTop(list);
 
   // Must stay the same function for the list's lifetime (FlashList doesn't support swapping it).
+  const moved = useRef(onMoved);
+  useEffect(() => {
+    moved.current = onMoved;
+  });
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken<Post>[] }) => {
       const visible = viewableItems.find((token) => token.isViewable && token.index !== null);
-      if (visible?.index != null) setActiveIndex(visible.index);
+      if (visible?.index == null) return;
+      setActiveIndex(visible.index);
+      if (visible.index > 0) moved.current?.();
     },
     [],
   );
