@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { haptic } from '@/lib/haptics';
 import { useOwnedGenials } from '@/lib/spawn/myGenials';
 import { colors, space, touchTarget } from '@/theme';
 
@@ -55,7 +56,10 @@ export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) 
                 target: route.key,
                 canPreventDefault: true,
               });
-              if (!active && !event.defaultPrevented) navigateToTab(route.key);
+              if (!active && !event.defaultPrevented) {
+                haptic.select();
+                navigateToTab(route.key);
+              }
             }}
             style={styles.item}
           >

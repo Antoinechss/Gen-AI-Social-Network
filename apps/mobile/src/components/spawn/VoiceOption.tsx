@@ -5,6 +5,7 @@ import { useVideoPlayer } from 'expo-video';
 
 import { Icon } from '@/components/icons/Icon';
 import { Text, Tap } from '@/components/ui';
+import { haptic } from '@/lib/haptics';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 /**
@@ -58,7 +59,10 @@ export function VoiceOption({
         accessibilityLabel={label}
         accessibilityState={{ selected, disabled }}
         disabled={disabled}
-        onPress={onSelect}
+        onPress={() => {
+          haptic.select();
+          onSelect();
+        }}
         style={styles.choose}
       >
         <Text variant="bodyStrong">{label}</Text>
