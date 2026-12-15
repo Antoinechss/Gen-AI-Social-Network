@@ -1,5 +1,16 @@
 import { notifyManager } from '@tanstack/react-query';
+import 'react-native-gesture-handler/jestSetup';
+
 import { setUpTests } from 'react-native-reanimated';
+
+// Gesture-handler asks the worklets runtime for its UI thread holder as soon as it loads, which
+// the test build of worklets doesn't have. Nothing here runs on a UI thread.
+jest.mock(
+  'react-native-gesture-handler/lib/module/handlers/gestures/installUIRuntimeBindings',
+  () => ({
+    installUIRuntimeBindings: jest.fn(),
+  }),
+);
 
 // Margin for cold compiles on low-memory machines (default: 5 s). With a cold Jest cache,
 // modules loaded lazily (e.g. Expo's URL polyfill, Pressable) compile inside the first test

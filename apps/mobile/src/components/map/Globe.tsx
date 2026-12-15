@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
-  PanResponder,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  type GestureResponderEvent,
-  type PanResponderGestureState,
-} from 'react-native';
+  GestureDetector,
+  usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+} from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -31,7 +29,6 @@ import {
   turn,
   zoomBy,
   type Cluster,
-  type Point,
   type Size,
   type View as GlobeView,
 } from '@/lib/map/globe';
@@ -59,12 +56,19 @@ interface State {
   size: Size | null;
 }
 
-/** One finger turns the globe (and flings it), two pinch. Taps are left to the pins. */
-function createGestures(setState: (next: (state: State) => State) => void, motion: Motion) {
-  let last: Point[] = [];
+/**
+ * What the fingers do to the globe: one turns it (and flings it), two pinch. The recognising is
+ * gesture-handler's, in native code, so a turn doesn't wait on the JS thread to be seen and
+ * doesn't fight the screen's own gestures (the back swipe); the drawing is still React's, once
+ * per frame, so these callbacks run on the JS thread. Taps are left to the pins.
+ */
+export function createInput(setState: (next: (state: State) => State) => void, motion: Motion) {
   // Moves are gathered and drawn once per frame, however often they arrive.
   let pending = { dx: 0, dy: 0, factor: 1 };
   let frame: number | null = null;
+  // How many of the two gestures (turn, pinch) are going, and whether two fingers were down.
+  let going = 0;
+  let pinched = false;
   const draw = () => {
     frame = null;
     const { dx, dy, factor } = pending;
@@ -73,47 +77,46 @@ function createGestures(setState: (next: (state: State) => State) => void, motio
       s.size ? { ...s, tier: 'drag', view: zoomBy(turn(s.view, dx, dy, s.size), factor) } : s,
     );
   };
-  const touches = (event: GestureResponderEvent): Point[] =>
-    event.nativeEvent.touches.slice(0, 2).map((t) => ({ x: t.pageX, y: t.pageY }));
-  const middle = (points: Point[]): Point => ({
-    x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
-    y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
-  });
-  const spread = ([a, b]: Point[]) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0);
-  // The finger lifted: what it still carries becomes a fling (a pinch carries none).
-  const rest = (gesture: PanResponderGestureState, flingable: boolean) => {
-    if (frame !== null) {
-      cancelAnimationFrame(frame);
-      draw();
-    }
-    const fling = flingable && last.length === 1;
-    motion.release(fling ? gesture.vx : 0, fling ? gesture.vy : 0);
+  const schedule = () => {
+    frame ??= requestAnimationFrame(draw);
   };
 
-  return PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (event, gesture) =>
-      event.nativeEvent.touches.length > 1 || Math.hypot(gesture.dx, gesture.dy) > 6,
-    onPanResponderGrant: (event) => {
-      last = touches(event);
+  return {
+    /** A turn or a pinch took hold: the globe stops whatever it was doing. */
+    begin() {
+      if (going++ > 0) return;
+      pinched = false;
       motion.grab();
       setState((s) => ({ ...s, tier: 'drag' }));
     },
-    onPanResponderMove: (event) => {
-      const now = touches(event);
-      const before = last;
-      last = now;
-      // A finger arrived or left: start again from here.
-      if (now.length !== before.length || now.length === 0) return;
-      const from = middle(before);
-      const to = middle(now);
-      pending.dx += to.x - from.x;
-      pending.dy += to.y - from.y;
-      if (spread(before) > 0) pending.factor *= spread(now) / spread(before);
-      frame ??= requestAnimationFrame(draw);
+    /** The fingers moved: by this much on screen (the middle of two, if two). */
+    turn(dx: number, dy: number, fingers: number) {
+      if (fingers > 1) pinched = true;
+      pending.dx += dx;
+      pending.dy += dy;
+      schedule();
     },
-    onPanResponderRelease: (_, gesture) => rest(gesture, true),
-    onPanResponderTerminate: (_, gesture) => rest(gesture, false),
-  });
+    /** The spread of two fingers changed by this factor. */
+    zoom(factor: number) {
+      pinched = true;
+      pending.factor *= factor;
+      schedule();
+    },
+    /**
+     * A gesture ended. The last finger lifting carries what it still has (points per second) as a
+     * fling, unless it was a pinch or the gesture was cancelled.
+     */
+    end(vx: number, vy: number, flingable: boolean) {
+      if (frame !== null) {
+        cancelAnimationFrame(frame);
+        draw();
+      }
+      going = Math.max(0, going - 1);
+      if (going > 0) return;
+      const fling = flingable && !pinched;
+      motion.release(fling ? vx / 1000 : 0, fling ? vy / 1000 : 0);
+    },
+  };
 }
 
 function useNow(every: number): Date {
@@ -132,7 +135,24 @@ export function Globe({ pins }: { pins: MapPin[] }) {
   const now = useNow(SUN_EVERY_MS);
   const reduceMotion = usePrefersReducedMotion();
   const [motion] = useState(() => new Motion());
-  const [gestures] = useState(() => createGestures(setState, motion));
+  const [input] = useState(() => createInput(setState, motion));
+  const pan = usePanGesture({
+    testID: 'globe:pan',
+    runOnJS: true,
+    minDistance: 6,
+    maxPointers: 2,
+    onActivate: () => input.begin(),
+    onUpdate: (event) => input.turn(event.changeX, event.changeY, event.numberOfPointers),
+    onDeactivate: (event) => input.end(event.velocityX, event.velocityY, !event.canceled),
+  });
+  const pinch = usePinchGesture({
+    testID: 'globe:pinch',
+    runOnJS: true,
+    onActivate: () => input.begin(),
+    onUpdate: (event) => input.zoom(event.scaleChange),
+    onDeactivate: () => input.end(0, 0, false),
+  });
+  const gestures = useSimultaneousGestures(pan, pinch);
   const { view, tier, size } = state;
 
   // What the animation loop reads: kept up to date after each drawing.
@@ -213,32 +233,34 @@ export function Globe({ pins }: { pins: MapPin[] }) {
         }}
       >
         {size ? (
-          <View style={StyleSheet.absoluteFill} {...gestures.panHandlers}>
-            <View style={StyleSheet.absoluteFill} pointerEvents="none">
-              <Starfield width={size.width} height={size.height} view={view} />
+          <GestureDetector gesture={gestures}>
+            <View style={StyleSheet.absoluteFill} collapsable={false}>
+              <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                <Starfield width={size.width} height={size.height} view={view} />
+              </View>
+              <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                <Earth view={view} size={size} now={now} tier={tier} />
+              </View>
+              {cluster(pins, view, size, touchTarget).map((group) => (
+                <Pin
+                  key={group.pins[0]?.agent.handle}
+                  group={group}
+                  faces={view.zoom >= AVATAR_ZOOM}
+                  onPress={() => press(group.pins)}
+                />
+              ))}
+              {/* Out of sight behind the globe, but not out of reach of a screen reader. */}
+              {hidden.map((pin) => (
+                <Pressable
+                  key={pin.agent.handle}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${pinLabel([pin])}, on the far side`}
+                  onPress={() => press([pin])}
+                  style={styles.farSide}
+                />
+              ))}
             </View>
-            <View style={StyleSheet.absoluteFill} pointerEvents="none">
-              <Earth view={view} size={size} now={now} tier={tier} />
-            </View>
-            {cluster(pins, view, size, touchTarget).map((group) => (
-              <Pin
-                key={group.pins[0]?.agent.handle}
-                group={group}
-                faces={view.zoom >= AVATAR_ZOOM}
-                onPress={() => press(group.pins)}
-              />
-            ))}
-            {/* Out of sight behind the globe, but not out of reach of a screen reader. */}
-            {hidden.map((pin) => (
-              <Pressable
-                key={pin.agent.handle}
-                accessibilityRole="button"
-                accessibilityLabel={`${pinLabel([pin])}, on the far side`}
-                onPress={() => press([pin])}
-                style={styles.farSide}
-              />
-            ))}
-          </View>
+          </GestureDetector>
         ) : null}
         <View style={styles.zoom}>
           <IconButton

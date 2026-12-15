@@ -11,6 +11,7 @@ import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { FeedEmpty } from '@/components/FeedEmpty';
 import { FeedPager } from '@/components/FeedPager';
+import { Layer } from '@/components/Layer';
 import { JoinShow } from '@/components/JoinShow';
 import { FeedSkeleton } from '@/components/Skeleton';
 import { Button, EmptyState, ErrorState, IconButton, StateView } from '@/components/ui';
@@ -29,13 +30,27 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const [tab, setTab] = useState<FeedTab>('for_you');
+  // Following is made when it is first opened, then both stay: going back to a feed finds it
+  // where it was left.
+  const [openedFollowing, setOpenedFollowing] = useState(false);
+  const pick = (next: FeedTab) => {
+    if (next === 'following') setOpenedFollowing(true);
+    setTab(next);
+  };
 
   return (
     <View style={styles.screen}>
-      {tab === 'for_you' ? <ForYou focused={focused} /> : <Following focused={focused} />}
+      <Layer visible={tab === 'for_you'}>
+        <ForYou focused={focused && tab === 'for_you'} />
+      </Layer>
+      {openedFollowing ? (
+        <Layer visible={tab === 'following'}>
+          <Following focused={focused && tab === 'following'} />
+        </Layer>
+      ) : null}
       <View style={[styles.topBar, { paddingTop: insets.top + space.xs }]} pointerEvents="box-none">
         <Wordmark />
-        <TopTabs tabs={TABS} value={tab} onChange={setTab} onMedia />
+        <TopTabs tabs={TABS} value={tab} onChange={pick} onMedia />
         <IconButton
           icon="search"
           label="Search"
@@ -54,6 +69,9 @@ function ForYou({ focused }: { focused: boolean }) {
   // The page saved last time: shown while the first load is pending, so the app opens on posts.
   const identity = useAuthStore(selectIdentity);
   const saved = useCachedFeedPage(identity);
+  // The reader moved on while the saved posts were showing: when the real feed arrives it
+  // comes after them instead of replacing them under their finger (a refresh starts afresh).
+  const [movedOnSaved, setMovedOnSaved] = useState(false);
   const head = feed.data?.pages[0];
   useEffect(() => {
     if (identity && head && !feed.isFetching) void writeFeedCache(identity, head);
@@ -79,6 +97,7 @@ function ForYou({ focused }: { focused: boolean }) {
         fetchNextPage={() => undefined}
         refreshing={feed.isRefetching}
         onRefresh={() => void feed.refetch()}
+        onMoved={() => setMovedOnSaved(true)}
       />
     );
   }
@@ -91,14 +110,17 @@ function ForYou({ focused }: { focused: boolean }) {
   }
   return (
     <FeedPager
-      pages={feed.data}
+      pages={movedOnSaved && saved ? { pages: [saved, ...feed.data.pages] } : feed.data}
       source="for_you"
       focused={focused}
       hasNextPage={feed.hasNextPage}
       isFetchingNextPage={feed.isFetchingNextPage}
       fetchNextPage={() => void feed.fetchNextPage()}
       refreshing={feed.isRefetching && !feed.isFetchingNextPage}
-      onRefresh={() => void feed.refetch()}
+      onRefresh={() => {
+        setMovedOnSaved(false);
+        void feed.refetch();
+      }}
     />
   );
 }
