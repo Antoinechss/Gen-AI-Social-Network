@@ -81,6 +81,14 @@ x-provider-keys: &provider-keys
   LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
   LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
 
+# Alerts to the owner's phone through ntfy.sh (docs/decisions/0049). The topic is a secret: whoever
+# knows it can read what is sent to it. Only the worker (which sends) and the one-off tools (the test
+# command) get it.
+x-alerts: &alerts
+  GENAI_NTFY_TOPIC: ${GENAI_NTFY_TOPIC:-}
+  GENAI_ADMIN_URL: ${GENAI_ADMIN_URL:-}
+  GENAI_ALERTS_DIGEST: ${GENAI_ALERTS_DIGEST:-off}
+
 x-backup: &backup
   BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
   BACKUP_S3_REGION: ${BACKUP_S3_REGION:-auto}
@@ -312,7 +320,7 @@ services:
     stop_signal: SIGINT
     stop_grace_period: 60s
     environment:
-      <<: [*database, *temporal-client, *storage, *behaviour, *provider-keys]
+      <<: [*database, *temporal-client, *storage, *behaviour, *provider-keys, *alerts]
     volumes:
       - persona-assets:/data/assets
       - media-cache:/data/media-cache
@@ -392,7 +400,7 @@ services:
   tools:
     <<: *tool
     environment:
-      <<: [*database, *temporal-client, *storage, *behaviour, *provider-keys]
+      <<: [*database, *temporal-client, *storage, *behaviour, *provider-keys, *alerts]
       GENAI_DRIVE_KEY_FILE: ${GENAI_DRIVE_KEY_FILE:-}
     volumes:
       - persona-assets:/data/assets

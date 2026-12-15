@@ -26,9 +26,11 @@ from genai_social.db.platform_tables import (
     CommentRow,
     PostRow,
 )
+from genai_social.generation.jobs import PostgresGenerationStore
 from genai_social.llm.budget import day_start
 
 CONFLICT_WINDOW = timedelta(days=7)
+GENERATION_WINDOW = timedelta(hours=24)
 STALE_AFTER = timedelta(hours=12)
 """A post waiting for review this long is flagged (a run only expires one after 72 h)."""
 
@@ -59,6 +61,10 @@ class Today:
     appeals_waiting: int
     canon_conflicts: int = 0
     """Facts of published posts that conflicted with canon in the last 7 days."""
+    generation_failed: int = 0
+    """Paid jobs (a post's or a spawn's image, video, voice, music) that failed in the last 24 hours."""
+    generation_stuck: int = 0
+    """Paid jobs queued or running longer than expected for their kind, now."""
 
 
 @dataclass(frozen=True)
@@ -93,8 +99,13 @@ class PostgresTodayStore:
             comments = and_(
                 CommentRow.created_at >= since, CommentRow.deleted_at.is_(None)
             )
+            watched = await PostgresGenerationStore(self._sessions).jobs(
+                now, since=now - GENERATION_WINDOW
+            )
             return Today(
                 since=since,
+                generation_failed=sum(1 for j in watched if j.status == "failed"),
+                generation_stuck=sum(1 for j in watched if j.stuck),
                 waiting_for_review=waiting,
                 oldest_waiting_since=oldest,
                 posts_published=await count(
@@ -158,6 +169,23 @@ def alerts(today: Today, spending: Spending | None, now: datetime) -> list[Alert
         runs = "run" if today.failed_runs == 1 else "runs"
         found.append(
             Alert("reached", f"{today.failed_runs} post {runs} failed today.", "/costs")
+        )
+    if today.generation_stuck:
+        found.append(
+            Alert(
+                "reached",
+                f"{today.generation_stuck} paid job(s) are stuck: queued or running longer than "
+                "expected.",
+                "/generation",
+            )
+        )
+    if today.generation_failed:
+        found.append(
+            Alert(
+                "reached",
+                f"{today.generation_failed} paid job(s) failed in the last 24 hours.",
+                "/generation",
+            )
         )
     if today.moderation_pending:
         found.append(

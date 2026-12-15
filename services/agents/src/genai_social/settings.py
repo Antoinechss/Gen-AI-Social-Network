@@ -152,6 +152,18 @@ class Settings(BaseSettings):
     spawn_daily_usd: Decimal = Field(default=Decimal(30), gt=0)
     """GENAI_SPAWN_DAILY_USD: the spawn pool's daily limit in USD (docs/plans/spawn-wiring.md):
     every call made for spawning a genial counts here, and never in the agents' budgets."""
+    ntfy_topic: SecretStr | None = None
+    """GENAI_NTFY_TOPIC: the ntfy.sh topic the alerts are sent to (docs/decisions/0049). Anyone who
+    knows it can read and send to it: make it long and random, set it by hand, never write it in a
+    file, a test or a log. Without it nothing is sent."""
+    ntfy_server: str = "https://ntfy.sh"
+    """GENAI_NTFY_SERVER: another ntfy server, if one day we run our own (https)."""
+    admin_url: str | None = None
+    """GENAI_ADMIN_URL: where the admin tool is for the person reading an alert (only reachable
+    over Tailscale), e.g. http://100.x.y.z:8400. Without it an alert names the page only."""
+    alerts_digest: Literal["off", "daily"] = "off"
+    """GENAI_ALERTS_DIGEST: `daily` sends one summary each morning (UTC) besides the alerts."""
+
     spawn_hold_usd: Decimal = Field(default=Decimal("2.75"), gt=0)
     """GENAI_SPAWN_HOLD_USD: what is kept in the pool when a spawn's look and voice are picked
     (the worst case of what is left to make: the intro's music track, USD 0.15, is included,

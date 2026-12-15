@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% block title %}Generation{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="10">{% endblock %}
+{% macro badge(job) -%}
+{% if job.stuck %}{{ state("close", "Stuck") }}
+{%- elif job.status == "failed" %}{{ state("reached", "Failed") }}
+{%- elif job.status == "done" %}{{ state("ok", "Done") }}
+{%- elif job.status == "running" %}{{ state("close", "Running") }}
+{%- else %}{{ state("close", "Queued") }}{% endif %}
+{%- endmacro %}
+{% macro lasted(job) -%}
+{%- set s = job.seconds(now) | int -%}
+{%- if s >= 120 %}{{ (s // 60) }} min{% else %}{{ s }} s{% endif %}
+{%- endmacro %}
+{% macro table(jobs) %}
+<div class="scroll"><table>
+  <tr><th>Started (UTC)</th><th>State</th><th>What</th><th>For</th><th>Model</th><th class="num">Cost</th><th class="num">Time</th><th>What went wrong</th></tr>
+  {% for job in jobs %}
+  <tr id="job-{{ job.call_id }}">
+    <td class="when">{{ job.started_at | utc }}</td>
+    <td>{{ badge(job) }}</td>
+    <td>{{ job.step }}</td>
+    <td>{% if job.href %}<a href="{{ job.href }}">{{ job.who }}</a>{% else %}{{ job.who }}{% endif %}</td>
+    <td class="muted">{{ job.model }}</td>
+    <td class="num">{{ job.cost_usd | usd if job.cost_usd is not none else "–" }}</td>
+    <td class="num" title="Expected about {{ (job.expected_s // 60) | int }} min">{{ lasted(job) }}{% if job.status in ("queued", "running") %} …{% endif %}</td>
+    <td>{{ job.error or "" }}{% if job.stuck %}Longer than the {{ (job.expected_s // 60) | int }} min a {{ job.kind }} takes.{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endmacro %}
+{% block body %}
+<h1>Generation <span class="muted">every paid job of the last 7 days · refreshes every 10 seconds</span></h1>
+
+<section aria-label="Needs a look">
+  <h2>Needs a look</h2>
+  {% if watch %}{{ table(watch) }}{% else %}<p class="muted">No job failed or is stuck.</p>{% endif %}
+</section>
+
+<section aria-label="Running">
+  <h2>Running now</h2>
+  {% if running %}{{ table(running) }}{% else %}<p class="muted">Nothing is being made.</p>{% endif %}
+</section>
+
+<section aria-label="Recent">
+  <h2>The latest {{ recent | length }} of {{ total }}</h2>
+  {% if recent %}{{ table(recent) }}{% else %}<p class="muted">No paid job yet.</p>{% endif %}
+  <p class="muted">A genial's name leads to its page, a spawn's to the Spawns page. Cost is what the ledger says (the worst case until the provider has answered). Alerts: docs/runbooks/alerts.md.</p>
+</section>
+{% endblock %}

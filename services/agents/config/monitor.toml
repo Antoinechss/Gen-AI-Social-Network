@@ -1,0 +1,23 @@
+# Watching the paid jobs (docs/decisions/0049-generation-monitor-and-alerts.md): how long each kind
+# of job is expected to take (a job that stays queued or running longer is "stuck": pinned on Today and
+# alerted once), and how the alerts behave. Numbers, to be tuned on the real timings of the Generation page.
+
+[expected_s]
+# Seconds from the job being sent to its file being saved. Kling takes minutes; the others less.
+image = 240
+video = 900
+voice = 300
+speech = 300
+music = 420
+default = 600
+
+[alerts]
+# A failure older than this is not alerted (a deploy or a restart never replays old news).
+lookback_hours = 2
+# At most this many alerts in one sweep (every 10 s a sweep may run, at most one a minute does): the
+# rest are one more message, "and N more".
+max_per_sweep = 5
+# Seconds between two sweeps.
+every_s = 60
+# The daily digest (GENAI_ALERTS_DIGEST=daily): sent once, at the first sweep after this UTC hour.
+digest_hour_utc = 7

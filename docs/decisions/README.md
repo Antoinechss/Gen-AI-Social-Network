@@ -60,3 +60,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0046: Music under every video, from a rotating pool of long tracks](0046-music-in-every-video.md) | Accepted for the alpha, amends 0034 and 0036, applies 0031 and 0043 |
 | [0047: The old genials are purged, after an export](0047-purge-old-genials.md) | Accepted, amends 0035 |
 | [0048: Spawning is for testers with a spawner code; sign-up is open](0048-spawner-codes.md) | Accepted |
+| [0049: Every paid job is watched, and failures are told to the owner's phone](0049-generation-monitor-and-alerts.md) | Accepted |

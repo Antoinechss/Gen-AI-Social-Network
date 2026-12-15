@@ -13,6 +13,7 @@ from temporalio.exceptions import ApplicationError
 
 from genai_social.agents.reasoning.ports import PipelineDeps, ReviewContext, WorkflowRef
 from genai_social.agents.workflows.models import ReviewInput
+from genai_social.alerts.build import build_sweep
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.personas.archive import set_archived
 from genai_social.spawn.importer import ImportNotBuilt
@@ -53,6 +54,7 @@ class SpawnActivities:
         self._runtime = runtime
         self._deps = deps
         self._swept: datetime | None = None
+        self._alerts = build_sweep(runtime.sessions, runtime.settings)
 
     def all(self) -> list[Callable[..., Awaitable[Any]]]:
         return [
@@ -99,6 +101,7 @@ class SpawnActivities:
                     await runtime.ledger.release_hold(spawn_id)
                     failed += 1
         swept = await self._sweep(now)
+        await self._alert(now)
         return Reaped(
             expired=len(expired),
             failed=failed,
@@ -106,6 +109,16 @@ class SpawnActivities:
             folders=swept.folders,
             forms=swept.forms,
         )
+
+    async def _alert(self, now: datetime) -> None:
+        """Tell the owner what failed or is stuck (alerts/sweep.py): at most once a minute, and a
+        failure here never holds the reaping back."""
+        if self._alerts is None:
+            return
+        try:
+            await self._alerts.run(now)
+        except Exception as exc:  # noqa: BLE001  (tried again in a minute)
+            logger.error("alerts not swept: %s", type(exc).__name__)
 
     async def _sweep(self, now: datetime) -> Swept:
         """What an erased account, or an ended spawn, left behind (spawn/sweep.py): once

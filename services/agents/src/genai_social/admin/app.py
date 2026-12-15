@@ -53,6 +53,7 @@ from genai_social.admin.upcoming import (
     coming_up,
 )
 from genai_social.agents.workflows.models import ReviewDecision
+from genai_social.generation.jobs import GenerationStore, needs_a_look
 from genai_social.llm.budget import CATEGORIES
 from genai_social.media.s3 import StorageUnavailable
 from genai_social.media.storage import (
@@ -161,6 +162,7 @@ def create_app(
     post_schedules: PostSchedules | None = None,
     spawner_codes: SpawnerStore | None = None,
     spawns: SpawnAdmin | None = None,
+    generation: GenerationStore | None = None,
     stats: StatsStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
@@ -221,6 +223,7 @@ def create_app(
             "has_today": today is not None,
             "has_spawner_codes": spawner_codes is not None,
             "has_spawns": spawns is not None,
+            "has_generation": generation is not None,
             "has_stats": stats is not None,
             "has_moderation": moderation is not None,
             "has_agents": agents is not None,
@@ -338,6 +341,26 @@ def create_app(
             overview=await spawns.overview(),
             max_reason=MAX_REASON,
             error=error,
+        )
+
+    @app.get("/generation", dependencies=[Depends(page_auth)])
+    async def generation_page(request: Request) -> Response:
+        """Every paid job of the last week: live (it refreshes), with the failed and stuck ones
+        first (docs/decisions/0049)."""
+        if generation is None:
+            return Response("not available", status_code=404)
+        now = clock()
+        jobs = await generation.jobs(now, since=now - timedelta(days=7))
+        watch = needs_a_look(jobs)
+        running = [j for j in jobs if j.status in ("queued", "running") and not j.stuck]
+        return render(
+            request,
+            "generation.html",
+            now=now,
+            watch=watch,
+            running=running,
+            recent=jobs[:100],
+            total=len(jobs),
         )
 
     @app.get("/spawns", dependencies=[Depends(page_auth)])
