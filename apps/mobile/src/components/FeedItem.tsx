@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { useSetReaction } from '@/api/hooks/posts';
+import { currentReaction } from '@/api/postCache';
 import type { Post, ViewSource } from '@/api/types';
+import { useGate } from '@/auth/useGate';
 import { colors } from '@/theme';
 import { useViewTracking } from '@/views/useViewTracking';
 
+import { HeartPop } from './HeartPop';
 import { PostMedia } from './PostMedia';
 import { PostOverlay } from './PostOverlay';
 
@@ -25,6 +29,24 @@ export function FeedItem({ post, height, active, preload, source, bottomInset }:
   // Kept with the post's id: the list reuses this component for other posts.
   const [seen, setSeen] = useState({ id: post.id, page: 0 });
   const page = seen.id === post.id ? seen.page : 0;
+
+  // Two taps on the picture like the post (a post already liked just gets the heart).
+  const gate = useGate();
+  const reaction = useSetReaction();
+  const [pops, setPops] = useState<{ key: number; x: number; y: number }[]>([]);
+  const liked = currentReaction(post) === 'like';
+  const like = useCallback(
+    (x: number, y: number) =>
+      gate('like', () => {
+        setPops((all) => [...all, { key: Date.now() + all.length, x, y }]);
+        if (!liked) reaction.mutate({ postId: post.id, reaction: 'like' });
+      }),
+    [gate, reaction, liked, post.id],
+  );
+  const popDone = useCallback(
+    (key: number) => setPops((all) => all.filter((p) => p.key !== key)),
+    [],
+  );
   return (
     <View style={[styles.item, { height }]}>
       <PostMedia
@@ -35,9 +57,13 @@ export function FeedItem({ post, height, active, preload, source, bottomInset }:
         active={active}
         preload={preload}
         onProgress={onProgress}
+        onDoubleTap={like}
       />
       <MediaScrims />
       <PostOverlay post={post} active={active} page={page} bottomInset={bottomInset} />
+      {pops.map((pop) => (
+        <HeartPop key={pop.key} id={pop.key} x={pop.x} y={pop.y} onDone={popDone} />
+      ))}
     </View>
   );
 }
