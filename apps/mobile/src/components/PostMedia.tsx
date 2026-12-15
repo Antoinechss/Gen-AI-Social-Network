@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 import type { Media, PostImage } from '@/api/types';
+import { useTaps } from '@/lib/useTaps';
 import { colors } from '@/theme';
 
 import { Photo } from './Photo';
 import { PhotoCarousel } from './PhotoCarousel';
+import { Tap } from './ui';
 
 interface PostMediaProps {
   media: Media;
@@ -19,19 +21,56 @@ interface PostMediaProps {
   /** A photo post's images; without them it shows `media`. */
   images?: PostImage[];
   onPage?: (index: number) => void;
+  /** A tap that stays alone on the picture or video. */
+  onTap?: () => void;
+  /** Two quick taps, with where the second one landed (in the media's own coordinates). */
+  onDoubleTap?: (x: number, y: number) => void;
 }
 
-export function PostMedia({ media, active, preload, onProgress, images, onPage }: PostMediaProps) {
+/** The media's box, answering taps and double taps. Not a control for a screen reader: Like is. */
+function Frame({
+  onTap,
+  onDoubleTap,
+  children,
+}: {
+  onTap?: () => void;
+  onDoubleTap?: (x: number, y: number) => void;
+  children: ReactNode;
+}) {
+  const press = useTaps({ onTap, onDoubleTap });
+  return (
+    <Tap
+      testID="media-frame"
+      accessible={false}
+      pressedOpacity={1}
+      onPress={press}
+      style={styles.container}
+    >
+      {children}
+    </Tap>
+  );
+}
+
+export function PostMedia({
+  media,
+  active,
+  preload,
+  onProgress,
+  images,
+  onPage,
+  onTap,
+  onDoubleTap,
+}: PostMediaProps) {
   if (media.type === 'image' && images?.length) {
     return (
-      <View style={styles.container}>
+      <Frame onTap={onTap} onDoubleTap={onDoubleTap}>
         <PhotoCarousel images={images} onPage={onPage ?? (() => undefined)} />
-      </View>
+      </Frame>
     );
   }
   if (media.type === 'image') {
     return (
-      <View style={styles.container}>
+      <Frame onTap={onTap} onDoubleTap={onDoubleTap}>
         <Photo
           uri={media.url}
           placeholderUri={media.thumbnail_url}
@@ -39,11 +78,11 @@ export function PostMedia({ media, active, preload, onProgress, images, onPage }
           priority="high"
           style={StyleSheet.absoluteFill}
         />
-      </View>
+      </Frame>
     );
   }
   return (
-    <View style={styles.container}>
+    <Frame onTap={onTap} onDoubleTap={onDoubleTap}>
       {preload ? (
         <VideoMedia
           url={media.url}
@@ -54,7 +93,7 @@ export function PostMedia({ media, active, preload, onProgress, images, onPage }
       ) : (
         <Photo uri={media.thumbnail_url} style={StyleSheet.absoluteFill} />
       )}
-    </View>
+    </Frame>
   );
 }
 
