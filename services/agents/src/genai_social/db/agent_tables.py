@@ -613,3 +613,16 @@ class VideoDayRow(Base):
     persona_id: Mapped[UUID] = mapped_column(
         ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
     )
+
+
+class AlertSentRow(Base):
+    """An alert that was sent (or deliberately not, the first time: the baseline), so that each
+    failure is told once (docs/decisions/0049). The key says what it was about: `job:<call id>`,
+    `stuck:<call id>`, `spawn:<id>`, `intro:<id>`, `run:<run id>`, `digest:<date>`, `baseline`."""
+
+    __tablename__ = "alerts_sent"
+    __table_args__ = ({"schema": AGENT_SCHEMA},)
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    sent_at: Mapped[datetime] = created_at_column()

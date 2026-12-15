@@ -29,6 +29,7 @@ from genai_social.admin.upcoming import PostgresUpcomingStore, TemporalPostSched
 from genai_social.container import build_embedder, build_storage, build_takedowns
 from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.story import PostgresStoryStore
+from genai_social.generation.jobs import PostgresGenerationStore
 from genai_social.settings import InvalidSetting, Settings
 from genai_social.temporal_client import connect
 
@@ -66,6 +67,7 @@ def build_app(settings: Settings) -> FastAPI:
         post_schedules=TemporalPostSchedules(connect),
         spawner_codes=PostgresSpawnerStore(sessions),
         spawns=PostgresSpawnAdmin(sessions),
+        generation=PostgresGenerationStore(sessions),
         stats=PostgresStatsStore(sessions, settings.usd_to_eur),
         moderation=PostgresModerationStore(sessions),
         graphs=PostgresGraphStore(sessions),

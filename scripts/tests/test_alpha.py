@@ -171,6 +171,7 @@ class Compose(unittest.TestCase):
                 "GENAI_ADMIN_TOKEN",
                 "API_JWT_SECRET",
                 "MODERATION_TOKEN",
+                "GENAI_NTFY_TOPIC",
             )
         }
         services = config(**marked)["services"]
@@ -195,6 +196,8 @@ class Compose(unittest.TestCase):
         self.assertEqual(holders("GENAI_ADMIN_TOKEN"), {"admin"})
         self.assertEqual(holders("API_JWT_SECRET"), {"api"})
         self.assertEqual(holders("MODERATION_TOKEN"), {"api", "moderation"})
+        # The alerts' topic is a secret: whoever knows it reads what is sent to it.
+        self.assertEqual(holders("GENAI_NTFY_TOPIC"), {"worker", "tools"})
 
     def test_moderation_only_runs_when_it_is_turned_on(self) -> None:
         # The service refuses to start without its token: the default settings must not
