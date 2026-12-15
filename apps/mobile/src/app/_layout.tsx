@@ -9,6 +9,7 @@ import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
 import { selectIdentity, useAuthStore } from '@/auth/store';
 import { HeroOverlay } from '@/components/HeroOverlay';
+import { PostPreview } from '@/components/PostPreview';
 import { clearFeedCache } from '@/lib/feedCache';
 import { usePushRegistration } from '@/lib/push/usePushRegistration';
 import { useFirstLaunch } from '@/lib/useFirstLaunch';
@@ -167,6 +168,7 @@ export default function RootLayout() {
           <Stack.Screen name="me/restrictions" options={{ title: 'Moderation' }} />
         </Stack>
         <HeroOverlay />
+        <PostPreview />
       </QueryClientProvider>
     </GestureHandlerRootView>
   );
