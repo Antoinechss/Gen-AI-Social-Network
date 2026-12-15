@@ -2,7 +2,7 @@
  * Genials UI kit v0. Screens compose these; colours, radii and type come from
  * src/theme/tokens.ts only.
  */
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -46,7 +46,12 @@ export function Tap({
   onPressIn,
   onPressOut,
   ...props
-}: PressableProps & { pressedOpacity?: number; pressedScale?: number }) {
+}: PressableProps & {
+  pressedOpacity?: number;
+  pressedScale?: number;
+  /** A layout animation for when it appears (Reanimated). */
+  entering?: ComponentProps<typeof Animated.View>['entering'];
+}) {
   const [pressed, setPressed] = useState(false);
   const spring = usePressSpring(pressedScale);
   const resolved = typeof style === 'function' ? style({ pressed, hovered: false }) : style;
