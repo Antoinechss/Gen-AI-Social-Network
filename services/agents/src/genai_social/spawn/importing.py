@@ -15,6 +15,7 @@ only (ADR 0039). The genial gets the *voice id* that job made, and nothing more.
 import asyncio
 import contextlib
 import hashlib
+import logging
 import shutil
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -43,6 +44,8 @@ from genai_social.media.frames import square_jpeg
 from genai_social.media.storage import SCHEME, MediaStorage
 from genai_social.places.gazetteer import gazetteer
 from genai_social.spawn.run import SpawnRun
+
+logger = logging.getLogger(__name__)
 
 AVATAR_SIDE = 512
 FRONT = "front.png"
@@ -142,7 +145,22 @@ class SpawnImporter:
         country = persona.core.location.country if persona.core.location else None
         place = gazetteer().resolve(city) or gazetteer().resolve(city, country)
         if place is not None:
+            if (
+                place.city is None
+            ):  # the pin is only the country: say so, to fix the lookup
+                logger.warning(
+                    "@%s: the home city %r matched no city: the pin is the country %s",
+                    persona.core.handle,
+                    city[:60],
+                    place.country,
+                )
             await self._places.save(persona.core.id, place, None, None)
+        else:
+            logger.warning(
+                "@%s: the home city %r matched nothing: no pin",
+                persona.core.handle,
+                city[:60],
+            )
 
     # --- The owner approved the intro ---
 

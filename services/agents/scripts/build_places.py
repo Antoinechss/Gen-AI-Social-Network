@@ -2,7 +2,7 @@
 
     uv run python scripts/build_places.py FOLDER
 
-FOLDER has cities15000.zip and countryInfo.txt from
+FOLDER has cities15000.zip and (to rebuild the countries too) countryInfo.txt from
 https://download.geonames.org/export/dump/ (CC BY 4.0) and
 ne_50m_admin_0_countries.geojson from Natural Earth (public domain,
 https://github.com/nvkelso/natural-earth-vector, v5.1.2). extra.tsv is written by hand.
@@ -11,11 +11,39 @@ https://github.com/nvkelso/natural-earth-vector, v5.1.2). extra.tsv is written b
 import gzip
 import io
 import json
+import re
 import sys
 import zipfile
 from pathlib import Path
 
+from genai_social.places.gazetteer import normalize
+
 OUT = Path(__file__).resolve().parents[1] / "config" / "places"
+
+
+ALIASES_FROM = 100_000
+"""Only cities this big keep their other names (NYC, LA, Rio): the smaller ones are known by
+their own."""
+MAX_ALIASES = 20
+"""The shortest ones are kept: they are the nicknames and abbreviations (NYC, SF, LA)."""
+
+
+def aliases(field: list[str], names: set[str]) -> str:
+    """The other names GeoNames gives a big city, as `normalize` makes them: Latin letters,
+    digits and spaces only, 2 to 30 characters, never the city's own, the 20 shortest."""
+    if int(field[14]) < ALIASES_FROM:
+        return ""
+    found: list[str] = []
+    for other in field[3].split(","):
+        key = normalize(other)
+        if (
+            2 <= len(key) <= 30
+            and re.fullmatch(r"[a-z0-9 ]+", key)
+            and key not in names
+            and key not in found
+        ):
+            found.append(key)
+    return "|".join(sorted(sorted(found), key=len)[:MAX_ALIASES])
 
 
 def cities(folder: Path) -> list[str]:
@@ -35,6 +63,7 @@ def cities(folder: Path) -> list[str]:
                     f"{latitude:.1f}",
                     f"{longitude:.1f}",
                     field[14],
+                    aliases(field, {normalize(name), normalize(ascii_name)}),
                 )
             )
         )
@@ -76,7 +105,8 @@ def main() -> None:
     with gzip.GzipFile(fileobj=packed, mode="wb", mtime=0, filename="") as out:
         out.write(("\n".join(cities(folder)) + "\n").encode())
     (OUT / "cities.tsv.gz").write_bytes(packed.getvalue())
-    (OUT / "countries.tsv").write_text("\n".join(countries(folder)) + "\n")
+    if (folder / "countryInfo.txt").exists():  # only the cities, when only they changed
+        (OUT / "countries.tsv").write_text("\n".join(countries(folder)) + "\n")
 
 
 if __name__ == "__main__":

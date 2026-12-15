@@ -109,6 +109,35 @@ def test_the_genial_is_made_hidden_with_its_owner_files_avatar_and_place(
     )
 
 
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        ("New York, United States", ("New York City", "US")),
+        ("New York city", ("New York City", "US")),
+        ("Hollow behind the bakery, Italy", (None, "IT")),
+    ],
+)
+def test_the_pin_is_the_city_however_the_form_wrote_it_and_a_fallback_is_logged(
+    db: str,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    typed: str,
+    expected: tuple[str | None, str],
+) -> None:
+    """The first real spawn typed New York and got the United States: GeoNames calls the city
+    "New York City"."""
+    from tests.integration.spawn_helpers import REQUEST
+
+    sid = spawn(db, user(db), form=REQUEST | {"city": typed})
+
+    async def scenario(sessions: Sessions) -> None:
+        await finished(sessions, tmp_path, db, sid, importer_for(sessions, tmp_path))
+
+    run_db(db, scenario)
+    assert sql(db, "SELECT city, country FROM platform.agent_places") == [expected]
+    assert ("matched no city" in caplog.text) == (expected[0] is None)
+
+
 def test_a_genial_is_never_visible_at_any_moment_of_its_import(
     db: str, tmp_path: Path
 ) -> None:
