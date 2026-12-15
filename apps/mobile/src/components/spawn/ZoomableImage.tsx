@@ -7,8 +7,14 @@ import {
   type GestureResponderEvent,
   type LayoutChangeEvent,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
+
+import { Tap } from '@/components/ui';
+import { useTaps } from '@/lib/useTaps';
+import { usePrefersReducedMotion } from '@/theme/motion';
 
 import {
+  DOUBLE_TAP_SCALE,
   MIN_SCALE,
   clampPan,
   distance,
@@ -23,6 +29,11 @@ import {
 function touching(event: GestureResponderEvent | undefined): number {
   return event?.nativeEvent?.touches?.length ?? 0;
 }
+
+const AnimatedImage = Animated.createAnimatedComponent(ExpoImage);
+
+/** How long a double tap's zoom takes. */
+const ZOOM_MS = 220;
 
 function fingers(event: GestureResponderEvent): Point[] {
   return event.nativeEvent.touches.map((t) => ({ x: t.pageX, y: t.pageY }));
@@ -49,6 +60,7 @@ class ZoomPad {
   // A one-finger swipe down on the whole picture is on its way to closing the viewer.
   private dragging = false;
   private pinched = false;
+  private reduceMotion = false;
 
   readonly responder = PanResponder.create({
     // Two fingers are always ours (a pinch); one finger when zoomed (a pan) or going down on
@@ -79,6 +91,45 @@ class ZoomPad {
 
   setFrame(width: number, height: number) {
     this.frame = { width, height };
+  }
+
+  setReduceMotion(reduce: boolean) {
+    this.reduceMotion = reduce;
+  }
+
+  /**
+   * A double tap: zoomed, back to whole; whole, in on the point that was tapped (in the frame's
+   * own coordinates), so that point stays under the finger. Eased, or at once under reduced motion.
+   */
+  toggleZoomAt(x: number, y: number) {
+    if (isZoomed(this.at.scale)) {
+      this.glideTo({ scale: MIN_SCALE, x: 0, y: 0 });
+      return;
+    }
+    const { width, height } = this.frame;
+    const scale = DOUBLE_TAP_SCALE;
+    this.glideTo({
+      scale,
+      x: clampPan(-(x - width / 2) * (scale - 1), width, scale),
+      y: clampPan(-(y - height / 2) * (scale - 1), height, scale),
+    });
+  }
+
+  private glideTo(next: Place) {
+    if (this.reduceMotion) {
+      this.show(next);
+      return;
+    }
+    // The state is the destination from the first frame, so the pager locks at once.
+    const zoomed = isZoomed(next.scale);
+    this.at = next;
+    if (zoomed !== this.zoomed) {
+      this.zoomed = zoomed;
+      this.onZoomChange(zoomed);
+    }
+    const to = (value: Animated.Value, toValue: number) =>
+      Animated.timing(value, { toValue, duration: ZOOM_MS, useNativeDriver: false });
+    Animated.parallel([to(this.scale, next.scale), to(this.x, next.x), to(this.y, next.y)]).start();
   }
 
   /** Whole again, in the middle. */
@@ -149,17 +200,23 @@ export function ZoomableImage({
   uri,
   label,
   active,
+  private: isPrivate = false,
   onZoomChange,
   onDismiss,
 }: {
   uri: string;
   label: string;
   active: boolean;
+  /** A short-lived private link: kept in memory only. */
+  private?: boolean;
   onZoomChange: (zoomed: boolean) => void;
   /** The picture was swiped down far enough to close the viewer. */
   onDismiss: () => void;
 }) {
   const [pad] = useState(() => new ZoomPad());
+  const reduceMotion = usePrefersReducedMotion();
+  useEffect(() => pad.setReduceMotion(reduceMotion), [pad, reduceMotion]);
+  const press = useTaps({ onDoubleTap: (x, y) => pad.toggleZoomAt(x, y) });
   useEffect(() => {
     pad.listen(onZoomChange, onDismiss);
   }, [pad, onZoomChange, onDismiss]);
@@ -173,20 +230,25 @@ export function ZoomableImage({
   };
 
   return (
-    <View style={styles.frame} onLayout={onLayout} {...pad.responder.panHandlers}>
-      <Animated.Image
-        testID={`zoom-image-${label}`}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={label}
-        source={{ uri }}
-        resizeMode="contain"
-        style={[
-          StyleSheet.absoluteFill,
-          { transform: [{ translateX: pad.x }, { translateY: pad.y }, { scale: pad.scale }] },
-        ]}
-      />
-    </View>
+    // The Tap sees double taps; the frame inside takes the pinches, pans and swipes down.
+    <Tap accessible={false} pressedOpacity={1} onPress={press} style={styles.frame}>
+      <View style={styles.frame} onLayout={onLayout} {...pad.responder.panHandlers}>
+        <AnimatedImage
+          testID={`zoom-image-${label}`}
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={label}
+          source={{ uri }}
+          contentFit="contain"
+          cachePolicy={isPrivate ? 'memory' : 'memory-disk'}
+          transition={reduceMotion ? 0 : 180}
+          style={[
+            StyleSheet.absoluteFill,
+            { transform: [{ translateX: pad.x }, { translateY: pad.y }, { scale: pad.scale }] },
+          ]}
+        />
+      </View>
+    </Tap>
   );
 }
 
