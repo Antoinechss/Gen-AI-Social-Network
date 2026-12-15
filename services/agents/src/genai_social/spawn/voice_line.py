@@ -55,11 +55,21 @@ class VoiceLine(BaseModel):
         return text
 
 
+def _names(voice_line: str, words: tuple[str, ...]) -> bool:
+    alternatives = "|".join(re.escape(word) for word in words)
+    return re.search(rf"\b(?:{alternatives})\b", voice_line, re.IGNORECASE) is not None
+
+
 def names_accent(voice_line: str, config: VoiceConfig) -> bool:
     """Whether the person's own voice line already names an accent (or where the voice is
     from), in which case none is added to the prompt."""
-    words = "|".join(re.escape(word) for word in config.accent_words)
-    return re.search(rf"\b(?:{words})\b", voice_line, re.IGNORECASE) is not None
+    return _names(voice_line, config.accent_words)
+
+
+def asks_for_slow(voice_line: str, config: VoiceConfig) -> bool:
+    """Whether the person's own voice line explicitly asks for a slow, sleepy or whispered
+    voice, in which case no normal pace is added to the prompt."""
+    return _names(voice_line, config.slow_words)
 
 
 def prompt_for(persona: Persona, form: SpawnForm) -> str:

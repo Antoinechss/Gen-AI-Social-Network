@@ -520,6 +520,9 @@ def test_narration_uses_the_personas_own_clip_and_images(tmp_path: Path) -> None
     expected = [base64.b64encode(p.encode()).decode() for p in spec.reference_images]
     assert [uri.split(",")[1] for uri in images] == expected[:4]
     assert '@Element1 says: "Look at this fern."' in body["prompt"]
+    assert (
+        "\nDelivery: speaks quickly and energetically" in body["prompt"]
+    )  # a single take
     assert "picked-by-a-model" not in str(body)
     costs = sorted(s.cost_usd for s in lab.ledger.settlements.values())
     assert costs == [Decimal("0.01"), Decimal("0.60")]
@@ -863,12 +866,39 @@ def test_every_shot_prompt_fits_fals_512_characters_even_for_the_longest_look() 
     )
     assert all(look[:40] not in s["prompt"] for s in sent)
     assert "@Element1 says" in sent[0]["prompt"] and says in sent[0]["prompt"]
+    # The delivery is optional: with this many words it doesn't fit, and is left out.
+    assert "Delivery:" not in sent[0]["prompt"]
     # What can't fit is refused here, before anything is sent or paid.
     too_long = spec.model_copy(
         update={"shots": (Shot(prompt="x y", duration_s=30, says="word " * 120),)}
     )
     with pytest.raises(StepFailed, match="512"):
         FalMediaClient.__new__(FalMediaClient)._shots(too_long)
+
+
+def test_every_spoken_shot_is_told_to_deliver_quickly_and_a_silent_one_is_not() -> None:
+    """The voices' own adjectives (low, calm) are timbre: models make them slow and sleepy, so
+    every speaking shot says how it is delivered (config/media.toml), after the words, which
+    keep their `@Element1 says: "..."` form. The music-only shot says nothing about speech."""
+    from genai_social.agents.media_limits import load_video_limits
+    from genai_social.media.fal import SHOT_PROMPT_CHARS, FalMediaClient
+
+    delivery = load_video_limits().delivery
+    assert "quickly" in delivery and "never sleepy or monotone" in delivery
+    client = FalMediaClient.__new__(FalMediaClient)
+    client._delivery = delivery
+    shots = (
+        Shot(prompt="x" * 120, duration_s=5, says="Look at this fern, it is huge."),
+        Shot(prompt="y" * 120, duration_s=5, says=""),
+    )
+    first, last = client._shots(
+        video(prompt="a rainy street", shots=shots, duration_s=10)
+    )
+    assert first["prompt"].endswith(
+        f'@Element1 says: "Look at this fern, it is huge."\nDelivery: {delivery}.'
+    )
+    assert "Delivery" not in last["prompt"] and "says" not in last["prompt"]
+    assert all(len(s["prompt"]) <= SHOT_PROMPT_CHARS - 32 for s in (first, last))
 
 
 def test_generated_media_gets_the_raw_look_before_it_is_saved(tmp_path: Path) -> None:
