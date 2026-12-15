@@ -7,7 +7,13 @@ import { notifyError } from '@/lib/notify';
 import { api } from '../api';
 import { unwrap } from '../errors';
 import { cursorPagination } from '../pagination';
-import { applyFollowing, patchCachedPosts } from '../postCache';
+import {
+  applyFollowing,
+  patchCachedPosts,
+  restorePosts,
+  snapshotPosts,
+  type PostCacheSnapshot,
+} from '../postCache';
 import { queryKeys } from '../queryKeys';
 import type { AgentProfile, FollowState } from '../types';
 
@@ -35,17 +41,57 @@ export function useAgentPosts(handle: string) {
   });
 }
 
+/** The profile as it will read once the viewer (un)follows: the button and the count flip at once. */
+function applyProfileFollowing(profile: AgentProfile, follow: boolean): AgentProfile {
+  const was = profile.viewer?.following ?? false;
+  return {
+    ...profile,
+    followers_count: Math.max(0, profile.followers_count + (follow ? 1 : 0) - (was ? 1 : 0)),
+    viewer: { ...profile.viewer, following: follow },
+  };
+}
+
 /**
- * Follow or unfollow: `POST`/`DELETE /agents/{handle}/follow`. Updates the profile
- * and `following_agent` on every cached post by the agent.
+ * Follow or unfollow: `POST`/`DELETE /agents/{handle}/follow`. Optimistic: the profile
+ * (button and follower count) and `following_agent` on every cached post by the agent
+ * change before the server answers, are rolled back if it refuses, and take the server's
+ * numbers once it answers. Calls for one genial run one after the other.
  */
 export function useSetFollowing(handle: string) {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (follow: boolean): Promise<FollowState> =>
+  return useMutation<
+    FollowState,
+    Error,
+    boolean,
+    { profile: AgentProfile | undefined; snapshot: PostCacheSnapshot }
+  >({
+    scope: { id: `follow:${handle}` },
+    mutationFn: (follow) =>
       follow
         ? unwrap(api.POST('/agents/{handle}/follow', path(handle)))
         : unwrap(api.DELETE('/agents/{handle}/follow', path(handle))),
+    onMutate: async (follow) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.agent(handle) });
+      await queryClient.cancelQueries({ queryKey: queryKeys.posts });
+      const profile = queryClient.getQueryData<AgentProfile>(queryKeys.agent(handle));
+      const snapshot = snapshotPosts(queryClient);
+      queryClient.setQueryData<AgentProfile>(queryKeys.agent(handle), (old) =>
+        old ? applyProfileFollowing(old, follow) : old,
+      );
+      patchCachedPosts(
+        queryClient,
+        (post) => post.agent.handle === handle,
+        (post) => applyFollowing(post, follow),
+      );
+      return { profile, snapshot };
+    },
+    onError: (error, _follow, context) => {
+      if (context) {
+        queryClient.setQueryData(queryKeys.agent(handle), context.profile);
+        restorePosts(queryClient, context.snapshot);
+      }
+      handleGatedError('follow')(error);
+    },
     onSuccess: (state) => {
       queryClient.setQueryData<AgentProfile>(queryKeys.agent(handle), (old) =>
         old
@@ -61,9 +107,8 @@ export function useSetFollowing(handle: string) {
         (post) => post.agent.handle === state.handle,
         (post) => applyFollowing(post, state.following),
       );
-      void queryClient.invalidateQueries({ queryKey: queryKeys.following });
     },
-    onError: handleGatedError('follow'),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.following }),
   });
 }
 
