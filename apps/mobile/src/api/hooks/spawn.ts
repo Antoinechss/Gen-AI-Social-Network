@@ -109,6 +109,25 @@ export function useRetryLooks(spawnId: string) {
   });
 }
 
+/** `POST /spawn/genials/{id}/voices`: three new voices (the looks stay). */
+export function useRetryVoices(spawnId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => {
+      scriptRestart();
+      return withTimeout(SPAWN_TIMEOUT_MS, (signal) =>
+        unwrap(
+          api.POST('/spawn/genials/{spawn_id}/voices', {
+            params: { path: { spawn_id: spawnId } },
+            signal,
+          }),
+        ),
+      );
+    },
+    onSuccess: (spawn) => queryClient.setQueryData(queryKeys.spawn(spawnId), spawn),
+  });
+}
+
 /** `PUT /spawn/genials/{id}/choice`: keep this look and this voice (the voice is approved). */
 export function useChooseSpawn(spawnId: string) {
   const queryClient = useQueryClient();
