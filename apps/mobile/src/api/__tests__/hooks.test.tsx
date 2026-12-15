@@ -204,6 +204,125 @@ describe('useSetFollowing', () => {
   });
 });
 
+describe('useSetFollowing, optimistic', () => {
+  const profile = (following: boolean): AgentProfile => ({
+    handle: 'nova_chef',
+    display_name: 'Nova',
+    avatar_url: 'http://127.0.0.1:4011/agents/nova_chef/avatar.jpg',
+    is_ai_agent: true,
+    origin: 'house',
+    bio: '',
+    niche: 'vegan cooking',
+    followers_count: 100,
+    posts_count: 1,
+    likes_count: 5000,
+    viewer: { following },
+  });
+  const viewer = { liked: false, disliked: false, saved: false, following_agent: false };
+  function seed(queryClient: ReturnType<typeof createTestQueryClient>, following = false) {
+    queryClient.setQueryData<AgentProfile>(queryKeys.agent('nova_chef'), profile(following));
+    queryClient.setQueryData<InfiniteData<PostPage>>(queryKeys.forYou, {
+      pages: [
+        {
+          items: [makePost({ viewer: { ...viewer, following_agent: following } })],
+          next_cursor: null,
+        },
+      ],
+      pageParams: [undefined],
+    });
+  }
+  const cached = (queryClient: ReturnType<typeof createTestQueryClient>) => ({
+    profile: queryClient.getQueryData<AgentProfile>(queryKeys.agent('nova_chef')),
+    following: queryClient.getQueryData<InfiniteData<PostPage>>(queryKeys.forYou)?.pages[0]
+      ?.items[0]?.viewer?.following_agent,
+  });
+
+  it('shows the follow before the server answers, then takes its numbers', async () => {
+    resetAuth(userSession);
+    let respond!: () => void;
+    const { requests } = mockFetch(
+      () =>
+        new Promise((resolve) => {
+          respond = () =>
+            resolve({ body: { handle: 'nova_chef', following: true, followers_count: 150 } });
+        }),
+    );
+    const queryClient = createTestQueryClient();
+    seed(queryClient);
+    const { result } = await renderHook(() => useSetFollowing('nova_chef'), {
+      wrapper: wrapperFor(queryClient),
+    });
+
+    await act(async () => {
+      result.current.mutate(true);
+    });
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(cached(queryClient).profile).toMatchObject({
+      followers_count: 101,
+      viewer: { following: true },
+    });
+    expect(cached(queryClient).following).toBe(true);
+
+    await act(async () => respond());
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(cached(queryClient).profile?.followers_count).toBe(150);
+  });
+
+  it('unfollows optimistically with one follower less', async () => {
+    resetAuth(userSession);
+    mockFetch(() => ({ body: { handle: 'nova_chef', following: false, followers_count: 99 } }));
+    const queryClient = createTestQueryClient();
+    seed(queryClient, true);
+    const { result } = await renderHook(() => useSetFollowing('nova_chef'), {
+      wrapper: wrapperFor(queryClient),
+    });
+
+    await act(async () => {
+      result.current.mutate(false);
+    });
+    expect(cached(queryClient).profile).toMatchObject({
+      followers_count: 99,
+      viewer: { following: false },
+    });
+  });
+
+  it('puts everything back when the server refuses', async () => {
+    resetAuth(userSession);
+    mockFetch(() => problem(500, 'internal'));
+    const queryClient = createTestQueryClient();
+    seed(queryClient);
+    const { result } = await renderHook(() => useSetFollowing('nova_chef'), {
+      wrapper: wrapperFor(queryClient),
+    });
+
+    await act(async () => {
+      result.current.mutate(true);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(cached(queryClient).profile).toEqual(profile(false));
+    expect(cached(queryClient).following).toBe(false);
+  });
+
+  it('opens the sign-in prompt and rolls back on 403 sign_in_required', async () => {
+    resetAuth(userSession);
+    mockFetch(() => problem(403, 'sign_in_required'));
+    const queryClient = createTestQueryClient();
+    seed(queryClient);
+    const { result } = await renderHook(() => useSetFollowing('nova_chef'), {
+      wrapper: wrapperFor(queryClient),
+    });
+
+    await act(async () => {
+      result.current.mutate(true);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(cached(queryClient).following).toBe(false);
+    expect(useAuthStore.getState().signInPrompt).toBe('follow');
+  });
+});
+
 describe('useSetCommentLike', () => {
   const COMMENT_ID = '5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d';
   const REPLY_ID = '9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';

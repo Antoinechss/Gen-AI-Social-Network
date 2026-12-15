@@ -1,6 +1,7 @@
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icons/Icon';
+import { Photo } from '@/components/Photo';
 import { Text } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 
@@ -30,13 +31,13 @@ export function LookImage({
         )}
       </View>
       {uri ? (
-        <Image
+        <Photo
           testID={`look-image-${label}`}
           accessible
           accessibilityRole="image"
           accessibilityLabel={label}
-          source={{ uri }}
-          resizeMode="cover"
+          uri={uri}
+          private
           style={StyleSheet.absoluteFill}
         />
       ) : null}

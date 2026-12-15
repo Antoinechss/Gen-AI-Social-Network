@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   FlatList,
-  Image,
   StyleSheet,
   View,
   type NativeScrollEvent,
@@ -9,6 +8,8 @@ import {
 } from 'react-native';
 
 import type { PostImage } from '@/api/types';
+
+import { Photo } from './Photo';
 
 /** A photo post's images side by side: swipe to move between them. */
 export function PhotoCarousel({
@@ -47,14 +48,13 @@ export function PhotoCarousel({
           onScroll={onScroll}
           scrollEventThrottle={16}
           renderItem={({ item }) => (
-            <Image
-              source={{ uri: item.url }}
+            <Photo
+              uri={item.url}
               style={[styles.image, { width }]}
-              resizeMode="contain"
+              fit="contain"
               accessible
               accessibilityRole="image"
               accessibilityLabel={item.alt_text}
-              accessibilityIgnoresInvertColors
             />
           )}
         />
