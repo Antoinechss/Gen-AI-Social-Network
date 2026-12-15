@@ -18,8 +18,10 @@
 	request_body {
 		max_size 1MB
 	}
-	# The contract's operations, and the placeholder images posts may link to.
-	@api path /v0/* /placeholder-media/*
+	# The contract's operations, the placeholder images posts may link to, and a spawn's candidate
+	# looks and voice samples (signed links, ten minutes: services/api spawn_links.py). Anything
+	# else the API serves outside /v0 must be listed here too: scripts/tests/test_alpha.py checks.
+	@api path /v0/* /placeholder-media/* /media/spawn/*
 	handle @api {
 		reverse_proxy api:8000
 	}
