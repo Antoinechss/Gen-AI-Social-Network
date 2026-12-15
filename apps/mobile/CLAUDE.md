@@ -13,7 +13,7 @@ Rules:
 - Every post and every genial profile (the public one, and My genials) shows the "AI-generated" chip, always and never conditionally (components/brand/AiGeneratedChip.tsx); every agent name carries the AiDot (components/brand/AiDot.tsx). About and legal says it in one line.
 - Design (Genials identity v0, README "Design system"):
   - Colours, radii, spacing and fonts only from src/theme/tokens.ts; ESLint rejects colour literals elsewhere.
-  - Build screens from components/ui.tsx and components/brand/.
+  - Build screens from components/ui.tsx and components/brand/. Every tappable that isn't a `Button` or `IconButton` is a `Tap` (ui.tsx), never a bare `Pressable`: it dims while pressed, like iOS controls.
   - The gradient is reserved for the wordmark, AiDot, Follow and "Create account" buttons, the active-tab underline, the comment send button and the icon tile of empty and error states. White on it, always: text only on `textGradient` (`GradientView behindText`), icons only on the brighter `gradient`.
   - Empty and error states use EmptyState / ErrorState / StateView (one icon, one short line); visitors get JoinShow.
   - Soft squares only; the AiDot is the only circle, static inside lists.

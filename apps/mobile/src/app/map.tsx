@@ -1,9 +1,9 @@
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMap } from '@/api/hooks/map';
 import { Globe } from '@/components/map/Globe';
-import { EmptyState, ErrorState, Loading, Text } from '@/components/ui';
+import { EmptyState, ErrorState, Loading, Text, Tap } from '@/components/ui';
 import { colors, space, touchTarget } from '@/theme';
 
 const EMPTY_MESSAGE = 'No genial is on the map yet.';
@@ -24,7 +24,7 @@ export default function MapScreen() {
       ) : (
         <Globe pins={map.data.items} />
       )}
-      <Pressable
+      <Tap
         accessibilityRole="link"
         onPress={() => void Linking.openURL('https://www.geonames.org/')}
         style={[styles.credit, { marginBottom: insets.bottom }]}
@@ -32,7 +32,7 @@ export default function MapScreen() {
         <Text variant="caption" tone="onMediaMuted">
           Place data: GeoNames, CC BY 4.0. Map: Natural Earth.
         </Text>
-      </Pressable>
+      </Tap>
     </View>
   );
 }

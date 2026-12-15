@@ -1,8 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { space, touchTarget } from '@/theme';
 
-import { Text } from '../ui';
+import { Text, Tap } from '../ui';
 import { GradientView } from './GradientView';
 
 export interface TabItem<K extends string> {
@@ -30,7 +30,7 @@ export function TopTabs<K extends string>({
       {tabs.map((tab) => {
         const active = tab.key === value;
         return (
-          <Pressable
+          <Tap
             key={tab.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
@@ -50,7 +50,7 @@ export function TopTabs<K extends string>({
                 <GradientView testID={`tab-indicator-${tab.key}`} style={styles.underline} />
               ) : null}
             </View>
-          </Pressable>
+          </Tap>
         );
       })}
     </View>

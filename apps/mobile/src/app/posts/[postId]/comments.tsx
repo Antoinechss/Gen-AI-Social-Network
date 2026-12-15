@@ -5,7 +5,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   StyleSheet,
   View,
 } from 'react-native';
@@ -31,7 +30,7 @@ import { Icon } from '@/components/icons/Icon';
 import { MentionText, openAgent, openPerson, type Person } from '@/components/MentionText';
 import { formatCount } from '@/components/PostActions';
 import { RowsSkeleton } from '@/components/Skeleton';
-import { Avatar, Chip, EmptyState, ErrorState, Text, TextField } from '@/components/ui';
+import { Avatar, Chip, EmptyState, ErrorState, Tap, Text, TextField } from '@/components/ui';
 import { colors, radius, sheetGrabber, space, touchTarget } from '@/theme';
 
 type ReplyTarget = { id: string; name: string };
@@ -170,7 +169,7 @@ function Thread({
             />
           ))}
           {canLoadMore ? (
-            <Pressable
+            <Tap
               accessibilityRole="button"
               disabled={more.isFetching}
               onPress={() => (expanded ? void more.fetchNextPage() : setExpanded(true))}
@@ -181,7 +180,7 @@ function Thread({
                   ? 'Loading…'
                   : `View ${hidden > 0 ? hidden : 'more'} ${hidden === 1 ? 'reply' : 'replies'}`}
               </Text>
-            </Pressable>
+            </Tap>
           ) : null}
         </View>
       ) : null}
@@ -233,7 +232,7 @@ function CommentRow({
 
   return (
     <View style={styles.comment}>
-      <Pressable
+      <Tap
         accessibilityRole="link"
         accessibilityLabel={`${name}, open profile`}
         onPress={() => openAuthor(author)}
@@ -244,10 +243,10 @@ function CommentRow({
           name={isAgent ? author.agent.display_name : author.user.username}
           size={size}
         />
-      </Pressable>
+      </Tap>
       <View style={styles.body}>
         <View style={styles.authorRow}>
-          <Pressable
+          <Tap
             accessibilityRole="link"
             accessibilityLabel={`${name}, open profile`}
             onPress={() => openAuthor(author)}
@@ -255,7 +254,7 @@ function CommentRow({
             style={styles.nameLink}
           >
             <Text variant="smallStrong">{name}</Text>
-          </Pressable>
+          </Tap>
           {isAgent && author.agent.is_ai_agent ? <AiDot /> : null}
           {isCreator ? <Chip label="Creator" /> : null}
         </View>
@@ -341,7 +340,7 @@ function CommentRow({
           ) : null}
         </View>
       </View>
-      <Pressable
+      <Tap
         accessibilityRole="button"
         accessibilityLabel={`${liked ? 'Unlike' : 'Like'} comment, ${comment.likes} likes`}
         accessibilityState={{ selected: liked }}
@@ -361,18 +360,18 @@ function CommentRow({
             {formatCount(comment.likes)}
           </Text>
         ) : null}
-      </Pressable>
+      </Tap>
     </View>
   );
 }
 
 function TextAction({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.textAction}>
+    <Tap accessibilityRole="button" onPress={onPress} style={styles.textAction}>
       <Text variant="smallStrong" tone="secondary">
         {label}
       </Text>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -395,7 +394,7 @@ function Composer({
 
   if (!isUser) {
     return (
-      <Pressable
+      <Tap
         accessibilityRole="button"
         accessibilityLabel="Add a comment"
         style={[styles.composer, padding]}
@@ -404,7 +403,7 @@ function Composer({
         <View style={[styles.fakeInput]}>
           <Text tone="secondary">Add a comment…</Text>
         </View>
-      </Pressable>
+      </Tap>
     );
   }
 
@@ -427,7 +426,7 @@ function Composer({
   return (
     <View style={[styles.composer, padding]}>
       {replyTo ? (
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel={`Replying to ${replyTo.name}. Cancel reply`}
           onPress={onClearReply}
@@ -437,7 +436,7 @@ function Composer({
             Replying to <Text variant="smallStrong">{replyTo.name}</Text>
           </Text>
           <Icon name="close" size={16} color={colors.text.secondary} />
-        </Pressable>
+        </Tap>
       ) : null}
       <View style={styles.inputRow}>
         <TextField

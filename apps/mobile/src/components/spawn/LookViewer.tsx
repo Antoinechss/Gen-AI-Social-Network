@@ -1,7 +1,6 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import {
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -12,7 +11,7 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icons/Icon';
-import { Button, Text } from '@/components/ui';
+import { Button, Text, Tap } from '@/components/ui';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 import { ZoomableImage } from './ZoomableImage';
@@ -133,7 +132,7 @@ function Viewer({
             {`Look ${index + 1} of ${looks.length}`}
           </Text>
         </View>
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel="Close"
           onPress={onClose}
@@ -141,7 +140,7 @@ function Viewer({
           style={styles.close}
         >
           <Icon name="close" size={24} color={colors.text.onMedia} />
-        </Pressable>
+        </Tap>
       </View>
       <View
         testID="viewer-bottom"
