@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import type { Post } from '@/api/types';
 import { useAuthStore } from '@/auth/store';
@@ -100,7 +101,12 @@ export function clearTestQueryClients() {
 
 export function wrapperFor(queryClient: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    // The app root has both: queries, and the root view gesture-handler's detectors need.
+    return (
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </GestureHandlerRootView>
+    );
   };
 }
 
