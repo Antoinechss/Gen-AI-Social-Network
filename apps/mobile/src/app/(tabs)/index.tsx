@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OFFLINE_MESSAGE } from '@/api/errors';
 import { useFollowingFeed, useForYouFeed } from '@/api/hooks/feed';
 import { bootstrapSession } from '@/auth/session';
-import { selectKind, useAuthStore } from '@/auth/store';
+import { selectIdentity, selectKind, useAuthStore } from '@/auth/store';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { FeedEmpty } from '@/components/FeedEmpty';
@@ -14,6 +14,7 @@ import { FeedPager } from '@/components/FeedPager';
 import { JoinShow } from '@/components/JoinShow';
 import { FeedSkeleton } from '@/components/Skeleton';
 import { Button, EmptyState, ErrorState, IconButton, StateView } from '@/components/ui';
+import { useCachedFeedPage, writeFeedCache } from '@/lib/feedCache';
 import { colors, space } from '@/theme';
 
 type FeedTab = 'following' | 'for_you';
@@ -50,12 +51,35 @@ function ForYou({ focused }: { focused: boolean }) {
   const authStatus = useAuthStore((s) => s.status);
   const hasSession = useAuthStore((s) => s.session !== null);
   const feed = useForYouFeed({ enabled: hasSession });
+  // The page saved last time: shown while the first load is pending, so the app opens on posts.
+  const identity = useAuthStore(selectIdentity);
+  const saved = useCachedFeedPage(identity);
+  const head = feed.data?.pages[0];
+  useEffect(() => {
+    if (identity && head && !feed.isFetching) void writeFeedCache(identity, head);
+  }, [identity, head, feed.isFetching]);
 
   if (!hasSession && authStatus === 'error') {
     return (
       <StateView icon="antenna" message={OFFLINE_MESSAGE} onMedia>
         <Button title="Retry" variant="secondary" onPress={bootstrapSession} />
       </StateView>
+    );
+  }
+  // Offline too: the saved posts beat an error screen.
+  if ((feed.isPending || feed.isError) && saved) {
+    // The same pager the real feed uses next, so nothing is rebuilt when it arrives.
+    return (
+      <FeedPager
+        pages={{ pages: [saved] }}
+        source="for_you"
+        focused={focused}
+        hasNextPage
+        isFetchingNextPage={false}
+        fetchNextPage={() => undefined}
+        refreshing={feed.isRefetching}
+        onRefresh={() => void feed.refetch()}
+      />
     );
   }
   if (feed.isPending) return <FeedSkeleton />;
