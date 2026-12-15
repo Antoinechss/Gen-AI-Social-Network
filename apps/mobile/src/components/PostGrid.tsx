@@ -7,8 +7,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { queryKeys } from '@/api/queryKeys';
 import type { Post, ViewSource } from '@/api/types';
+import { openFrom } from '@/lib/hero';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, space } from '@/theme';
+import { usePrefersReducedMotion } from '@/theme/motion';
 
 import { Icon } from './icons/Icon';
 import { Photo } from './Photo';
@@ -35,6 +37,7 @@ export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }:
   const queryClient = useQueryClient();
   const list = useRef<FlashListRef<Post>>(null);
   useRetapScrollToTop(list);
+  const reduceMotion = usePrefersReducedMotion();
   return (
     <FlashList
       ref={list}
@@ -50,10 +53,19 @@ export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }:
           pressedOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel={`${item.media.type === 'video' ? 'Video' : 'Image'}: ${item.caption}, ${item.counts.likes} likes`}
-          onPress={() => {
+          onPress={(event) => {
             queryClient.setQueryData(queryKeys.post(item.id), item);
-            if (onOpen) onOpen(item);
-            else router.push({ pathname: '/posts/[postId]', params: { postId: item.id, source } });
+            // The tile grows into the post (the screens it opens fade in under it).
+            openFrom(
+              event,
+              item.media.thumbnail_url,
+              () => {
+                if (onOpen) onOpen(item);
+                else
+                  router.push({ pathname: '/posts/[postId]', params: { postId: item.id, source } });
+              },
+              reduceMotion,
+            );
           }}
           style={[
             styles.tile,
