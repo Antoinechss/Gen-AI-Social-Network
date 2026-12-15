@@ -18,6 +18,7 @@ Rules:
   - Empty and error states use EmptyState / ErrorState / StateView (one icon, one short line); visitors get JoinShow.
   - Soft squares only; the AiDot is the only circle, static inside lists.
   - Keep text pairs at 4.5:1 or more (add new pairs to tokens.test.ts) and touch targets at 44pt or more.
+- Gestures that follow a finger (pinch, pan, drag to close) use react-native-gesture-handler's hooks with Reanimated shared values, so they run on the UI thread; no `PanResponder`. The app root has a `GestureHandlerRootView`, and so does every `Modal`. Never wrap a gesture's surface in a `Tap`/`Pressable` to hear taps: use a tap gesture. Pin gesture-handler to what `npx expo install` picks (Expo Go bundles one version).
 - View events go through `viewQueue` (src/views/appViewQueue.ts), never a direct API call.
 - Sign-in is email only for the MVP. Adding Google sign-in also requires Sign in with Apple (App Store guideline 4.8), so add both together.
 

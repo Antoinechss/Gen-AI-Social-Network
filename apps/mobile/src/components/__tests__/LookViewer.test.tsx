@@ -1,8 +1,9 @@
 import { StyleSheet, type ViewStyle } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { State } from 'react-native-gesture-handler';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
 import { LookViewer } from '@/components/spawn/LookViewer';
-import { event, one, send } from '@/test/gestures';
 import { space, touchTarget } from '@/theme';
 
 // An iPhone with a notch: 390 x 844 points, 59 above and 34 below.
@@ -101,12 +102,36 @@ describe('LookViewer', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('closes when the look on screen is swiped down', async () => {
-    const { onClose } = await open();
-    const frame = screen.getByTestId('zoom-image-Look 1').parent!;
-    await send(frame, 'responderGrant', event(one(200)));
-    await send(frame, 'responderMove', event(one(480), { before: one(200), ms: 150 }));
-    await send(frame, 'responderRelease', event(one(480), { before: one(200), down: false }));
-    expect(onClose).toHaveBeenCalledTimes(1);
+  describe('swiping down', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const pull = (events: object[]) =>
+      act(async () => {
+        fireGestureHandler(getByGestureTestId('Look 1:pull'), events as never);
+        jest.advanceTimersByTime(500);
+      });
+
+    it('closes the viewer when the look on screen is swiped down', async () => {
+      const { onClose } = await open();
+      await pull([
+        { state: State.BEGAN },
+        { state: State.ACTIVE, translationY: 0 },
+        { state: State.ACTIVE, translationY: 300 },
+        { state: State.END, translationY: 300, velocityY: 200 },
+      ]);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves it open when the swipe is short and slow', async () => {
+      const { onClose } = await open();
+      await pull([
+        { state: State.BEGAN },
+        { state: State.ACTIVE, translationY: 0 },
+        { state: State.ACTIVE, translationY: 40 },
+        { state: State.END, translationY: 40, velocityY: 30 },
+      ]);
+      expect(onClose).not.toHaveBeenCalled();
+    });
   });
 });

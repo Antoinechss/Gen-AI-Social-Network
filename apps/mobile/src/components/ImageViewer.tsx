@@ -8,10 +8,13 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icons/Icon';
 import { Text, Tap } from '@/components/ui';
+import { dimFor } from '@/lib/spawn/pinch';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 import { ZoomableImage } from './spawn/ZoomableImage';
@@ -58,6 +61,9 @@ export function ImageViewer({
       testID={testID}
       visible
       animationType="fade"
+      // The backdrop is drawn by the viewer (it dims as the picture is pulled down), and what
+      // is behind shows through.
+      transparent
       statusBarTranslucent
       // Android's back button, and the system's way of closing a modal.
       onRequestClose={onClose}
@@ -65,14 +71,17 @@ export function ImageViewer({
     >
       {/* A modal is its own window: it measures its own notch and home bar. */}
       <SafeAreaProvider>
-        <Viewer
-          images={images}
-          start={start}
-          title={title}
-          footer={footer}
-          onClose={onClose}
-          pagerTestID={pagerTestID}
-        />
+        {/* A modal is its own native root: gesture-handler needs one in it. */}
+        <GestureHandlerRootView style={styles.root}>
+          <Viewer
+            images={images}
+            start={start}
+            title={title}
+            footer={footer}
+            onClose={onClose}
+            pagerTestID={pagerTestID}
+          />
+        </GestureHandlerRootView>
       </SafeAreaProvider>
     </Modal>
   );
@@ -93,12 +102,15 @@ function Viewer({
   onClose: () => void;
   pagerTestID: string;
 }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(start);
   // A zoomed picture is panned, not swiped: the pager waits until it is whole again.
   const [zoomed, setZoomed] = useState(false);
   const pager = useRef<ComponentRef<typeof ScrollView>>(null);
+  // How far the picture on screen has been pulled down (shared with it, on the UI thread).
+  const drag = useSharedValue(0);
+  const fade = useAnimatedStyle(() => ({ opacity: dimFor(drag.get(), height) }));
 
   const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const page = Math.round(event.nativeEvent.contentOffset.x / (width || 1));
@@ -109,6 +121,11 @@ function Viewer({
 
   return (
     <View style={styles.screen}>
+      <Animated.View
+        pointerEvents="none"
+        testID="viewer-backdrop"
+        style={[StyleSheet.absoluteFill, styles.backdrop, fade]}
+      />
       <ScrollView
         ref={pager}
         horizontal
@@ -128,6 +145,7 @@ function Viewer({
                 label={image.label}
                 active={i === index}
                 private={image.private}
+                drag={drag}
                 onZoomChange={(on) => {
                   if (i === index) setZoomed(on);
                 }}
@@ -137,9 +155,9 @@ function Viewer({
           </View>
         ))}
       </ScrollView>
-      <View
+      <Animated.View
         testID="viewer-top"
-        style={[styles.top, { paddingTop: Math.max(insets.top, MIN_TOP) + space.sm }]}
+        style={[styles.top, { paddingTop: Math.max(insets.top, MIN_TOP) + space.sm }, fade]}
         pointerEvents="box-none"
       >
         {images.length > 1 || footer ? (
@@ -160,21 +178,23 @@ function Viewer({
         >
           <Icon name="close" size={24} color={colors.text.onMedia} />
         </Tap>
-      </View>
+      </Animated.View>
       {footer ? (
-        <View
+        <Animated.View
           testID="viewer-bottom"
-          style={[styles.bottom, { paddingBottom: insets.bottom + space.lg }]}
+          style={[styles.bottom, { paddingBottom: insets.bottom + space.lg }, fade]}
         >
           {footer(current, index)}
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg.media },
+  root: { flex: 1 },
+  screen: { flex: 1 },
+  backdrop: { backgroundColor: colors.bg.media },
   top: {
     position: 'absolute',
     top: 0,
