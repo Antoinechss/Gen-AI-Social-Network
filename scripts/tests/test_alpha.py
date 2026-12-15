@@ -92,6 +92,26 @@ class Ports(unittest.TestCase):
         self.assertTrue(check_ports.problems({"services": {"api": host}}))
 
 
+class Caddyfile(unittest.TestCase):
+    def test_it_forwards_every_path_people_and_the_app_reach_outside_v0(self) -> None:
+        """Caddy answers 404 to anything it doesn't list, before the API sees it: the first
+        spawn's looks and voices never showed because /media/spawn/ wasn't listed."""
+        caddyfile = (ROOT / "deploy" / "alpha" / "Caddyfile").read_text()
+        listed = re.search(r"@api path (.*)", caddyfile)
+        assert listed is not None
+        api = ROOT / "services" / "api" / "src" / "platform_api"
+        for module, constant in (
+            ("spawn_links.py", "SPAWN_MEDIA_PATH"),
+            ("media.py", "PLACEHOLDER_PATH"),
+        ):
+            found = re.search(
+                rf'^{constant}\s*=\s*"(/[^"]+)"', (api / module).read_text(), re.M
+            )
+            assert found is not None, constant
+            self.assertIn(f"{found[1]}/*", listed[1].split(), constant)
+        self.assertIn("/v0/*", listed[1].split())
+
+
 @unittest.skipUnless(HAS_COMPOSE, "Docker Compose isn't available")
 class Compose(unittest.TestCase):
     def test_by_default_only_caddy_is_reachable_from_the_internet(self) -> None:

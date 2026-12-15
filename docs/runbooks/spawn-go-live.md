@@ -263,8 +263,11 @@ Nothing here calls a paid model. Do them in order and stop at the first that fai
    submit the spawn form: it must answer "New genials are paused for a moment" (`503 spawns_paused`,
    before the judge: nothing is paid and nothing is kept). If you skip step 7, this is the one thing not
    checked.
-8. **The private files route.** With the API's read key in place, a spawn's looks can show: it
-   is only provable on a real spawn (step 9). If the read key is missing or wrong, the looks come back
+8. **The private files route.** First, that Caddy lets it through (free; the first real spawn's looks
+   showed as placeholders because it didn't): `curl -si "https://$API_DOMAIN/media/spawn/1/x/00000000-0000-0000-0000-000000000000.png" | head -12`
+   must answer `404` with `content-type: application/problem+json` and a JSON body (the API said it),
+   not an empty `404` (`content-length: 0`: Caddy did). With the API's read key in place, a spawn's looks
+   can show: it is only provable on a real spawn (step 9). If the read key is missing or wrong, the looks come back
    as `files_unavailable` (503) and the API's log says `403`, with no key in it.
 
 ## 7. The app
