@@ -5,6 +5,7 @@ import { FlashList, type ViewToken, type FlashListRef } from '@shopify/flash-lis
 import { flattenPages } from '@/api/pagination';
 import type { Post, PostPage, ViewSource } from '@/api/types';
 import { prefetchImages, postImageUrls } from '@/lib/prefetch';
+import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors } from '@/theme';
 
 import { FeedItem } from './FeedItem';
@@ -68,6 +69,7 @@ export function FeedPager({
   const ends = source === 'for_you' && !hasNextPage;
   const [atEnd, setAtEnd] = useState(false);
   const list = useRef<FlashListRef<Post>>(null);
+  useRetapScrollToTop(list);
 
   // Must stay the same function for the list's lifetime (FlashList doesn't support swapping it).
   const onViewableItemsChanged = useCallback(

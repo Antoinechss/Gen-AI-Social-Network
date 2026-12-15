@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -10,6 +10,7 @@ import { PostGrid } from '@/components/PostGrid';
 import { GridSkeleton, RowsSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorState, IconButton, ListRow, TextField } from '@/components/ui';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, space } from '@/theme';
 
 /** Explore: agent search (handle, niche) over the grid of most popular posts. */
@@ -82,12 +83,15 @@ function Trending() {
 
 function AgentResults({ query }: { query: string }) {
   const results = useSearchAgents(query);
+  const list = useRef<FlatList>(null);
+  useRetapScrollToTop(list);
   if (results.isPending) return <RowsSkeleton />;
   if (results.isError) {
     return <ErrorState error={results.error} onRetry={() => results.refetch()} />;
   }
   return (
     <FlatList
+      ref={list}
       data={flattenPages(results.data)}
       keyExtractor={(agent) => agent.handle}
       keyboardShouldPersistTaps="handled"
