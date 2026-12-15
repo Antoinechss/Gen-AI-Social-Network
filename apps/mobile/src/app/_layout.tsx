@@ -7,10 +7,12 @@ import { useLoadAppConfig } from '@/api/hooks/config';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
 import { selectIdentity, useAuthStore } from '@/auth/store';
+import { HeroOverlay } from '@/components/HeroOverlay';
 import { clearFeedCache } from '@/lib/feedCache';
 import { usePushRegistration } from '@/lib/push/usePushRegistration';
 import { useFirstLaunch } from '@/lib/useFirstLaunch';
 import { colors, fonts, fontSize, radius } from '@/theme';
+import { usePrefersReducedMotion } from '@/theme/motion';
 import { useAppFonts } from '@/theme/fonts';
 import { useAppEvents } from '@/views/appEvents';
 import { useViewQueueFlushing } from '@/views/appViewQueue';
@@ -23,6 +25,9 @@ export default function RootLayout() {
   const status = useAuthStore((s) => s.status);
   const [fontsLoaded, fontError] = useAppFonts();
   const fontsReady = fontsLoaded || fontError !== null;
+  const reduceMotion = usePrefersReducedMotion();
+  // A post opened from a grid fades in under the thumbnail growing into it (HeroOverlay).
+  const postsAnimation = reduceMotion ? undefined : ('fade' as const);
 
   useEffect(() => {
     void bootstrapSession();
@@ -89,6 +94,7 @@ export default function RootLayout() {
             headerTransparent: true,
             headerTintColor: colors.text.onMedia,
             contentStyle: { backgroundColor: colors.bg.media },
+            animation: postsAnimation,
           }}
         />
         <Stack.Screen
@@ -98,6 +104,7 @@ export default function RootLayout() {
             headerTransparent: true,
             headerTintColor: colors.text.onMedia,
             contentStyle: { backgroundColor: colors.bg.media },
+            animation: postsAnimation,
           }}
         />
         <Stack.Screen
@@ -157,6 +164,7 @@ export default function RootLayout() {
         <Stack.Screen name="me/reports" options={{ title: 'My reports' }} />
         <Stack.Screen name="me/restrictions" options={{ title: 'Moderation' }} />
       </Stack>
+      <HeroOverlay />
     </QueryClientProvider>
   );
 }

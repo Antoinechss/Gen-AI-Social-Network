@@ -1,4 +1,12 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { useSharingEnabled } from '@/api/hooks/config';
 import { useSetReaction, useSetSaved, useSharePost } from '@/api/hooks/posts';
@@ -6,11 +14,12 @@ import { currentReaction } from '@/api/postCache';
 import type { Post } from '@/api/types';
 import { useGate } from '@/auth/useGate';
 import { colors, space, touchTarget } from '@/theme';
+import { usePrefersReducedMotion } from '@/theme/motion';
 import { mediaShadow } from '@/theme/shadows';
 
 import { FeedAgentAvatar } from './FeedAgentAvatar';
 import { Icon, type IconName } from './icons/Icon';
-import { Text } from './ui';
+import { Tap, Text } from './ui';
 
 interface PostActionsProps {
   post: Post;
@@ -91,6 +100,25 @@ export function PostActions({
   );
 }
 
+/** An action's icon springs up and settles when it is switched on (not when it first appears). */
+function usePop(active: boolean) {
+  const reduceMotion = usePrefersReducedMotion();
+  const scale = useSharedValue(1);
+  const before = useRef(active);
+  useEffect(() => {
+    if (active && !before.current && !reduceMotion) {
+      scale.set(
+        withSequence(
+          withTiming(1.35, { duration: 90 }),
+          withSpring(1, { damping: 7, stiffness: 300 }),
+        ),
+      );
+    }
+    before.current = active;
+  }, [active, reduceMotion, scale]);
+  return useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+}
+
 function Action({
   icon,
   label,
@@ -106,24 +134,27 @@ function Action({
   onPress: () => void;
   disabled?: boolean;
 }) {
+  const pop = usePop(active);
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
       accessibilityState={{ selected: active, disabled: !!disabled }}
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+      pressedOpacity={0.5}
+      pressedScale={0.88}
+      style={styles.action}
     >
-      <View testID="action-icon" style={mediaShadow.icon}>
+      <Animated.View testID="action-icon" style={[mediaShadow.icon, pop]}>
         <Icon name={icon} size={30} color={colors.text.onMedia} filled={active} />
-      </View>
+      </Animated.View>
       {count !== undefined ? (
         <Text variant="count" tone="onMedia" style={mediaShadow.text}>
           {formatCount(count)}
         </Text>
       ) : null}
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -136,5 +167,4 @@ export function formatCount(n: number): string {
 const styles = StyleSheet.create({
   column: { gap: space.sm, alignItems: 'center' },
   action: { alignItems: 'center', minWidth: touchTarget, minHeight: touchTarget, gap: space.xxs },
-  pressed: { opacity: 0.5 },
 });

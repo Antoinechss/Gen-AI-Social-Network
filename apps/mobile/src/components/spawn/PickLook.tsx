@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { FadeInDown } from 'react-native-reanimated';
 
 import type { Spawn } from '@/api/types';
 import { Button, Text, Tap } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { colors, radius, space } from '@/theme';
+import { usePrefersReducedMotion } from '@/theme/motion';
 
 import { LookImage } from './LookImage';
 import { LookViewer } from './LookViewer';
@@ -42,6 +44,7 @@ export function PickLook({
   const lookId = spawn.looks.some((l) => l.id === look) ? look : null;
   const voiceId = spawn.voices.some((v) => v.id === voice) ? voice : null;
   const left = spawn.tries_max - spawn.tries_used;
+  const reduceMotion = usePrefersReducedMotion();
   const expires = spawn.expires_at ? new Date(spawn.expires_at) : null;
 
   return (
@@ -62,6 +65,8 @@ export function PickLook({
                 accessibilityHint="Opens it full screen"
                 accessibilityState={{ selected: on, disabled: busy }}
                 disabled={busy}
+                // The three looks arrive one after the other.
+                entering={reduceMotion ? undefined : FadeInDown.delay(i * 110).duration(320)}
                 onPress={() => setViewing(i)}
                 style={[styles.option, on && styles.optionOn, busy && styles.busy]}
               >

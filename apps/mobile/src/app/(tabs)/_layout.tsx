@@ -4,14 +4,18 @@ import { Tabs } from 'expo-router/js-tabs';
 import { BottomNav } from '@/components/brand/BottomNav';
 import { useMyGenials } from '@/lib/spawn/myGenials';
 import { colors, fonts, fontSize } from '@/theme';
+import { usePrefersReducedMotion } from '@/theme/motion';
 
 export default function TabsLayout() {
   const hydrate = useMyGenials((s) => s.hydrate);
   useEffect(() => void hydrate(), [hydrate]);
+  // Tabs cross-fade rather than cut; with reduced motion they cut.
+  const reduceMotion = usePrefersReducedMotion();
   return (
     <Tabs
       tabBar={(props) => <BottomNav {...props} />}
       screenOptions={{
+        animation: reduceMotion ? 'none' : 'fade',
         headerStyle: { backgroundColor: colors.bg.base },
         headerShadowVisible: false,
         headerTitleStyle: {
