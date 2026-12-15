@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { FlatList, StyleSheet, View, type NativeScrollEvent } from 'react-native';
 
-import { Text } from '@/components/ui';
+import { ImageViewer } from '@/components/ImageViewer';
+import { Tap, Text } from '@/components/ui';
 import { PageIndicator } from '@/components/PageIndicator';
 import { ANGLES, type MyGenial } from '@/lib/spawn/myGenials';
 import { space } from '@/theme';
@@ -11,6 +12,8 @@ import { LookImage } from './LookImage';
 interface Face {
   label: string;
   uri?: string;
+  /** A short-lived link the API made for its owner, not a public address. */
+  private?: boolean;
 }
 
 /**
@@ -18,7 +21,9 @@ interface Face {
  * (one page), else labelled placeholders (a genial that only exists on this phone).
  */
 export function facesOf(genial: Pick<MyGenial, 'angles' | 'avatar'>): Face[] {
-  if (genial.angles.length > 0) return genial.angles.map((a) => ({ label: a.name, uri: a.uri }));
+  if (genial.angles.length > 0) {
+    return genial.angles.map((a) => ({ label: a.name, uri: a.uri, private: true }));
+  }
   if (genial.avatar) return [{ label: 'Profile picture', uri: genial.avatar }];
   return ANGLES.map((label) => ({ label }));
 }
@@ -36,6 +41,9 @@ export function Turntable({
 }) {
   const faces = facesOf(genial);
   const [page, setPage] = useState(0);
+  // The picture opened full screen, with the others to swipe to (only the ones that exist).
+  const [viewing, setViewing] = useState<number | null>(null);
+  const drawn = faces.flatMap((face) => (face.uri ? [{ ...face, uri: face.uri }] : []));
   const onEnd = ({ contentOffset }: NativeScrollEvent) =>
     setPage(Math.min(faces.length - 1, Math.max(0, Math.round(contentOffset.x / width))));
   return (
@@ -52,10 +60,35 @@ export function Turntable({
         onMomentumScrollEnd={({ nativeEvent }) => onEnd(nativeEvent)}
         renderItem={({ item }) => (
           <View style={[styles.page, { width }]}>
-            <LookImage label={item.label} uri={item.uri} width={width - space.xl} />
+            {item.uri ? (
+              <Tap
+                accessibilityRole="button"
+                accessibilityLabel={`${item.label}, open full screen`}
+                onPress={() => setViewing(drawn.findIndex((face) => face.label === item.label))}
+                pressedOpacity={0.85}
+              >
+                <LookImage label={item.label} uri={item.uri} width={width - space.xl} fit />
+              </Tap>
+            ) : (
+              <LookImage label={item.label} width={width - space.xl} />
+            )}
           </View>
         )}
       />
+      {viewing !== null && drawn.length > 0 ? (
+        <ImageViewer
+          testID="turntable-viewer"
+          images={drawn.map((face) => ({
+            id: face.label,
+            url: face.uri,
+            label: face.label,
+            private: face.private,
+          }))}
+          start={Math.max(0, viewing)}
+          title={(index, total) => `${drawn[index]?.label ?? 'Angle'}, ${index + 1} of ${total}`}
+          onClose={() => setViewing(null)}
+        />
+      ) : null}
       {faces.length > 1 ? (
         <View style={styles.under}>
           <PageIndicator page={page} count={faces.length} plain label="Angle" />

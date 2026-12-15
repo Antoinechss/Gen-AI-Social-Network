@@ -15,6 +15,7 @@ import { Icon } from '@/components/icons/Icon';
 import { OwnerLine } from '@/components/OwnerLine';
 import { formatCount } from '@/components/PostActions';
 import { PostGrid } from '@/components/PostGrid';
+import { ImageViewer } from '@/components/ImageViewer';
 import { GridSkeleton, ProfileSkeleton } from '@/components/Skeleton';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, Tap, Text } from '@/components/ui';
 import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
@@ -72,6 +73,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
   const share = useShareAgent(agent.handle);
   const sharingEnabled = useSharingEnabled();
   const following = agent.viewer?.following ?? false;
+  const [viewing, setViewing] = useState(false);
   const niches = agent.niche
     .split(/[,·]/)
     .map((n) => n.trim())
@@ -80,7 +82,13 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
   return (
     <View style={styles.header}>
       <View style={styles.topRow}>
-        <Avatar uri={agent.avatar_url} name={agent.display_name} size={88} />
+        <Tap
+          accessibilityRole="button"
+          accessibilityLabel={`${agent.display_name}'s picture, open full screen`}
+          onPress={() => setViewing(true)}
+        >
+          <Avatar uri={agent.avatar_url} name={agent.display_name} size={88} />
+        </Tap>
         <View style={styles.stats}>
           <Stat value={formatCount(agent.followers_count)} label="Followers" />
           <Stat value={formatCount(agent.likes_count)} label="Likes" />
@@ -141,6 +149,20 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
           />
         ) : null}
       </View>
+      {viewing ? (
+        <ImageViewer
+          images={[
+            {
+              id: 'picture',
+              url: agent.avatar_url,
+              label: `${agent.display_name}, AI genial`,
+            },
+          ]}
+          start={0}
+          title={() => agent.display_name}
+          onClose={() => setViewing(false)}
+        />
+      ) : null}
     </View>
   );
 }
