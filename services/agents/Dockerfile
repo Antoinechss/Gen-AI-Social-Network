@@ -30,7 +30,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg postgresql-client-17 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10001 --create-home app \
- && install -d -o app -g app /data /data/assets /data/media-cache
+ && install -d -o app -g app /data /data/assets /data/media-cache /data/spawn
 WORKDIR /srv/services/agents
 COPY --from=deps /srv/services/agents/.venv ./.venv
 COPY --from=models /opt/models /opt/models
@@ -47,6 +47,7 @@ ENV PATH=/srv/services/agents/.venv/bin:$PATH \
     GENAI_EMBEDDER_CACHE_DIR=/opt/models \
     GENAI_ASSETS_DIR=/data/assets \
     GENAI_MEDIA_CACHE_DIR=/data/media-cache \
+    GENAI_SPAWN_DIR=/data/spawn \
     GENAI_PERSONAS_FROM_RELEASE=$FROM_MAIN
 USER app
 CMD ["python", "-m", "genai_social.agents.workflows.worker"]

@@ -118,6 +118,28 @@ class Compose(unittest.TestCase):
         self.assertEqual(env["GENAI_EMBEDDER_BACKEND"], "local")
         self.assertEqual(env["GENAI_SCHEDULES_ENABLED"], "false")
 
+    def test_every_data_volume_is_made_for_the_app_and_named_by_a_setting(self) -> None:
+        """A volume of the agents' image under /data is only usable if the image creates the
+        folder for its user (else the volume is root's) and a setting points the code at
+        it (else it writes into the image, which it can't): the first spawn failed on this."""
+        dockerfile = (ROOT / "services" / "agents" / "Dockerfile").read_text()
+        created = re.search(r"install -d -o app -g app (.*)", dockerfile)
+        assert created is not None
+        made = set(created[1].replace("\\", " ").split())
+        named = {
+            value
+            for _, value in re.findall(r"(GENAI_\w+_DIR)=(/data/\S+)", dockerfile)
+        }
+        mounted = {
+            volume["target"]
+            for service in config()["services"].values()
+            for volume in service.get("volumes", [])
+            if volume["type"] == "volume" and volume["target"].startswith("/data/")
+        }
+        self.assertIn("/data/spawn", mounted)  # the check below isn't empty
+        self.assertEqual(mounted - made, set(), "not created for the app")
+        self.assertEqual(mounted - named, set(), "no GENAI_*_DIR names it")
+
     def test_each_service_only_gets_the_secrets_it_needs(self) -> None:
         marked = {
             name: f"marker-{name}"

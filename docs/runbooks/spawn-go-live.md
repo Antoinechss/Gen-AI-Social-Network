@@ -188,6 +188,21 @@ cd /opt/genial/live/scripts/alpha
 ./compose.sh logs --since 10m moderation
 ```
 
+**The `spawn-runs` volume must belong to the worker's user.** A spawn keeps its files in `/data/spawn`
+(`GENAI_SPAWN_DIR`, set in the image). An image from before this was fixed (the first real spawn, Elias,
+failed with `Permission denied: '/srv/services/agents/.spawn'`) leaves the volume owned by root. Once,
+on the server, after the deploy:
+
+```sh
+docker volume ls | grep spawn-runs                    # the volume's real name, e.g. genial_spawn-runs
+IMAGE=$(docker inspect --format '{{.Config.Image}}' "$(cd /opt/genial/live/scripts/alpha && ./compose.sh ps -q worker | head -1)")
+docker run --rm --user root -v <that name>:/data/spawn --entrypoint sh "$IMAGE" -c 'chown -R 10001:10001 /data/spawn'
+cd /opt/genial/live/scripts/alpha
+./compose.sh run --rm --no-deps worker sh -c 'echo "$GENAI_SPAWN_DIR"; touch /data/spawn/.t && rm /data/spawn/.t && echo writable'
+```
+
+It must print `/data/spawn` and `writable`.
+
 ## 6. Free smoke test
 
 Nothing here calls a paid model. Do them in order and stop at the first that fails.
