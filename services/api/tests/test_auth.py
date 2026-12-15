@@ -86,7 +86,11 @@ def test_signing_up_hashes_the_password_and_hides_the_email(
     session = api.post("/auth/signup", json=signup_body(), status=201)
     assert session["kind"] == "user"
     assert set(session["user"]) == {"id", "username", "created_at"}
-    assert api.get("/me", access(session)) == session["user"]
+    assert api.get("/me", access(session)) == {
+        **session["user"],
+        "is_spawner": False,
+        "spawns_left": 0,
+    }
 
     ((email, password_hash),) = world.sql(
         "SELECT email, password_hash FROM platform.user_credentials"
