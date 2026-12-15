@@ -180,9 +180,6 @@ class FalMediaClient(PaidMediaClient):
             tag = f"@Element1 ({FICTIONAL_PERSON}):" if number == 1 else "@Element1:"
             says = shot.says.strip()
             spoken = f'\n@Element1 says: "{says}"' if says else ""
-            delivered = spoken + self._delivered() if says else ""
-            if len(f"{tag} {delivered}") + MIN_ACTION_CHARS <= room:
-                spoken = delivered  # the delivery is optional: the words and the action are not
             action = shot.prompt.strip()
             spare = room - len(f"{tag} {spoken}")
             if len(action) > spare >= MIN_ACTION_CHARS:  # the words matter more
@@ -190,6 +187,10 @@ class FalMediaClient(PaidMediaClient):
             text = f"{tag} {action}{spoken}"
             if setting and len(f"{tag} {setting}. {action}{spoken}") <= room:
                 text = f"{tag} {setting}. {action}{spoken}"
+            if says and len(text + self._delivered()) <= room:
+                text += (
+                    self._delivered()
+                )  # last: the words, the action and the place come first
             avoid = f"\nAvoid: {spec.negative_prompt}"
             if number == len(spec.shots) and spec.negative_prompt:
                 text += avoid if len(text + avoid) <= room else ""

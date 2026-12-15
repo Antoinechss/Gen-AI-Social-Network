@@ -62,6 +62,8 @@ class Check:
 class MixReport:
     ok: bool
     gate: str
+    attempt: int = 0
+    """0 for the recipe as it is; n for the n-th retry (a lower bed, a stronger duck)."""
     checks: dict[str, Check] = field(default_factory=dict)
     speech: list[tuple[float, float]] = field(default_factory=list)
     silent: list[tuple[float, float]] = field(default_factory=list)
@@ -140,6 +142,20 @@ def _on_expression(gate: list[tuple[float, float]]) -> str:
     return "+".join(f"between(t\\,{a:.3f}\\,{b:.3f})" for a, b in gate) or "0"
 
 
+MAX_COMPRESSOR_DUCK_DB = 19.0
+"""A sidechain compressor's ratio stops at 20:1, which is a duck of 19 dB (about 16 measured):
+a stronger duck than this is made by a second, smooth gain step during the speech."""
+
+
+def _extra_duck_expression(gate: list[tuple[float, float]], extra_db: float) -> str:
+    """The gain, in the speech only, that adds `extra_db` of duck to the compressor's: it comes
+    in over 100 ms and goes out over 250 ms (no click)."""
+    ramp = "+".join(
+        f"clip(min((t-{a:.3f})/0.1\\,({b:.3f}-t)/0.25)\\,0\\,1)" for a, b in gate
+    )
+    return f"pow(10\\,-{extra_db:.2f}/20*min(1\\,{ramp or '0'}))"
+
+
 def _swell_expression(silent: list[tuple[float, float]]) -> str:
     return (
         "+".join(
@@ -159,8 +175,50 @@ def mix(
     config: MusicConfig,
 ) -> MixReport:
     """Mixes `music` (any length) under `video`'s audio and writes `out` (the video copied, the
-    audio replaced). Always writes it; `report.ok` says whether it may be used. Blocking.
+    audio replaced). A mix the QA refuses is mixed again, from the same window, with a lower bed
+    and a stronger duck (`[mix] retries`; the strongest straight away when the voice is dense).
+    Always writes `out` (the last one tried); `report.ok` says whether it may be used. Blocking.
     Raises AudioError if ffmpeg can't do it."""
+    report = _mix_once(video, music, out, shots=shots, speaks=speaks, config=config)
+    retries = list(enumerate(config.mix.retries, start=1))
+    if not report.ok and retries and speaks and _dense(report, video, config):
+        retries = retries[-1:]
+    for attempt, (bed_db, duck_db, peak_db) in retries:
+        if report.ok:
+            break
+        cfg = config.mix
+        stronger = config.model_copy(
+            update={
+                "mix": cfg.model_copy(
+                    update={
+                        "bed_lufs": cfg.bed_lufs + bed_db,
+                        "duck_db": cfg.duck_db + duck_db,
+                        "true_peak_db": cfg.true_peak_db + peak_db,
+                    }
+                )
+            }
+        )
+        report = _mix_once(
+            video, music, out, shots=shots, speaks=speaks, config=stronger
+        )
+        report.attempt = attempt
+    return report
+
+
+def _dense(report: MixReport, video: Path, config: MusicConfig) -> bool:
+    spoken = sum(b - a for a, b in report.speech)
+    return spoken / max(probe_seconds(video), 1e-9) >= config.mix.dense_share
+
+
+def _mix_once(
+    video: Path,
+    music: Path,
+    out: Path,
+    *,
+    shots: tuple[Shot, ...],
+    speaks: bool,
+    config: MusicConfig,
+) -> MixReport:
     cfg, qa = config.mix, config.qa
     duration = probe_seconds(video)
     with tempfile.TemporaryDirectory(prefix="music-mix-") as folder:
@@ -217,14 +275,21 @@ def mix(
         swell = f"1+{10 ** ((cfg.swell_db if speaks else 0.0) / 20) - 1:.3f}*({_swell_expression(silent)})"
         fades = f"afade=t=in:st=0:d={cfg.fade_in_s},afade=t=out:st={max(0.0, duration - cfg.fade_out_s):.3f}:d={cfg.fade_out_s}"
         if speaks:
+            compressed = min(cfg.duck_db, MAX_COMPRESSOR_DUCK_DB)
+            extra = cfg.duck_db - compressed
             ratio = 1 / (
-                1 - cfg.duck_db / 20.0
+                1 - compressed / 20.0
             )  # a -10 dBFS key against a -30 dB threshold
+            more = (
+                f"volume='{_extra_duck_expression(gate, extra)}':eval=frame,"
+                if extra > 0
+                else ""
+            )
             graph = (
                 f"sine=f=1000:sample_rate={RATE}:d={duration:.3f},volume=2.528,aformat=channel_layouts=stereo,"
                 f"volume=0:enable='not({_on_expression(gate)})'[key];"
                 f"[0:a][key]sidechaincompress=threshold=0.0316:ratio={ratio:.3f}:attack=15:release=500:makeup=1:knee=1:detection=peak[duck];"
-                f"[duck]volume='{swell}':eval=frame,{fades}[m]"
+                f"[duck]{more}volume='{swell}':eval=frame,{fades}[m]"
             )
         else:
             graph = f"[0:a]volume='{swell}':eval=frame,{fades}[m]"
