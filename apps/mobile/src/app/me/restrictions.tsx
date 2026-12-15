@@ -5,7 +5,8 @@ import { useAppeal, useMyRestrictions } from '@/api/hooks/restrictions';
 import { flattenPages } from '@/api/pagination';
 import type { Restriction } from '@/api/types';
 import { selectKind, useAuthStore } from '@/auth/store';
-import { Button, EmptyState, ErrorState, Loading, Text, TextField } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { Button, EmptyState, ErrorState, Text, TextField } from '@/components/ui';
 import { dateTime } from '@/lib/time';
 import { colors, space } from '@/theme';
 
@@ -26,7 +27,7 @@ export default function RestrictionsScreen() {
   const restrictions = useMyRestrictions();
   const signedIn = useAuthStore(selectKind) === 'user';
   if (!signedIn) return <EmptyState icon="ticket" message="Sign in to see this." />;
-  if (restrictions.isPending) return <Loading />;
+  if (restrictions.isPending) return <RowsSkeleton />;
   if (restrictions.isError) {
     return <ErrorState error={restrictions.error} onRetry={() => restrictions.refetch()} />;
   }

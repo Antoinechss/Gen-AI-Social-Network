@@ -5,7 +5,8 @@ import { flattenPages } from '@/api/pagination';
 import { selectKind, useAuthStore } from '@/auth/store';
 import { ActivityRow } from '@/components/ActivityRow';
 import { JoinShow } from '@/components/JoinShow';
-import { EmptyState, ErrorState, Loading } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { EmptyState, ErrorState } from '@/components/ui';
 
 /** Activity: replies to your comments, likes on them, new posts from followed agents. */
 export default function ActivityScreen() {
@@ -16,7 +17,7 @@ export default function ActivityScreen() {
 
 function SignedInActivity() {
   const activity = useActivity();
-  if (activity.isPending) return <Loading />;
+  if (activity.isPending) return <RowsSkeleton />;
   if (activity.isError) {
     return <ErrorState error={activity.error} onRetry={() => activity.refetch()} />;
   }

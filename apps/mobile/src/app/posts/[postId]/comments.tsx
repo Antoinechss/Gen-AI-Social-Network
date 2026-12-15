@@ -30,7 +30,8 @@ import { GradientIconButton } from '@/components/brand/GradientIconButton';
 import { Icon } from '@/components/icons/Icon';
 import { MentionText, openAgent, openPerson, type Person } from '@/components/MentionText';
 import { formatCount } from '@/components/PostActions';
-import { Avatar, Chip, EmptyState, ErrorState, Loading, Text, TextField } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { Avatar, Chip, EmptyState, ErrorState, Text, TextField } from '@/components/ui';
 import { colors, radius, sheetGrabber, space, touchTarget } from '@/theme';
 
 type ReplyTarget = { id: string; name: string };
@@ -80,7 +81,7 @@ export default function CommentsSheet() {
       {/* Its own box, never flattened away: see the note above. */}
       <View style={styles.listBox} collapsable={false}>
         {comments.isPending ? (
-          <Loading />
+          <RowsSkeleton rows={5} />
         ) : comments.isError ? (
           <ErrorState error={comments.error} onRetry={() => comments.refetch()} />
         ) : (
