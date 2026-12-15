@@ -8,7 +8,16 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import { MIN_SCALE, clampPan, distance, isZoomed, pinchScale, type Point } from '@/lib/spawn/pinch';
+import {
+  MIN_SCALE,
+  clampPan,
+  distance,
+  isDownwardDrag,
+  isZoomed,
+  pinchScale,
+  shouldDismiss,
+  type Point,
+} from '@/lib/spawn/pinch';
 
 /** How many fingers are down (a test library probes the handlers without an event). */
 function touching(event: GestureResponderEvent | undefined): number {
@@ -36,25 +45,36 @@ class ZoomPad {
   private at: Place = { scale: MIN_SCALE, x: 0, y: 0 };
   private start: Place & { gap: number } = { scale: MIN_SCALE, x: 0, y: 0, gap: 0 };
   private zoomed = false;
+  private onDismiss: () => void = () => undefined;
+  // A one-finger swipe down on the whole picture is on its way to closing the viewer.
+  private dragging = false;
+  private pinched = false;
 
   readonly responder = PanResponder.create({
-    // Two fingers are always ours (a pinch); one finger only when zoomed (a pan).
+    // Two fingers are always ours (a pinch); one finger when zoomed (a pan) or going down on
+    // the whole picture (swipe down to close).
     onStartShouldSetPanResponder: (e) => touching(e) >= 2,
     onMoveShouldSetPanResponder: (e, g) =>
-      touching(e) >= 2 || (isZoomed(this.at.scale) && Math.abs(g.dx) + Math.abs(g.dy) > 2),
+      touching(e) >= 2 ||
+      (isZoomed(this.at.scale)
+        ? Math.abs(g.dx) + Math.abs(g.dy) > 2
+        : touching(e) === 1 && isDownwardDrag(g.dx, g.dy)),
     onMoveShouldSetPanResponderCapture: (e) => touching(e) >= 2,
     onPanResponderGrant: () => {
       this.start = { ...this.at, gap: 0 };
+      this.dragging = false;
+      this.pinched = false;
     },
     onPanResponderMove: (e, g) => this.move(e, g.dx, g.dy),
-    onPanResponderRelease: () => this.release(),
-    onPanResponderTerminate: () => this.release(),
-    onPanResponderTerminationRequest: () => !isZoomed(this.at.scale),
+    onPanResponderRelease: (_e, g) => this.release(g.dy, g.vy),
+    onPanResponderTerminate: () => this.release(0, 0),
+    onPanResponderTerminationRequest: () => !isZoomed(this.at.scale) && !this.dragging,
   });
 
-  /** `listener` is told whenever the picture becomes zoomed, or whole again. */
-  listen(listener: (zoomed: boolean) => void) {
+  /** `listener` is told whenever the picture becomes zoomed, or whole again; `dismiss`, when it is swiped down far enough to close. */
+  listen(listener: (zoomed: boolean) => void, dismiss: () => void) {
     this.onZoomChange = listener;
+    this.onDismiss = dismiss;
   }
 
   setFrame(width: number, height: number) {
@@ -81,6 +101,7 @@ class ZoomPad {
   private move(event: GestureResponderEvent, dx: number, dy: number) {
     const [a, b] = fingers(event);
     if (a && b) {
+      this.pinched = true;
       if (this.start.gap === 0) this.start = { ...this.at, gap: distance(a, b) };
       const scale = pinchScale(this.start.scale, this.start.gap, distance(a, b));
       this.show({
@@ -98,10 +119,23 @@ class ZoomPad {
         x: clampPan(this.start.x + dx, this.frame.width, scale),
         y: clampPan(this.start.y + dy, this.frame.height, scale),
       });
+    } else if (a && !this.pinched) {
+      // The whole picture, one finger: it follows a swipe down.
+      this.dragging = true;
+      this.y.setValue(Math.max(0, dy));
     }
   }
 
-  private release() {
+  private release(dy: number, vy: number) {
+    if (this.dragging) {
+      this.dragging = false;
+      if (shouldDismiss(dy, vy)) {
+        this.onDismiss();
+      } else {
+        Animated.timing(this.y, { toValue: 0, duration: 150, useNativeDriver: false }).start();
+      }
+      return;
+    }
     if (!isZoomed(this.at.scale)) this.reset();
   }
 }
@@ -116,16 +150,19 @@ export function ZoomableImage({
   label,
   active,
   onZoomChange,
+  onDismiss,
 }: {
   uri: string;
   label: string;
   active: boolean;
   onZoomChange: (zoomed: boolean) => void;
+  /** The picture was swiped down far enough to close the viewer. */
+  onDismiss: () => void;
 }) {
   const [pad] = useState(() => new ZoomPad());
   useEffect(() => {
-    pad.listen(onZoomChange);
-  }, [pad, onZoomChange]);
+    pad.listen(onZoomChange, onDismiss);
+  }, [pad, onZoomChange, onDismiss]);
   useEffect(() => {
     if (!active) pad.reset();
   }, [pad, active]);

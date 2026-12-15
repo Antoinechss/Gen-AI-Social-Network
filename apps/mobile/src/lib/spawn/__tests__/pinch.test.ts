@@ -3,9 +3,11 @@ import {
   MIN_SCALE,
   clampPan,
   distance,
+  isDownwardDrag,
   isZoomed,
   maxPan,
   pinchScale,
+  shouldDismiss,
 } from '@/lib/spawn/pinch';
 
 describe('pinch maths', () => {
@@ -38,5 +40,19 @@ describe('pinch maths', () => {
     expect(isZoomed(1)).toBe(false);
     expect(isZoomed(1.05)).toBe(false);
     expect(isZoomed(1.5)).toBe(true);
+  });
+
+  it('starts a swipe-down only for a finger going mostly down', () => {
+    expect(isDownwardDrag(2, 30)).toBe(true);
+    expect(isDownwardDrag(0, 5)).toBe(false);
+    expect(isDownwardDrag(40, 30)).toBe(false);
+    expect(isDownwardDrag(0, -40)).toBe(false);
+  });
+
+  it('closes on a long swipe down, or a short fast one, not on a small slow one', () => {
+    expect(shouldDismiss(150, 0.1)).toBe(true);
+    expect(shouldDismiss(60, 1.2)).toBe(true);
+    expect(shouldDismiss(60, 0.2)).toBe(false);
+    expect(shouldDismiss(5, 3)).toBe(false);
   });
 });
