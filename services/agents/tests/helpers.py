@@ -123,6 +123,21 @@ QUOTE = "Cooked lentils provide about 9 grams of protein per 100 grams."
 NOTES = SourcedNotes(quotes=(SourceQuote(quote=QUOTE, url=PAGE_URL),))
 DRAFT = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
 SPOKEN_LINE = "Lentils: about 9 grams of protein per 100 grams."
+
+
+def spoken(count: int) -> str:
+    """A narration of exactly `count` words that passes the script check: whole sentences of at
+    most 18 words each (so 5 sentences are enough for 90 words), none of one or two words."""
+    sentences, left = [], count
+    while left > 0:
+        size = min(18, left)
+        if 0 < left - size < 3:  # never leave a sentence of one or two words
+            size = left - 3
+        sentences.append(" ".join(["I", *["really"] * (size - 3), "did", "it"]) + ".")
+        left -= size
+    return " ".join(sentences)
+
+
 IMAGE = MediaImage("image/png", b"not really a png")
 VISUAL = VisualSpec(
     prompt="top-down shot of lunch boxes being filled",

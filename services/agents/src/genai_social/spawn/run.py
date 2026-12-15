@@ -136,6 +136,9 @@ class SpawnRun(BaseModel):
     made (spawn/voice_line.py), and the same in every new set. Empty in a run made before."""
     voice: VoiceRecord | None = None
     intro_plan: IntroPlan | None = None
+    intro_script: str = ""
+    """What the genial says in its intro, written whole before the shots are planned
+    (spawn/script.py); empty in a run made before, or for a silent intro."""
     intro_plan_silent: bool = False
     intro: IntroRecord | None = None
     attempts: dict[str, int] = Field(default_factory=dict)

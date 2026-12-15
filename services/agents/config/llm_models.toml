@@ -13,6 +13,8 @@ Moderation = 400
 # The spawn pipeline (ADR 0034): a persona file, and a plan of four shots.
 SpawnExpand = 4000
 SpawnIntroPlan = 2000
+# The intro's script (ADR 0036): a few sentences.
+SpawnIntroScript = 600
 # The line every voice sample says (ADR 0036): a few sentences.
 SpawnVoiceLine = 400
 # The look check (ADR 0040): a picture in, a short list of problems out.

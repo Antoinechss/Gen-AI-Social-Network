@@ -13,7 +13,7 @@ from genai_social.media.config import LoraWeight
 from genai_social.moderation.schema import SpawnVerdict
 from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.expand import build_persona, described, unique_handle
-from genai_social.spawn.fakes import PublishingJudge, _draft
+from genai_social.spawn.fakes import FAKE_SCRIPTS, PublishingJudge, _draft
 from genai_social.spawn.form import (
     FormProblem,
     SpawnForm,
@@ -411,7 +411,14 @@ def test_a_run_goes_from_the_form_to_the_intro(tmp_path: Path) -> None:
     assert video.duration_s == 15 and video.aspect_ratio == "9:16"
     assert sum(shot.duration_s for shot in video.shots) == 15
     assert video.reference_images == made.persona.module.reference_images
-    assert video.narration_script == "Hello there." and video.voice is not None
+    # The script was written whole first, then spread over the shots that speak, in order.
+    assert video.narration_script == FAKE_SCRIPTS[0] and video.voice is not None
+    assert [bool(s.says) for s in video.shots] == [True, True, False]
+    assert " ".join(s.says for s in video.shots if s.says) == FAKE_SCRIPTS[0]
+    assert lab.llm.calls.count("SpawnIntroScript") == 1
+    assert lab.llm.calls.index("SpawnIntroScript") < lab.llm.calls.index(
+        "SpawnIntroPlan"
+    )
     assert FICTIONAL_PERSON in video.prompt
     assert "grainy painted shading" in video.prompt  # the style reaches the video
 

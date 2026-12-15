@@ -30,6 +30,7 @@ from genai_social.agents.schemas.loop import (
     Slide,
 )
 from genai_social.agents.schemas.persona import Ratio
+from genai_social.agents.script import script_problems
 
 PAGES_KEY = "pages"
 """Validation context of SourcedNotes: fetched URL -> the text the model was given."""
@@ -187,6 +188,12 @@ class PostDraft(BaseModel):
                 f"{limits.speech_share_max:.0%} of a video (music runs under it, and the "
                 f"last shot has no speech): at most {most} words in {duration:g} seconds. "
                 "Shorten it"
+            )
+        if problems := script_problems(self.narration, max_words=most, linked=False):
+            raise ValueError(
+                "the narration must be one short spoken monologue (a hook, the reason, a "
+                "punchline) of complete sentences, never fragments: "
+                + "; ".join(problems)
             )
         return self
 

@@ -36,7 +36,10 @@ def run_with(fakes: FakeDeps, music: FakeMusic):  # type: ignore[no-untyped-def]
     return asyncio.run(run_pipeline(steps, PipelineContext(persona=EMBODIED)))
 
 
-def video_run(narration: str | None = "A short line. Another one here."):  # type: ignore[no-untyped-def]
+def video_run(
+    narration: str
+    | None = "I took the wrong tram again. It was packed, so I just laughed.",
+):  # type: ignore[no-untyped-def]
     fakes = setup(EMBODIED, PostDraft(caption="c", narration=narration, duration_s=25))
     music = FakeMusic()
     return fakes, music, run_with(fakes, music)
@@ -111,7 +114,12 @@ def test_music_that_fails_never_fails_the_post_it_goes_out_without_music(
         BudgetExceeded("the daily budget"),
     ):
         fakes = setup(
-            EMBODIED, PostDraft(caption="c", narration="A line. Two.", duration_s=25)
+            EMBODIED,
+            PostDraft(
+                caption="c",
+                narration="I took the wrong tram again. It was packed, so I just laughed.",
+                duration_s=25,
+            ),
         )
         result = run_with(fakes, FakeMusic(error))
         assert result.status == "submitted" and result.context.media_uri != MIXED
@@ -120,7 +128,12 @@ def test_music_that_fails_never_fails_the_post_it_goes_out_without_music(
 
 def test_without_a_music_service_the_video_is_posted_as_the_model_made_it() -> None:
     fakes = setup(
-        EMBODIED, PostDraft(caption="c", narration="A line. Two.", duration_s=25)
+        EMBODIED,
+        PostDraft(
+            caption="c",
+            narration="I took the wrong tram again. It was packed, so I just laughed.",
+            duration_s=25,
+        ),
     )
     steps = build_pipeline(EMBODIED, fakes.deps)
     result = asyncio.run(run_pipeline(steps, PipelineContext(persona=EMBODIED)))
