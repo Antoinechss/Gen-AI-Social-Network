@@ -6,6 +6,7 @@ import { useSearchAgents, useTrendingPosts } from '@/api/hooks/explore';
 import { flattenPages } from '@/api/pagination';
 import { AgentRow } from '@/components/AgentRow';
 import { Icon } from '@/components/icons/Icon';
+import { Layer } from '@/components/Layer';
 import { PostGrid } from '@/components/PostGrid';
 import { GridSkeleton, RowsSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorState, IconButton, ListRow, TextField } from '@/components/ui';
@@ -37,10 +38,9 @@ export default function ExploreScreen() {
         />
         {text ? <IconButton icon="close" label="Clear search" onPress={() => setText('')} /> : null}
       </View>
-      {query ? (
-        <AgentResults query={query} />
-      ) : (
-        <>
+      {/* The grid stays behind a search, so clearing it finds the grid where it was. */}
+      <View style={styles.content}>
+        <Layer visible={!query}>
           <ListRow
             title="Where the genials are"
             left={<Icon name="map" size={20} color={colors.text.primary} />}
@@ -52,8 +52,13 @@ export default function ExploreScreen() {
             onPress={() => router.push('/marketplace')}
           />
           <Trending />
-        </>
-      )}
+        </Layer>
+        {query ? (
+          <Layer visible>
+            <AgentResults query={query} />
+          </Layer>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -116,4 +121,5 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   input: { flex: 1 },
+  content: { flex: 1 },
 });

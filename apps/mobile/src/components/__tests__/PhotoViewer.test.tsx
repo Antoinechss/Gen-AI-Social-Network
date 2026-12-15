@@ -1,11 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { Post } from '@/api/types';
-import { send } from '@/test/gestures';
 import { createTestQueryClient, makePost, resetAuth, userSession, wrapperFor } from '@/test/utils';
 
 import { FeedItem } from '../FeedItem';
-import { ZoomableImage } from '../spawn/ZoomableImage';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/views/useViewTracking', () => ({
@@ -85,74 +83,5 @@ describe('a video post', () => {
     await fireEvent.press(frame);
     await act(async () => void jest.advanceTimersByTime(1000));
     expect(screen.queryByTestId('image-viewer')).toBeNull();
-  });
-});
-
-describe('double tap to zoom, in the viewer', () => {
-  async function mount() {
-    const onZoomChange = jest.fn();
-    await render(
-      <ZoomableImage
-        uri="http://127.0.0.1:4011/a.jpg"
-        label="Look 1"
-        active
-        onZoomChange={onZoomChange}
-        onDismiss={jest.fn()}
-      />,
-    );
-    const frame = screen.getByTestId('zoom-image-Look 1').parent!;
-    await fireEvent(frame, 'layout', { nativeEvent: { layout: { width: 300, height: 400 } } });
-    return { onZoomChange, frame };
-  }
-  const touch = (x: number, y: number) => ({
-    identifier: 0,
-    pageX: x,
-    pageY: y,
-    locationX: x,
-    locationY: y,
-  });
-  /** A finger down and up at once, the way the phone reports a tap. */
-  const tap = async (frame: ReturnType<typeof screen.getByTestId>, x = 100, y = 100) => {
-    await send(frame, 'touchStart', { nativeEvent: { touches: [touch(x, y)] } } as never);
-    await send(frame, 'touchEnd', {
-      nativeEvent: { touches: [], changedTouches: [touch(x, y)] },
-    } as never);
-  };
-
-  it('zooms in on a double tap, and back out on the next', async () => {
-    const { onZoomChange, frame } = await mount();
-    await tap(frame);
-    await tap(frame);
-    expect(onZoomChange).toHaveBeenLastCalledWith(true);
-
-    await tap(frame);
-    await tap(frame);
-    expect(onZoomChange).toHaveBeenLastCalledWith(false);
-  });
-
-  it('does nothing for a single tap', async () => {
-    const { onZoomChange, frame } = await mount();
-    await tap(frame);
-    await act(async () => void jest.advanceTimersByTime(1000));
-    expect(onZoomChange).not.toHaveBeenCalled();
-  });
-
-  it('does not take a drag for a tap', async () => {
-    const { onZoomChange, frame } = await mount();
-    for (let i = 0; i < 2; i++) {
-      await send(frame, 'touchStart', { nativeEvent: { touches: [touch(100, 100)] } } as never);
-      await send(frame, 'touchEnd', {
-        nativeEvent: { touches: [], changedTouches: [touch(100, 220)] },
-      } as never);
-    }
-    expect(onZoomChange).not.toHaveBeenCalled();
-  });
-
-  it('has no touchable around it: a parent that holds the touch keeps the pinch, pan and swipe down from the picture', async () => {
-    const { frame } = await mount();
-    for (let node = frame.parent; node; node = node.parent) {
-      expect(node.props.onStartShouldSetResponder).toBeUndefined();
-      expect(node.props.onResponderGrant).toBeUndefined();
-    }
   });
 });

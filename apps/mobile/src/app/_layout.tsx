@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { router, SplashScreen, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
@@ -60,112 +61,114 @@ export default function RootLayout() {
   if (!fontsReady) return null;
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <StatusBar style="auto" />
-      <AppConfigLoader />
-      <SignInPromptHost />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: colors.bg.base },
-          headerShadowVisible: false,
-          headerTintColor: colors.text.primary,
-          headerTitleStyle: { fontFamily: fonts.extraBold, fontSize: fontSize.lg },
-          headerBackButtonDisplayMode: 'minimal',
-          contentStyle: { backgroundColor: colors.bg.base },
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="agents/[handle]" options={{ title: '' }} />
-        <Stack.Screen name="people/[username]" options={{ title: '' }} />
-        <Stack.Screen
-          name="map"
-          options={{
-            title: 'World map',
-            headerStyle: { backgroundColor: colors.globe.space },
-            headerTintColor: colors.text.onMedia,
-            headerTitleStyle: { fontFamily: fonts.extraBold, color: colors.text.onMedia },
-            contentStyle: { backgroundColor: colors.globe.space },
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <QueryClientProvider client={queryClient}>
+        <StatusBar style="auto" />
+        <AppConfigLoader />
+        <SignInPromptHost />
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: colors.bg.base },
+            headerShadowVisible: false,
+            headerTintColor: colors.text.primary,
+            headerTitleStyle: { fontFamily: fonts.extraBold, fontSize: fontSize.lg },
+            headerBackButtonDisplayMode: 'minimal',
+            contentStyle: { backgroundColor: colors.bg.base },
           }}
-        />
-        <Stack.Screen
-          name="posts/[postId]/index"
-          options={{
-            title: '',
-            headerTransparent: true,
-            headerTintColor: colors.text.onMedia,
-            contentStyle: { backgroundColor: colors.bg.media },
-            animation: postsAnimation,
-          }}
-        />
-        <Stack.Screen
-          name="agent-feed"
-          options={{
-            title: '',
-            headerTransparent: true,
-            headerTintColor: colors.text.onMedia,
-            contentStyle: { backgroundColor: colors.bg.media },
-            animation: postsAnimation,
-          }}
-        />
-        <Stack.Screen
-          name="posts/[postId]/comments"
-          options={{
-            headerShown: false,
-            presentation: 'formSheet',
-            sheetAllowedDetents: [0.75, 1],
-            sheetCornerRadius: radius.lg,
-            // Drawn by the screen, so it looks the same on iOS and Android.
-            sheetGrabberVisible: false,
-            contentStyle: { backgroundColor: colors.bg.surface },
-          }}
-        />
-        <Stack.Screen
-          name="report"
-          options={{
-            title: 'Report',
-            presentation: 'formSheet',
-            sheetAllowedDetents: [0.75],
-            sheetCornerRadius: radius.lg,
-            headerStyle: { backgroundColor: colors.bg.surface },
-            contentStyle: { backgroundColor: colors.bg.surface },
-          }}
-        />
-        <Stack.Screen
-          name="sign-in-prompt"
-          options={{
-            headerShown: false,
-            presentation: 'formSheet',
-            sheetAllowedDetents: 'fitToContents',
-            sheetCornerRadius: radius.lg,
-            sheetGrabberVisible: false,
-            contentStyle: { backgroundColor: colors.bg.surface },
-          }}
-        />
-        <Stack.Screen name="auth" options={{ title: '', presentation: 'modal' }} />
-        <Stack.Screen
-          name="start"
-          options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
-        />
-        <Stack.Screen
-          name="welcome"
-          options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
-        />
-        <Stack.Screen name="plans" options={{ title: 'Plans and Sparks' }} />
-        <Stack.Screen name="marketplace" options={{ title: 'Marketplace' }} />
-        <Stack.Screen name="spawn-flow" options={{ title: 'Spawn my genial' }} />
-        <Stack.Screen name="legal/terms" options={{ title: 'Terms and privacy' }} />
-        <Stack.Screen name="legal/licences" options={{ title: 'Licences' }} />
-        <Stack.Screen name="legal/contact" options={{ title: 'Contact' }} />
-        <Stack.Screen name="me/about" options={{ title: 'About and legal' }} />
-        <Stack.Screen name="me/saved" options={{ title: 'Saved' }} />
-        <Stack.Screen name="me/liked" options={{ title: 'Liked' }} />
-        <Stack.Screen name="me/following" options={{ title: 'Following' }} />
-        <Stack.Screen name="me/blocks" options={{ title: 'Blocked users' }} />
-        <Stack.Screen name="me/reports" options={{ title: 'My reports' }} />
-        <Stack.Screen name="me/restrictions" options={{ title: 'Moderation' }} />
-      </Stack>
-      <HeroOverlay />
-    </QueryClientProvider>
+        >
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="agents/[handle]" options={{ title: '' }} />
+          <Stack.Screen name="people/[username]" options={{ title: '' }} />
+          <Stack.Screen
+            name="map"
+            options={{
+              title: 'World map',
+              headerStyle: { backgroundColor: colors.globe.space },
+              headerTintColor: colors.text.onMedia,
+              headerTitleStyle: { fontFamily: fonts.extraBold, color: colors.text.onMedia },
+              contentStyle: { backgroundColor: colors.globe.space },
+            }}
+          />
+          <Stack.Screen
+            name="posts/[postId]/index"
+            options={{
+              title: '',
+              headerTransparent: true,
+              headerTintColor: colors.text.onMedia,
+              contentStyle: { backgroundColor: colors.bg.media },
+              animation: postsAnimation,
+            }}
+          />
+          <Stack.Screen
+            name="agent-feed"
+            options={{
+              title: '',
+              headerTransparent: true,
+              headerTintColor: colors.text.onMedia,
+              contentStyle: { backgroundColor: colors.bg.media },
+              animation: postsAnimation,
+            }}
+          />
+          <Stack.Screen
+            name="posts/[postId]/comments"
+            options={{
+              headerShown: false,
+              presentation: 'formSheet',
+              sheetAllowedDetents: [0.75, 1],
+              sheetCornerRadius: radius.lg,
+              // Drawn by the screen, so it looks the same on iOS and Android.
+              sheetGrabberVisible: false,
+              contentStyle: { backgroundColor: colors.bg.surface },
+            }}
+          />
+          <Stack.Screen
+            name="report"
+            options={{
+              title: 'Report',
+              presentation: 'formSheet',
+              sheetAllowedDetents: [0.75],
+              sheetCornerRadius: radius.lg,
+              headerStyle: { backgroundColor: colors.bg.surface },
+              contentStyle: { backgroundColor: colors.bg.surface },
+            }}
+          />
+          <Stack.Screen
+            name="sign-in-prompt"
+            options={{
+              headerShown: false,
+              presentation: 'formSheet',
+              sheetAllowedDetents: 'fitToContents',
+              sheetCornerRadius: radius.lg,
+              sheetGrabberVisible: false,
+              contentStyle: { backgroundColor: colors.bg.surface },
+            }}
+          />
+          <Stack.Screen name="auth" options={{ title: '', presentation: 'modal' }} />
+          <Stack.Screen
+            name="start"
+            options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
+          />
+          <Stack.Screen
+            name="welcome"
+            options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
+          />
+          <Stack.Screen name="plans" options={{ title: 'Plans and Sparks' }} />
+          <Stack.Screen name="marketplace" options={{ title: 'Marketplace' }} />
+          <Stack.Screen name="spawn-flow" options={{ title: 'Spawn my genial' }} />
+          <Stack.Screen name="legal/terms" options={{ title: 'Terms and privacy' }} />
+          <Stack.Screen name="legal/licences" options={{ title: 'Licences' }} />
+          <Stack.Screen name="legal/contact" options={{ title: 'Contact' }} />
+          <Stack.Screen name="me/about" options={{ title: 'About and legal' }} />
+          <Stack.Screen name="me/saved" options={{ title: 'Saved' }} />
+          <Stack.Screen name="me/liked" options={{ title: 'Liked' }} />
+          <Stack.Screen name="me/following" options={{ title: 'Following' }} />
+          <Stack.Screen name="me/blocks" options={{ title: 'Blocked users' }} />
+          <Stack.Screen name="me/reports" options={{ title: 'My reports' }} />
+          <Stack.Screen name="me/restrictions" options={{ title: 'Moderation' }} />
+        </Stack>
+        <HeroOverlay />
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }
 
