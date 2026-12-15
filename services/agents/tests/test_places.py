@@ -2,6 +2,7 @@
 (docs/plans/world-map.md)."""
 
 import asyncio
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -73,6 +74,75 @@ def test_a_place_becomes_one_of_ours(
 ) -> None:
     found = gazetteer().resolve(place, country, current)
     assert found is not None and (found.city, found.country) == expected
+
+
+@pytest.mark.parametrize(
+    ("place", "city", "country"),
+    [
+        # What the first real spawn's form said, and how the app's search names it.
+        ("New York city", "New York City", "US"),
+        ("New York City", "New York City", "US"),
+        ("new york", "New York City", "US"),
+        ("New York, United States", "New York City", "US"),
+        ("New York, NY", "New York City", "US"),
+        ("NYC", "New York City", "US"),
+        ("nyc ", "New York City", "US"),
+        ("Big Apple", "New York City", "US"),
+        # Accents, case and punctuation.
+        ("Paris", "Paris", "FR"),
+        ("PARIS, france", "Paris", "FR"),
+        ("São Paulo", "São Paulo", "BR"),
+        ("sao paulo", "São Paulo", "BR"),
+        ("SAO  PAULO", "São Paulo", "BR"),
+        ("Zurich", "Zürich", "CH"),
+        # Nicknames and abbreviations GeoNames knows a big city by.
+        ("Rio", "Rio de Janeiro", "BR"),
+        ("Rio, Brazil", "Rio de Janeiro", "BR"),
+        ("LA", "Los Angeles", "US"),
+        ("L.A.", "Los Angeles", "US"),
+        ("SF", "San Francisco", "US"),
+        ("Frisco", "San Francisco", "US"),
+        ("Bombay", "Mumbai", "IN"),
+        # "City" is optional on both sides; a real name with it stays itself.
+        ("Kansas City", "Kansas City", "US"),
+        ("Mexico City", "Mexico City", "MX"),
+        ("Tokyo city", "Tokyo", "JP"),
+        ("Ho Chi Minh", "Ho Chi Minh City", "VN"),
+    ],
+)
+def test_a_city_is_found_however_it_is_written(
+    place: str, city: str, country: str
+) -> None:
+    found = gazetteer().resolve(place)
+    assert found is not None and (found.city, found.country) == (city, country)
+
+
+def test_a_lone_two_letter_word_is_a_city_not_a_country_code() -> None:
+    assert gazetteer().resolve("LA").country == "US"  # type: ignore[union-attr]
+    assert gazetteer().resolve("la", "Laos") is not None
+    laos = gazetteer().resolve(None, "LA")  # the code is for the country argument
+    assert laos is not None and (laos.city, laos.country) == (None, "LA")
+    # A country's name is still a country, not a city of that name.
+    assert gazetteer().resolve("Mexico").city is None  # type: ignore[union-attr]
+    assert gazetteer().resolve("Georgia").country == "GE"  # type: ignore[union-attr]
+
+
+def test_the_most_populous_city_wins_and_a_named_country_narrows_it() -> None:
+    assert gazetteer().resolve("Paris").country == "FR"  # type: ignore[union-attr]
+    assert gazetteer().resolve("Paris", "United States").country == "US"  # type: ignore[union-attr]
+    assert gazetteer().resolve("Paris, TX") is not None
+
+
+def test_every_fallback_to_a_country_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO, logger="genai_social.places.gazetteer"):
+        found = gazetteer().resolve("Zzyzx Hollow, Italy")
+        assert found is not None and (found.city, found.country) == (None, "IT")
+        gazetteer().resolve("Lisbon")  # a city: nothing to say
+    [record] = caplog.records
+    assert "Zzyzx Hollow, Italy" in record.getMessage()
+    assert "the country IT is used" in record.getMessage()
 
 
 @pytest.mark.parametrize("place", [None, "", "Zzyzx Hollow", "behind the bakery"])

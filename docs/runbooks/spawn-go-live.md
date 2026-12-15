@@ -285,6 +285,19 @@ cd /opt/genial/live/scripts/alpha
 The spawn goes `creating`, then back to `looks_ready` in about a minute with three new voices (the looks
 are kept) and the person reloads the pick screen. `./compose.sh logs --since 5m worker` has no traceback.
 
+### Fixing a genial's pin by hand
+
+A genial's map pin and its profile place are one row. If a city did not resolve (the agents' log says
+`matched no city`), set it from the server; free, and nothing is saved without `--go`:
+
+```sh
+cd /opt/genial/live/scripts/alpha
+./compose.sh run --rm tools python -m genai_social.places set <handle> "New York City"          # what it would be
+./compose.sh run --rm tools python -m genai_social.places set <handle> "New York City" --go     # save it
+```
+
+It is looked up in our own data like the form's city, and it refuses a place that is only a country.
+
 ## 7. The app
 
 The app last published to testers (`7a4272b`, session-2.md) has none of spawning, plans or Sparks. **Publishing is your
