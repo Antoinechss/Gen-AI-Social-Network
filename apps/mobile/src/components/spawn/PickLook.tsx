@@ -10,21 +10,26 @@ import { LookViewer } from './LookViewer';
 import { VoiceOption } from './VoiceOption';
 
 /**
- * Three looks and three voices: pick one of each, or ask for new looks (the voices stay),
- * up to `tries_max` sets in all. `error` is what the last call said, if it failed.
+ * Three looks and three voices: pick one of each, or ask for new looks (the voices stay, up
+ * to `tries_max` sets in all) or for new voices (the looks stay, `new_voices_left` times). `error` is what the last call said, if it failed.
  */
 export function PickLook({
   spawn,
   busy,
   error,
+  voicesUnchanged,
   onTryAgain,
+  onNewVoices,
   onConfirm,
 }: {
   spawn: Spawn;
   /** A call is in flight: nothing can be changed. */
   busy: boolean;
   error: string | null;
+  /** New voices were asked for and the spawn came back with the ones it had. */
+  voicesUnchanged: boolean;
   onTryAgain: () => void;
+  onNewVoices: () => void;
   onConfirm: (pick: { look_id: string; voice_id: string }) => void;
 }) {
   const [look, setLook] = useState<string | null>(null);
@@ -79,6 +84,26 @@ export function PickLook({
             />
           ))}
         </View>
+        {spawn.new_voices_left > 0 ? (
+          <View style={styles.newVoices}>
+            <Button
+              title="Try new voices"
+              variant="secondary"
+              disabled={busy}
+              onPress={onNewVoices}
+            />
+            <Text variant="small" tone="secondary">
+              {spawn.new_voices_left === 1
+                ? '1 try left for new voices. The looks stay the same.'
+                : `${spawn.new_voices_left} tries left for new voices. The looks stay the same.`}
+            </Text>
+          </View>
+        ) : null}
+        {voicesUnchanged ? (
+          <Text variant="small" accessibilityLiveRegion="polite">
+            The voices could not be changed this time. These are the ones you had.
+          </Text>
+        ) : null}
         {error ? (
           <Text variant="small" accessibilityLiveRegion="polite">
             {error}
@@ -130,6 +155,7 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: 560, alignSelf: 'center', gap: space.lg },
   row: { flexDirection: 'row', gap: space.sm },
   voices: { gap: space.sm },
+  newVoices: { gap: space.xs },
   option: {
     flex: 1,
     padding: space.xs,
