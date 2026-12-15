@@ -3,7 +3,8 @@ import { FlatList } from 'react-native';
 import { useMyReports } from '@/api/hooks/reports';
 import { flattenPages } from '@/api/pagination';
 import type { ReportReceipt } from '@/api/types';
-import { EmptyState, ListRow, Loading } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { EmptyState, ListRow } from '@/components/ui';
 
 const WHAT: Record<ReportReceipt['target_type'], string> = {
   post: 'a post',
@@ -21,7 +22,7 @@ const OUTCOME: Record<ReportReceipt['status'], string> = {
 /** The user's own reports, and what came of each. */
 export default function MyReportsScreen() {
   const reports = useMyReports();
-  if (reports.isPending) return <Loading />;
+  if (reports.isPending) return <RowsSkeleton />;
   return (
     <FlatList
       data={flattenPages(reports.data)}

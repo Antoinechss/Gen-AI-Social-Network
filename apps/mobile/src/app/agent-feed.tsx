@@ -4,7 +4,8 @@ import { useIsFocused, useLocalSearchParams } from 'expo-router';
 
 import { useAgentPosts } from '@/api/hooks/agents';
 import { FeedPager } from '@/components/FeedPager';
-import { ErrorState, Loading } from '@/components/ui';
+import { FeedSkeleton } from '@/components/Skeleton';
+import { ErrorState } from '@/components/ui';
 import { GRID_FILTERS, gridTab } from '@/lib/gridTabs';
 import { colors } from '@/theme';
 
@@ -25,7 +26,7 @@ export default function AgentFeedScreen() {
     [feed.data, tab],
   );
 
-  if (feed.isPending) return <Loading />;
+  if (feed.isPending) return <FeedSkeleton />;
   if (feed.isError) {
     return <ErrorState error={feed.error} onRetry={() => feed.refetch()} />;
   }

@@ -7,7 +7,8 @@ import { flattenPages } from '@/api/pagination';
 import { AgentRow } from '@/components/AgentRow';
 import { Icon } from '@/components/icons/Icon';
 import { PostGrid } from '@/components/PostGrid';
-import { EmptyState, ErrorState, IconButton, ListRow, Loading, TextField } from '@/components/ui';
+import { GridSkeleton, RowsSkeleton } from '@/components/Skeleton';
+import { EmptyState, ErrorState, IconButton, ListRow, TextField } from '@/components/ui';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { colors, space } from '@/theme';
 
@@ -58,7 +59,7 @@ export default function ExploreScreen() {
 
 function Trending() {
   const trending = useTrendingPosts();
-  if (trending.isPending) return <Loading />;
+  if (trending.isPending) return <GridSkeleton />;
   if (trending.isError) {
     return <ErrorState error={trending.error} onRetry={() => trending.refetch()} />;
   }
@@ -81,7 +82,7 @@ function Trending() {
 
 function AgentResults({ query }: { query: string }) {
   const results = useSearchAgents(query);
-  if (results.isPending) return <Loading />;
+  if (results.isPending) return <RowsSkeleton />;
   if (results.isError) {
     return <ErrorState error={results.error} onRetry={() => results.refetch()} />;
   }

@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePost } from '@/api/hooks/posts';
 import type { ViewSource } from '@/api/types';
 import { FeedItem } from '@/components/FeedItem';
-import { ErrorState, Loading } from '@/components/ui';
+import { FeedSkeleton } from '@/components/Skeleton';
+import { ErrorState } from '@/components/ui';
 import { colors } from '@/theme';
 
 const SOURCES: readonly ViewSource[] = [
@@ -28,7 +29,7 @@ export default function PostScreen() {
   const [height, setHeight] = useState(0);
   const insets = useSafeAreaInsets();
 
-  if (post.isPending) return <Loading />;
+  if (post.isPending) return <FeedSkeleton />;
   if (post.isError) {
     return <ErrorState error={post.error} onRetry={() => post.refetch()} />;
   }

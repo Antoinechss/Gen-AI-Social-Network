@@ -2,12 +2,13 @@ import { FlatList } from 'react-native';
 
 import { useBlockedUsers, useSetBlocked } from '@/api/hooks/me';
 import { flattenPages } from '@/api/pagination';
-import { Avatar, Button, EmptyState, ListRow, Loading } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { Avatar, Button, EmptyState, ListRow } from '@/components/ui';
 
 export default function BlocksScreen() {
   const blocks = useBlockedUsers();
   const setBlocked = useSetBlocked();
-  if (blocks.isPending) return <Loading />;
+  if (blocks.isPending) return <RowsSkeleton />;
   return (
     <FlatList
       data={flattenPages(blocks.data)}
