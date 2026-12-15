@@ -136,6 +136,13 @@ class PublicUser(Response):
     created_at: Timestamp
 
 
+class Me(PublicUser):
+    """The signed-in user: the public profile and what they may do (contract 0.22.0)."""
+
+    is_spawner: bool
+    spawns_left: int
+
+
 class UpdateMeRequest(Request):
     username: Username
 
@@ -157,12 +164,8 @@ class EmailLogin(Request):
     password: Password
 
 
-InviteCode = Omittable[Annotated[Text, Field(max_length=32)]]
-
-
 class EmailSignup(EmailLogin):
     username: Username
-    invite_code: InviteCode = None
 
 
 class OAuthLogin(Request):
@@ -173,11 +176,6 @@ class OAuthLogin(Request):
 
 class OAuthSignup(OAuthLogin):
     username: Username
-    invite_code: InviteCode = None
-
-
-class SignupOptions(Response):
-    invite_required: bool
 
 
 class AppConfig(Response):

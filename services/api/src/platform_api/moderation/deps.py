@@ -27,7 +27,7 @@ from platform_api.moderation.service import (
 )
 from platform_api.moderation.verdict import Verdict
 from platform_api.problems import Problem
-from platform_api.queries import invites, plans, spawn
+from platform_api.queries import plans, spawn
 from platform_api.queries.posts import require_post
 from platform_api.restrictions import refuse_banned, refuse_muted
 from platform_api.tables import UserRow
@@ -126,10 +126,6 @@ async def judge_signup(
     address is counted before this, by the route's own dependency."""
     if isinstance(body, schemas.OAuthSignup):
         return JudgedSignup(body, _NOT_JUDGED)
-    if services.settings.signup_mode == "invite":
-        # Before the paid judgement: without a code, nobody makes us pay.
-        async with services.sessions() as session:
-            await invites.require_usable(session, body.invite_code)
     return JudgedSignup(body, await judge_username(services.moderator, body.username))
 
 

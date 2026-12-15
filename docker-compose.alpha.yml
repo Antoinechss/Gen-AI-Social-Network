@@ -264,8 +264,6 @@ services:
       # Whether share links are made, and the app shows Share. Off on the alpha: there is no
       # public address for the links yet (docs/runbooks/spawn-go-live.md).
       API_SHARING_ENABLED: ${API_SHARING_ENABLED:-false}
-      # Sign-up: open, or invite (a code from the admin tool).
-      API_SIGNUP_MODE: ${API_SIGNUP_MODE:-open}
       # A second spawn kill switch: true answers `503 spawns_paused` whatever the owner's
       # switch (the admin tool's Spawns page) says. The switch is off until turned on.
       API_SPAWNS_PAUSED: ${API_SPAWNS_PAUSED:-false}
