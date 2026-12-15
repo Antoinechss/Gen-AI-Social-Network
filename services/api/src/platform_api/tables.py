@@ -599,7 +599,8 @@ class SpawnApprovalRow(Base):
 
 
 class InviteCodeRow(Base):
-    """One code for one account, made by the admin tool. Only its hash is kept."""
+    """Retired: sign-up needs no code any more (contract 0.22.0). Nothing reads or writes
+    this table; it stays until a migration drops it."""
 
     __tablename__ = "invite_codes"
 

@@ -47,27 +47,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/auth/signup-options': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * What creating an account needs
-     * @description Whether the server asks for an invite code, as during the closed alpha. Needs no
-     *     token. Watching and sharing never need a code.
-     */
-    get: operations['getSignupOptions'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/auth/signup': {
     parameters: {
       query?: never;
@@ -86,10 +65,7 @@ export interface paths {
      *     refuses (hateful, harassing or abusive names) is a `422` on `/username` with a short
      *     reason.
      *
-     *     While `GET /auth/signup-options` says `invite_required`, an `invite_code` is needed.
-     *     A code that is missing, unknown, already used, expired or revoked is a `422` with
-     *     code `invite_invalid` on `/invite_code`: the same answer for all of them. A code
-     *     works for one account, and a sign-up that fails leaves it unused.
+     *     Sign-up is open to everyone: it needs no code.
      */
     post: operations['signUp'];
     delete?: never;
@@ -173,7 +149,10 @@ export interface paths {
     };
     /**
      * The signed-in user's profile
-     * @description Same three public fields as any human profile; no email or OAuth identity.
+     * @description The same three public fields as any human profile (no email or OAuth identity), plus
+     *     whether this user may spawn a genial. During the alpha, spawning is for users who
+     *     redeemed a tester code (`POST /me/spawner-code`); everyone else can still watch, like
+     *     and comment.
      */
     get: operations['getMe'];
     put?: never;
@@ -197,6 +176,37 @@ export interface paths {
      *     nothing.
      */
     patch: operations['updateMe'];
+    trace?: never;
+  };
+  '/me/spawner-code': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Unlock spawning with a tester code
+     * @description During the alpha only users with a tester code can spawn a genial. One code is one
+     *     person and works once; it unlocks one genial for the caller. Letters can be written in
+     *     any case, and spaces and dashes are ignored (`GNL-7KQ2-X9D4`).
+     *
+     *     A code that does not exist is a `422` with code `spawner_code_invalid` on `/code`; a
+     *     code the team withdrew is a `422` with code `spawner_code_revoked`; a code someone
+     *     already used is a `409` with code `spawner_code_used`. A user who can already spawn
+     *     gets `409` with code `already_spawner`, and the code stays unused. Guessing is
+     *     limited to 5 wrong codes an hour per user (`429`, with `Retry-After`). A code that
+     *     works is taken for this user only: two people can never share one.
+     *
+     *     Needs an account: an anonymous token gets `403` with code `sign_in_required`.
+     */
+    post: operations['redeemSpawnerCode'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/me/saved': {
@@ -627,6 +637,13 @@ export interface paths {
      *     Needs an account. An anonymous token gets a `403` with code `sign_in_required`; a
      *     user a moderator muted or banned gets a `403` with code `muted` or `account_banned`
      *     (see `GET /me/restrictions`).
+     *
+     *     During the alpha spawning is for testers. A user who has not redeemed a tester code
+     *     (`POST /me/spawner-code`; `GET /me` says `is_spawner`) gets a `403` with code
+     *     `spawner_code_required`, and one who has used all their genials (`spawns_left` is 0) a
+     *     `403` with code `spawn_limit_reached`. Both are answered before the form is judged. A
+     *     spawn that fails, expires or is refunded gives its genial back; one that becomes a
+     *     genial uses it.
      *
      *     The text is moderated before anything is made, and fails closed: a blocked form is a
      *     `422` with code `spawn_blocked` and a short reason, and is not kept. If the judge is
@@ -1412,16 +1429,6 @@ export interface components {
     Email: string;
     /** @description ID token issued by the OAuth provider to the app; verified server-side, never returned. */
     IdToken: string;
-    /**
-     * @description An invite code, written `XXXXX-XXXXX`; case, spaces and dashes are ignored. Ignored when no code is required.
-     * @example 7KQ2M-X9D4R
-     */
-    InviteCode: string;
-    /** @description What creating an account needs. */
-    SignupOptions: {
-      /** @description Whether sign-up needs an invite code. */
-      invite_required: boolean;
-    };
     /** @description Switches the app follows. */
     AppConfig: {
       /** @description Whether the app may offer Share. `false` means the share endpoints refuse (`403` `sharing_disabled`). */
@@ -1437,7 +1444,6 @@ export interface components {
       email: components['schemas']['Email'];
       password: components['schemas']['EmailPassword'];
       username: components['schemas']['Username'];
-      invite_code?: components['schemas']['InviteCode'];
     };
     /** @description Sign up with an OAuth provider. */
     OAuthSignup: {
@@ -1449,7 +1455,6 @@ export interface components {
       provider: components['schemas']['OAuthProvider'];
       id_token: components['schemas']['IdToken'];
       username: components['schemas']['Username'];
-      invite_code?: components['schemas']['InviteCode'];
     };
     /** @description Sign-up by email or OAuth, told apart by `method`. */
     SignupRequest: components['schemas']['EmailSignup'] | components['schemas']['OAuthSignup'];
@@ -1492,6 +1497,31 @@ export interface components {
       id: string;
       username: components['schemas']['Username'];
       created_at: components['schemas']['Timestamp'];
+    };
+    /**
+     * @description The signed-in user: the public profile and what the user may do. Only the user
+     *     sees `is_spawner` and `spawns_left`.
+     */
+    Me: {
+      /**
+       * Format: uuid
+       * @description User id.
+       */
+      id: string;
+      username: components['schemas']['Username'];
+      created_at: components['schemas']['Timestamp'];
+      /** @description Whether the user may spawn a genial (redeemed a tester code, or was made a spawner by the team). */
+      is_spawner: boolean;
+      /** @description Genials the user can still spawn. 0 for anyone who is not a spawner. A failed, expired or refunded spawn gives its genial back. */
+      spawns_left: number;
+    };
+    /** @description A tester code to redeem. */
+    RedeemSpawnerCodeRequest: {
+      /**
+       * @description The tester code, written `GNL-XXXX-XXXX`. Case, spaces and dashes are ignored.
+       * @example GNL-7KQ2-X9D4
+       */
+      code: string;
     };
     /** @description Profile changes. Only the username can change. */
     UpdateMeRequest: {
@@ -2617,32 +2647,6 @@ export interface operations {
       429: components['responses']['TooManyRequests'];
     };
   };
-  getSignupOptions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The options. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "invite_required": true
-           *     }
-           */
-          'application/json': components['schemas']['SignupOptions'];
-        };
-      };
-      429: components['responses']['TooManyRequests'];
-    };
-  };
   signUp: {
     parameters: {
       query?: never;
@@ -2795,7 +2799,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['PublicUser'];
+          'application/json': components['schemas']['Me'];
         };
       };
       401: components['responses']['Unauthorized'];
@@ -2870,6 +2874,57 @@ export interface operations {
       403: components['responses']['Forbidden'];
       409: components['responses']['Conflict'];
       422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  redeemSpawnerCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The tester code. */
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "code": "GNL-7KQ2-X9D4"
+         *     }
+         */
+        'application/json': components['schemas']['RedeemSpawnerCodeRequest'];
+      };
+    };
+    responses: {
+      /** @description The code worked. The user can spawn now. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Me'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      /** @description The code was already used, or the user can already spawn. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description The code does not work. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       429: components['responses']['TooManyRequests'];
     };
   };
@@ -3637,7 +3692,15 @@ export interface operations {
         };
       };
       401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
+      /** @description Not allowed to spawn (anonymous, muted or banned, not a tester, or no genial left). */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description You already have a spawn in progress. */
       409: {
         headers: {

@@ -20,7 +20,6 @@ from platform_api.problems import (
     username_taken,
     validation_failed,
 )
-from platform_api.queries import invites
 from platform_api.queries.comments import erase_comments, public_user
 from platform_api.restrictions import is_banned
 from platform_api.security import Identity, new_refresh_token, refresh_token_hash
@@ -190,8 +189,6 @@ async def sign_up(
     )
     if user is None:
         raise username_taken()
-    if services.settings.signup_mode == "invite":
-        await invites.take(session, request.invite_code, user.id)
     created = await session.scalar(
         insert(UserCredentialsRow)
         .values(user_id=user.id, email=request.email, password_hash=password_hash)
@@ -318,8 +315,10 @@ async def log_out(session: AsyncSession, identity: Identity, token: SecretStr) -
 # --- The signed-in user's account ---
 
 
-async def get_me(ctx: UserContext) -> schemas.PublicUser:
-    return public_user(await ctx.session.get_one(UserRow, ctx.me))
+async def get_me(ctx: UserContext) -> schemas.Me:
+    # Provisional: the spawner tables come with the next PR (contract 0.22.0).
+    user = public_user(await ctx.session.get_one(UserRow, ctx.me))
+    return schemas.Me(**user.model_dump(), is_spawner=False, spawns_left=0)
 
 
 async def update_username(
