@@ -9,6 +9,7 @@ import { api } from '../api';
 import { unwrap } from '../errors';
 import { cursorPagination } from '../pagination';
 import { queryKeys } from '../queryKeys';
+import type { Me } from '../types';
 
 const useIsUser = () => useAuthStore(selectKind) === 'user';
 
@@ -27,8 +28,23 @@ export function useUpdateUsername() {
   return useMutation({
     mutationFn: (username: string) => unwrap(api.PATCH('/me', { body: { username } })),
     onSuccess: async (user) => {
-      queryClient.setQueryData(queryKeys.me, user);
+      // `PATCH /me` answers the public profile only: keep what `GET /me` knows besides.
+      queryClient.setQueryData(queryKeys.me, (me: Me | undefined) =>
+        me ? { ...me, ...user } : undefined,
+      );
       await updateStoredUser(user);
+    },
+  });
+}
+
+/** `POST /me/spawner-code`: a tester code unlocks spawning (one genial) for this user. */
+export function useRedeemSpawnerCode() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) =>
+      unwrap(api.POST('/me/spawner-code', { body: { code: code.trim() } })),
+    onSuccess: (me) => {
+      queryClient.setQueryData(queryKeys.me, me);
     },
   });
 }

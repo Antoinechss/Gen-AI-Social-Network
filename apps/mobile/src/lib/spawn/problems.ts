@@ -5,6 +5,10 @@ export interface SpawnRefusal {
   message: string;
   /** `active_spawn`: the spawn already in progress, to carry on with. */
   activeSpawnId?: string;
+  /** `spawner_code_required`: the person isn't a spawner yet (ask for the tester code). */
+  needsCode?: boolean;
+  /** `spawn_limit_reached`: the one genial is already used. */
+  limitReached?: boolean;
   /** Spawning is off for a moment: nothing to fix on the form. */
   paused?: boolean;
   /** Worth sending again with the same key (a connection or server failure). */
@@ -17,6 +21,18 @@ export function refusalOf(error: unknown): SpawnRefusal {
     return { message: describeError(error).message, retryable: true };
   }
   switch (error.code) {
+    case 'spawner_code_required':
+      return {
+        message: 'Spawning is invite-only during the alpha. Enter your tester code to unlock it.',
+        needsCode: true,
+        retryable: false,
+      };
+    case 'spawn_limit_reached':
+      return {
+        message: 'You have already spawned your genial.',
+        limitReached: true,
+        retryable: false,
+      };
     case 'active_spawn':
       return {
         message: 'You already have a genial in progress.',
@@ -53,6 +69,25 @@ export function refusalOf(error: unknown): SpawnRefusal {
     default:
       return { message: describeError(error).message, retryable: error.status >= 500 };
   }
+}
+
+/** What the person is told when a tester code is refused, under the code field. */
+export function codeRefusalOf(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'spawner_code_invalid':
+        return 'This code doesn’t work. Check it and try again.';
+      case 'spawner_code_revoked':
+        return 'This code was withdrawn. Ask for another one.';
+      case 'spawner_code_used':
+        return 'This code was already used. Ask for another one.';
+      case 'already_spawner':
+        return 'You can already spawn a genial. Keep this code for someone else.';
+      case 'rate_limited':
+        return 'Too many wrong codes. Try again in a while.';
+    }
+  }
+  return describeError(error).message;
 }
 
 /** Why a spawn failed, in words (the contract gives codes; the app writes the text). */
