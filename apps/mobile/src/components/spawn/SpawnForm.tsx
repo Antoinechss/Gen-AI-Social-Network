@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
-import { Button, Text, TextField } from '@/components/ui';
+import { Button, Tap, Text, TextField } from '@/components/ui';
 import {
   CONFIRMATION,
   GENDERS,
@@ -227,7 +227,7 @@ function CityPicker({
         <Text variant="bodyStrong" style={styles.pickedText}>
           {value}
         </Text>
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel="Change home city"
           onPress={() => {
@@ -237,7 +237,7 @@ function CityPicker({
           style={styles.change}
         >
           <Text variant="label">Change</Text>
-        </Pressable>
+        </Tap>
       </View>
     );
   }
