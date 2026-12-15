@@ -42,13 +42,18 @@ def words(count: int) -> str:
 
 def test_the_limits_are_25_seconds_in_3_to_5_shots() -> None:
     limits = load_video_limits()
-    assert limits == VideoLimits(
-        provider="kling-v4",
-        min_duration_s=25,
-        max_duration_s=25,
-        default_duration_s=25,
-        words_per_second=3.2,
+    assert (
+        limits
+        == VideoLimits(
+            provider="kling-v4",
+            min_duration_s=25,
+            max_duration_s=25,
+            default_duration_s=25,
+            words_per_second=3.2,
+            delivery=limits.delivery,  # the wording is config/media.toml's, tested with Kling's prompt
+        )
     )
+    assert "quickly" in limits.delivery
     assert [limits.allows(s) for s in (15, 25, 26)] == [False, True, False]
     assert limits.max_words(25) == 80  # about 80 spoken words
 

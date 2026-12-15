@@ -35,6 +35,9 @@ class VideoLimits(BaseModel):
     """How fast a model really speaks: what the speech's length is estimated at."""
     min_silent_shots: int = Field(default=1, ge=0)
     """Shots with no speech at all: the music alone, with a small swell."""
+    delivery: str = Field(default="", max_length=200)
+    """How every spoken line is delivered: a line of its own in each speaking shot's prompt. Empty:
+    nothing is said about it."""
     max_visual_chars: int = Field(default=1200, gt=0)
     """For the visual prompts of images too. Less if code adds a lot of text."""
     min_visual_chars: int = Field(default=500, gt=0)

@@ -96,6 +96,18 @@ none, and eleven-v3 picks one when the prompt has none.
   the person's own voice line names one (the word "accent", or a nationality or region from
   `[voice] accent_words` in `config/spawn.toml`). The default is `[voice] default_accent`. Only the person's
   own line decides: the persona file's description (written by the model) does not.
+- **A quick delivery is always stated too** (second amendment, same day). eleven-v3 exaggerates the
+  adjectives of a voice line: Elias's "Low, calm, slightly amused, unhurried" gave voices that were far too
+  slow, low and sleepy. The prompt now also says `[voice] default_pace`: "Speaks quickly and energetically,
+  like a creator talking straight to camera on social media, natural and clearly articulated, never sleepy
+  or monotone." The line's own adjectives (low, calm, warm) stay tone and timbre, not pace. Only an explicit
+  request for a slow voice in the person's own line drops it (`[voice] slow_words`: slow, sleepy, whisper,
+  hushed, tired, lazy, drawl, monotone...; "calm", "low" and "unhurried" are not on the list).
+- **The same delivery is sent to Kling** for every speaking shot of the intro and of the posts
+  (`[video] delivery` in `config/media.toml`): a line of its own, `Delivery: speaks quickly and
+  energetically, ...`, after `@Element1 says: "..."`, which keeps its form. It is left out of a shot where
+  it would not fit the 512 characters (the words and the action come first), and from a shot nobody speaks
+  in. It does not look at the persona's `speaking_pace`.
 - **The sample says a line written for the character**, not one text for everybody. The cheap model
   (`SpawnVoiceLine`, about USD 0.001, on the spawn's own cap) writes two or three short spoken sentences from
   the persona's personality, traits and tone and the start of its story (`spawn/voice_line.py`), 110 to 320

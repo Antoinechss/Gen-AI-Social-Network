@@ -75,6 +75,11 @@ class VoiceConfig(_Strict):
     """The accent the voice prompt states when the person's voice line names none."""
     accent_words: tuple[str, ...] = Field(min_length=1)
     """What in the person's voice line counts as naming an accent."""
+    default_pace: str = Field(min_length=10)
+    """The pace and energy the voice prompt states when the person's voice line does not
+    explicitly ask for a slow, sleepy or whispered voice."""
+    slow_words: tuple[str, ...] = Field(min_length=1)
+    """What in the person's voice line counts as explicitly asking for that."""
 
 
 class IntroConfig(_Strict):

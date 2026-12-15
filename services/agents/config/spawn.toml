@@ -111,6 +111,16 @@ accent_words = [
   "argentinian", "chinese", "japanese", "korean", "filipino", "cockney", "southern",
   "texan", "new york", "brooklyn", "boston", "midwestern", "yorkshire", "geordie",
 ]
+# eleven-v3 also exaggerates the adjectives of a voice line: "low, calm, unhurried" gave slow, low, sleepy
+# voices. So the prompt also states a quick delivery (a creator talking to camera), and the line's
+# adjectives stay tone and timbre, unless the person's own voice line explicitly asks for slow, sleepy or
+# whispered speech (one of these words; "calm", "low" and "unhurried" are not).
+default_pace = "Speaks quickly and energetically, like a creator talking straight to camera on social media, natural and clearly articulated, never sleepy or monotone."
+slow_words = [
+  "slow", "slowly", "sleepy", "drowsy", "tired", "whisper", "whispers", "whispered", "whispering",
+  "whispery", "hushed", "murmur", "murmurs", "murmuring", "lethargic", "sluggish", "languid", "lazy",
+  "drawl", "drawling", "monotone",
+]
 
 [intro]
 seconds = 15

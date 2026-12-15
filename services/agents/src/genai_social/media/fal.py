@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 
 from pydantic import SecretStr
 
+from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.added_prompt import without_identity
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
@@ -85,6 +86,7 @@ def error_types(answer: Answer) -> list[str]:
 
 class FalMediaClient(PaidMediaClient):
     provider = "fal"
+    _delivery = ""
 
     def __init__(
         self,
@@ -104,6 +106,7 @@ class FalMediaClient(PaidMediaClient):
         self._auth = Auth("Key", api_key)
         self._video_seconds = video_seconds
         self._loras = loras
+        self._delivery = load_video_limits().delivery
 
     # --- Requests ---
 
@@ -151,8 +154,18 @@ class FalMediaClient(PaidMediaClient):
             if spec.narration_script:
                 prompt += f'\n@Element1 says: "{spec.narration_script}"'
             body["prompt"] = self._with_negative(prompt, spec)
+            if (
+                spec.narration_script
+            ):  # optional, like the shots': only if it still fits
+                delivered = self._with_negative(prompt + self._delivered(), spec)
+                if len(delivered) <= self._config.max_prompt_chars:
+                    body["prompt"] = delivered
         units = Units(audio_seconds=Decimal(self._video_seconds))
         return Request("video", self._config.video_with_references, body, units)
+
+    def _delivered(self) -> str:
+        """The delivery of a spoken line (config/media.toml `delivery`), on a line of its own."""
+        return f"\nDelivery: {self._delivery}." if self._delivery else ""
 
     def _shots(self, spec: GenerationSpec) -> list[dict[str, Any]]:
         """Kling's `multi_prompt`: one entry per shot, whose lengths add up to the video's.
@@ -167,6 +180,9 @@ class FalMediaClient(PaidMediaClient):
             tag = f"@Element1 ({FICTIONAL_PERSON}):" if number == 1 else "@Element1:"
             says = shot.says.strip()
             spoken = f'\n@Element1 says: "{says}"' if says else ""
+            delivered = spoken + self._delivered() if says else ""
+            if len(f"{tag} {delivered}") + MIN_ACTION_CHARS <= room:
+                spoken = delivered  # the delivery is optional: the words and the action are not
             action = shot.prompt.strip()
             spare = room - len(f"{tag} {spoken}")
             if len(action) > spare >= MIN_ACTION_CHARS:  # the words matter more

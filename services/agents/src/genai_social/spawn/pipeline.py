@@ -50,7 +50,7 @@ from genai_social.spawn.run import (
     spawn_uuid,
 )
 from genai_social.spawn.style import StyleStep, Subject
-from genai_social.spawn.voice_line import names_accent, write_line
+from genai_social.spawn.voice_line import asks_for_slow, names_accent, write_line
 from genai_social.spawn.voices import VoiceDesigner
 
 logger = logging.getLogger(__name__)
@@ -452,9 +452,11 @@ class Spawner:
     def _voice_prompt(self, run: SpawnRun) -> str:
         """The age and gender, then the person's own voice line; the persona file's
         longer description is added when that is too short for the model (20
-        characters). Always ends with an accent: the person's own if the voice line names
-        one, else the default (eleven-v3 picks one at random, and gave an Indian accent to
-        the first real spawn)."""
+        characters). Always states an accent (the person's own if the voice line names one,
+        else the default: eleven-v3 picks one at random, and gave an Indian accent to the
+        first real spawn) and a pace and energy, unless the line explicitly asks for a slow,
+        sleepy or whispered voice (eleven-v3 exaggerates the adjectives: "low, calm,
+        unhurried" came out sleepy)."""
         voice = self.config.voice
         lead = who(run.form)
         line = run.form.voice.strip()
@@ -465,6 +467,8 @@ class Spawner:
             prompt = (
                 f"{prompt.rstrip('. ')}. Speaks with a {voice.default_accent} accent."
             )
+        if not asks_for_slow(line, voice):
+            prompt = f"{prompt.rstrip('. ')}. {voice.default_pace}"
         return prompt
 
     async def attach_voice(self, run: SpawnRun, clip: Path, source: str) -> SpawnRun:
