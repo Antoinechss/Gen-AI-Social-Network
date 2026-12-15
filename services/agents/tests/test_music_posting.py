@@ -7,9 +7,9 @@ from uuid import uuid4
 
 import pytest
 
-from genai_social.agents.reasoning.context import PipelineContext
+from genai_social.agents.reasoning.context import PipelineContext, StepFailed
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
-from genai_social.agents.reasoning.ports import PipelineDeps, TransientError
+from genai_social.agents.reasoning.ports import BudgetExceeded, PipelineDeps
 from genai_social.agents.schemas.drafting import PostDraft
 from genai_social.music.service import MixedVideo, MixRequest, MusicFailed
 from tests.fakes import FakeDeps
@@ -102,13 +102,20 @@ def test_the_run_key_is_the_work_the_mix_is_for() -> None:
     )  # a run outside Temporal
 
 
-def test_a_mix_that_fails_its_qa_is_retried_never_submitted_without_music() -> None:
-    fakes = setup(
-        EMBODIED, PostDraft(caption="c", narration="A line. Two.", duration_s=25)
-    )
-    with pytest.raises(TransientError, match="QA"):
-        run_with(fakes, FakeMusic(MusicFailed("the music didn't pass its QA: ducking")))
-    assert fakes.platform.submitted == []
+def test_music_that_fails_never_fails_the_post_it_goes_out_without_music(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    for error in (
+        MusicFailed("the music didn't pass its QA: ducking"),
+        StepFailed("the music model refused"),
+        BudgetExceeded("the daily budget"),
+    ):
+        fakes = setup(
+            EMBODIED, PostDraft(caption="c", narration="A line. Two.", duration_s=25)
+        )
+        result = run_with(fakes, FakeMusic(error))
+        assert result.status == "submitted" and result.context.media_uri != MIXED
+    assert "published without music" in caplog.text
 
 
 def test_without_a_music_service_the_video_is_posted_as_the_model_made_it() -> None:

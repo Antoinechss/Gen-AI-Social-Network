@@ -285,6 +285,22 @@ cd /opt/genial/live/scripts/alpha
 The spawn goes `creating`, then back to `looks_ready` in about a minute with three new voices (the looks
 are kept) and the person reloads the pick screen. `./compose.sh logs --since 5m worker` has no traceback.
 
+### An intro that could not be finished (the video is paid for)
+
+If the intro phase fails after Kling made the video, the genial stays hidden with no intro, nothing is queued,
+and the ticket stays consumed (`status spawned, intro pending`). Music no longer causes this (it falls back to the
+video without music), but anything else can. The video job is saved, so the phase continues from it and never
+sends Kling again:
+
+```sh
+cd /opt/genial/live/scripts/alpha
+./compose.sh run --rm tools python -m genai_social.spawn.redo_intro <spawn id>          # what was paid, is the video stored
+./compose.sh run --rm tools python -m genai_social.spawn.redo_intro <spawn id> --go     # queue the intro again
+```
+
+It refuses a spawn with no stored video (that would pay again). Only the music can cost (USD 0.15 for a new track,
+when the pool has no free window); it goes to your review queue when the spawns switch is on.
+
 ### Fixing a genial's pin by hand
 
 A genial's map pin and its profile place are one row. If a city did not resolve (the agents' log says
