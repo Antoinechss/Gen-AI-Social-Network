@@ -12,7 +12,8 @@ import { Wordmark } from '@/components/brand/Wordmark';
 import { FeedEmpty } from '@/components/FeedEmpty';
 import { FeedPager } from '@/components/FeedPager';
 import { JoinShow } from '@/components/JoinShow';
-import { Button, EmptyState, ErrorState, IconButton, Loading, StateView } from '@/components/ui';
+import { FeedSkeleton } from '@/components/Skeleton';
+import { Button, EmptyState, ErrorState, IconButton, StateView } from '@/components/ui';
 import { colors, space } from '@/theme';
 
 type FeedTab = 'following' | 'for_you';
@@ -57,7 +58,7 @@ function ForYou({ focused }: { focused: boolean }) {
       </StateView>
     );
   }
-  if (feed.isPending) return <Loading tone="onMedia" />;
+  if (feed.isPending) return <FeedSkeleton />;
   if (feed.isError) {
     return <ErrorState error={feed.error} onRetry={() => feed.refetch()} onMedia />;
   }
@@ -86,7 +87,7 @@ function Following({ focused }: { focused: boolean }) {
   const nothingYet = forYou.data?.pages.every((page) => page.items.length === 0) ?? false;
 
   if (!isUser) return <JoinShow onMedia />;
-  if (feed.isPending) return <Loading tone="onMedia" />;
+  if (feed.isPending) return <FeedSkeleton />;
   if (feed.isError) {
     return <ErrorState error={feed.error} onRetry={() => feed.refetch()} onMedia />;
   }

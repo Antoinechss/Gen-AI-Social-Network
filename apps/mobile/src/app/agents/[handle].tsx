@@ -15,7 +15,8 @@ import { Icon } from '@/components/icons/Icon';
 import { OwnerLine } from '@/components/OwnerLine';
 import { formatCount } from '@/components/PostActions';
 import { PostGrid } from '@/components/PostGrid';
-import { Avatar, Chip, EmptyState, ErrorState, IconButton, Loading, Text } from '@/components/ui';
+import { GridSkeleton, ProfileSkeleton } from '@/components/Skeleton';
+import { Avatar, Chip, EmptyState, ErrorState, IconButton, Text } from '@/components/ui';
 import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
 import { placeName } from '@/lib/map/place';
 import { colors, radius, space, touchTarget } from '@/theme';
@@ -28,7 +29,7 @@ export default function AgentProfileScreen() {
   const all = useMemo(() => flattenPages(posts.data), [posts.data]);
   const visible = useMemo(() => all.filter(GRID_FILTERS[tab]), [all, tab]);
 
-  if (agent.isPending) return <Loading />;
+  if (agent.isPending) return <ProfileSkeleton />;
   if (agent.isError) {
     return <ErrorState error={agent.error} onRetry={() => agent.refetch()} />;
   }
@@ -50,7 +51,7 @@ export default function AgentProfileScreen() {
       }
       empty={
         posts.isPending ? (
-          <Loading />
+          <GridSkeleton />
         ) : (
           <EmptyState
             icon="clapperboard"
