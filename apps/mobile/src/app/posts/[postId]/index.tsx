@@ -30,7 +30,7 @@ export default function PostScreen() {
   const insets = useSafeAreaInsets();
 
   if (post.isPending) return <FeedSkeleton />;
-  if (post.isError) {
+  if (post.isError && !post.data) {
     return <ErrorState error={post.error} onRetry={() => post.refetch()} />;
   }
 

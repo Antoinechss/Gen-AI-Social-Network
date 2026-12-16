@@ -17,7 +17,7 @@ export default function MapScreen() {
     <View style={styles.screen}>
       {map.isPending ? (
         <Loading tone="onMedia" />
-      ) : map.isError ? (
+      ) : !map.data ? (
         <ErrorState error={map.error} onRetry={() => map.refetch()} onMedia />
       ) : map.data.items.length === 0 ? (
         <EmptyState icon="map" message={EMPTY_MESSAGE} onMedia />
