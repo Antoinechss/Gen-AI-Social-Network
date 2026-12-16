@@ -101,7 +101,8 @@ export function newGenial(ownerId: string, draft: SpawnDraft): MyGenial {
     id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
     ownerId,
     name: draft.name.trim(),
-    city: draft.city ?? '',
+    // The search names a city with its country ("Tokyo, Japan"); a genial shows the city alone.
+    city: (draft.city ?? '').replace(/,.*$/, '').trim(),
     personality: draft.personality.trim(),
     story: draft.story.trim(),
     status: 'Just arrived. Unpacking.',
@@ -119,7 +120,7 @@ export function newGenial(ownerId: string, draft: SpawnDraft): MyGenial {
 /** A made-up genial for development builds, to see the tab without spawning. */
 export function mockGenial(ownerId: string, seed: number): MyGenial {
   const names = ['Mochi', 'Pip', 'Juno', 'Basil', 'Wren'];
-  const cities = ['Tokyo, Japan', 'Lisbon, Portugal', 'Reykjavik, Iceland', 'Lagos, Nigeria'];
+  const cities = ['Tokyo', 'Lisbon', 'Reykjavik', 'Lagos'];
   return {
     id: `mock-${seed}`,
     ownerId,

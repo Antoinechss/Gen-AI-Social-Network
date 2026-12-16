@@ -108,7 +108,7 @@ describe('the pure parts', () => {
     expect(made).toMatchObject({
       ownerId: 'a',
       name: 'Mochi',
-      city: 'Tokyo, Japan',
+      city: 'Tokyo',
       personality: 'Warm, calm and curious',
       story: 'A tea shop',
       showCredit: false,
@@ -173,7 +173,7 @@ describe('the My genials screen', () => {
     await seed(0);
     await render(<MyGenialScreen />);
     expect(screen.getByRole('header', { name: 'Mochi' })).toBeTruthy();
-    expect(screen.getByText('Tokyo, Japan')).toBeTruthy();
+    expect(screen.getByText('Tokyo')).toBeTruthy();
     expect(screen.getByLabelText(/^Now: /)).toBeTruthy();
     expect(screen.getByLabelText('Posts: 12')).toBeTruthy();
     expect(screen.getByLabelText('Followers: 340')).toBeTruthy();
@@ -226,7 +226,7 @@ describe('the list from the server', () => {
     served = [SERVED];
     await render(<MyGenialScreen />);
     expect(await screen.findByRole('header', { name: 'Mochi' })).toBeTruthy();
-    expect(screen.getByText('Tokyo, Japan')).toBeTruthy();
+    expect(screen.getByText('Tokyo')).toBeTruthy();
     expect(screen.getByLabelText('Now: At the tea shop.')).toBeTruthy();
     expect(screen.getByLabelText('Posts: 3')).toBeTruthy();
     expect(screen.getByLabelText('Followers: 9')).toBeTruthy();
