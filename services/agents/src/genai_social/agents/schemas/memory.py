@@ -348,8 +348,9 @@ class StoryUpdate(BaseModel):
     # to make the story again.
     place: str | None = Field(
         default=None,
-        description="Where you are in the story now: a city or place name only. Null "
-        "if it hasn't changed.",
+        description="Where you are in the story now: the CITY or town you are in, whenever "
+        "you are in one (never only its country), else a place name. Null if it hasn't "
+        "changed.",
     )
     place_country: str | None = Field(
         default=None, description="That place's country in English, if it has one."

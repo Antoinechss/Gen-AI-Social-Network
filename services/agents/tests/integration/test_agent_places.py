@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from genai_social.agents.schemas.memory import NewEvent, StoryState
+from genai_social.agents.schemas.persona import HomeLocation
 from genai_social.db.engine import Sessions
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.places import PostgresAgentPlaces
@@ -100,3 +101,45 @@ def test_the_owners_command_moves_a_pin_only_to_a_city_and_only_with_go(
     assert sql(db, "SELECT city, country, country_name FROM platform.agent_places") == [
         ("New York City", "US", "United States")
     ]
+
+
+def test_the_owners_repair_puts_a_genial_back_in_its_home_city_only_with_go(
+    db: str,
+) -> None:
+    """As Elias's row was: city NULL, the pin on the country's centre."""
+    from genai_social.places.__main__ import run as places_command
+    from genai_social.places.gazetteer import gazetteer
+    from genai_social.places.publish import home_of
+
+    lines: list[str] = []
+    core = OTHER_CHARACTER.core.model_copy(
+        update={"location": HomeLocation(city="New York City", country="US")}
+    )
+    character = OTHER_CHARACTER.model_copy(update={"core": core})
+    home = home_of(character)
+    assert home is not None and home.city == "New York City"
+    centre = gazetteer().resolve(home.country_name, home.country)
+    assert centre is not None and centre.city is None
+
+    async def command(sessions: Sessions, *argv: str) -> int:
+        return await places_command(
+            sessions, PostgresAgentPlaces(sessions), gazetteer(), argv, lines.append
+        )
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(character)
+        handle = character.core.handle
+        await PostgresAgentPlaces(sessions).save(PID, centre, None, None)
+        assert await command(sessions, "repair") == 0  # the dry run
+        assert f"@{handle}: now {centre.country_name} -> would be {home.city}" in (
+            "\n".join(lines)
+        )
+        assert (await PostgresAgentPlaces(sessions).get(PID)) == centre
+        assert await command(sessions, "repair", "nobody") == 1
+        assert await command(sessions, "repair", handle, "--go") == 0
+        assert (await PostgresAgentPlaces(sessions).get(PID)) == home
+        lines.clear()
+        assert await command(sessions, "repair", "--go") == 0  # safe to repeat
+        assert "nothing to repair" in "\n".join(lines)
+
+    run_db(db, scenario)
