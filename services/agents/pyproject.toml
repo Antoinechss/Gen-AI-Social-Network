@@ -50,4 +50,5 @@ markers = [
     "integration: needs Postgres with pgvector (docker compose up -d); skipped if unreachable unless GENAI_REQUIRE_DB=1",
     "s3: needs the S3 server (docker compose up -d s3); skipped if unreachable unless GENAI_REQUIRE_S3=1",
     "live: makes real, paid API calls; skipped unless GENAI_LIVE=1",
+    "slow: ffmpeg, subprocess or whole-simulation tests; the commit hook leaves them out, CI runs them (tests/conftest.py)",
 ]

@@ -47,6 +47,26 @@ def pytest_configure(config: pytest.Config) -> None:
         config.option.showlocals = False
 
 
+SLOW_MODULES = frozenset(
+    {
+        "test_music_service",  # real ffmpeg mixes
+        "test_music_mixer",
+        "test_media_files",
+        "test_simulation",  # 14 simulated days
+        "test_settings",  # one subprocess per import
+        "test_golden_video",
+    }
+)
+"""About 150 s of the 200 s that the tests without a database take. The commit hook leaves them
+out (`-m "not integration and not slow"`); CI runs everything, so `gate` still needs them."""
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        if item.path.stem in SLOW_MODULES:
+            item.add_marker(pytest.mark.slow)
+
+
 @pytest.fixture(autouse=True)
 def no_provider_keys_in_the_environment() -> None:
     """Fail, by name only, if something put a real key back in the environment."""
