@@ -6,7 +6,7 @@ import { HOLD_MS, ratioOf, usePreview } from '@/lib/preview';
 import { createTestQueryClient, makePost, wrapperFor } from '@/test/utils';
 
 import { PostGrid } from '../PostGrid';
-import { PostPreview } from '../PostPreview';
+import { PostPreview, PREVIEW_SPRING } from '../PostPreview';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
@@ -33,6 +33,13 @@ beforeEach(() => {
 });
 
 describe('holding a grid tile', () => {
+  it('zooms in without bouncing', () => {
+    const { mass, stiffness, damping } = PREVIEW_SPRING;
+    const ratio = damping / (2 * Math.sqrt(stiffness * mass));
+    expect(ratio).toBeGreaterThanOrEqual(0.85);
+    expect(ratio).toBeLessThanOrEqual(0.9);
+  });
+
   it('waits a moment before it shows anything', () => {
     expect(HOLD_MS).toBeGreaterThan(200);
     expect(HOLD_MS).toBeLessThan(600);
