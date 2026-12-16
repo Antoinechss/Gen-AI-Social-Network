@@ -1,5 +1,6 @@
 import { Image, type ImageProps } from 'expo-image';
 
+import { stableKey } from '@/lib/useKeepLinksFresh';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
 const FADE_MS = 180;
@@ -33,7 +34,9 @@ export function Photo({
     <Image
       accessibilityIgnoresInvertColors
       {...rest}
-      source={{ uri }}
+      // A private link is replaced every few minutes: the picture is known by its file, so a
+      // new link doesn't make the picture on screen load again.
+      source={isPrivate ? { uri, cacheKey: stableKey(uri) } : { uri }}
       placeholder={placeholderUri ? { uri: placeholderUri } : undefined}
       placeholderContentFit={fit}
       contentFit={fit}

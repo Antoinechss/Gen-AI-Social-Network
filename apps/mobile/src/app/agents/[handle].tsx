@@ -154,7 +154,8 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
           images={[
             {
               id: 'picture',
-              url: agent.avatar_url,
+              // The whole picture, when there is one; the round avatar is a crop of it.
+              url: agent.picture_url ?? agent.avatar_url,
               label: `${agent.display_name}, AI genial`,
             },
           ]}
