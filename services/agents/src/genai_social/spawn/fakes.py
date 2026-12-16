@@ -1,5 +1,6 @@
 """Offline stand-ins for a spawn run: no model, no provider, nothing paid."""
 
+import re
 import zlib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -18,7 +19,7 @@ from genai_social.spawn.config import IntroConfig
 from genai_social.spawn.expand import PersonaDraft
 from genai_social.spawn.intro import DraftShot, IntroPlan, IntroPlanDraft, IntroShot
 from genai_social.spawn.run import CostLine
-from genai_social.spawn.script import Monologue
+from genai_social.spawn.script import Candidates
 from genai_social.spawn.voice_line import VoiceLine
 from genai_social.spawn.voices import Sample
 
@@ -49,8 +50,9 @@ class FakeSpawnLLM:
 
     def __init__(self) -> None:
         self.calls: list[str] = []
-        self.scripts: list[str] = []
-        """What the next script calls answer, in order (the canned one when it is empty)."""
+        self.scripts: list[str | list[str]] = []
+        """What the next script calls answer, in order, each a candidate or a list of them (the
+        canned one when it is empty)."""
 
     async def generate_for[T: BaseModel](
         self,
@@ -68,9 +70,16 @@ class FakeSpawnLLM:
         self.calls.append(step)
         if output_type is PersonaDraft:
             return output_type.model_validate(_draft())
-        if output_type is Monologue:
-            text = self.scripts.pop(0) if self.scripts else FAKE_SCRIPTS[0]
-            return output_type.model_validate({"text": text})
+        if output_type is Candidates:
+            if self.scripts:
+                answer = self.scripts.pop(0)
+            else:  # the canned presentation says the character's own first name
+                found = re.search(r'"first_name": "([^"]+)"', prompt)
+                answer = FAKE_SCRIPTS[0].replace(
+                    "Livia", found.group(1) if found else "Livia"
+                )
+            texts = [answer] if isinstance(answer, str) else answer
+            return output_type.model_validate({"scripts": texts})
         if output_type is IntroPlanDraft:
             config = (validation_context or {}).get("intro")
             assert isinstance(config, IntroConfig)
@@ -124,20 +133,20 @@ def _draft() -> PersonaDraft:
 
 FAKE_SCRIPTS = (
     (
-        "I took the wrong tram again. It was packed, so I stayed on anyway. "
-        "Honestly, it was the best ride of my week."
+        "Hey, I'm Livia. Just moved to Lisbon, trying to find a bakery that's open. "
+        "I love the chaos, but I'm kind of lost."
     ),
     (
-        "I told everyone I was a morning person. That was a lie, because I missed my alarm. "
-        "So now I call it brunch."
+        "So, Livia here. I told everyone I'm a morning person, which is a lie. "
+        "I just want brunch, and I'm too proud to ask."
     ),
     (
-        "My map said left, so I went left. Now there is a goat, and he looks very sure. "
-        "That's why I follow the goat."
+        "Ever followed a goat by mistake? I'm Livia, and I did. "
+        "Now I want a map that works, but honestly the goat knows better."
     ),
 )
-"""Three scripts as the cheap path writes them (offline): complete sentences, linked, a hook,
-a reason and a punchline, each within the intro's 24 words (the check is agents/script.py)."""
+"""Three presentations as the cheap path writes them (offline): the first name, a situation, a
+wish and a feeling, each within the intro's 24 words (the checks are agents/script.py)."""
 
 
 def _plan_draft(config: IntroConfig) -> IntroPlanDraft:
@@ -147,7 +156,13 @@ def _plan_draft(config: IntroConfig) -> IntroPlanDraft:
     return IntroPlanDraft(
         setting="a narrow old street",
         shots=tuple(
-            DraftShot(prompt=f"shot {n}", speaks=n < count, duration_s=s)
+            DraftShot(
+                prompt="walking down the street, speaking to the camera"
+                if n == 1
+                else f"shot {n}",
+                speaks=n < count,
+                duration_s=s,
+            )
             for n, s in enumerate(lengths, start=1)
         ),
     )

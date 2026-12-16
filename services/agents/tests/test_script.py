@@ -8,7 +8,13 @@ import pytest
 from pydantic import ValidationError
 
 from genai_social.agents.schemas.persona import Persona
-from genai_social.agents.script import script_checks, script_problems, sentences, spread
+from genai_social.agents.script import (
+    first_name,
+    script_checks,
+    script_problems,
+    sentences,
+    spread,
+)
 from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.fakes import FAKE_SCRIPTS, FakeSpawnLLM
 from genai_social.spawn.intro import DraftShot, IntroPlanDraft, with_script
@@ -110,13 +116,13 @@ def test_posts_are_not_asked_to_be_a_story() -> None:
 def test_the_script_is_spread_in_whole_sentences_in_order() -> None:
     script = FAKE_SCRIPTS[0]
     assert sentences(script) == [
-        "I took the wrong tram again.",
-        "It was packed, so I stayed on anyway.",
-        "Honestly, it was the best ride of my week.",
+        "Hey, I'm Livia.",
+        "Just moved to Lisbon, trying to find a bakery that's open.",
+        "I love the chaos, but I'm kind of lost.",
     ]
     assert spread(script, [5, 5]) == [
-        "I took the wrong tram again. It was packed, so I stayed on anyway.",
-        "Honestly, it was the best ride of my week.",
+        "Hey, I'm Livia. Just moved to Lisbon, trying to find a bakery that's open.",
+        "I love the chaos, but I'm kind of lost.",
     ]
     assert spread(script, [5, 5, 5]) == sentences(script)  # one each
     assert spread("I am here today.", [5, 5]) == [
@@ -148,27 +154,35 @@ def test_a_few_words_over_the_limit_are_tolerated_but_not_many() -> None:
 
     def words_check(extra: int) -> tuple[int, bool]:
         text = (
-            "I took the wrong tram again. It was packed, so I stayed on anyway. "
+            "Hey, I'm Livia. Just moved to Lisbon, trying to find a bakery. "
             "Honestly it was " + "really " * extra + "great."
         )
         attempt = judged(text)
         return attempt.words, next(c for c in attempt.checks if c.name == "words").ok
 
-    assert words_check(6) == (24, True)
-    assert words_check(8) == (26, True)  # the tolerance
-    assert words_check(9) == (27, False)
+    assert words_check(8) == (24, True)
+    assert words_check(10) == (26, True)  # the tolerance
+    assert words_check(11) == (27, False)
 
 
-def test_the_prompt_gives_the_limit_as_a_hard_number_aims_lower_and_shows_one_example() -> (
+def test_the_prompt_gives_the_limit_as_a_hard_number_aims_lower_and_shows_the_tone() -> (
     None
 ):
     system = system_for(INTRO)
     assert "HARD LIMIT: at most 24 words" in system
     assert "aim for 20" in system
     assert EXAMPLE in system
-    assert not script_problems(EXAMPLE, max_words=INTRO.max_spoken_words)
-    assert len(EXAMPLE.split()) <= 20
-    assert "{" not in system  # every placeholder was filled
+    assert "{" not in system.replace('{"scripts"', "")  # every placeholder was filled
+    assert "at most one starts with 'Hey, I'm'" in system
+    for step in (
+        "first name",
+        "situation",
+        "what they want",
+        "feeling or contradiction",
+    ):
+        assert (
+            step in system.replace("their ", "").replace("(1) ", "") or step in system
+        )
 
 
 TEN = [  # hand-written: 5 a person would say, 5 that must not be spoken
@@ -200,35 +214,144 @@ def test_the_link_between_sentences_is_a_warning_not_a_blocker() -> None:
     assert not linked.ok and not linked.blocking and attempt.accepted
 
 
-def test_a_refused_script_is_written_again_with_the_reasons_and_kept() -> None:
+def test_the_reference_passes_our_checks_with_its_dropped_i() -> None:
+    """'Just moved to NYC' has no 'I': natural speech, accepted."""
+    assert EXAMPLE.startswith("Hey, I'm Elias. Just moved to NYC")
+    assert (
+        script_problems(EXAMPLE, max_words=INTRO.max_spoken_words, name="Elias") == []
+    )
+    assert len(EXAMPLE.split()) <= INTRO.max_spoken_words
+
+
+OPENINGS = [  # the openings vary: not every genial starts with "Hey, I'm"
+    "Elias here. Just moved to NYC, and honestly I miss people. I want a life outside the office, but I'm scared to try.",
+    "Ever moved to a city and felt invisible? I'm Elias, and I did. I want friends, not just coworkers, but I'm kind of shy.",
+    "Okay, confession: I'm Elias, and I hate my commute. Just moved to NYC, trying to find a real life. Funny, I love it here anyway.",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("text", OPENINGS)
+def test_varied_openings_pass(text: str) -> None:
+    assert script_problems(text, max_words=INTRO.hard_max_words, name="Elias") == []
+
+
+def test_the_first_name_must_be_in_the_script() -> None:
+    nameless = "Just moved to NYC, trying to find a life outside the office. I love the vibe, but I'm kind of lonely."
+    problems = script_problems(nameless, max_words=26, name="Elias")
+    assert problems and "first name, Elias" in problems[0]
+    assert script_problems(nameless, max_words=26) == []  # no name asked: posts, tests
+    assert first_name("Elias Ward") == "Elias" and first_name("Livia") == "Livia"
+    assert (
+        script_problems("Hey, I'm Eliasz.", max_words=26, name="Elias") != []
+    )  # a word
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hey, I'm Elias. New city. No friends. Big office. Lonely.",
+        "I'm Elias. Moved. NYC. Office. Lonely.",
+        "Elias. NYC. No friends. Big office. Quiet nights.",
+    ],
+)
+def test_a_chain_of_disconnected_fragments_is_still_refused(text: str) -> None:
+    problems = script_problems(text, max_words=26, name="Elias")
+    assert problems, text
+
+
+def test_one_scrap_is_fine_a_chain_is_not() -> None:
+    assert (
+        script_problems(
+            "Elias here. Just moved to NYC and I'm kind of lost.",
+            max_words=26,
+            name="Elias",
+        )
+        == []
+    )
+
+
+def calls_of(llm: FakeSpawnLLM) -> int:
+    return llm.calls.count("SpawnIntroScript")
+
+
+def test_one_call_gives_three_candidates_and_the_first_that_passes_is_used() -> None:
     llm = FakeSpawnLLM()
-    llm.scripts = [FRAGMENTS[0], "I " + "really " * 40 + "did.", FAKE_SCRIPTS[0]]
+    llm.scripts = [[FRAGMENTS[0], FAKE_SCRIPTS[1], FAKE_SCRIPTS[2]]]
     kept: list = []  # type: ignore[type-arg]
     text = run(write_monologue(llm, ANY_PERSONA, INTRO, kept))
-    assert text == FAKE_SCRIPTS[0] and llm.calls == ["SpawnIntroScript"] * 3
-    assert [a.accepted for a in kept] == [False, False, True]
-    assert kept[0].text == FRAGMENTS[0]
+    assert text == FAKE_SCRIPTS[1]  # the second, the first that passes
+    assert calls_of(llm) == 1  # one call
+    assert [a.accepted for a in kept] == [
+        False,
+        True,
+        True,
+    ]  # all three judged and kept
+    assert kept[0].text == FRAGMENTS[0] and {a.call for a in kept} == {1}
 
 
-def test_when_every_attempt_is_refused_it_stops_and_keeps_all_the_texts() -> None:
+def test_the_model_is_asked_again_only_when_all_three_fail_with_the_reasons() -> None:
     llm = FakeSpawnLLM()
-    llm.scripts = list(FRAGMENTS[:3])
+    seen: list[str] = []
+    original = llm.generate_for
+
+    async def spy(**kwargs):  # type: ignore[no-untyped-def]
+        seen.append(kwargs["prompt"])
+        return await original(**kwargs)
+
+    llm.generate_for = spy  # type: ignore[method-assign]
+    llm.scripts = [list(FRAGMENTS[:3]), [FRAGMENTS[3], FAKE_SCRIPTS[0]]]
+    kept: list = []  # type: ignore[type-arg]
+    text = run(write_monologue(llm, ANY_PERSONA, INTRO, kept))
+    assert text == FAKE_SCRIPTS[0] and calls_of(llm) == 2
+    assert "refused" not in seen[0] and FRAGMENTS[0] in seen[1] and "refused" in seen[1]
+    assert [a.call for a in kept] == [1, 1, 1, 2, 2]
+
+
+def test_when_every_candidate_of_every_call_is_refused_it_stops_and_keeps_all_the_texts() -> (
+    None
+):
+    llm = FakeSpawnLLM()
+    llm.scripts = [list(FRAGMENTS[:3]), list(FRAGMENTS[:3]), list(FRAGMENTS[:3])]
     kept: list = []  # type: ignore[type-arg]
     with pytest.raises(ScriptRejected) as stopped:
         run(write_monologue(llm, ANY_PERSONA, INTRO, kept))
-    assert len(llm.calls) == 3  # never a fourth
-    assert [a.text for a in kept] == list(FRAGMENTS[:3])
-    assert [a.text for a in stopped.value.attempts] == list(FRAGMENTS[:3])
+    assert calls_of(llm) == INTRO.script_attempts == 3  # never a fourth call
+    assert len(kept) == 9 and len(stopped.value.attempts) == 9
+    assert [a.text for a in kept[:3]] == list(FRAGMENTS[:3])
 
 
 def draft(speaks: tuple[bool, ...], lengths: tuple[int, ...]) -> IntroPlanDraft:
     return IntroPlanDraft(
         setting="a street",
         shots=tuple(
-            DraftShot(prompt=f"shot {n}", speaks=s, duration_s=d)
+            DraftShot(
+                prompt=f"shot {n}, speaking to the camera" if n == 1 else f"shot {n}",
+                speaks=s,
+                duration_s=d,
+            )
             for n, (s, d) in enumerate(zip(speaks, lengths, strict=True), start=1)
         ),
     )
+
+
+def test_the_opening_line_is_said_to_the_camera_in_the_first_shot() -> None:
+    context = {"intro": INTRO, "script": FAKE_SCRIPTS[0]}
+    late = draft((False, True, False), (5, 5, 5))
+    with pytest.raises(ValidationError, match="first shot must speak"):
+        IntroPlanDraft.model_validate(late.model_dump(), context=context)
+    shots = [s.model_dump() for s in draft((True, True, False), (5, 5, 5)).shots]
+    shots[0]["prompt"] = "a wide shot of the street"
+    with pytest.raises(ValidationError, match="to the camera"):
+        IntroPlanDraft.model_validate(
+            {"setting": "a street", "shots": shots}, context=context
+        )
+
+
+def test_the_plan_prompt_wants_everyday_life_not_a_static_talking_head() -> None:
+    from genai_social.spawn.intro import system_for as plan_system
+
+    text = plan_system(INTRO, silent=False)
+    assert "not a static talking head" in text and "cafe" in text and "camera" in text
 
 
 def test_the_plan_only_says_which_shots_speak_and_code_puts_the_words_in_them() -> None:
