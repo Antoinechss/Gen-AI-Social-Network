@@ -326,6 +326,22 @@ The app's picture and the persona's reference files (so the next video) are repl
 them as `<name>.replaced-N.png`. It runs inside the spawn's own cap: if that has no room left it says so and sends
 nothing.
 
+### Choose the intro's script yourself
+
+The intro is the genial presenting themselves (first name, situation, what they want, one honest feeling). To see
+3 candidates for a genial that exists and pick one or type your own, before a remake or a resumed intro:
+
+```sh
+cd /opt/genial/live/scripts/alpha
+./compose.sh run --rm tools python -m genai_social.spawn.script_preview <handle>                     # the estimate only
+./compose.sh run --rm tools python -m genai_social.spawn.script_preview <handle> --go --max-usd 0.07  # 3 candidates, then pick (1-3) or type
+./compose.sh run --rm tools python -m genai_social.spawn.script_preview <handle> --text "Hey, I'm ..."  # your own text, free
+```
+
+One call (about USD 0.003, worst case USD 0.022). The text you choose is saved as the genial's intro script: the next
+intro, a remake (after you reject one) or `spawn.redo_intro <id> --go`, says exactly that, word for word. Run it
+with a terminal (no `-T`) to be asked which one.
+
 ### The whole picture of a genial made before it existed
 
 A spawned genial made now has its whole picture (the look, uncropped) for the large view of its profile; one made

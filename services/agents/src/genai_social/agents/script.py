@@ -56,6 +56,23 @@ SUBJECT_WORDS = frozenset(
         "someone",
         "somebody",
         "everybody",
+        "i'm",
+        "i've",
+        "i'll",
+        "i'd",
+        "we're",
+        "we've",
+        "you're",
+        "you've",
+        "they're",
+        "he's",
+        "she's",
+        "it's",
+        "there's",
+        "that's",
+        "here's",
+        "who's",
+        "what's",
     ]
 )
 """A sentence that starts with one of these has its subject; a verb follows."""
@@ -362,6 +379,32 @@ def _linked(sentence: str) -> bool:
     )
 
 
+MAX_FRAGMENTS = 1
+"""A spoken script may have one verbless scrap ("Elias here." "Big city.") but not a chain of
+them: the first real intro was infinitive fragments with no link between them."""
+
+
+SCRAP_WORDS = 3
+
+
+def _scrap(sentence: str) -> bool:
+    """Three words or fewer with no subject and no verb, 'No friends. Big office.'. A plural
+    noun ends in 's' too, so only a listed verb or an -ed form counts here; a longer sentence
+    ('Pigeons gather on the roof.') is a sentence far more often than a scrap."""
+    words = _words(sentence)
+    return (
+        len(words) <= SCRAP_WORDS
+        and not any(w in SUBJECT_WORDS for w in words[:4])
+        and not any(w in VERB_WORDS or (len(w) > 3 and w.endswith("ed")) for w in words)
+    )
+
+
+def first_name(display_name: str) -> str:
+    """The name a person says first: 'Elias Ward' -> 'Elias'."""
+    parts = display_name.split()
+    return parts[0].strip(".,!?'\"") if parts else ""
+
+
 class Check(NamedTuple):
     """One rule applied to a script, passed or not (what a person reads to see why)."""
 
@@ -373,7 +416,11 @@ class Check(NamedTuple):
 
 
 def script_checks(
-    text: str, *, max_words: int | None = None, linked: bool = True
+    text: str,
+    *,
+    max_words: int | None = None,
+    linked: bool = True,
+    name: str | None = None,
 ) -> list[Check]:
     """Every rule applied to a spoken script, with its verdict. `linked=False` leaves out the
     checks that it is several sentences and that they follow from each other (posts: their
@@ -393,6 +440,17 @@ def script_checks(
                 f"{total} words, at most {max_words}"
                 if total > max_words
                 else f"{total} words (at most {max_words})",
+            )
+        )
+    if name:
+        said = re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE) is not None
+        checks.append(
+            Check(
+                "first name",
+                said,
+                f"the character says their first name, {name}"
+                if said
+                else f"the script must say the character's first name, {name}",
             )
         )
     checks.append(
@@ -425,6 +483,16 @@ def script_checks(
                 f"sentence {number} ({sentence!r}) {why}" if why else "a sentence",
             )
         )
+    scraps = sum(1 for sentence in found if _scrap(sentence))
+    if linked and scraps > MAX_FRAGMENTS:
+        checks.append(
+            Check(
+                "fragments",
+                False,
+                f"{scraps} sentences are scraps with no subject or verb: a chain of "
+                "fragments, not something a person says",
+            )
+        )
     if linked and len(found) >= 2:
         links = sum(1 for s in found[1:] if _linked(s))
         needed = (len(found) - 1 + 1) // 2
@@ -444,13 +512,17 @@ def script_checks(
 
 
 def script_problems(
-    text: str, *, max_words: int | None = None, linked: bool = True
+    text: str,
+    *,
+    max_words: int | None = None,
+    linked: bool = True,
+    name: str | None = None,
 ) -> list[str]:
     """What is wrong with a spoken script, in words the model can act on; empty if it is fine.
     Only the blocking checks count (`script_checks` has them all)."""
     return [
         c.detail
-        for c in script_checks(text, max_words=max_words, linked=linked)
+        for c in script_checks(text, max_words=max_words, linked=linked, name=name)
         if not c.ok and c.blocking
     ]
 
