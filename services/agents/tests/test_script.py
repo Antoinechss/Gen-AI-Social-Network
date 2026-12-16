@@ -2,6 +2,7 @@
 video is paid for, then spread over the speaking shots (ADR 0036, amended 2026-12-15)."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,11 @@ from genai_social.agents.script import (
     script_problems,
     sentences,
     spread,
+)
+from genai_social.agents.shot_rules import (
+    SHOT_BODY,
+    SHOT_VARIETY,
+    posture_missing,
 )
 from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.fakes import FAKE_SCRIPTS, FakeSpawnLLM
@@ -325,7 +331,11 @@ def draft(speaks: tuple[bool, ...], lengths: tuple[int, ...]) -> IntroPlanDraft:
         setting="a street",
         shots=tuple(
             DraftShot(
-                prompt=f"shot {n}, speaking to the camera" if n == 1 else f"shot {n}",
+                prompt=(
+                    f"shot {n}, walking and speaking to the camera"
+                    if n == 1
+                    else f"shot {n}, sitting on a step, feet on the pavement"
+                ),
                 speaks=s,
                 duration_s=d,
             )
@@ -340,7 +350,7 @@ def test_the_opening_line_is_said_to_the_camera_in_the_first_shot() -> None:
     with pytest.raises(ValidationError, match="first shot must speak"):
         IntroPlanDraft.model_validate(late.model_dump(), context=context)
     shots = [s.model_dump() for s in draft((True, True, False), (5, 5, 5)).shots]
-    shots[0]["prompt"] = "a wide shot of the street"
+    shots[0]["prompt"] = "standing in the street, a wide shot"
     with pytest.raises(ValidationError, match="to the camera"):
         IntroPlanDraft.model_validate(
             {"setting": "a street", "shots": shots}, context=context
@@ -351,7 +361,34 @@ def test_the_plan_prompt_wants_everyday_life_not_a_static_talking_head() -> None
     from genai_social.spawn.intro import system_for as plan_system
 
     text = plan_system(INTRO, silent=False)
-    assert "not a static talking head" in text and "cafe" in text and "camera" in text
+    assert "not a static talking head" in text and "camera" in text
+    assert not re.search(r"cafe|coffee|café|latte|espresso", text, re.IGNORECASE)
+    assert (
+        SHOT_VARIETY in text and SHOT_BODY in text
+    )  # one prop or place per video, the body
+
+
+def test_a_shot_must_say_where_the_body_is_and_what_it_rests_on() -> None:
+    context = {"intro": INTRO, "script": FAKE_SCRIPTS[0]}
+    base = draft((True, True, False), (5, 5, 5)).model_dump()
+    base["shots"][1]["prompt"] = "a relaxed close-up with a calm expression"
+    with pytest.raises(
+        ValidationError, match="shot 2 doesn't say where the character's body"
+    ):
+        IntroPlanDraft.model_validate(base, context=context)
+    base["shots"][1]["prompt"] = "sitting on the sofa, feet on the floor"
+    IntroPlanDraft.model_validate(base, context=context)
+    for pose in (
+        "sitting on the sofa, feet on the floor",
+        "Standing at a window, one hand on the sill",
+        "walking along a pavement",
+        "leaning against a wall",
+        "lying on the grass",
+    ):
+        assert not posture_missing(pose)
+    assert posture_missing("relaxing at home")
+    assert posture_missing("a close-up with a calm expression")
+    assert "feet on the floor" in SHOT_BODY and "different" in SHOT_VARIETY.lower()
 
 
 def test_the_plan_only_says_which_shots_speak_and_code_puts_the_words_in_them() -> None:

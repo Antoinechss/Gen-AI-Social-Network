@@ -159,7 +159,7 @@ def _plan_draft(config: IntroConfig) -> IntroPlanDraft:
             DraftShot(
                 prompt="walking down the street, speaking to the camera"
                 if n == 1
-                else f"shot {n}",
+                else f"shot {n}, sitting on a step, feet on the pavement",
                 speaks=n < count,
                 duration_s=s,
             )
