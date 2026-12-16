@@ -2,8 +2,10 @@
 # Lints and tests the areas that the staged files affect, as they are in the working
 # tree. Turn these hooks on with: git config core.hooksPath .githooks
 #
-# Faster than CI, which runs everything: integration tests are left out for agents, and
-# skipped for the API if Postgres isn't running.
+# Faster than CI, which runs everything (and is what `gate` requires): for agents the hook runs
+# format, lint, types and the fast unit tests, leaving out the integration tests (database) and
+# the `slow` ones (ffmpeg, subprocesses, the simulation), and for the API the ones that need
+# the database. CI runs all of them.
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
@@ -34,14 +36,14 @@ for area in $areas; do
       step uv run --frozen ruff check src tests scripts migrations
       step uv run --frozen ruff format --check src tests scripts migrations
       step uv run --frozen mypy src tests scripts migrations
-      step uv run --frozen pytest -x -q -rf -m "not integration"
+      step uv run --frozen pytest -x -q -rf -m "not integration and not slow"
       ;;
     api)
       cd "$ROOT/services/api"
       step uv run --frozen ruff check src tests
       step uv run --frozen ruff format --check src tests
       step uv run --frozen mypy src tests
-      step uv run --frozen pytest -x -q -rf
+      step uv run --frozen pytest -x -q -rf -m "not integration"
       ;;
     contracts)
       cd "$ROOT/contracts"
