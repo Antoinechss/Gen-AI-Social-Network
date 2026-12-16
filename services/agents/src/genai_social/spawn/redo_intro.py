@@ -6,8 +6,12 @@ and whether the video is stored, and with `--go` queues the intro phase again:
     python -m genai_social.spawn.redo_intro <spawn id>          # what was paid, what is stored
     python -m genai_social.spawn.redo_intro <spawn id> --go     # queue it
 
-The phase continues the saved video job (a job that is stored is never sent again, so Kling is
-not paid again), puts music under it or, if the music fails, publishes it without, and sends it
+If the intro stopped at its script instead (refused every time, no video ever sent), this prints
+every attempt with its text, word count and each check's verdict, and --go has the script written
+again, then the video as the first time.
+
+Otherwise the phase continues the saved video job (a job that is stored is never sent again, so
+Kling is not paid again), puts music under it or, if the music fails, publishes it without, and sends it
 to the owner's review. The worker does it when the spawns switch is on. Nothing is paid here."""
 
 import argparse
@@ -26,6 +30,9 @@ from genai_social.db.spawn_queue import SpawnQueue
 from genai_social.db.spawn_tables import SpawnJobRow, SpawnRow
 from genai_social.media.storage import MediaStorage, NotOurMedia
 from genai_social.settings import get_settings
+from genai_social.spawn.config import load_spawn_config
+from genai_social.spawn.run import ScriptAttempt
+from genai_social.spawn.script import verdict
 
 
 async def run(
@@ -77,18 +84,45 @@ async def run(
     stored = [v for v in videos if v.status == "stored" and v.media_uri]
     for video in videos:
         out(f"Intro video job: {video.status}, {video.media_uri or 'no file'}")
-    if not stored:
+    attempts = [
+        ScriptAttempt.model_validate(item)
+        for item in (row.state or {}).get("intro_script_attempts", [])
+    ]
+    if attempts:
+        out(f"The intro's script was written {len(attempts)} time(s):")
+        for number, attempt in enumerate(attempts, start=1):
+            out(f"  attempt {number}: " + verdict(attempt).replace("\n", "\n  "))
+    if (
+        not stored
+        and not videos
+        and attempts
+        and not (row.state or {}).get("intro_script")
+    ):
         out(
-            "No stored intro video: it would have to be made again (a paid call). Not queued."
+            "The script was refused every time and no video was ever sent: only the script "
+            "stopped it (nothing after it was paid for)."
         )
-        return 1
-    try:
-        storage.path(stored[-1].media_uri or "")
-    except NotOurMedia:
-        out("The stored video's file is not in our storage. Not queued.")
-        return 1
-    out("The video without music is stored: resuming it does not send Kling again.")
-    out("  On --go, only the music can cost: USD 0.15 if the pool needs a new track.")
+        out(
+            "  On --go, the worker writes the script again (up to "
+            f"{load_spawn_config().intro.script_attempts} calls, a few cents), then the plan, "
+            "then the intro video (Kling, as the first time, within the spawn's cap and hold)."
+        )
+    else:
+        if not stored:
+            out(
+                "No stored intro video: it would have to be made again (a paid call). "
+                "Not queued."
+            )
+            return 1
+        try:
+            storage.path(stored[-1].media_uri or "")
+        except NotOurMedia:
+            out("The stored video's file is not in our storage. Not queued.")
+            return 1
+        out("The video without music is stored: resuming it does not send Kling again.")
+        out(
+            "  On --go, only the music can cost: USD 0.15 if the pool needs a new track."
+        )
     if not args.go:
         out("Nothing was queued. Add --go to queue it.")
         return 0

@@ -1,16 +1,35 @@
 """What a genial says in a video: one monologue of complete, linked sentences, checked before any
 video is paid for, then spread over the speaking shots (ADR 0036, amended 2026-12-15)."""
 
+import json
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
-from genai_social.agents.script import script_problems, sentences, spread
+from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.script import script_checks, script_problems, sentences, spread
 from genai_social.spawn.config import load_spawn_config
-from genai_social.spawn.fakes import FAKE_SCRIPTS
+from genai_social.spawn.fakes import FAKE_SCRIPTS, FakeSpawnLLM
 from genai_social.spawn.intro import DraftShot, IntroPlanDraft, with_script
-from genai_social.spawn.script import Monologue
+from genai_social.spawn.script import (
+    EXAMPLE,
+    ScriptRejected,
+    judge,
+    system_for,
+    verdict,
+    write_monologue,
+)
+from tests.spawn_helpers import run
 
 INTRO = load_spawn_config().intro
+ANY_PERSONA = Persona.model_validate(
+    json.loads(
+        (
+            Path(__file__).parent / "fixtures" / "personas" / "livia_explores.json"
+        ).read_text()
+    )
+)
 
 GOOD = [
     *FAKE_SCRIPTS,
@@ -35,15 +54,18 @@ def test_a_monologue_of_linked_sentences_passes(text: str) -> None:
 def test_fragments_are_refused_with_the_reason(text: str) -> None:
     problems = script_problems(text, max_words=INTRO.max_spoken_words)
     assert problems
-    assert any(
-        "fragment" in p or "too short" in p or "not linked" in p for p in problems
-    )
+    assert any("fragment" in p or "too short" in p for p in problems)
 
 
 def test_the_check_names_what_to_fix() -> None:
     problems = script_problems("To get lost in Lisbon. To find a bakery.", max_words=24)
     assert "starts with an infinitive" in problems[0]
-    assert any("not linked" in p for p in problems)
+    # the link between sentences is only a warning
+    assert not any("not linked" in p for p in problems)
+    assert any(
+        c.name == "linked" and not c.ok and not c.blocking
+        for c in script_checks("To get lost in Lisbon. To find a bakery.", max_words=24)
+    )
     assert (
         script_problems("I love it. " * 20, max_words=24)[0] == "60 words, at most 24"
     )
@@ -78,7 +100,10 @@ def test_posts_are_not_asked_to_be_a_story() -> None:
     """A post's narration may be facts in any order: only fragments are refused."""
     facts = "Lentils pack plenty of protein. Beans bring the fibre."
     assert script_problems(facts, max_words=24, linked=False) == []
-    assert script_problems(facts, max_words=24)  # an intro's monologue must follow
+    # an intro's monologue is a story: facts in any order are a warning there
+    assert any(
+        c.name == "linked" and not c.ok for c in script_checks(facts, max_words=24)
+    )
     assert script_problems("Wrong tram, wrong city.", max_words=24, linked=False)
 
 
@@ -104,15 +129,96 @@ def test_the_script_is_spread_in_whole_sentences_in_order() -> None:
         assert " ".join(p for p in spoken if p) == script  # nothing lost or reordered
 
 
-def test_the_monologue_the_model_writes_is_checked_against_the_budget() -> None:
-    context = {"intro": INTRO}
-    assert Monologue.model_validate({"text": FAKE_SCRIPTS[0]}, context=context)
-    with pytest.raises(ValidationError, match="fragment"):
-        Monologue.model_validate({"text": FRAGMENTS[0]}, context=context)
-    with pytest.raises(ValidationError, match="words, at most"):
-        Monologue.model_validate(
-            {"text": GOOD[3] + " " + GOOD[4] + " " + GOOD[0]}, context=context
+def judged(text: str):  # type: ignore[no-untyped-def]
+    return judge(text, INTRO)
+
+
+def test_every_attempt_is_kept_with_its_text_its_words_and_each_verdict() -> None:
+    attempt = judged(FRAGMENTS[0])
+    assert not attempt.accepted and attempt.text == FRAGMENTS[0]
+    assert attempt.words == len(FRAGMENTS[0].split())
+    names = [c.name for c in attempt.checks]
+    assert "words" in names and "sentence 1" in names  # passed checks are listed too
+    assert any(c.ok for c in attempt.checks) and any(not c.ok for c in attempt.checks)
+    assert "BAD" in verdict(attempt) and FRAGMENTS[0] in verdict(attempt)
+
+
+def test_a_few_words_over_the_limit_are_tolerated_but_not_many() -> None:
+    assert INTRO.max_spoken_words == 24 and INTRO.hard_max_words == 26
+
+    def words_check(extra: int) -> tuple[int, bool]:
+        text = (
+            "I took the wrong tram again. It was packed, so I stayed on anyway. "
+            "Honestly it was " + "really " * extra + "great."
         )
+        attempt = judged(text)
+        return attempt.words, next(c for c in attempt.checks if c.name == "words").ok
+
+    assert words_check(6) == (24, True)
+    assert words_check(8) == (26, True)  # the tolerance
+    assert words_check(9) == (27, False)
+
+
+def test_the_prompt_gives_the_limit_as_a_hard_number_aims_lower_and_shows_one_example() -> (
+    None
+):
+    system = system_for(INTRO)
+    assert "HARD LIMIT: at most 24 words" in system
+    assert "aim for 20" in system
+    assert EXAMPLE in system
+    assert not script_problems(EXAMPLE, max_words=INTRO.max_spoken_words)
+    assert len(EXAMPLE.split()) <= 20
+    assert "{" not in system  # every placeholder was filled
+
+
+TEN = [  # hand-written: 5 a person would say, 5 that must not be spoken
+    (True, "I lost my keys again. So I searched my whole flat twice. They were in my hand."),
+    (True, "Everyone thinks New York never sleeps. Honestly, I just can't find a quiet bench. That's why I carry a tiny pillow."),
+    (True, "I moved here with one suitcase. It had nothing but socks, and now I own a hundred plants. Funny how that goes."),
+    (True, "Last week a pigeon stole my sandwich. I chased it for three blocks, but it was faster. Respect, honestly."),
+    (True, "My grandmother taught me to bake. She never measured anything, so my cakes are always a surprise. Today's was a brick."),
+    (False, "To get lost, to find new streets, to make friends, to eat well."),
+    (False, "Walking through the city. Getting lost in Lisbon. Looking for coffee. Maps everywhere."),
+    (False, "Coffee. Lisbon. Rain. Friends. Dreams."),
+    (False, "Because I love the sea. Which makes me happy. Although the waves."),
+    (False, "Exploring hidden alleys and tasting local food and meeting strangers who become friends along the way every single day without fail"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("good", "text"), TEN)
+def test_ten_hand_written_scripts_five_good_five_bad(good: bool, text: str) -> None:
+    attempt = judged(text)
+    if attempt.words <= INTRO.hard_max_words:
+        assert attempt.accepted is good, verdict(attempt)
+
+
+def test_the_link_between_sentences_is_a_warning_not_a_blocker() -> None:
+    """The first real run refused an answer for it: a word list can't see a link."""
+    text = "The market opens at dawn. Cinnamon fills the street. Pigeons gather on the roof."
+    attempt = judged(text)
+    linked = next(c for c in attempt.checks if c.name == "linked")
+    assert not linked.ok and not linked.blocking and attempt.accepted
+
+
+def test_a_refused_script_is_written_again_with_the_reasons_and_kept() -> None:
+    llm = FakeSpawnLLM()
+    llm.scripts = [FRAGMENTS[0], "I " + "really " * 40 + "did.", FAKE_SCRIPTS[0]]
+    kept: list = []  # type: ignore[type-arg]
+    text = run(write_monologue(llm, ANY_PERSONA, INTRO, kept))
+    assert text == FAKE_SCRIPTS[0] and llm.calls == ["SpawnIntroScript"] * 3
+    assert [a.accepted for a in kept] == [False, False, True]
+    assert kept[0].text == FRAGMENTS[0]
+
+
+def test_when_every_attempt_is_refused_it_stops_and_keeps_all_the_texts() -> None:
+    llm = FakeSpawnLLM()
+    llm.scripts = list(FRAGMENTS[:3])
+    kept: list = []  # type: ignore[type-arg]
+    with pytest.raises(ScriptRejected) as stopped:
+        run(write_monologue(llm, ANY_PERSONA, INTRO, kept))
+    assert len(llm.calls) == 3  # never a fourth
+    assert [a.text for a in kept] == list(FRAGMENTS[:3])
+    assert [a.text for a in stopped.value.attempts] == list(FRAGMENTS[:3])
 
 
 def draft(speaks: tuple[bool, ...], lengths: tuple[int, ...]) -> IntroPlanDraft:

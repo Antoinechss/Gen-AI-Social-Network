@@ -97,6 +97,30 @@ class VoiceOption(_Record):
     )
 
 
+class ScriptCheck(_Record):
+    name: str = Field(
+        description="The rule: words, sentence count, sentence 2, linked..."
+    )
+    ok: bool = Field(description="Whether the script passed it.")
+    detail: str = Field(description="Why, in words the model is told.")
+    blocking: bool = Field(
+        default=True, description="False: a warning, the script is used anyway."
+    )
+
+
+class ScriptAttempt(_Record):
+    """One time the intro's script was written: the model's own words, whatever the checks
+    said (the owner reads them when the intro stops)."""
+
+    text: str = Field(description="The raw text the model wrote.")
+    words: int = Field(description="Its word count.")
+    checks: tuple[ScriptCheck, ...] = Field(description="Every check and its verdict.")
+
+    @property
+    def accepted(self) -> bool:
+        return all(c.ok or not c.blocking for c in self.checks)
+
+
 class VoiceRecord(_Record):
     clip: str = Field(description="The clip, under assets/personas/<handle>/.")
     source: str = Field(
@@ -147,6 +171,8 @@ class SpawnRun(BaseModel):
     voice: VoiceRecord | None = None
     intro_plan: IntroPlan | None = None
     intro_script: str = ""
+    intro_script_attempts: list[ScriptAttempt] = Field(default_factory=list)
+    """Every script the model wrote, the refused ones too (kept when the intro stops)."""
     """What the genial says in its intro, written whole before the shots are planned
     (spawn/script.py); empty in a run made before, or for a silent intro."""
     intro_plan_silent: bool = False

@@ -27,6 +27,7 @@ from genai_social.spawn.intake import UNAVAILABLE, Refused, moderate
 from genai_social.spawn.intro import IntroPlan, IntroShot
 from genai_social.spawn.pipeline import StepError
 from genai_social.spawn.run import NoSuchRun
+from genai_social.spawn.script import ScriptRejected
 from genai_social.spawn.style import (
     HouseStyle,
     LoraStyle,
@@ -562,6 +563,40 @@ def test_an_intro_that_cannot_speak_fails_before_its_plan_is_paid(
     with pytest.raises(StepError, match="approve-voice"):
         run(lab.spawner.intro(made))
     assert lab.llm.calls == before  # no plan was paid for
+
+
+def test_an_intro_whose_script_is_refused_every_time_stops_before_any_video(
+    tmp_path: Path,
+) -> None:
+    """The first real run: three refused scripts. Nothing after the script is paid for, the
+    texts are kept in the run, and running the step again writes the script again."""
+    lab = Lab(tmp_path)
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.looks(made))
+    run(lab.spawner.pick(made, 1))
+    run(lab.spawner.angles(made))
+    clip = tmp_path / "voice.wav"
+    clip.write_bytes(b"RIFF....WAVE")
+    run(lab.spawner.attach_voice(made, clip, "x"))
+    refused = [
+        "To get lost in Lisbon. To find a bakery. To eat a pastry.",
+        "Getting lost. Wrong tram, wrong city. Always the wrong way.",
+        "Lost again. Pastry. Lisbon rain.",
+    ]
+    lab.llm.scripts = list(refused)
+    videos = sum(1 for s in lab.media.specs if s.media_type == "video")
+    with pytest.raises(ScriptRejected):
+        run(lab.spawner.intro(made))
+    assert lab.llm.calls.count("SpawnIntroScript") == 3  # no fourth call
+    assert "SpawnIntroPlan" not in lab.llm.calls
+    assert sum(1 for s in lab.media.specs if s.media_type == "video") == videos
+    saved = run(lab.store.load(made.run_id))  # kept, with every verdict
+    assert [a.text for a in saved.intro_script_attempts] == refused
+    assert all(not a.accepted and a.checks for a in saved.intro_script_attempts)
+    assert saved.intro_script == "" and saved.intro is None
+    run(lab.spawner.intro(made))  # resumed: a new script, then the video
+    assert lab.llm.calls.count("SpawnIntroScript") == 4
+    assert made.intro is not None and len(made.intro_script_attempts) == 4
 
 
 def test_the_plan_of_an_intro_is_kept_when_the_video_fails(tmp_path: Path) -> None:
