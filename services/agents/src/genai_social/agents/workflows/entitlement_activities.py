@@ -47,7 +47,10 @@ class EntitlementActivities:
         client = activity.client()
         queue = activity.info().task_queue
         started: list[str] = []
+        stops = self._deps.post_stops
         for persona_id in await entitlements.live():
+            if stops is not None and await stops.is_stopped(persona_id):
+                continue
             persona = await self._deps.personas.get(persona_id)
             standing = await entitlements.standing(persona_id, now)
             window = persona.core.posting_cadence.active_hours_utc

@@ -615,10 +615,26 @@ class VideoDayRow(Base):
     )
 
 
+class PostStopRow(Base):
+    """A genial whose posts are stopped after several dropped in a row (db/post_stops.py).
+    Its replies and story go on; `genai_social.posting resume` lets it post again."""
+
+    __tablename__ = "post_stops"
+    __table_args__ = ({"schema": AGENT_SCHEMA},)
+
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Dropped runs before this don't count again."""
+
+
 class AlertSentRow(Base):
     """An alert that was sent (or deliberately not, the first time: the baseline), so that each
     failure is told once (docs/decisions/0049). The key says what it was about: `job:<call id>`,
-    `stuck:<call id>`, `spawn:<id>`, `intro:<id>`, `run:<run id>`, `digest:<date>`, `baseline`."""
+    `stuck:<call id>`, `spawn:<id>`, `intro:<id>`, `run:<run id>`, `posts:<persona>:<when>`,
+    `digest:<date>`, `baseline`."""
 
     __tablename__ = "alerts_sent"
     __table_args__ = ({"schema": AGENT_SCHEMA},)

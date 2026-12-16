@@ -94,8 +94,10 @@ class FakeSpawnLLM:
 
 
 FAKE_VOICE_LINE = (
-    "Okay, so the map said left, and I went left, and now there is a goat. A very "
-    "confident goat. Honestly, I think he knows the way better than I do. Ha!"
+    "Okay, so the map said left, and I went left, and now there is a goat in the middle of the "
+    "path. He looks very sure of himself, and I have to say I trust him more than the map. So the "
+    "plan for today is simple: I follow the goat, I see where he goes, and I tell you about it "
+    "when we get there."
 )
 
 

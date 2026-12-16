@@ -10,9 +10,10 @@ used (a model failure never stops the voices).
 import logging
 import re
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.schemas.persona import Persona
 from genai_social.spawn.config import VoiceConfig
 from genai_social.spawn.expand import SpawnLLM
@@ -23,15 +24,23 @@ logger = logging.getLogger(__name__)
 STEP = "SpawnVoiceLine"
 """The name in the cost ledger, and the cap on its output in config/llm_models.toml."""
 
-SYSTEM = """You write the few sentences a fictional cartoon character says, out loud, in a voice test.
+SYSTEM = """You write what a fictional cartoon character says, out loud, in a voice sample. The
+video model learns their voice from it, so it must be steady.
 
-Write ONE short spoken line, 2 or 3 sentences, between {low} and {high} characters, in the first
-person, in this character's own way of speaking, about something from their story. Let a little
-emotion in it (a laugh, a hesitation, surprise), written as plain words, never as stage
-directions or in brackets. It is read aloud: no emoji, no hashtags, no lists.
+Write ONE spoken passage of 4 to 6 plain sentences, between {low} and {high} characters (count
+them: about 20 to 25 seconds aloud), in the first person, in this character's own way of
+speaking, about something from their story. One steady emotion from start to end. No laughs, no
+hesitations or fillers (no "ha", "um", "uh", "hmm", no "..."), no shouting, no stage directions
+or brackets. It is read aloud: no emoji, no hashtags, no lists.
 
 Never name a real person, a brand, a company, a product, a song or a film, and never give a
-website, a handle or a number. Do not describe the voice or the accent. Answer with the line only."""
+website, a handle or a number. Do not describe the voice or the accent. Answer with the passage
+only."""
+
+UNSTEADY = re.compile(
+    r"\b(?:a?ha(?:ha)+|ha|heh|hah|um+|uh+|erm+|hmm+)\b|\.\.\.|…", re.IGNORECASE
+)
+"""A laugh or a hesitation written out: the sample would copy it into every video."""
 
 
 class VoiceLine(BaseModel):
@@ -46,12 +55,25 @@ class VoiceLine(BaseModel):
 
     @field_validator("text")
     @classmethod
-    def _spoken(cls, text: str) -> str:
+    def _spoken(cls, text: str, info: ValidationInfo) -> str:
         text = " ".join(text.split())
         if any(pattern.search(text) for pattern in (URL, EMAIL, PHONE, HANDLE_AT)):
             raise ValueError("a spoken line has no address, handle or number")
         if any(mark in text for mark in "[]{}<>#*_"):
             raise ValueError("a spoken line has no markup or stage directions")
+        if UNSTEADY.search(text):
+            raise ValueError(
+                "no laughs, hesitations or '...': say it plainly and steadily"
+            )
+        context = info.context if isinstance(info.context, dict) else {}
+        config = context.get("voice")
+        if isinstance(config, VoiceConfig) and not (
+            config.line_min_chars <= len(text) <= config.line_max_chars
+        ):
+            raise ValueError(
+                f"{len(text)} characters: between {config.line_min_chars} and "
+                f"{config.line_max_chars}"
+            )
         return text
 
 
@@ -101,8 +123,9 @@ async def write_line(
             system=SYSTEM.format(low=config.line_min_chars, high=config.line_max_chars),
             prompt=prompt_for(persona, form),
             output_type=VoiceLine,
+            validation_context={"voice": config},
         )
-    except StepFailed as exc:
+    except (StepFailed, OutputValidationError) as exc:
         logger.warning("no voice line written (%s): the neutral text is used", exc)
         return config.text
     if not fits(line, config):

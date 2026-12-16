@@ -35,6 +35,7 @@ from genai_social.db.nudges import PostgresNudges
 from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.places import PostgresAgentPlaces
 from genai_social.db.platform import PostgresPlatformClient
+from genai_social.db.post_stops import PostgresPostStops
 from genai_social.db.public_media import PostgresPublicMediaIndex
 from genai_social.db.story import PostgresStoryStore
 from genai_social.db.video_days import PostgresVideoDays
@@ -412,6 +413,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             story=PostgresStoryStore(sessions, embedder),
             video_days=PostgresVideoDays(sessions),
             entitlements=PostgresEntitlements(sessions),
+            post_stops=PostgresPostStops(sessions),
             nudges=PostgresNudges(sessions),
             music=build_music(
                 settings, calls, PostgresMediaJobs(sessions), storage, sessions
