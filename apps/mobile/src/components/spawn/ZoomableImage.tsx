@@ -28,6 +28,7 @@ import {
   isZoomed,
   shouldDismiss,
 } from '@/lib/spawn/pinch';
+import { stableKey } from '@/lib/useKeepLinksFresh';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
 /** How long a double tap's zoom takes, and how long a dismissed picture takes to leave. */
@@ -235,7 +236,7 @@ export function ZoomableImage({
           accessible
           accessibilityRole="image"
           accessibilityLabel={label}
-          source={{ uri }}
+          source={isPrivate ? { uri, cacheKey: stableKey(uri) } : { uri }}
           contentFit="contain"
           cachePolicy={isPrivate ? 'memory' : 'memory-disk'}
           transition={reduceMotion ? 0 : 180}
