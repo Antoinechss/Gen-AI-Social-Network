@@ -17,6 +17,7 @@ from genai_social.db.costs import PostgresCostLedger
 from genai_social.db.engine import Sessions, create_engine, create_sessions
 from genai_social.db.spawn_queue import SpawnQueue
 from genai_social.llm.budget import BudgetLimits
+from genai_social.llm.gate import SpendGate
 from genai_social.llm.tracing import Tracer
 from genai_social.settings import BackendNotReady, Settings
 from genai_social.spawn.config import SpawnConfig, load_spawn_config
@@ -62,6 +63,8 @@ class SpawnRuntime:
     importer: Importer = field(default_factory=UnbuiltImporter)
     spawner_factory: Callable[[UUID], Spawner] | None = None
     """Instead of `build_spawner`: for tests, with their own fakes."""
+    gate: SpendGate | None = None
+    """A command's spend gate (the owner's tools): every call is logged and refused above its cap."""
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     _tracer: object = field(default=None, init=False, repr=False)
 
@@ -175,6 +178,7 @@ class SpawnRuntime:
             spawn_daily_usd=settings.spawn_daily_usd,
             spawn_cap_usd=settings.spawn_cap_usd,
             paused=paused,
+            gate=self.gate,
         )
         llm = build_llm(settings, calls)
         media_config = load_media_config("fal")
@@ -252,7 +256,9 @@ class SpawnRuntime:
 
 @asynccontextmanager
 async def open_spawn_runtime(
-    settings: Settings, importer: Importer | None = None
+    settings: Settings,
+    importer: Importer | None = None,
+    gate: SpendGate | None = None,
 ) -> AsyncIterator[SpawnRuntime]:
     engine = create_engine(settings.database_url)
     sessions = create_sessions(engine)
@@ -263,6 +269,7 @@ async def open_spawn_runtime(
         queue=SpawnQueue(sessions),
         ledger=PostgresCostLedger(sessions),
         config=load_spawn_config(),
+        gate=gate,
         importer=importer
         or SpawnImporter(
             sessions, settings.assets_dir, build_storage(settings), store.folder

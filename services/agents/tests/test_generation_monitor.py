@@ -312,3 +312,10 @@ def test_without_a_topic_nothing_is_sent_and_no_sweep_is_built() -> None:
         Settings(ntfy_topic=SecretStr("t"), alerts_digest="daily"),
     )
     assert built is not None
+
+
+def test_a_copy_that_stayed_a_copy_is_flagged_for_the_owner() -> None:
+    found = alerts(today(angles_too_close=1), None, NOW)
+    [alert] = [a for a in found if "angle" in a.text]
+    assert alert.href == "/spawns" and "spawn.redo_angles" in alert.text
+    assert not [a for a in alerts(today(), None, NOW) if "angle" in a.text]

@@ -214,3 +214,25 @@ def test_it_counts_each_reported_item_once_and_the_open_appeals(db: str) -> None
         )
     found = today(db)
     assert (found.reports_waiting, found.appeals_waiting) == (1, 1)
+
+
+def test_it_counts_the_genials_with_an_angle_that_is_still_a_copy(db: str) -> None:
+    from psycopg.types.json import Jsonb
+
+    from tests.integration.spawn_helpers import spawn, user
+
+    close = spawn(db, user(db))
+    fine = spawn(db, user(db, "grace"), name="Other")
+    sql(
+        db,
+        "UPDATE platform.spawns SET state = %s WHERE id = %s",
+        Jsonb({"angles": [{"name": "side", "too_close": True}, {"name": "back"}]}),
+        close,
+    )
+    sql(
+        db,
+        "UPDATE platform.spawns SET state = %s WHERE id = %s",
+        Jsonb({"angles": [{"name": "side", "too_close": False}]}),
+        fine,
+    )
+    assert today(db).angles_too_close == 1

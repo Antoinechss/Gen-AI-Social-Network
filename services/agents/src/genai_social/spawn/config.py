@@ -60,6 +60,9 @@ class View(_Strict):
     shot_size: str
     accent: str = ""
     name: str = ""
+    retry: str = ""
+    """Said again, more strongly, when the picture is drawn a second time because it came back
+    almost the same as its reference (an angle only)."""
 
 
 class VoiceConfig(_Strict):
@@ -101,6 +104,15 @@ class IntroConfig(_Strict):
         return self.max_spoken_words + self.word_tolerance
 
 
+class AngleCheck(_Strict):
+    """An angle must not come back as a copy of the look it was made from (the edit model keeps
+    its reference almost unchanged)."""
+
+    min_apart: float = Field(default=0.0, ge=0)
+    """The least distance from the reference (`spawn/apart.py`: 0 the same picture, 100 black
+    against white). 0 turns the check off."""
+
+
 class SpawnConfig(_Strict):
     form: FormLimits
     style: StyleConfig
@@ -108,6 +120,7 @@ class SpawnConfig(_Strict):
     angles: tuple[View, ...] = Field(min_length=2, max_length=3)
     voice: VoiceConfig
     intro: IntroConfig
+    angle_check: AngleCheck = AngleCheck()
 
 
 def load_spawn_config(path: Path | None = None) -> SpawnConfig:
