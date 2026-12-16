@@ -326,6 +326,13 @@ The app's picture and the persona's reference files (so the next video) are repl
 them as `<name>.replaced-N.png`. It runs inside the spawn's own cap: if that has no room left it says so and sends
 nothing.
 
+The tools container has the persona-assets volume but not the spawn-runs one (a spawn's run folder is only in the
+worker), so the references are read from the persona's own assets first and the run's folder only after them: the
+worker's media client does the same, so the next video (a remake of the intro, say) reads the new pictures. The dry
+run (no `--go`) checks first that every reference file opens, the way a paid call opens it, and that the folder they
+are put in takes a file; if not it says why in one line and does not offer `--go`. A failure is one line that says
+whether anything was paid, and what was and was not replaced.
+
 ### Choose the intro's script yourself
 
 The intro is the genial presenting themselves (first name, situation, what they want, one honest feeling). To see

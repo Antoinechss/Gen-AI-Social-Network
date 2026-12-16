@@ -210,6 +210,20 @@ class FakeSpawnMedia:
     def __init__(self, storage: MediaStorage) -> None:
         self._storage = storage
         self.specs: list[GenerationSpec] = []
+        self.bases: list[Path] = []
+        """Where the persona's files are looked for, like the real client's (none: not checked)."""
+
+    def unreadable(self, persona: Persona) -> list[str]:
+        from genai_social.media.client import find_asset
+
+        if not self.bases:
+            return []
+        handle = persona.core.handle
+        return [
+            name
+            for name in persona.module.reference_images
+            if find_asset(self.bases, name, handle) is None
+        ]
 
     async def generate(
         self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0

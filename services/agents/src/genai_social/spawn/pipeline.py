@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import logging
 import shutil
+import tempfile
 from collections.abc import Awaitable, Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -110,6 +111,10 @@ class Spawner:
     designer: Callable[[str], VoiceDesigner] | None = None
     """The voice designer of a run (by its id), with its jobs in its folder."""
     look_check: Callable[[str], LookCheck] | None = None
+    persona_assets: Path | None = None
+    """Where an existing persona's own files are (settings.assets_dir): read first for the
+    references (a container that has no run folders still finds them) and where a redrawn angle
+    is put. None: the run's folder only."""
     """The look check of a run (by its id): it judges every look and angle before it is
     kept (ADR 0040). None: nothing is checked (runs that don't pay)."""
     music_for: Callable[[str], MusicService] | None = None
@@ -286,7 +291,13 @@ class Spawner:
         return run
 
     async def _angle(
-        self, run: SpawnRun, view: View, front: str, setting: str
+        self,
+        run: SpawnRun,
+        view: View,
+        front: str,
+        setting: str,
+        *,
+        copy: bool = True,
     ) -> AngleImage | None:
         self._paying(run, "angles")
         made = await self._image(
@@ -300,7 +311,8 @@ class Spawner:
         )
         if made is None:
             return None
-        self._copy_into_assets(run, made.uri, view.name)
+        if copy:
+            self._copy_into_assets(run, made.uri, view.name)
         return AngleImage(
             name=view.name,
             prompt=made.prompt,
@@ -309,56 +321,86 @@ class Spawner:
             too_close=made.too_close,
         )
 
+    # --- the owner's tool: some angles of a genial that exists, drawn again ---
+
+    def _own_folder(self, run: SpawnRun) -> Path:
+        """Where the persona's reference files are put: its own assets folder if there is one
+        (the persona exists), else the run's folder."""
+        base = self.persona_assets or self.store.assets(run.run_id)
+        return base / "assets" / "personas" / run.persona.core.handle
+
+    def _reference_file(self, run: SpawnRun, name: str) -> Path:
+        """A reference file by the path the persona lists: the persona's own assets first, then
+        the run's folder (the same order as the media client reads them)."""
+        for base in (self.persona_assets, self.store.assets(run.run_id)):
+            if base is not None and (base / name).is_file():
+                return base / name
+        return self.store.assets(run.run_id) / name
+
+    def preflight(self, run: SpawnRun, names: Sequence[str]) -> list[str]:
+        """What would stop a redraw, found before anything is sent or changed: one line each, empty
+        if it can go. Every reference file must open the way a paid call opens it (the video
+        reads all of them), and the folder the new pictures go to must take a file."""
+        found: list[str] = []
+        views = {view.name for view in self.config.angles}
+        for name in names:
+            if name not in views or not any(a.name == name for a in run.angles):
+                found.append(f"{name} is not one of this genial's angles")
+        if run.picked is None:
+            found.append("no look was picked")
+        media = self.media_for(run.run_id)
+        unreadable = getattr(media, "unreadable", None)
+        if callable(unreadable):
+            found += [f"can't read {n}" for n in unreadable(run.persona)]
+        folder = self._own_folder(run)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=folder, prefix=".writable-"):
+                pass
+        except OSError as problem:
+            found.append(f"can't write in {folder} ({problem.strerror})")
+        return found
+
     async def redraw_angles(
         self, run: SpawnRun, names: Sequence[str]
-    ) -> list[AngleImage]:
-        """Draw only these angles again (the owner's `spawn.redo_angles`): new jobs (a new
-        attempt), each with its one automatic redraw. The old picture goes to
-        `run.angles_replaced` and its file in the run's folder is kept under another name; the
-        new one takes the angle's place and its reference file. Returns the new ones."""
+    ) -> tuple[list[AngleImage], BaseException | None]:
+        """Draw only these angles again. Nothing is sent or changed if `preflight` finds a
+        problem (StepError). Each angle is drawn with its one automatic redraw under new job keys;
+        only the ones that were made REPLACE the old ones, and only after they were made: the
+        old picture goes to `run.angles_replaced`, and its reference file is kept next to the
+        new one as `<name>.replaced-N.png`. Returns what was made and the first failure, if
+        any: the others are not lost to it."""
+        if problems := self.preflight(run, names):
+            raise StepError("; ".join(problems))
+        assert run.picked is not None
         views = {view.name: view for view in self.config.angles}
-        unknown = [
-            n
-            for n in names
-            if n not in views or not any(a.name == n for a in run.angles)
-        ]
-        if unknown or not names or run.picked is None:
-            raise StepError(
-                f"no such angle to draw again: {', '.join(unknown) or 'none'}"
-            )
         self._new_attempt(run, "angles")
         self._paying(run, "angles")
         front = self._reference(run.persona, REFERENCE_FRONT)
         setting = self._look_setting(run, run.picked)
-        folder = self._reference_folder(run)
-        for name in names:  # the old files are kept, under another name
-            old = folder / f"{name}.png"
-            if old.is_file():
-                old.rename(
-                    folder / f"{name}.replaced-{len(run.angles_replaced) + 1}.png"
-                )
         results = await asyncio.gather(
-            *(self._angle(run, views[n], front, setting) for n in names),
+            *(self._angle(run, views[n], front, setting, copy=False) for n in names),
             return_exceptions=True,
         )
         made: list[AngleImage] = []
         failure = await self._keep(run, results, made)
+        folder = self._own_folder(run)
         for new in made:
+            self._install(folder, new)
             index = next(i for i, a in enumerate(run.angles) if a.name == new.name)
             run.angles_replaced.append(run.angles[index])
             run.angles[index] = new
         await self._settle(run)
-        if failure is not None:
-            raise failure
-        return made
+        return made, failure
 
-    def _reference_folder(self, run: SpawnRun) -> Path:
-        return (
-            self.store.assets(run.run_id)
-            / "assets"
-            / "personas"
-            / run.persona.core.handle
-        )
+    def _install(self, folder: Path, angle: AngleImage) -> None:
+        """The new picture is the angle's reference file; the old file is kept next to it."""
+        target = folder / f"{angle.name}.png"
+        folder.mkdir(parents=True, exist_ok=True)
+        if target.is_file():
+            kept = len(list(folder.glob(f"{angle.name}.replaced-*.png"))) + 1
+            target.rename(folder / f"{angle.name}.replaced-{kept}.png")
+        shutil.copyfile(self.storage.path(angle.media_uri), target)
 
     async def _image(
         self,
@@ -384,7 +426,7 @@ class Spawner:
         negative = ""
         floor = self.config.angle_check.min_apart
         reference = (
-            self.store.assets(run.run_id) / references[0]
+            self._reference_file(run, references[0])
             if references and view.retry and floor > 0
             else None
         )
@@ -421,7 +463,14 @@ class Spawner:
                     continue
             if reference is None:
                 return ImageMade(prompt, uri, None, False)
-            distance = apart(self.storage.path(uri), reference)
+            try:
+                distance = apart(self.storage.path(uri), reference)
+            except (OSError, ValueError) as problem:
+                # A picture that can't be measured is not a reason to stop: it is kept unmeasured.
+                logger.warning(
+                    "angle %s%s could not be measured: %s", item, redraw, problem
+                )
+                return ImageMade(prompt, uri, None, False)
             if distance >= floor:
                 return ImageMade(prompt, uri, distance, False)
             logger.warning(

@@ -47,6 +47,19 @@ MAX_POLL_PROBLEMS = 5
 ONE_SECOND = Decimal(1)
 
 
+def find_asset(bases: list[Path], name: str, handle: str) -> Path | None:
+    """The first of these base folders that has the persona's file, or None. A file is only ever
+    one of the persona's own (`assets/personas/<handle>/`), whatever the name says."""
+    for base in bases:
+        root = (base / "assets" / "personas" / handle).resolve()
+        path = (base / name).resolve()
+        if not path.is_relative_to(root):
+            raise StepFailed(f"{name} isn't one of @{handle}'s files")
+        if path.is_file():
+            return path
+    return None
+
+
 @dataclass(frozen=True)
 class Asset:
     """One of our own files, sent with each request."""
@@ -150,10 +163,14 @@ class PaidMediaClient(ABC):
         frames: Frames,
         http: Http,
         assets: Path,
+        personal_assets: Path | None = None,
         clock: Callable[[], datetime] = _utcnow,
     ) -> None:
-        """`assets` is the folder that personas' file paths start from. Raises
-        UnknownPrice if prices.toml can't price one of the models."""
+        """`assets` is the folder that personas' file paths start from. `personal_assets` is the
+        same layout for a persona that exists (the imported copies of its files: the persona's
+        own, where the owner's tools put a redrawn angle): it is read first, and `assets` (a
+        spawn's run folder, which not every container has) after it. Raises UnknownPrice if
+        prices.toml can't price one of the models."""
         self._config = config.provider
         self._generation = config.generation
         self._calls = calls
@@ -162,6 +179,7 @@ class PaidMediaClient(ABC):
         self._frames = frames
         self._http = http
         self._assets = assets
+        self._personal = personal_assets
         self._clock = clock
         self._check_prices()
 
@@ -297,15 +315,28 @@ class PaidMediaClient(ABC):
 
     def _asset(self, name: str, persona: Persona) -> Asset:
         handle = persona.core.handle
-        root = (self._assets / "assets" / "personas" / handle).resolve()
-        path = (self._assets / name).resolve()
-        if not path.is_relative_to(root):
-            raise StepFailed(f"{name} isn't one of @{handle}'s files")
+        bases = [b for b in (self._personal, self._assets) if b is not None]
+        path = find_asset(bases, name, handle)
+        if path is None:
+            raise StepFailed(
+                f"@{handle}'s file can't be read: {name} (looked in "
+                f"{' and then in '.join(str(b) for b in bases)})"
+            )
         try:
             return Asset(path, path.read_bytes())
         except OSError:
-            problem = f"@{handle}'s file can't be read: {name}"
-        raise StepFailed(problem)
+            raise StepFailed(f"@{handle}'s file can't be read: {name}") from None
+
+    def unreadable(self, persona: Persona) -> list[str]:
+        """The persona's reference files that this client could not read, found the way a
+        paid call finds them (nothing is sent)."""
+        found = []
+        for name in persona.module.reference_images:
+            try:
+                self._asset(name, persona)
+            except StepFailed:
+                found.append(name)
+        return found
 
     def _voice_clip(self, spec: GenerationSpec, persona: Persona) -> Asset | None:
         """Always the persona's own, whatever the spec says."""

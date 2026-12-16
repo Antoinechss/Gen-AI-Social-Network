@@ -63,6 +63,11 @@ keeps its reference almost unchanged, and "facing the camera" and "in profile" w
   estimate first, `--go` and a cap to send. It replaces the app's picture (`genial_pictures`) and the persona's
   reference files (the run's folder, which the intro video reads, and the assets folder), and keeps the old files
   (`<name>.replaced-N.png`, the old picture in storage and in the run's `angles_replaced`).
+- **Where the references are read.** A spawn's references live in its run folder (the worker's `spawn-runs` volume)
+  and, once the genial exists, as imported copies in the persona's assets folder (`persona-assets`, which the tools
+  container also has). The media client now reads the persona's own assets FIRST and the run's folder after
+  (`personal_assets`), so the tool (which has no run folders) and the worker's later videos see the same, new files.
+  A first run failed with "can't be read" because only the run folder was looked in.
 
 ## Consequences
 
