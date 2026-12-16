@@ -198,6 +198,7 @@ class SpawnRuntime:
                 frames=CartoonFrames(FfmpegFrames()),
                 http=HttpsClient(),
                 assets=folder,
+                personal_assets=settings.assets_dir,
             )
 
         models = tuple(
@@ -245,6 +246,7 @@ class SpawnRuntime:
             storage=storage,
             store=store,
             costs=calls,
+            persona_assets=settings.assets_dir,
             designer=designer_for,  # type: ignore[arg-type]
             look_check=(
                 (lambda run_id: LlmLookCheck(llm, media_for(run_id)))  # type: ignore[arg-type]

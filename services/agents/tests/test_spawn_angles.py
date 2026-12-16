@@ -136,39 +136,67 @@ def test_the_check_can_be_turned_off(tmp_path: Path) -> None:
     assert all(a.apart is None and not a.too_close for a in made.angles)
 
 
-# --- the owner's tool: draw only some angles again ---
+# --- the owner's tool: draw only some angles again, in the server's layout ---
+#
+# The tools container has the persona-assets volume but NOT the spawn-runs volume: its run folder
+# is empty. The first real run failed there ("can't be read: assets/personas/.../front.png")
+# because the references were looked for only in the run's folder.
+
+SPAWN = uuid4()
 
 
 class Tool:
     def __init__(self, tmp_path: Path) -> None:
+        import dataclasses
         from types import SimpleNamespace
 
-        self.lab, self.made = lab_with_look(tmp_path)
+        from genai_social.spawn.run import RunStore
+
+        self.lab, self.made = lab_with_look(tmp_path)  # the worker: its runs/ folder
         Copies(self.lab, self.made, {"side", "front_full"}, always=True)
         run(self.lab.spawner.angles(self.made))
         assert {a.name for a in self.made.angles if a.too_close} == {
             "side",
             "front_full",
         }
-        self.settings = SimpleNamespace(llm_backend="litellm", media_backend="fal")
+        self.handle = self.made.persona.core.handle
+        # persona-assets: the imported copies of the files (what the owner's command listed)
         self.assets = tmp_path / "persona-assets"
-        handle = self.made.persona.core.handle
-        folder = self.assets / "assets" / "personas" / handle
-        folder.mkdir(parents=True)
-        for name in ("front", "front_full", "side", "back"):
-            (folder / f"{name}.png").write_bytes(b"old " + name.encode())
-        self.folder = folder
+        self.folder = self.assets / "assets" / "personas" / self.handle
+        self.folder.mkdir(parents=True)
+        self.old: dict[str, bytes] = {}
+        for number, name in enumerate(("front", "front_full", "side", "back")):
+            path = grey(
+                self.folder / f"{name}.png", 20 + number * 60
+            )  # real, different images
+            self.old[name] = path.read_bytes()
+        # the tools container: the same assets, an EMPTY spawn folder
+        self.tools_store = RunStore(tmp_path / "tools-spawn")
+        self.spawner = dataclasses.replace(
+            self.lab.spawner, store=self.tools_store, persona_assets=self.assets
+        )
+        self.lab.media.bases = [
+            self.assets,
+            self.tools_store.assets(self.made.run_id),
+        ]
+        self.settings = SimpleNamespace(llm_backend="litellm", media_backend="fal")
         self.relinked: list[tuple[str, str]] = []
         self.lines: list[str] = []
         self.draws = 0
-        self.lab.media.generate = self._plain(self.lab.media.generate)  # type: ignore[method-assign]
+        self.sent = 0
+        self.fail_on: str | None = None
+        self.lab.media.generate = self._plain()  # type: ignore[method-assign]
 
-    def _plain(self, inner):  # type: ignore[no-untyped-def]
+    def _plain(self):  # type: ignore[no-untyped-def]
         """The copies are over: from now on the model draws new pictures."""
+        from genai_social.agents.reasoning.context import StepFailed
         from genai_social.spawn.fakes import FakeSpawnMedia
 
         async def generate(spec, *, persona, step, part=0):  # type: ignore[no-untyped-def]
+            if self.fail_on and self.fail_on in spec.prompt:
+                raise StepFailed("fal refused the picture")
             self.draws += 1
+            self.sent += 1
             return await FakeSpawnMedia.generate(
                 self.lab.media, spec, persona=persona, step=step, part=part
             )
@@ -176,10 +204,12 @@ class Tool:
         return generate
 
     def go(self, *argv: str) -> int:
+        from decimal import Decimal
+
         from genai_social.spawn.redo_angles import run as redo
 
         async def find(handle: str):  # type: ignore[no-untyped-def]
-            return SPAWN if handle == self.made.persona.core.handle else None
+            return SPAWN if handle == self.handle else None
 
         async def load(spawn_id: str) -> SpawnRun:
             return self.made
@@ -191,13 +221,13 @@ class Tool:
             redo(
                 find,
                 load,
-                lambda cap: self.lab.spawner,
+                lambda: self.spawner,
                 relink,
                 self.settings,  # type: ignore[arg-type]
                 self.lab.config,
-                self.assets,
-                [self.made.persona.core.handle, *argv],
+                [self.handle, *argv],
                 self.lines.append,
+                lambda: (self.sent, Decimal(self.sent) * Decimal("0.035")),
             )
         )
 
@@ -205,54 +235,143 @@ class Tool:
     def text(self) -> str:
         return "\n".join(self.lines)
 
+    def files(self) -> dict[str, bytes]:
+        return {p.name: p.read_bytes() for p in sorted(self.folder.iterdir())}
 
-SPAWN = uuid4()
 
-
-def test_the_tool_prints_the_worst_case_and_sends_nothing_without_go_and_a_cap(
+def test_the_dry_run_prints_the_worst_case_checks_the_files_and_sends_nothing(
     tmp_path: Path,
 ) -> None:
     tool = Tool(tmp_path)
     assert tool.go("--only", "side,front_full") == 0
     assert "worst case total: USD" in tool.text and "too close" in tool.text
-    assert "only if a angle fails: drawn once more" in tool.text
+    assert "checked: the 4 reference files open" in tool.text
+    assert "Nothing was sent" in tool.text
     assert tool.go("--only", "side,front_full", "--go") == 2
     assert tool.go("--only", "side,front_full", "--go", "--max-usd", "0.01") == 2
     assert tool.go("--only", "nonsense") == 2
     assert tool.draws == 0 and tool.relinked == []  # nothing was ever sent
 
 
-def test_it_replaces_the_apps_picture_and_the_reference_file_and_keeps_the_old_ones(
+def test_a_reference_file_that_does_not_open_stops_the_dry_run_before_go_is_offered(
     tmp_path: Path,
 ) -> None:
     tool = Tool(tmp_path)
+    (tool.folder / "front.png").unlink()  # the file the first real run could not read
+    before = tool.files()
+    assert tool.go("--only", "side") == 1
+    assert "Not ready, nothing was paid and nothing was changed" in tool.text
+    assert "can't read assets/personas/" in tool.text and "front.png" in tool.text
+    assert "Add --go" not in tool.text  # --go is not offered
+    assert tool.go("--only", "side", "--go", "--max-usd", "5") == 1
+    assert tool.draws == 0 and tool.relinked == [] and tool.files() == before
+
+
+def test_a_folder_that_takes_no_file_stops_it_too(tmp_path: Path) -> None:
+    import os
+
+    if os.geteuid() == 0:
+        return  # root writes anywhere
+    tool = Tool(tmp_path)
+    tool.folder.chmod(0o500)
+    try:
+        assert tool.go("--only", "side") == 1
+        assert "can't write in" in tool.text and "nothing was paid" in tool.text
+    finally:
+        tool.folder.chmod(0o700)
+
+
+def test_in_the_servers_layout_it_reads_the_persona_assets_and_replaces_them_keeping_the_old(
+    tmp_path: Path,
+) -> None:
+    tool = Tool(tmp_path)
+    assert not list(tool.tools_store.assets(tool.made.run_id).rglob("*.png"))  # empty
     old = {a.name: a for a in tool.made.angles}
-    handle = tool.made.persona.core.handle
-    run_folder = (
-        tool.lab.store.assets(tool.made.run_id) / "assets" / "personas" / handle
-    )
-    old_bytes = (run_folder / "side.png").read_bytes()
     assert tool.go("--only", "side,front_full", "--go", "--max-usd", "5") == 0
-    assert tool.draws == 2  # only the two chosen ones, and they came out different
-    assert [label for label, _ in tool.relinked] == ["Full length", "Side"] or sorted(
-        label for label, _ in tool.relinked
-    ) == ["Full length", "Side"]
+    assert tool.draws == 2  # only the two chosen, different the first time
+    assert sorted(label for label, _ in tool.relinked) == ["Full length", "Side"]
     new = {a.name: a for a in tool.made.angles}
-    assert new["back"] == old["back"]  # untouched
+    assert new["back"] == old["back"]
     for name in ("side", "front_full"):
         assert new[name].media_uri != old[name].media_uri and not new[name].too_close
-    assert [a.name for a in tool.made.angles_replaced] == ["front_full", "side"] or {
-        a.name for a in tool.made.angles_replaced
-    } == {"side", "front_full"}
-    # the video reads the run's folder: the new picture is there, the old one is kept
-    assert (run_folder / "side.png").read_bytes() != old_bytes
-    assert (run_folder / "side.replaced-1.png").read_bytes() == old_bytes or list(
-        run_folder.glob("side.replaced-*.png")
+    assert {a.name for a in tool.made.angles_replaced} == {"side", "front_full"}
+    files = tool.files()
+    assert files["side.replaced-1.png"] == tool.old["side"]  # the old ones are kept
+    assert files["front_full.replaced-1.png"] == tool.old["front_full"]
+    assert (
+        files["side.png"] != tool.old["side"]
+    )  # the reference the next video reads is new
+    assert (
+        files["back.png"] == tool.old["back"]
+        and files["front.png"] == tool.old["front"]
     )
-    # the agents read the persona's assets: the new picture is there, the old one is kept
-    assert (tool.folder / "side.png").read_bytes() == (
-        run_folder / "side.png"
-    ).read_bytes()
-    assert (tool.folder / "side.replaced-1.png").read_bytes() == b"old side"
-    assert (tool.folder / "back.png").read_bytes() == b"old back"
-    assert (tool.folder / "front.png").read_bytes() == b"old front"
+
+
+def test_a_failure_prints_one_line_says_nothing_was_paid_and_changes_nothing(
+    tmp_path: Path,
+) -> None:
+    tool = Tool(tmp_path)
+    tool.fail_on = (
+        "same character as the reference"  # both fail before anything is sent
+    )
+    before, angles, attempts = (
+        tool.files(),
+        list(tool.made.angles),
+        dict(tool.made.attempts),
+    )
+    assert tool.go("--only", "side,front_full", "--go", "--max-usd", "5") == 1
+    last = tool.lines[-1]
+    assert last.startswith("Failed for") and "fal refused the picture" in last
+    assert "No paid call was sent." in last and "\n" not in last
+    assert tool.relinked == [] and tool.files() == before
+    assert tool.made.angles == angles and tool.made.angles_replaced == []
+    assert not list(tool.folder.glob("*.replaced-*"))
+    assert (
+        tool.made.attempts["angles"] == attempts.get("angles", 0) + 1
+    )  # only the job-key counter
+
+
+def test_when_one_angle_fails_the_other_is_replaced_completely_and_it_says_so(
+    tmp_path: Path,
+) -> None:
+    tool = Tool(tmp_path)
+    tool.fail_on = "wide shot"  # front_full's view only
+    assert tool.go("--only", "side,front_full", "--go", "--max-usd", "5") == 1
+    last = tool.lines[-1]
+    assert "Failed for front_full" in last and "Replaced: side" in last
+    assert [label for label, _ in tool.relinked] == ["Side"]
+    files = tool.files()
+    assert "side.replaced-1.png" in files and "front_full.replaced-1.png" not in files
+    assert files["front_full.png"] == tool.old["front_full"]
+    assert [a.name for a in tool.made.angles_replaced] == ["side"]
+
+
+def test_the_real_client_reads_the_persona_assets_first_and_the_run_folder_after(
+    tmp_path: Path,
+) -> None:
+    from genai_social.agents.reasoning.context import StepFailed
+    from tests.media_fakes import fal_provider
+    from tests.test_spawn_media import Lab as MediaLab
+
+    studio = MediaLab(tmp_path, fal_provider())
+    client, persona = studio.client, studio.persona
+    own = tmp_path / "persona-assets"
+    handle = persona.core.handle
+    for name in persona.module.reference_images:  # the persona's own copies, new
+        (own / name).parent.mkdir(parents=True, exist_ok=True)
+        (own / name).write_bytes(b"own")
+    client._personal = own  # type: ignore[attr-defined]
+    assert client.unreadable(persona) == []
+    assert client._asset(persona.module.reference_images[0], persona).data == b"own"  # type: ignore[attr-defined]
+    empty = tmp_path / "tools-spawn"  # the tools container: no run folder
+    empty.mkdir()
+    client._assets = empty  # type: ignore[attr-defined]
+    assert client.unreadable(persona) == []  # the persona's assets are enough
+    (own / persona.module.reference_images[1]).unlink()
+    assert client.unreadable(persona) == [persona.module.reference_images[1]]
+    try:
+        client._asset(persona.module.reference_images[1], persona)  # type: ignore[attr-defined]
+    except StepFailed as why:
+        assert f"@{handle}'s file can't be read" in str(why) and "looked in" in str(why)
+    else:
+        raise AssertionError("it should not be readable")
