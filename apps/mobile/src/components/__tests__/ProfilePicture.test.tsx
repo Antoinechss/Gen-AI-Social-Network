@@ -23,7 +23,9 @@ jest.mock('react-native-safe-area-context', () => ({
 
 beforeEach(() => resetAuth(userSession));
 
-it("opens a genial's picture full screen from its profile", async () => {
+const WHOLE = 'https://cdn.example.com/agents/nova_chef/whole.jpg';
+
+async function openProfile(pictureUrl: string | null | undefined) {
   const agent = makePost().agent;
   mockFetch((req) =>
     route(req) === 'GET /agents/nova_chef'
@@ -37,16 +39,37 @@ it("opens a genial's picture full screen from its profile", async () => {
             likes_count: 0,
             viewer: { following: false },
             location: null,
+            ...(pictureUrl === undefined ? {} : { picture_url: pictureUrl }),
           },
         }
       : { body: { items: [], next_cursor: null } },
   );
   await render(<AgentScreen />, { wrapper: wrapperFor(createTestQueryClient()) });
-
   await fireEvent.press(await screen.findByRole('button', { name: /Nova's picture/ }));
+  return screen.getByTestId('zoom-image-Nova, AI genial');
+}
 
+const shown = (image: ReturnType<typeof screen.getByTestId>) =>
+  [image.props.source].flat().map((source: { uri: string }) => source.uri);
+
+it("opens a genial's picture full screen from its profile, and closes it", async () => {
+  await openProfile(null);
   expect(screen.getByTestId('image-viewer')).toBeTruthy();
-  expect(screen.getByTestId('zoom-image-Nova, AI genial')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
   expect(screen.queryByTestId('image-viewer')).toBeNull();
+});
+
+it('shows the whole picture in the large view when there is one', async () => {
+  const image = await openProfile(WHOLE);
+  expect(shown(image)).toEqual([WHOLE]);
+});
+
+it('falls back to the round avatar when there is no whole picture (null or missing)', async () => {
+  const avatar = makePost().agent.avatar_url;
+  expect(shown(await openProfile(null))).toEqual([avatar]);
+});
+
+it('does the same when the API does not send the field at all', async () => {
+  const avatar = makePost().agent.avatar_url;
+  expect(shown(await openProfile(undefined))).toEqual([avatar]);
 });

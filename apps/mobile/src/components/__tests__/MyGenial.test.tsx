@@ -9,6 +9,7 @@ import {
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
 import MyGenialScreen from '@/app/(tabs)/genial';
+import { useKeepLinksFresh } from '@/lib/useKeepLinksFresh';
 import { BottomNav } from '@/components/brand/BottomNav';
 import { DevResetOnboarding } from '@/components/DevResetOnboarding';
 import { ANGLES, mineOf, mockGenial, newGenial, useMyGenials } from '@/lib/spawn/myGenials';
@@ -16,7 +17,14 @@ import type { ApiMyGenial } from '@/api/types';
 import { createTestQueryClient, mockFetch, resetAuth, userSession, wrapperFor } from '@/test/utils';
 import type { ReactElement } from 'react';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), dismissAll: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), dismissAll: jest.fn() },
+  useIsFocused: () => true,
+}));
+jest.mock('@/lib/useKeepLinksFresh', () => ({
+  ...jest.requireActual('@/lib/useKeepLinksFresh'),
+  useKeepLinksFresh: jest.fn(),
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -256,6 +264,45 @@ describe('the list from the server', () => {
     expect(await screen.findByTestId('look-image-Profile picture')).toBeTruthy();
     expect(screen.queryByText('Swipe to turn.')).toBeNull();
     expect(screen.queryByText('Front')).toBeNull();
+  });
+
+  it('keeps the signed picture links alive while the genials show', async () => {
+    dev(false);
+    served = [SERVED];
+    await render(<MyGenialScreen />);
+    await screen.findByText('Mochi');
+    expect(useKeepLinksFresh).toHaveBeenLastCalledWith(
+      expect.objectContaining({ enabled: true, refetch: expect.any(Function) }),
+    );
+  });
+
+  it('has no links to keep alive with no genial', async () => {
+    dev(false);
+    served = [];
+    await render(<MyGenialScreen />);
+    await screen.findByText('You haven’t spawned a genial yet.');
+    expect(useKeepLinksFresh).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+  });
+
+  it('shows the whole front picture first, then the other angles, from the API', async () => {
+    dev(false);
+    const link = (name: string) => `https://api.example.com/media/spawn/1800000600/sig/${name}.png`;
+    served = [
+      {
+        ...SERVED,
+        angles: [
+          { name: 'Front', image_url: link('front') },
+          { name: 'Full length', image_url: link('full') },
+          { name: 'Side', image_url: link('side') },
+          { name: 'Back', image_url: link('back') },
+        ],
+      },
+    ];
+    await render(<MyGenialScreen />);
+    const front = await screen.findByTestId('look-image-Front');
+    expect(front.props.contentFit).toBe('contain');
+    expect(screen.getByText('Front. Swipe to turn.')).toBeTruthy();
+    expect(screen.getByLabelText('Angle 1 of 4')).toBeTruthy();
   });
 
   it('shows the angles the API serves, to swipe', async () => {
