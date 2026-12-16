@@ -15,6 +15,13 @@ import { Text } from './ui';
 const MAX_WIDTH = 340;
 
 /**
+ * The card's zoom in: damping ratio 0.87 (damping / (2 * sqrt(stiffness * mass))), so it
+ * overshoots once, by less than 1%, and is at full size in about a quarter of a second.
+ * Closing has no spring at all, only the fade.
+ */
+export const PREVIEW_SPRING = { mass: 4, stiffness: 750, damping: 95 };
+
+/**
  * What you see while you hold a grid tile: the post, big, with who made it, its caption and
  * its counts, over a dimmed screen. It lets go of nothing: lifting the finger closes it, and it
  * takes no touches itself. Under reduced motion it only fades.
@@ -38,7 +45,14 @@ export function PostPreview() {
       style={styles.backdrop}
     >
       <Animated.View
-        entering={reduceMotion ? undefined : ZoomIn.springify().damping(16).stiffness(220)}
+        entering={
+          reduceMotion
+            ? undefined
+            : ZoomIn.springify()
+                .mass(PREVIEW_SPRING.mass)
+                .stiffness(PREVIEW_SPRING.stiffness)
+                .damping(PREVIEW_SPRING.damping)
+        }
         style={[styles.card, { width: cardWidth }]}
       >
         <View style={[styles.media, { height: mediaHeight }]}>
