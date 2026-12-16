@@ -5,12 +5,12 @@ import asyncio
 import hashlib
 import logging
 import shutil
-from collections.abc import Awaitable, Callable, Collection, Iterator
+from collections.abc import Awaitable, Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal, NamedTuple, Protocol
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -26,6 +26,7 @@ from genai_social.media.storage import MediaStorage
 from genai_social.music.config import music_config
 from genai_social.music.mixer import Shot as MixShot
 from genai_social.music.service import MixRequest, MusicService
+from genai_social.spawn.apart import apart
 from genai_social.spawn.calls import SpawnsPaused
 from genai_social.spawn.check import LookCheck
 from genai_social.spawn.config import SpawnConfig, View
@@ -81,6 +82,15 @@ class CostSource(Protocol):
     lines: list[CostLine]
     spawn_id: UUID | None
     """Which spawn is paying: the ledger counts it in the spawn pool."""
+
+
+class ImageMade(NamedTuple):
+    prompt: str
+    uri: str
+    apart: float | None
+    """The distance from its reference (angles only)."""
+    too_close: bool
+    """Still almost the same as its reference after the one redraw."""
 
 
 @dataclass
@@ -201,7 +211,7 @@ class Spawner:
             )
             if made is None:
                 return None
-            prompt, uri = made
+            prompt, uri = made.prompt, made.uri
             return LookOption(
                 index=number,
                 accent=view.accent,
@@ -254,31 +264,14 @@ class Spawner:
         self._paying(run, "angles")
         front = self._reference(run.persona, REFERENCE_FRONT)
         setting = self._look_setting(run, run.picked)
-
-        async def one(view: View) -> AngleImage | None:
-            self._paying(run, "angles")
-            made = await self._image(
-                run,
-                step="angles",
-                item=view.name,
-                ledger_step="SpawnAngle",
-                view=view,
-                setting=setting,
-                references=(front,),
-            )
-            if made is None:
-                return None
-            prompt, uri = made
-            self._copy_into_assets(run, uri, view.name)
-            return AngleImage(name=view.name, prompt=prompt, media_uri=uri)
-
         wanted = [
             view
             for view in self.config.angles
             if not any(a.name == view.name for a in run.angles)
         ]
         results = await asyncio.gather(
-            *(one(v) for v in wanted), return_exceptions=True
+            *(self._angle(run, v, front, setting) for v in wanted),
+            return_exceptions=True,
         )
         failure = await self._keep(run, results, run.angles)
         order = [view.name for view in self.config.angles]
@@ -292,6 +285,81 @@ class Spawner:
             )
         return run
 
+    async def _angle(
+        self, run: SpawnRun, view: View, front: str, setting: str
+    ) -> AngleImage | None:
+        self._paying(run, "angles")
+        made = await self._image(
+            run,
+            step="angles",
+            item=view.name,
+            ledger_step="SpawnAngle",
+            view=view,
+            setting=setting,
+            references=(front,),
+        )
+        if made is None:
+            return None
+        self._copy_into_assets(run, made.uri, view.name)
+        return AngleImage(
+            name=view.name,
+            prompt=made.prompt,
+            media_uri=made.uri,
+            apart=made.apart,
+            too_close=made.too_close,
+        )
+
+    async def redraw_angles(
+        self, run: SpawnRun, names: Sequence[str]
+    ) -> list[AngleImage]:
+        """Draw only these angles again (the owner's `spawn.redo_angles`): new jobs (a new
+        attempt), each with its one automatic redraw. The old picture goes to
+        `run.angles_replaced` and its file in the run's folder is kept under another name; the
+        new one takes the angle's place and its reference file. Returns the new ones."""
+        views = {view.name: view for view in self.config.angles}
+        unknown = [
+            n
+            for n in names
+            if n not in views or not any(a.name == n for a in run.angles)
+        ]
+        if unknown or not names or run.picked is None:
+            raise StepError(
+                f"no such angle to draw again: {', '.join(unknown) or 'none'}"
+            )
+        self._new_attempt(run, "angles")
+        self._paying(run, "angles")
+        front = self._reference(run.persona, REFERENCE_FRONT)
+        setting = self._look_setting(run, run.picked)
+        folder = self._reference_folder(run)
+        for name in names:  # the old files are kept, under another name
+            old = folder / f"{name}.png"
+            if old.is_file():
+                old.rename(
+                    folder / f"{name}.replaced-{len(run.angles_replaced) + 1}.png"
+                )
+        results = await asyncio.gather(
+            *(self._angle(run, views[n], front, setting) for n in names),
+            return_exceptions=True,
+        )
+        made: list[AngleImage] = []
+        failure = await self._keep(run, results, made)
+        for new in made:
+            index = next(i for i, a in enumerate(run.angles) if a.name == new.name)
+            run.angles_replaced.append(run.angles[index])
+            run.angles[index] = new
+        await self._settle(run)
+        if failure is not None:
+            raise failure
+        return made
+
+    def _reference_folder(self, run: SpawnRun) -> Path:
+        return (
+            self.store.assets(run.run_id)
+            / "assets"
+            / "personas"
+            / run.persona.core.handle
+        )
+
     async def _image(
         self,
         run: SpawnRun,
@@ -302,39 +370,70 @@ class Spawner:
         view: View,
         setting: str,
         references: tuple[str, ...] = (),
-    ) -> tuple[str, str] | None:
-        """One picture, made and checked: (prompt, our URI), or None if it failed the
-        check twice. A failed check draws it once more, under its own job key (`.r1`):
-        the only paid retry of a look (ADR 0040). A check that can't run raises: the
-        picture is never shown unchecked, and its job is continued, not paid again, when
-        the step is run again."""
-        prompt, negative = self._image_prompt(run.persona, view, setting)
-        spec = GenerationSpec(
-            media_type="image",
-            prompt=prompt,
-            negative_prompt=negative,
-            aspect_ratio=IMAGE_RATIO,
-            reference_images=references,
+    ) -> ImageMade | None:
+        """One picture, made and checked, or None if it failed the check twice. A failed check
+        draws it once more, under its own job key (`.r1`): the only paid retry of a look (ADR
+        0040). A check that can't run raises: the picture is never shown unchecked, and its job
+        is continued, not paid again, when the step is run again.
+
+        An angle (it has a `retry`) is also measured against the look it was made from
+        (`spawn/apart.py`): a copy of it, the failure of the edit model that keeps its reference,
+        is drawn once more with the view said more strongly, and the same single redraw covers
+        both reasons. If it is still too close it is KEPT and flagged (`too_close`), never
+        blocking the spawn."""
+        negative = ""
+        floor = self.config.angle_check.min_apart
+        reference = (
+            self.store.assets(run.run_id) / references[0]
+            if references and view.retry and floor > 0
+            else None
         )
         for redraw in ("", ".r1"):
+            drawn = view
+            if redraw and view.retry:
+                drawn = view.model_copy(
+                    update={"action": f"{view.action}. {view.retry}"}
+                )
+            prompt, negative = self._image_prompt(run.persona, drawn, setting)
+            spec = GenerationSpec(
+                media_type="image",
+                prompt=prompt,
+                negative_prompt=negative,
+                aspect_ratio=IMAGE_RATIO,
+                reference_images=references,
+            )
             with self._keyed(run, step, f"{item}{redraw}"):
                 uri = await self.media_for(run.run_id).generate(
                     spec, persona=run.persona, step=ledger_step
                 )
-            if self.look_check is None:
-                return prompt, uri
-            verdict = await self.look_check(run.run_id).check(run.persona, uri)
-            if verdict.passed:
-                return prompt, uri
-            # The problems are never kept in the run, so the log is the only place they are
-            # seen: a picture that fails twice leaves no other trace of why.
+            if self.look_check is not None:
+                verdict = await self.look_check(run.run_id).check(run.persona, uri)
+                if not verdict.passed:
+                    # The problems are never kept in the run, so the log is the only place
+                    # they are seen: a picture that fails twice leaves no other trace of why.
+                    logger.warning(
+                        "look check failed %s %s%s: %s",
+                        step,
+                        item,
+                        redraw,
+                        ", ".join(verdict.problems),
+                    )
+                    continue
+            if reference is None:
+                return ImageMade(prompt, uri, None, False)
+            distance = apart(self.storage.path(uri), reference)
+            if distance >= floor:
+                return ImageMade(prompt, uri, distance, False)
             logger.warning(
-                "look check failed %s %s%s: %s",
-                step,
+                "angle %s%s is %.1f from its reference (at least %.1f)%s",
                 item,
                 redraw,
-                ", ".join(verdict.problems),
+                distance,
+                floor,
+                "" if redraw else ": drawn once more",
             )
+            if redraw:
+                return ImageMade(prompt, uri, distance, True)
         return None
 
     async def _keep[T](

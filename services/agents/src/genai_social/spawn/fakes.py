@@ -176,7 +176,7 @@ def _png(color: int) -> bytes:
         return len(data).to_bytes(4, "big") + body + zlib.crc32(body).to_bytes(4, "big")
 
     width = height = 64
-    row = b"\x00" + bytes([color, 120, 200 - color // 2]) * width
+    row = b"\x00" + bytes([color, color, color]) * width
     pixels = zlib.compress(row * height)
     header = (
         width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x02\x00\x00\x00"
@@ -206,7 +206,7 @@ class FakeSpawnMedia:
         data = (
             b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
             if video
-            else _png(40 + 30 * len(self.specs))
+            else _png((len(self.specs) * 142) % 220 + 20)
         )
         name = f"{uuid4()}.{'mp4' if video else 'png'}"
         with self._storage.incoming() as path:

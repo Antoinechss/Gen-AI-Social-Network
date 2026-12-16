@@ -70,20 +70,37 @@ shot_size = "close-up, head and shoulders"
 # vary (look 1 is already turned), and the edit model keeps its reference almost unchanged, so a
 # three-quarter angle came back as a copy of the look (SSIM 0.98 in the first paid run). A
 # straight-on, full-length front is always new, and shows the outfit below the waist.
+#
+# The first real run (Elias) came back with Front, Full length and Side as near copies of each
+# other (only Back differed): "facing the camera straight on" and "in profile facing right" were
+# not strong enough for an edit model that keeps its reference. Each view now says exactly what
+# the camera sees; `retry` is said again, more strongly, on the one automatic redraw.
 [[angles]]
 name = "front_full"
-action = "facing the camera straight on, standing relaxed with arms at the sides, neutral attitude"
-shot_size = "front view, full-length"
+action = "the same character as the reference image, same face and same outfit, standing relaxed facing the camera straight on with arms at the sides, the whole body in the frame from head to shoes, small in the frame with empty space above the head and around the feet"
+shot_size = "front view, full-length wide shot, the character small in the frame"
+retry = "The character must be much smaller in the frame than in the reference image: a wide shot where the whole body, the shoes and the ground are visible."
 
 [[angles]]
 name = "side"
-action = "in profile facing right, looking ahead"
-shot_size = "side view, waist-up shot"
+action = "the same character as the reference image, same face and same outfit, in true profile: body and head turned 90 degrees to the right, the camera at 90 degrees to the character, nose pointing right, only one eye visible, looking ahead"
+shot_size = "side view, true 90-degree profile, waist-up shot"
+retry = "This is NOT a front view and NOT a three-quarter view: it is a pure side profile, the face seen from the side, only one eye visible."
 
 [[angles]]
 name = "back"
 action = "seen from behind, looking back over one shoulder"
 shot_size = "back view, waist-up shot"
+retry = "This is a view from behind: the back of the head and the back of the outfit, the face not visible."
+
+# A picture that comes back almost the same as its reference is drawn once more (at most one
+# automatic redraw per angle, inside the spawn's cap); if it is still too close it is kept and
+# flagged in the admin, and the spawn goes on. `min_apart` is spawn/apart.py's distance from the
+# reference (0 = the same picture, 100 = black against white). Calibrated on Elias's real pictures:
+# the three copies were 0.5 to 0.6 from the front, the one real angle (back) 7.4 to 7.7; the geometric
+# mean of 0.6 and 7.4 is 2.1, so 2.0. It is a floor, not a judge of quality: it only sees "a copy".
+[angle_check]
+min_apart = 2.0
 
 # The voice (docs/decisions/0036-eleven-v3-voices.md): eleven-v3 makes the samples from the
 # form's one-line voice description (one call, which answers with a list of previews; the

@@ -93,6 +93,7 @@ def estimate(
     redo: bool = False,
     silent: bool = False,
     plan_given: bool = False,
+    angle_count: int | None = None,
     prices: PriceBook | None = None,
     models: Callable[[str, str, str], Line] = _llm,
 ) -> list[Line]:
@@ -115,7 +116,11 @@ def estimate(
         lines.append(_fal(prices, new_image, Units(images=1), "look options", count))
         lines += _checked(models, prices, new_image, count, real_llm, "look")
     elif command == "angles" and real_media and run is not None:
-        count = len(config.angles) - len(run.angles)
+        count = (
+            angle_count
+            if angle_count is not None
+            else len(config.angles) - len(run.angles)
+        )
         lines.append(
             _fal(prices, from_reference, Units(images=1), "reference angles", count)
         )

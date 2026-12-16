@@ -71,6 +71,16 @@ class AngleImage(_Record):
     name: str = Field(description="The angle's name; also its file's name.")
     prompt: str = Field(description="The prompt that made it.")
     media_uri: str = Field(description="Our own URI for the image.")
+    apart: float | None = Field(
+        default=None,
+        description="How far it is from the look it was made from (spawn/apart.py), None if "
+        "it was not measured.",
+    )
+    too_close: bool = Field(
+        default=False,
+        description="Still almost the same as the look after its one redraw: kept, and "
+        "flagged in the admin (`spawn.redo_angles` draws it again).",
+    )
 
 
 class VoiceOption(_Record):
@@ -170,6 +180,8 @@ class SpawnRun(BaseModel):
     made (spawn/voice_line.py), and the same in every new set. Empty in a run made before."""
     voice: VoiceRecord | None = None
     intro_plan: IntroPlan | None = None
+    angles_replaced: list[AngleImage] = Field(default_factory=list)
+    """The angles that `spawn.redo_angles` replaced (their files are kept)."""
     intro_script: str = ""
     intro_script_attempts: list[ScriptAttempt] = Field(default_factory=list)
     """Every script the model wrote, the refused ones too (kept when the intro stops)."""

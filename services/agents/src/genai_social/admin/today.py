@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, cast, func, select
+from sqlalchemy.dialects.postgresql import JSONPATH
 
 from genai_social.admin.costs import Spending
 from genai_social.agents.reasoning.canon import CONFLICT_STEP
@@ -26,6 +27,7 @@ from genai_social.db.platform_tables import (
     CommentRow,
     PostRow,
 )
+from genai_social.db.spawn_tables import SpawnRow
 from genai_social.generation.jobs import PostgresGenerationStore
 from genai_social.llm.budget import day_start
 
@@ -65,6 +67,9 @@ class Today:
     """Paid jobs (a post's or a spawn's image, video, voice, music) that failed in the last 24 hours."""
     generation_stuck: int = 0
     """Paid jobs queued or running longer than expected for their kind, now."""
+    angles_too_close: int = 0
+    """Spawned genials with an angle that is still almost the same as its front after its
+    one redraw (`spawn.redo_angles` draws it again)."""
 
 
 @dataclass(frozen=True)
@@ -106,6 +111,13 @@ class PostgresTodayStore:
                 since=since,
                 generation_failed=sum(1 for j in watched if j.status == "failed"),
                 generation_stuck=sum(1 for j in watched if j.stuck),
+                angles_too_close=await count(
+                    SpawnRow.id,
+                    func.jsonb_path_exists(
+                        SpawnRow.state,
+                        cast("$.angles[*] ? (@.too_close == true)", JSONPATH),
+                    ),
+                ),
                 waiting_for_review=waiting,
                 oldest_waiting_since=oldest,
                 posts_published=await count(
@@ -177,6 +189,16 @@ def alerts(today: Today, spending: Spending | None, now: datetime) -> list[Alert
                 f"{today.generation_stuck} paid job(s) are stuck: queued or running longer than "
                 "expected.",
                 "/generation",
+            )
+        )
+    if today.angles_too_close:
+        found.append(
+            Alert(
+                "close",
+                f"{today.angles_too_close} genial(s) have an angle that still looks like "
+                "their front (Side, Full length or Back came back as a copy): draw it again "
+                "with `spawn.redo_angles`.",
+                "/spawns",
             )
         )
     if today.generation_failed:

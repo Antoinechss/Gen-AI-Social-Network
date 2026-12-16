@@ -309,6 +309,23 @@ without `--go` prints every attempt in full (the model's text, its word count, e
 ones too); with `--go` the worker writes the script again (up to 3 more calls), then the plan, then the video as the
 first time, within the spawn's cap. The worker's log has the same lines (`intro script, attempt 1 of 3`).
 
+### Draw only some angles of a genial again
+
+When Side or Full length came back as a copy of the front (the admin's Today page says "an angle that still looks
+like their front", or you see it on the phone):
+
+```sh
+cd /opt/genial/live/scripts/alpha
+./compose.sh run --rm tools python -m genai_social.spawn.redo_angles <handle> --only side,front_full                       # the worst case, nothing sent
+./compose.sh run --rm tools python -m genai_social.spawn.redo_angles <handle> --only side,front_full --go --max-usd 0.30  # send
+```
+
+Each angle is drawn with the stronger prompts, measured against the front and drawn once more by itself if it is
+still a copy (the spend gate counts the worst case: 2 angles need a cap of USD 0.27, about USD 0.08 to 0.15 really).
+The app's picture and the persona's reference files (so the next video) are replaced; the old files are kept next to
+them as `<name>.replaced-N.png`. It runs inside the spawn's own cap: if that has no room left it says so and sends
+nothing.
+
 ### The whole picture of a genial made before it existed
 
 A spawned genial made now has its whole picture (the look, uncropped) for the large view of its profile; one made

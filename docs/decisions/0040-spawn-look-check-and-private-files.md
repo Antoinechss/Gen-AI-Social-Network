@@ -43,6 +43,27 @@ keeps every generated file in the private bucket until a post is published.
   the agents' side must serve them. This ADR assumes the read-only credential; PR 6 (the API
   endpoints) does not start before the owner confirms it.
 
+## Amendment (2026-12-16): an angle must differ from its look, and can be drawn again alone
+
+Elias's Front, Full length and Side came back as near copies of each other (only Back differed): the edit model
+keeps its reference almost unchanged, and "facing the camera" and "in profile" were not strong enough.
+
+- **The prompts say exactly what the camera sees** (config/spawn.toml): Side is a true profile, body and head at 90
+  degrees, one eye visible; Full length is the whole body from head to shoes, small in the frame; both say the same
+  face and outfit as the reference.
+- **A difference check after each angle** (`spawn/apart.py`, `[angle_check] min_apart`): the picture shrunk to 32 x 32
+  in grey against the look it was made from, 0 = the same picture, 100 = black against white. Calibrated on Elias's
+  real pictures: the copies were 0.5 to 0.6 from the front, the one real angle (Back) 7.4 to 7.7, so the floor is 2.0.
+  It sees a COPY and little more (a shared backdrop keeps the number low, Side against Back was only 7.6): a floor,
+  not a judge of the pose. A better measure, if copies get subtler, would compare the character (pose or framing).
+- **At most one automatic redraw per angle,** the same one the look check already has (one redraw covers both
+  reasons), inside the spawn's cap, with the view said more strongly (`retry`). If it is still too close it is kept
+  and flagged (`AngleImage.too_close`, an alert on the admin's Today page), and the spawn goes on.
+- **`spawn.redo_angles <handle> --only side,front_full`** draws only those again for a genial that exists: the
+  estimate first, `--go` and a cap to send. It replaces the app's picture (`genial_pictures`) and the persona's
+  reference files (the run's folder, which the intro video reads, and the assets folder), and keeps the old files
+  (`<name>.replaced-N.png`, the old picture in storage and in the run's `angles_replaced`).
+
 ## Consequences
 
 - A spawn's looks cost a vision call each, and up to as many redrawn pictures and checks as there
