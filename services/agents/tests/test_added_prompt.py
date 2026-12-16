@@ -75,6 +75,19 @@ def test_a_persona_at_the_limit_can_post_and_the_model_is_told_its_limit() -> No
     assert f"aim for {most * 70 // 100} " in prompt  # models overshoot
 
 
+def test_a_post_video_is_told_the_shot_rules_with_no_cafe_example() -> None:
+    import re
+
+    from genai_social.agents.shot_rules import SHOT_RULES_POST, SHOT_VARIETY
+
+    fakes = setup(EMBODIED)
+    assert run(EMBODIED, fakes).status == "submitted"
+    [prompt] = fakes.llm.prompts(VisualSpec)
+    assert SHOT_VARIETY in prompt and SHOT_RULES_POST in prompt
+    assert "what it rests on" in prompt
+    assert not re.search(r"cafe|coffee|latte|espresso", prompt, re.IGNORECASE)
+
+
 def test_visuals_over_their_limit_are_sent_back() -> None:
     persona = embodied(LIMITS.max_added_chars)
     most = LIMITS.visual_chars(LIMITS.max_added_chars, len(SPOKEN_LINE))

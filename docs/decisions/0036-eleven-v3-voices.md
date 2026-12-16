@@ -204,6 +204,17 @@ candidates to start differently (at most one with "Hey, I'm") and keeps the hard
   `spawn.redo_intro --go`) says exactly it: the plan chooses the shots, the words are spread over them by code. A typed
   text that a check dislikes is used as written, unless it is longer than the video can hold.
 
+## Amendment (2026-12-16, seventh): every shot a different activity, and where the body is
+
+Elias's remake had coffee in almost every shot and, in the last, him sitting on the floor in front of his sofa. The
+one cafe in our prompts was our own: the intro plan prompt's example list ("ordering at a cafe"), which the model
+copied into every shot. The prompt now has no list of activities. For intros **and post videos** (`agents/shot_rules.py`):
+every shot is a different activity from the character's own story; a prop or a place appears in at most one shot unless
+the story needs it again; and each shot says clearly where the body is and what it rests on ("sitting on the sofa,
+feet on the floor"; the examples differ from each other and say they show the form only). An intro plan whose shot
+doesn't say a pose is sent back to the model (`IntroPlanDraft`, a heuristic on pose words); a post video's prompt asks
+for it when the character is in the shot, with no check, since some of its shots are details with nobody in them.
+
 ## Consequences
 
 - No paid call was made to write this: the first real one is a `spawn voices --max-usd`, after

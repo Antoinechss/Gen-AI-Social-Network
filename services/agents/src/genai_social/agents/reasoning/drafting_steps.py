@@ -42,6 +42,7 @@ from genai_social.agents.schemas.drafting import (
 from genai_social.agents.schemas.loop import GenerationSpec, PostPlan, Slide
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.script import AIM_BELOW, SCRIPT_BRIEF
+from genai_social.agents.shot_rules import SHOT_RULES_POST
 
 logger = logging.getLogger(__name__)
 
@@ -548,7 +549,8 @@ class WriteSpec(DepsStep):
             f"{limits.max_shot_prompt_chars} characters. Shot lengths are whole seconds, "
             f"{limits.min_shot_s} to {limits.max_shot_s} each, adding up to "
             f"{draft.duration_s:g}. {spoken}Keep every shot's prompt short: all the "
-            "prompts together share one small character budget. Keep the energy up: no long static moments."
+            "prompts together share one small character budget. Keep the energy up: no long static moments. "
+            f"{SHOT_RULES_POST}"
         )
 
     def _spec(
