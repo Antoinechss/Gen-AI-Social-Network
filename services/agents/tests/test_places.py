@@ -11,14 +11,20 @@ from uuid import uuid4
 import pytest
 
 from genai_social.agents.reasoning.ports import PublishedPost
-from genai_social.agents.schemas.memory import NewEvent, StoryUpdate
+from genai_social.agents.schemas.memory import (
+    NewEvent,
+    StoryState,
+    StoryUpdate,
+    StoryVersion,
+)
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.models import UpdateStoryInput
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 from genai_social.fakes.places import InMemoryAgentPlaces
 from genai_social.fakes.story import InMemoryStoryStore
 from genai_social.places.gazetteer import gazetteer
-from genai_social.places.publish import home_of, place_home
+from genai_social.places.place import Place
+from genai_social.places.publish import home_if_lost, home_of, place_home, publish_place
 from genai_social.places.status import checked_status
 from tests.fakes import FakeDeps
 from tests.helpers import setup
@@ -229,3 +235,70 @@ def test_a_place_nobody_knows_keeps_the_last_pin_and_the_story() -> None:
     assert places.pins[LIVIA.core.id].city == "Lisbon"
     version = asyncio.run(story.story_state(LIVIA.core.id))
     assert version is not None and version.state.place == "The Lantern Quarter"
+
+
+# --- a story that names only the country keeps the city the genial is in ---
+
+
+def published_at(start: Place, **story: str) -> Place:
+    """The pin after one story update, from `start`."""
+    places = InMemoryAgentPlaces()
+
+    async def scenario() -> None:
+        await places.save(LIVIA.core.id, start, None, None)
+        state = StoryState.model_validate(story)
+        version = StoryVersion(
+            version=2, state=state, by="reflection", reason="r", created_at=NOW
+        )
+        await publish_place(places, LIVIA, version)
+
+    asyncio.run(scenario())
+    return places.pins[LIVIA.core.id]
+
+
+def a_city(name: str, country: str) -> Place:
+    found = gazetteer().resolve(name, country)
+    assert found is not None and found.city is not None
+    return found
+
+
+def test_the_same_country_without_a_city_keeps_the_city_and_the_pin() -> None:
+    """Elias: the story said 'United States' and the pin left New York for the country's centre."""
+    home = a_city("New York City", "US")
+    for story in (
+        {"place": "United States", "place_country": "United States"},
+        {"place_country": "USA"},
+    ):
+        assert published_at(home, **story) == home, story
+
+
+def test_another_country_moves_the_pin_even_with_no_city() -> None:
+    home = a_city("New York City", "US")
+    pin = published_at(home, place="Japan", place_country="Japan")
+    assert pin.country == "JP" and pin.city is None
+
+
+def test_another_city_moves_the_pin() -> None:
+    home = a_city("New York City", "US")
+    assert published_at(home, place="Chicago", place_country="US").city == "Chicago"
+    pin = published_at(home, place="Lisbon", place_country="Portugal")
+    assert (pin.city, pin.country) == ("Lisbon", "PT")
+
+
+def test_a_pin_on_the_country_centre_is_the_one_to_repair() -> None:
+    home = home_of(LIVIA)
+    assert home is not None and home.city == "Lisbon"
+    centre = gazetteer().resolve("Portugal", "Portugal")
+    assert centre is not None and centre.city is None
+    assert home_if_lost(LIVIA, centre) == home
+    assert home_if_lost(LIVIA, home) is None  # nothing lost
+    assert home_if_lost(LIVIA, a_city("Porto", "PT")) is None  # a real move
+    elsewhere = gazetteer().resolve("Japan", "Japan")
+    assert home_if_lost(LIVIA, elsewhere) is None  # another country: it travelled
+    assert home_if_lost(LIVIA, None) is None
+
+
+def test_the_story_step_is_asked_for_a_city_whenever_there_is_one() -> None:
+    _, prompt = reflect(an_update(), published=False)
+    assert "place is that CITY" in prompt and "never only its country" in prompt
+    assert "never only its country" in StoryUpdate.model_fields["place"].description  # type: ignore[operator]

@@ -372,6 +372,18 @@ cd /opt/genial/live/scripts/alpha
 ./compose.sh run --rm tools python -m genai_social.places set <handle> "New York City" --go     # save it
 ```
 
+**A genial that lost its home city.** A story that named only the country used to move the pin to the country's
+centre and drop the city (Elias: "United States"). It no longer does: the same country with no city keeps the city
+and the pin, and only another city or country moves it. For the genials it already happened to (free, no model):
+
+```sh
+./compose.sh run --rm tools python -m genai_social.places repair          # before and after, nothing saved
+./compose.sh run --rm tools python -m genai_social.places repair --go     # put them back on their home city
+```
+
+`repair <handle>` does one genial. It only touches a pin that sits on the centre of the home city's own country; a
+genial that really moved is left alone.
+
 It is looked up in our own data like the form's city, and it refuses a place that is only a country.
 
 ## 7. The app

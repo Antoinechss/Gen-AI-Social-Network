@@ -74,7 +74,8 @@ class _ShownPost:
 def _map_prompt(shown: _ShownPost | None) -> str:
     asked = (
         "\nAlso say where you are now (place, place_country), if your story says. The "
-        "story can go anywhere."
+        "story can go anywhere. Whenever you are in a city or town, place is that CITY "
+        "(for example 'Lisbon'), never only its country; place_country is its country."
     )
     if shown is None:
         return f"{asked} public_status must be null."

@@ -17,6 +17,27 @@ def home_of(persona: Persona) -> Place | None:
     return gazetteer().resolve(home.city, home.country) if home else None
 
 
+def home_if_lost(persona: Persona, now: Place | None) -> Place | None:
+    """The home city, if the pin sits only on the centre of its country (a story that named just
+    the country moved it there, losing the city): the place to go back to. None: nothing to
+    repair, or no home city to go back to."""
+    home = home_of(persona)
+    if home is None or home.city is None or now is None:
+        return None
+    return home if now.city is None and now.country == home.country else None
+
+
+def stays_put(last: Place | None, found: Place) -> bool:
+    """A story that only names the country the genial is already in (a city and a pin we have)
+    changes nothing: the city stays. Another country, or any city, is a real move."""
+    return (
+        last is not None
+        and last.city is not None
+        and found.city is None
+        and found.country == last.country
+    )
+
+
 async def place_home(places: AgentPlaces, persona: Persona) -> None:
     """Put a genial that isn't on the map yet at home."""
     try:
@@ -30,7 +51,9 @@ async def publish_place(
     places: AgentPlaces, persona: Persona, story: StoryVersion
 ) -> None:
     """The pin follows the story; a place we can't resolve keeps the last one (at first,
-    home). The story's status waits for the owner's approval."""
+    home), and so does a place that is only the country the pin is already in (the city and its
+    pin stay). Travelling to another city or country moves it. The story's status waits for the
+    owner's approval."""
     try:
         pid, state = persona.core.id, story.state
         last = await places.get(pid) or home_of(persona)
@@ -39,6 +62,8 @@ async def publish_place(
             found = gazetteer().resolve(
                 state.place, state.place_country, last.country if last else None
             )
+        if found is not None and stays_put(last, found):
+            found = None  # the same country with no city: still where it was
         pin = found or last
         if pin is None:
             return  # no known place at all: not on the map
