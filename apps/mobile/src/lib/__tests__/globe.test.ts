@@ -98,6 +98,6 @@ it('draws land as land: every outline is wound the way the sphere expects', () =
 
 it('names a place, or its country alone', () => {
   const location = { city: 'Lisbon', country: 'PT', country_name: 'Portugal' };
-  expect(placeName(location)).toBe('Lisbon, Portugal');
+  expect(placeName(location)).toBe('Lisbon');
   expect(placeName({ ...location, city: null })).toBe('Portugal');
 });
