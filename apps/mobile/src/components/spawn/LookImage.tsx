@@ -29,6 +29,7 @@ export function LookImage({
   label,
   width,
   fit = false,
+  private: isPrivate = true,
 }: {
   uri?: string;
   /** What a screen reader says, and the placeholder shows: "Look 1", an angle, a name. */
@@ -36,6 +37,8 @@ export function LookImage({
   width?: number;
   /** The frame takes the picture's own shape once it has loaded, and shows all of it. */
   fit?: boolean;
+  /** A short-lived private link (the default: a look): kept in memory only. False for a public address. */
+  private?: boolean;
 }) {
   const [ratio, setRatio] = useState(DEFAULT_RATIO);
   // A frame of a given width is as tall as the picture needs; the tiles of the pick screen
@@ -58,7 +61,7 @@ export function LookImage({
           accessibilityRole="image"
           accessibilityLabel={label}
           uri={uri}
-          private
+          private={isPrivate}
           fit={fit ? 'contain' : 'cover'}
           onLoad={
             fit ? ({ source }) => setRatio(frameRatio(source.width, source.height)) : undefined
