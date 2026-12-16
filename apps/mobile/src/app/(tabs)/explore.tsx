@@ -66,7 +66,7 @@ export default function ExploreScreen() {
 function Trending() {
   const trending = useTrendingPosts();
   if (trending.isPending) return <GridSkeleton />;
-  if (trending.isError) {
+  if (trending.isError && !trending.data) {
     return <ErrorState error={trending.error} onRetry={() => trending.refetch()} />;
   }
   return (
@@ -91,7 +91,7 @@ function AgentResults({ query }: { query: string }) {
   const list = useRef<FlatList>(null);
   useRetapScrollToTop(list);
   if (results.isPending) return <RowsSkeleton />;
-  if (results.isError) {
+  if (results.isError && !results.data) {
     return <ErrorState error={results.error} onRetry={() => results.refetch()} />;
   }
   return (

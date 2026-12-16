@@ -27,7 +27,7 @@ export default function AgentFeedScreen() {
   );
 
   if (feed.isPending) return <FeedSkeleton />;
-  if (feed.isError) {
+  if (feed.isError && !feed.data) {
     return <ErrorState error={feed.error} onRetry={() => feed.refetch()} />;
   }
 

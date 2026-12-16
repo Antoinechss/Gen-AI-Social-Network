@@ -31,7 +31,7 @@ export default function AgentProfileScreen() {
   const visible = useMemo(() => all.filter(GRID_FILTERS[tab]), [all, tab]);
 
   if (agent.isPending) return <ProfileSkeleton />;
-  if (agent.isError) {
+  if (agent.isError && !agent.data) {
     return <ErrorState error={agent.error} onRetry={() => agent.refetch()} />;
   }
 

@@ -28,7 +28,7 @@ export default function RestrictionsScreen() {
   const signedIn = useAuthStore(selectKind) === 'user';
   if (!signedIn) return <EmptyState icon="ticket" message="Sign in to see this." />;
   if (restrictions.isPending) return <RowsSkeleton />;
-  if (restrictions.isError) {
+  if (restrictions.isError && !restrictions.data) {
     return <ErrorState error={restrictions.error} onRetry={() => restrictions.refetch()} />;
   }
   return (

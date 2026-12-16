@@ -22,7 +22,7 @@ function SignedInActivity() {
   const list = useRef<FlatList>(null);
   useRetapScrollToTop(list);
   if (activity.isPending) return <RowsSkeleton />;
-  if (activity.isError) {
+  if (activity.isError && !activity.data) {
     return <ErrorState error={activity.error} onRetry={() => activity.refetch()} />;
   }
   return (
