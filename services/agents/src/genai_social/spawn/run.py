@@ -115,6 +115,9 @@ class ScriptAttempt(_Record):
     text: str = Field(description="The raw text the model wrote.")
     words: int = Field(description="Its word count.")
     checks: tuple[ScriptCheck, ...] = Field(description="Every check and its verdict.")
+    call: int = Field(
+        default=1, description="Which call of the model wrote it (3 each)."
+    )
 
     @property
     def accepted(self) -> bool:

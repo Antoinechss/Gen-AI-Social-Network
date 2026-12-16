@@ -178,6 +178,32 @@ words, "not linked") and left nothing to read: the retries were inside the valid
   a two-word punchline), so that rule now applies only to short sentences and not to the last one. The other rules
   (infinitive and -ing fragments, one-word sentences, clauses without a main sentence) still refuse every bad one.
 
+## Amendment (2026-12-16, sixth): the intro is the genial presenting themselves, in 3 candidates
+
+The intro's script was a story about the character's life. It is now the genial **presenting themselves to the
+camera**: (1) their first name, (2) their situation right now (from the start of their story), (3) what they want,
+(4) one honest feeling or contradiction that makes people want to follow them; a joke is optional. Casual, like
+talking to a friend. The prompt shows one example for tone and shape, never to be copied ("Hey, I'm Elias. Just
+moved to NYC, trying to find a life outside the office. I love the vibe, but I'm kind of lonely."), asks the 3
+candidates to start differently (at most one with "Hey, I'm") and keeps the hard limit of 24 words (aim 20).
+
+- **One call returns 3 candidates; the first that passes is used.** The model is asked again (with every refused
+  text and its reasons) only if all 3 fail, up to `script_attempts` = 3 calls. All candidates are kept with their
+  verdicts (`ScriptAttempt.call` says which call wrote it). Nine refused candidates stop the intro as before.
+- **New checks:** the character's **first name must be in the script** (blocking), and **a chain of scraps** (more than
+  one sentence of three words or fewer with no subject and no verb: "New city. No friends. Big office.") is refused.
+  Natural speech is accepted: a dropped "I" ("Just moved to NYC") and contractions as subjects ("I'm", "that's").
+  The reference example is a test: it passes every check.
+- **The plan is not a talking head:** the character does everyday things from their life while they talk (walking
+  down their street, ordering at a cafe...). The first shot must speak, to the camera (its prompt says so), checked in
+  `IntroPlanDraft`. The silent-shot and speech-share rules are unchanged.
+- **For intros only.** Posts keep their own narration rules.
+- **`spawn.script_preview <handle>`** (the owner's tool, on the server): prints the estimate; with `--go --max-usd` makes
+  the one call, shows the 3 candidates with their verdicts, and lets the owner pick one or type their own (or
+  `--text "..."`, free). The text is saved in the run as `intro_script`, and the next intro (a remake, or
+  `spawn.redo_intro --go`) says exactly it: the plan chooses the shots, the words are spread over them by code. A typed
+  text that a check dislikes is used as written, unless it is longer than the video can hold.
+
 ## Consequences
 
 - No paid call was made to write this: the first real one is a `spawn voices --max-usd`, after
