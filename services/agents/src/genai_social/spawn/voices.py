@@ -56,6 +56,13 @@ class Sample:
     clip: str
     """The mp3, relative to the run's folder."""
     seconds: float
+    preview_id: str = ""
+    """The design model's id of this preview (`generated_voice_id`), '' if it gave none.
+    Kept so a later step can save the voice: a preview's audio alone can't be (fal's page
+    doesn't say how long the id lasts)."""
+    saved_voice_id: str = ""
+    """The answer's own `voice_id` ("the saved voice"), the same on every sample of one
+    call, '' if absent. Which preview it is, the page doesn't say."""
 
 
 class VoiceDesigner(Protocol):
@@ -78,18 +85,41 @@ def body_for(model: str, prompt: str, text: str) -> dict[str, object]:
     }
 
 
-def audios_of(model: str, result: dict[str, Any]) -> list[str]:
-    """The URLs of the samples in a model's answer."""
-    found: list[object] = []
+def previews_of(model: str, result: dict[str, Any]) -> list[tuple[str, str]]:
+    """The (URL, preview id) of each sample in a model's answer; the id is '' when the
+    model gives none (Qwen) or it isn't a string."""
+    found: list[tuple[object, object]] = []
     if model.startswith(ELEVEN):
         previews = result.get("previews")
         for preview in previews if isinstance(previews, list) else []:
             audio = preview.get("audio") if isinstance(preview, dict) else None
-            found.append(audio.get("url") if isinstance(audio, dict) else None)
+            found.append(
+                (
+                    audio.get("url") if isinstance(audio, dict) else None,
+                    preview.get("generated_voice_id")
+                    if isinstance(preview, dict)
+                    else None,
+                )
+            )
     else:
         audio = result.get("audio")
-        found.append(audio.get("url") if isinstance(audio, dict) else None)
-    return [url for url in found if isinstance(url, str) and url]
+        found.append((audio.get("url") if isinstance(audio, dict) else None, None))
+    return [
+        (url, ident if isinstance(ident, str) else "")
+        for url, ident in found
+        if isinstance(url, str) and url
+    ]
+
+
+def audios_of(model: str, result: dict[str, Any]) -> list[str]:
+    """The URLs of the samples in a model's answer."""
+    return [url for url, _ in previews_of(model, result)]
+
+
+def saved_voice_of(result: dict[str, Any]) -> str:
+    """The answer's own `voice_id` (the voice fal saved), '' if there is none."""
+    ident = result.get("voice_id")
+    return ident if isinstance(ident, str) else ""
 
 
 class FalVoiceDesigner:
@@ -319,13 +349,14 @@ class FalVoiceDesigner:
         limit: int,
         first: int,
     ) -> list[Sample]:
-        urls = audios_of(model, result)[:limit]
-        if not urls:
+        found = previews_of(model, result)[:limit]
+        saved = saved_voice_of(result) if model.startswith(ELEVEN) else ""
+        if not found:
             raise StepFailed(f"{key}: no audio in fal's answer")
         folder = self._folder / "voices"
         folder.mkdir(parents=True, exist_ok=True)
         samples: list[Sample] = []
-        for number, url in enumerate(urls, start=first):
+        for number, (url, preview_id) in enumerate(found, start=first):
             raw = folder / f".raw{attempt}-{number}"
             target = folder / f"sample{attempt}-{number}.mp3"
             try:
@@ -338,7 +369,15 @@ class FalVoiceDesigner:
                 ) from None
             seconds = await asyncio.to_thread(self._convert, raw, target)
             raw.unlink(missing_ok=True)
-            samples.append(Sample(model, f"voices/{target.name}", round(seconds, 1)))
+            samples.append(
+                Sample(
+                    model,
+                    f"voices/{target.name}",
+                    round(seconds, 1),
+                    preview_id,
+                    saved,
+                )
+            )
         entry.update(status="done", samples=[s.__dict__ for s in samples])
         self._save()
         return samples

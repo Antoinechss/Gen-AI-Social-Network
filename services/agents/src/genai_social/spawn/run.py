@@ -85,6 +85,16 @@ class VoiceOption(_Record):
         default="", description="Its digest: the voice approval is bound to it."
     )
     seconds: float = Field(description="How long it lasts.")
+    preview_id: str = Field(
+        default="",
+        description="The design model's id of this preview (generated_voice_id), kept to "
+        "save the voice later. Never sent to the API or the app.",
+    )
+    saved_voice_id: str = Field(
+        default="",
+        description="The design answer's own voice_id (the voice the provider saved), "
+        "the same on every sample of one call.",
+    )
 
 
 class VoiceRecord(_Record):

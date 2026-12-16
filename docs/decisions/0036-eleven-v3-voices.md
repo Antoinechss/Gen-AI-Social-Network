@@ -147,6 +147,18 @@ plan model wrote each shot's words separately, in one answer with the shots. Now
   fragments in `PostDraft` (the link between sentences is not required of a post: its narration may be facts), and
   split between the shots by code as before.
 
+## Amendment (2026-12-16, fourth): each preview's voice id is kept
+
+fal's answer for eleven-v3 design lists, for each preview, a `generated_voice_id`, and has an optional top-level
+`voice_id` ("the ID of the saved voice"). Until now only the audio was kept, so a designed voice could never be used
+again (for speech-to-speech, for instance): the audio of a preview is not a voice. Now each sample keeps its
+`generated_voice_id` (`VoiceOption.preview_id`) and the answer's `voice_id` (`saved_voice_id`, the same on every sample of
+one call) in the run's state. They are never sent to the API or the app, and they cost nothing.
+
+Not known (fal's page doesn't say, so nothing relies on it): how long a preview id lasts, whether fal saves a preview
+into `voice_id`, which one, and whether `fal-ai/elevenlabs/voice-changer`'s `voice` field takes an id at all (it says
+only "the voice to use", default `Rachel`). Only a paid test can tell; it is not part of this change.
+
 ## Consequences
 
 - No paid call was made to write this: the first real one is a `spawn voices --max-usd`, after

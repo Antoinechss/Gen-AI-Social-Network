@@ -395,6 +395,8 @@ class Spawner:
                     model=sample.model,
                     clip=sample.clip,
                     seconds=sample.seconds,
+                    preview_id=sample.preview_id,
+                    saved_voice_id=sample.saved_voice_id,
                 )
                 options.append(self._stored(run, option))
             run.voice_options = options

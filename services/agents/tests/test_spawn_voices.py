@@ -28,6 +28,8 @@ from genai_social.spawn.voices import (
     MaybeSent,
     audios_of,
     body_for,
+    previews_of,
+    saved_voice_of,
 )
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
 from tests.media_fakes import KEY, FakeProvider, answer, fal_provider
@@ -46,8 +48,12 @@ def previews(count: int) -> Any:
         200,
         {
             "text": "x",
+            "voice_id": "saved-1",
             "previews": [
-                {"audio": {"url": f"https://v3.fal.media/{n}.mp3"}}
+                {
+                    "audio": {"url": f"https://v3.fal.media/{n}.mp3"},
+                    "generated_voice_id": f"preview-{n}",
+                }
                 for n in range(count)
             ],
         },
@@ -122,6 +128,21 @@ def test_each_model_gets_its_own_request_and_answer_shape() -> None:
     assert audios_of(ELEVEN, {"previews": "no"}) == []
 
 
+def test_each_preview_keeps_its_voice_id_and_the_saved_one() -> None:
+    result = {
+        "voice_id": "saved",
+        "previews": [
+            {"audio": {"url": "a"}, "generated_voice_id": "p1"},
+            {"audio": {"url": "b"}},  # no id: ''
+            {"audio": {"url": "c"}, "generated_voice_id": 7},  # not a string: ''
+            {"generated_voice_id": "p4"},  # no audio: not a sample
+        ],
+    }
+    assert previews_of(ELEVEN, result) == [("a", "p1"), ("b", ""), ("c", "")]
+    assert saved_voice_of(result) == "saved" and saved_voice_of({"voice_id": 3}) == ""
+    assert previews_of(QWEN, {"audio": {"url": "q"}}) == [("q", "")]
+
+
 # --- the designer ---
 
 
@@ -131,6 +152,8 @@ def test_one_call_of_eleven_makes_the_samples(tmp_path: Path) -> None:
     assert [s.clip for s in samples] == [f"voices/sample0-{n}.mp3" for n in (1, 2, 3)]
     assert all(s.model == ELEVEN and s.seconds == 14.0 for s in samples)
     assert len(made.provider.submits) == 1  # one call, three samples
+    assert [s.preview_id for s in samples] == ["preview-0", "preview-1", "preview-2"]
+    assert {s.saved_voice_id for s in samples} == {"saved-1"}
     assert ELEVEN in made.provider.submits[0].url
     assert all(
         r.persona_id is None for r in made.ledger.reservations.values()
@@ -295,6 +318,10 @@ def test_the_spawner_listens_and_picks_one(tmp_path: Path) -> None:
     assert clip.read_bytes() == b"ID3 sample 2"
     saved = run(lab.store.load(made.run_id))
     assert saved.voice_picked == 2 and len(saved.voice_options) == 3
+    # each preview's own id is kept with the run (to save the voice later)
+    assert [o.preview_id for o in saved.voice_options] == [
+        f"fake-preview-{n}" for n in (1, 2, 3)
+    ]
 
 
 def test_picking_a_sample_does_not_approve_a_voice(tmp_path: Path) -> None:

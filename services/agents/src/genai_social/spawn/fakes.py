@@ -242,7 +242,14 @@ class FakeVoiceDesigner:
         for number in range(1, min(self._count, limit) + 1):
             name = f"sample{attempt}-{number}.mp3"
             (folder / name).write_bytes(b"ID3 sample %d" % number)
-            samples.append(Sample("fake/voice-design", f"voices/{name}", 14.0))
+            samples.append(
+                Sample(
+                    "fake/voice-design",
+                    f"voices/{name}",
+                    14.0,
+                    f"fake-preview-{number}",
+                )
+            )
         return samples
 
 
