@@ -298,8 +298,16 @@ cd /opt/genial/live/scripts/alpha
 ./compose.sh run --rm tools python -m genai_social.spawn.redo_intro <spawn id> --go     # queue the intro again
 ```
 
-It refuses a spawn with no stored video (that would pay again). Only the music can cost (USD 0.15 for a new track,
-when the pool has no free window); it goes to your review queue when the spawns switch is on.
+It refuses a spawn with no stored video (that would pay again) unless the intro stopped at its **script** (below).
+Only the music can cost (USD 0.15 for a new track, when the pool has no free window); it goes to your review queue
+when the spawns switch is on.
+
+**The script was refused every time.** The script is written first, up to 3 times (a cent or two each), and checked
+before the plan and the video are paid for. If every attempt is refused the intro stops there: no video was ever
+sent, the genial stays hidden (`intro pending`), nothing is queued, and nothing retries by itself. The same command
+without `--go` prints every attempt in full (the model's text, its word count, each check and its verdict, passed
+ones too); with `--go` the worker writes the script again (up to 3 more calls), then the plan, then the video as the
+first time, within the spawn's cap. The worker's log has the same lines (`intro script, attempt 1 of 3`).
 
 ### The whole picture of a genial made before it existed
 

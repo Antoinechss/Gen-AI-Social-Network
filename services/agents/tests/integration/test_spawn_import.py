@@ -483,6 +483,56 @@ def test_the_owner_resumes_a_failed_intro_from_its_stored_video_without_paying_i
     )
 
 
+def test_an_intro_stopped_by_its_script_keeps_the_texts_and_the_owner_resumes_it(
+    db: str, tmp_path: Path
+) -> None:
+    """The script was refused every time: nothing after it was paid, the attempts are in the
+    state, the phase leaves the intro pending (nothing queued), and the owner's command shows
+    every text and queues it again, though no video was ever sent."""
+    from genai_social.spawn import redo_intro
+    from genai_social.spawn.fakes import FakeSpawnLLM
+    from tests.integration.spawn_helpers import fake_spawner
+
+    sid = spawn(db, user(db))
+    storage = LocalMediaStorage(tmp_path / "media")
+    lines: list[str] = []
+    refused = [
+        "To get lost in Lisbon. To find a bakery. To eat a pastry.",
+        "Getting lost. Wrong tram, wrong city. Always the wrong way.",
+        "Lost again. Pastry. Lisbon rain.",
+    ]
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = await made_genial(sessions, tmp_path, db, sid)
+        made = fake_spawner(sessions, tmp_path)
+        assert isinstance(made.llm, FakeSpawnLLM)
+        made.llm.scripts = list(refused)
+        runner = phases(sessions, tmp_path, importer=importer, spawner=made)
+        assert await runner.run(sid, "intro", 2) == "failed"
+        assert made.llm.calls.count("SpawnIntroScript") == 3
+        assert row_of(db, sid, "intro_status", "queued_phase") == ("pending", None)
+        assert (
+            await redo_intro.run(
+                sessions, storage, [str(sid)], lines.append, lambda: NOW
+            )
+            == 0
+        )
+        report = "\n".join(lines)
+        assert all(text in report for text in refused)  # every attempt, in full
+        assert "BAD" in report and "words" in report
+        assert "only the script stopped it" in report
+        assert row_of(db, sid, "queued_phase") == (None,)  # the report queues nothing
+        assert (
+            await redo_intro.run(
+                sessions, storage, [str(sid), "--go"], lines.append, lambda: NOW
+            )
+            == 0
+        )
+        assert row_of(db, sid, "intro_status", "queued_phase") == ("making", "intro")
+
+    run_db(db, scenario)
+
+
 def test_a_first_rejection_means_a_free_remake_and_a_second_archives_and_refunds(
     db: str, tmp_path: Path
 ) -> None:

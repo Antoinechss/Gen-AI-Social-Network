@@ -159,6 +159,25 @@ Not known (fal's page doesn't say, so nothing relies on it): how long a preview 
 into `voice_id`, which one, and whether `fal-ai/elevenlabs/voice-changer`'s `voice` field takes an id at all (it says
 only "the voice to use", default `Rachel`). Only a paid test can tell; it is not part of this change.
 
+## Amendment (2026-12-16, fifth): the script's attempts are kept, the limit is a hard number, the link is a warning
+
+The first real script run (Livia as a stand-in, 3 paid calls) was refused three times by our own checks (36 words, 26
+words, "not linked") and left nothing to read: the retries were inside the validator, so the texts were lost.
+
+- **Every attempt is kept** in the run (`intro_script_attempts`: the model's raw text, its word count and each check's
+  verdict, passed ones too) and logged. `spawn.redo_intro` prints them.
+- **The attempts are ours, not the validator's** (`spawn/script.py`): up to `script_attempts` = 3 calls, each refused
+  one goes back with its reasons. If all are refused the intro **stops before the plan and the video are paid for**
+  (`ScriptRejected`, a `StepFailed`: the genial stays hidden, `intro_status` pending, nothing queued, never retried by
+  Temporal), and the owner resumes it with `spawn.redo_intro <id> --go` (a new script, then the video).
+- **The prompt says the limit as a hard number** (24 words) **and asks for 4 fewer** (20), with one 16-word example of the
+  shape. The 24 comes from 15 s x 60% x 2.7 words a second; the shots that speak can hold 12 s, so `word_tolerance` = 2
+  words more are accepted (26 words: 9.6 s, 64%, which the music mix treats as a dense voice).
+- **The link between sentences is a warning**, not a blocker: a word list can't see a link. Ten hand-written scripts (5
+  good, 5 bad): the link rule rejected none of the good ones, but the "no verb" rule rejected 2 (irregular past verbs,
+  a two-word punchline), so that rule now applies only to short sentences and not to the last one. The other rules
+  (infinitive and -ing fragments, one-word sentences, clauses without a main sentence) still refuse every bad one.
+
 ## Consequences
 
 - No paid call was made to write this: the first real one is a `spawn voices --max-usd`, after

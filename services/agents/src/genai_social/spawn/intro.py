@@ -99,9 +99,9 @@ class IntroPlan(BaseModel):
                     f"each shot lasts {config.min_shot_s} to {config.max_shot_s} s"
                 )
         words = len(" ".join(s.says for s in self.shots).split())
-        if words > config.max_spoken_words:
+        if words > config.hard_max_words:
             raise ValueError(
-                f"{words} words are spoken, at most {config.max_spoken_words}"
+                f"{words} words are spoken, at most {config.hard_max_words}"
             )
         silent = sum(1 for s in self.shots if not s.says.strip())
         if words and silent < config.min_silent_shots:

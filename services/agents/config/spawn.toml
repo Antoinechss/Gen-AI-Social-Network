@@ -130,5 +130,13 @@ min_shot_s = 3
 max_shot_s = 6
 # Speech fills at most 60% of the video (ADR 0046, config/media.toml): 15 s x 0.6 x 2.7 words a
 # second; and at least one shot has no speech (the music alone). A test keeps this equal to media.toml.
+# The prompt gives this number as a hard limit and asks for 4 fewer (20). 24 words are 8.9 s of
+# speech; the shots that speak can hold up to 12 s (a silent shot lasts at least 3), so a few words
+# over still fit: `word_tolerance` words more are accepted (26 words: 9.6 s, 64% of the video, which
+# the music mix handles as a dense voice, music.toml `dense_share`).
 max_spoken_words = 24
+word_tolerance = 2
+# The script is written up to this many times (each a paid call, a cent or two) before the intro
+# stops, with the attempts kept, before any video is paid.
+script_attempts = 3
 min_silent_shots = 1

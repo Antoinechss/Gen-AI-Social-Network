@@ -8,6 +8,11 @@ sentence that is fine, which only sends the draft back to the model (a cent), ne
 video. Plain Python, no I/O."""
 
 import re
+from typing import NamedTuple
+
+AIM_BELOW = 4
+"""The prompt says the limit as a hard number and asks for this many words fewer: a model
+that is aiming at the limit lands over it."""
 
 SCRIPT_BRIEF = (
     "ONE short spoken monologue, in the first person, in natural everyday English, the way a "
@@ -15,11 +20,15 @@ SCRIPT_BRIEF = (
     "why), then a punchline. {sentences} sentences, each a complete sentence with a subject and a "
     "verb, each linked to the one before ('so', 'but', 'because', 'and then', 'that's why', or a "
     "'it' or 'that' that points back). Never fragments, never a string of phrases or of "
-    "infinitives ('to get lost, to find...'), never a list. At most {words} words in all: it is "
-    "said quickly, at about {rate:g} words a second."
+    "infinitives ('to get lost, to find...'), never a list. HARD LIMIT: at most {words} words "
+    "in all, counting every word: aim for {aim}. It is said quickly, at about {rate:g} words a "
+    "second."
 )
 
-MIN_SENTENCE_WORDS = 3
+MIN_SENTENCE_WORDS = 2
+SHORT_SENTENCE_WORDS = 5
+"""Only a sentence this short is refused for having no verb: a longer one that the word list
+doesn't know ('A pigeon stole my sandwich.') is far more often a sentence than a fragment."""
 MAX_SENTENCE_WORDS = 25
 MAX_SENTENCES = 5
 MIN_WORDS_FOR_TWO_SENTENCES = 10
@@ -303,8 +312,9 @@ def _verbish(word: str) -> bool:
     return word in VERB_WORDS or (len(word) > 3 and word.endswith("ed"))
 
 
-def sentence_problem(sentence: str) -> str | None:
-    """Why this is not a sentence a person would say, or None."""
+def sentence_problem(sentence: str, *, punchline: bool = False) -> str | None:
+    """Why this is not a sentence a person would say, or None. A punchline (the last sentence
+    of a story) may be a few words with no verb, like 'Respect, honestly.'"""
     words = _words(sentence)
     if len(sentence.split()) < MIN_SENTENCE_WORDS:
         return "is too short to be a sentence"
@@ -332,7 +342,13 @@ def sentence_problem(sentence: str) -> str | None:
     # Any other word that looks like a verb form (packs, wanted) lets it pass: a missed
     # fragment costs less than refusing a sentence, since refused drafts are drafted again.
     inflected = any(len(w) > 3 and w.endswith(("s", "ed")) for w in words)
-    if not has_subject and not inflected and not any(_verbish(w) for w in words):
+    if (
+        not punchline
+        and len(words) <= SHORT_SENTENCE_WORDS
+        and not has_subject
+        and not inflected
+        and not any(_verbish(w) for w in words)
+    ):
         return "has no subject or verb (a fragment)"
     return None
 
@@ -346,35 +362,97 @@ def _linked(sentence: str) -> bool:
     )
 
 
+class Check(NamedTuple):
+    """One rule applied to a script, passed or not (what a person reads to see why)."""
+
+    name: str
+    ok: bool
+    detail: str
+    blocking: bool = True
+    """A failed check that is not blocking is a warning: the script is used anyway."""
+
+
+def script_checks(
+    text: str, *, max_words: int | None = None, linked: bool = True
+) -> list[Check]:
+    """Every rule applied to a spoken script, with its verdict. `linked=False` leaves out the
+    checks that it is several sentences and that they follow from each other (posts: their
+    narration is facts a person can read in any order; the intro's monologue is a story). The
+    link between sentences is only ever a warning: a word list can't see a link, and the
+    fragments that matter are caught by the other rules."""
+    found = sentences(text)
+    total = len(text.split())
+    if not found:
+        return [Check("script", False, "the script is empty")]
+    checks: list[Check] = []
+    if max_words is not None:
+        checks.append(
+            Check(
+                "words",
+                total <= max_words,
+                f"{total} words, at most {max_words}"
+                if total > max_words
+                else f"{total} words (at most {max_words})",
+            )
+        )
+    checks.append(
+        Check(
+            "sentence count",
+            len(found) <= MAX_SENTENCES,
+            f"{len(found)} sentences"
+            + (f", at most {MAX_SENTENCES}" if len(found) > MAX_SENTENCES else ""),
+        )
+    )
+    if linked:
+        one = len(found) < 2 and total >= MIN_WORDS_FOR_TWO_SENTENCES
+        checks.append(
+            Check(
+                "several sentences",
+                not one,
+                "one long sentence: write a hook, a reason and a punchline"
+                if one
+                else f"{len(found)} sentences",
+            )
+        )
+    for number, sentence in enumerate(found, start=1):
+        why = sentence_problem(
+            sentence, punchline=linked and number == len(found) and number > 1
+        )
+        checks.append(
+            Check(
+                f"sentence {number}",
+                why is None,
+                f"sentence {number} ({sentence!r}) {why}" if why else "a sentence",
+            )
+        )
+    if linked and len(found) >= 2:
+        links = sum(1 for s in found[1:] if _linked(s))
+        needed = (len(found) - 1 + 1) // 2
+        checks.append(
+            Check(
+                "linked",
+                links >= needed,
+                f"{links} of {len(found) - 1} sentences point back to the one before"
+                if links >= needed
+                else "the sentences are not linked: each should follow from the one "
+                "before ('so', 'but', 'because', 'that's why', or an 'it'/'that' pointing "
+                "back)",
+                blocking=False,
+            )
+        )
+    return checks
+
+
 def script_problems(
     text: str, *, max_words: int | None = None, linked: bool = True
 ) -> list[str]:
     """What is wrong with a spoken script, in words the model can act on; empty if it is fine.
-    `linked=False` leaves out the checks that it is several sentences and that they follow from each other (posts: their
-    narration is facts a person can read in any order; the intro's monologue is a story)."""
-    found = sentences(text)
-    problems: list[str] = []
-    total = len(text.split())
-    if not found:
-        return ["the script is empty"]
-    if max_words is not None and total > max_words:
-        problems.append(f"{total} words, at most {max_words}")
-    if len(found) > MAX_SENTENCES:
-        problems.append(f"{len(found)} sentences, at most {MAX_SENTENCES}")
-    if linked and len(found) < 2 and total >= MIN_WORDS_FOR_TWO_SENTENCES:
-        problems.append("one long sentence: write a hook, a reason and a punchline")
-    for number, sentence in enumerate(found, start=1):
-        if (why := sentence_problem(sentence)) is not None:
-            problems.append(f"sentence {number} ({sentence!r}) {why}")
-    if linked and len(found) >= 2:
-        links = sum(1 for s in found[1:] if _linked(s))
-        needed = (len(found) - 1 + 1) // 2
-        if links < needed:
-            problems.append(
-                "the sentences are not linked: each should follow from the one before "
-                "('so', 'but', 'because', 'that's why', or an 'it'/'that' pointing back)"
-            )
-    return problems
+    Only the blocking checks count (`script_checks` has them all)."""
+    return [
+        c.detail
+        for c in script_checks(text, max_words=max_words, linked=linked)
+        if not c.ok and c.blocking
+    ]
 
 
 def spread(script: str, lengths: list[float]) -> list[str]:

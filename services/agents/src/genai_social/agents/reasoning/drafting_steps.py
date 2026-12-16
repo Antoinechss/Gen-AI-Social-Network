@@ -41,7 +41,7 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import GenerationSpec, PostPlan, Slide
 from genai_social.agents.schemas.persona import Persona
-from genai_social.agents.script import SCRIPT_BRIEF
+from genai_social.agents.script import AIM_BELOW, SCRIPT_BRIEF
 
 logger = logging.getLogger(__name__)
 
@@ -299,6 +299,7 @@ def _script_brief(limits: VideoLimits) -> str:
     return "The narration is " + SCRIPT_BRIEF.format(
         sentences="2 to 4",
         words=limits.max_spoken_words(limits.default_duration_s),
+        aim=limits.max_spoken_words(limits.default_duration_s) - AIM_BELOW,
         rate=limits.spoken_words_per_second,
     )
 

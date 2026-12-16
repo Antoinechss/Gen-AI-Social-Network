@@ -89,7 +89,16 @@ class IntroConfig(_Strict):
     min_shot_s: int = Field(ge=1)
     max_shot_s: int = Field(ge=1)
     max_spoken_words: int = Field(ge=0)
+    word_tolerance: int = Field(default=0, ge=0)
+    """Words over `max_spoken_words` that are still accepted. The prompt says the limit as a hard
+    number; a model lands a word or two over it, and 2 words are 0.7 s of speech."""
+    script_attempts: int = Field(default=3, ge=1, le=5)
+    """How many times the script is written (each a paid call) before the intro stops."""
     min_silent_shots: int = Field(default=0, ge=0)
+
+    @property
+    def hard_max_words(self) -> int:
+        return self.max_spoken_words + self.word_tolerance
 
 
 class SpawnConfig(_Strict):

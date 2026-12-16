@@ -560,9 +560,14 @@ class Spawner:
                 if not silent and not run.intro_script:
                     # The words first, whole, by a better model and checked: only then the
                     # shots, which they are spread over (spawn/script.py).
-                    run.intro_script = await write_monologue(
-                        self.llm, run.persona, config
-                    )
+                    try:
+                        # Every attempt is kept in the run, accepted or not; a script that is
+                        # refused every time stops the intro here, before any video is paid.
+                        run.intro_script = await write_monologue(
+                            self.llm, run.persona, config, run.intro_script_attempts
+                        )
+                    finally:
+                        await self._settle(run)
                     await self._settle(
                         run
                     )  # kept: running the step again doesn't pay again

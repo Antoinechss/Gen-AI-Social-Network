@@ -49,6 +49,8 @@ class FakeSpawnLLM:
 
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.scripts: list[str] = []
+        """What the next script calls answer, in order (the canned one when it is empty)."""
 
     async def generate_for[T: BaseModel](
         self,
@@ -67,7 +69,8 @@ class FakeSpawnLLM:
         if output_type is PersonaDraft:
             return output_type.model_validate(_draft())
         if output_type is Monologue:
-            return output_type.model_validate({"text": FAKE_SCRIPTS[0]})
+            text = self.scripts.pop(0) if self.scripts else FAKE_SCRIPTS[0]
+            return output_type.model_validate({"text": text})
         if output_type is IntroPlanDraft:
             config = (validation_context or {}).get("intro")
             assert isinstance(config, IntroConfig)
