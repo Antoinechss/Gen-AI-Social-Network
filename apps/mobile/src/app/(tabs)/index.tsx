@@ -84,8 +84,9 @@ function ForYou({ focused }: { focused: boolean }) {
       </StateView>
     );
   }
-  // Offline too: the saved posts beat an error screen.
-  if ((feed.isPending || feed.isError) && saved) {
+  // Offline too: the saved posts beat an error screen. (A feed that failed to refresh keeps the
+  // posts it has: they are shown, not the error.)
+  if ((feed.isPending || !feed.data) && saved) {
     // The same pager the real feed uses next, so nothing is rebuilt when it arrives.
     return (
       <FeedPager
@@ -102,7 +103,7 @@ function ForYou({ focused }: { focused: boolean }) {
     );
   }
   if (feed.isPending) return <FeedSkeleton />;
-  if (feed.isError) {
+  if (!feed.data) {
     return <ErrorState error={feed.error} onRetry={() => feed.refetch()} onMedia />;
   }
   if (feed.data.pages.every((page) => page.items.length === 0)) {
@@ -134,7 +135,7 @@ function Following({ focused }: { focused: boolean }) {
 
   if (!isUser) return <JoinShow onMedia />;
   if (feed.isPending) return <FeedSkeleton />;
-  if (feed.isError) {
+  if (!feed.data) {
     return <ErrorState error={feed.error} onRetry={() => feed.refetch()} onMedia />;
   }
   if (feed.data.pages.every((page) => page.items.length === 0)) {

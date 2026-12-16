@@ -81,7 +81,7 @@ export default function CommentsSheet() {
       <View style={styles.listBox} collapsable={false}>
         {comments.isPending ? (
           <RowsSkeleton rows={5} />
-        ) : comments.isError ? (
+        ) : !comments.data ? (
           <ErrorState error={comments.error} onRetry={() => comments.refetch()} />
         ) : (
           <FlatList

@@ -1,6 +1,7 @@
 import createClient from 'openapi-fetch';
 
 import type { paths } from './schema';
+import { READ_TIMEOUT_MS, withTimeout } from './timeout';
 
 /** How the client gets and renews the bearer token. */
 export interface AuthBridge {
@@ -16,6 +17,13 @@ export interface ApiClientOptions {
   fetch?: (request: Request) => Promise<Response>;
   /** Rewrites JSON response bodies before parsing (e.g. mock media URLs for a phone). */
   transformJson?: (json: string) => string;
+  /**
+   * How long a read (`GET`) waits for an answer before it fails with a `RequestTimeout`, so no
+   * screen waits for ever on a connection that goes quiet. Reads whose caller passes its own
+   * `signal` (the spawn and plans calls have their own limit) are left to that caller. Writes are
+   * never timed out here: a request that writes may well have gone through.
+   */
+  readTimeoutMs?: number;
 }
 
 export type ApiClient = ReturnType<typeof createClient<paths>>;
@@ -30,6 +38,7 @@ export function createApiClient({
   auth,
   fetch: baseFetch = (request) => globalThis.fetch(request),
   transformJson,
+  readTimeoutMs = READ_TIMEOUT_MS,
 }: ApiClientOptions): ApiClient {
   const fetchAndTransform = async (request: Request): Promise<Response> => {
     const response = await baseFetch(request);
@@ -59,5 +68,13 @@ export function createApiClient({
     return fetchAndTransform(retry);
   };
 
-  return createClient<paths>({ baseUrl, fetch: fetchWithAuth });
+  const client = createClient<paths>({ baseUrl, fetch: fetchWithAuth });
+  const read = client.GET;
+  const GET = ((path: never, init?: { signal?: AbortSignal }) =>
+    init?.signal
+      ? read(path, init as never)
+      : withTimeout(readTimeoutMs, (signal) =>
+          read(path, { ...init, signal } as never),
+        )) as unknown as typeof client.GET;
+  return { ...client, GET };
 }
