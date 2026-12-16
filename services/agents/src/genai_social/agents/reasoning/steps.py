@@ -200,6 +200,9 @@ class Observe(DepsStep):
         # Here because it's the first step: nothing has been paid for yet.
         if problem := added_prompt_problem(ctx.persona, self.deps.video_limits):
             raise StepFailed(problem)
+        stops = self.deps.post_stops
+        if stops is not None and await stops.is_stopped(ctx.persona.core.id):
+            raise Drop("its posts are stopped after several dropped in a row", ctx)
         observation = await self.deps.platform.observe(ctx.persona.core.id)
         return ctx.model_copy(update={"observation": observation})
 

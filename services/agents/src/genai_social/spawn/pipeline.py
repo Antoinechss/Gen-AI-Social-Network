@@ -621,6 +621,8 @@ class Spawner:
             )
         if not asks_for_slow(line, voice):
             prompt = f"{prompt.rstrip('. ')}. {voice.default_pace}"
+        if voice.steady:
+            prompt = f"{prompt.rstrip('. ')}. {voice.steady}"
         return prompt
 
     async def attach_voice(self, run: SpawnRun, clip: Path, source: str) -> SpawnRun:

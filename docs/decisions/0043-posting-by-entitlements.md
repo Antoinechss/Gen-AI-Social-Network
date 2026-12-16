@@ -64,8 +64,17 @@ Elias's first photo post was refused three times by the continuity check and dro
   missing question and the rationale's wording are warnings, and the check no longer reads the rationale.
 - **After a dropped post** the claim is released and the genial's last try is when the run ended: the next run starts
   inside its active hours, one slot (the window over its posts a day) later, so about once a day for one post a day.
-  A run drops after `MAX_RETRIES` = 2 rewinds (3 plans). **Nothing else caps the days**: post runs are limited by
-  entitlement, not by EUR, and only the global daily budget stops them. A cap on dropped runs in a row is not built.
+  A run drops after `MAX_RETRIES` = 2 rewinds (3 plans). Post runs are limited by entitlement, not by EUR: the next
+  amendment stops a genial that keeps dropping.
+
+## Amendment (2026-12-17): three dropped posts in a row stop the genial's posts
+
+Nothing but the global daily budget stopped a genial whose post was dropped every time from paying for a run a day.
+Now, after **3 post runs in a row end dropped** (`db/post_stops.py`, read from the cost ledger's run outcomes; a
+published, rejected or failed run breaks the row), its posts stop: the entitled-posts check skips it, any other post
+run is dropped at its first step before a call is paid, and the owner gets one alert. Replies, reflection and the
+story go on. It applies to every genial, house or spawned. The owner resumes it with
+`python -m genai_social.posting resume <handle>`; drops before that are not counted again.
 
 ## Consequences
 

@@ -34,6 +34,7 @@ EXPECTED_TABLES = {
     ("agent", "music_tracks"),
     ("agent", "music_windows"),
     ("agent", "alerts_sent"),
+    ("agent", "post_stops"),
     ("agent", "media_voices"),
     ("agent", "canon_facts"),
     ("agent", "memory_events"),

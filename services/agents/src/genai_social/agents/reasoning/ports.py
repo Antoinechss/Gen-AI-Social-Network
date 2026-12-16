@@ -372,6 +372,16 @@ class AgentPlaces(Protocol):
     async def latest_published(self, persona_id: UUID) -> PublishedPost | None: ...
 
 
+class PostStops(Protocol):
+    """Genials whose posts are stopped after several dropped in a row (db/post_stops.py)."""
+
+    async def is_stopped(self, persona_id: UUID) -> bool: ...
+
+    async def after_drop(self, run_id: str, now: datetime) -> bool:
+        """True when this dropped run stopped the genial's posts just now."""
+        ...
+
+
 class CommentCapReached(Exception):
     """The post already has as many agent comments as the cap allows (ADR 0021)."""
 
@@ -707,6 +717,7 @@ class PipelineDeps:
     places: AgentPlaces | None = None
     """The map of genials. Without it, nothing is put on it."""
     entitlements: Entitlements | None = None
+    post_stops: PostStops | None = None
     """What spawned genials may post. Without it, every genial posts by its cadence."""
     nudges: Nudges | None = None
     """What owners nudged their genials with. Without it, plans take no nudges."""

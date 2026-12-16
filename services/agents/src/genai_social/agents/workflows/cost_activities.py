@@ -30,4 +30,14 @@ class CostActivities:
             # A run that ends unpublished gives back the post it claimed (ADR 0043).
             key = f"{info.workflow_id}/{info.workflow_run_id}"
             await entitlements.release(key, self._deps.clock())
+        stops = self._deps.post_stops
+        if (
+            stops is not None
+            and request.outcome == "dropped"
+            and info.workflow_id.startswith("post-")
+            and await stops.after_drop(info.workflow_run_id, self._deps.clock())
+        ):
+            activity.logger.warning(
+                "%s: posts stopped after several dropped in a row", info.workflow_id
+            )
         return tagged

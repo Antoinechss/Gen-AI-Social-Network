@@ -128,11 +128,16 @@ def relabel(state: "State", labels: dict[str, dict[str, str]]) -> None:
     state.save()
 
 
+MAX_CLIP_S = "29.5"
+"""The video model makes a voice from 5 to 30 s: a longer sample is cut."""
+
+
 def to_mp3(source: Path, target: Path) -> float:
     """The same format, rate and no tags for every model, so a file says nothing about
     where it came from. Returns its length in seconds."""
     command = ["ffmpeg", "-y", *LOCAL_ONLY, "-i", str(source), "-vn", "-map_metadata"]
-    command += ["-1", "-ar", "44100", "-ac", "1", "-b:a", "128k", str(target)]
+    command += ["-1", "-ar", "44100", "-ac", "1", "-b:a", "128k"]
+    command += ["-t", MAX_CLIP_S, str(target)]
     subprocess.run(
         command, check=True, capture_output=True, timeout=120, stdin=subprocess.DEVNULL
     )

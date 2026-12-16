@@ -215,6 +215,16 @@ feet on the floor"; the examples differ from each other and say they show the fo
 doesn't say a pose is sent back to the model (`IntroPlanDraft`, a heuristic on pose words); a post video's prompt asks
 for it when the character is in the shot, with no check, since some of its shots are details with nobody in them.
 
+## Amendment (2026-12-17, eighth): a steady voice sample
+
+The video model's voice is made from the sample, and Kling's own guide asks for a clean, single voice at a moderate
+speed with one consistent emotion. Our line asked for "a laugh, a hesitation" in 110 to 320 characters, said quickly.
+Now: **290 to 350 characters** (20 to 25 s), one steady emotion, **no laughs, hesitations or "..."** (checked on the
+line, and said in the voice prompt), at a **natural, moderate pace** (`default_pace`; a voice line that asks for slow
+is still honoured). A sample longer than 29.5 s is cut (the video model takes 5 to 30 s). **The videos' own speech
+stays quick** (`config/media.toml` `delivery`). Not measured: no paid comparison; the owner compares the next genial's
+voice with Elias's.
+
 ## Consequences
 
 - No paid call was made to write this: the first real one is a `spawn voices --max-usd`, after

@@ -109,13 +109,18 @@ min_apart = 2.0
 [voice]
 # The most samples kept from the answer.
 samples = 3
-# What every sample says is ONE short line in the character's own voice, written from the persona
+# What every sample says is ONE line in the character's own voice, written from the persona
 # (personality and story start) by the cheap model, once per spawn: the samples are then
-# comparable. eleven-v3 takes 100 to 1000 characters, and is priced by them.
-line_min_chars = 110
-line_max_chars = 320
+# comparable. The sample is what the video model's voice is made from, and its own guide asks for a
+# steady one (clean, one voice, moderate speed, one consistent emotion), so: 20 to 25 s at a
+# natural pace (about 14 characters a second), no laughs, no hesitations. eleven-v3 takes 100 to
+# 1000 characters, and is priced by them. The videos' own speech stays quick (media.toml).
+line_min_chars = 290
+line_max_chars = 350
 # Used only if no valid line could be written (a model failure): a neutral line, no one's.
-text = "Ha! No, okay, wait, hold on. I was, um... I was going to say something clever, and now I, uh... it's gone. Completely gone. Hahaha! Okay, okay, let me start again, because this is actually a good story."
+text = "So I've been thinking about how I got here. It started as a small plan, nothing serious, and then one thing led to another. These days I wake up, look around, and see that this is simply my life now. Some mornings it feels a bit strange, and on others it feels exactly right. Either way, I'm glad you're here, because I want to tell you how it goes."
+# Said in every voice prompt, whatever the person's voice line says.
+steady = "One steady, friendly emotion from start to end, with no laughing and no hesitations."
 # eleven-v3 picks an accent when the prompt has none (the first real spawn got an Indian one): the
 # prompt always states one. The default is used unless the person's voice line names an accent:
 # the word "accent", or one of these.
@@ -132,7 +137,7 @@ accent_words = [
 # voices. So the prompt also states a quick delivery (a creator talking to camera), and the line's
 # adjectives stay tone and timbre, unless the person's own voice line explicitly asks for slow, sleepy or
 # whispered speech (one of these words; "calm", "low" and "unhurried" are not).
-default_pace = "Speaks quickly and energetically, like a creator talking straight to camera on social media, natural and clearly articulated, never sleepy or monotone."
+default_pace = "Speaks at a natural, moderate conversational pace, relaxed but awake, clearly articulated, never sleepy or monotone."
 slow_words = [
   "slow", "slowly", "sleepy", "drowsy", "tired", "whisper", "whispers", "whispered", "whispering",
   "whispery", "hushed", "murmur", "murmurs", "murmuring", "lethargic", "sluggish", "languid", "lazy",

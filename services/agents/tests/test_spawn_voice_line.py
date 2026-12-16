@@ -19,6 +19,7 @@ from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.fakes import FAKE_VOICE_LINE
 from genai_social.spawn.run import NoSuchRun
 from genai_social.spawn.voice_line import (
+    UNSTEADY,
     VoiceLine,
     names_accent,
     prompt_for,
@@ -66,7 +67,7 @@ def test_the_line_comes_from_the_persona_and_the_start_of_the_story(
     tmp_path: Path,
 ) -> None:
     text = (
-        "Okay, so, I took the wrong tram again, and honestly? The view was better. " * 2
+        "Okay, so, I took the wrong tram again, and honestly? The view was better. " * 4
     )
     llm = Says(text.strip())
     persona_form = form()
@@ -90,6 +91,28 @@ def test_no_valid_line_means_the_neutral_text_and_never_a_failed_voice(
         assert line_of(form(), Says(answer), tmp_path) == CONFIG.text
 
 
+def test_the_sample_is_20_to_25_seconds_steady_with_no_laughs_or_hesitations() -> None:
+    """The video model's voice is made from it, and its guide asks for a steady sample."""
+    assert (CONFIG.line_min_chars, CONFIG.line_max_chars) == (290, 350)
+    steady = "I took the long way home, and I am glad that I did. " * 6
+    context = {"voice": CONFIG}
+    assert VoiceLine.model_validate({"text": steady}, context=context)
+    for unsteady in (
+        "Ha! " + steady,
+        steady.replace("I took", "Um, I took", 1),
+        steady.replace("glad", "... glad", 1),
+        steady + " Hahaha!",
+        steady.replace("I took", "Uh, I took", 1),
+    ):
+        with pytest.raises(ValidationError, match="plainly and steadily"):
+            VoiceLine(text=unsteady)
+    for length in ("Too short to carry a voice.", steady * 2):
+        with pytest.raises(ValidationError, match="between 290 and 350"):
+            VoiceLine.model_validate({"text": length}, context=context)
+    assert not UNSTEADY.search(CONFIG.text) and not UNSTEADY.search(FAKE_VOICE_LINE)
+    assert "The harbour has a hum." and not UNSTEADY.search("The harbour has a hum.")
+
+
 def test_a_line_with_an_address_or_markup_is_not_valid() -> None:
     ok = "Honestly, I did not plan any of this. " * 4
     assert VoiceLine(text=ok).text.startswith("Honestly")
@@ -106,7 +129,7 @@ def test_a_line_with_an_address_or_markup_is_not_valid() -> None:
 
 def test_the_fake_line_fits_the_configured_length() -> None:
     assert CONFIG.line_min_chars <= len(FAKE_VOICE_LINE) <= CONFIG.line_max_chars
-    assert CONFIG.line_min_chars <= len(CONFIG.text) <= CONFIG.line_max_chars + 100
+    assert CONFIG.line_min_chars <= len(CONFIG.text) <= CONFIG.line_max_chars
 
 
 def test_which_voice_lines_name_an_accent() -> None:
@@ -181,7 +204,7 @@ def test_the_command_prints_the_estimate_and_queues_nothing_without_go(
     code, lines, queue = command(tmp_path)
     text = "\n".join(lines)
     assert code == 0 and queue.asked == []
-    assert "estimated total: USD 0.1216" in text  # the worst case of the voice calls
+    assert "estimated total: USD 0.1330" in text  # the worst case of the voice calls
     assert "Nothing was queued" in text
 
 

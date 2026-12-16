@@ -6,7 +6,8 @@ sweep a minute), so there is no new workflow or schedule. What it tells (docs/de
 - a paid job that failed (an image, a video, a voice, a music track, of a post or a spawn);
 - a job that is stuck (queued or running longer than expected for its kind);
 - a spawn that failed, and an intro that could not be made;
-- a post run that failed.
+- a post run that failed;
+- a genial whose posts were stopped after several dropped in a row.
 
 Each is told ONCE (`agent.alerts_sent`, claimed before sending, released if the send fails so the next
 sweep tries again). The first sweep ever only records what already failed (the baseline), so that
@@ -25,8 +26,14 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from genai_social.alerts.ntfy import Notifier, Priority
-from genai_social.db.agent_tables import AlertSentRow, CostEventRow, PersonaRow
+from genai_social.db.agent_tables import (
+    AlertSentRow,
+    CostEventRow,
+    PersonaRow,
+    PostStopRow,
+)
 from genai_social.db.engine import Sessions
+from genai_social.db.post_stops import DROPS_IN_A_ROW
 from genai_social.db.spawn_tables import SpawnRow
 from genai_social.generation.config import MonitorConfig, monitor_config
 from genai_social.generation.jobs import GenerationStore, GenJob, needs_a_look
@@ -178,6 +185,27 @@ class AlertSweep:
                     .group_by(CostEventRow.run_id)
                 )
             ).all()  # fmt: skip
+            stops = (
+                await session.execute(
+                    select(PostStopRow.persona_id, PersonaRow.handle, PostStopRow.stopped_at)
+                    .join(PersonaRow, PersonaRow.id == PostStopRow.persona_id)
+                    .where(PostStopRow.stopped_at >= since)
+                )
+            ).all()  # fmt: skip
+        for stop in stops:
+            found.append(
+                Alert(
+                    key=f"posts:{stop.persona_id}:{stop.stopped_at:%Y%m%d%H%M%S}",
+                    kind="run",
+                    title="Posts stopped",
+                    message=(
+                        f"@{stop.handle}: {DROPS_IN_A_ROW} posts in a row were dropped, so its "
+                        "posts are stopped. Replies go on. When fixed: python -m "
+                        f"genai_social.posting resume {stop.handle}"
+                    ),
+                    path="/agents",
+                )
+            )
         for spawn in spawns:
             if spawn.status == "failed":
                 why = FAILURES.get(spawn.failure_reason or "", "it failed")
