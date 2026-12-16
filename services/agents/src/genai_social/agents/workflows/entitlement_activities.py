@@ -16,6 +16,7 @@ from temporalio.service import RPCError, RPCStatusCode
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.entitlements import Standing, due
+from genai_social.places.timezones import home_zone
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,8 @@ class EntitlementActivities:
             window = persona.core.posting_cadence.active_hours_utc
             workflow_id = post_workflow_id(persona.core.handle)
             standing = await _after_last_run(client, workflow_id, standing)
-            if not due(standing, now, window):
+            # The window is in the genial's local time, from its home city.
+            if not due(standing, now.astimezone(home_zone(persona)), window):
                 continue
             try:
                 await client.start_workflow(

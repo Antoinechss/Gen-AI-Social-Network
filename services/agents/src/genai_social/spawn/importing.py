@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid5
 
-from sqlalchemy import and_, delete, select, update
+from sqlalchemy import and_, delete, func, literal_column, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -239,7 +239,17 @@ class SpawnImporter:
                 )
                 # Active from here: its daily life runs, and its posts follow what it is
                 # entitled to (ADR 0043).
-                .values(published_at=self._clock(), status="active")
+                .values(
+                    published_at=self._clock(),
+                    status="active",
+                    # The persona file (what `get` loads and schedules read) says it too:
+                    # it said "paused" until here, which paused the reply schedules.
+                    data=func.jsonb_set(
+                        PersonaRow.data,
+                        literal_column("'{core,status}'::text[]"),
+                        literal_column("'\"active\"'::jsonb"),
+                    ),
+                )
             )
             names = (
                 await session.execute(

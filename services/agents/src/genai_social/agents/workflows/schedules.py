@@ -39,6 +39,7 @@ from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from genai_social.agents.workflows.spawn_workflow import SpawnDispatchWorkflow
+from genai_social.places.timezones import home_zone
 
 MINUTES_PER_DAY = 24 * 60
 SCHEDULE_PREFIXES = ("post-", "engage-", "reflect-")
@@ -149,6 +150,10 @@ def build_schedules(
     )
     post_id, engage_id, reflect_id = schedule_ids(core.handle)
     post_times, jitter = posting_times(cadence)
+    # A spawned genial's active hours are LOCAL, from its home city (ADR 0043): Temporal
+    # reads the calendars in that zone, so daylight saving is followed. The house genials'
+    # cadence stays in UTC.
+    zone = home_zone(persona).key if entitled else None
 
     posts = {
         post_id: Schedule(
@@ -172,7 +177,8 @@ def build_schedules(
                 task_queue=TASK_QUEUE,
             ),
             spec=ScheduleSpec(
-                calendars=calendars(engagement_times(cadence, engagement.tick_minutes))
+                calendars=calendars(engagement_times(cadence, engagement.tick_minutes)),
+                time_zone_name=zone,
             ),
             policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
             state=state,
@@ -181,7 +187,9 @@ def build_schedules(
             action=ScheduleActionStartWorkflow(
                 ReflectionWorkflow.run, core.id, id=reflect_id, task_queue=TASK_QUEUE
             ),
-            spec=ScheduleSpec(calendars=calendars([reflection_time(cadence)])),
+            spec=ScheduleSpec(
+                calendars=calendars([reflection_time(cadence)]), time_zone_name=zone
+            ),
             policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
             state=state,
         ),

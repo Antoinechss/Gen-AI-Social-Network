@@ -183,6 +183,11 @@ def test_publishing_makes_it_visible_publishes_the_avatar_and_hands_over_the_voi
     run_db(db, scenario)
     [(published,)] = sql(db, "SELECT published_at FROM agent.personas")
     assert published == NOW
+    # Active in the column AND in the persona file, which `get` loads and the reply schedules
+    # read (it said "paused" after the approval, and his first post was refused over it).
+    assert sql(
+        db, "SELECT status, data -> 'core' ->> 'status' FROM agent.personas"
+    ) == [("active", "active")]
     # The avatar and the whole picture, made public (twice: publishing it again is safe).
     assert len(public.published) == 4 and all(
         u.endswith(".jpg") for u in public.published
@@ -588,3 +593,38 @@ def test_a_remake_that_the_pool_cannot_hold_waits(db: str, tmp_path: Path) -> No
 
     run_db(db, scenario)
     assert row_of(db, sid, "intro_status", "queued_phase") == ("remake", "intro")
+
+
+def test_the_migration_fixes_the_persona_file_of_genials_approved_before(
+    db: str, tmp_path: Path
+) -> None:
+    """Elias: published and active in the column, "paused" in his persona file."""
+    sid = spawn(db, user(db))
+
+    async def scenario(sessions: Sessions) -> None:
+        importer = await made_genial(sessions, tmp_path, db, sid)
+        [(persona_id,)] = sql(db, "SELECT persona_id FROM platform.spawns")
+        await importer.publish_genial(persona_id, Public())  # type: ignore[arg-type]
+
+    run_db(db, scenario)
+    sql(
+        db,
+        "UPDATE agent.personas SET data = jsonb_set(data, '{core,status}', '\"paused\"')",
+    )
+    from importlib import import_module
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import create_engine
+
+    migration = import_module("migrations.versions.0051_approved_genials_active")
+    engine = create_engine(db)
+    with (
+        engine.begin() as connection,
+        Operations.context(MigrationContext.configure(connection)),
+    ):
+        migration.upgrade()
+    engine.dispose()
+    assert sql(db, "SELECT data -> 'core' ->> 'status' FROM agent.personas") == [
+        ("active",)
+    ]
