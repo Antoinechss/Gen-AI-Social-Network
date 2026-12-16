@@ -47,6 +47,7 @@ from genai_social.agents.schemas.engagement import (
     SignalDraft,
 )
 from genai_social.agents.schemas.loop import (
+    ContinuityVerdict,
     CritiqueResult,
     CritiqueScores,
     Fact,
@@ -263,6 +264,7 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
         action="publish",
     ),
     Verdict: lambda _: Verdict(passed=True),
+    ContinuityVerdict: lambda _: ContinuityVerdict(),
     CanonVerdict: lambda _: CanonVerdict(),
     SideCharacterVerdict: lambda _: SideCharacterVerdict(),
     ReplyCanonVerdict: lambda _: ReplyCanonVerdict(),

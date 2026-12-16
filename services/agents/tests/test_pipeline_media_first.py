@@ -15,6 +15,7 @@ from genai_social.agents.reasoning.pipeline import (
     build_pipeline,
 )
 from genai_social.agents.schemas.loop import (
+    ContinuityVerdict,
     GenerationSpec,
     PostPlan,
     ResearchNotes,
@@ -31,6 +32,7 @@ from tests.helpers import (
     OTHER_KNOWLEDGE,
     PASS,
     THIRD_CHARACTER,
+    contradiction,
     critique,
     fail,
     plan,
@@ -170,7 +172,9 @@ def test_critique_drop_stops_immediately(caplog: pytest.LogCaptureFixture) -> No
 
 
 def test_gates_and_critique_share_the_retry_budget() -> None:
-    fakes = setup(OTHER_CHARACTER, fail("never owned a car"))  # every plan fails
+    fakes = setup(
+        OTHER_CHARACTER, contradiction("never owned a car")
+    )  # every plan fails
     result = run(OTHER_CHARACTER, fakes)
 
     assert result.status == "dropped"
@@ -179,7 +183,9 @@ def test_gates_and_critique_share_the_retry_budget() -> None:
 
 
 def test_continuity_failure_replans() -> None:
-    fakes = setup(EMBODIED, fail("character never owned a car"), PASS)
+    fakes = setup(
+        EMBODIED, contradiction("character never owned a car"), ContinuityVerdict()
+    )
     result = run(EMBODIED, fakes)
 
     assert result.status == "submitted"
@@ -189,7 +195,7 @@ def test_continuity_failure_replans() -> None:
 
 def test_fact_check_failure_replans() -> None:
     # The verdicts: continuity, then the fact check gate.
-    fakes = setup(OTHER_KNOWLEDGE, PASS, fail("protein figure unsupported"), PASS)
+    fakes = setup(OTHER_KNOWLEDGE, fail("protein figure unsupported"), PASS)
     result = run(OTHER_KNOWLEDGE, fakes)
 
     assert result.status == "submitted"

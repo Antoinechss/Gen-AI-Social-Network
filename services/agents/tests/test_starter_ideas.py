@@ -6,15 +6,14 @@ import pytest
 from pydantic import ValidationError
 
 from genai_social.agents.reasoning.steps import persona_system_prompt, starter_idea
-from genai_social.agents.schemas.loop import Observation, PostPlan
+from genai_social.agents.schemas.loop import ContinuityVerdict, Observation, PostPlan
 from genai_social.agents.schemas.persona import Persona
 from tests.helpers import (
     EMBODIED,
     OBSERVATION,
     OTHER_KNOWLEDGE,
-    PASS,
+    contradiction,
     fact_check,
-    fail,
     run,
     setup,
 )
@@ -61,7 +60,9 @@ def test_other_steps_never_see_the_ideas() -> None:
 
 def test_a_rejected_plan_is_made_again_with_the_same_idea() -> None:
     persona = with_ideas()
-    fakes = setup(persona, fail("contradicts the backstory"), PASS)
+    fakes = setup(
+        persona, contradiction("contradicts the backstory"), ContinuityVerdict()
+    )
     fakes.platform.observation = after(0)
     assert run(persona, fakes).context.retries == 1
     prompts = fakes.llm.prompts(PostPlan)

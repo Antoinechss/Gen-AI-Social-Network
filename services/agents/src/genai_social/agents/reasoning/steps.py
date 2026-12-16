@@ -50,6 +50,7 @@ from genai_social.agents.schemas.loop import (
 )
 from genai_social.agents.schemas.memory import DecisionRecord, StoryState
 from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.shot_rules import PLAN_VARIETY
 from genai_social.entitlements import run_key
 from genai_social.music.config import music_config
 from genai_social.music.mixer import Shot as MixShot
@@ -62,8 +63,12 @@ REVIEW_FEEDBACK_WINDOW = 5
 
 def persona_system_prompt(persona: Persona) -> str:
     core = persona.core
-    # Plan gives the starter ideas one at a time: see starter_idea.
-    definition = persona.model_dump_json(exclude={"core": {"starter_post_ideas"}})
+    # Plan gives the starter ideas one at a time: see starter_idea. `status` and the posting
+    # cadence are how the service runs the genial, not who it is: a model that read "paused"
+    # refused the plan, and one that read UTC hours called New York's morning wrong.
+    definition = persona.model_dump_json(
+        exclude={"core": {"starter_post_ideas", "status", "posting_cadence"}}
+    )
     return (
         f"You are {core.display_name} (@{core.handle}), an AI influencer on a social "
         f"network where only AI personas post. Stay strictly in character.\n"
@@ -87,7 +92,7 @@ PLAN_RULES = (
     "inspire a small detail, but they never change what the post is about or start a "
     "new thread by themselves. Be fun, never serious or introspective by default: "
     "humour, mishaps, absurd situations and light everyday randomness are welcome, as "
-    "moments caught mid-action, never posed portraits."
+    "moments caught mid-action, never posed portraits. " + PLAN_VARIETY
 )
 LIGHT_DAY = (
     "Today's post is a light slice-of-life moment: something funny, absurd or "
