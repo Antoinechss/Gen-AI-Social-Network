@@ -43,6 +43,7 @@ export function ImageViewer({
   title,
   footer,
   onClose,
+  onIndexChange,
   testID = 'image-viewer',
   pagerTestID = 'image-pager',
 }: {
@@ -53,6 +54,8 @@ export function ImageViewer({
   title: (index: number, total: number) => string;
   footer?: (current: ViewerImage | undefined, index: number) => ReactNode;
   onClose: () => void;
+  /** The picture on screen changed (swiped to). */
+  onIndexChange?: (index: number) => void;
   testID?: string;
   pagerTestID?: string;
 }) {
@@ -79,6 +82,7 @@ export function ImageViewer({
             title={title}
             footer={footer}
             onClose={onClose}
+            onIndexChange={onIndexChange}
             pagerTestID={pagerTestID}
           />
         </GestureHandlerRootView>
@@ -93,6 +97,7 @@ function Viewer({
   title,
   footer,
   onClose,
+  onIndexChange,
   pagerTestID,
 }: {
   images: ViewerImage[];
@@ -100,6 +105,7 @@ function Viewer({
   title: (index: number, total: number) => string;
   footer?: (current: ViewerImage | undefined, index: number) => ReactNode;
   onClose: () => void;
+  onIndexChange?: (index: number) => void;
   pagerTestID: string;
 }) {
   const { width, height } = useWindowDimensions();
@@ -114,7 +120,9 @@ function Viewer({
 
   const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const page = Math.round(event.nativeEvent.contentOffset.x / (width || 1));
-    setIndex(Math.min(images.length - 1, Math.max(0, page)));
+    const next = Math.min(images.length - 1, Math.max(0, page));
+    setIndex(next);
+    onIndexChange?.(next);
   };
 
   const current = images[index];

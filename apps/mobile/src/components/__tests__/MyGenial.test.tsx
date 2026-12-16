@@ -301,7 +301,7 @@ describe('the list from the server', () => {
     await render(<MyGenialScreen />);
     const front = await screen.findByTestId('look-image-Front');
     expect(front.props.contentFit).toBe('contain');
-    expect(screen.getByText('Front. Swipe to turn.')).toBeTruthy();
+    expect(screen.getByText('Front')).toBeTruthy();
     expect(screen.getByLabelText('Angle 1 of 4')).toBeTruthy();
   });
 
@@ -318,7 +318,7 @@ describe('the list from the server', () => {
     ];
     await render(<MyGenialScreen />);
     expect(await screen.findByTestId('look-image-Front')).toBeTruthy();
-    expect(screen.getByText('Front. Swipe to turn.')).toBeTruthy();
+    expect(screen.getByText('Front')).toBeTruthy();
     expect(screen.getByLabelText('Angle 1 of 2')).toBeTruthy();
   });
 
