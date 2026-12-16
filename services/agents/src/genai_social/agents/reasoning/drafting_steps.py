@@ -42,7 +42,7 @@ from genai_social.agents.schemas.drafting import (
 from genai_social.agents.schemas.loop import GenerationSpec, PostPlan, Slide
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.script import AIM_BELOW, SCRIPT_BRIEF
-from genai_social.agents.shot_rules import SHOT_RULES_POST
+from genai_social.agents.shot_rules import IMAGE_VARIETY, SHOT_RULES_POST
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ SCENE_FRAMINGS = (
     "a landscape or view of the place, nobody in it",
     "a street, shopfront or corner the character walked past, nobody in frame",
     "an object from the story, as found on a table or the ground, no hands",
-    "food or a drink, as it is on the table, no hands",
+    "something from the story, as it was left on a table or a shelf, no hands",
     "a POV of what the character is looking at, no hands and no body in frame",
     (
         "a random everyday moment in the place: a stray animal, a queue, a funny sign "
@@ -512,7 +512,7 @@ class WriteSpec(DepsStep):
             "This is a photo post of 1 image: image_1."
             if count == 1
             else f"This is a photo post, a carousel of {count} images, image_1 (the "
-            f"cover) to image_{count}, all telling the same moment."
+            f"cover) to image_{count}, all telling the same moment. {IMAGE_VARIETY}"
         )
         return (
             f"{CARTOON_STYLE if cartoon else PHOTO_STYLE}\n{shape} Like a real account, it has places, objects, "

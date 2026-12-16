@@ -45,6 +45,28 @@ alone is more than the agents' budgets, and a genial that is not paid for must c
 - **Videos are 25 s** (`config/media.toml`, was 30): the length in the owner's pricing document, and
   about 80 spoken words.
 
+## Amendment (2026-12-16): approval writes the persona file too, hours are local, continuity blocks contradictions only
+
+Elias's first photo post was refused three times by the continuity check and dropped.
+
+- **Active in both places.** `publish_genial` set `agent.personas.status` to active but left the persona file (`data`,
+  which `get` loads) saying "paused": the model read it in the persona definition, and the reply and reflection
+  schedules, built from the file, were created **paused** (so replies were blocked). The approval now writes both;
+  migration 0051 fixes the genials approved before (then `sync_schedules --apply` unpauses their schedules). The
+  persona definition sent to models no longer includes `status` or `posting_cadence`: how the service runs a genial,
+  not who it is.
+- **A spawned genial's active hours are local**, from its home city (`places/timezones.py`, the nearest zone of the
+  country in the tz table): the entitled-posts check and the reply and reflection calendars (`time_zone_name`) read
+  `active_hours_utc` (the field keeps its name) as local hours. 12 to 18 is now midday in New York, not its morning. The
+  house genials stay in UTC.
+- **Continuity blocks only real contradictions** with the canon (backstory, home, life events, earlier posts), each
+  naming the canon fact it conflicts with; the time of day a post shows (it may be about last night), style, a
+  missing question and the rationale's wording are warnings, and the check no longer reads the rationale.
+- **After a dropped post** the claim is released and the genial's last try is when the run ended: the next run starts
+  inside its active hours, one slot (the window over its posts a day) later, so about once a day for one post a day.
+  A run drops after `MAX_RETRIES` = 2 rewinds (3 plans). **Nothing else caps the days**: post runs are limited by
+  entitlement, not by EUR, and only the global daily budget stops them. A cap on dropped runs in a row is not built.
+
 ## Consequences
 
 - A purchase is one row and needs nothing from the agents; the genial starts posting within 5 minutes

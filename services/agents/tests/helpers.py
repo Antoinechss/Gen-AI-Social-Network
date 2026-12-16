@@ -48,6 +48,8 @@ from genai_social.agents.schemas.drafting import (
 from genai_social.agents.schemas.engagement import ReplyRecord
 from genai_social.agents.schemas.loop import (
     Comment,
+    ContinuityVerdict,
+    Contradiction,
     CritiqueResult,
     Fact,
     GenerationSpec,
@@ -222,6 +224,7 @@ NEW_STEP_ANSWERS = (
     photo_answer(PhotoSpec),
     photo_answer(Carousel3),
     photo_answer(Carousel4),
+    ContinuityVerdict(),
     CanonVerdict(),
     PlanCanonVerdict(),
     SideCharacterVerdict(),
@@ -241,6 +244,13 @@ NEW_STEP_ANSWERS = (
 
 def fail(issue: str) -> Verdict:
     return Verdict(passed=False, issues=(issue,))
+
+
+def contradiction(claim: str) -> ContinuityVerdict:
+    """A continuity check that finds a contradiction with the canon."""
+    return ContinuityVerdict(
+        contradictions=(Contradiction(claim=claim, conflicts_with="the backstory"),)
+    )
 
 
 def setup(

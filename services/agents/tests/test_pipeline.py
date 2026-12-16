@@ -26,7 +26,7 @@ from genai_social.agents.schemas.drafting import (
     TextCritique,
     VisualSpec,
 )
-from genai_social.agents.schemas.loop import PostPlan, Reflection
+from genai_social.agents.schemas.loop import ContinuityVerdict, PostPlan, Reflection
 from genai_social.agents.schemas.memory import DaySummary
 from genai_social.agents.schemas.persona import Persona
 from genai_social.fakes.story import InMemoryStoryStore
@@ -41,14 +41,13 @@ from tests.helpers import (
     NOTES,
     OTHER_CHARACTER,
     OTHER_KNOWLEDGE,
-    PASS,
     QUOTE,
     SPOKEN_LINE,
     THIRD_CHARACTER,
     VISUAL,
     character_inspection,
+    contradiction,
     fact_check,
-    fail,
     human_comment,
     media_critique,
     plan,
@@ -239,7 +238,7 @@ def test_a_new_plan_starts_from_a_clean_draft() -> None:
 
 
 def test_gates_and_checks_share_the_retry_limit() -> None:
-    fakes = setup(OTHER_CHARACTER, fail("never owned a car"))
+    fakes = setup(OTHER_CHARACTER, contradiction("never owned a car"))
     result = run(OTHER_CHARACTER, fakes)  # every plan contradicts the character
     assert result.status == "dropped"
     assert fakes.llm.count(PostPlan) == MAX_RETRIES + 1
@@ -247,7 +246,9 @@ def test_gates_and_checks_share_the_retry_limit() -> None:
 
 
 def test_a_continuity_failure_replans() -> None:
-    fakes = setup(EMBODIED, fail("character never owned a car"), PASS)
+    fakes = setup(
+        EMBODIED, contradiction("character never owned a car"), ContinuityVerdict()
+    )
     assert run(EMBODIED, fakes).context.retries == 1
     assert fakes.llm.count(PostPlan) == 2
 

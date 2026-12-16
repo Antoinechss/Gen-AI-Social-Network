@@ -1,5 +1,6 @@
 """The character's own steps, and those that only run for some content modes."""
 
+import logging
 from typing import Any
 
 from genai_social.agents.reasoning.added_prompt import identity_prompt
@@ -15,7 +16,14 @@ from genai_social.agents.reasoning.steps import (
     persona_system_prompt,
     record_failure,
 )
-from genai_social.agents.schemas.loop import GenerationSpec, ResearchNotes, Verdict
+from genai_social.agents.schemas.loop import (
+    ContinuityVerdict,
+    GenerationSpec,
+    ResearchNotes,
+    Verdict,
+)
+
+logger = logging.getLogger(__name__)
 
 
 def _revalidated(spec: GenerationSpec, **updates: Any) -> GenerationSpec:
@@ -27,27 +35,50 @@ def _revalidated(spec: GenerationSpec, **updates: Any) -> GenerationSpec:
 
 
 class ContinuityCheck(DepsStep):
-    """Reject plans that contradict the character's backstory or past life events."""
+    """Reject plans that contradict what the character's canon says (backstory, home, past life
+    events, earlier posts). Nothing else blocks: not the time of day a post shows (it may be
+    about last night), not its style, a missing question or how it is worded."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         module = ctx.persona.module
         plan = need(ctx.plan, "plan")
         events = await self.deps.memory.life_events(ctx.persona.core.id)
+        earlier = (
+            [p.topic for p in ctx.observation.recent_posts] if ctx.observation else []
+        )
+        home = ctx.persona.core.location
         verdict = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
             tier="mid",
             system=persona_system_prompt(ctx.persona),
             prompt=(
-                "Does this plan stay consistent with your character?\n"
-                f"Backstory: {module.backstory}\nHome: {module.home_setting}\n"
+                "Check this plan for CONTRADICTIONS with your canon: a fact in the plan (who "
+                "you are, where you live, what happened to you, what you own or did) that "
+                "cannot be true given what the canon below says. Give each with the canon "
+                "fact it conflicts with, quoted. Something the canon says nothing about (a new "
+                "place, person or event) is NOT a contradiction. When the post goes out and "
+                "what time of day it shows (it may be about last night or any earlier "
+                "moment), whether it asks a question, its style or tone and how it is worded "
+                "are never contradictions: at most warnings.\n"
+                f"Backstory: {module.backstory}\n"
+                f"Home: {f'{home.city}, {home.country}. ' if home else ''}{module.home_setting}\n"
                 f"Past life events: {list(events)}\n"
-                f"Plan (JSON):\n{plan.model_dump_json()}"
+                f"Your earlier posts: {earlier}\n"
+                f"Plan (JSON):\n{plan.model_dump_json(exclude={'rationale'})}"
             ),
-            output_type=Verdict,
+            output_type=ContinuityVerdict,
         )
-        if not verdict.passed:
-            reason = "; ".join(verdict.issues)
+        if verdict.warnings:
+            logger.info(
+                "@%s continuity warnings: %s",
+                ctx.persona.core.handle,
+                "; ".join(verdict.warnings)[:300],
+            )
+        if found := verdict.blocking:
+            reason = "; ".join(
+                f"{c.claim} (conflicts with: {c.conflicts_with})" for c in found
+            )
             await record_failure(
                 self.deps, ctx.persona.core.id, "continuity_check", reason, model="mid"
             )

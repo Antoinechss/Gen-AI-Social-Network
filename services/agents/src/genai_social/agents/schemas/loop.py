@@ -495,6 +495,38 @@ class ResearchNotes(BaseModel):
     )
 
 
+class Contradiction(BaseModel):
+    """A fact in the plan that cannot be true together with a fact of the canon."""
+
+    model_config = ConfigDict(frozen=True)
+
+    claim: str = Field(description="What the plan says, in a few words.")
+    conflicts_with: str = Field(
+        description="The canon fact it contradicts, quoted from the backstory, home, a past "
+        "life event or an earlier post. Empty if there is none: then it is not a contradiction."
+    )
+
+
+class ContinuityVerdict(BaseModel):
+    """What the continuity check found. Only a contradiction with something the canon says
+    stops a plan; everything else is a warning."""
+
+    model_config = ConfigDict(frozen=True)
+
+    contradictions: tuple[Contradiction, ...] = Field(
+        default=(), description="Facts of the plan that conflict with the canon."
+    )
+    warnings: tuple[str, ...] = Field(
+        default=(),
+        description="Anything else worth noting (time of day, style, no question, wording).",
+    )
+
+    @property
+    def blocking(self) -> tuple[Contradiction, ...]:
+        """Only what names the canon fact it conflicts with."""
+        return tuple(c for c in self.contradictions if c.conflicts_with.strip())
+
+
 class Verdict(BaseModel):
     """Pass/fail outcome of a gate such as continuity or fact checking."""
 

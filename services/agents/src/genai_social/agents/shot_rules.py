@@ -47,3 +47,15 @@ def posture_missing(prompt: str) -> bool:
     """True if a shot's prompt says nothing about where the body is (a heuristic: a missed
     one costs nothing, a refused one only sends the plan back to the model)."""
     return POSTURES.search(prompt) is None
+
+
+IMAGE_VARIETY = (
+    "Each image shows a different activity, place or thing: a prop or a place appears in at "
+    "most one image unless the story needs it again."
+)
+"""The same rule for a photo post's images."""
+PLAN_VARIETY = (
+    "Don't build the post around the same kind of place or prop as your latest posts (the same "
+    "drink, room or object again) unless your story needs it."
+)
+"""For the plan of any new post."""
