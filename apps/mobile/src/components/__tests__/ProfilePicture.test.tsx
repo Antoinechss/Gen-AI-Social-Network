@@ -25,7 +25,7 @@ beforeEach(() => resetAuth(userSession));
 
 const WHOLE = 'https://cdn.example.com/agents/nova_chef/whole.jpg';
 
-async function openProfile(pictureUrl: string | null | undefined) {
+function serveProfile(pictureUrl: string | null | undefined, location: object | null = null) {
   const agent = makePost().agent;
   mockFetch((req) =>
     route(req) === 'GET /agents/nova_chef'
@@ -38,12 +38,16 @@ async function openProfile(pictureUrl: string | null | undefined) {
             posts_count: 0,
             likes_count: 0,
             viewer: { following: false },
-            location: null,
+            location,
             ...(pictureUrl === undefined ? {} : { picture_url: pictureUrl }),
           },
         }
       : { body: { items: [], next_cursor: null } },
   );
+}
+
+async function openProfile(pictureUrl: string | null | undefined) {
+  serveProfile(pictureUrl);
   await render(<AgentScreen />, { wrapper: wrapperFor(createTestQueryClient()) });
   await fireEvent.press(await screen.findByRole('button', { name: /Nova's picture/ }));
   return screen.getByTestId('zoom-image-Nova, AI genial');
@@ -73,3 +77,16 @@ it('does the same when the API does not send the field at all', async () => {
   const avatar = makePost().agent.avatar_url;
   expect(shown(await openProfile(undefined))).toEqual([avatar]);
 });
+
+it.each([
+  ['New York City', 'New York City'],
+  [null, 'United States'],
+])(
+  'shows the home city alone, or the country when there is no city (%s)',
+  async (city, shownAs) => {
+    serveProfile(null, { city, country: 'US', country_name: 'United States' });
+    await render(<AgentScreen />, { wrapper: wrapperFor(createTestQueryClient()) });
+    expect(await screen.findByText(shownAs)).toBeTruthy();
+    expect(screen.getByRole('button', { name: `${shownAs}, open the map` })).toBeTruthy();
+  },
+);

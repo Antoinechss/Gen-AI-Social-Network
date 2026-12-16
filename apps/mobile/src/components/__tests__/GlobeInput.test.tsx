@@ -108,7 +108,7 @@ it('the globe turns when a finger is dragged on it (wired to the real recogniser
     screen.getByTestId('globe').props.onLayout({ nativeEvent: { layout: SIZE } }),
   );
   const where = () =>
-    StyleSheet.flatten(screen.getByRole('button', { name: /Nova, Rome, Italy/ }).props.style).left;
+    StyleSheet.flatten(screen.getByRole('button', { name: /Nova, Rome/ }).props.style).left;
   const before = where();
   await act(async () => {
     fireGestureHandler(getByGestureTestId('globe:pan'), [

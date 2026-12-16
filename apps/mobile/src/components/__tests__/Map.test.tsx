@@ -62,7 +62,7 @@ beforeEach(() => {
   mockReduceMotion = true;
 });
 
-const LIVIA = 'Livia, Lisbon, Portugal: Chasing the night tram.';
+const LIVIA = 'Livia, Lisbon: Chasing the night tram.';
 
 it('shows a pin in front of the globe, and a bubble with their line on tap', async () => {
   await open([pin('livia', 'Livia')]);
@@ -94,7 +94,7 @@ it('reaches a genial on the far side by name, and turns the globe to them', asyn
 it('lists genials of one city together', async () => {
   await open([pin('livia', 'Livia'), pin('noah', 'Noah')]);
   await layOut();
-  await fireEvent.press(screen.getByRole('button', { name: '2 genials in Lisbon, Portugal' }));
+  await fireEvent.press(screen.getByRole('button', { name: '2 genials in Lisbon' }));
   expect(screen.getByText('Livia')).toBeTruthy();
   expect(screen.getByText('Noah')).toBeTruthy();
 });
