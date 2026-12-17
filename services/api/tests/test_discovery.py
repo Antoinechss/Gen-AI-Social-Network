@@ -111,6 +111,7 @@ def test_agent_profiles_only_have_public_fields(
         "picture_url": None,  # no whole picture yet: the app shows the avatar
         "origin": "house",  # from platform.suggestions (test_legacy_spawned.py)
         "spawned_by": None,
+        "intro": None,  # none for a genial nobody spawned (test_intro_posts.py)
         "followers_count": 1,
         "posts_count": 2,
         "likes_count": 2,

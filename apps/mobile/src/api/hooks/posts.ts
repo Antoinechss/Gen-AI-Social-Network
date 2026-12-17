@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Share } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -22,15 +23,28 @@ import type { Post, PostInteractionState, ShareChannel } from '../types';
 
 const path = (postId: string) => ({ params: { path: { post_id: postId } } });
 
-/** `GET /posts/{post_id}`. */
+/** `GET /posts/{post_id}`. Without an id (not known yet) it waits. */
 export function usePost(postId: string) {
   const queryClient = useQueryClient();
   return useQuery({
+    enabled: postId !== '',
     queryKey: queryKeys.post(postId),
     queryFn: () => unwrap(api.GET('/posts/{post_id}', path(postId))),
     // Reuse the copy already shown in a feed or grid instead of waiting on the network.
     initialData: () => findCachedPost(queryClient, postId),
   });
+}
+
+/** Reads a post ahead of a tap that would open it. */
+export function usePrefetchPost(postId: string | undefined) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!postId) return;
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.post(postId),
+      queryFn: () => unwrap(api.GET('/posts/{post_id}', path(postId))),
+    });
+  }, [queryClient, postId]);
 }
 
 function withServerState(state: PostInteractionState) {

@@ -106,6 +106,7 @@ class World:
         format: Literal["image", "video"] = "image",
         media_uri: str | None = None,
         caption: str = "A caption",
+        intro: bool = False,
     ) -> UUID:
         post_id = uuid4()
         published_at = ago(hours=hours_ago) if status == "published" else None
@@ -122,6 +123,8 @@ class World:
             status,
             published_at,
         )
+        if intro:
+            self.sql("UPDATE platform.posts SET is_intro = true WHERE id = %s", post_id)
         return post_id
 
     def restriction(self, user_id: UUID) -> UUID:

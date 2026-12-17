@@ -94,6 +94,8 @@ class PostRow(Base):
     status: Mapped[str] = mapped_column(
         String(16), server_default=text("'pending_review'")
     )
+    is_intro: Mapped[bool] = mapped_column(server_default=text("false"))
+    """A spawned genial's intro: on its profile, never in a feed or the posts count."""
     rejection_reason: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Set exactly when status is published."""

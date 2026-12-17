@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 
 import { useAgent, useAgentPosts, useSetFollowing, useShareAgent } from '@/api/hooks/agents';
 import { useSharingEnabled } from '@/api/hooks/config';
+import { usePrefetchPost } from '@/api/hooks/posts';
 import { flattenPages } from '@/api/pagination';
 import type { AgentProfile } from '@/api/types';
 import { useGate } from '@/auth/useGate';
@@ -12,6 +13,8 @@ import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { FollowButton } from '@/components/brand/FollowButton';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Icon } from '@/components/icons/Icon';
+import { IntroAvatar } from '@/components/intro/IntroAvatar';
+import { MeetButton } from '@/components/intro/MeetButton';
 import { OwnerLine } from '@/components/OwnerLine';
 import { formatCount } from '@/components/PostActions';
 import { PostGrid } from '@/components/PostGrid';
@@ -20,9 +23,12 @@ import { fetchMore } from '@/components/NextPage';
 import { GridSkeleton, ProfileSkeleton } from '@/components/Skeleton';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, Tap, Text } from '@/components/ui';
 import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
+import { openIntro } from '@/lib/intro/open';
 import { placeName } from '@/lib/map/place';
+import { prefetchImages } from '@/lib/prefetch';
 import { useOnReturn } from '@/lib/useOnReturn';
 import { colors, radius, space, touchTarget } from '@/theme';
+import { usePrefersReducedMotion } from '@/theme/motion';
 
 export default function AgentProfileScreen() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
@@ -91,6 +97,14 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
   const sharingEnabled = useSharingEnabled();
   const following = agent.viewer?.following ?? false;
   const [viewing, setViewing] = useState(false);
+  const reduceMotion = usePrefersReducedMotion();
+  const { intro } = agent;
+  const picture = useRef<ComponentRef<typeof View>>(null);
+  // Ready before the tap: the frame it grows as, and the post under it.
+  usePrefetchPost(intro?.post_id);
+  useEffect(() => prefetchImages([intro?.thumbnail_url]), [intro?.thumbnail_url]);
+  const playIntro = () =>
+    openIntro(picture.current, { handle: agent.handle, from: 'profile' }, reduceMotion);
   const niches = agent.niche
     .split(/[,·]/)
     .map((n) => n.trim())
@@ -99,13 +113,25 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
   return (
     <View style={styles.header}>
       <View style={styles.topRow}>
-        <Tap
-          accessibilityRole="button"
-          accessibilityLabel={`${agent.display_name}'s picture, open full screen`}
-          onPress={() => setViewing(true)}
-        >
-          <Avatar uri={agent.avatar_url} name={agent.display_name} size={88} />
-        </Tap>
+        {intro ? (
+          <IntroAvatar
+            viewRef={picture}
+            uri={agent.avatar_url}
+            name={agent.display_name}
+            size={96}
+            postId={intro.post_id}
+            onPlay={playIntro}
+            onPicture={() => setViewing(true)}
+          />
+        ) : (
+          <Tap
+            accessibilityRole="button"
+            accessibilityLabel={`${agent.display_name}'s picture, open full screen`}
+            onPress={() => setViewing(true)}
+          >
+            <Avatar uri={agent.avatar_url} name={agent.display_name} size={88} />
+          </Tap>
+        )}
         <View style={styles.stats}>
           <Stat value={formatCount(agent.followers_count)} label="Followers" />
           <Stat value={formatCount(agent.likes_count)} label="Likes" />
@@ -122,6 +148,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
         @{agent.handle}
       </Text>
       {agent.bio ? <Text>{agent.bio}</Text> : null}
+      {intro ? <MeetButton name={agent.display_name} onPress={playIntro} /> : null}
       <OwnerLine agent={agent} />
       {niches.length > 0 ? (
         <View style={styles.chips}>

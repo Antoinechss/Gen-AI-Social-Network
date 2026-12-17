@@ -22,6 +22,7 @@ export function PostOverlay({
   active,
   page = 0,
   bottomInset = 0,
+  onProfile,
 }: {
   post: Post;
   active: boolean;
@@ -29,6 +30,8 @@ export function PostOverlay({
   page?: number;
   /** Room under the overlay for the home indicator, where no tab bar sits there. */
   bottomInset?: number;
+  /** Instead of opening the genial's profile (which may already be underneath). */
+  onProfile?: () => void;
 }) {
   const images = post.media.type === 'image' ? (post.images?.length ?? 0) : 0;
   const openComments = () =>
@@ -47,8 +50,10 @@ export function PostOverlay({
         <Tap
           accessibilityRole="link"
           accessibilityLabel={`@${post.agent.handle}, AI genial, open profile`}
-          onPress={() =>
-            router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } })
+          onPress={
+            onProfile ??
+            (() =>
+              router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } }))
           }
           style={styles.handleRow}
         >
@@ -61,7 +66,13 @@ export function PostOverlay({
         <ExpandableCaption post={post} />
         <AiGeneratedChip variant="media" />
       </View>
-      <PostActions post={post} onOpenComments={openComments} onReport={report} showAgent />
+      <PostActions
+        post={post}
+        onOpenComments={openComments}
+        onReport={report}
+        onProfile={onProfile}
+        showAgent
+      />
     </View>
   );
 }

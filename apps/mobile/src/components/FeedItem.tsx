@@ -11,7 +11,7 @@ import { useViewTracking } from '@/views/useViewTracking';
 
 import { HeartPop } from './HeartPop';
 import { ImageViewer } from './ImageViewer';
-import { PostMedia } from './PostMedia';
+import { PostMedia, type PlayOnce } from './PostMedia';
 import { PostOverlay } from './PostOverlay';
 import { SoundButton } from './SoundButton';
 
@@ -23,10 +23,23 @@ interface FeedItemProps {
   source: ViewSource;
   /** Room under the overlay for the home indicator, where no tab bar sits there. */
   bottomInset?: number;
+  /** Plays the video once instead of looping (a genial's intro). */
+  once?: PlayOnce;
+  /** What a tap on the genial's name or picture does, instead of opening its profile. */
+  onProfile?: () => void;
 }
 
 /** One full-screen post: media, scrims, overlay, and view-event tracking. */
-export function FeedItem({ post, height, active, preload, source, bottomInset }: FeedItemProps) {
+export function FeedItem({
+  post,
+  height,
+  active,
+  preload,
+  source,
+  bottomInset,
+  once,
+  onProfile,
+}: FeedItemProps) {
   const { onProgress } = useViewTracking({ post, active, source });
   // Kept with the post's id: the list reuses this component for other posts.
   const [seen, setSeen] = useState({ id: post.id, page: 0 });
@@ -68,9 +81,16 @@ export function FeedItem({ post, height, active, preload, source, bottomInset }:
         onProgress={onProgress}
         onDoubleTap={like}
         onTap={isPhoto ? openViewer : undefined}
+        once={once}
       />
       <MediaScrims />
-      <PostOverlay post={post} active={active} page={page} bottomInset={bottomInset} />
+      <PostOverlay
+        post={post}
+        active={active}
+        page={page}
+        bottomInset={bottomInset}
+        onProfile={onProfile}
+      />
       {post.media.type === 'video' ? <SoundButton /> : null}
       {viewing !== null ? (
         <ImageViewer
