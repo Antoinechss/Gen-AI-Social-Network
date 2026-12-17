@@ -156,6 +156,19 @@ CI ([.github/workflows/mobile.yml](../../.github/workflows/mobile.yml)) runs lin
 check, typecheck, the API drift check and the tests on every change to `apps/mobile/**` or
 `contracts/openapi/**`.
 
+## The home-city list
+
+The spawn form searches every city over 50,000 people (`src/lib/spawn/cityData.json`, read
+only when the form opens). It is generated from the place data the server matches the name
+against (`services/agents/config/places`, GeoNames, CC BY 4.0). After that data changes, run
+this here and commit the file:
+
+```
+uv run --project ../../services/agents python scripts/build-cities.py
+```
+
+It prints the cities the server would pin somewhere else.
+
 ## When the contract changes
 
 The contract is the single source of truth. Never edit `src/api/schema.d.ts` by hand:

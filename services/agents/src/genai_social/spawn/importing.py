@@ -131,7 +131,7 @@ class SpawnImporter:
 
     async def _avatar(self, persona: Persona) -> None:
         front = self._assets / ASSETS_ROOT / persona.core.handle / FRONT
-        data = await asyncio.to_thread(square_jpeg, front, AVATAR_SIDE)
+        data = await asyncio.to_thread(square_jpeg, front, AVATAR_SIDE, from_top=True)
         name = f"{uuid5(persona.core.id, hashlib.sha256(data).hexdigest())}.jpg"
         with self._storage.incoming() as incoming:
             incoming.write_bytes(data)
