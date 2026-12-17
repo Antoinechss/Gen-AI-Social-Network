@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMap } from '@/api/hooks/map';
 import { Globe } from '@/components/map/Globe';
+import { MediaStatusBar } from '@/components/MediaStatusBar';
 import { EmptyState, ErrorState, Loading, Text, Tap } from '@/components/ui';
 import { colors, space, touchTarget } from '@/theme';
 
@@ -15,6 +16,7 @@ export default function MapScreen() {
 
   return (
     <View style={styles.screen}>
+      <MediaStatusBar />
       {map.isPending ? (
         <Loading tone="onMedia" />
       ) : !map.data ? (
