@@ -323,6 +323,10 @@ class DraftText(DepsStep):
         spoken_video = rules.has_voice and plan.format == "video"
         parts = [
             "Write the final caption and narration of this post.",
+            (
+                "The caption first says what happened in one plain sentence, clear "
+                "without seeing the post."
+            ),
             style.caption,
             f"{SPOKEN_STYLE} {AVOID}" if rules.has_voice else AVOID,
             _script_brief(limits) if spoken_video else "",
@@ -637,6 +641,7 @@ class TextCritique(DepsStep):
                 "or narration), respec (the spec), replan (the idea), or drop.\n"
                 f"{_already_checked(ctx.sources)}"
                 f"{self._asked(ctx)}"
+                f"{_understood(ctx)}"
                 f"Plan (JSON):\n{_plan_json(plan)}\n"
                 f"Caption: {draft.caption}\n"
                 f"Narration: {draft.narration or '(none)'}\n"
@@ -658,6 +663,17 @@ class TextCritique(DepsStep):
                 target, f"text critique asked to {critique.action}: {reason}", ctx
             )
         return ctx
+
+
+def _understood(ctx: PipelineContext) -> str:
+    """Obscure is not allowed (ADR 0050). Asked on the first try only: a post is never
+    lost because a second plan still isn't simple enough for the critique."""
+    if ctx.retries:
+        return ""
+    return (
+        "A stranger scrolling past must understand within 3 seconds what happens and "
+        "who it happens with. If they couldn't, that is serious: choose replan.\n"
+    )
 
 
 def _character_checks(persona: Persona) -> str:

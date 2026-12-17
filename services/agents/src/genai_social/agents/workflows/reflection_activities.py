@@ -15,6 +15,7 @@ from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
 from genai_social.agents.reasoning.steps import persona_system_prompt
 from genai_social.agents.reasoning.storyline import (
+    SIMPLE_STORY,
     apply_update,
     arc_is_vague,
     closes_today,
@@ -99,7 +100,8 @@ STORY_RULES = (
     "reflection (reflection in at most 1 post of 5). Arc titles and stakes are "
     "specific: say what is won or lost and what stands in the way, never 'whether it "
     "works out'. Keep the outline items that are still valid, in order, and only change "
-    "what was already published or no longer fits."
+    "what was already published or no longer fits. Each outline item is one post, in "
+    "one plain sentence. " + SIMPLE_STORY
 )
 
 

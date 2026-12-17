@@ -35,6 +35,7 @@ from genai_social.agents.reasoning.ports import (
 from genai_social.agents.reasoning.raw_look import image_spec
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
 from genai_social.agents.reasoning.storyline import (
+    SIMPLE_STORY,
     fits,
     link_options,
     next_idea,
@@ -88,12 +89,15 @@ def starter_idea(persona: Persona, observation: Observation) -> str | None:
 
 PLAN_RULES = (
     "Every post brings something new: a new event, person, place or problem. The same "
-    "object or theme never leads two posts in a row. Escalate: concrete stakes, a "
-    "turning point or a cliffhanger. Prefer something that happens (an action, a "
+    "object or theme never leads two posts in a row. Escalate: concrete stakes and "
+    "turning points. Prefer something that happens (an action, a "
     "mishap, a meeting, a decision) over reflection, which is at most 1 post in 5. Set "
     "beat accordingly. Be fun, never serious or introspective by default: "
     "humour, mishaps, absurd situations and light everyday randomness are welcome, as "
-    "moments caught mid-action, never posed portraits. " + PLAN_VARIETY
+    "moments caught mid-action, never posed portraits. "
+    + PLAN_VARIETY
+    + " "
+    + SIMPLE_STORY
 )
 LIGHT_DAY = (
     "Today's post is a light slice-of-life moment: something funny, absurd or "

@@ -12,11 +12,13 @@ from genai_social.agents.reasoning.hooks import on_post_approved
 from genai_social.agents.reasoning.ideas import choose_idea, published_posts
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
 from genai_social.agents.reasoning.ports import IdeaRules
+from genai_social.agents.reasoning.storyline import SIMPLE_STORY
+from genai_social.agents.schemas.drafting import TextCritique
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import AudienceSignal, MemoryEvent, NewSignal
 from genai_social.fakes.story import InMemoryStoryStore
 from tests.fakes import FakeDeps
-from tests.helpers import OTHER_CHARACTER, human_comment, setup
+from tests.helpers import OTHER_CHARACTER, human_comment, setup, text_critique
 
 PID = OTHER_CHARACTER.core.id
 NOW = datetime(2026, 12, 2, 12, tzinfo=UTC)
@@ -160,3 +162,12 @@ def test_a_nudge_comes_before_an_idea() -> None:
     result = run(fakes)
     assert result.context.idea is None
     assert "cook a dinner" not in fakes.llm.prompts(PostPlan)[0]
+
+
+def test_the_plan_asks_for_a_simple_story_and_the_critique_checks_it_once() -> None:
+    fakes = setup(OTHER_CHARACTER, text_critique("replan"), text_critique())
+    fakes.deps = replace(fakes.deps, clock=lambda: NOW)
+    assert run(fakes).status == "submitted"
+    assert all(SIMPLE_STORY in p for p in fakes.llm.prompts(PostPlan))
+    first, second = fakes.llm.prompts(TextCritique)
+    assert "within 3 seconds" in first and "within 3 seconds" not in second
