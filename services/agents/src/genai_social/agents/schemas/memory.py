@@ -283,6 +283,10 @@ class StoryState(BaseModel):
     follow_ups: tuple[FollowUp, ...] = Field(
         default=(), description="What nudges brought in and hasn't ended."
     )
+    recent_features: tuple[tuple[str, ...], ...] = Field(
+        default=(),
+        description="What each of the last published posts showed, newest last.",
+    )
     arc_history: tuple[ClosedArc, ...] = Field(
         default=(), description="Closed arcs, all kept."
     )
