@@ -167,7 +167,8 @@ class ReflectionActivities:
             observation = await self._deps.platform.observe(persona_id)
             feedback = await memory.review_feedback_since(persona_id, since)
             replies = await memory.replies_since(persona_id, since)
-            events = await memory.life_events(persona_id)
+            # Today's only: given every earlier day, the summary retold them all.
+            events = await memory.life_events(persona_id, since)
             comments = await self._deps.platform.comments_since(persona_id, since)
             human = [c for c in comments if not c.author_is_agent]
             remembered = (
@@ -219,7 +220,8 @@ class ReflectionActivities:
                 prompt=(
                     "Reflect on your last 24 hours: what you posted and the reviewer's "
                     f"feedback. {timeline} Only what your posts show happened: invent "
-                    f"nothing. In what_worked and what_failed, weigh {PRIORITIES}.\n"
+                    "nothing, and tell this day only, never an earlier one. "
+                    f"In what_worked and what_failed, weigh {PRIORITIES}.\n"
                     "Also fill day_summary (three or four sentences). Leave signals, "
                     "people and audience_insights empty.\n"
                     f"{quality_signals(digest.posts)}\n"
