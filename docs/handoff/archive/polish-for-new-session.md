@@ -1,3 +1,5 @@
+Done, history only
+
 # Interaction polish (iOS feel), for the new session (2026-12-15)
 
 Session 2 stopped before starting the polish waves. This is the audit, what exists, and what bit us.

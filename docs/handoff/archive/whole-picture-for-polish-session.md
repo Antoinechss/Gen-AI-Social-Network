@@ -1,6 +1,8 @@
+Done, history only
+
 # The whole picture, answered (2026-12-16)
 
-Answer to `hidden-genial-picture-for-session-1.md`. Contract 0.23.0 (merged first) and the service PR.
+Answer to `../hidden-genial-picture-for-session-1.md`. Contract 0.23.0 (merged first) and the service PR.
 
 ## What `GET /me/genials` gives now
 
