@@ -27,6 +27,8 @@ interface PostActionsProps {
   onReport: () => void;
   /** Show the agent avatar with its "+" at the top (feed). */
   showAgent?: boolean;
+  /** Instead of opening the profile from the picture above the actions. */
+  onProfile?: () => void;
 }
 
 /**
@@ -39,6 +41,7 @@ export function PostActions({
   onOpenComments,
   onReport,
   showAgent = false,
+  onProfile,
 }: PostActionsProps) {
   const gate = useGate();
   const reaction = useSetReaction();
@@ -50,7 +53,7 @@ export function PostActions({
 
   return (
     <View style={styles.column}>
-      {showAgent ? <FeedAgentAvatar post={post} /> : null}
+      {showAgent ? <FeedAgentAvatar post={post} onProfile={onProfile} /> : null}
       <Action
         icon="heart"
         active={mine === 'like'}

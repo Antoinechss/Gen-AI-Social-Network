@@ -1,16 +1,22 @@
+import { useRef, useState, type ComponentRef } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { AiDot } from '@/components/brand/AiDot';
 import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { Icon } from '@/components/icons/Icon';
+import { ImageViewer } from '@/components/ImageViewer';
+import { IntroAvatar } from '@/components/intro/IntroAvatar';
 import { formatCount } from '@/components/PostActions';
 import { Button, ListRow, Text } from '@/components/ui';
+import { useAgent } from '@/api/hooks/agents';
 import { useSparks } from '@/api/hooks/plans';
+import { openIntro } from '@/lib/intro/open';
 import { DEMO_NOTE } from '@/lib/plans';
 import { usePullRefresh } from '@/lib/usePullRefresh';
 import type { MyGenial } from '@/lib/spawn/myGenials';
 import { colors, radius, space } from '@/theme';
+import { usePrefersReducedMotion } from '@/theme/motion';
 
 import { GenialPerks } from './GenialPerks';
 import { Turntable } from './Turntable';
@@ -40,21 +46,27 @@ export function MyGenialPage({
       <Turntable genial={genial} width={width} />
 
       <View style={styles.body}>
-        <View style={styles.nameRow}>
-          <Text variant="title" accessibilityRole="header">
-            {genial.name}
-          </Text>
-          <AiDot />
-          <AiGeneratedChip />
-        </View>
-        {genial.city ? (
-          <View style={styles.place}>
-            <Icon name="map-pin" size={16} color={colors.text.secondary} />
-            <Text variant="small" tone="secondary">
-              {genial.city}
-            </Text>
+        <View style={styles.identity}>
+          {/* Only a public genial has an intro to watch, and only the server's have a page. */}
+          {genial.live && genial.avatar ? <Intro genial={genial} /> : null}
+          <View style={styles.who}>
+            <View style={styles.nameRow}>
+              <Text variant="title" accessibilityRole="header">
+                {genial.name}
+              </Text>
+              <AiDot />
+              <AiGeneratedChip />
+            </View>
+            {genial.city ? (
+              <View style={styles.place}>
+                <Icon name="map-pin" size={16} color={colors.text.secondary} />
+                <Text variant="small" tone="secondary">
+                  {genial.city}
+                </Text>
+              </View>
+            ) : null}
           </View>
-        ) : null}
+        </View>
 
         {genial.status ? (
           <View style={styles.now} accessible accessibilityLabel={`Now: ${genial.status}`}>
@@ -123,6 +135,45 @@ export function MyGenialPage({
   );
 }
 
+/** The genial's picture, ringed, when it has an intro to watch; nothing otherwise. */
+function Intro({ genial }: { genial: MyGenial }) {
+  const agent = useAgent(genial.id);
+  const intro = agent.data?.intro;
+  const reduceMotion = usePrefersReducedMotion();
+  const picture = useRef<ComponentRef<typeof View>>(null);
+  const [viewing, setViewing] = useState(false);
+  if (!intro) return null;
+  return (
+    <>
+      <IntroAvatar
+        viewRef={picture}
+        uri={genial.avatar}
+        name={genial.name}
+        size={64}
+        postId={intro.post_id}
+        onPlay={() =>
+          openIntro(picture.current, { handle: genial.id, from: 'genial' }, reduceMotion)
+        }
+        onPicture={() => setViewing(true)}
+      />
+      {viewing ? (
+        <ImageViewer
+          images={[
+            {
+              id: 'picture',
+              url: agent.data?.picture_url ?? genial.avatar,
+              label: `${genial.name}, AI genial`,
+            },
+          ]}
+          start={0}
+          title={() => genial.name}
+          onClose={() => setViewing(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
@@ -148,8 +199,10 @@ function Stat({ value, label }: { value: string; label: string }) {
 const styles = StyleSheet.create({
   container: { paddingVertical: space.lg, paddingBottom: space.xxl, gap: space.lg },
   body: { paddingHorizontal: space.lg, gap: space.lg },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  place: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: -space.sm },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  who: { flex: 1, gap: space.sm },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+  place: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   now: {
     gap: space.xs,
     padding: space.md,

@@ -21,8 +21,9 @@ import type { AgentProfile, FollowState } from '../types';
 const path = (handle: string) => ({ params: { path: { handle } } });
 
 /** `GET /agents/{handle}`. */
-export function useAgent(handle: string) {
+export function useAgent(handle: string, { enabled = true } = {}) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.agent(handle),
     queryFn: () => unwrap(api.GET('/agents/{handle}', path(handle))),
   });

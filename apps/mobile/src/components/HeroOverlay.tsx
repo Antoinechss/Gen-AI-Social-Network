@@ -14,8 +14,8 @@ import { colors } from '@/theme';
 
 import { Photo } from './Photo';
 
-const GROW_MS = 300;
-const FADE_MS = 140;
+export const GROW_MS = 300;
+export const FADE_MS = 140;
 
 /**
  * Over every screen, ignoring touches: the thumbnail that was tapped grows from where it was
@@ -24,12 +24,13 @@ const FADE_MS = 140;
  */
 export function HeroOverlay() {
   const hero = useHero((s) => s.hero);
-  return hero ? <Grow key={hero.key} hero={hero} /> : null;
+  const clear = useHero((s) => s.clear);
+  return hero ? <Grow key={hero.key} hero={hero} onDone={clear} /> : null;
 }
 
-function Grow({ hero }: { hero: Hero }) {
+/** A picture growing from where `hero` says to the whole screen, then fading away. */
+export function Grow({ hero, onDone }: { hero: Omit<Hero, 'key'>; onDone: () => void }) {
   const { width, height } = useWindowDimensions();
-  const clear = useHero((s) => s.clear);
   const x = useSharedValue(hero.x);
   const y = useSharedValue(hero.y);
   const w = useSharedValue(hero.width);
@@ -46,14 +47,14 @@ function Grow({ hero }: { hero: Hero }) {
       withDelay(
         GROW_MS - FADE_MS,
         withTiming(0, { duration: FADE_MS }, (done) => {
-          if (done) runOnJS(clear)();
+          if (done) runOnJS(onDone)();
         }),
       ),
     );
     // If the animation never reports back (the app was put away mid-way), don't stay over the screen.
-    const giveUp = setTimeout(clear, GROW_MS + 800);
+    const giveUp = setTimeout(onDone, GROW_MS + 800);
     return () => clearTimeout(giveUp);
-  }, [x, y, w, h, opacity, width, height, clear]);
+  }, [x, y, w, h, opacity, width, height, onDone]);
 
   const style = useAnimatedStyle(() => ({
     left: x.value,
@@ -61,6 +62,15 @@ function Grow({ hero }: { hero: Hero }) {
     width: w.value,
     height: h.value,
     opacity: opacity.value,
+  }));
+  // The picture keeps the screen's size and is scaled to cover the box: a picture laid out again
+  // at every step is drawn a frame late, and the box shows its black around it meanwhile.
+  const cover = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: (w.value - width) / 2 },
+      { translateY: (h.value - height) / 2 },
+      { scale: Math.max(w.value / width, h.value / height) },
+    ],
   }));
 
   return (
@@ -71,11 +81,14 @@ function Grow({ hero }: { hero: Hero }) {
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
     >
-      <Photo uri={hero.uri} style={StyleSheet.absoluteFill} />
+      <Animated.View style={[styles.picture, { width, height }, cover]}>
+        <Photo uri={hero.uri} style={StyleSheet.absoluteFill} />
+      </Animated.View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   box: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.bg.media },
+  picture: { position: 'absolute', left: 0, top: 0 },
 });

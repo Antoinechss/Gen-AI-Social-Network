@@ -96,6 +96,17 @@ export default function RootLayout() {
             options={{ ...mediaHeader, animation: postsAnimation }}
           />
           <Stack.Screen name="agent-feed" options={{ ...mediaHeader, animation: postsAnimation }} />
+          {/* Over the profile, which shows while it grows in and while it is pulled down. With
+              a picture to grow from, the screen animates itself. */}
+          <Stack.Screen
+            name="intro/[handle]"
+            options={({ route }) => ({
+              headerShown: false,
+              presentation: 'transparentModal',
+              animation: (route.params as { x?: string } | undefined)?.x ? 'none' : 'fade',
+              contentStyle: { backgroundColor: 'transparent' },
+            })}
+          />
           <Stack.Screen
             name="posts/[postId]/comments"
             options={{

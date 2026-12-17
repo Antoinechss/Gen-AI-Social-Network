@@ -15,6 +15,17 @@ import { Photo } from './Photo';
 import { PhotoCarousel } from './PhotoCarousel';
 import { Tap } from './ui';
 
+/** A video that plays once and then waits (a genial's intro), instead of looping. */
+export interface PlayOnce {
+  /** It has played to the end: it stays on its last frame. */
+  ended: boolean;
+  /** Goes up each time it is asked to play again, from the start. */
+  replays: number;
+  /** Its first frame is on screen. */
+  onStart: () => void;
+  onEnd: () => void;
+}
+
 interface PostMediaProps {
   media: Media;
   /** The post is the one on screen: play the video. */
@@ -29,6 +40,7 @@ interface PostMediaProps {
   onTap?: () => void;
   /** Two quick taps, with where the second one landed (in the media's own coordinates). */
   onDoubleTap?: (x: number, y: number) => void;
+  once?: PlayOnce;
 }
 
 /**
@@ -71,6 +83,7 @@ export function PostMedia({
   onPage,
   onTap,
   onDoubleTap,
+  once,
 }: PostMediaProps) {
   if (media.type === 'image' && images?.length) {
     return (
@@ -99,6 +112,7 @@ export function PostMedia({
       preload={preload}
       onProgress={onProgress}
       onDoubleTap={onDoubleTap}
+      once={once}
     />
   );
 }
@@ -113,7 +127,8 @@ function VideoPost({
   preload,
   onProgress,
   onDoubleTap,
-}: Pick<PostMediaProps, 'media' | 'active' | 'preload' | 'onProgress' | 'onDoubleTap'>) {
+  once,
+}: Pick<PostMediaProps, 'media' | 'active' | 'preload' | 'onProgress' | 'onDoubleTap' | 'once'>) {
   const [paused, setPaused] = useState(false);
   if (paused && !active) setPaused(false);
   const toggle = useCallback(() => {
@@ -124,16 +139,17 @@ function VideoPost({
   return (
     <>
       <Frame
-        onTap={preload ? toggle : undefined}
+        onTap={preload && !once?.ended ? toggle : undefined}
         onDoubleTap={onDoubleTap}
-        label={paused ? 'Play video' : 'Pause video'}
+        label={once?.ended ? undefined : paused ? 'Play video' : 'Pause video'}
       >
         {preload ? (
           <VideoMedia
             url={media.url}
             poster={media.thumbnail_url}
-            playing={active && !paused}
+            playing={active && !paused && !once?.ended}
             active={active}
+            once={once}
             onReturn={resume}
             onProgress={onProgress}
           />
@@ -170,7 +186,9 @@ function VideoMedia({
   active,
   onReturn,
   onProgress,
+  once,
 }: {
+  once?: PlayOnce;
   url: string;
   poster: string;
   playing: boolean;
@@ -182,7 +200,7 @@ function VideoMedia({
   const [ready, setReady] = useState(false);
   const muted = useSound((s) => s.muted);
   const player = useVideoPlayer(url, (p) => {
-    p.loop = true;
+    p.loop = !once;
     p.timeUpdateEventInterval = 0.5;
   });
 
@@ -194,6 +212,13 @@ function VideoMedia({
     else player.pause();
   }, [playing, player]);
 
+  const replays = once?.replays ?? 0;
+  useEffect(() => {
+    if (replays > 0) player.replay();
+  }, [replays, player]);
+  useEventListener(player, 'playToEnd', () => once?.onEnd());
+  const ended = once?.ended ?? false;
+
   // iOS pauses the video when the app is put away, and nothing else starts it again.
   useEffect(() => {
     if (!active) return;
@@ -203,11 +228,11 @@ function VideoMedia({
       else if (state === 'active' && away) {
         away = false;
         onReturn();
-        player.play();
+        if (!ended) player.play();
       }
     });
     return () => subscription.remove();
-  }, [active, onReturn, player]);
+  }, [active, ended, onReturn, player]);
 
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
     onProgress?.(currentTime, player.duration);
@@ -221,7 +246,12 @@ function VideoMedia({
         contentFit="cover"
         nativeControls={false}
         useExoShutter={false}
-        onFirstFrameRender={() => setReady(true)}
+        // A video that stops would otherwise get iOS's "Live Text" button over it.
+        allowsVideoFrameAnalysis={false}
+        onFirstFrameRender={() => {
+          setReady(true);
+          once?.onStart();
+        }}
       />
       {ready ? null : (
         <Photo

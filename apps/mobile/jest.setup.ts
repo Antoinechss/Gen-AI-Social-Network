@@ -67,7 +67,7 @@ jest.mock('expo-haptics', () => ({
 }));
 
 // In-memory expo-file-system (the native module isn't available under Jest): just what the
-// feed cache and the kept spawn look use.
+// feed cache, the kept spawn look and the watched intros use.
 jest.mock('expo-file-system', () => {
   const files = new Map<string, string>();
   class File {
@@ -97,7 +97,11 @@ jest.mock('expo-file-system', () => {
       files.delete(this.uri);
     }
   }
-  return { File, Paths: { cache: { uri: 'file:///cache' } }, __files: files };
+  return {
+    File,
+    Paths: { cache: { uri: 'file:///cache' }, document: { uri: 'file:///document' } },
+    __files: files,
+  };
 });
 
 afterEach(() => {
