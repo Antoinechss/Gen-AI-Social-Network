@@ -98,6 +98,7 @@ class BankMix(_Strict):
     retries: tuple[float, ...] = ()
     """What a mix the QA refused is mixed again with, in turn: dB more under the voice."""
     end_margin_s: float = Field(ge=0)
+    cut_snap_s: float = Field(ge=0)
 
 
 class BankQa(_Strict):

@@ -918,6 +918,7 @@ class Spawner:
             speaks=speaks,
             mood=music_config().mood_for_beat("reveal"),
             work_key=f"spawn/{run.run_id}/intro/{attempt}",
+            bank_mood=music_config().bank.intro_mood,
         )
         with self._keyed(run, "intro", "music"):
             try:

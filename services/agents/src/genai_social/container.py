@@ -229,8 +229,46 @@ def build_music(
     storage: MediaStorage,
     sessions: Sessions,
 ) -> "MusicService | None":
-    """Music under every video (ADR 0046), or None while GENAI_MUSIC_ENABLED is off or the
-    media is fake. Raises BackendNotReady if the music model has no price, or without ffmpeg."""
+    """Music under every video, or None while GENAI_MUSIC_ENABLED is off or the media is fake.
+    GENAI_MUSIC_SOURCE=bank (ADR 0057): the owner's tracks, and the generated ones (ADR 0046)
+    only while the bank is empty; a generated pool that can't be built is then no fallback,
+    not an error. `generated`: only the music model's."""
+    if not settings.music_enabled or settings.media_backend != "fal":
+        return None
+    if settings.music_source == "generated":
+        return build_generated_music(settings, calls, jobs, storage, sessions)
+    try:
+        pool = build_generated_music(settings, calls, jobs, storage, sessions)
+    except BackendNotReady:
+        pool = None
+    return build_bank_music(storage, sessions, pool)
+
+
+def build_bank_music(
+    storage: MediaStorage, sessions: Sessions, fallback: "MusicService | None"
+) -> "MusicService":
+    """The bank's music (ADR 0057), with the generated music for as long as the bank is empty."""
+    from genai_social.db.music_bank import PostgresBankStore
+    from genai_social.music.bank_service import BankFirstMusic, BankMusicService
+    from genai_social.music.config import music_config
+
+    return BankFirstMusic(
+        BankMusicService(
+            config=music_config(), store=PostgresBankStore(sessions), storage=storage
+        ),
+        fallback,
+    )
+
+
+def build_generated_music(
+    settings: Settings,
+    calls: "PaidCalls | None",
+    jobs: MediaJobs,
+    storage: MediaStorage,
+    sessions: Sessions,
+) -> "MusicService | None":
+    """The generated music (ADR 0046), or None while GENAI_MUSIC_ENABLED is off or the media is
+    fake. Raises BackendNotReady if the music model has no price, or without ffmpeg."""
     if not settings.music_enabled or settings.media_backend != "fal" or calls is None:
         return None
     from genai_social.db.music import PostgresMusicStore
