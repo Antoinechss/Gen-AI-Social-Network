@@ -13,6 +13,7 @@ import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
 import { SLOGAN } from '@/lib/brand';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, radius, space } from '@/theme';
+import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 export default function MeScreen() {
   const storedUser = useAuthStore(selectUser);
@@ -87,7 +88,7 @@ function SignedInMe() {
   useRetapScrollToTop(scroll);
 
   return (
-    <ScrollView ref={scroll} contentContainerStyle={styles.container}>
+    <ScrollView ref={scroll} contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
       {user ? <UsernameEditor username={user.username} /> : null}
       <Text variant="small" tone="secondary" style={styles.slogan}>
         {SLOGAN}

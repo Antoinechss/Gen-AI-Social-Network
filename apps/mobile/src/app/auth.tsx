@@ -9,6 +9,7 @@ import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Button, Text, TextField } from '@/components/ui';
 import { space } from '@/theme';
+import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 type Mode = 'signup' | 'login';
 
@@ -42,7 +43,7 @@ export default function AuthScreen() {
   });
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
       <View style={styles.brand}>
         <Wordmark height={34} />
         <Text tone="secondary" style={styles.center}>
