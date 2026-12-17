@@ -15,7 +15,7 @@ import {
 import { euro, SPAWN_TICKET } from '@/lib/plans';
 import { saveDraft } from '@/lib/spawn/draftStore';
 import { pickExamples } from '@/lib/spawn/examples';
-import { searchCities } from '@/lib/spawn/cities';
+import { loadCities, searchCities } from '@/lib/spawn/cities';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 import { Checkbox, Field } from './Field';
@@ -209,7 +209,7 @@ export function SpawnForm({
   );
 }
 
-/** A search field over a mocked list of cities; picking one replaces the field. */
+/** A search field over every city above 50,000 people; picking one replaces the field. */
 function CityPicker({
   value,
   onChange,
@@ -218,6 +218,8 @@ function CityPicker({
   onChange: (city: string | null) => void;
 }) {
   const [query, setQuery] = useState('');
+  // Read the list as the form opens, so the first letter typed doesn't wait for it.
+  useEffect(() => void loadCities(), []);
   const matches = searchCities(query);
 
   if (value) {
@@ -262,6 +264,11 @@ function CityPicker({
           <Text>{city}</Text>
         </Pressable>
       ))}
+      {matches.length > 0 ? (
+        <Text variant="small" tone="secondary">
+          City data from GeoNames (CC BY 4.0).
+        </Text>
+      ) : null}
       {query.trim() !== '' && matches.length === 0 ? (
         <Text variant="small" tone="secondary">
           No city found. Try another name.

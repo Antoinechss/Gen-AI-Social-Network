@@ -5,6 +5,7 @@ import type { Spawn } from '@/api/types';
 import { AiDot } from '@/components/brand/AiDot';
 import { Button, Tap, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
+import { chooseBefore } from '@/lib/spawn/deadline';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 import { ClipPlayer } from './ClipPlayer';
@@ -43,7 +44,6 @@ export function ClipScreen({
   const keepable = voice !== undefined && voice.keepable !== false;
   const left = spawn.new_voices_left;
   const anotherKeepable = spawn.voices.some((v) => v.id !== voice?.id && v.keepable !== false);
-  const expires = spawn.expires_at ? new Date(spawn.expires_at) : null;
 
   return (
     <Stage
@@ -136,10 +136,9 @@ export function ClipScreen({
           No new voices left.
         </Text>
       )}
-      {expires ? (
+      {spawn.expires_at ? (
         <Text variant="small" tone="onMediaMuted" style={styles.centered}>
-          Choose by {expires.toLocaleDateString()} {expires.toLocaleTimeString()}, or the spawn
-          expires.
+          {chooseBefore(spawn.expires_at)}
         </Text>
       ) : null}
     </Stage>
