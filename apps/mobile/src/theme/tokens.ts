@@ -103,7 +103,7 @@ export const colors = {
     pressed: 'rgba(255,255,255,0.16)',
     solid: '#F2F1EE',
     /** Behind the words and icon on glass. */
-    shadow: 'rgba(0,0,0,0.55)',
+    shadow: 'rgba(0,0,0,0.65)',
   },
 } as const;
 

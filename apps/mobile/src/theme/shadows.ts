@@ -16,7 +16,7 @@ export const mediaShadow = {
   glassText: {
     textShadowColor: colors.glass.shadow,
     textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+    textShadowRadius: 5,
   } satisfies TextStyle,
   icon: {
     filter: [
@@ -26,7 +26,7 @@ export const mediaShadow = {
   /** An icon on glass. */
   glassIcon: {
     filter: [
-      { dropShadow: { offsetX: 0, offsetY: 1, standardDeviation: 3, color: colors.glass.shadow } },
+      { dropShadow: { offsetX: 0, offsetY: 1, standardDeviation: 4, color: colors.glass.shadow } },
     ],
   } satisfies ViewStyle,
 };
