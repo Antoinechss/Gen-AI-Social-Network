@@ -9,7 +9,10 @@ from datetime import timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from genai_social.agents.reasoning.added_prompt import added_prompt_problem
+from genai_social.agents.reasoning.added_prompt import (
+    added_prompt_problem,
+    without_identity,
+)
 from genai_social.agents.reasoning.context import (
     MAX_RETRIES,
     Drop,
@@ -22,6 +25,7 @@ from genai_social.agents.reasoning.context import (
 )
 from genai_social.agents.reasoning.ideas import next_idea_from_comments
 from genai_social.agents.reasoning.novelty import beat_of, plan_problems
+from genai_social.agents.reasoning.overuse import overused, same, shown_in
 from genai_social.agents.reasoning.planning_context import (
     PlanningContext,
     build_planning_context,
@@ -112,8 +116,9 @@ PLAN_RULES = (
     "humour, mishaps, absurd situations and light everyday randomness are welcome, as "
     "moments caught mid-action, never posed portraits. "
     + PLAN_VARIETY
-    + " "
-    + SIMPLE_STORY
+    + " Your signature items are yours, not a costume: most posts show none of them, "
+    "and no side character is in every post. List in features the other people, animals "
+    "and props this post shows. " + SIMPLE_STORY
 )
 LIGHT_DAY = (
     "Today's post is a light slice-of-life moment: something funny, absurd or "
@@ -352,6 +357,16 @@ class Plan(DepsStep):
             if idea
             else ""
         )
+        # Nothing the post must be about is left out.
+        left = (
+            overused(state.recent_features, str(about or idea or "")) if state else ()
+        )
+        leave = (
+            "Too much in your latest posts, so this one shows and mentions none of "
+            f"these (data): {json.dumps(left, ensure_ascii=False)}\n"
+            if left
+            else ""
+        )
         topics = [
             p.topic
             for p in sorted(observation.recent_posts, key=lambda p: p.published_at)[
@@ -371,7 +386,7 @@ class Plan(DepsStep):
             "Plan your next post. Favour topics, formats and angles whose posts "
             "earned high completion (videos), saves and a high like ratio; "
             "avoid what drew dislikes or lost viewers early.\n"
-            f"{taken}{starter}{link}"
+            f"{taken}{starter}{link}{leave}"
             f"{PLAN_RULES}\n{recent_text}"
             f"{soft}"
             f"caption_draft: {style_rules().caption} {AVOID}\n"
@@ -394,6 +409,8 @@ class Plan(DepsStep):
         plan = await self._generate(ctx, prompt)
         # A return to something is about the same thing on purpose.
         problems = plan_problems(plan, [] if follow else topics, beats)
+        if extra := [f for f in plan.features if any(same(f, n) for n in left)]:
+            problems.append(f"it shows {extra!r}, which this post must leave out")
         # A beat that contradicts canon is rewritten now, not failed after drafting.
         from genai_social.agents.reasoning.canon import plan_canon_problems
 
@@ -422,6 +439,7 @@ class Plan(DepsStep):
             served = f"{FOLLOW_UP}{follow.title}" if follow else None
             ends = plan.ends_thread and follow is not None
             plan = plan.model_copy(update={"story_link": served, "ends_thread": ends})
+        plan = plan.model_copy(update={"leave_out": left})  # code's, never the model's
         await self._trace(ctx, plan, memory)
         # What was written for the previous plan mustn't carry over to this one.
         stale = {
@@ -749,6 +767,19 @@ class Critique(DepsStep):
                 raise Drop(f"critique dropped the post: {reason}", ctx)
 
 
+def _shown(ctx: PipelineContext, plan: PostPlan) -> tuple[str, ...]:
+    """The props and side characters the post shows (ADR 0053): counted once it is
+    published."""
+    texts = [plan.topic, plan.angle, plan.hook, plan.caption_draft, *_image_alts(ctx)]
+    if ctx.draft:
+        texts.append(ctx.draft.caption)
+    if spec := ctx.spec:
+        texts.append(without_identity(spec.prompt))
+        texts += [without_identity(s.prompt) for s in spec.more_slides]
+        texts += [shot.prompt for shot in spec.shots]
+    return shown_in(plan.features, ctx.persona.module.signature_elements, texts)
+
+
 @dataclass(frozen=True)
 class SubmitForReview(DepsStep):
     """Queue the post for admin approval; nothing is published directly in the MVP.
@@ -767,6 +798,7 @@ class SubmitForReview(DepsStep):
             plan=plan,
             media_uri=need(ctx.media_uri, "media_uri"),
             caption=ctx.draft.caption if ctx.draft else plan.caption_draft,
+            shown=_shown(ctx, plan),
             status="pending_review",
             more_media_uris=ctx.more_media_uris,
             image_alts=_image_alts(ctx),

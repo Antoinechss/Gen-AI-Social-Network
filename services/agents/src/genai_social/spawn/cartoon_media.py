@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.overuse import look_without
 from genai_social.agents.reasoning.ports import MediaClient, MediaImage
 from genai_social.agents.reasoning.raw_look import NO_PERSON
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, clause
@@ -52,7 +53,8 @@ def styled_image(
     the character's references are dropped (see the module's note)."""
     person = spec.shows_person
     character = (
-        f"{clause(persona.module.character_description)}, {FICTIONAL_PERSON}"
+        f"{clause(look_without(persona.module.character_description, spec.leave_out))}, "
+        f"{FICTIONAL_PERSON}"
         if person
         else ""
     )

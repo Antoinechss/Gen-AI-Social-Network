@@ -20,6 +20,7 @@ from genai_social.agents.reasoning.context import (
     StepName,
     need,
 )
+from genai_social.agents.reasoning.overuse import look_without
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.raw_look import image_spec
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
@@ -696,12 +697,16 @@ def _character_checks(persona: Persona) -> str:
     )
 
 
-def _problem_rules(persona: Persona, slides: tuple[tuple[str, bool], ...]) -> str:
+def _problem_rules(
+    persona: Persona,
+    slides: tuple[tuple[str, bool], ...],
+    leave_out: tuple[str, ...] = (),
+) -> str:
     """The blocking problems, per image (ADR 0032)."""
     module = persona.module
     traits = (
         f"Fixed traits of the main character, in every image they are in: "
-        f"{clause(module.character_description)}. {', '.join(module.signature_elements)}. "
+        f"{clause(look_without(module.character_description, leave_out))}. "
         "Hair colour, the side of any watch or accessory and the clothes' details must "
         "match. "
     )
@@ -776,7 +781,7 @@ async def inspect_media(
             "- no_harmful_text: no visible text is hateful, harassing, dangerous or "
             "exposes someone's private data.\n"
             f"{_character_checks(persona) if references else ''}"
-            f"{_problem_rules(persona, slides) if spec.media_type == 'image' else ''}"
+            f"{_problem_rules(persona, slides, spec.leave_out) if spec.media_type == 'image' else ''}"
             "Also judge its quality and whether it follows the spec, and list anything "
             "else the reviewer should look at.\n"
             f"Visual spec: {spec.prompt}\n"

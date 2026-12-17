@@ -1,6 +1,9 @@
 """What code adds to a persona's generation prompts, and whether it leaves enough room."""
 
+from collections.abc import Sequence
+
 from genai_social.agents.media_limits import VideoLimits
+from genai_social.agents.reasoning.overuse import look_without
 from genai_social.agents.schemas.archetypes import (
     FICTIONAL_PERSON,
     EmbodiedModule,
@@ -9,13 +12,14 @@ from genai_social.agents.schemas.archetypes import (
 from genai_social.agents.schemas.persona import Persona
 
 
-def identity_prompt(module: EmbodiedModule) -> str:
+def identity_prompt(module: EmbodiedModule, leave_out: Sequence[str] = ()) -> str:
     """Added to every prompt that generates a persona. Paid media clients refuse
-    prompts without FICTIONAL_PERSON (ADR 0014)."""
+    prompts without FICTIONAL_PERSON (ADR 0014). The signature items are never added:
+    they are optional, and in a post only when its own words name them (ADR 0053)."""
     adult = "adult, " if module.art_style == "photoreal" else ""
     return (
-        f"Character ({adult}{FICTIONAL_PERSON}): {clause(module.character_description)}. "
-        f"Signature elements: {', '.join(module.signature_elements)}."
+        f"Character ({adult}{FICTIONAL_PERSON}): "
+        f"{clause(look_without(module.character_description, leave_out))}."
     )
 
 

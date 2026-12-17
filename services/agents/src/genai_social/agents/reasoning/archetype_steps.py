@@ -95,7 +95,8 @@ class IdentityInjection(LocalStep):
         spec = need(ctx.spec, "spec")
         # Only an image the character is in gets their look: a scene, object or view
         # is made without it, and without their photos (ADR 0032).
-        look = identity_prompt(module)
+        left = ctx.plan.leave_out if ctx.plan else ()
+        look = identity_prompt(module, left)
         spec = _revalidated(
             spec,
             prompt=f"{spec.prompt}\n{look}" if spec.shows_person else spec.prompt,
@@ -106,6 +107,7 @@ class IdentityInjection(LocalStep):
             ),
             reference_images=module.reference_images,
             voice=module.voice.model_dump() if spec.narration_script else None,
+            leave_out=left,
         )
         return ctx.model_copy(update={"spec": spec})
 
