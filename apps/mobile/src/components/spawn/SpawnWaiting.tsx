@@ -11,7 +11,7 @@ import { usePrefersReducedMotion } from '@/theme/motion';
 import { StepDots } from './StepDots';
 
 /** While the looks and voices are made, or the genial is set up: what is happening, and that
- * leaving is fine (a notification says when it is ready). */
+ * leaving is fine. */
 export function SpawnWaiting({
   spawn,
   trouble,
@@ -47,7 +47,7 @@ export function SpawnWaiting({
           </Text>
         </Animated.View>
         <Text variant="small" tone="secondary" style={styles.centered}>
-          You can leave: we’ll tell you when it’s ready.
+          You can leave and come back.
         </Text>
         {trouble ? (
           <>
