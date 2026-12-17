@@ -17,9 +17,19 @@ All are rules in code: a prompt alone did not hold in that run.
    ending in any case. A nudge still comes first; a follow-up comes before an idea from the
    comments and before the outline. The topic repeat checks let it through. A run's last try
    does without it.
+2. **No accessory and no side character in every post.** Each plan lists the other people,
+   animals and props it shows; publishing counts them, with the signature items the post's
+   words name, over the last 5 published posts. One that was in 3 of them is left out of
+   the next post, also of the character's description where the phrase cuts cleanly. What
+   the post must be about (a nudge, a follow-up, an idea, the outline's beat) is never left
+   out. Signature items are optional: code no longer adds them to any generation prompt,
+   and the media critique no longer holds an image to them.
 
 ## Consequences
 
 - A follow-up takes a post from the outline: the main story moves a little slower.
 - The model decides what an ending is; code only decides when one is due.
 - A story marked stale (something it was made from was deleted) drops its follow-ups.
+- A genial's look in pictures comes from its description and references alone: a signature
+  item appears only when a post's words name it.
+- A side character the plan names differently each time can slip past the count.

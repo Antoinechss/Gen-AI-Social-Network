@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 
 from genai_social.agents.reasoning.novelty import repeats
+from genai_social.agents.reasoning.overuse import WINDOW
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import (
     ARC_MAX_DAYS,
@@ -226,10 +227,17 @@ def due_follow_up(state: StoryState, today: date) -> FollowUp | None:
 
 
 def published(
-    state: StoryState, plan: PostPlan, today: date, *, nudged: bool
+    state: StoryState,
+    plan: PostPlan,
+    today: date,
+    *,
+    nudged: bool,
+    shown: tuple[str, ...] = (),
 ) -> StoryState:
     """The story once a post is out: a return moves (or ends) its follow-up, a post that
     followed a nudge opens one, and any other post uses up what it served."""
+    recent = (*state.recent_features, shown)[-WINDOW:]
+    state = state.model_copy(update={"recent_features": recent})
     link = (plan.story_link or "").strip()
     if link.startswith(FOLLOW_UP):
         title = link.removeprefix(FOLLOW_UP)
