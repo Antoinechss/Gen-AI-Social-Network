@@ -46,19 +46,22 @@ export function ClipPlayer({
       />
       {failed ? (
         <View style={styles.middle} pointerEvents="box-none">
-          <Text tone="onMedia" style={styles.message} accessibilityRole="alert">
-            This clip can’t be played right now.
-          </Text>
-          <Button
-            title="Try again"
-            variant="secondary"
-            onPress={() =>
-              void onReload().then(() => {
-                setFailed(false);
-                setAttempt((n) => n + 1);
-              })
-            }
-          />
+          {/* Over the look, which can be as bright as anything: the words need their own dark. */}
+          <View style={styles.failed}>
+            <Text tone="onMedia" style={styles.message} accessibilityRole="alert">
+              This clip can’t be played right now.
+            </Text>
+            <Button
+              title="Try again"
+              variant="secondary"
+              onPress={() =>
+                void onReload().then(() => {
+                  setFailed(false);
+                  setAttempt((n) => n + 1);
+                })
+              }
+            />
+          </View>
         </View>
       ) : null}
     </>
@@ -145,7 +148,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingBottom: '30%',
     paddingHorizontal: space.xl,
+  },
+  failed: {
+    alignItems: 'center',
     gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.scrim,
   },
   message: { textAlign: 'center' },
   replay: {
