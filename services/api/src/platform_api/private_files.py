@@ -8,7 +8,7 @@ provider issues. See ADR 0041 for the permission to create and what it can't lim
 
 Standard library only, as the moderation client is: a signed (AWS Signature V4) GET or
 HEAD with urllib, in threads of its own so that a slow store never slows password hashing.
-Files are small (images, a few seconds of audio), so one is read whole, up to MAX_BYTES.
+Files are small (images, a few seconds of audio or video), so one is read whole, up to MAX_BYTES.
 Nothing here ever logs or returns a key, a signature or the provider's error.
 """
 
