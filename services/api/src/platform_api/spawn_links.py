@@ -1,4 +1,5 @@
-"""Short-lived links to a spawn's candidate files (looks, voice samples).
+"""Short-lived links to a spawn's candidate files (looks, voice samples and
+clips).
 
 The files are private: nobody but the spawn's owner may see them, and nothing about a
 candidate is ever public (ADR 0015's media route, ADR 0040). A link is the file's name, an
@@ -23,7 +24,7 @@ from pydantic import SecretStr
 from platform_api.media_files import SCHEME
 
 SPAWN_MEDIA_PATH = "/media/spawn"
-NAME = re.compile(r"[0-9a-f-]{36}\.(?:png|jpg|webp|mp3|wav)")
+NAME = re.compile(r"[0-9a-f-]{36}\.(?:png|jpg|webp|mp3|wav|mp4)")
 LABEL = b"spawn-file-links"
 
 

@@ -391,6 +391,10 @@ class ChooseSpawnRequest(Request):
     voice_id: UUID
 
 
+class ChooseSpawnLookRequest(Request):
+    look_id: UUID
+
+
 PUSH_TOKEN_PATTERN = r"^Expo(nent)?PushToken\[[^\]]+\]$"
 PushToken = Annotated[
     str,
@@ -414,6 +418,8 @@ class SpawnVoice(Response):
     id: UUID
     audio_url: str
     duration_s: float
+    video_url: str | None
+    keepable: bool
 
 
 class Spawn(Response):
@@ -423,6 +429,7 @@ class Spawn(Response):
     failure_reason: SpawnFailure | None
     expires_at: Timestamp | None
     name: str
+    voice_kind: Literal["samples", "clip"]
     looks: list[SpawnLook]
     voices: list[SpawnVoice]
     tries_used: int

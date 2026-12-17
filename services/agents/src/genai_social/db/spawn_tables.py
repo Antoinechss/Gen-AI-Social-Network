@@ -117,6 +117,7 @@ class SpawnRow(Base):
         CheckConstraint("tries_used BETWEEN 0 AND tries_max", name="tries"),
         CheckConstraint("tries_max >= 1", name="tries_max"),
         CheckConstraint("voice_tries_left >= 0", name="voice_tries"),
+        _one_of("voice_kind", "samples", "clip"),
         CheckConstraint("intro_remakes_left BETWEEN 0 AND 1", name="remakes"),
         CheckConstraint("extra_cap_usd >= 0", name="extra_cap"),
         # One active spawn a user: the insert and the check are one statement.
@@ -190,6 +191,10 @@ class SpawnRow(Base):
     )
     """The genial, once `spawned`."""
     intro_status: Mapped[str | None] = mapped_column(String(10))
+    voice_kind: Mapped[str] = mapped_column(String(8), server_default="samples")
+    """`samples`: three audio samples made with the looks. `clip`: a video of the genial
+    speaking, made once the look is picked (ADR 0051). Set by the worker that makes the
+    looks, and never changed."""
     intro_remakes_left: Mapped[int] = mapped_column(SmallInteger, server_default="1")
     queued_phase: Mapped[str | None] = mapped_column(String(8), server_default="looks")
     """The phase waiting for the dispatcher (null while none is, or one is running)."""
@@ -248,8 +253,8 @@ class SpawnLookRow(Base):
 
 
 class SpawnVoiceRow(Base):
-    """A designed voice sample (eleven-v3, ADR 0036). Its sha256 is what the voice
-    approval is bound to."""
+    """A candidate voice: a designed sample (eleven-v3, ADR 0036), or the speech of a
+    Kling clip (ADR 0051). Its sha256 is what the voice approval is bound to."""
 
     __tablename__ = "spawn_voices"
     __table_args__ = (
@@ -266,6 +271,10 @@ class SpawnVoiceRow(Base):
     media_uri: Mapped[str] = mapped_column(Text)
     seconds: Mapped[Decimal] = mapped_column(Numeric(6, 1))
     clip_sha256: Mapped[str] = mapped_column(String(64))
+    video_uri: Mapped[str | None] = mapped_column(Text)
+    """The clip's video (the audio is `media_uri`)."""
+    keepable: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    """False for a clip with too little speech: it is shown, never chosen."""
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
 

@@ -518,6 +518,7 @@ class SpawnRow(Base):
     extra_cap_usd: Mapped[Decimal] = mapped_column(Numeric(8, 4), server_default="0")
     persona_id: Mapped[UUID | None]
     intro_status: Mapped[str | None] = mapped_column(String(10))
+    voice_kind: Mapped[str] = mapped_column(String(8), server_default="samples")
     intro_remakes_left: Mapped[int] = mapped_column(SmallInteger, server_default="1")
     queued_phase: Mapped[str | None] = mapped_column(String(8), server_default="looks")
     phase_seq: Mapped[int] = mapped_column(Integer, server_default="0")
@@ -557,7 +558,8 @@ class SpawnLookRow(Base):
 
 
 class SpawnVoiceRow(Base):
-    """A designed voice sample; the approval is bound to its sha256."""
+    """A candidate voice (a sample, or the speech of a clip); the approval is bound to its
+    sha256."""
 
     __tablename__ = "spawn_voices"
 
@@ -568,6 +570,8 @@ class SpawnVoiceRow(Base):
     media_uri: Mapped[str]
     seconds: Mapped[Decimal] = mapped_column(Numeric(6, 1))
     clip_sha256: Mapped[str] = mapped_column(String(64))
+    video_uri: Mapped[str | None]
+    keepable: Mapped[bool] = mapped_column(Boolean, server_default="true")
     deleted_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = _created_at()
 
