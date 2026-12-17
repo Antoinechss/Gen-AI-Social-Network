@@ -1,11 +1,11 @@
 # Engine handoff (2026-12-17)
 
-For a new engine session (`services/agents`, `services/api`, contracts); the app is the Aesthetics session's (`polish-*`). Read both `CLAUDE.md` files first. Checked against `main` at `0d5e939`; **UNVERIFIED** marks the rest.
+For a new engine session (`services/agents`, `services/api`, contracts); the app is the Aesthetics session's ([aesthetics.md](aesthetics.md)). Read both `CLAUDE.md` files first. Checked against `main` at `0d5e939`; **UNVERIFIED** marks the rest.
 
 ## 1. State today
 
-- **Last code published:** `0d5e9391b1d89ab06142d2346d67acbd072473d2`. This handoff's merge publishes a newer sha with the same code; GHCR keeps only the last 2.
-- **Deployed:** UNKNOWN for that sha. At least `6426500` ran (inferred: angles were redrawn). Unconfirmed since: coffee/posture, home city, dropped post and drop stop (`b4596c2`, `0d5e939`; migrations 0051, 0052).
+- **Last code change:** `0d5e9391b1d89ab06142d2346d67acbd072473d2`. Docs merges since publish newer shas with the same code, and GHCR keeps only the last 2: **deploy the newest sha of `main`**.
+- **Deployed:** UNKNOWN for that code. At least `6426500` ran (inferred: angles were redrawn). Unconfirmed since: coffee/posture, home city, dropped post and drop stop (`b4596c2`, `0d5e939`; migrations 0051, 0052).
 - **Server settings:** UNKNOWN; behaviour implies real LLM and media, music and schedules on (UNVERIFIED). The five human genials were purged ([ADR 0047](../decisions/0047-purge-old-genials.md)).
 - **Elias** (`@elias_builds`): intro approved and public, remake and redrawn angles judged by the owner. His first photo post was dropped; any later post is UNKNOWN. Before the fixes deploy, his replies are paused, his hours read as UTC and the map may say "United States".
 - **Runs on its own** (`agents/workflows/schedules.py`): spawn dispatcher 10 s (also alerts, cleanup), entitled posts 5 min (needs `GENAI_SCHEDULES_ENABLED`), media sync 5 min, metrics 15 min, per genial replies (15 min ticks in active hours) and a daily reflection. Also a nightly backup (02:30 UTC) and nightly CI.
@@ -108,4 +108,4 @@ In `config/`: `llm_models.toml`, `prices.toml`, `media.toml`, `monitor.toml`, `s
 - **Stale:** `services/agents/CLAUDE.md` says every persona is human; the go-live runbook mentions five house genials; issues #266, #360 look outdated (UNVERIFIED).
 - **Unused or queued:** saved voice-preview ids (fal support unconfirmed); image-to-3D test.
 - **Open PRs:** Dependabot only, `gate` green: #259, #423-#428. Each merge publishes and prunes older images.
-- **Git, nothing deleted:** `../genial-hosting` (`feat/press-feedback`) has 18 uncommitted files, an early press-feedback draft superseded by `Tap` on main (Aesthetics to confirm); eight other worktrees are clean. Local `backup/*`, `chore/demo-week-budgets` and remote `screenshots/*` hold commits not in main; 15 merged remote branches can go if the owner agrees.
+- **Git, nothing deleted:** `../genial-hosting` (`feat/press-feedback`) has 18 uncommitted files, a press-feedback draft already shipped by #384 (per [aesthetics.md](aesthetics.md)); eight other worktrees are clean. Local `backup/*`, `chore/demo-week-budgets` and remote `screenshots/*` hold commits not in main; 16 merged remote branches can go if the owner agrees.
