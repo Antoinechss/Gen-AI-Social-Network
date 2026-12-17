@@ -744,9 +744,12 @@ class Spawner:
         if len(prompt) < MIN_VOICE_PROMPT:
             description = energetic(run.persona.module.voice.voice_description)
             prompt = ". ".join(p for p in (prompt.rstrip(". "), description) if p)
-        if not names_accent(line, voice):
+        if names_accent(line, voice):
+            prompt = f"{prompt.rstrip('. ')}. The accent stays light."
+        else:
             prompt = (
-                f"{prompt.rstrip('. ')}. Speaks with a {voice.default_accent} accent."
+                f"{prompt.rstrip('. ')}. Speaks with a light "
+                f"{voice.default_accent} accent."
             )
         prompt = f"{prompt.rstrip('. ')}. {pace or voice.default_pace}"
         if voice.steady:

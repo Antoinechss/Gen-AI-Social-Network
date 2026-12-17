@@ -5,12 +5,19 @@ import re
 from collections.abc import Iterator
 from uuid import UUID
 
+from genai_social.agents.reasoning.character import named_traits
+from genai_social.agents.reasoning.repetition import overused
 from genai_social.agents.schemas.memory import StoryState
 from tests.simulation.lab_run import Day, LabSimulation, PostRun, comment_ids
 from tests.simulation.lab_scenario import CommentLine, NudgeLine
 
 
-def render(sim: LabSimulation, header: list[str]) -> str:
+def render(
+    sim: LabSimulation,
+    header: list[str],
+    *,
+    form_watch: tuple[str, ...] | None = None,
+) -> str:
     persona = sim.persona
     lines = [
         f"# @{persona.core.handle} ({persona.core.display_name})",
@@ -20,6 +27,8 @@ def render(sim: LabSimulation, header: list[str]) -> str:
         f"{persona.core.bio}",
         "",
     ]
+    if form_watch is not None:
+        lines += _character(sim, form_watch)
     lines += _watch(sim)
     if sim.failures:
         lines += ["## Failures", "", *(f"- {f}" for f in sim.failures), ""]
@@ -171,6 +180,55 @@ def _story(before: StoryState | None, state: StoryState | None) -> list[str]:
     lines += [f"- thread: {t.title}: {t.note}" for t in state.side_threads]
     lines += [f"- next {n}: {i.idea}" for n, i in enumerate(state.outline, start=1)]
     return [*lines, ""]
+
+
+# --- A genial written from a form: is it still a person? (ADR 0054) ---
+
+
+def _character(sim: LabSimulation, watch: tuple[str, ...]) -> list[str]:
+    core, module = sim.persona.core, sim.persona.module
+    assert module.kind == "embodied"
+    texts = list(_texts(sim))
+    posts = [text for _, where, text in texts if where == "a post"]
+    replies = [text for _, where, text in texts if where == "a reply"]
+    lines = [
+        "## The character file, as written from the form",
+        "",
+        f"- Traits: {', '.join(core.personality_traits)}",
+        f"- How they talk: {module.spoken_style}",
+        f"- Goals: {' / '.join(core.goals)}",
+        f"- First ideas: {' / '.join(core.starter_post_ideas)}",
+        f"- Backstory: {module.backstory}",
+        "",
+        "## Still a person?",
+        "",
+        "What the form pushes, and how often it came out:",
+        "",
+    ]
+    for word in watch:
+        pattern = re.compile(rf"\b{re.escape(word)}", re.IGNORECASE)
+        lines.append(
+            f"- {word}: {sum(bool(pattern.search(t)) for t in posts)} of {len(posts)} "
+            f"posts, {sum(bool(pattern.search(t)) for t in replies)} of "
+            f"{len(replies)} replies"
+        )
+    traits = core.personality_traits
+    named = [
+        sum(bool(named_traits(t, traits)) for t in texts) for texts in (posts, replies)
+    ]
+    lines += [
+        "",
+        (
+            f"Posts naming a trait: {named[0]} of {len(posts)}. "
+            f"Replies naming one: {named[1]} of {len(replies)}."
+        ),
+        (
+            "Words and expressions in 3 or more posts: "
+            f"{', '.join(overused(posts, keep=(core.display_name,))) or 'none'}."
+        ),
+        "",
+    ]
+    return lines
 
 
 # --- The watch list ---

@@ -191,6 +191,10 @@ class PostPlan(BaseModel):
         default=(), description="Set by code: what this post must not show."
     )
 
+    avoid: tuple[str, ...] = Field(
+        default=(), description="Set by code: words and expressions not to use."
+    )
+
     @field_validator("hashtags")
     @classmethod
     def _check_unique_hashtags(cls, value: tuple[str, ...]) -> tuple[str, ...]:
@@ -437,6 +441,7 @@ class PublishRequest(BaseModel):
     shown: tuple[str, ...] = Field(
         default=(), description="The props and side characters this post showed."
     )
+    said: str = Field(default="", description="Its caption and spoken lines.")
 
 
 # --- Engage ---

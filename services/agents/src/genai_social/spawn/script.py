@@ -48,6 +48,8 @@ SYSTEM = (
     "fragments, never a list, never a CV.\n"
     "- Vary the openings: the {count} candidates start differently (a greeting and the name, the "
     "situation first, a question, a confession...), and at most one starts with 'Hey, I'm'.\n"
+    "- A whole person, never a caricature: at most one trait shows in a candidate and it is never "
+    "named; no catchphrase, tic or signature object, and an ordinary side is welcome.\n"
     "- Never 'welcome to my channel', never a catchphrase invented for the occasion, never a "
     "greeting that sounds like an assistant. Never name a real person, brand, company or product "
     "(a real city is fine).\n"

@@ -319,6 +319,7 @@ class ReflectionActivities:
                         "outline": (),
                         "follow_ups": (),
                         "recent_features": (),
+                        "recent_lines": (),
                         "place": None,
                         "place_country": None,
                     }

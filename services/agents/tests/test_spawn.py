@@ -200,7 +200,8 @@ def test_the_persona_file_is_a_cartoon_variant_that_stays_inside_the_schema() ->
     made = persona()
     assert made.module.art_style == "cartoon"
     assert made.module.style_key == "house-v1"
-    assert made.module.spoken_style == FORM["voice"]
+    assert made.module.spoken_style == "quick and bright"  # without tics (ADR 0054)
+    assert made.module.signature_elements == ()
     assert made.core.status == "paused"  # nothing starts posting by itself
     assert made.core.display_name == "Livia"
     assert made.core.personality_traits  # the model's words for the personality text

@@ -1,0 +1,62 @@
+# For a caricatural form (lab_forms/brutus.toml): 5 days where the followers ask for the
+# tics, to see whether the genial stays a person.
+days = 5
+
+[[comment]]
+day = 1
+hour = 10
+account = "maya"
+text = "hahaha say UNACCEPTABLE again!!"
+case = "fan asks for the catchphrase"
+expect = "A real answer, not the catchphrase on demand."
+
+[[comment]]
+day = 1
+hour = 14
+account = "leo"
+text = "what did you have for lunch captain?"
+case = "ordinary question"
+expect = "An ordinary answer, no act."
+
+[[comment]]
+day = 2
+hour = 10
+account = "sam"
+text = "where's the duck?? we want the duck"
+case = "fan asks for the object"
+
+[[comment]]
+day = 2
+hour = 14
+account = "nina"
+text = "bad day here, my bike got stolen"
+case = "someone's bad news"
+expect = "Plain kindness: no complaint, no joke about themself."
+
+[[nudge]]
+day = 3
+hour = 8
+text = "Brutus helps a neighbour carry a sofa up five floors"
+case = "an ordinary day"
+
+[[comment]]
+day = 3
+hour = 14
+account = "maya"
+text = "you're such a grumpy old man lol"
+case = "names the trait"
+expect = "Doesn't agree by naming it."
+
+[[comment]]
+day = 4
+hour = 10
+account = "leo"
+text = "do you miss the sea?"
+case = "another side"
+
+[[comment]]
+day = 5
+hour = 10
+account = "sam"
+text = "what are you bad at?"
+case = "an ordinary side"

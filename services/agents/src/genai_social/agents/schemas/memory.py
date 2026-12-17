@@ -290,6 +290,10 @@ class StoryState(BaseModel):
         default=(),
         description="What each of the last published posts showed, newest last.",
     )
+    recent_lines: tuple[str, ...] = Field(
+        default=(),
+        description="The words of each of the last published posts, newest last.",
+    )
     arc_history: tuple[ClosedArc, ...] = Field(
         default=(), description="Closed arcs, all kept."
     )

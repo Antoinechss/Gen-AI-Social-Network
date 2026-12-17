@@ -65,3 +65,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0051: A new genial's voice comes from a Kling clip of it speaking](0051-voices-from-a-kling-clip.md) | Accepted |
 | [0052: Every genial's voice is fast and engaging](0052-every-voice-is-fast-and-engaging.md) | Accepted |
 | [0053: What the first lab run changed](0053-what-the-first-lab-run-changed.md) | Accepted, amends 0050 |
+| [0054: A genial is a person, not a caricature](0054-no-caricatures.md) | Accepted, amends 0036 and 0053 |

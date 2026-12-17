@@ -72,6 +72,7 @@ async def _advance_story(
     today: date,
     nudged: bool,
     shown: tuple[str, ...],
+    said: str,
 ) -> None:
     """A post is canon once published: what it served leaves the story, and what a nudge
     brought in stays to be come back to. Pending and rejected posts never move it. Never
@@ -83,7 +84,14 @@ async def _advance_story(
         if version is not None:
             await deps.story.save_story_state(
                 persona.core.id,
-                published(version.state, plan, today, nudged=nudged, shown=shown),
+                published(
+                    version.state,
+                    plan,
+                    today,
+                    nudged=nudged,
+                    shown=shown,
+                    said=said,
+                ),
                 "post_published",
                 reason,
                 # What it was made from, so a later deletion still marks it stale.
@@ -133,6 +141,7 @@ async def on_post_approved(
         # In `soft` mode the plan may have ignored it: nothing came into the story.
         nudged=bool(request.nudge_ids) and deps.nudge_mode == "always",
         shown=request.shown,
+        said=request.said,
     )
     ctx = PipelineContext(persona=persona, plan=request.plan, publish_request=request)
     await LogLifeEvent(deps).run(ctx)
