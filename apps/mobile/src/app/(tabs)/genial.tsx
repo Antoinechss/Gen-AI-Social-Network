@@ -54,7 +54,9 @@ export default function MyGenialScreen() {
         keyExtractor={(genial) => genial.id}
         getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
         onMomentumScrollEnd={({ nativeEvent }) => onEnd(nativeEvent)}
-        renderItem={({ item }) => <MyGenialPage genial={item} width={width} />}
+        renderItem={({ item }) => (
+          <MyGenialPage genial={item} width={width} onRefresh={served.refetch} />
+        )}
       />
     </View>
   );

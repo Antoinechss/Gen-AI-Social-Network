@@ -89,6 +89,10 @@ export function putComment(
         replies: thread.replies.map((reply) => (reply.id === replacing ? comment : reply)),
       }));
     }
+    // Read again meanwhile, and already there.
+    if (threads.some((t) => t.id === comment.id || t.replies.some((r) => r.id === comment.id))) {
+      return old;
+    }
     if (comment.parent_id === null) {
       const thread = { ...comment, replies: [], replies_next_cursor: null };
       return {

@@ -41,8 +41,7 @@ export default function AgentFeedScreen() {
         hasNextPage={feed.hasNextPage}
         isFetchingNextPage={feed.isFetchingNextPage}
         fetchNextPage={() => void feed.fetchNextPage()}
-        refreshing={feed.isRefetching && !feed.isFetchingNextPage}
-        onRefresh={() => void feed.refetch()}
+        onRefresh={() => feed.refetch()}
       />
     </View>
   );

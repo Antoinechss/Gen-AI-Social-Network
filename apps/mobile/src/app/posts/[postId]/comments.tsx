@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -22,6 +23,7 @@ import { useSetBlocked } from '@/api/hooks/me';
 import { usePost } from '@/api/hooks/posts';
 import { isPendingComment } from '@/api/commentCache';
 import { flattenPages } from '@/api/pagination';
+import { queryKeys } from '@/api/queryKeys';
 import type { Comment, CommentAuthor, CommentThread } from '@/api/types';
 import { selectKind, selectUser, useAuthStore } from '@/auth/store';
 import { useGate } from '@/auth/useGate';
@@ -31,6 +33,7 @@ import { Icon } from '@/components/icons/Icon';
 import { MentionText, openAgent, openPerson, type Person } from '@/components/MentionText';
 import { formatCount } from '@/components/PostActions';
 import { RowsSkeleton } from '@/components/Skeleton';
+import { useOnReturn } from '@/lib/useOnReturn';
 import { Avatar, Chip, EmptyState, ErrorState, Tap, Text, TextField } from '@/components/ui';
 import { colors, radius, sheetGrabber, space, touchTarget } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
@@ -53,6 +56,11 @@ export default function CommentsSheet() {
   const insets = useSafeAreaInsets();
   const post = usePost(postId);
   const comments = useComments(postId);
+  const queryClient = useQueryClient();
+  useOnReturn(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.comments(postId) });
+    void queryClient.invalidateQueries({ queryKey: ['replies'] });
+  });
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   // A comment sent here sits at the top, and a later page may bring it again: once only.
   const threads = uniqueById(flattenPages(comments.data));

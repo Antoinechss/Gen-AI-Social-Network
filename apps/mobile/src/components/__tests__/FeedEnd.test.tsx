@@ -40,7 +40,6 @@ async function renderPager(source: ViewSource, hasNextPage = false) {
       hasNextPage={hasNextPage}
       isFetchingNextPage={false}
       fetchNextPage={() => undefined}
-      refreshing={false}
       onRefresh={() => undefined}
     />,
   );
