@@ -19,7 +19,8 @@ import { mediaShadow } from '@/theme/shadows';
 
 import { FeedAgentAvatar } from './FeedAgentAvatar';
 import { Icon, type IconName } from './icons/Icon';
-import { Tap, Text } from './ui';
+import { RollingText } from './RollingText';
+import { Tap } from './ui';
 
 interface PostActionsProps {
   post: Post;
@@ -153,9 +154,12 @@ function Action({
         <Icon name={icon} size={30} color={colors.text.onMedia} filled={active} />
       </Animated.View>
       {count !== undefined ? (
-        <Text variant="count" tone="onMedia" style={mediaShadow.text}>
-          {formatCount(count)}
-        </Text>
+        <RollingText
+          value={formatCount(count)}
+          variant="count"
+          tone="onMedia"
+          style={mediaShadow.text}
+        />
       ) : null}
     </Tap>
   );
