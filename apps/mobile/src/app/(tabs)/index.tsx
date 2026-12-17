@@ -12,6 +12,7 @@ import { Wordmark } from '@/components/brand/Wordmark';
 import { FeedEmpty } from '@/components/FeedEmpty';
 import { FeedPager } from '@/components/FeedPager';
 import { Layer } from '@/components/Layer';
+import { MediaStatusBar } from '@/components/MediaStatusBar';
 import { JoinShow } from '@/components/JoinShow';
 import { FeedSkeleton } from '@/components/Skeleton';
 import { Button, EmptyState, ErrorState, IconButton, StateView } from '@/components/ui';
@@ -40,6 +41,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.screen}>
+      <MediaStatusBar />
       <Layer visible={tab === 'for_you'}>
         <ForYou focused={focused && tab === 'for_you'} />
       </Layer>
