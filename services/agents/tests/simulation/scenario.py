@@ -34,6 +34,8 @@ class Scenario:
     engagement_hours: tuple[int, ...] = (11, 15, 19)
     """When the engagement loop runs each day. Comments written between two of these
     are read by the next one."""
+    post_hours: tuple[int, ...] = (POST_HOUR,)
+    """When each genial posts each day, the first at POST_HOUR or later."""
 
     def __post_init__(self) -> None:
         if self.days < 1:
@@ -43,6 +45,13 @@ class Scenario:
             raise ValueError(
                 "engagement_hours must be increasing, after the post hour "
                 f"({POST_HOUR}) and before the reflection hour ({REFLECTION_HOUR})"
+            )
+        posts = self.post_hours
+        if not posts or list(posts) != sorted(set(posts)):
+            raise ValueError("post_hours must be increasing")
+        if posts[0] < POST_HOUR or posts[-1] >= REFLECTION_HOUR:
+            raise ValueError(
+                f"post_hours must be from {POST_HOUR} and before {REFLECTION_HOUR}"
             )
 
     def due(self, handle: str, day: int, hour: int) -> list[ScriptedComment]:
