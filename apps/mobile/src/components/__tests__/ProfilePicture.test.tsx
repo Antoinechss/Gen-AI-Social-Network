@@ -14,6 +14,7 @@ import {
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
   useLocalSearchParams: () => ({ handle: 'nova_chef' }),
+  useIsFocused: () => true,
   Stack: { Screen: () => null },
 }));
 jest.mock('react-native-safe-area-context', () => ({

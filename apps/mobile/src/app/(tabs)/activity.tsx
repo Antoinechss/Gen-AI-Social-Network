@@ -8,6 +8,8 @@ import { ActivityRow } from '@/components/ActivityRow';
 import { JoinShow } from '@/components/JoinShow';
 import { RowsSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorState } from '@/components/ui';
+import { useOnReturn } from '@/lib/useOnReturn';
+import { usePullRefresh } from '@/lib/usePullRefresh';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 
 /** Activity: replies to your comments, likes on them, new posts from followed agents. */
@@ -21,6 +23,8 @@ function SignedInActivity() {
   const activity = useActivity();
   const list = useRef<FlatList>(null);
   useRetapScrollToTop(list);
+  const pull = usePullRefresh(activity.refetch);
+  useOnReturn(() => void activity.refetch());
   if (activity.isPending) return <RowsSkeleton />;
   if (activity.isError && !activity.data) {
     return <ErrorState error={activity.error} onRetry={() => activity.refetch()} />;
@@ -40,8 +44,8 @@ function SignedInActivity() {
       onEndReached={() => {
         if (activity.hasNextPage && !activity.isFetchingNextPage) void activity.fetchNextPage();
       }}
-      refreshing={activity.isRefetching && !activity.isFetchingNextPage}
-      onRefresh={() => void activity.refetch()}
+      refreshing={pull.refreshing}
+      onRefresh={pull.onRefresh}
     />
   );
 }

@@ -5,6 +5,8 @@ import { FlashList, type ViewToken, type FlashListRef } from '@shopify/flash-lis
 import { flattenPages } from '@/api/pagination';
 import type { Post, PostPage, ViewSource } from '@/api/types';
 import { prefetchImages, postImageUrls } from '@/lib/prefetch';
+import { useOnReturn } from '@/lib/useOnReturn';
+import { usePullRefresh } from '@/lib/usePullRefresh';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors } from '@/theme';
 
@@ -36,8 +38,13 @@ interface FeedPagerProps {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => void;
-  refreshing: boolean;
-  onRefresh: () => void;
+  /** Reads the feed again; resolves once it has. */
+  onRefresh: () => unknown;
+  /**
+   * With it, coming back to the app on the first post reads the feed again (Home). It gives
+   * that read up, for a reader who starts to move before it answers.
+   */
+  stopReturnRefresh?: () => void;
   /** The post to open on; the first one without it, or if it isn't there. */
   startAt?: string;
   /** The reader went past the first post. */
@@ -52,8 +59,8 @@ export function FeedPager({
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
-  refreshing,
   onRefresh,
+  stopReturnRefresh,
   startAt,
   onMoved,
 }: FeedPagerProps) {
@@ -73,6 +80,36 @@ export function FeedPager({
   const [atEnd, setAtEnd] = useState(false);
   const list = useRef<FlashListRef<Post>>(null);
   useRetapScrollToTop(list);
+
+  // A refresh from the first post shows the new first post. The list would rather keep the old
+  // one in view, with the new ones out of sight above it: so it is made again, at the top.
+  const [topWas, setTopWas] = useState<string | null>(null);
+  const [generation, setGeneration] = useState(0);
+  if (topWas !== null && posts[0] && posts[0].id !== topWas) {
+    setTopWas(null);
+    setGeneration((n) => n + 1);
+    setActiveIndex(startIndex);
+  }
+  const onFirst = activeIndex === 0 && !atEnd;
+  const refresh = () => {
+    if (onFirst) setTopWas(posts[0]?.id ?? null);
+    return onRefresh();
+  };
+  const pull = usePullRefresh(refresh);
+  const returning = useRef(false);
+  useOnReturn(() => {
+    if (!stopReturnRefresh || !onFirst) return;
+    returning.current = true;
+    void Promise.resolve(refresh()).finally(() => (returning.current = false));
+  });
+  // A finger on the feed: what is under it stays.
+  const onScrollBeginDrag = () => {
+    setTopWas(null);
+    if (returning.current) {
+      returning.current = false;
+      stopReturnRefresh?.();
+    }
+  };
 
   // Must stay the same function for the list's lifetime (FlashList doesn't support swapping it).
   const moved = useRef(onMoved);
@@ -108,6 +145,7 @@ export function FeedPager({
     >
       {height > 0 ? (
         <FlashList
+          key={generation}
           ref={list}
           data={posts}
           initialScrollIndex={startIndex}
@@ -146,8 +184,9 @@ export function FeedPager({
             setAtEnd(ends && event.nativeEvent.contentOffset.y > (posts.length - 0.5) * height)
           }
           scrollEventThrottle={32}
-          refreshing={refreshing}
-          onRefresh={onRefresh}
+          onScrollBeginDrag={onScrollBeginDrag}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
         />
       ) : null}
     </View>

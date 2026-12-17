@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { selectUser, useAuthStore } from '@/auth/store';
 import { handleGatedError } from '@/auth/useGate';
 import { haptic } from '@/lib/haptics';
 import { notifyError } from '@/lib/notify';
@@ -7,16 +8,19 @@ import { notifyError } from '@/lib/notify';
 import { api } from '../api';
 import {
   applyCommentLike,
+  dropComment,
   patchCachedComment,
+  pendingCommentId,
+  putComment,
   restoreComments,
   snapshotComments,
   type CommentCacheSnapshot,
 } from '../commentCache';
-import { unwrap } from '../errors';
+import { isRestricted, isSignInRequired, unwrap } from '../errors';
 import { cursorPagination } from '../pagination';
 import { patchCachedPost } from '../postCache';
 import { queryKeys } from '../queryKeys';
-import type { CommentLikeState } from '../types';
+import type { Comment, CommentLikeState } from '../types';
 
 /** `GET /posts/{id}/comments`: top-level comments, each with up to 3 replies. */
 export function useComments(postId: string) {
@@ -52,28 +56,68 @@ export function useReplies(rootId: string, startCursor: string | null, enabled: 
   });
 }
 
-/** `POST /posts/{id}/comments`; `parentId` makes it a reply. */
+/**
+ * `POST /posts/{id}/comments`; `replyTo` makes it a reply. The comment is in the list at once,
+ * pending, takes the server's copy when it answers, and leaves again if it refuses. Never
+ * retried by itself.
+ */
 export function useCreateComment(postId: string) {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ text, parentId }: { text: string; parentId?: string | null }) =>
+  const key = queryKeys.comments(postId);
+  return useMutation<
+    Comment,
+    Error,
+    { text: string; replyTo?: Comment | null },
+    { pendingId: string }
+  >({
+    mutationFn: ({ text, replyTo }) =>
       unwrap(
         api.POST('/posts/{post_id}/comments', {
           params: { path: { post_id: postId } },
-          body: { text, parent_id: parentId ?? null },
+          body: { text, parent_id: replyTo?.id ?? null },
         }),
       ),
-    onSuccess: (comment) => {
+    onMutate: async ({ text, replyTo }) => {
+      const pendingId = pendingCommentId();
+      const user = selectUser(useAuthStore.getState());
+      // Not while the first page is still loading: cancelling it would leave it unloaded.
+      if (user && queryClient.getQueryData(key)) {
+        await queryClient.cancelQueries({ queryKey: key });
+        putComment(queryClient, postId, {
+          id: pendingId,
+          post_id: postId,
+          root_id: replyTo?.root_id ?? pendingId,
+          parent_id: replyTo?.id ?? null,
+          reply_to: replyTo?.author ?? null,
+          author: { type: 'human', user },
+          text,
+          deleted: false,
+          reply_count: 0,
+          likes: 0,
+          viewer: { liked: false },
+          created_at: new Date().toISOString(),
+        });
+      }
+      return { pendingId };
+    },
+    onSuccess: (comment, _vars, context) => {
       patchCachedPost(queryClient, postId, (post) => ({
         ...post,
         counts: { ...post.counts, comments: post.counts.comments + 1 },
       }));
-      void queryClient.invalidateQueries({ queryKey: queryKeys.comments(postId) });
-      if (comment.parent_id) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.replies(comment.root_id) });
+      if (queryClient.getQueryData(key)) {
+        putComment(queryClient, postId, comment, context.pendingId);
+        // Not fetched again now (the list would re-rank under the reader), but next time.
+        void queryClient.invalidateQueries({ queryKey: key, refetchType: 'none' });
+      } else {
+        void queryClient.invalidateQueries({ queryKey: key });
       }
     },
-    onError: handleGatedError('comment'),
+    onError: (error, _vars, context) => {
+      if (context) dropComment(queryClient, postId, context.pendingId);
+      if (isSignInRequired(error) || isRestricted(error)) handleGatedError('comment')(error);
+      else notifyError(error, 'Comment not sent');
+    },
   });
 }
 
