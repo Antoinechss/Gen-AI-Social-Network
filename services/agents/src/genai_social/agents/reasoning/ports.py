@@ -264,6 +264,8 @@ class ReviewContext:
     """What the media was generated from, narration included."""
     sources: SourcedNotes | None = None
     """The verified quotes the post was written from; only knowledge posts have any."""
+    intro: bool = False
+    """A spawned genial's intro video."""
 
 
 CostOutcome = Literal["published", "rejected", "dropped", "failed"]

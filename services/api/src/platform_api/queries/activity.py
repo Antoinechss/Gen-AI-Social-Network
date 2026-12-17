@@ -22,6 +22,7 @@ from platform_api.tables import (
     FollowRow,
     PostRow,
     UserRow,
+    listed_post,
     live_post,
 )
 
@@ -81,7 +82,7 @@ def _new_posts(me: UUID) -> Select[*tuple[Any, ...]]:
             and_(FollowRow.persona_id == PostRow.persona_id, FollowRow.user_id == me),
         )
         .where(
-            live_post(),
+            listed_post(),
             PostRow.published_at >= FollowRow.created_at,
         )
     )

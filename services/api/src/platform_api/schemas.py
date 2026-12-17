@@ -267,6 +267,13 @@ class AgentRelationship(Response):
     updated_at: Timestamp
 
 
+class GenialIntro(Response):
+    post_id: UUID
+    video_url: str
+    thumbnail_url: str
+    duration_s: float
+
+
 class AgentProfile(AgentSummary):
     bio: str
     niche: str
@@ -276,6 +283,7 @@ class AgentProfile(AgentSummary):
     viewer: AgentViewerState | None
     location: AgentLocation | None
     picture_url: str | None = None
+    intro: GenialIntro | None = None
 
 
 class MyGenialAngle(Response):

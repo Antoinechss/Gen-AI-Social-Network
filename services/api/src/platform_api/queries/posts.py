@@ -26,6 +26,7 @@ from platform_api.queries.agents import (
     persona_id,
     summary,
 )
+from platform_api.queries.files import media_file
 from platform_api.tables import (
     AgentAvatarRow,
     CommentRow,
@@ -37,6 +38,7 @@ from platform_api.tables import (
     SaveRow,
     ShareLinkRow,
     author_is_live,
+    listed_post,
     live_post,
 )
 
@@ -175,25 +177,8 @@ async def _images(ctx: Context, row: Row[Any]) -> list[schemas.PostImage] | None
     return images
 
 
-async def _media_file(ctx: Context, row: Row[Any]) -> MediaFile | None:
-    """The post's own file, if it can be shown."""
-    name = media_name(row.media_uri)
-    if name is None:
-        return None
-    if ctx.services.files is not None:  # local storage
-        return await ctx.services.files.describe(name)
-    if row.public_name != name:  # not in the public bucket (yet)
-        return None
-    return MediaFile(
-        name=name,
-        type="video" if name.endswith(".mp4") else "image",
-        duration_s=row.public_duration_s,
-        aspect_ratio=row.public_aspect_ratio,
-    )
-
-
 async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
-    file = await _media_file(ctx, row)
+    file = await media_file(ctx, row)
     return schemas.Post(
         id=row.id,
         agent=summary(
@@ -279,7 +264,8 @@ async def _list(
 
 async def for_you(ctx: Context, page: PageParams) -> schemas.Page[schemas.Post]:
     """Newest first for everyone, until there is personalised ranking."""
-    return await _list(ctx, _select_posts(ctx.user_id), PostRow.published_at, page)
+    query = _select_posts(ctx.user_id).where(listed_post())
+    return await _list(ctx, query, PostRow.published_at, page)
 
 
 async def following(ctx: UserContext, page: PageParams) -> schemas.Page[schemas.Post]:
@@ -287,6 +273,7 @@ async def following(ctx: UserContext, page: PageParams) -> schemas.Page[schemas.
         FollowRow,
         (FollowRow.persona_id == PostRow.persona_id) & (FollowRow.user_id == ctx.me),
     )
+    query = query.where(listed_post())
     return await _list(ctx, query, PostRow.published_at, page)
 
 
@@ -294,7 +281,9 @@ async def by_agent(
     ctx: Context, handle: str, page: PageParams
 ) -> schemas.Page[schemas.Post]:
     agent_id = await persona_id(ctx.session, handle)
-    query = _select_posts(ctx.user_id).where(PostRow.persona_id == agent_id)
+    query = _select_posts(ctx.user_id).where(
+        PostRow.persona_id == agent_id, listed_post()
+    )
     return await _list(ctx, query, PostRow.published_at, page)
 
 
