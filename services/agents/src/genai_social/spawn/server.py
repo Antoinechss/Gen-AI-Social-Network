@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 
 from genai_social.container import _flush, build_llm, build_storage, build_tracer
@@ -26,14 +27,20 @@ from genai_social.spawn.fakes import (
     FakeSpawnLLM,
     FakeSpawnMedia,
     FakeVoiceDesigner,
+    fake_speech,
 )
 from genai_social.spawn.importer import Importer, UnbuiltImporter
 from genai_social.spawn.importing import SpawnImporter
 from genai_social.spawn.pg_store import PostgresSpawnStore
 from genai_social.spawn.phases import SpawnPhases
 from genai_social.spawn.pipeline import Spawner
+from genai_social.spawn.speech import extract_speech
 from genai_social.spawn.style import Subject, load_style
 from genai_social.spawn.sweep import SpawnSweeper
+
+
+def _voice_kind(settings: Settings) -> Literal["samples", "clip"]:
+    return "clip" if settings.spawn_voice == "kling" else "samples"
 
 
 class NeverJudge:
@@ -133,6 +140,8 @@ class SpawnRuntime:
                 storage=storage,
                 store=store,
                 costs=Costs(),
+                voice_kind=_voice_kind(settings),
+                speech=fake_speech(),
                 designer=lambda run_id: FakeVoiceDesigner(store.folder(run_id)),
             )
         return self._real(spawn_id, config, style, store, storage, real_llm, real_media)
@@ -247,6 +256,8 @@ class SpawnRuntime:
             store=store,
             costs=calls,
             persona_assets=settings.assets_dir,
+            voice_kind=_voice_kind(settings),
+            speech=extract_speech if real_media else fake_speech(),
             designer=designer_for,  # type: ignore[arg-type]
             look_check=(
                 (lambda run_id: LlmLookCheck(llm, media_for(run_id)))  # type: ignore[arg-type]

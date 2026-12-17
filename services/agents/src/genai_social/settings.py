@@ -164,7 +164,7 @@ class Settings(BaseSettings):
     alerts_digest: Literal["off", "daily"] = "off"
     """GENAI_ALERTS_DIGEST: `daily` sends one summary each morning (UTC) besides the alerts."""
 
-    spawn_hold_usd: Decimal = Field(default=Decimal("2.75"), gt=0)
+    spawn_hold_usd: Decimal = Field(default=Decimal("3.10"), gt=0)
     """GENAI_SPAWN_HOLD_USD: what is kept in the pool when a spawn's look and voice are picked
     (the worst case of what is left to make: the intro's music track, USD 0.15, is included,
     ADR 0046), so that the spawner never fails on a cap."""
@@ -174,7 +174,11 @@ class Settings(BaseSettings):
     the cap plus this."""
     spawn_max_running: int = Field(default=3, ge=1)
     """GENAI_SPAWN_MAX_RUNNING: spawns whose phase runs at the same time, overall."""
-    spawn_cap_usd: Decimal = Field(default=Decimal(4), gt=0)
+    spawn_voice: Literal["elevenlabs", "kling"] = "elevenlabs"
+    """GENAI_SPAWN_VOICE: what a new spawned genial's voice is made from. `elevenlabs`: three
+    designed samples (ADR 0036). `kling`: a video of it speaking, made once its look is picked
+    (ADR 0051), for an app that has that screen. A spawn keeps the kind it started with."""
+    spawn_cap_usd: Decimal = Field(default=Decimal("7.5"), gt=0)
     """GENAI_SPAWN_CAP_USD: the most one spawn may cost in USD, all its calls together."""
     spawned_monthly_eur: Decimal = Field(default=Decimal("0.50"), ge=0)
     """GENAI_SPAWNED_MONTHLY_EUR: what a spawned genial's daily life (replies, reflection)

@@ -73,6 +73,13 @@ def _checked(
     ]
 
 
+def _clip(run: SpawnRun | None, settings: Settings) -> bool:
+    """A run keeps its kind of voice; a new one takes the setting's."""
+    if run is not None:
+        return run.voice_kind == "clip"
+    return settings.spawn_voice == "kling"
+
+
 def image_models(media: ProviderConfig, config: SpawnConfig) -> tuple[str, str]:
     """(new images, images from a reference): the LoRA's when the style is the LoRA."""
     if (
@@ -125,6 +132,15 @@ def estimate(
             _fal(prices, from_reference, Units(images=1), "reference angles", count)
         )
         lines += _checked(models, prices, from_reference, count, real_llm, "angle")
+    elif command == "voices" and _clip(run, settings):
+        if real_llm and (run is None or not run.voice_text):
+            lines.append(
+                models("SpawnVoiceLine", "cheap", "write the line the clip says")
+            )
+        if real_media:
+            length = Units(audio_seconds=Decimal(config.voice.clip.seconds))
+            video = media.video_with_references
+            lines.append(_fal(prices, video, length, "one voice clip", 1))
     elif command == "voices" and real_media and media.voice_design:
         units = Units(
             characters=config.voice.line_max_chars

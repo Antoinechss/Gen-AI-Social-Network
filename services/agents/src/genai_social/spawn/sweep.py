@@ -18,6 +18,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import null, or_, select, update
@@ -96,7 +97,7 @@ class SpawnSweeper:
             ):
                 rows = (
                     await session.execute(
-                        select(table.id, table.media_uri)
+                        select(table.id, *_files(table))
                         .join(SpawnRow, SpawnRow.id == table.spawn_id)
                         .where(
                             table.spawn_id.in_(ended),
@@ -105,13 +106,14 @@ class SpawnSweeper:
                         )
                     )
                 ).all()
-                for row_id, uri in rows:
-                    if uri:
-                        self._storage.delete(uri)
-                        deleted += 1
+                for _, *uris in rows:
+                    for uri in uris:
+                        if uri:
+                            self._storage.delete(uri)
+                            deleted += 1
                 await session.execute(
                     update(table)
-                    .where(table.id.in_([row_id for row_id, _ in rows]))
+                    .where(table.id.in_([row[0] for row in rows]))
                     .values(deleted_at=now)
                 )
         return deleted
@@ -130,6 +132,13 @@ class SpawnSweeper:
                 .values(form=null(), state=null(), form_blanked_at=now)
             )
         return int(done.rowcount or 0)  # type: ignore[attr-defined]
+
+
+def _files(table: type[SpawnLookRow] | type[SpawnVoiceRow]) -> list[Any]:
+    """The columns of a candidate that name a file: a voice clip has its video too."""
+    if table is SpawnVoiceRow:
+        return [SpawnVoiceRow.media_uri, SpawnVoiceRow.video_uri]
+    return [table.media_uri]
 
 
 def _uuid(name: str) -> bool:

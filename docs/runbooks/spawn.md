@@ -44,6 +44,24 @@ persona: the global caps). The report lists what each step cost.
 - `moderation`: the form goes to the judge as a `spawn` form (ADR 0038) and **fails closed**: a judge
   that is off, down or over its daily cap refuses; a `queue` needs a person's look (no run).
 
+## A voice from a clip (ADR 0051)
+
+With `GENAI_SPAWN_VOICE=kling`, a new run's voice is taken from a video of the genial
+speaking, not designed. The order changes: the look is picked first.
+
+```bash
+uv run spawn looks && uv run spawn pick 2
+uv run spawn voices              # one 6 s video of the picked look saying one line (about USD 0.94)
+uv run spawn report              # watch it
+uv run spawn voices --again      # a new voice, with another delivery: 3 clips in all
+uv run spawn pick-voice 1        # refused if the clip has under 5 s of speech
+uv run spawn angles && uv run spawn approve-voice --by NAME && uv run spawn intro
+```
+
+Paid commands take `--paid --max-usd` as usual, and print their estimate without them. The
+setting is read when the run is made; a run keeps its kind. In the app the same steps are:
+pick the look, watch the clip, "Keep this voice" or "New voice" (twice).
+
 ## Style
 
 **The spawn style is the trained LoRA** (`[style] kind = "lora"`, `[style.lora]` in `config/spawn.toml`: trigger `gnl-style`, scale 1.0, and a short template with no style words, ADR 0045: character line, pose, a real place from the persona's city, off-centre, framing). The three looks are three places, poses and framings; the angles follow the picked look's place. Its weights' URL is `GENAI_STYLE_LORA_URL` in the environment (the owner sets it by hand: never in the repository, a test or an ADR); without it the spawn commands, a spawn's phases and the first photo of a spawned genial refuse (`StyleNotReady`); the worker itself starts. Going live: [spawn-go-live.md](spawn-go-live.md). Videos are made by Kling, which the LoRA doesn't touch: they get the house line. `kind = "house"` rolls back to the prompt-only style.

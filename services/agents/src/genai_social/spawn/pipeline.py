@@ -11,8 +11,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, NamedTuple, Protocol
-from uuid import UUID
+from typing import Literal, NamedTuple, Protocol, cast
+from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
@@ -24,6 +24,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import VoiceProfile
 from genai_social.media.client import WORK_KEY
 from genai_social.media.storage import MediaStorage
+from genai_social.music.audio import AudioError
 from genai_social.music.config import music_config
 from genai_social.music.mixer import Shot as MixShot
 from genai_social.music.service import MixRequest, MusicService
@@ -53,8 +54,14 @@ from genai_social.spawn.run import (
     spawn_uuid,
 )
 from genai_social.spawn.script import write_monologue
+from genai_social.spawn.speech import extract_speech
 from genai_social.spawn.style import StyleStep, Subject
-from genai_social.spawn.voice_line import asks_for_slow, names_accent, write_line
+from genai_social.spawn.voice_line import (
+    asks_for_slow,
+    names_accent,
+    write_clip_line,
+    write_line,
+)
 from genai_social.spawn.voices import VoiceDesigner
 
 logger = logging.getLogger(__name__)
@@ -85,6 +92,16 @@ class CostSource(Protocol):
     """Which spawn is paying: the ledger counts it in the spawn pool."""
 
 
+class ClipMedia(Protocol):
+    """What a voice from a clip asks of the media client (ADR 0051)."""
+
+    async def voice_clip(
+        self, prompt: str, *, start: str, seconds: int, persona: Persona, step: str
+    ) -> str: ...
+
+    async def ensure_voice(self, persona: Persona, *, step: str) -> None: ...
+
+
 class ImageMade(NamedTuple):
     prompt: str
     uri: str
@@ -108,6 +125,10 @@ class Spawner:
     taken_handles: Collection[str] = field(default_factory=tuple)
     clip_seconds: Callable[[Path], float | None] = lambda path: None
     """How long a voice clip is, if it can be told (ffprobe): None skips the check."""
+    voice_kind: Literal["samples", "clip"] = "samples"
+    """What a new run's voice is made from (GENAI_SPAWN_VOICE). A run keeps its own."""
+    speech: Callable[[Path, Path], float] = extract_speech
+    """Takes a clip's speech out of its video, and says how many seconds there are."""
     designer: Callable[[str], VoiceDesigner] | None = None
     """The voice designer of a run (by its id), with its jobs in its folder."""
     look_check: Callable[[str], LookCheck] | None = None
@@ -181,6 +202,7 @@ class Spawner:
             moderation=ModerationRecord(tier="publish", judged_at=judged_at),
             persona=persona,
             look_settings=list(draft.look_settings),
+            voice_kind=self.voice_kind,
         )
         await self._settle(run)
         return run
@@ -511,7 +533,11 @@ class Spawner:
         spawner listens and picks one (`pick_voice`). `again` pays for a new call; a
         step that is done is never paid twice. `attempt` (the server's phase number) is the
         attempt itself instead of one more than the last: the phase that asks for new voices
-        can be run again by Temporal and then continues the same job."""
+        can be run again by Temporal and then continues the same job.
+
+        A `clip` run makes one clip instead (ADR 0051), and keeps the earlier ones."""
+        if run.voice_kind == "clip":
+            return await self._clip(run, again=again, attempt=attempt)
         if self.designer is None:
             raise StepError("this backend can't design a voice")
         if run.voice is not None:
@@ -553,6 +579,107 @@ class Spawner:
             await self._settle(run)
         return run
 
+    async def _clip(
+        self, run: SpawnRun, *, again: bool, attempt: int | None
+    ) -> SpawnRun:
+        """One video of the genial saying one line, from its picked look, and the speech
+        taken out of it. Each new one has the next delivery, and there are `tries` in all.
+        Run again for the same attempt, it continues that clip and never pays twice."""
+        config = self.config.voice.clip
+        if run.picked is None:
+            raise StepError("a clip is made from the picked look: `spawn pick N` first")
+        if run.voice is not None:
+            raise StepError("a voice is picked already")
+        if attempt is not None:
+            run.attempts["voices"] = attempt
+        elif again:
+            self._new_attempt(run, "voices")
+        elif run.voice_options:
+            raise StepError("the clip is made: pick it, or pass --again")
+        number = run.attempts.get("voices", 0)
+        if number not in run.clip_attempts:
+            if len(run.clip_attempts) >= config.tries:
+                raise StepError(f"there are {config.tries} clips in all")
+            run.clip_attempts.append(number)
+        position = run.clip_attempts.index(number) + 1
+        if any(option.index == position for option in run.voice_options):
+            return run  # made already
+        self._paying(run, "voices")
+        try:
+            if not run.voice_text:
+                run.voice_text = await write_clip_line(
+                    self.llm, run.persona, run.form, self.config.voice
+                )
+            await self._settle(
+                run
+            )  # the line and the attempt, before the video is paid
+            delivery = config.deliveries[(position - 1) % len(config.deliveries)]
+            look = next(o for o in run.looks if o.index == run.picked)
+            media = cast(ClipMedia, self.media_for(run.run_id))
+            with self._keyed(run, "voices", "clip"):
+                video = await media.voice_clip(
+                    self._clip_prompt(run, delivery),
+                    start=look.media_uri,
+                    seconds=config.seconds,
+                    persona=run.persona,
+                    step="SpawnVoiceClip",
+                )
+            run.voice_options = [
+                *run.voice_options,
+                await self._heard(run, position, video),
+            ]
+        finally:
+            await self._settle(run)
+        return run
+
+    async def _heard(self, run: SpawnRun, position: int, video: str) -> VoiceOption:
+        """The clip's speech, kept as the candidate voice."""
+        option_id = uuid4()
+        name = f"voices/clip{position}.mp3"
+        target = self.store.folder(run.run_id) / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            seconds = await asyncio.to_thread(
+                self.speech, self.storage.path(video), target
+            )
+        except AudioError as problem:
+            raise StepError(f"the clip's sound can't be read: {problem}") from problem
+        return self._stored(
+            run,
+            VoiceOption(
+                id=option_id,
+                index=position,
+                model="kling-clip",
+                clip=name,
+                seconds=seconds,
+                video_uri=video,
+                keepable=seconds >= self.config.voice.clip.min_speech_s,
+            ),
+        )
+
+    def _clip_prompt(self, run: SpawnRun, delivery: str) -> str:
+        return (
+            f"{self.style.video_line()}. The character in the first image "
+            f"({FICTIONAL_PERSON}) looks into the camera and says: "
+            f'"{run.voice_text}"\n'
+            f"Voice: {self._voice_prompt(run, pace=delivery)}\n"
+            "A quiet room: this one voice only, no music, no other sounds. "
+            "The camera does not move."
+        )
+
+    async def ensure_voice(self, run: SpawnRun) -> None:
+        """A clip's voice is created right after the pick, before anything else is paid
+        for (ADR 0051): from the audio the person kept, once."""
+        if run.voice_kind != "clip" or run.voice is None:
+            return
+        self._paying(run, "voices")
+        try:
+            with self._keyed(run, "voice", "create"):
+                media = cast(ClipMedia, self.media_for(run.run_id))
+                await media.ensure_voice(run.persona, step="SpawnVoice")
+        finally:
+            await self._settle(run)
+
     def _stored(self, run: SpawnRun, option: VoiceOption) -> VoiceOption:
         """Keep the sample in our media storage (the API serves it from there), and its
         digest: the voice approval is bound to exactly these bytes."""
@@ -592,6 +719,8 @@ class Spawner:
         option = next((o for o in run.voice_options if o.index == number), None)
         if option is None:
             raise StepError(f"there is no sample {number}: `spawn voices` makes them")
+        if not option.keepable:
+            raise StepError("this clip has too little speech: ask for a new one")
         await self.attach_voice(
             run,
             self.store.folder(run.run_id) / option.clip,
@@ -601,14 +730,14 @@ class Spawner:
         await self.store.save(run)
         return run
 
-    def _voice_prompt(self, run: SpawnRun) -> str:
+    def _voice_prompt(self, run: SpawnRun, pace: str = "") -> str:
         """The age and gender, then the person's own voice line; the persona file's
         longer description is added when that is too short for the model (20
         characters). Always states an accent (the person's own if the voice line names one,
         else the default: eleven-v3 picks one at random, and gave an Indian accent to the
         first real spawn) and a pace and energy, unless the line explicitly asks for a slow,
         sleepy or whispered voice (eleven-v3 exaggerates the adjectives: "low, calm,
-        unhurried" came out sleepy)."""
+        unhurried" came out sleepy). A clip's `pace` is its delivery, always stated."""
         voice = self.config.voice
         lead = who(run.form)
         line = run.form.voice.strip()
@@ -619,7 +748,9 @@ class Spawner:
             prompt = (
                 f"{prompt.rstrip('. ')}. Speaks with a {voice.default_accent} accent."
             )
-        if not asks_for_slow(line, voice):
+        if pace:
+            prompt = f"{prompt.rstrip('. ')}. {pace}"
+        elif not asks_for_slow(line, voice):
             prompt = f"{prompt.rstrip('. ')}. {voice.default_pace}"
         if voice.steady:
             prompt = f"{prompt.rstrip('. ')}. {voice.steady}"

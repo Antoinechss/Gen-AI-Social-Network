@@ -226,6 +226,9 @@ class PaidMediaClient(ABC):
     def _build_music(self, prompt: str) -> Request:
         raise StepFailed(f"{self.provider} can't make music")
 
+    def _build_clip(self, prompt: str, start: Asset, seconds: int) -> Request:
+        raise StepFailed(f"{self.provider} can't make voice clips")
+
     @abstractmethod
     async def _submit(self, request: Request) -> dict[str, str]:
         """Send it, and return how to find it. Raises NotSent or NoAnswer, or
@@ -284,7 +287,7 @@ class PaidMediaClient(ABC):
         name = f"{key}/media/{part}" if part else f"{key}/media"
         job = await self._run(name, request, persona, step)
         if job.media_uri is None:
-            job = await self._store(job, spec)
+            job = await self._store(job, video=spec.media_type == "video")
         assert job.media_uri is not None  # just stored
         return job.media_uri
 
@@ -298,6 +301,35 @@ class PaidMediaClient(ABC):
             job = await self._store_audio(job)
         assert job.media_uri is not None  # just stored
         return job.media_uri
+
+    async def voice_clip(
+        self, prompt: str, *, start: str, seconds: int, persona: Persona, step: str
+    ) -> str:
+        """A short video of a character speaking, from its picture (`start`, our own URI),
+        in a voice the model makes from the prompt: what its voice is then taken from
+        (ADR 0051). A paid job like any other: saved before it is sent, never sent twice."""
+        if FICTIONAL_PERSON not in prompt:
+            raise StepFailed("the prompt doesn't say that the character is fictional")
+        path = await asyncio.to_thread(self._storage.path, start)
+        image = Asset(path, await asyncio.to_thread(path.read_bytes))
+        request = self._build_clip(prompt, image, seconds)
+        self._check(request)
+        job = await self._run(f"{_work_key()}/clip", request, persona, step)
+        if job.media_uri is None:
+            job = await self._store(job, video=True)
+        assert job.media_uri is not None  # just stored
+        return job.media_uri
+
+    async def ensure_voice(self, persona: Persona, *, step: str) -> None:
+        """Make the persona's voice from its clip now, if there is none yet (it needs the
+        approval, like any creation)."""
+        voice = persona.module.voice
+        if voice is None or voice.clip is None or self._config.voice is None:
+            raise StepFailed(
+                f"{self.provider} can't make @{persona.core.handle}'s voice"
+            )
+        clip = self._asset(voice.clip, persona)
+        await self._voice_id(_work_key(), clip, persona, step)
 
     async def preview(self, media_uri: str) -> tuple[MediaImage, ...]:
         if media_uri.startswith(PLACEHOLDER_SCHEME):  # from before real media
@@ -564,7 +596,7 @@ class PaidMediaClient(ABC):
 
     # --- Our copy ---
 
-    async def _store(self, job: MediaJob, spec: GenerationSpec) -> MediaJob:
+    async def _store(self, job: MediaJob, *, video: bool) -> MediaJob:
         assert job.output is not None  # it's generated
         error: StepFailed | TransientError | None = None
         with self._storage.incoming() as path:
@@ -583,14 +615,13 @@ class PaidMediaClient(ABC):
             if error:
                 raise error
             extension = await asyncio.to_thread(extension_of, path)
-            if extension is None or (extension == "mp4") != (
-                spec.media_type == "video"
-            ):
-                raise StepFailed(f"{job.provider} didn't return a {spec.media_type}")
-            if spec.media_type == "video":
+            if extension is None or (extension == "mp4") != video:
+                kind = "video" if video else "image"
+                raise StepFailed(f"{job.provider} didn't return a {kind}")
+            if video:
                 await self._check_video(job, path)
             # Before it's saved, so the critique sees what will be published.
-            await self._frames.roughen(path, spec.media_type == "video", job.persona_id)
+            await self._frames.roughen(path, video, job.persona_id)
             uri = await asyncio.to_thread(
                 self._storage.save, path, f"{job.call_id}.{extension}"
             )

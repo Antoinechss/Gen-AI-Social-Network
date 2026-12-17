@@ -52,6 +52,7 @@ class PostgresSpawnStore:
             if row is None:
                 raise NoSuchRun(f"no run {run.run_id}")
             row.state = run.model_dump(mode="json")
+            row.voice_kind = run.voice_kind
             row.updated_at = datetime.now(UTC)
             await self._looks(session, run, spawn_id)
             await self._voices(session, run, spawn_id)
@@ -64,6 +65,7 @@ class PostgresSpawnStore:
         uris = [look.media_uri for look in run.looks]
         uris += [angle.media_uri for angle in run.angles]
         uris += [option.media_uri for option in run.voice_options if option.media_uri]
+        uris += [option.video_uri for option in run.voice_options if option.video_uri]
         if run.intro is not None:
             uris.append(run.intro.media_uri)
         path = self.folder(run.run_id) / URIS
@@ -127,5 +129,7 @@ class PostgresSpawnStore:
                         media_uri=option.media_uri,
                         seconds=option.seconds,
                         clip_sha256=option.sha256,
+                        video_uri=option.video_uri or None,
+                        keepable=option.keepable,
                     )
                 )

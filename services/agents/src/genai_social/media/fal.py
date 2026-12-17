@@ -273,6 +273,21 @@ class FalMediaClient(PaidMediaClient):
         }
         return Request("music", self._config.music, body, Units(requests=1))
 
+    def _build_clip(self, prompt: str, start: Asset, seconds: int) -> Request:
+        """The video endpoint posts use, with a first image instead of an element: nobody's
+        reference set exists yet. No voice id: the voice is the model's, from the prompt."""
+        body: dict[str, Any] = {
+            "prompt": prompt,
+            "start_image_url": data_uri(start),
+            "duration": seconds,
+            "resolution": VIDEO_RESOLUTION,
+            "aspect_ratio": VIDEO_ASPECT_RATIO,
+            "hdr": False,
+            "keep_audio": False,
+        }
+        units = Units(audio_seconds=Decimal(seconds))
+        return Request("video", self._config.video_with_references, body, units)
+
     def _build_voice(self, clip: Asset) -> Request:
         if self._config.voice is None:
             return super()._build_voice(clip)

@@ -102,13 +102,21 @@ def write_report(run: SpawnRun, store: RunStorage, storage: MediaStorage) -> Pat
             name = f"voice{option.index}.mp3"
             shutil.copyfile(store.folder(run.run_id) / option.clip, folder / name)
             mark = " (picked)" if run.voice_picked == option.index else ""
+            watch = ""
+            if option.video_uri:  # a clip: the video, and whether it can be kept
+                video = media(option.video_uri, f"clip{option.index}.mp4")
+                watch = (
+                    f"<td><video controls preload=none width=240 src='{video}'></video>"
+                )
+                if not option.keepable:
+                    mark += " (too little speech)"
             rows += (
-                f"<tr><th>{option.index}{mark}"
+                f"<tr><th>{option.index}{mark}{watch}"
                 f"<td><audio controls preload=none src='{name}'></audio>"
-                f"<td>{option.seconds:.0f} s"
+                f"<td>{option.seconds:.1f} s"
             )
         parts.append(
-            f"<h2>5. Voice samples</h2><p class=cost>{_usd(run.cost_of('voices'))}. "
+            f"<h2>5. Voice {'clips' if run.voice_kind == 'clip' else 'samples'}</h2><p class=cost>{_usd(run.cost_of('voices'))}. "
             f"Made by {escape(run.voice_options[0].model)}.</p>"
             f"<div class=scroll><table>{rows}</table></div>"
         )

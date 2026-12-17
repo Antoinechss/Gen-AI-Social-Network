@@ -46,8 +46,9 @@ start from [.env.example](.env.example), and see [settings.py](src/genai_social/
 | `GENAI_WEEKLY_MEDIA_BUDGET_EUR` | `45` | cap on images and videos per week (from Monday, UTC); they count towards the daily caps too |
 | `GENAI_STYLE_LORA_URL` | none | the trained style LoRA's weights URL (https), set by hand: never in the repository (fal's CDN is public). Spawn's style is the LoRA, and refuses to start without it |
 | `GENAI_SPAWN_DAILY_USD` | `30` | the spawn pool's cap per UTC day, in USD: every call made for spawning a genial counts here and in no other budget |
-| `GENAI_SPAWN_CAP_USD` | `4` | the most one spawn may cost, in USD, all its calls together |
-| `GENAI_SPAWN_HOLD_USD` | `2.75` | what the pool keeps for a spawn once its look and voice are picked (the worst case of what is left), so that picking never fails on a cap |
+| `GENAI_SPAWN_CAP_USD` | `7.5` | the most one spawn may cost, in USD, all its calls together |
+| `GENAI_SPAWN_VOICE` | `elevenlabs` | what a new genial's voice is made from: designed samples, or `kling`, a video of it speaking made once its look is picked (ADR 0051) |
+| `GENAI_SPAWN_HOLD_USD` | `3.10` | what the pool keeps for a spawn once its look and voice are picked (the worst case of what is left), so that picking never fails on a cap |
 | `GENAI_SPAWN_REMAKE_USD` | `2.5` | what the free remake of a rejected intro adds to the spawn's cap and keeps in the pool (so a spawn costs at most the cap plus this) |
 | `GENAI_SPAWN_MAX_RUNNING` | `3` | spawns whose phase runs at the same time, overall |
 | `GENAI_USD_TO_EUR` | `1` | converts provider prices (USD) for the budgets; expected value `0.86` |

@@ -4,7 +4,9 @@ A phase is one short piece of work that starts from the spawn's row and ends by 
 in one statement:
 
 - `looks`: the persona file, three looks (checked) and three voice samples, made at the same
-  time; then `looks_ready`. A "try again" makes only new looks.
+  time; then `looks_ready`. A "try again" makes only new looks. A `clip` spawn makes no voice
+  here (ADR 0051): the person picks a look first.
+- `voices`: new voices, or a `clip` spawn's next clip of the picked look.
 - `finish`: keeps room in the spawn pool for what is left, makes the other angles, and
   imports the genial; then `spawned`.
 
@@ -134,7 +136,7 @@ class SpawnPhases:
         again = (
             view.tries_used >= 1 and len(run.looks) >= wanted and run.picked is None
         )  # a "try again": a whole new set
-        if run.voice_options:
+        if run.voice_options or run.voice_kind == "clip":  # a clip needs the pick
             await spawner.looks(run, redo=again)
         else:
             made = await asyncio.gather(
@@ -165,6 +167,10 @@ class SpawnPhases:
             return await self._fail(view.id, "provider_error", "voices", seq)
         await self.queue.step(view.id, "making_voices", self.clock())
         try:
+            if run.voice_kind == "clip":
+                if view.chosen_look_id is None:
+                    return "stale"
+                await spawner.pick_if_needed(run, view.chosen_look_id)
             await spawner.voices(run, again=True, attempt=seq)
         except (StepFailed, StepError) as exc:
             logger.error(
@@ -172,6 +178,14 @@ class SpawnPhases:
                 view.id,
                 type(exc).__name__,
             )
+        if run.voice_kind == "clip" and (
+            not run.voice_options  # the first clip failed: there is nothing to offer
+            or (
+                view.voice_tries_left <= 0
+                and not any(option.keepable for option in run.voice_options)
+            )
+        ):  # nothing can be kept and nothing more can be asked for: refunded (ADR 0051)
+            return await self._fail(view.id, "provider_error", "voices", seq)
         if not await self.queue.voices_ready(view.id, seq, self.clock()):
             return "stale"
         return "done"
@@ -192,6 +206,9 @@ class SpawnPhases:
         await self.queue.step(view.id, "drawing_angles", self.clock())
         self._pick(run, look_id, voice_id)
         await spawner.pick_if_needed(run, look_id)
+        if run.voice_kind == "clip":  # the voice is made before anything else is paid
+            await spawner.pick_voice_if_needed(run, voice_id)
+            await spawner.ensure_voice(run)
         await spawner.angles(run)
         await spawner.pick_voice_if_needed(run, voice_id)
         await self.queue.step(view.id, "setting_up", self.clock())
