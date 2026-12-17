@@ -21,6 +21,7 @@ from genai_social.agents.reasoning.storyline import (
     closes_today,
     drop_published,
     needs_new_arc,
+    not_yet_happened,
     seed_state,
 )
 from genai_social.agents.schemas.engagement import (
@@ -101,7 +102,9 @@ STORY_RULES = (
     "specific: say what is won or lost and what stands in the way, never 'whether it "
     "works out'. Keep the outline items that are still valid, in order, and only change "
     "what was already published or no longer fits. Each outline item is one post, in "
-    "one plain sentence. " + SIMPLE_STORY
+    "one plain sentence. The outline is a plan: none of it has happened until it is "
+    "listed as already published, so the arc and the side threads never tell it as if "
+    "it had. " + SIMPLE_STORY
 )
 
 
@@ -329,8 +332,12 @@ class ReflectionActivities:
                 output_type=StoryUpdate,
                 validation_context={SPECIFIC_ARCS_KEY: True},
             )
+            threads = not_yet_happened(update.side_threads, update.outline, published)
             update = update.model_copy(
-                update={"outline": drop_published(update.outline, published)}
+                update={
+                    "side_threads": threads,
+                    "outline": drop_published(update.outline, published),
+                }
             )
             status = checked_status(update.public_status) if shown else None
             if shown and status:
