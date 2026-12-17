@@ -64,7 +64,7 @@ jest.mock('expo-haptics', () => ({
 }));
 
 // In-memory expo-file-system (the native module isn't available under Jest): just what the
-// feed cache uses.
+// feed cache and the kept spawn look use.
 jest.mock('expo-file-system', () => {
   const files = new Map<string, string>();
   class File {
@@ -78,6 +78,10 @@ jest.mock('expo-file-system', () => {
     create() {
       if (!files.has(this.uri)) files.set(this.uri, '');
     }
+    static downloadFileAsync = jest.fn(async (url: string, destination: File) => {
+      files.set(destination.uri, url);
+      return destination;
+    });
     async write(content: string) {
       files.set(this.uri, content);
     }

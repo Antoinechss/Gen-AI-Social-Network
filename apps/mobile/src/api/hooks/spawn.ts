@@ -128,6 +128,29 @@ export function useRetryVoices(spawnId: string) {
   });
 }
 
+/**
+ * `PUT /spawn/genials/{id}/look`: a `clip` spawn's look is picked, and its first clip is made
+ * from it (ADR 0051). The pick is final.
+ */
+export function useChooseLook(spawnId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (lookId: string) => {
+      scriptRestart();
+      return withTimeout(SPAWN_TIMEOUT_MS, (signal) =>
+        unwrap(
+          api.PUT('/spawn/genials/{spawn_id}/look', {
+            params: { path: { spawn_id: spawnId } },
+            body: { look_id: lookId },
+            signal,
+          }),
+        ),
+      );
+    },
+    onSuccess: (spawn) => queryClient.setQueryData(queryKeys.spawn(spawnId), spawn),
+  });
+}
+
 /** `PUT /spawn/genials/{id}/choice`: keep this look and this voice (the voice is approved). */
 export function useChooseSpawn(spawnId: string) {
   const queryClient = useQueryClient();

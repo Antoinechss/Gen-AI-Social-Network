@@ -28,7 +28,10 @@ export function SpawnWaiting({
   return (
     <View style={styles.container} accessibilityLiveRegion="polite">
       <View style={styles.dots}>
-        <StepDots phase={setting ? 'spawning' : 'creating'} step={spawn.step ?? null} />
+        <StepDots
+          phase={setting ? 'spawning' : spawn.voice_kind === 'clip' ? 'creatingLooks' : 'creating'}
+          step={spawn.step ?? null}
+        />
       </View>
       <View style={styles.text}>
         <Text variant="heading" style={styles.centered}>
