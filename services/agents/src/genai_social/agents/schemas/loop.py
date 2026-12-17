@@ -415,6 +415,10 @@ class PublishRequest(BaseModel):
         default=(),
         description="The owner's nudges this post follows: spent once it is published.",
     )
+    idea_id: UUID | None = Field(
+        default=None,
+        description="The idea from the comments this post takes up (an audience signal).",
+    )
 
 
 # --- Engage ---

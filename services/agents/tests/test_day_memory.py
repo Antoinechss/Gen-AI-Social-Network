@@ -54,7 +54,7 @@ def test_signals_cite_real_human_comments_only_and_stop_at_three() -> None:
     asyncio.run(main())
 
 
-def test_one_or_two_people_are_not_a_signal() -> None:
+def test_one_persons_suggestion_is_stored_for_the_plan_to_weigh() -> None:
     async def main() -> None:
         story = InMemoryStoryStore()
         a, b = comment("ann"), comment("bob")
@@ -62,7 +62,8 @@ def test_one_or_two_people_are_not_a_signal() -> None:
             theme="soup", text="wants", comment_ids=(a.comment_id, b.comment_id)
         )
         await remember_day(story, PID, reflection(signals=(draft,)), [a, b], (), AT)
-        assert await story.signals_since(PID, AT.date()) == ()
+        [found] = await story.signals_since(PID, AT.date())
+        assert found.comment_ids == (a.comment_id, b.comment_id)
 
     asyncio.run(main())
 

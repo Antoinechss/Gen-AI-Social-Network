@@ -19,6 +19,7 @@ from genai_social.agents.llm_models import load_llm_model_map
 from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.ports import (
     Embedder,
+    IdeaRules,
     LLMClient,
     MediaClient,
     PersonaRepository,
@@ -416,6 +417,11 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             post_stops=PostgresPostStops(sessions),
             nudges=PostgresNudges(sessions),
             nudge_mode=settings.nudge_mode,
+            ideas=IdeaRules(
+                small_audience=settings.idea_small_audience,
+                crowd_people=settings.idea_crowd_people,
+                every=settings.idea_every,
+            ),
             music=build_music(
                 settings, calls, PostgresMediaJobs(sessions), storage, sessions
             ),

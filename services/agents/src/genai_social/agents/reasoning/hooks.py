@@ -111,7 +111,8 @@ async def on_post_approved(
                 f"{BEAT_KEY}{plan.beat}]"
             ),
             at=at or datetime.now(UTC),
-            refs=(request.request_id,) if request.request_id else (),
+            # The second ref, the idea it took up, is what the next plans count.
+            refs=tuple(i for i in (request.request_id, request.idea_id) if i),
             key=f"published:{request.request_id}" if request.request_id else None,
         ),
     )

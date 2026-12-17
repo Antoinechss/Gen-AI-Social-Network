@@ -182,6 +182,13 @@ class Settings(BaseSettings):
     nudge_mode: Literal["always", "soft"] = "always"
     """GENAI_NUDGE_MODE: `always` makes the next post follow the owner's oldest unused
     nudge; `soft` offers it to the plan as an idea (ADR 0050)."""
+    idea_small_audience: int = Field(default=20, ge=0)
+    """GENAI_IDEA_SMALL_AUDIENCE: while fewer people than this commented in the last 7
+    days, one person's idea can become a post (ADR 0050)."""
+    idea_crowd_people: int = Field(default=3, ge=1)
+    """GENAI_IDEA_CROWD_PEOPLE: how many people an idea needs once the audience isn't small."""
+    idea_every: int = Field(default=3, ge=1)
+    """GENAI_IDEA_EVERY: at most 1 post in this many comes from comments."""
     weekly_media_budget_eur: Decimal = Field(default=Decimal(45), gt=0)
     """GENAI_WEEKLY_MEDIA_BUDGET_EUR: cap on images and videos per week (from Monday,
     UTC). They count towards the daily budgets too."""
