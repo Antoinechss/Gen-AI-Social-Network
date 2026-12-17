@@ -13,6 +13,7 @@ from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.agents.reasoning.signals import PRIORITIES
 from genai_social.agents.schemas.engagement import AudienceNotes, DailyReflection
 from genai_social.agents.schemas.loop import Observation, PostMetrics, Reflection
+from genai_social.agents.schemas.memory import OutlineItem, StoryUpdate
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
 from tests.fakes import FakeDeps
@@ -184,7 +185,9 @@ def test_a_day_that_cannot_be_remembered_is_retried_then_the_run_goes_on() -> No
 
     from genai_social.fakes.story import InMemoryStoryStore
 
-    fakes = setup(OTHER_CHARACTER, DAILY)
+    fakes = setup(
+        OTHER_CHARACTER, DAILY, StoryUpdate(outline=(OutlineItem(idea="soup"),))
+    )
     store = InMemoryStoryStore()
     attempts: list[int] = []
 
@@ -199,6 +202,5 @@ def test_a_day_that_cannot_be_remembered_is_retried_then_the_run_goes_on() -> No
 
     assert result is not None  # the reflection is stored and returned anyway
     assert len(fakes.memory.reflections) == 1
-    # Retried by the policy, not swallowed: 3 attempts for the day, 3 more for the
-    # story update, which reads signals too (and also goes on without it).
-    assert len(attempts) == 6
+    # Retried by the policy, not swallowed. The story update doesn't read signals.
+    assert len(attempts) == 3

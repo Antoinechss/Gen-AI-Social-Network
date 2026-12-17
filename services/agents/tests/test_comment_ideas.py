@@ -1,0 +1,162 @@
+"""An idea in the comments can become a post (ADR 0050): code picks it, the most people
+first, one person while the audience is small, and at most 1 post in 3. Offline."""
+
+import asyncio
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+from genai_social.agents.reasoning.context import PipelineContext
+from genai_social.agents.reasoning.hooks import on_post_approved
+from genai_social.agents.reasoning.ideas import choose_idea, published_posts
+from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
+from genai_social.agents.reasoning.ports import IdeaRules
+from genai_social.agents.schemas.loop import PostPlan
+from genai_social.agents.schemas.memory import AudienceSignal, MemoryEvent, NewSignal
+from genai_social.fakes.story import InMemoryStoryStore
+from tests.fakes import FakeDeps
+from tests.helpers import OTHER_CHARACTER, human_comment, setup
+
+PID = OTHER_CHARACTER.core.id
+NOW = datetime(2026, 12, 2, 12, tzinfo=UTC)
+DEFAULTS = IdeaRules()
+
+
+def signal(theme: str, ids: Sequence[UUID]) -> AudienceSignal:
+    return AudienceSignal(
+        signal_id=uuid4(),
+        created_at=NOW,
+        day=NOW.date(),
+        theme=theme,
+        text=f"wants {theme}",
+        comment_ids=tuple(ids),
+    )
+
+
+def post(at_hours_ago: int, idea: UUID | None = None) -> MemoryEvent:
+    refs = (uuid4(), idea) if idea else (uuid4(),)
+    return MemoryEvent(
+        event_id=uuid4(),
+        kind="post_published",
+        text="Published a post",
+        at=NOW - timedelta(hours=at_hours_ago),
+        refs=refs,
+    )
+
+
+def pick(
+    signals: Sequence[AudienceSignal],
+    posts: Sequence[MemoryEvent],
+    authors: dict[UUID, str],
+    rules: IdeaRules = DEFAULTS,
+) -> str | None:
+    found = choose_idea(
+        signals,
+        published_posts(posts),
+        authors,
+        rules.small_audience,
+        rules.crowd_people,
+        rules.every,
+    )
+    return found.theme if found else None
+
+
+def test_the_idea_most_people_raised_wins() -> None:
+    a, b, c = uuid4(), uuid4(), uuid4()
+    authors = {a: "ann", b: "bob", c: "cy"}
+    one, two = signal("dinner", [a]), signal("boat", [b, c])
+    assert pick([one, two], [], authors) == "boat"
+
+
+def test_one_person_writing_twice_counts_once() -> None:
+    a, b, c = uuid4(), uuid4(), uuid4()
+    authors = {a: "ann", b: "ann", c: "cy"}
+    loud, other = signal("loud", [a, b]), signal("other", [c])
+    rules = IdeaRules(small_audience=1, crowd_people=2)
+    assert pick([loud, other], [], authors, rules) is None
+
+
+def test_once_the_audience_is_not_small_one_person_is_not_enough() -> None:
+    ids = [uuid4() for _ in range(5)]
+    authors = {i: f"person{n}" for n, i in enumerate(ids)}
+    rules = IdeaRules(small_audience=5, crowd_people=3)
+    lone, crowd = signal("lone", ids[:1]), signal("crowd", ids[2:])
+    assert pick([lone], [], authors, rules) is None
+    assert pick([lone, crowd], [], authors, rules) == "crowd"
+    assert pick([lone], [], authors, replace(rules, small_audience=20)) == "lone"
+
+
+def test_an_idea_whose_comments_are_gone_is_nobodys() -> None:
+    assert pick([signal("gone", [uuid4()])], [], {}) is None
+
+
+def test_at_most_one_post_in_three_comes_from_the_comments() -> None:
+    a = uuid4()
+    ideas, authors = [signal("dinner", [a])], {a: "ann"}
+    used = uuid4()
+    assert pick(ideas, [post(1, used), post(2)], authors) is None
+    assert pick(ideas, [post(1), post(2, used)], authors) is None
+    assert pick(ideas, [post(1), post(2), post(3, used)], authors) == "dinner"
+
+
+def test_an_idea_already_posted_is_not_taken_again() -> None:
+    a = uuid4()
+    one = signal("dinner", [a])
+    assert pick([one], [post(1), post(2), post(3, one.signal_id)], {a: "ann"}) is None
+
+
+def with_idea(*scripted: object) -> tuple[FakeDeps, InMemoryStoryStore]:
+    fakes = setup(OTHER_CHARACTER, *scripted)
+    store = InMemoryStoryStore()
+    comment = human_comment("cook for your neighbours").model_copy(
+        update={"created_at": NOW - timedelta(hours=1)}
+    )
+    fakes.platform.comments.append(comment)
+    asyncio.run(
+        store.add_signal(
+            PID,
+            NewSignal(
+                day=NOW.date(),
+                theme="neighbours",
+                text="cook a dinner for your neighbours",
+                comment_ids=(comment.comment_id,),
+            ),
+        )
+    )
+    fakes.deps = replace(fakes.deps, story=store, clock=lambda: NOW)
+    return fakes, store
+
+
+def run(fakes: FakeDeps):  # type: ignore[no-untyped-def]
+    steps = build_pipeline(OTHER_CHARACTER, fakes.deps)
+    return asyncio.run(run_pipeline(steps, PipelineContext(persona=OTHER_CHARACTER)))
+
+
+def test_one_persons_idea_becomes_the_post_and_counts_once_published() -> None:
+    fakes, store = with_idea()
+    result = run(fakes)
+    assert result.status == "submitted"
+    [prompt] = fakes.llm.prompts(PostPlan)
+    assert "neighbours: cook a dinner for your neighbours" in prompt
+    assert "this post takes it up" in prompt and "only a claim" in prompt
+    request = result.context.publish_request
+    assert request is not None and result.context.idea is not None
+    assert request.idea_id == result.context.idea.id
+    asyncio.run(on_post_approved(request, OTHER_CHARACTER, fakes.deps, at=NOW))
+    events = asyncio.run(store.events_since(PID, NOW - timedelta(days=1)))
+    [published] = published_posts(events)
+    assert published.refs == (request.request_id, request.idea_id)
+    again = run(fakes)  # the next plan doesn't take another idea yet
+    assert again.context.idea is None
+    assert "this post takes it up" not in fakes.llm.prompts(PostPlan)[-1]
+
+
+def test_a_nudge_comes_before_an_idea() -> None:
+    from tests.test_nudges_in_planning import FakeNudges
+
+    fakes, _ = with_idea()
+    fakes.deps = replace(fakes.deps, nudges=FakeNudges("go to the lake"))
+    result = run(fakes)
+    assert result.context.idea is None
+    assert "cook a dinner" not in fakes.llm.prompts(PostPlan)[0]

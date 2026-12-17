@@ -39,6 +39,16 @@ class NudgeHint(BaseModel):
     text: str
 
 
+class IdeaHint(BaseModel):
+    """An idea from the comments the plan took up (ADR 0050): an audience signal."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    theme: str
+    text: str
+
+
 class PipelineContext(BaseModel):
     """Immutable state passed from step to step; each step returns an updated copy."""
 
@@ -68,6 +78,8 @@ class PipelineContext(BaseModel):
     """The owners' nudges the plan took into account. They are marked used only when the
     post is published: a run that is dropped or fails, and a post that is rejected, leave
     them for the next one. A plan made again in the same run keeps them."""
+    idea: IdeaHint | None = None
+    """The idea from the comments the plan took up, kept like a nudge."""
 
 
 StepName = Literal[

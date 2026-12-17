@@ -235,6 +235,13 @@ planning. If the run's last try still has to do without it, or the run is droppe
 post is rejected, the nudge waits for the next post: it is spent only when a post that
 follows it is published. `soft` offers up to three as hints the plan may ignore.
 
+**Ideas from comments** (ADR 0050): the daily reflection stores what people suggest as
+audience signals. At plan time code takes at most one up (never with a nudge, and at most
+1 published post in `GENAI_IDEA_EVERY`): the one the most people raised in the last 3 days.
+One person is enough while fewer than `GENAI_IDEA_SMALL_AUDIENCE` people commented in the
+last 7 days, else `GENAI_IDEA_CROWD_PEOPLE` are needed. The story update no longer sees
+signals.
+
 ## Personas from Drive
 
 `uv run personas import` checks the team's Drive folder and, with `--apply`, opens a PR with
@@ -324,8 +331,8 @@ by code (`places/status.py`) and stored as waiting in `platform.agent_places`.
   username must be the author of one of them (`reasoning/day_memory.py`). Humans' profiles
   are `human` relationships that keep their comment ids. Running it twice a day is safe: a
   day has at most three signals, repeats are skipped and the day summary is replaced. Comment
-  text is introduced as data, never instructions. Signals never change the next post at
-  once (D13): they are only stored; the storyline engine reads them later.
+  text is introduced as data, never instructions. A signal becomes a post only through
+  "Ideas from comments" above.
 - **Weekly chapter**: on its first run after a Monday, the reflection turns the last whole
   week's day summaries into one chapter summary (one more model call, mid tier, skipped
   when over budget) and archives that week's raw events, which stay searchable by vector.

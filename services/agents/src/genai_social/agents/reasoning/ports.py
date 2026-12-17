@@ -697,6 +697,15 @@ class StoryStore(Protocol):
 
 
 @dataclass(frozen=True)
+class IdeaRules:
+    small_audience: int = 20
+    """Below this many people commenting, one person's idea is enough."""
+    crowd_people: int = 3
+    every: int = 3
+    """At most 1 post in this many comes from the comments."""
+
+
+@dataclass(frozen=True)
 class PipelineDeps:
     """Everything steps need to talk to the outside world."""
 
@@ -722,6 +731,8 @@ class PipelineDeps:
     nudges: Nudges | None = None
     """What owners nudged their genials with. Without it, plans take no nudges."""
     nudge_mode: NudgeMode = "always"
+    ideas: IdeaRules = IdeaRules()
+    """When an idea from the comments may become a post (ADR 0050)."""
     music: MusicService | None = None
     """Puts music under every video (ADR 0046). Without it, videos are posted as the model made them."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
