@@ -13,6 +13,7 @@ import { PostPreview } from '@/components/PostPreview';
 import { clearFeedCache } from '@/lib/feedCache';
 import { usePushRegistration } from '@/lib/push/usePushRegistration';
 import { useFirstLaunch } from '@/lib/useFirstLaunch';
+import { setupVideoCache } from '@/lib/video/cache';
 import { mediaHeader } from '@/lib/mediaHeader';
 import { colors, fonts, fontSize, radius } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
@@ -22,6 +23,8 @@ import { useViewQueueFlushing } from '@/views/appViewQueue';
 
 // Keep the splash screen up until the fonts load and the session is restored or created.
 void SplashScreen.preventAutoHideAsync();
+// Before any video player exists: expo-video takes the cache size only then.
+void setupVideoCache();
 
 export default function RootLayout() {
   const [queryClient] = useState(createQueryClient);

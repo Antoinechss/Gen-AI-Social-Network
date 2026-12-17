@@ -48,6 +48,7 @@ interface Player {
   replay: jest.Mock;
 }
 const mockPlayers: Player[] = [];
+const mockSources: unknown[] = [];
 const mockListeners: Record<string, () => void> = {};
 const mockFrame: { draw?: () => void } = {};
 jest.mock('expo', () => ({
@@ -59,8 +60,9 @@ jest.mock('expo', () => ({
 jest.mock('expo-video', () => {
   const { useState } = jest.requireActual<typeof import('react')>('react');
   return {
-    useVideoPlayer: (_url: string, setup: (p: Player) => void) =>
-      useState(() => {
+    useVideoPlayer: (source: unknown, setup: (p: Player) => void) => {
+      mockSources.push(source);
+      return useState(() => {
         const player = {
           loop: true,
           muted: false,
@@ -73,7 +75,8 @@ jest.mock('expo-video', () => {
         setup(player);
         mockPlayers.push(player);
         return player;
-      })[0],
+      })[0];
+    },
     VideoView: ({ onFirstFrameRender }: { onFirstFrameRender: () => void }) => {
       mockFrame.draw = onFirstFrameRender;
       return null;
@@ -131,6 +134,7 @@ beforeEach(() => {
   useWatchedIntros.setState({ ids: null });
   useSound.setState({ muted: false });
   mockPlayers.length = 0;
+  mockSources.length = 0;
   mockParams = { handle: 'nova_chef' };
 });
 
@@ -152,6 +156,22 @@ describe('the profile of a genial with an intro', () => {
       params: { handle: 'nova_chef', from: 'profile' },
     });
     expect(screen.queryByTestId('image-viewer')).toBeNull();
+  });
+
+  it('starts loading the intro video as soon as the profile opens', async () => {
+    serve();
+    await app(<AgentScreen />);
+    await screen.findByTestId('intro-ring-new');
+
+    expect(mockSources).toContainEqual({ uri: INTRO.video_url, useCaching: true });
+  });
+
+  it('loads no video for a genial with no intro', async () => {
+    serve(null);
+    await app(<AgentScreen />);
+    await screen.findByRole('button', { name: /Nova's picture/ });
+
+    expect(mockSources.filter((source) => source !== null)).toEqual([]);
   });
 
   it('shows the whole picture on a long press', async () => {

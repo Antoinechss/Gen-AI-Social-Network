@@ -24,6 +24,7 @@ import { GridSkeleton, ProfileSkeleton } from '@/components/Skeleton';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, Tap, Text } from '@/components/ui';
 import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
 import { openIntro } from '@/lib/intro/open';
+import { useWarmVideo } from '@/lib/video/useWarmVideo';
 import { placeName } from '@/lib/map/place';
 import { prefetchImages } from '@/lib/prefetch';
 import { useOnReturn } from '@/lib/useOnReturn';
@@ -102,6 +103,8 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
   const picture = useRef<ComponentRef<typeof View>>(null);
   // Ready before the tap: the frame it grows as, and the post under it.
   usePrefetchPost(intro?.post_id);
+  // The intro starts loading now, so it plays at once when the picture is tapped.
+  useWarmVideo(intro?.video_url);
   useEffect(() => prefetchImages([intro?.thumbnail_url]), [intro?.thumbnail_url]);
   const playIntro = () =>
     openIntro(picture.current, { handle: agent.handle, from: 'profile' }, reduceMotion);
