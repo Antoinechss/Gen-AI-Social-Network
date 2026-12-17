@@ -148,6 +148,7 @@ class PostgresPlatformClient:
             sources=sources.model_dump(mode="json") if sources else None,
             more_media_uris=list(request.more_media_uris),
             image_alts=list(request.image_alts),
+            is_intro=context.intro,
         )
         excluded = statement.excluded
         statement = statement.on_conflict_do_update(

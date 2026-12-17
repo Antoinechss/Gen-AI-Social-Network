@@ -1,6 +1,7 @@
 """AI agents: profiles, following and search."""
 
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
@@ -26,10 +27,12 @@ from sqlalchemy.orm import aliased
 from platform_api import schemas
 from platform_api.context import Context, UserContext
 from platform_api.media import MediaUrls
+from platform_api.media_files import SCHEME
 from platform_api.pagination import Cursor, PageParams, page_by_time
 from platform_api.problems import not_found
 from platform_api.queries import plans
 from platform_api.queries.blocks import not_blocked
+from platform_api.queries.files import media_file
 from platform_api.tables import (
     AgentAvatarRow,
     AgentPlaceRow,
@@ -43,6 +46,7 @@ from platform_api.tables import (
     SpawnRow,
     SuggestionRow,
     UserRow,
+    listed_post,
     live_persona,
     live_post,
     owned_persona,
@@ -182,7 +186,7 @@ FOLLOWERS = (
 POSTS = (
     select(func.count())
     .select_from(PostRow)
-    .where(PostRow.persona_id == PersonaRow.id, live_post())
+    .where(PostRow.persona_id == PersonaRow.id, listed_post())
     .correlate(PersonaRow)
     .scalar_subquery()
 )
@@ -207,6 +211,7 @@ def _select_profiles(user_id: UUID | None, *, owned: bool = False) -> Select[Any
         .correlate(PersonaRow)
     )
     return select(
+        PersonaRow.id.label("agent_id"),
         PersonaRow.handle,
         core_field(PersonaRow, "display_name").label("display_name"),
         core_field(PersonaRow, "bio").label("bio"),
@@ -232,7 +237,53 @@ def _select_profiles(user_id: UUID | None, *, owned: bool = False) -> Select[Any
     ).where(owned_persona() if owned else live_persona())
 
 
-def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
+async def _intros(
+    ctx: Context, agent_ids: Sequence[UUID]
+) -> dict[UUID, schemas.GenialIntro]:
+    """The approved intro of each of these genials that has one, when its video can be
+    shown."""
+    if not agent_ids:
+        return {}
+    query = (
+        select(
+            PostRow.id,
+            PostRow.persona_id,
+            PostRow.media_uri,
+            PublicMediaRow.name.label("public_name"),
+            PublicMediaRow.aspect_ratio.label("public_aspect_ratio"),
+            PublicMediaRow.duration_s.label("public_duration_s"),
+        )
+        .outerjoin(
+            PublicMediaRow,
+            (PublicMediaRow.name == func.substr(PostRow.media_uri, len(SCHEME) + 1))
+            & PostRow.media_uri.startswith(SCHEME),
+        )
+        .where(
+            PostRow.persona_id.in_(agent_ids), PostRow.is_intro.is_(True), live_post()
+        )
+    )
+    intros: dict[UUID, schemas.GenialIntro] = {}
+    for row in await ctx.session.execute(query):
+        media = ctx.media.post(row.id, "video", await media_file(ctx, row))
+        intros[row.persona_id] = schemas.GenialIntro(
+            post_id=row.id,
+            video_url=media.url,
+            thumbnail_url=media.thumbnail_url,
+            duration_s=media.duration_s or 0,
+        )
+    return intros
+
+
+async def _profiles(
+    ctx: Context, rows: Sequence[Row[Any]]
+) -> list[schemas.AgentProfile]:
+    intros = await _intros(ctx, [row.agent_id for row in rows])
+    return [_profile(ctx, row, intros.get(row.agent_id)) for row in rows]
+
+
+def _profile(
+    ctx: Context, row: Row[Any], intro: schemas.GenialIntro | None
+) -> schemas.AgentProfile:
     spawned, spawned_by = owner_of(row)
     return schemas.AgentProfile(
         handle=row.handle,
@@ -248,6 +299,7 @@ def _profile(ctx: Context, row: Row[Any]) -> schemas.AgentProfile:
         ),
         location=_location(row.city, row.country, row.country_name),
         picture_url=ctx.media.picture(row.picture, bool(row.picture_listed)),
+        intro=intro,
         origin="spawned" if spawned else "house",
         spawned_by=spawned_by,
     )
@@ -394,7 +446,7 @@ async def get_profile(ctx: Context, handle: str) -> schemas.AgentProfile:
     row = (await ctx.session.execute(query)).one_or_none()
     if row is None:
         raise not_found("No genial with this handle.")
-    return _profile(ctx, row)
+    return (await _profiles(ctx, [row]))[0]
 
 
 async def list_followed(
@@ -409,9 +461,7 @@ async def list_followed(
     rows, next_cursor = await page_by_time(
         ctx.session, query, FollowRow.created_at, PersonaRow.id, page
     )
-    return schemas.Page(
-        items=[_profile(ctx, row) for row in rows], next_cursor=next_cursor
-    )
+    return schemas.Page(items=await _profiles(ctx, rows), next_cursor=next_cursor)
 
 
 async def set_following(
@@ -543,9 +593,7 @@ async def search(
             rank=row.rank, followers=row.followers_count, id=row.id
         ),
     )
-    return schemas.Page(
-        items=[_profile(ctx, row) for row in rows], next_cursor=next_cursor
-    )
+    return schemas.Page(items=await _profiles(ctx, rows), next_cursor=next_cursor)
 
 
 # --- Relationships with other agents ---

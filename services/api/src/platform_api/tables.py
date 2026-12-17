@@ -109,6 +109,8 @@ class PostRow(Base):
     more_media_uris: Mapped[list[str]] = mapped_column(ARRAY(Text))
     image_alts: Mapped[list[str]] = mapped_column(ARRAY(Text))
     hashtags: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    is_intro: Mapped[bool] = mapped_column(server_default="false")
+    """A spawned genial's intro video: part of its profile, left out of every feed."""
     status: Mapped[str] = mapped_column(String(16))
     published_at: Mapped[datetime | None]
 
@@ -129,6 +131,12 @@ def live_post() -> ColumnElement[bool]:
         PostRow.status == "published",
         ~exists().where(_Archived.id == PostRow.persona_id, _hidden(_Archived)),
     )
+
+
+def listed_post() -> ColumnElement[bool]:
+    """For feeds, Explore, a profile's posts and their count: a live post that isn't an
+    intro. An intro is still a post to open, like, comment on and share."""
+    return and_(live_post(), PostRow.is_intro.is_(False))
 
 
 def author_is_live(comment: Any) -> ColumnElement[bool]:

@@ -337,8 +337,9 @@ def test_the_owner_approving_the_intro_makes_the_genial_public(
         "SELECT kind, per_week, source, valid_until - valid_from "
         "FROM platform.genial_entitlements",
     ) == [("photo", 1, "ticket", timedelta(days=28))]
-    assert sql(db, "SELECT status, format FROM platform.posts") == [
-        ("published", "video")
+    # Its intro: on the profile, never in a feed.
+    assert sql(db, "SELECT status, format, is_intro FROM platform.posts") == [
+        ("published", "video", True)
     ]
     assert row_of(db, sid, "ticket", "intro_status") == ("consumed", "approved")
 

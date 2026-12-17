@@ -156,6 +156,7 @@ class SpawnActivities:
             ReviewContext(
                 workflow=WorkflowRef(info.workflow_id, info.workflow_run_id),
                 spec=spec_of(persona, run.intro),
+                intro=True,
             ),
         )
         return ReviewInput(persona=persona, request=request)
