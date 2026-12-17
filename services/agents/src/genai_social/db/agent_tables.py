@@ -417,6 +417,22 @@ class MusicBankUseRow(Base):
     created_at: Mapped[datetime] = created_at_column()
 
 
+class VideoEncodeRow(Base):
+    """A video encoded once for phones (ADR 0057): the original stays in the private bucket, the
+    encoded file is the one that is published. Keyed by the original, so a retried run gets its
+    encoded file again and the re-encode command never does one twice."""
+
+    __tablename__ = "video_encodes"
+    __table_args__ = ({"schema": AGENT_SCHEMA},)
+
+    original_uri: Mapped[str] = mapped_column(Text, primary_key=True)
+    encoded_uri: Mapped[str] = mapped_column(Text, unique=True)
+    bytes_before: Mapped[int] = mapped_column(BigInteger)
+    bytes_after: Mapped[int] = mapped_column(BigInteger)
+    ssim: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
+    created_at: Mapped[datetime] = created_at_column()
+
+
 class VoiceApprovalRow(Base):
     """The owner's approvals to create a persona's voice (a paid call), kept as a log.
     One approval pays for one voice job."""

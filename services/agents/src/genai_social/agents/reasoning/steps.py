@@ -772,6 +772,10 @@ class Generate(DepsStep):
             )
         if spec.media_type == "video" and self.deps.music is not None:
             uris[0] = await self._with_music(ctx, spec, uris[0])
+        if spec.media_type == "video" and self.deps.lighten is not None:
+            uris[0] = await self.deps.lighten.lighten(
+                uris[0]
+            )  # the last step (ADR 0057)
         return ctx.model_copy(
             update={"media_uri": uris[0], "more_media_uris": tuple(uris[1:])}
         )
