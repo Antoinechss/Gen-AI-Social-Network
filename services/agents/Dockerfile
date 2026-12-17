@@ -1,6 +1,6 @@
 # The agents' image: worker, admin tool, and the one-off commands (migrations, schedules,
 # personas, media, backups). Build from services/agents.
-FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+FROM ghcr.io/astral-sh/uv:0.13.16@sha256:492bbd8e3e2c99944a4c1d7b27710e89394d969552b744997797029223094c09 AS uv
 
 # Layers, from the one that changes least: the Python dependencies (the same layer, with
 # the same digest, until uv.lock changes: the registry and the server keep and pull it
