@@ -801,7 +801,7 @@ class Generate(DepsStep):
             speaks=bool(spec.narration_script),
             mood=music_config().mood_for_beat(plan.beat),
             work_key=run_key(ctx.persona.core.id),
-            bank_mood=music_config().bank.mood_for_beat(plan.beat),
+            bank_mood=plan.music or music_config().bank.mood_for_beat(plan.beat),
         )
         try:
             return (await music.add_music(request)).uri

@@ -27,6 +27,10 @@ MomentKind = Literal["good", "tender", "boring", "proud", "difficult", "funny"]
 """What sort of moment a post is (ADR 0055). A life has all of them."""
 MomentEnding = Literal["laughter", "success", "setback", "warmth", "calm", "open"]
 """How a post ended: what code compares, to see an ending coming back again."""
+MusicMood = Literal[
+    "party", "sunny", "funny", "romantic", "suspense", "emotional", "action"
+]
+"""The mood of the music under a video (ADR 0057): the bank's folders (config/music.toml)."""
 MOMENT_KEY = "moment"
 """Validation context of PostPlan: a new plan says what kind of moment it is and how it ends.
 Recorded plans, from before, decode without."""
@@ -198,6 +202,10 @@ class PostPlan(BaseModel):
     beat: Literal["action", "mishap", "encounter", "reveal", "reflection"] = Field(
         default="action",
         description="What the scene is: action, mishap, encounter, reveal or reflection.",
+    )
+    music: MusicMood | None = Field(
+        default=None,
+        description="Video only: the mood of the music under it, from what happens in it.",
     )
     kind: MomentKind | None = Field(
         default=None, description="What sort of moment this post is."

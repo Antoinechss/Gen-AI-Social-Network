@@ -17,6 +17,10 @@ words_per_second = 3.2
 speech_share_max = 0.6
 spoken_words_per_second = 2.7
 min_silent_shots = 1
+# That silent shot is the video's breath (ADR 0057): it lasts this long (seconds), and something happens
+# in it (an action or a reaction, not a still picture). With no narration the whole video is silent.
+silent_shot_min_s = 3
+silent_shot_max_s = 5
 # How every spoken line is delivered, sent in each speaking shot's prompt (a line of its own, after
 # the words, so Kling's `@Element1 says: "..."` stays as it is). Every voice is fast and engaging
 # (ADR 0052): models exaggerate low, slow or calm into sleepy speech (the first real spawn's
