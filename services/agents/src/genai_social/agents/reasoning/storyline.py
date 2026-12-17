@@ -19,6 +19,7 @@ from genai_social.agents.schemas.memory import (
     Arc,
     ArcStage,
     ClosedArc,
+    FollowUp,
     OutlineItem,
     StoryState,
     StoryUpdate,
@@ -202,6 +203,52 @@ def consume(state: StoryState, plan: PostPlan) -> StoryState:
     if not fits(plan, state):
         return state
     return state.model_copy(update={"outline": state.outline[1:]})
+
+
+FOLLOW_UP = "follow-up: "
+"""How a plan's story_link names the follow-up it comes back to. Code writes it."""
+MAX_FOLLOW_UPS = 3
+MAX_RETURNS = 2
+"""The second post that comes back to something is its ending."""
+RETURN_EVERY_DAYS = 2
+"""So that the next post about it comes within 3 days."""
+
+
+def due_follow_up(state: StoryState, today: date) -> FollowUp | None:
+    """The follow-up the next post must come back to, oldest first: from the day after it
+    appeared, then every other day until it has an ending."""
+    due = [
+        f
+        for f in state.follow_ups
+        if (today - f.last_on).days >= (RETURN_EVERY_DAYS if f.returns else 1)
+    ]
+    return min(due, key=lambda f: f.last_on) if due else None
+
+
+def published(
+    state: StoryState, plan: PostPlan, today: date, *, nudged: bool
+) -> StoryState:
+    """The story once a post is out: a return moves (or ends) its follow-up, a post that
+    followed a nudge opens one, and any other post uses up what it served."""
+    link = (plan.story_link or "").strip()
+    if link.startswith(FOLLOW_UP):
+        title = link.removeprefix(FOLLOW_UP)
+        kept = []
+        for f in state.follow_ups:
+            if f.title != title:
+                kept.append(f)
+            elif not plan.ends_thread and f.returns + 1 < MAX_RETURNS:
+                kept.append(
+                    f.model_copy(update={"returns": f.returns + 1, "last_on": today})
+                )
+        return state.model_copy(update={"follow_ups": tuple(kept)})
+    if nudged:
+        new = FollowUp(
+            title=plan.topic[:200], note=plan.angle, opened_on=today, last_on=today
+        )
+        others = tuple(f for f in state.follow_ups if f.title != new.title)
+        return state.model_copy(update={"follow_ups": (*others, new)[-MAX_FOLLOW_UPS:]})
+    return consume(state, plan)
 
 
 def link_options(state: StoryState) -> list[str]:
