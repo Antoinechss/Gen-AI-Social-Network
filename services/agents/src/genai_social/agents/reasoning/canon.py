@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 from genai_social.agents.reasoning.context import PipelineContext, Rewind, need
+from genai_social.agents.reasoning.kin import accepted_kin
 from genai_social.agents.reasoning.planning_context import candidate_names
 from genai_social.agents.reasoning.ports import PipelineDeps, StoryStore
 from genai_social.agents.reasoning.reply_checks import new_detail
@@ -353,9 +354,13 @@ async def check_replies(
             json.dumps([p["earlier"] for p in pairs], ensure_ascii=False),
         ]
     )
+    own = "\n".join([persona.model_dump_json(), known, *(f.text for f in facts)])
     for number, reply in enumerate(batch.replies, start=1):
         if new_detail(reply.text, sources):
             wrong.setdefault(number, "a reply stated a new time or name")
+        asked = said.get(reply.comment_id)
+        if accepted_kin(reply.text, own, asked.text if asked else ""):
+            wrong.setdefault(number, "a reply spoke of a relative it doesn't have")
     kept = []
     for number, reply in enumerate(batch.replies, start=1):
         if number not in wrong:
