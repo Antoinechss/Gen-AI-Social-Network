@@ -28,6 +28,7 @@ STEP_LABELS = {
     "SpawnAngle": "spawn: an angle",
     "SpawnIntro": "spawn: the intro video",
     "SpawnVoice": "spawn: voice samples",
+    "SpawnVoiceClip": "spawn: a voice clip",
     "CreateVoice": "create a voice",
     "Music": "music",
 }
