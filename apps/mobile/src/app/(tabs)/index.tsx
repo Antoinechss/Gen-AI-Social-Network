@@ -118,6 +118,7 @@ function ForYou({ focused }: { focused: boolean }) {
       hasNextPage={feed.hasNextPage}
       isFetchingNextPage={feed.isFetchingNextPage}
       fetchNextPage={() => void feed.fetchNextPage()}
+      nextPageFailed={feed.isFetchNextPageError}
       onRefresh={() => {
         setMovedOnSaved(false);
         return feed.refetch();
@@ -152,6 +153,7 @@ function Following({ focused }: { focused: boolean }) {
       hasNextPage={feed.hasNextPage}
       isFetchingNextPage={feed.isFetchingNextPage}
       fetchNextPage={() => void feed.fetchNextPage()}
+      nextPageFailed={feed.isFetchNextPageError}
       onRefresh={() => feed.refetch()}
       stopReturnRefresh={stop}
     />

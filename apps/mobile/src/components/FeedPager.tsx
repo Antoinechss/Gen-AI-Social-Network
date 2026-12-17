@@ -11,6 +11,7 @@ import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors } from '@/theme';
 
 import { FeedItem } from './FeedItem';
+import { NextPage } from './NextPage';
 import { Button, StateView } from './ui';
 
 export const END_MESSAGE = 'You’ve seen everything. The genials are working on what’s next.';
@@ -38,6 +39,8 @@ interface FeedPagerProps {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => void;
+  /** The next page didn't load: the bottom offers Retry. */
+  nextPageFailed?: boolean;
   /** Reads the feed again; resolves once it has. */
   onRefresh: () => unknown;
   /**
@@ -59,6 +62,7 @@ export function FeedPager({
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
+  nextPageFailed = false,
   onRefresh,
   stopReturnRefresh,
   startAt,
@@ -77,7 +81,17 @@ export function FeedPager({
   const [activeIndex, setActiveIndex] = useState(startIndex);
   // For You has an end screen after its last post; no post plays while it shows.
   const ends = source === 'for_you' && !hasNextPage;
-  const [atEnd, setAtEnd] = useState(false);
+  // After the last post: that screen, or the wait for the next page. No post plays on it.
+  const waiting = isFetchingNextPage || nextPageFailed;
+  const hasTail = ends || waiting;
+  // How many posts there were when the reader went past the last one.
+  const [pastLast, setPastLast] = useState<number | null>(null);
+  const atEnd = pastLast === posts.length;
+  // The page waited for came in under the reader: its first post is the one on screen.
+  if (pastLast !== null && pastLast < posts.length) {
+    setPastLast(null);
+    setActiveIndex(pastLast);
+  }
   const list = useRef<FlashListRef<Post>>(null);
   useRetapScrollToTop(list);
 
@@ -134,8 +148,8 @@ export function FeedPager({
   }, [posts, activeIndex]);
 
   const onEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if (hasNextPage && !isFetchingNextPage && !nextPageFailed) fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, nextPageFailed, fetchNextPage]);
 
   return (
     <View
@@ -178,11 +192,16 @@ export function FeedPager({
                   />
                 </StateView>
               </View>
+            ) : waiting ? (
+              <View testID="feed-next" style={[styles.next, { height }]}>
+                <NextPage loading={isFetchingNextPage} onRetry={fetchNextPage} onMedia />
+              </View>
             ) : null
           }
-          onScroll={(event) =>
-            setAtEnd(ends && event.nativeEvent.contentOffset.y > (posts.length - 0.5) * height)
-          }
+          onScroll={(event) => {
+            const past = event.nativeEvent.contentOffset.y > (posts.length - 0.5) * height;
+            setPastLast(hasTail && past ? posts.length : null);
+          }}
           scrollEventThrottle={32}
           onScrollBeginDrag={onScrollBeginDrag}
           refreshing={pull.refreshing}
@@ -200,4 +219,5 @@ function uniqueById(posts: Post[]): Post[] {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg.media },
+  next: { justifyContent: 'center' },
 });

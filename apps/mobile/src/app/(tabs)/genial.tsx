@@ -10,7 +10,8 @@ import { router } from 'expo-router';
 
 import { PageIndicator } from '@/components/PageIndicator';
 import { MyGenialPage } from '@/components/spawn/MyGenialPage';
-import { Button, EmptyState } from '@/components/ui';
+import { ProfileSkeleton } from '@/components/Skeleton';
+import { Button, EmptyState, ErrorState } from '@/components/ui';
 import { useMyGenialsQuery } from '@/api/hooks/genials';
 import { useOwnedGenials } from '@/lib/spawn/myGenials';
 import { useKeepLinksFresh } from '@/lib/useKeepLinksFresh';
@@ -30,6 +31,10 @@ export default function MyGenialScreen() {
   const [page, setPage] = useState(0);
 
   if (mine.length === 0) {
+    if (served.isLoading) return <ProfileSkeleton />;
+    if (served.isError && !served.data) {
+      return <ErrorState error={served.error} onRetry={() => served.refetch()} />;
+    }
     return (
       <EmptyState icon="genial" message="You haven’t spawned a genial yet.">
         <Button title="Spawn my genial" onPress={() => router.push('/spawn-flow')} />
