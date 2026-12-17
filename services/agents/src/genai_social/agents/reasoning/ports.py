@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.reasoning.banter import ThreadView
-from genai_social.agents.reasoning.context import NudgeHint
+from genai_social.agents.reasoning.context import NudgeHint, NudgeMode
 from genai_social.agents.schemas.drafting import PostCritique, SourcedNotes
 from genai_social.agents.schemas.engagement import DailyReflection, ReplyRecord
 from genai_social.agents.schemas.loop import (
@@ -298,7 +298,7 @@ class VideoDays(Protocol):
 
 class Nudges(Protocol):
     """The nudges owners paid for (`platform.genial_nudges`): short moderated texts that a
-    genial's next post may take into account as a soft hint."""
+    genial's next post follows (ADR 0050), or in `soft` mode may take into account."""
 
     async def unused(self, persona_id: UUID, limit: int) -> list[NudgeHint]:
         """The genial's nudges that no post has used yet, oldest first."""
@@ -721,6 +721,7 @@ class PipelineDeps:
     """What spawned genials may post. Without it, every genial posts by its cadence."""
     nudges: Nudges | None = None
     """What owners nudged their genials with. Without it, plans take no nudges."""
+    nudge_mode: NudgeMode = "always"
     music: MusicService | None = None
     """Puts music under every video (ADR 0046). Without it, videos are posted as the model made them."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))

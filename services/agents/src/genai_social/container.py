@@ -415,6 +415,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             entitlements=PostgresEntitlements(sessions),
             post_stops=PostgresPostStops(sessions),
             nudges=PostgresNudges(sessions),
+            nudge_mode=settings.nudge_mode,
             music=build_music(
                 settings, calls, PostgresMediaJobs(sessions), storage, sessions
             ),

@@ -140,6 +140,8 @@ class TopicDedup(DepsStep):
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
+        if self.deps.nudge_mode == "always" and ctx.nudges:
+            return ctx  # the owner asked for it, even if it was covered (ADR 0050)
         matches = await self.deps.memory.similar_topics(
             ctx.persona.core.id,
             plan.topic,

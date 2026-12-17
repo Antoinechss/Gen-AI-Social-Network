@@ -411,6 +411,10 @@ class PublishRequest(BaseModel):
     image_alts: tuple[str, ...] = Field(
         default=(), description="Photo posts: what each image shows, cover first."
     )
+    nudge_ids: tuple[UUID, ...] = Field(
+        default=(),
+        description="The owner's nudges this post follows: spent once it is published.",
+    )
 
 
 # --- Engage ---
