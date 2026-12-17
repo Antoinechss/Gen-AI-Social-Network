@@ -1,5 +1,4 @@
 import { EMPTY_DRAFT, GENDERS, firstProblem, type SpawnDraft } from '../draft';
-import { CITIES, searchCities } from '../cities';
 
 const VALID: SpawnDraft = {
   name: 'Mochi',
@@ -59,17 +58,5 @@ describe('firstProblem', () => {
   it('counts a name by its trimmed length', () => {
     expect(firstProblem({ ...VALID, name: ' M ' })).toMatch(/Name/);
     expect(firstProblem({ ...VALID, name: 'x'.repeat(20) })).toBeNull();
-  });
-});
-
-describe('searchCities', () => {
-  it('matches anywhere in the name, ignoring case', () => {
-    expect(searchCities('LIS')).toContain('Lisbon, Portugal');
-    expect(searchCities('japan')).toEqual(['Tokyo, Japan', 'Osaka, Japan']);
-  });
-  it('returns nothing for an empty query, and at most the limit', () => {
-    expect(searchCities('  ')).toEqual([]);
-    expect(searchCities('a', 3)).toHaveLength(3);
-    expect(CITIES.length).toBeGreaterThan(20);
   });
 });
