@@ -91,6 +91,20 @@ export const colors = {
   scrimClear: 'rgba(0,0,0,0)',
   /** Soft shadow under icons and counts drawn over media (bright frames). */
   mediaShadow: 'rgba(0,0,0,0.45)',
+  /**
+   * Buttons over media (components/Glass.tsx): the picture shows through, lightened by at most
+   * 20% white, with a thin bright edge that is strongest at the top. `solid` is what they become
+   * when Reduce Transparency is on (dark icon, 4.5:1).
+   */
+  glass: {
+    lighten: 'rgba(255,255,255,0.18)',
+    edge: 'rgba(255,255,255,0.35)',
+    edgeTop: 'rgba(255,255,255,0.8)',
+    pressed: 'rgba(255,255,255,0.16)',
+    solid: '#F2F1EE',
+    /** Behind the words and icon on glass. */
+    shadow: 'rgba(0,0,0,0.55)',
+  },
 } as const;
 
 export const scrimAlpha = 0.6;

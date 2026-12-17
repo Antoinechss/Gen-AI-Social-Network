@@ -6,8 +6,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
-import { IconButton } from '@/components/ui';
-import { colors, radius, space } from '@/theme';
+import { GlassButton } from '@/components/Glass';
+import { colors, space } from '@/theme';
 
 /**
  * The genial full screen, for the moments of the spawn that are about them: what fills the
@@ -27,11 +27,9 @@ export function Stage({ media, children }: { media: ReactNode; children: ReactNo
       <StatusBar style="light" />
       {media}
       <View style={[styles.top, { top: (insets?.top ?? 0) + space.xs }]} pointerEvents="box-none">
-        <IconButton
+        <GlassButton
           icon="close"
-          label="Close"
-          color={colors.text.onMedia}
-          style={styles.close}
+          accessibilityLabel="Close"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         />
         <AiGeneratedChip variant="media" />
@@ -60,7 +58,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  close: { backgroundColor: colors.mediaChip.bg, borderRadius: radius.md },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   fade: { height: 96 },
   panel: { backgroundColor: colors.scrim, paddingHorizontal: space.lg },
