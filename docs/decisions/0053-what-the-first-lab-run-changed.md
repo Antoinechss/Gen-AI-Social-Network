@@ -38,6 +38,10 @@ All are rules in code: a prompt alone did not hold in that run.
    update, the plan and the canon extraction are told that what is planned or mentioned
    has not happened, and code empties a side thread's note that tells an unpublished
    outline item.
+5. **A post is not lost to a cover or a slow provider.** The text critique no longer
+   rejects a photo post because an image (the cover included) has nobody in it, when
+   another image carries the hook. In a post run, a step that calls a model is tried up to
+   6 times over about 20 minutes instead of 3 times in 3 seconds.
 
 ## Consequences
 
@@ -49,3 +53,5 @@ All are rules in code: a prompt alone did not hold in that run.
 - A side character the plan names differently each time can slip past the count.
 - A reply that only sounds like the latest ones is never dropped for it: it can stay alike
   if the second draft is no better.
+- A provider outage holds a post run, and its claim, for up to about 20 minutes per step.
+  Each attempt still passes the budgets.
