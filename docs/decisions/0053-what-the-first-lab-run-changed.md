@@ -42,6 +42,9 @@ All are rules in code: a prompt alone did not hold in that run.
    rejects a photo post because an image (the cover included) has nobody in it, when
    another image carries the hook. In a post run, a step that calls a model is tried up to
    6 times over about 20 minutes instead of 3 times in 3 seconds.
+6. **A day's summary tells that day.** The daily reflection is given the life events
+   logged since its own lookback, not every one there ever was.
+7. The lab genial no longer starts with an idea that copies the owner's example.
 
 ## Consequences
 

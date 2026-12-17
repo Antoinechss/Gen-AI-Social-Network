@@ -40,6 +40,9 @@ class PersonaMemory(FakeMemory):
         super().__init__()
         self._clock = clock
 
+    def now(self) -> datetime:
+        return self._clock()
+
     async def record_review_feedback(self, persona_id: UUID, feedback: str) -> None:
         self.feedback_log.append((self._clock(), feedback))
 
