@@ -3,12 +3,15 @@ import { FlatList } from 'react-native';
 import { useBlockedUsers, useSetBlocked } from '@/api/hooks/me';
 import { flattenPages } from '@/api/pagination';
 import { RowsSkeleton } from '@/components/Skeleton';
-import { Avatar, Button, EmptyState, ListRow } from '@/components/ui';
+import { Avatar, Button, EmptyState, ErrorState, ListRow } from '@/components/ui';
 
 export default function BlocksScreen() {
   const blocks = useBlockedUsers();
   const setBlocked = useSetBlocked();
   if (blocks.isPending) return <RowsSkeleton />;
+  if (blocks.isError && !blocks.data) {
+    return <ErrorState error={blocks.error} onRetry={() => blocks.refetch()} />;
+  }
   return (
     <FlatList
       data={flattenPages(blocks.data)}

@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 
+import { useMyGenialsQuery } from '@/api/hooks/genials';
 import { useBuyPack, useSetPlan, useSparks } from '@/api/hooks/plans';
 import { errorMessage } from '@/api/errors';
 import { selectKind, useAuthStore } from '@/auth/store';
 import { useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
-import { Button, Text } from '@/components/ui';
+import { Button, ErrorState, Text } from '@/components/ui';
 import { useAttemptKey } from '@/lib/attemptKey';
 import { DEMO_NOTE, GRANTED_NOTE, PACKS, PLANS, SPARKS_LINE, SPARK_COSTS, euro } from '@/lib/plans';
 import { useOwnedGenials, type MyGenial } from '@/lib/spawn/myGenials';
@@ -26,6 +27,7 @@ export default function PlansScreen() {
     genials.find((g) => g.id === picked) ?? genials.find((g) => g.live) ?? genials[0] ?? null;
 
   const sparks = useSparks();
+  const served = useMyGenialsQuery();
   const buyPack = useBuyPack();
   const setPlan = useSetPlan(genial?.id ?? '');
   const packKey = useAttemptKey();
@@ -63,6 +65,20 @@ export default function PlansScreen() {
       );
     });
 
+  // Without both, the screen would say there is no genial and no Sparks, which it can't know.
+  const failed = [served, sparks].find((query) => query.isError && !query.data);
+  if (isUser && failed) {
+    return (
+      <ErrorState
+        error={failed.error}
+        onRetry={() => {
+          void served.refetch();
+          void sparks.refetch();
+        }}
+      />
+    );
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.demo} accessibilityRole="alert">
@@ -94,11 +110,13 @@ export default function PlansScreen() {
         </View>
       ) : null}
       <Text tone="secondary">
-        {genial === null
-          ? 'A plan is for one of your genials. Spawn one first.'
-          : !genial.live
-            ? `${genial.name} can have a plan once its intro is approved.`
-            : `A plan for ${genial.name}.`}
+        {genial === null && served.isLoading
+          ? 'Loading your genials…'
+          : genial === null
+            ? 'A plan is for one of your genials. Spawn one first.'
+            : !genial.live
+              ? `${genial.name} can have a plan once its intro is approved.`
+              : `A plan for ${genial.name}.`}
       </Text>
       {PLANS.map((item) => {
         const chosen = canBuyPlan && current === item.key;
@@ -154,9 +172,11 @@ export default function PlansScreen() {
         </Text>
       </View>
       <Text accessibilityLiveRegion="polite" tone="secondary">
-        {balance > 0
-          ? `You have ${balance} Sparks.${granted ? '' : ` ${DEMO_NOTE}.`}`
-          : 'No Sparks yet.'}
+        {sparks.isLoading
+          ? 'Loading your Sparks…'
+          : balance > 0
+            ? `You have ${balance} Sparks.${granted ? '' : ` ${DEMO_NOTE}.`}`
+            : 'No Sparks yet.'}
       </Text>
       {PACKS.map((pack) => (
         <View key={pack.key} style={[styles.card, styles.row]}>

@@ -80,9 +80,7 @@ function Trending() {
           message="Nothing is trending yet. Your likes and shares decide what’s next."
         />
       }
-      onEndReached={() => {
-        if (trending.hasNextPage && !trending.isFetchingNextPage) void trending.fetchNextPage();
-      }}
+      paging={trending}
     />
   );
 }

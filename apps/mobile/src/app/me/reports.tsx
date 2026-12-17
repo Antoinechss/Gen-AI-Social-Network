@@ -4,7 +4,7 @@ import { useMyReports } from '@/api/hooks/reports';
 import { flattenPages } from '@/api/pagination';
 import type { ReportReceipt } from '@/api/types';
 import { RowsSkeleton } from '@/components/Skeleton';
-import { EmptyState, ListRow } from '@/components/ui';
+import { EmptyState, ErrorState, ListRow } from '@/components/ui';
 
 const WHAT: Record<ReportReceipt['target_type'], string> = {
   post: 'a post',
@@ -23,6 +23,9 @@ const OUTCOME: Record<ReportReceipt['status'], string> = {
 export default function MyReportsScreen() {
   const reports = useMyReports();
   if (reports.isPending) return <RowsSkeleton />;
+  if (reports.isError && !reports.data) {
+    return <ErrorState error={reports.error} onRetry={() => reports.refetch()} />;
+  }
   return (
     <FlatList
       data={flattenPages(reports.data)}
