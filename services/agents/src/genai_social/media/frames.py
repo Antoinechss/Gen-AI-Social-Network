@@ -110,10 +110,13 @@ def _jpeg(path: Path, at_s: float | None, max_side: int = MAX_SIDE) -> MediaImag
     return MediaImage("image/jpeg", data, max_side=max_side)
 
 
-def square_jpeg(path: Path, side: int) -> bytes:
-    """The image's center square, scaled down to at most `side` and encoded again:
-    nothing of the file but its pixels is kept. Raises StepFailed."""
-    crop = f"crop='min(iw,ih)':'min(iw,ih)',scale='min({side},iw)':'min({side},ih)'"
+def square_jpeg(path: Path, side: int, *, from_top: bool = False) -> bytes:
+    """A square of the image, scaled down to at most `side` and encoded again: nothing
+    of the file but its pixels is kept. The center one, or with `from_top` the one at the
+    top of a tall picture, where a standing character's head is (a centered square of a
+    full-length look shows a torso). Raises StepFailed."""
+    y = ":(iw-ow)/2:0" if from_top else ""
+    crop = f"crop='min(iw,ih)':'min(iw,ih)'{y},scale='min({side},iw)':'min({side},ih)'"
     data = _run(
         "ffmpeg", *LOCAL_ONLY, "-i", f"file:{path}", "-frames:v", "1",
         "-vf", crop, "-map_metadata", "-1", "-f", "image2pipe", "-c:v", "mjpeg",
