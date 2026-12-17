@@ -104,7 +104,7 @@ def test_the_sample_is_20_to_25_seconds_steady_with_no_laughs_or_hesitations() -
         steady + " Hahaha!",
         steady.replace("I took", "Uh, I took", 1),
     ):
-        with pytest.raises(ValidationError, match="plainly and steadily"):
+        with pytest.raises(ValidationError, match="say it plainly"):
             VoiceLine(text=unsteady)
     for length in ("Too short to carry a voice.", steady * 2):
         with pytest.raises(ValidationError, match="between 290 and 350"):

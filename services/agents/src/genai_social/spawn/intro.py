@@ -16,6 +16,7 @@ from genai_social.agents.schemas.loop import Shot
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.script import spread
 from genai_social.agents.shot_rules import SHOT_RULES, posture_missing
+from genai_social.agents.voice_words import energetic
 from genai_social.spawn.config import IntroConfig
 from genai_social.spawn.expand import SpawnLLM
 
@@ -248,8 +249,8 @@ def prompt_for(persona: Persona, config: IntroConfig, script: str = "") -> str:
     card = {
         "name": core.display_name,
         "traits": list(core.personality_traits),
-        "tone": core.tone,
-        "voice": module.spoken_style or module.voice.voice_description,
+        "tone": energetic(core.tone),
+        "voice": energetic(module.spoken_style or module.voice.voice_description),
         "backstory": module.backstory,
         "story_start": list(core.starter_post_ideas[:3]),
         "home": module.home_setting,

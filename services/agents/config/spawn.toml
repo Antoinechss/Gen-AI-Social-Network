@@ -111,16 +111,15 @@ min_apart = 2.0
 samples = 3
 # What every sample says is ONE line in the character's own voice, written from the persona
 # (personality and story start) by the cheap model, once per spawn: the samples are then
-# comparable. The sample is what the video model's voice is made from, and its own guide asks for a
-# steady one (clean, one voice, moderate speed, one consistent emotion), so: 20 to 25 s at a
-# natural pace (about 14 characters a second), no laughs, no hesitations. eleven-v3 takes 100 to
-# 1000 characters, and is priced by them. The videos' own speech stays quick (media.toml).
+# comparable. The sample is what the video model's voice is made from, so it is one clean voice
+# with one upbeat emotion, no laughs and no hesitations. Every voice is fast and engaging
+# (ADR 0052). eleven-v3 takes 100 to 1000 characters, and is priced by them.
 line_min_chars = 290
 line_max_chars = 350
 # Used only if no valid line could be written (a model failure): a neutral line, no one's.
 text = "So I've been thinking about how I got here. It started as a small plan, nothing serious, and then one thing led to another. These days I wake up, look around, and see that this is simply my life now. Some mornings it feels a bit strange, and on others it feels exactly right. Either way, I'm glad you're here, because I want to tell you how it goes."
 # Said in every voice prompt, whatever the person's voice line says.
-steady = "One steady, friendly emotion from start to end, with no laughing and no hesitations."
+steady = "One upbeat, friendly emotion from start to end, with no laughing and no hesitations."
 # eleven-v3 picks an accent when the prompt has none (the first real spawn got an Indian one): the
 # prompt always states one. The default is used unless the person's voice line names an accent:
 # the word "accent", or one of these.
@@ -133,31 +132,26 @@ accent_words = [
   "argentinian", "chinese", "japanese", "korean", "filipino", "cockney", "southern",
   "texan", "new york", "brooklyn", "boston", "midwestern", "yorkshire", "geordie",
 ]
-# eleven-v3 also exaggerates the adjectives of a voice line: "low, calm, unhurried" gave slow, low, sleepy
-# voices. So the prompt also states a quick delivery (a creator talking to camera), and the line's
-# adjectives stay tone and timbre, unless the person's own voice line explicitly asks for slow, sleepy or
-# whispered speech (one of these words; "calm", "low" and "unhurried" are not).
-default_pace = "Speaks at a natural, moderate conversational pace, relaxed but awake, clearly articulated, never sleepy or monotone."
-slow_words = [
-  "slow", "slowly", "sleepy", "drowsy", "tired", "whisper", "whispers", "whispered", "whispering",
-  "whispery", "hushed", "murmur", "murmurs", "murmuring", "lethargic", "sluggish", "languid", "lazy",
-  "drawl", "drawling", "monotone",
-]
+# The delivery, said in every voice prompt, whatever the person's voice line says (ADR 0052): a
+# line that asks for a slow or low voice keeps its timbre and accent (agents/voice_words.py takes
+# the other words out).
+default_pace = "Speaks fast and engagingly, full of energy, like a creator talking to camera, clearly articulated."
 
 # A voice from a clip of the genial speaking (ADR 0051, GENAI_SPAWN_VOICE=kling): one Kling
 # video with the chosen look as its first image. The line must give at least 5 s of speech in
-# 6 s (Kling speaks about 2.7 words a second). Each new voice takes the next delivery.
+# 6 s, said fast (about 3.2 words a second). Each new voice takes the next delivery: all fast
+# and engaging, each with another character (ADR 0052).
 [voice.clip]
 seconds = 6
 min_speech_s = 5.0
 tries = 3
-line_min_words = 15
-line_max_words = 17
-fallback_line = "Oh, you found me. Come in, sit down, I have so much to tell you today."
+line_min_words = 17
+line_max_words = 19
+fallback_line = "Oh, you found me! Come on in, grab a seat, because I have so much to tell you today."
 deliveries = [
-    "Speaks naturally and clearly, at a moderate pace.",
-    "Speaks quickly, with high energy, in a bright tone.",
-    "Speaks steadily and calmly, warm and a little lower.",
+    "Speaks fast, bright and playful, smiling through every word.",
+    "Speaks fast, confident and punchy, with crisp words and real drive.",
+    "Speaks fast, warm and excited, like sharing great news with a friend.",
 ]
 
 [intro]

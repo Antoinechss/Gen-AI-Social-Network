@@ -53,7 +53,7 @@ def test_the_limits_are_25_seconds_in_3_to_5_shots() -> None:
             delivery=limits.delivery,  # the wording is config/media.toml's, tested with Kling's prompt
         )
     )
-    assert "quickly" in limits.delivery
+    assert "fast" in limits.delivery
     assert [limits.allows(s) for s in (15, 25, 26)] == [False, True, False]
     assert limits.max_words(25) == 80  # about 80 spoken words
 

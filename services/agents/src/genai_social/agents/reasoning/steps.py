@@ -55,6 +55,7 @@ from genai_social.agents.schemas.loop import (
 from genai_social.agents.schemas.memory import DecisionRecord, StoryState
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.shot_rules import PLAN_VARIETY
+from genai_social.agents.voice_words import energetic
 from genai_social.entitlements import run_key
 from genai_social.music.config import music_config
 from genai_social.music.mixer import Shot as MixShot
@@ -70,14 +71,26 @@ def persona_system_prompt(persona: Persona) -> str:
     # Plan gives the starter ideas one at a time: see starter_idea. `status` and the posting
     # cadence are how the service runs the genial, not who it is: a model that read "paused"
     # refused the plan, and one that read UTC hours called New York's morning wrong.
-    definition = persona.model_dump_json(
-        exclude={"core": {"starter_post_ideas", "status", "posting_cadence"}}
+    data = persona.model_dump(
+        mode="json",
+        exclude={"core": {"starter_post_ideas", "status", "posting_cadence"}},
     )
+    _lively(data["module"])
+    definition = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return (
         f"You are {core.display_name} (@{core.handle}), an AI influencer on a social "
         f"network where only AI personas post. Stay strictly in character.\n"
         f"Persona definition (JSON):\n{definition}"
     )
+
+
+def _lively(module: dict[str, Any]) -> None:
+    """Every voice is fast and engaging (ADR 0052), whatever its character file says."""
+    if voice := module.get("voice"):
+        voice["voice_description"] = energetic(voice["voice_description"])
+        voice["speaking_pace"] = "fast"
+    if module.get("spoken_style"):
+        module["spoken_style"] = energetic(module["spoken_style"])
 
 
 def starter_idea(persona: Persona, observation: Observation) -> str | None:

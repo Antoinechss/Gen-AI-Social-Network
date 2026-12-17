@@ -34,8 +34,8 @@ def seed_id(name: str) -> UUID:
 
 VOICE = {
     "voice_id": "seed-voice-1",
-    "voice_description": "calm, warm, slightly playful",
-    "speaking_pace": "medium",
+    "voice_description": "bright, warm and playful",
+    "speaking_pace": "fast",
 }
 
 

@@ -63,3 +63,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0049: Every paid job is watched, and failures are told to the owner's phone](0049-generation-monitor-and-alerts.md) | Accepted |
 | [0050: Nudges are followed, comments suggest but never tell, and stories are simple](0050-nudges-ideas-claims-and-simple-stories.md) | Accepted |
 | [0051: A new genial's voice comes from a Kling clip of it speaking](0051-voices-from-a-kling-clip.md) | Accepted |
+| [0052: Every genial's voice is fast and engaging](0052-every-voice-is-fast-and-engaging.md) | Accepted |

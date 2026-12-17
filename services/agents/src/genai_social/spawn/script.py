@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.script import AIM_BELOW, first_name, script_checks
+from genai_social.agents.voice_words import energetic
 from genai_social.spawn.config import IntroConfig
 from genai_social.spawn.expand import SpawnLLM
 from genai_social.spawn.run import ScriptAttempt, ScriptCheck
@@ -129,8 +130,10 @@ def prompt_for(persona: Persona) -> str:
         "name": core.display_name,
         "first_name": first_name(core.display_name),
         "traits": list(core.personality_traits),
-        "tone": core.tone,
-        "how_they_talk": module.spoken_style or module.voice.voice_description,
+        "tone": energetic(core.tone),
+        "how_they_talk": energetic(
+            module.spoken_style or module.voice.voice_description
+        ),
         "backstory": module.backstory,
         "story_start": list(core.starter_post_ideas[:3]),
         "home": module.home_setting,

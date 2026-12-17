@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.voice_words import energetic
 from genai_social.spawn.config import VoiceConfig
 from genai_social.spawn.expand import SpawnLLM
 from genai_social.spawn.form import EMAIL, HANDLE_AT, PHONE, URL, SpawnForm
@@ -25,11 +26,11 @@ STEP = "SpawnVoiceLine"
 """The name in the cost ledger, and the cap on its output in config/llm_models.toml."""
 
 SYSTEM = """You write what a fictional cartoon character says, out loud, in a voice sample. The
-video model learns their voice from it, so it must be steady.
+video model learns their voice from it, so it must be clean and lively.
 
 Write ONE spoken passage of 4 to 6 plain sentences, between {low} and {high} characters (count
 them: about 20 to 25 seconds aloud), in the first person, in this character's own way of
-speaking, about something from their story. One steady emotion from start to end. No laughs, no
+speaking, about something from their story. Upbeat and engaging from start to end. No laughs, no
 hesitations or fillers (no "ha", "um", "uh", "hmm", no "..."), no shouting, no stage directions
 or brackets. It is read aloud: no emoji, no hashtags, no lists.
 
@@ -40,9 +41,9 @@ only."""
 CLIP_SYSTEM = """You write what a fictional cartoon character says, out loud, the first time
 they appear on video. Their voice is learned from it.
 
-Write ONE spoken line of {low} to {high} words (count them: about 6 seconds aloud), in the first
-person, in this character's own way of speaking, about something from their story. Short plain
-sentences, one steady emotion. No laughs, no hesitations or fillers (no "ha", "um", "uh",
+Write ONE spoken line of {low} to {high} words (count them: about 6 seconds aloud, said fast), in
+the first person, in this character's own way of speaking, about something from their story. It
+grabs attention from the first word. Short plain sentences, upbeat and full of energy. No laughs, no hesitations or fillers (no "ha", "um", "uh",
 "hmm", no "..."), no stage directions or brackets, no emoji, no hashtags.
 
 Never name a real person, a brand, a company, a product, a song or a film, and never give a
@@ -113,7 +114,7 @@ def _plain(text: str) -> str:
     if any(mark in text for mark in "[]{}<>#*_"):
         raise ValueError("a spoken line has no markup or stage directions")
     if UNSTEADY.search(text):
-        raise ValueError("no laughs, hesitations or '...': say it plainly and steadily")
+        raise ValueError("no laughs, hesitations or '...': say it plainly")
     return text
 
 
@@ -128,19 +129,13 @@ def names_accent(voice_line: str, config: VoiceConfig) -> bool:
     return _names(voice_line, config.accent_words)
 
 
-def asks_for_slow(voice_line: str, config: VoiceConfig) -> bool:
-    """Whether the person's own voice line explicitly asks for a slow, sleepy or whispered
-    voice, in which case no normal pace is added to the prompt."""
-    return _names(voice_line, config.slow_words)
-
-
 def prompt_for(persona: Persona, form: SpawnForm) -> str:
     traits = ", ".join(persona.core.personality_traits)
     return (
         f"Character: {form.name}.\n"
         f"Personality: {form.personality}\n"
         f"Traits: {traits}\n"
-        f"Tone: {persona.core.tone}\n"
+        f"Tone: {energetic(persona.core.tone)}\n"
         f"The start of their story: {form.story}\n"
     )
 

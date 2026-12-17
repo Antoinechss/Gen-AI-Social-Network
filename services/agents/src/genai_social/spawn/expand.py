@@ -4,7 +4,7 @@ import json
 import re
 from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Annotated, Literal, Protocol
+from typing import Annotated, Protocol
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -21,6 +21,7 @@ from genai_social.agents.schemas.persona import (
     Stance,
 )
 from genai_social.agents.schemas.shared import VoiceProfile
+from genai_social.agents.voice_words import energetic
 from genai_social.music.config import music_config
 from genai_social.music.sound import card_for
 from genai_social.spawn.form import SpawnForm, who
@@ -127,14 +128,12 @@ class PersonaDraft(BaseModel):
     )
     voice_description: str = Field(
         max_length=300,
-        description="How the voice sounds: register, pace, mannerisms (laughs, pauses).",
+        description="How the voice sounds: timbre, accent and character. Always fast "
+        "and engaging.",
     )
     sound_family: str = Field(
         description="The instrument family of the character's music (its signature): one "
         "of the names listed in the instructions."
-    )
-    speaking_pace: Literal["slow", "medium", "fast"] = Field(
-        description="Default speaking speed."
     )
 
     @field_validator("sound_family")
@@ -173,7 +172,7 @@ Write from what the person gave you. Keep their name, their age, their gender, t
 - look_settings: three different real, everyday places in the home city for the first pictures of the character, a few words each (like 'a cobbled street with a yellow tram'), in daylight. The first is where the story starts. No readable signs or shop names, no brands, nobody's home.
 - The story starts where the person's text starts: starter_post_ideas are its first posts, in order, each one short sentence: one clear, fun event from daily life with people in it, understood at once. Crazy is welcome, obscure is not.
 - No real brands, places that are someone's home, or private data.
-- voice_description: register, pace, mannerisms. Keep what the person said about the voice.
+- voice_description: the voice's timbre, accent and character. Keep what the person said about its timbre and accent. Every genial speaks fast and engagingly: never write that a voice is low, slow, calm, soft-spoken or relaxed.
 """
 
 
@@ -280,8 +279,8 @@ def build_persona(
         backstory=draft.backstory,
         voice=VoiceProfile(
             voice_id=PENDING_VOICE,
-            voice_description=draft.voice_description,
-            speaking_pace=draft.speaking_pace,
+            voice_description=energetic(draft.voice_description) or "bright and lively",
+            speaking_pace="fast",
         ),
         style_key=style_key,
         spoken_style=form.voice,

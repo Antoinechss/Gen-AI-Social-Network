@@ -536,9 +536,7 @@ def test_narration_uses_the_personas_own_clip_and_images(tmp_path: Path) -> None
     expected = [base64.b64encode(p.encode()).decode() for p in spec.reference_images]
     assert [uri.split(",")[1] for uri in images] == expected[:4]
     assert '@Element1 says: "Look at this fern."' in body["prompt"]
-    assert (
-        "\nDelivery: speaks quickly and energetically" in body["prompt"]
-    )  # a single take
+    assert "\nDelivery: speaks fast and engagingly" in body["prompt"]  # a single take
     assert "picked-by-a-model" not in str(body)
     costs = sorted(s.cost_usd for s in lab.ledger.settlements.values())
     assert costs == [Decimal("0.01"), Decimal("0.60")]
@@ -893,14 +891,14 @@ def test_every_shot_prompt_fits_fals_512_characters_even_for_the_longest_look() 
 
 
 def test_every_spoken_shot_is_told_to_deliver_quickly_and_a_silent_one_is_not() -> None:
-    """The voices' own adjectives (low, calm) are timbre: models make them slow and sleepy, so
-    every speaking shot says how it is delivered (config/media.toml), after the words, which
+    """Models make a voice's low or calm slow and sleepy, so every speaking shot says how it
+    is delivered (config/media.toml, ADR 0052), after the words, which
     keep their `@Element1 says: "..."` form. The music-only shot says nothing about speech."""
     from genai_social.agents.media_limits import load_video_limits
     from genai_social.media.fal import SHOT_PROMPT_CHARS, FalMediaClient
 
     delivery = load_video_limits().delivery
-    assert "quickly" in delivery and "never sleepy or monotone" in delivery
+    assert "fast" in delivery and "engaging" in delivery
     client = FalMediaClient.__new__(FalMediaClient)
     client._delivery = delivery
     shots = (
