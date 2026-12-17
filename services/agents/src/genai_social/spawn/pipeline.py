@@ -22,6 +22,7 @@ from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, clause
 from genai_social.agents.schemas.loop import GenerationSpec, Shot
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import VoiceProfile
+from genai_social.agents.voice_words import energetic
 from genai_social.media.client import WORK_KEY
 from genai_social.media.storage import MediaStorage
 from genai_social.music.audio import AudioError
@@ -57,7 +58,6 @@ from genai_social.spawn.script import write_monologue
 from genai_social.spawn.speech import extract_speech
 from genai_social.spawn.style import StyleStep, Subject
 from genai_social.spawn.voice_line import (
-    asks_for_slow,
     names_accent,
     write_clip_line,
     write_line,
@@ -663,7 +663,7 @@ class Spawner:
             f"({FICTIONAL_PERSON}) looks into the camera and says: "
             f'"{run.voice_text}"\n'
             f"Voice: {self._voice_prompt(run, pace=delivery)}\n"
-            "A quiet room: this one voice only, no music, no other sounds. "
+            "A clean recording: this one voice only, no music, no other sounds. "
             "The camera does not move."
         )
 
@@ -731,27 +731,24 @@ class Spawner:
         return run
 
     def _voice_prompt(self, run: SpawnRun, pace: str = "") -> str:
-        """The age and gender, then the person's own voice line; the persona file's
-        longer description is added when that is too short for the model (20
+        """The age and gender, then the person's own voice line without the words that
+        make a voice low, slow or calm (ADR 0052: its timbre and accent stay); the persona
+        file's longer description is added when that is too short for the model (20
         characters). Always states an accent (the person's own if the voice line names one,
         else the default: eleven-v3 picks one at random, and gave an Indian accent to the
-        first real spawn) and a pace and energy, unless the line explicitly asks for a slow,
-        sleepy or whispered voice (eleven-v3 exaggerates the adjectives: "low, calm,
-        unhurried" came out sleepy). A clip's `pace` is its delivery, always stated."""
+        first real spawn) and a fast, engaging delivery: a clip's `pace`, or the default."""
         voice = self.config.voice
         lead = who(run.form)
-        line = run.form.voice.strip()
-        prompt = f"{lead}. {line}" if lead else line
+        line = energetic(run.form.voice)
+        prompt = ". ".join(part.rstrip(". ") for part in (lead, line) if part)
         if len(prompt) < MIN_VOICE_PROMPT:
-            prompt = f"{prompt}. {run.persona.module.voice.voice_description}"
+            description = energetic(run.persona.module.voice.voice_description)
+            prompt = ". ".join(p for p in (prompt.rstrip(". "), description) if p)
         if not names_accent(line, voice):
             prompt = (
                 f"{prompt.rstrip('. ')}. Speaks with a {voice.default_accent} accent."
             )
-        if pace:
-            prompt = f"{prompt.rstrip('. ')}. {pace}"
-        elif not asks_for_slow(line, voice):
-            prompt = f"{prompt.rstrip('. ')}. {voice.default_pace}"
+        prompt = f"{prompt.rstrip('. ')}. {pace or voice.default_pace}"
         if voice.steady:
             prompt = f"{prompt.rstrip('. ')}. {voice.steady}"
         return prompt

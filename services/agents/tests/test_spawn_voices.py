@@ -356,9 +356,11 @@ def test_the_voice_prompt_has_the_age_and_the_gender_of_any_kind(
     made = run(lab.spawner.new(form(age=31, gender="non-binary", voice="dry and slow")))
     run(lab.spawner.voices(made))
     assert designers.designers[made.run_id].asked[0][0] == (
-        "A 31-year-old non-binary person. dry and slow. "
-        "Speaks with a American English accent. "
-        + STEADY  # "slow" is asked for: no pace
+        "A 31-year-old non-binary person. dry. "
+        "Speaks with a American English accent. "  # "slow" is taken out (ADR 0052)
+        + PACE
+        + " "
+        + STEADY
     )
 
 
@@ -388,15 +390,16 @@ def test_a_backend_without_a_designer_says_so(tmp_path: Path) -> None:
 def test_an_accent_the_person_named_is_not_overridden(tmp_path: Path) -> None:
     lab = Lab(tmp_path)
     made = run(lab.spawner.new(form()))
-    for line in (
-        "a soft Scottish accent, calm",
-        "bright, with a Brazilian lilt",
-        "slow, dry, southern drawl",
-        "ACCENT: none really, just quick",
+    for line, kept in (
+        ("a soft Scottish accent, calm", "a soft Scottish accent"),
+        ("bright, with a Brazilian lilt", "bright, with a Brazilian lilt"),
+        ("slow, dry, southern drawl", "dry, southern"),
+        ("ACCENT: none really, just quick", "ACCENT: none really, just quick"),
     ):
         made.form = form(voice=line)
         prompt = lab.spawner._voice_prompt(made)
-        assert "American English" not in prompt and line in prompt
+        assert "American English" not in prompt and f". {kept}. " in prompt
+        assert prompt.endswith(f"{PACE} {STEADY}")
     for line in (
         "bright, quick, laughs at herself",
         "warm and unhurried, English teacher",
@@ -423,39 +426,25 @@ def test_new_voices_say_the_same_line_and_a_phase_run_twice_pays_once(
     assert made.attempts["voices"] == 4 and made.voice_picked is None
 
 
-def test_the_lines_adjectives_are_tone_and_only_an_explicit_slow_request_changes_the_pace(
+def test_every_voice_is_fast_whatever_the_line_asks_and_keeps_its_timbre(
     tmp_path: Path,
 ) -> None:
-    """eleven-v3 made "Low, calm, slightly amused, unhurried" slow and sleepy: the prompt states
-    a quick delivery, and those adjectives stay tone and timbre."""
+    """eleven-v3 made "Low, calm, slightly amused, unhurried" slow and sleepy: those words
+    are taken out, the timbre stays, and a fast delivery is always stated (ADR 0052)."""
     lab = Lab(tmp_path)
     made = run(lab.spawner.new(form()))
-    made.form = form(voice="Low, calm, slightly amused, unhurried")
-    prompt = lab.spawner._voice_prompt(made)
-    assert prompt.startswith(
-        "A 24-year-old woman. Low, calm, slightly amused, unhurried. "
-    )
-    assert prompt.endswith(
-        "Speaks with a American English accent. " + PACE + " " + STEADY
-    )
-    assert "natural, moderate" in PACE and "never sleepy or monotone" in PACE
-    assert "no laughing" in STEADY and "no hesitations" in STEADY
-    for line in (
-        "slow and sleepy, an old storyteller",
-        "a quiet WHISPER, secretive",
-        "slowly, with a lazy drawl",
-        "hushed and tired",
-        "flat monotone, deadpan",
+    for line, kept in (
+        ("Low, calm, slightly amused, unhurried", "deep, slightly amused"),
+        ("slow and sleepy, an old storyteller", "an old storyteller"),
+        ("a quiet WHISPER, secretive", "secretive"),
+        ("flat monotone, deadpan", "deadpan"),
     ):
         made.form = form(voice=line)
         prompt = lab.spawner._voice_prompt(made)
-        assert PACE not in prompt and line in prompt, line
-        assert (
-            "Speaks with a" in prompt or "drawl" in line
-        )  # the accent is its own rule
-    # An accent named and a pace asked for are independent.
-    made.form = form(voice="a slow Scottish accent")
-    assert lab.spawner._voice_prompt(made).endswith("a slow Scottish accent. " + STEADY)
+        assert prompt.startswith(f"A 24-year-old woman. {kept}. "), prompt
+        assert prompt.endswith(f"{PACE} {STEADY}")
+    assert "fast" in PACE and "engaging" in PACE
+    assert "no laughing" in STEADY and "no hesitations" in STEADY
 
 
 # --- the estimate ---

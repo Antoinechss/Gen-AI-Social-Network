@@ -18,10 +18,10 @@ speech_share_max = 0.6
 spoken_words_per_second = 2.7
 min_silent_shots = 1
 # How every spoken line is delivered, sent in each speaking shot's prompt (a line of its own, after
-# the words, so Kling's `@Element1 says: "..."` stays as it is): the voice's own adjectives (low, calm,
-# warm) are timbre, not pace, and models exaggerate them into slow, sleepy speech (the first real
-# spawn's voices). Not sent for a shot nobody speaks in.
-delivery = "speaks quickly and energetically, like a creator talking to camera, never sleepy or monotone"
+# the words, so Kling's `@Element1 says: "..."` stays as it is). Every voice is fast and engaging
+# (ADR 0052): models exaggerate low, slow or calm into sleepy speech (the first real spawn's
+# voices). Not sent for a shot nobody speaks in.
+delivery = "speaks fast and engagingly, full of energy, like a creator hooking viewers"
 min_shots = 3
 max_shots = 5
 min_shot_s = 3
