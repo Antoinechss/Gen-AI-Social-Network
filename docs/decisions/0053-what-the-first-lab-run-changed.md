@@ -32,6 +32,12 @@ All are rules in code: a prompt alone did not hold in that run.
    the last 7 days, and what was answered, are read from the platform and the reply log
    when replies are drafted, shown as claims and stored nowhere else, so a deletion needs
    no new step.
+4. **The main story leads at least 1 post in 3, and a plan is not a memory.** Publishing
+   counts the posts since one served the main arc. After two, the next post serves it: a
+   follow-up or an idea from the comments waits, and a nudge is taken with it. The story
+   update, the plan and the canon extraction are told that what is planned or mentioned
+   has not happened, and code empties a side thread's note that tells an unpublished
+   outline item.
 
 ## Consequences
 
