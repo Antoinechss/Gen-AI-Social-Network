@@ -31,7 +31,7 @@ The pages are written to `services/agents/.lab/` (never committed).
 
 | Option | What it does |
 |---|---|
-| `--scenario NAME` or a file | default `rules`: the four engine rules, trolls and a regular |
+| `--scenario NAME` or a file | default `rules`: the four engine rules, trolls and a regular; `ten`: the same 5 days and 5 more (10 days, about USD 2 real) |
 | `--persona FILE` | a persona JSON file (repeatable); default: the fictional `juno` |
 | `--form FILE` | a spawn form `.toml` (or a name in `lab_forms/`): the character file is written from it first; `--form brutus --scenario tics` is the caricature case (ADR 0054) |
 | `--days N` | only the first N days, to spend less |

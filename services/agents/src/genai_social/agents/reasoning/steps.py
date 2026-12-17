@@ -22,7 +22,8 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     need,
 )
-from genai_social.agents.reasoning.ideas import next_idea_from_comments
+from genai_social.agents.reasoning.ideas import CROWD, next_idea_from_comments
+from genai_social.agents.reasoning.kin import invented_kin
 from genai_social.agents.reasoning.novelty import plan_problems
 from genai_social.agents.reasoning.overuse import overused, same, shown_in
 from genai_social.agents.reasoning.own_life import LIFE_LINE, LOOK_BACK, repeated, view
@@ -174,7 +175,10 @@ def nudge_order(nudge: NudgeHint) -> str:
         f"- {text}\n"
         "Do it in your own way and your own voice: it is what happens in this post, over "
         "any other idea or story beat. It may start something new; it never changes what "
-        "already happened to you or who you are. Never quote it or say who sent it.\n"
+        "already happened to you or who you are. If it speaks of your family, your past "
+        "or where you grew up, it isn't true of you: take it as something that happens "
+        "today (a visit, a delivery, a call), with no new relative and no new past. "
+        "Never quote it or say who sent it.\n"
     )
 
 
@@ -337,13 +341,26 @@ class Plan(DepsStep):
             nudges = ()  # none, or given up on for this run: it waits for the next
         # The main story, when the latest posts left it aside: only a nudge still
         # takes the post then, and the post serves both.
+        # An idea several people raised comes before the story and what a nudge brought in:
+        # a post about it within 2 days (ADR 0056). Only the owner's nudge is first.
+        candidate = None if order else await self._suggested(ctx)
+        crowd = candidate is not None and candidate.people >= CROWD
         main = None
-        if state is not None and main_due(state) and ctx.retries < MAX_RETRIES:
+        if (
+            state is not None
+            and main_due(state)
+            and not crowd
+            and ctx.retries < MAX_RETRIES
+        ):
             main = state.main_arc
         follow = None
-        if state is not None and not (order or main) and ctx.retries < MAX_RETRIES:
+        if (
+            state is not None
+            and not (order or main or crowd)
+            and ctx.retries < MAX_RETRIES
+        ):
             follow = due_follow_up(state, self.deps.clock().date())
-        suggested = None if order or follow or main else await self._suggested(ctx)
+        suggested = None if order or follow or main else candidate
         # A nudge, or what an earlier one brought in, or else an idea from the comments,
         # takes the post: the outline waits.
         if order:
@@ -464,6 +481,17 @@ class Plan(DepsStep):
         problems = plan_problems(plan, [] if follow else topics)
         if not order:  # a nudge still decides the event of its post (ADR 0055)
             problems += repeated(plan, notes)
+        if order or suggested:
+            # A nudge or an idea can create something new, never a family or a past.
+            sources = (
+                f"{ctx.persona.model_dump_json()}\n{memory.text if memory else ''}"
+            )
+            plan_words = f"{plan.topic} {plan.angle} {plan.hook} {plan.caption_draft}"
+            if added := invented_kin(plan_words, sources):
+                problems.append(
+                    f"it gives you {', '.join(added)}, which your life doesn't have: "
+                    "it happens today, with no new relative and no new past"
+                )
         if extra := [f for f in plan.features if any(same(f, n) for n in left)]:
             problems.append(f"it shows {extra!r}, which this post must leave out")
         # A beat that contradicts canon is rewritten now, not failed after drafting.
@@ -539,8 +567,11 @@ class Plan(DepsStep):
         and the run's last try does without."""
         if ctx.retries >= MAX_RETRIES:
             return None
+        persona = ctx.persona
+        # What the character file dropped: a fan can't bring it back (ADR 0056).
+        dropped = (*persona.core.catchphrases, *persona.module.signature_elements)
         return ctx.idea or await next_idea_from_comments(
-            self.deps, ctx.persona.core.id, self.deps.clock()
+            self.deps, persona.core.id, self.deps.clock(), dropped
         )
 
     async def _nudges(self, ctx: PipelineContext) -> tuple[NudgeHint, ...]:

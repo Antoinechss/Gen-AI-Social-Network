@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from genai_social.db.agent_tables import PersonaPauseRow, PersonaRow
+from genai_social.db.agent_tables import CostEventRow, PersonaPauseRow, PersonaRow
 from genai_social.db.engine import Sessions
 from genai_social.db.spawn_tables import (
     EntitlementClaimRow,
@@ -21,6 +21,7 @@ from genai_social.entitlements import (
     Line,
     Standing,
     choose,
+    lost_post_retry,
     plan_grants,
     ticket_grants,
     week_of,
@@ -228,11 +229,26 @@ class PostgresEntitlements:
                     EntitlementClaimRow.persona_id == persona_id
                 )
             )
+            runs = (
+                await session.execute(
+                    select(CostEventRow.outcome, func.max(CostEventRow.ts))
+                    .where(
+                        CostEventRow.persona_id == persona_id,
+                        CostEventRow.workflow_id.like("post-%"),
+                        CostEventRow.outcome.is_not(None),
+                        CostEventRow.demo.is_(False),
+                    )
+                    .group_by(CostEventRow.run_id, CostEventRow.outcome)
+                    .order_by(func.max(CostEventRow.ts).desc())
+                    .limit(2)
+                )
+            ).all()
         return Standing(
             left=sum(line.left for line in lines),
             credits=sum(line.left for line in lines if not line.weekly),
             per_week=sum(line.per_week for line in lines),
             last_try=last,
+            retry=lost_post_retry([(o, t) for o, t in runs if o and t], now),
         )
 
     # --- Claims ---

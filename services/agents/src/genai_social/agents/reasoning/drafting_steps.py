@@ -11,7 +11,7 @@ from typing import cast
 
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.reasoning.added_prompt import added_prompt
-from genai_social.agents.reasoning.character import named_traits
+from genai_social.agents.reasoning.character import caption_problems, named_traits
 from genai_social.agents.reasoning.claims import check_claims
 from genai_social.agents.reasoning.context import (
     Drop,
@@ -317,6 +317,10 @@ def _character_problem(persona: Persona, plan: PostPlan, draft: PostDraft) -> st
         problems.append(f"it says {', '.join(again)!r} again, said too often lately.")
     if named := named_traits(text, persona.core.personality_traits):
         problems.append(f"it names your own trait ({', '.join(named)}): never do.")
+    if persona.core.content_mode != "knowledge":
+        core = persona.core
+        for problem in caption_problems(draft.caption, core.display_name, core.handle):
+            problems.append(f"The caption: {problem}.")
     return " ".join(problems)
 
 
@@ -340,6 +344,12 @@ class DraftText(DepsStep):
             (
                 "The caption first says what happened in one plain sentence, clear "
                 "without seeing the post."
+                + (
+                    " It is always in the first person, you speaking, and never says "
+                    "the same sentence twice."
+                    if ctx.persona.core.content_mode != "knowledge"
+                    else ""
+                )
             ),
             style.caption,
             f"{SPOKEN_STYLE} {AVOID}" if rules.has_voice else AVOID,
