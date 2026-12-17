@@ -22,10 +22,10 @@ jest.mock('expo', () => ({ ...jest.requireActual('expo'), useEventListener: jest
 jest.mock('expo-video', () => {
   const { useState } = jest.requireActual<typeof import('react')>('react');
   return {
-    useVideoPlayer: (url: string) =>
+    useVideoPlayer: (source: { uri: string }) =>
       useState(() => {
         const player = {
-          url,
+          url: source.uri,
           playing: false,
           muted: false,
           duration: 10,
