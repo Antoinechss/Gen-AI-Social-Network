@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -6,6 +6,8 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import type { Media, PostImage } from '@/api/types';
 import { useSound } from '@/lib/sound';
 import { useTaps } from '@/lib/useTaps';
+import { cachedSource, START_EARLY } from '@/lib/video/cache';
+import { useStall } from '@/lib/video/useStall';
 import { colors } from '@/theme';
 import { mediaShadow } from '@/theme/shadows';
 
@@ -14,6 +16,7 @@ import { Icon } from './icons/Icon';
 import { Photo } from './Photo';
 import { PhotoCarousel } from './PhotoCarousel';
 import { Tap } from './ui';
+import { VideoLoader, VideoRetry } from './VideoWait';
 
 /** A video that plays once and then waits (a genial's intro), instead of looping. */
 export interface PlayOnce {
@@ -177,7 +180,9 @@ function setMuted(player: { muted: boolean }, muted: boolean): void {
 /**
  * The player is made as soon as the post is near (paused), so it has its first frame and
  * some seconds buffered when it becomes the one on screen. The poster stays over the video
- * until that frame is drawn, so there is never a black frame between them.
+ * until that frame is drawn, so there is never a black frame between them. It is read through
+ * the video cache, and starts on a little buffer. If it is asked to play and does not, a loader
+ * shows after 1 s and Retry after 15 s.
  */
 function VideoMedia({
   url,
@@ -199,10 +204,26 @@ function VideoMedia({
 }) {
   const [ready, setReady] = useState(false);
   const muted = useSound((s) => s.muted);
-  const player = useVideoPlayer(url, (p) => {
+  const source = useMemo(() => cachedSource(url), [url]);
+  const player = useVideoPlayer(source, (p) => {
     p.loop = !once;
     p.timeUpdateEventInterval = 0.5;
+    p.bufferOptions = START_EARLY;
   });
+
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEventListener(player, 'playingChange', ({ isPlaying: now }) => setIsPlaying(now));
+  useEventListener(player, 'statusChange', ({ status }) => setFailed(status === 'error'));
+  const { stall, restart } = useStall(playing && !isPlaying, failed);
+  const retry = useCallback(() => {
+    restart();
+    setFailed(false);
+    player
+      .replaceAsync(source)
+      .then(() => player.play())
+      .catch(() => setFailed(true));
+  }, [player, restart, source]);
 
   // Before playing, so a video never starts out loud when the sound is off.
   useEffect(() => setMuted(player, muted), [muted, player]);
@@ -262,6 +283,8 @@ function VideoMedia({
           style={StyleSheet.absoluteFill}
         />
       )}
+      {stall === 'loading' ? <VideoLoader /> : null}
+      {stall === 'retry' ? <VideoRetry onPress={retry} /> : null}
     </>
   );
 }
