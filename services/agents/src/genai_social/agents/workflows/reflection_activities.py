@@ -313,6 +313,7 @@ class ReflectionActivities:
                     update={
                         "outline": (),
                         "follow_ups": (),
+                        "recent_features": (),
                         "place": None,
                         "place_country": None,
                     }

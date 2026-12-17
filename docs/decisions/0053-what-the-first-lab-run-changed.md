@@ -17,9 +17,29 @@ All are rules in code: a prompt alone did not hold in that run.
    ending in any case. A nudge still comes first; a follow-up comes before an idea from the
    comments and before the outline. The topic repeat checks let it through. A run's last try
    does without it.
+2. **No accessory and no side character in every post.** Each plan lists the other people,
+   animals and props it shows; publishing counts them, with the signature items the post's
+   words name, over the last 5 published posts. One that was in 3 of them is left out of
+   the next post, also of the character's description where the phrase cuts cleanly. What
+   the post must be about (a nudge, a follow-up, an idea, the outline's beat) is never left
+   out. Signature items are optional: code no longer adds them to any generation prompt,
+   and the media critique no longer holds an image to them.
+3. **Replies vary, invent nothing and remember the exchange.** Code compares a reply with
+   the last 10: a first word already used twice, or a fifth question ending, is drafted
+   again once (and a tired "Ha," that stands alone is cut). The reply prompt and the reply
+   check refuse any new fact (name, place, time, number, event), and code refuses a clock
+   time or a titled name that nothing it was made from says. Each commenter's messages of
+   the last 7 days, and what was answered, are read from the platform and the reply log
+   when replies are drafted, shown as claims and stored nowhere else, so a deletion needs
+   no new step.
 
 ## Consequences
 
 - A follow-up takes a post from the outline: the main story moves a little slower.
 - The model decides what an ending is; code only decides when one is due.
 - A story marked stale (something it was made from was deleted) drops its follow-ups.
+- A genial's look in pictures comes from its description and references alone: a signature
+  item appears only when a post's words name it.
+- A side character the plan names differently each time can slip past the count.
+- A reply that only sounds like the latest ones is never dropped for it: it can stay alike
+  if the second draft is no better.

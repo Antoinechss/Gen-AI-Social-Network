@@ -56,6 +56,9 @@ class ReplyCanonVerdict(BaseModel):
         description="The numbers of the replies that agree with something their comment "
         "claims about the character, which no fact says; empty if none do.",
     )
+    invented: tuple[int, ...] = Field(
+        default=(), description="Replies that state something new as if it happened."
+    )
 
 
 class ExtractedFact(BaseModel):
