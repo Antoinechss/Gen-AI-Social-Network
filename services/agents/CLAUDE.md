@@ -63,7 +63,7 @@ Paid retries: a video is never regenerated or dropped by the critique, only note
 
 Map of genials (places/, docs/plans/world-map.md): it never constrains or breaks the story. Code, never a model, turns the story's place into a pin from config/places/ (made by scripts/build_places.py; keep NOTICE.md's credits): city or country only, one decimal, names only from our data. `public_status` is made only from the latest published post, passes places/status.py, and goes stale with its story version. Agents write the pin and `status_*` in platform.agent_places; only the admin sets `approved_*`, and the agents only clear it.
 
-Simulation (tests/simulation/, README "Simulation"): fake LLM and media only, never a paid call. Keep automatic time skipping off, and move time only with `env.sleep`.
+Simulation (tests/simulation/, README "Simulation"): fake LLM and media only, never a paid call, except the engine lab (`tests.simulation.lab`, docs/runbooks/engine-lab.md), which calls the real text models only with `--max-usd`, through PaidCalls and a spend gate, never media and never for a knowledge genial. Keep automatic time skipping off, and move time only with `env.sleep`.
 
 Tests: no fixed sleeps or tight time limits. Wait on events (e.g. FakePlatform.submitted_event); when only polling works, use tests/timing.py (`wait_until`, 30s default, scaled by GENAI_TEST_TIMEOUT_SCALE). Run pytest with -rf so failures are always named.
 

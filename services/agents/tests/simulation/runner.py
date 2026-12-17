@@ -6,7 +6,7 @@ import sys
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from temporalio.client import Client, WorkflowFailureError
 from temporalio.contrib.pydantic import pydantic_data_converter
@@ -14,7 +14,12 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from genai_social.agents.media_limits import load_video_limits
-from genai_social.agents.reasoning.ports import PipelineDeps
+from genai_social.agents.reasoning.ports import (
+    Entitlements,
+    LLMClient,
+    Nudges,
+    PipelineDeps,
+)
 from genai_social.agents.schemas.loop import EngagementConfig
 from genai_social.agents.schemas.memory import NewRelationship
 from genai_social.agents.schemas.persona import Persona
@@ -41,12 +46,11 @@ from genai_social.media.publishing import NoPublicMedia
 from tests.fakes import FakeCosts, FakePersonas
 from tests.simulation.report import PersonaReport, PostReport, SimReport
 from tests.simulation.scenario import (
-    POST_HOUR,
     REFLECTION_HOUR,
     Scenario,
     ScriptedComment,
 )
-from tests.simulation.world import Memories, SimClock, SimPlatform
+from tests.simulation.world import Memories, SimClock, SimPlatform, SimPost
 from tests.timing import wait_until
 
 DONE = {"awaiting_review", "dropped", "failed", "approved", "rejected"}
@@ -54,17 +58,31 @@ DONE = {"awaiting_review", "dropped", "failed", "approved", "rejected"}
 
 class Simulation:
     def __init__(
-        self, personas: list[Persona], scenario: Scenario, progress: bool = False
+        self,
+        personas: list[Persona],
+        scenario: Scenario,
+        progress: bool = False,
+        *,
+        llm: LLMClient | None = None,
+        nudges: Nudges | None = None,
+        entitlements: Entitlements | None = None,
+        clock: SimClock | None = None,
+        post_wait_s: float = 30,
     ) -> None:
+        """The keyword arguments are the lab's (tests/simulation/lab.py): another LLM,
+        scripted nudges and entitlements, and longer waits for a real model."""
         self.progress = progress
+        self.post_wait_s = post_wait_s
+        self.written: dict[UUID, ScriptedComment] = {}
+        """Which scripted comment each comment on the platform is."""
         self.started = time.monotonic()
         self.personas = personas
         self.scenario = scenario
-        self.clock = SimClock()
+        self.clock = clock or SimClock()
         self.platform = SimPlatform(self.clock)
         self.platform.handles = {p.core.id: p.core.handle for p in personas}
         self.memories = Memories(self.clock)
-        self.llm = CannedLLM()
+        self.llm = llm or CannedLLM()
         self.story = InMemoryStoryStore(clock=self.clock)
         self.video_days = InMemoryVideoDays()
         self.deps = PipelineDeps(
@@ -80,6 +98,8 @@ class Simulation:
             story=self.story,
             video_days=self.video_days,
             clock=self.clock,
+            nudges=nudges,
+            entitlements=entitlements,
         )
         self.reports = {p.core.handle: PersonaReport(p.core.handle) for p in personas}
         self.inserted: set[tuple[str, ScriptedComment]] = set()
@@ -157,7 +177,7 @@ class Simulation:
                         await self.day(day)
         self.collect_memory()
         calls: dict[str, int] = {}
-        for output_type, _ in self.llm.calls:
+        for output_type, _ in getattr(self.llm, "calls", ()):
             calls[output_type.__name__] = calls.get(output_type.__name__, 0) + 1
         return SimReport(self.scenario.days, list(self.reports.values()), calls)
 
@@ -222,11 +242,13 @@ class Simulation:
                     steps[record.step] = steps.get(record.step, 0) + 1
 
     async def day(self, day: int) -> None:
-        await self.goto(self.at(day, POST_HOUR))
-        await self.each(lambda p: self.post(p, day))
-        for hour in self.scenario.engagement_hours:
+        posts = {hour: slot for slot, hour in enumerate(self.scenario.post_hours)}
+        for hour in sorted({*posts, *self.scenario.engagement_hours}):
             await self.goto(self.at(day, hour))
-            await self.each(lambda p, hour=hour: self.engage(p, day, hour))  # type: ignore[misc]
+            if (slot := posts.get(hour)) is not None:
+                await self.each(lambda p, slot=slot: self.post(p, day, slot))  # type: ignore[misc]
+            if hour in self.scenario.engagement_hours:
+                await self.each(lambda p, hour=hour: self.engage(p, day, hour))  # type: ignore[misc]
         await self.goto(self.at(day, REFLECTION_HOUR))
         await self.each(lambda p: self.reflect(p, day))
 
@@ -237,13 +259,15 @@ class Simulation:
 
     # --- Posting ---
 
-    async def post(self, persona: Persona, day: int) -> None:
+    async def post(self, persona: Persona, day: int, slot: int = 0) -> None:
         handle = persona.core.handle
         self.note(f"day {day}: @{handle} posts")
+        before = set(self.platform.posts)
         run = await self.client.start_workflow(
             PostWorkflow.run,
             persona.core.id,
-            id=f"sim-post-{handle}-{day}",
+            # The slot is what the lab's entitlements read the post's format from.
+            id=f"sim-post-{handle}-{day}-{slot}",
             task_queue=self.queue,
         )
         status = PostStatus()
@@ -253,7 +277,9 @@ class Simulation:
             status = await run.query(PostWorkflow.status)
             return status.outcome in DONE
 
-        await wait_until(settled, f"@{handle}'s post of day {day}")
+        await wait_until(
+            settled, f"@{handle}'s post of day {day}", timeout=self.post_wait_s
+        )
         self.note(f"day {day}: @{handle} post is {status.outcome} at {status.step}")
         if status.outcome == "awaiting_review":
             reason = self.scenario.rejections.get((handle, day))
@@ -266,23 +292,30 @@ class Simulation:
         except WorkflowFailureError as exc:
             final = PostStatus(outcome="failed", reason=str(exc.cause or exc))
         report = self.reports[handle]
-        post = self.latest_submission(persona)
+        post = next(
+            (p for i, p in self.platform.posts.items() if i not in before), None
+        )
+        self.posted(persona, day, slot, post, final)
         report.posts.append(
             PostReport(
                 day=day,
                 outcome=final.outcome,
-                topic=post and post.request.plan.topic,
-                format=post and post.request.plan.format,
+                topic=post.request.plan.topic if post else None,
+                format=post.request.plan.format if post else None,
                 retries=final.retries,
                 reason=final.reason,
             )
         )
 
-    def latest_submission(self, persona: Persona):  # type: ignore[no-untyped-def]
-        mine = [
-            p for p in self.platform.posts.values() if p.persona_id == persona.core.id
-        ]
-        return max(mine, key=lambda p: p.submitted_at, default=None)
+    def posted(
+        self,
+        persona: Persona,
+        day: int,
+        slot: int,
+        post: SimPost | None,
+        status: PostStatus,
+    ) -> None:
+        """For the lab: a post run ended. `post` is what it sent to review, if it did."""
 
     # --- Comments and replies ---
 
@@ -296,6 +329,7 @@ class Simulation:
             task_queue=self.queue,
         )
         result: EngagementResult = await run.result()
+        self.engaged(persona, day, hour, result)
         self.note(
             f"day {day} {hour}:00 @{handle}: read {result.read}, budget "
             f"{result.budget}, replied {len(result.replied_to)}, "
@@ -306,6 +340,11 @@ class Simulation:
         for dropped in result.dropped:
             counts = report.replies_dropped
             counts[dropped.reason] = counts.get(dropped.reason, 0) + 1
+
+    def engaged(
+        self, persona: Persona, day: int, hour: int, result: EngagementResult
+    ) -> None:
+        """For the lab: a reply tick ended."""
 
     def write_comments(self, persona: Persona, day: int, hour: int) -> None:
         handle = persona.core.handle
@@ -319,9 +358,10 @@ class Simulation:
                 report.comments_skipped += 1
                 continue
             written = self.at(comment.day, comment.hour)
-            self.platform.add_comment(
+            made = self.platform.add_comment(
                 posts[-1], comment.author, comment.text, comment.likes, written
             )
+            self.written[made.comment_id] = comment
             report.comments_received += 1
 
     # --- Reflection ---

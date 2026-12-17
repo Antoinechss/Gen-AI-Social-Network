@@ -20,6 +20,7 @@ from genai_social.agents.schemas.canon import (
     CanonVerdict,
     ExtractedFact,
     ExtractionConflicts,
+    PlanCanonVerdict,
     ReplyCanonVerdict,
     SideCharacterVerdict,
 )
@@ -266,6 +267,7 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     Verdict: lambda _: Verdict(passed=True),
     ContinuityVerdict: lambda _: ContinuityVerdict(),
     CanonVerdict: lambda _: CanonVerdict(),
+    PlanCanonVerdict: lambda _: PlanCanonVerdict(),
     SideCharacterVerdict: lambda _: SideCharacterVerdict(),
     ReplyCanonVerdict: lambda _: ReplyCanonVerdict(),
     CanonExtraction: lambda _: CanonExtraction(

@@ -48,3 +48,6 @@ services/agents/.bakeoff/
 
 # Runs of `uv run spawn` (their reference images and voice clips): never in Git
 services/agents/.spawn/
+
+# Engine lab pages (tests/simulation/lab.py)
+services/agents/.lab/
