@@ -218,9 +218,10 @@ def test_a_reply_that_contradicts_canon_is_dropped_before_it_is_published() -> N
     result = in_temporal(fakes, scenario)
 
     assert result.replied_to == (comments[1].comment_id,)
-    [record] = traced(store, "reply_canon_check")
-    assert record.inputs == {"comment_id": str(comments[0].comment_id)}
-    assert "Oslo" not in record.model_dump_json()  # ids only
+    # Refused twice: once as drafted, once drafted again.
+    first, second = traced(store, "reply_canon_check")
+    assert first.inputs == second.inputs == {"comment_id": str(comments[0].comment_id)}
+    assert "Oslo" not in first.model_dump_json()  # ids only
 
 
 # --- After publication ---

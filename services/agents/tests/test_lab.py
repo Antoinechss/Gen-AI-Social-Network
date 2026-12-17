@@ -68,7 +68,7 @@ def test_the_page_shows_replies_posts_memory_and_the_watch_list(
         "→ “Thanks! (offline reply",
         "from the nudge: “Juno signs up",
         "### What entered memory",
-        "reply_sent: Replied to maya",
+        "reply_sent: Replied to a comment by maya",
         "### Story at the end of the day",
     ):
         assert part in page

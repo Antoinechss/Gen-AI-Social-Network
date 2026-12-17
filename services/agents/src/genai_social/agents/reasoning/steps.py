@@ -222,7 +222,9 @@ class Reflect(DepsStep):
                 f"{PRIORITIES}, not by views alone.\n"
                 f"{quality_signals(observation.recent_posts)}\n"
                 f"Latest daily reflection (JSON):\n{daily_json}\n"
-                f"Observation (JSON):\n{observation.model_dump_json()}"
+                # Without the comments: what they claim is not a fact (ADR 0050).
+                f"Observation (JSON):\n"
+                f"{observation.model_dump_json(exclude={'top_comments'})}"
             ),
             output_type=Reflection,
         )

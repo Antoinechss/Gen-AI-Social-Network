@@ -504,7 +504,10 @@ def test_no_step_whose_content_may_be_sent_is_given_a_comment(
     run(persona, fakes)
 
     given = {c.step: c.prompt for c in fakes.llm.calls}
-    assert comment in given["Reflect"] and remembered in given["Plan"]
+    # No post step reads a comment's words at all (ADR 0050): what they claim is not a
+    # fact, and ideas reach a plan as signals.
+    assert not any(comment in prompt for prompt in given.values())
+    assert remembered in given["Plan"]
     expected = CONTENT_STEPS - (set() if persona.knowledge else {"FactCheck"})
     assert expected <= set(given)  # every step that may send content did run
     leaked = {

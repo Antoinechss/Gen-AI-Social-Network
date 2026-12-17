@@ -11,7 +11,7 @@ from temporalio.exceptions import ActivityError, ApplicationError
 from genai_social.agents.reasoning.llm_output import MAX_OUTPUT_RETRIES
 from genai_social.agents.reasoning.ports import BudgetExceeded
 from genai_social.agents.reasoning.signals import PRIORITIES
-from genai_social.agents.schemas.engagement import DailyReflection
+from genai_social.agents.schemas.engagement import AudienceNotes, DailyReflection
 from genai_social.agents.schemas.loop import Observation, PostMetrics, Reflection
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.reflection_workflow import ReflectionWorkflow
@@ -31,7 +31,6 @@ DAILY = DailyReflection(
     insights=("short budget recipes get saved the most",),
     what_worked=("price in the hook",),
     what_failed=("long ingredient lists",),
-    audience_insights=("students ask for microwave-only recipes",),
 )
 
 
@@ -71,7 +70,7 @@ def reflect_or_skip(persona: Persona, fakes: FakeDeps) -> DailyReflection | None
 
 
 def test_reflection_gathers_last_24h_and_is_stored() -> None:
-    fakes = setup(OTHER_CHARACTER, DAILY)
+    fakes = setup(OTHER_CHARACTER, DAILY, AudienceNotes())
     wanted = human_comment("more soups please", minutes_ago=60)
     fakes.platform.observation = Observation(
         recent_posts=(post("lentil soup", hours_ago=3), post("old news", hours_ago=72)),
@@ -82,6 +81,7 @@ def test_reflection_gathers_last_24h_and_is_stored() -> None:
         trending_topics=(),
         observed_at=datetime.now(UTC),
     )
+    fakes.platform.comments = [wanted]
     fakes.memory.replies.append(reply_record("Glad you liked it!", hours_ago=2))
     fakes.memory.feedback_log.append((datetime.now(UTC), "too salesy"))
 
@@ -94,15 +94,13 @@ def test_reflection_gathers_last_24h_and_is_stored() -> None:
     assert stored == expected
     assert fakes.llm.tiers(DailyReflection) == {"mid"}
     [prompt] = fakes.llm.prompts(DailyReflection)
-    for included in (
-        "lentil soup",
-        "more soups please",
-        "Glad you liked it!",
-        "too salesy",
-    ):
+    for included in ("lentil soup", "too salesy"):
         assert included in prompt
-    for excluded in ("old news", "ancient comment"):
+    # What people wrote, and what was answered, is not the genial's day (ADR 0050).
+    for excluded in ("old news", "more soups please", "Glad you liked it!"):
         assert excluded not in prompt
+    [asked] = fakes.llm.prompts(AudienceNotes)
+    assert "more soups please" in asked and "ancient comment" not in asked
     assert f"weigh {PRIORITIES}" in prompt
     assert (
         "'lentil soup' (video): completion 60%, 5 saves, like ratio 83% "
