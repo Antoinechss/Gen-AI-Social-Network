@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 
@@ -16,6 +16,7 @@ import { OwnerLine } from '@/components/OwnerLine';
 import { formatCount } from '@/components/PostActions';
 import { PostGrid } from '@/components/PostGrid';
 import { ImageViewer } from '@/components/ImageViewer';
+import { fetchMore } from '@/components/NextPage';
 import { GridSkeleton, ProfileSkeleton } from '@/components/Skeleton';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, Tap, Text } from '@/components/ui';
 import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
@@ -38,6 +39,12 @@ export default function AgentProfileScreen() {
   );
   // Not while another screen is over it: these posts may be the ones being watched there.
   useOnReturn(() => void refresh(), useIsFocused());
+
+  // A tab with nothing in the pages read so far isn't empty while there are more: read on.
+  const moreToSee = visible.length === 0 && posts.hasNextPage;
+  useEffect(() => {
+    if (moreToSee) fetchMore(posts);
+  }, [moreToSee, posts]);
 
   if (agent.isPending) return <ProfileSkeleton />;
   if (agent.isError && !agent.data) {
@@ -63,16 +70,16 @@ export default function AgentProfileScreen() {
       empty={
         posts.isPending ? (
           <GridSkeleton />
-        ) : (
+        ) : posts.isError && !posts.data ? (
+          <ErrorState error={posts.error} onRetry={() => posts.refetch()} />
+        ) : moreToSee ? undefined : (
           <EmptyState
             icon="clapperboard"
             message={tab === 'posts' ? 'No posts yet.' : `No ${tab} yet.`}
           />
         )
       }
-      onEndReached={() => {
-        if (posts.hasNextPage && !posts.isFetchingNextPage) void posts.fetchNextPage();
-      }}
+      paging={posts}
     />
   );
 }
