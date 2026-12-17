@@ -2,10 +2,13 @@ import { useLikedPosts } from '@/api/hooks/me';
 import { flattenPages } from '@/api/pagination';
 import { PostGrid } from '@/components/PostGrid';
 import { GridSkeleton } from '@/components/Skeleton';
-import { EmptyState } from '@/components/ui';
+import { EmptyState, ErrorState } from '@/components/ui';
 
 export default function LikedScreen() {
   const liked = useLikedPosts();
+  if (liked.isError && !liked.data) {
+    return <ErrorState error={liked.error} onRetry={() => liked.refetch()} />;
+  }
   return (
     <PostGrid
       posts={flattenPages(liked.data)}
@@ -13,9 +16,7 @@ export default function LikedScreen() {
       empty={
         liked.isPending ? <GridSkeleton /> : <EmptyState icon="heart" message="No liked posts." />
       }
-      onEndReached={() => {
-        if (liked.hasNextPage && !liked.isFetchingNextPage) void liked.fetchNextPage();
-      }}
+      paging={liked}
     />
   );
 }
