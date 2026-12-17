@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../api';
 import { unwrap } from '../errors';
@@ -35,4 +35,11 @@ export function useFollowingFeed(options: { enabled?: boolean } = {}) {
     ...cursorPagination,
     enabled: options.enabled ?? true,
   });
+}
+
+/** Gives up a read of a feed that hasn't answered, keeping what is shown. */
+export function useStopFeedRefresh(feed: 'for_you' | 'following') {
+  const queryClient = useQueryClient();
+  const queryKey = feed === 'for_you' ? queryKeys.forYou : queryKeys.followingFeed;
+  return () => void queryClient.cancelQueries({ queryKey, exact: true });
 }

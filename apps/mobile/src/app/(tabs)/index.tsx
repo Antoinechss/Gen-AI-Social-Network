@@ -4,7 +4,7 @@ import { router, useIsFocused } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OFFLINE_MESSAGE } from '@/api/errors';
-import { useFollowingFeed, useForYouFeed } from '@/api/hooks/feed';
+import { useFollowingFeed, useForYouFeed, useStopFeedRefresh } from '@/api/hooks/feed';
 import { bootstrapSession } from '@/auth/session';
 import { selectIdentity, selectKind, useAuthStore } from '@/auth/store';
 import { TopTabs } from '@/components/brand/TopTabs';
@@ -63,6 +63,7 @@ export default function HomeScreen() {
 }
 
 function ForYou({ focused }: { focused: boolean }) {
+  const stop = useStopFeedRefresh('for_you');
   const authStatus = useAuthStore((s) => s.status);
   const hasSession = useAuthStore((s) => s.session !== null);
   const feed = useForYouFeed({ enabled: hasSession });
@@ -96,8 +97,8 @@ function ForYou({ focused }: { focused: boolean }) {
         hasNextPage
         isFetchingNextPage={false}
         fetchNextPage={() => undefined}
-        refreshing={feed.isRefetching}
-        onRefresh={() => void feed.refetch()}
+        onRefresh={() => feed.refetch()}
+        stopReturnRefresh={stop}
         onMoved={() => setMovedOnSaved(true)}
       />
     );
@@ -117,17 +118,18 @@ function ForYou({ focused }: { focused: boolean }) {
       hasNextPage={feed.hasNextPage}
       isFetchingNextPage={feed.isFetchingNextPage}
       fetchNextPage={() => void feed.fetchNextPage()}
-      refreshing={feed.isRefetching && !feed.isFetchingNextPage}
       onRefresh={() => {
         setMovedOnSaved(false);
-        void feed.refetch();
+        return feed.refetch();
       }}
+      stopReturnRefresh={stop}
     />
   );
 }
 
 function Following({ focused }: { focused: boolean }) {
   const isUser = useAuthStore(selectKind) === 'user';
+  const stop = useStopFeedRefresh('following');
   const feed = useFollowingFeed({ enabled: isUser });
   // With no genial posting anywhere there is nobody to follow: show the same state as For You.
   const forYou = useForYouFeed({ enabled: isUser });
@@ -150,8 +152,8 @@ function Following({ focused }: { focused: boolean }) {
       hasNextPage={feed.hasNextPage}
       isFetchingNextPage={feed.isFetchingNextPage}
       fetchNextPage={() => void feed.fetchNextPage()}
-      refreshing={feed.isRefetching && !feed.isFetchingNextPage}
-      onRefresh={() => void feed.refetch()}
+      onRefresh={() => feed.refetch()}
+      stopReturnRefresh={stop}
     />
   );
 }

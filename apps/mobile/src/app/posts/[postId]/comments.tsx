@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -20,7 +21,9 @@ import {
 } from '@/api/hooks/comments';
 import { useSetBlocked } from '@/api/hooks/me';
 import { usePost } from '@/api/hooks/posts';
+import { isPendingComment } from '@/api/commentCache';
 import { flattenPages } from '@/api/pagination';
+import { queryKeys } from '@/api/queryKeys';
 import type { Comment, CommentAuthor, CommentThread } from '@/api/types';
 import { selectKind, selectUser, useAuthStore } from '@/auth/store';
 import { useGate } from '@/auth/useGate';
@@ -30,10 +33,12 @@ import { Icon } from '@/components/icons/Icon';
 import { MentionText, openAgent, openPerson, type Person } from '@/components/MentionText';
 import { formatCount } from '@/components/PostActions';
 import { RowsSkeleton } from '@/components/Skeleton';
+import { useOnReturn } from '@/lib/useOnReturn';
 import { Avatar, Chip, EmptyState, ErrorState, Tap, Text, TextField } from '@/components/ui';
 import { colors, radius, sheetGrabber, space, touchTarget } from '@/theme';
+import { usePrefersReducedMotion } from '@/theme/motion';
 
-type ReplyTarget = { id: string; name: string };
+type ReplyTarget = { comment: Comment; name: string };
 
 /** The people who wrote or were replied to in these comments, by username. */
 function peopleIn(comments: readonly Comment[]): Person[] {
@@ -51,8 +56,28 @@ export default function CommentsSheet() {
   const insets = useSafeAreaInsets();
   const post = usePost(postId);
   const comments = useComments(postId);
+  const queryClient = useQueryClient();
+  useOnReturn(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.comments(postId) });
+    void queryClient.invalidateQueries({ queryKey: ['replies'] });
+  });
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
-  const threads = flattenPages(comments.data);
+  // A comment sent here sits at the top, and a later page may bring it again: once only.
+  const threads = uniqueById(flattenPages(comments.data));
+  const reduceMotion = usePrefersReducedMotion();
+  const list = useRef<FlatList<CommentThread>>(null);
+  // The thread to show once the list has grown by the comment just sent; `null` for the top.
+  const goTo = useRef<{ rootId: string | null } | null>(null);
+  const showSent = () => {
+    const target = goTo.current;
+    if (!target) return;
+    goTo.current = null;
+    const animated = !reduceMotion;
+    const index = threads.findIndex((thread) => thread.id === target.rootId);
+    if (index < 0) list.current?.scrollToOffset({ offset: 0, animated });
+    // A reply is the last thing in its thread: bring the thread's end into view.
+    else list.current?.scrollToIndex({ index, viewPosition: 1, animated });
+  };
   const people = peopleIn(threads.flatMap((thread) => [thread, ...thread.replies]));
   const count = post.data?.counts.comments;
   const creator = post.data?.agent.handle ?? null;
@@ -85,7 +110,10 @@ export default function CommentsSheet() {
           <ErrorState error={comments.error} onRetry={() => comments.refetch()} />
         ) : (
           <FlatList
+            ref={list}
             testID="comments-list"
+            onContentSizeChange={showSent}
+            onScrollToIndexFailed={() => undefined}
             data={threads}
             keyExtractor={(thread) => thread.id}
             renderItem={({ item }) => (
@@ -118,6 +146,8 @@ export default function CommentsSheet() {
         postId={postId}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
+        onSend={(target) => (goTo.current = { rootId: target?.comment.root_id ?? null })}
+        onRestoreReply={(target) => setReplyTo((now) => now ?? target)}
         bottomInset={insets.bottom}
       />
     </KeyboardAvoidingView>
@@ -141,7 +171,12 @@ function Thread({
   const more = useReplies(thread.id, thread.replies_next_cursor, expanded);
   const loaded = flattenPages(more.data);
   const previewIds = new Set(thread.replies.map((r) => r.id));
-  const replies = [...thread.replies, ...loaded.filter((r) => !previewIds.has(r.id))];
+  // Oldest first, and the one being sent last.
+  const replies = [...thread.replies, ...loaded.filter((r) => !previewIds.has(r.id))].sort(
+    (a, b) =>
+      Number(isPendingComment(a)) - Number(isPendingComment(b)) ||
+      Date.parse(a.created_at) - Date.parse(b.created_at),
+  );
   const hidden = Math.max(0, thread.reply_count - replies.length);
   const known = [...people, ...peopleIn(replies)];
   const canLoadMore = expanded ? more.hasNextPage : thread.replies_next_cursor !== null;
@@ -188,6 +223,11 @@ function Thread({
   );
 }
 
+function uniqueById(threads: CommentThread[]): CommentThread[] {
+  const seen = new Set<string>();
+  return threads.filter((thread) => (seen.has(thread.id) ? false : (seen.add(thread.id), true)));
+}
+
 function authorName(author: CommentAuthor): string {
   return author.type === 'agent' ? author.agent.display_name : `@${author.user.username}`;
 }
@@ -227,11 +267,15 @@ function CommentRow({
   const isCreator = isAgent && author.agent.handle === creator;
   const name = authorName(author);
   const liked = comment.viewer?.liked ?? false;
+  const pending = isPendingComment(comment);
   const openAuthor = (who: CommentAuthor) =>
     who.type === 'agent' ? openAgent(who.agent.handle) : openPerson(who.user);
 
   return (
-    <View style={styles.comment}>
+    <View
+      testID={pending ? 'comment-pending' : undefined}
+      style={[styles.comment, pending && styles.pending]}
+    >
       <Tap
         accessibilityRole="link"
         accessibilityLabel={`${name}, open profile`}
@@ -275,11 +319,13 @@ function CommentRow({
         <View style={styles.actions}>
           <TextAction
             label="Reply"
-            onPress={() => gate('comment', () => onReply({ id: comment.id, name }))}
+            disabled={pending}
+            onPress={() => gate('comment', () => onReply({ comment, name }))}
           />
           {isMine ? (
             <TextAction
               label="Delete"
+              disabled={pending}
               onPress={() =>
                 Alert.alert('Delete comment?', undefined, [
                   { text: 'Cancel', style: 'cancel' },
@@ -343,7 +389,8 @@ function CommentRow({
       <Tap
         accessibilityRole="button"
         accessibilityLabel={`${liked ? 'Unlike' : 'Like'} comment, ${comment.likes} likes`}
-        accessibilityState={{ selected: liked }}
+        accessibilityState={{ selected: liked, disabled: pending }}
+        disabled={pending}
         onPress={() =>
           gate('comment_like', () => setLike.mutate({ commentId: comment.id, liked: !liked }))
         }
@@ -365,9 +412,17 @@ function CommentRow({
   );
 }
 
-function TextAction({ label, onPress }: { label: string; onPress: () => void }) {
+function TextAction({
+  label,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
   return (
-    <Tap accessibilityRole="button" onPress={onPress} style={styles.textAction}>
+    <Tap accessibilityRole="button" onPress={onPress} disabled={disabled} style={styles.textAction}>
       <Text variant="smallStrong" tone="secondary">
         {label}
       </Text>
@@ -379,17 +434,23 @@ function Composer({
   postId,
   replyTo,
   onClearReply,
+  onSend,
+  onRestoreReply,
   bottomInset,
 }: {
   postId: string;
   replyTo: ReplyTarget | null;
   onClearReply: () => void;
+  onSend: (target: ReplyTarget | null) => void;
+  onRestoreReply: (target: ReplyTarget | null) => void;
   bottomInset: number;
 }) {
   const gate = useGate();
   const isUser = useAuthStore(selectKind) === 'user';
   const create = useCreateComment(postId);
   const [text, setText] = useState('');
+  // Set at once, so a second press before the screen redraws sends nothing.
+  const sending = useRef(false);
   const padding = { paddingBottom: Math.max(bottomInset, space.md) };
 
   if (!isUser) {
@@ -409,18 +470,27 @@ function Composer({
 
   const submit = () => {
     const trimmed = text.trim();
-    if (!trimmed) return;
-    gate('comment', () =>
+    if (!trimmed || sending.current) return;
+    gate('comment', () => {
+      sending.current = true;
+      const target = replyTo;
+      setText('');
+      onClearReply();
+      onSend(target);
       create.mutate(
-        { text: trimmed, parentId: replyTo?.id },
+        { text: trimmed, replyTo: target?.comment },
         {
-          onSuccess: () => {
-            setText('');
-            onClearReply();
+          onError: () => {
+            // Back where it was, ahead of anything typed since.
+            setText((now) => (now.trim() ? `${trimmed}\n${now}` : trimmed));
+            onRestoreReply(target);
+          },
+          onSettled: () => {
+            sending.current = false;
           },
         },
-      ),
-    );
+      );
+    });
   };
 
   return (
@@ -481,6 +551,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: space.lg },
   textAction: { minHeight: touchTarget, justifyContent: 'center' },
   like: { minWidth: touchTarget, minHeight: touchTarget, alignItems: 'center', gap: space.xxs },
+  pending: { opacity: 0.5 },
   deleted: { fontStyle: 'italic', paddingVertical: space.sm },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
