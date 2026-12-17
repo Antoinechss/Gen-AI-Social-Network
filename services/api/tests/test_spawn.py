@@ -840,3 +840,161 @@ def test_erasing_the_account_ends_its_spawn(
     assert world.count("spawn_attempts", "user_id = %s", sam.id) == 0
     # Someone else's is untouched.
     assert api.get(f"/spawn/genials/{kept}", ana.token)["id"] == kept
+
+
+# --- A voice from a clip (ADR 0051) ---
+
+
+def clip_spawn(
+    api: ContractClient, world: World, media_dir: Path, token: str
+) -> tuple[str, list[str]]:
+    """Looks ready, waiting for the look to be picked: as the worker leaves it."""
+    spawn_id = spawn(api, token)["id"]
+    looks, _ = candidates(world, media_dir, spawn_id, voices=0)
+    world.sql("UPDATE platform.spawns SET voice_kind = 'clip' WHERE id = %s", spawn_id)
+    looks_ready(world, spawn_id)
+    return spawn_id, looks
+
+
+def clip(
+    world: World,
+    media_dir: Path,
+    spawn_id: str,
+    position: int,
+    *,
+    keepable: bool = True,
+) -> str:
+    """One clip the worker made, and the spawn back to `looks_ready`."""
+    audio, video, voice_id = f"{uuid4()}.mp3", f"{uuid4()}.mp4", str(uuid4())
+    (media_dir / audio).write_bytes(b"voice")
+    (media_dir / video).write_bytes(b"clip")
+    world.sql(
+        "INSERT INTO platform.spawn_voices (id, spawn_id, position, model, media_uri, "
+        "seconds, clip_sha256, video_uri, keepable) "
+        "VALUES (%s, %s, %s, 'kling', %s, %s, %s, %s, %s)",
+        voice_id,
+        spawn_id,
+        position,
+        f"media://{audio}",
+        5.6 if keepable else 3.2,
+        f"{position:064x}",
+        f"media://{video}",
+        keepable,
+    )
+    looks_ready(world, spawn_id)
+    return voice_id
+
+
+def pick_look(
+    api: ContractClient, token: str, spawn_id: str, look_id: str, status: int = 202
+) -> dict[str, Any]:
+    response = api.put(
+        f"/spawn/genials/{spawn_id}/look",
+        token=token,
+        json={"look_id": look_id},
+    )
+    assert response.status_code == status, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_picking_the_look_queues_the_first_clip(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    sam = world.spawner("sam")
+    spawn_id, looks = clip_spawn(api, world, media_dir, sam.token)
+
+    made = pick_look(api, sam.token, spawn_id, looks[1])
+
+    assert (made["voice_kind"], made["status"]) == ("clip", "creating")
+    assert made["chosen_look_id"] == looks[1]
+    assert made["new_voices_left"] == 2  # the first clip isn't a new voice
+    assert row(world, spawn_id, "queued_phase, phase_seq") == ("voices", 1)
+    pick_look(api, sam.token, spawn_id, looks[1], status=200)  # a double tap
+    assert row(world, spawn_id, "phase_seq") == (1,)  # queued once
+    assert (
+        pick_look(api, sam.token, spawn_id, looks[0], status=409)["code"]
+        == "spawn_not_ready"
+    )
+
+
+def test_a_clip_is_kept_and_its_audio_approved(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    sam = world.spawner("sam")
+    spawn_id, looks = clip_spawn(api, world, media_dir, sam.token)
+    pick_look(api, sam.token, spawn_id, looks[0])
+    voice = clip(world, media_dir, spawn_id, 1)
+
+    ready_view = api.get(f"/spawn/genials/{spawn_id}", token=sam.token).json()
+    assert [look["id"] for look in ready_view["looks"]] == [looks[0]]
+    [offered] = ready_view["voices"]
+    assert offered["keepable"] is True and offered["video_url"]
+    assert offered["audio_url"] != offered["video_url"]
+
+    chosen = api.put(
+        f"/spawn/genials/{spawn_id}/choice",
+        token=sam.token,
+        json={"look_id": looks[0], "voice_id": voice},
+    )
+    assert chosen.status_code == 200, chosen.text
+    assert chosen.json()["status"] == "spawning"
+    [(sha,)] = world.sql("SELECT clip_sha256 FROM platform.spawn_approvals")
+    assert sha == f"{1:064x}"
+
+
+def test_a_clip_with_too_little_speech_is_shown_but_never_kept(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    sam = world.spawner("sam")
+    spawn_id, looks = clip_spawn(api, world, media_dir, sam.token)
+    pick_look(api, sam.token, spawn_id, looks[0])
+    short = clip(world, media_dir, spawn_id, 1, keepable=False)
+
+    [offered] = api.get(f"/spawn/genials/{spawn_id}", token=sam.token).json()["voices"]
+    assert offered["keepable"] is False
+    refused = api.put(
+        f"/spawn/genials/{spawn_id}/choice",
+        token=sam.token,
+        json={"look_id": looks[0], "voice_id": short},
+    )
+    assert refused.status_code == 422
+    assert world.count("spawn_approvals") == 0
+
+
+def test_two_new_clips_and_the_earlier_ones_stay(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    sam = world.spawner("sam")
+    spawn_id, looks = clip_spawn(api, world, media_dir, sam.token)
+    url = f"/spawn/genials/{spawn_id}"
+    early = api.post(f"{url}/voices", token=sam.token)
+    assert early.status_code == 409  # no look yet, so no clip to replace
+    pick_look(api, sam.token, spawn_id, looks[0])
+    first = clip(world, media_dir, spawn_id, 1)
+
+    for position in (2, 3):
+        assert api.post(f"{url}/voices", token=sam.token).status_code == 202
+        clip(world, media_dir, spawn_id, position)
+
+    seen = api.get(url, token=sam.token).json()
+    assert next(v["id"] for v in seen["voices"]) == first
+    assert len(seen["voices"]) == 3 and seen["new_voices_left"] == 0
+    assert api.post(f"{url}/voices", token=sam.token).status_code == 409
+    # The look is final once clips are made from it.
+    assert api.post(f"{url}/looks", token=sam.token).status_code == 409
+
+
+def test_a_samples_spawn_has_no_look_only_pick(
+    api: ContractClient, world: World, media_dir: Path
+) -> None:
+    sam = world.spawner("sam")
+    spawn_id, looks, _ = ready(api, world, media_dir, sam.token)
+    assert (
+        api.get(f"/spawn/genials/{spawn_id}", token=sam.token).json()["voice_kind"]
+        == "samples"
+    )
+    assert (
+        pick_look(api, sam.token, spawn_id, looks[0], status=409)["code"]
+        == "spawn_not_ready"
+    )

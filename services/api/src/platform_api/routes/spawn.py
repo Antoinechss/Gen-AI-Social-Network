@@ -1,9 +1,9 @@
-"""Spawning a genial: the form, the spawn's state, and the spawner's two actions. Function
+"""Spawning a genial: the form, the spawn's state, and the spawner's actions. Function
 names are the contract's operationIds."""
 
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from platform_api import schemas
 from platform_api.context import UserReader, UserWriter
@@ -44,6 +44,20 @@ async def request_spawn_looks(spawn_id: UUID, ctx: UserWriter) -> schemas.Spawn:
 async def request_spawn_voices(spawn_id: UUID, ctx: UserWriter) -> schemas.Spawn:
     ctx.limit("spawn_action")
     return await spawn.request_voices(ctx, spawn_id)
+
+
+@router.put("/spawn/genials/{spawn_id}/look", status_code=202)
+async def choose_spawn_look(
+    spawn_id: UUID,
+    body: schemas.ChooseSpawnLookRequest,
+    ctx: UserWriter,
+    response: Response,
+) -> schemas.Spawn:
+    ctx.limit("spawn_action")
+    view, queued = await spawn.choose_look(ctx, spawn_id, body)
+    if not queued:  # picked already
+        response.status_code = 200
+    return view
 
 
 @router.put("/spawn/genials/{spawn_id}/choice")

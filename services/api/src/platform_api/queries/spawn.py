@@ -325,8 +325,9 @@ async def view(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
     voices: list[schemas.SpawnVoice] = []
     if row.status in ("looks_ready", "spawning", "spawned"):
         candidates, offered = await _candidates(session, spawn_id)
-        if row.status != "looks_ready":  # after the pick, only what was picked
+        if row.chosen_look_id is not None:  # after a pick, only what was picked
             candidates = [c for c in candidates if c.id == row.chosen_look_id]
+        if row.status != "looks_ready":
             offered = [v for v in offered if v.id == row.chosen_voice_id]
         links, origin = ctx.services.spawn_links, ctx.media.origin
         for look in candidates:
@@ -334,9 +335,14 @@ async def view(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
                 looks.append(schemas.SpawnLook(id=look.id, image_url=url))
         for voice in offered:
             if (url := links.url(origin, voice.media_uri)) is not None:
+                video = voice.video_uri
                 voices.append(
                     schemas.SpawnVoice(
-                        id=voice.id, audio_url=url, duration_s=float(voice.seconds)
+                        id=voice.id,
+                        audio_url=url,
+                        duration_s=float(voice.seconds),
+                        video_url=links.url(origin, video) if video else None,
+                        keepable=voice.keepable,
                     )
                 )
     return schemas.Spawn(
@@ -346,6 +352,7 @@ async def view(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
         failure_reason=row.failure_reason,  # type: ignore[arg-type]
         expires_at=row.expires_at,
         name=row.name,
+        voice_kind=row.voice_kind,  # type: ignore[arg-type]
         looks=looks,
         voices=voices,
         tries_used=row.tries_used,
@@ -396,7 +403,9 @@ async def request_looks(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
     row = await _mine(session, ctx.me, spawn_id, lock=True)
     if row.status == "expired" or (row.status == "looks_ready" and _expired(row)):
         raise spawn_expired()
-    if row.status != "looks_ready":
+    if row.status != "looks_ready" or (
+        row.voice_kind == "clip" and row.chosen_look_id is not None
+    ):  # the clips are made from the picked look: it is final
         raise spawn_not_ready()
     if row.tries_used >= row.tries_max:
         raise no_tries_left()
@@ -405,13 +414,16 @@ async def request_looks(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
 
 
 async def request_voices(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
-    """Try again: three new voices (the looks are kept). Queues the `voices` phase, and
-    uses one of the spawn's `voice_tries_left`; what the phase pays is on the spawn's cap."""
+    """Try again: three new voices, or for a `clip` spawn one new clip (the looks are
+    kept). Queues the `voices` phase, and uses one of the spawn's `voice_tries_left`; what
+    the phase pays is on the spawn's cap."""
     session = ctx.session
     row = await _mine(session, ctx.me, spawn_id, lock=True)
     if row.status == "expired" or (row.status == "looks_ready" and _expired(row)):
         raise spawn_expired()
-    if row.status != "looks_ready":
+    if row.status != "looks_ready" or (
+        row.voice_kind == "clip" and row.chosen_look_id is None
+    ):  # a clip needs a look first
         raise spawn_not_ready()
     if row.voice_tries_left <= 0:
         raise no_tries_left()
@@ -423,6 +435,30 @@ async def request_voices(ctx: UserContext, spawn_id: UUID) -> schemas.Spawn:
         voice_tries_left=row.voice_tries_left - 1,
     )
     return await view(ctx, spawn_id)
+
+
+async def choose_look(
+    ctx: UserContext, spawn_id: UUID, body: schemas.ChooseSpawnLookRequest
+) -> tuple[schemas.Spawn, bool]:
+    """Pick the look of a `clip` spawn (ADR 0051) and queue its first clip. The same look
+    again is the same answer (False: nothing was queued)."""
+    session = ctx.session
+    row = await _mine(session, ctx.me, spawn_id, lock=True)
+    if row.voice_kind != "clip":
+        raise spawn_not_ready()
+    if row.chosen_look_id == body.look_id and row.status != "expired":
+        return await view(ctx, spawn_id), False  # a double tap
+    if row.status == "expired" or (row.status == "looks_ready" and _expired(row)):
+        raise spawn_expired()
+    if row.status != "looks_ready" or row.chosen_look_id is not None:
+        raise spawn_not_ready()
+    looks, _ = await _candidates(session, spawn_id)
+    if body.look_id not in {look.id for look in looks}:
+        raise validation_failed(("/look_id", "This isn't one of your looks."))
+    await _queue(
+        session, row.id, "voices", status="creating", chosen_look_id=body.look_id
+    )
+    return await view(ctx, spawn_id), True
 
 
 async def choose(
@@ -443,11 +479,17 @@ async def choose(
         raise spawn_not_ready()
     looks, voices = await _candidates(session, spawn_id)
     errors: list[tuple[str, str]] = []
-    if body.look_id not in {look.id for look in looks}:
+    if body.look_id not in {look.id for look in looks} or (
+        row.voice_kind == "clip" and body.look_id != row.chosen_look_id
+    ):
         errors.append(("/look_id", "This isn't one of your looks."))
     voice = next((v for v in voices if v.id == body.voice_id), None)
     if voice is None:
         errors.append(("/voice_id", "This isn't one of your voices."))
+    elif not voice.keepable:
+        errors.append(
+            ("/voice_id", "There isn't enough speech in this one. Ask for a new voice.")
+        )
     if errors or voice is None:
         raise validation_failed(*errors)
     await _ticket(session, row.id, "consumed", "The look and the voice were picked.")
