@@ -1,0 +1,173 @@
+"""The music bank's free part (ADR 0057): what is read from a file, what is refused and why, and
+what the import command does."""
+
+import asyncio
+import subprocess
+from collections import Counter
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+
+from genai_social.media.storage import LocalMediaStorage
+from genai_social.music import bank
+from genai_social.music.bank_import import run_import
+from genai_social.music.config import music_config
+from tests.music_fakes import make_track, needs_ffmpeg
+
+CONFIG = music_config().bank
+
+
+def to_mp3(
+    source: Path, target: Path, *, quiet_intro_s: float = 0.0, gain_db: float = 0
+) -> Path:
+    chain = f"volume={gain_db}dB"
+    if quiet_intro_s:
+        chain += f",volume='if(lt(t,{quiet_intro_s}),0.2,1)':eval=frame"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", str(source), "-af", chain, str(target)],
+        check=True,
+    )
+    return target
+
+
+@pytest.fixture(scope="module")
+def song(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """55 s at 120 BPM (2 s bars), a quiet first 10 s, then a steady groove."""
+    folder = tmp_path_factory.mktemp("bank")
+    wav = make_track(folder / "kick.wav", 55, bpm=120, rate=11025)
+    return to_mp3(wav, folder / "song.mp3", quiet_intro_s=10)
+
+
+class MemoryBank:
+    def __init__(self) -> None:
+        self.tracks: list[bank.BankTrack] = []
+
+    async def hashes(self) -> set[str]:
+        return {t.sha256 for t in self.tracks}
+
+    async def add(self, track: bank.BankTrack) -> bool:
+        if track.sha256 in await self.hashes():
+            return False
+        self.tracks.append(track)
+        return True
+
+
+def test_strong_sections_skip_the_intro_and_a_quiet_stretch() -> None:
+    bars = (-30.0,) * 3 + (-14.0,) * 10 + (-28.0,) * 2 + (-14.0,) * 2 + (-13.0,) * 6
+    sections = bank.strong_sections(bars, 0.5, 2.0, CONFIG)
+    # The 10 loud bars after the 4-bar intro window (bar 3 is the intro's), the 2-bar blip is too short.
+    assert sections[0][0] == pytest.approx(0.5 + 4 * 2.0)
+    assert all(end - start >= CONFIG.strong_min_bars * 2.0 for start, end in sections)
+    assert len(sections) == 2
+
+
+def test_the_best_start_is_a_bar_that_lifts_after_quieter_ones() -> None:
+    bars = (-30.0,) * 4 + (-13.0,) * 5 + (-9.0,) + (-12.0,) * 8
+    sections = bank.strong_sections(bars, 0.0, 2.0, CONFIG)
+    starts = bank.best_starts(bars, 0.0, 2.0, 120.0, sections, CONFIG)
+    # The strongest lift is the music coming in after the quiet intro (30 dB up), then the -9 dB bar.
+    assert starts[0] == 8.0 and 18.0 in starts
+    assert len(set(starts)) == len(starts)
+
+
+def test_no_start_is_given_without_room_for_a_video() -> None:
+    bars = (-30.0,) * 4 + (
+        -12.0,
+    ) * 8  # strong from 8 s to 24 s: a 120 s track has room, 30 s doesn't
+    sections = bank.strong_sections(bars, 0.0, 2.0, CONFIG)
+    assert bank.best_starts(bars, 0.0, 2.0, 30.0, sections, CONFIG) == ()
+
+
+@needs_ffmpeg
+def test_a_song_is_read_for_tempo_loudness_and_strong_sections(song: Path) -> None:
+    found = bank.analyse_file(song, CONFIG)
+    assert 117 <= found.bpm <= 123
+    assert found.seconds == pytest.approx(55, abs=0.5)
+    assert found.lufs < 0 and found.true_peak_db < 3
+    assert (
+        found.strong
+        and found.strong[0][0] >= found.phase_s + CONFIG.intro_bars * found.bar_s - 0.01
+    )
+    assert found.starts and all(
+        s >= found.phase_s + CONFIG.intro_bars * found.bar_s - 0.01
+        for s in found.starts
+    )
+    assert all(s + CONFIG.room_s <= found.seconds for s in found.starts)
+
+
+@needs_ffmpeg
+def test_broken_short_silent_and_other_files_are_refused_with_a_reason(
+    tmp_path: Path, song: Path
+) -> None:
+    garbage = tmp_path / "garbage.mp3"
+    garbage.write_bytes(b"this is not music at all" * 100)
+    with pytest.raises(bank.Refused, match="isn't an MP3"):
+        bank.analyse_file(garbage, CONFIG)
+    wav = make_track(tmp_path / "kick.wav", 20, rate=11025)
+    short = to_mp3(wav, tmp_path / "short.mp3")
+    with pytest.raises(bank.Refused, match="under the 45 s minimum"):
+        bank.analyse_file(short, CONFIG)
+    quiet = to_mp3(song, tmp_path / "quiet.mp3", gain_db=-80)
+    with pytest.raises(bank.Refused, match="silent"):
+        bank.analyse_file(quiet, CONFIG)
+    with pytest.raises(bank.Refused, match="isn't an MP3"):
+        bank.analyse_file(wav, CONFIG)
+
+
+def folders(root: Path, song: Path) -> None:
+    (root / "1 party").mkdir(parents=True)
+    (root / "2 sunny").mkdir()
+    (root / "notes").mkdir()
+    (root / "1 party" / "Big Night - Someone.mp3").write_bytes(song.read_bytes())
+    (root / "2 sunny" / "same file again.mp3").write_bytes(song.read_bytes())
+    (root / "2 sunny" / "broken.mp3").write_bytes(b"ID3" + b"\x00" * 300)
+    (root / "notes" / "readme.txt").write_text("not a mood")
+
+
+@needs_ffmpeg
+def test_a_dry_run_changes_nothing_and_says_what_it_would_do(
+    tmp_path: Path, song: Path
+) -> None:
+    root = tmp_path / "music"
+    said: list[str] = []
+    folders(root, song)
+    store = MemoryBank()
+    storage = LocalMediaStorage(tmp_path / "media")
+    code = asyncio.run(
+        run_import(root, CONFIG, storage, store, apply=False, say=said.append)
+    )
+    text = "\n".join(said)
+    assert code == 1  # a file was refused
+    assert "1 new (party 1)" in text and "REFUSED  2 sunny/broken.mp3" in text
+    assert "the same file as Big Night - Someone.mp3" in text
+    assert "folder 'notes' is not a mood" in text and "a dry run" in text
+    assert store.tracks == [] and not (tmp_path / "media").exists()
+
+
+@needs_ffmpeg
+def test_an_import_keeps_the_mood_and_the_file_name_and_is_repeatable(
+    tmp_path: Path, song: Path
+) -> None:
+    root = tmp_path / "music"
+    said: list[str] = []
+    folders(root, song)
+    store, storage = MemoryBank(), LocalMediaStorage(tmp_path / "media")
+    asyncio.run(run_import(root, CONFIG, storage, store, apply=True, say=said.append))
+    assert [(t.mood, t.source_name) for t in store.tracks] == [
+        ("party", "Big Night - Someone.mp3")
+    ]
+    track = store.tracks[0]
+    assert storage.path(track.media_uri).stat().st_size == song.stat().st_size
+    assert UUID(track.media_uri.removeprefix("media://").removesuffix(".mp3"))
+    again: list[str] = []
+    asyncio.run(run_import(root, CONFIG, storage, store, apply=True, say=again.append))
+    assert len(store.tracks) == 1 and "imported 0" in again
+    assert any("known" in line for line in again)
+    assert len(list((tmp_path / "media").glob("*.mp3"))) == 1  # no stray copy
+
+
+def test_a_mood_folder_needs_one_of_the_banks_moods() -> None:
+    assert bank.FOLDER.match("1 party") and bank.FOLDER.match("7 action")
+    assert bank.FOLDER.match("party") is None  # the number is what marks a mood folder
+    assert Counter(CONFIG.moods)["party"] == 1

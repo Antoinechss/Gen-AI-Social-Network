@@ -362,6 +362,61 @@ class MusicWindowRow(Base):
     created_at: Mapped[datetime] = created_at_column()
 
 
+class MusicBankRow(Base):
+    """A real track of the owner's bank (ADR 0057), imported by `python -m genai_social.music
+    import`: private storage only, never served on its own. The folder it came from is its mood
+    and its file name is kept as `source_name`."""
+
+    __tablename__ = "music_bank"
+    __table_args__ = (
+        Index(None, "mood"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    mood: Mapped[str] = mapped_column(String(16))
+    source_name: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    """Of the source file: importing it again changes nothing."""
+    media_uri: Mapped[str] = mapped_column(Text)
+    seconds: Mapped[Decimal] = mapped_column(Numeric(8, 2))
+    bpm: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    phase_s: Mapped[Decimal] = mapped_column(Numeric(7, 3))
+    lufs: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    true_peak_db: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    bar_db: Mapped[list[float]] = mapped_column(JSONB)
+    strong: Mapped[list[list[float]]] = mapped_column(JSONB)
+    """Strong sections as [start_s, end_s]: after the intro, bars at the track's usual level or above."""
+    starts: Mapped[list[float]] = mapped_column(JSONB)
+    """Best starts, in seconds: a strong bar right after quieter ones."""
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class MusicBankUseRow(Base):
+    """A video (or an intro) that used a bank track: what the choice looks back on."""
+
+    __tablename__ = "music_bank_uses"
+    __table_args__ = (
+        UniqueConstraint("persona_id", "used_for"),
+        Index(None, "persona_id", "created_at"),
+        Index(None, "created_at"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    track_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.music_bank.id", ondelete="CASCADE")
+    )
+    persona_id: Mapped[UUID] = mapped_column()
+    """No foreign key: a purged genial's rows don't have to go with it for the choice to work."""
+    used_for: Mapped[str] = mapped_column(Text)
+    """The run (a run key): a retried run gets the same track and the same mix again."""
+    start_s: Mapped[Decimal] = mapped_column(Numeric(8, 3))
+    mixed_uri: Mapped[str | None] = mapped_column(Text)
+    master_uri: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+
+
 class VoiceApprovalRow(Base):
     """The owner's approvals to create a persona's voice (a paid call), kept as a log.
     One approval pays for one voice job."""
