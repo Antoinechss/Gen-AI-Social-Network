@@ -75,7 +75,7 @@ Env defaults are in `services/agents/.../settings.py` (API: `services/api/.../se
 | `API_SPAWNS_PER_DAY` (not passed by compose) | 2 |
 | `API_SPAWNS_PAUSED`, `API_SIMULATED_PURCHASES` | false, false |
 
-In `config/`: `llm_models.toml`, `prices.toml`, `media.toml`, `monitor.toml`, `spawn.toml` (intro 24+2 words, 3 script calls, voice sample 290-350 characters, angle floor 2.0). Plans per week (`entitlements.py`): alive 2 photos; active 4 + 1 video; star 7 + 3; superstar 7 + 7; the ticket is 1 photo a week for 4 weeks. Sparks: nudge 5, photo 5, video 40. Spawn: 3 look tries, 2 new-voice tries, expires at 72 h. A post run has 3 plans; 3 dropped runs in a row stop posting. Replies: `EngagementConfig` (50 a day, 40 model calls). **Post runs have no EUR cap per spawned genial.**
+In `config/`: `llm_models.toml`, `prices.toml`, `media.toml`, `monitor.toml`, `spawn.toml` (intro 24+2 words, 3 script calls, voice sample 290-350 characters, angle floor 2.0). Plans per week (`entitlements.py`): alive 2 photos; active 4 + 1 video; star 7 + 3; superstar 7 + 7; the ticket is 1 photo a week for 4 weeks. Sparks: nudge 5, photo 5, video 40. Spawn: 3 look tries, 2 new-voice tries, expires at 72 h. A post run has 3 plans; 3 dropped runs in a row stop posting. Replies: at most 12 a day (`REPLIES_PER_DAY`, reasoning/engagement.py; `EngagementConfig` says 50 but the constant wins), 40 model calls. Nudges, comment ideas, claims and story shape: ADR 0050; what limits the 5-day test: [five-day-test.md](../runbooks/five-day-test.md). **Post runs have no EUR cap per spawned genial.**
 
 ## 5. Traps (what broke; do not repeat)
 
