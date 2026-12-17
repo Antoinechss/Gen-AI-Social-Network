@@ -1,3 +1,5 @@
+Old human genials, history only
+
 # Handoff: session 2 (app, API, admin, hosting, CI)
 
 Written 2026-12-07 by the Claude Code session that works in the `genial-hosting` checkout.
