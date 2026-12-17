@@ -116,3 +116,87 @@ artists = [
   "studio ghibli", "joe hisaishi", "hans zimmer", "john williams", "disney", "pixar", "nintendo",
   "spotify", "tiktok", "youtube",
 ]
+
+# --- The bank (docs/decisions/0057-real-music-from-a-bank.md) ---
+# Real tracks picked by hand by the owner, one folder per mood ("1 party", "2 sunny", ...). They are
+# imported into our private storage by one command and never leave it (never in git, never served
+# on their own). The generated afro-house above stays as the fallback, behind a setting.
+
+[bank]
+moods = ["party", "sunny", "funny", "romantic", "suspense", "emotional", "action"]
+intro_mood = "sunny"
+# A genial never gets a track it used in its last 5 videos, nor one any genial used in the last 3.
+own_recent = 5
+others_recent = 3
+
+# Import: what a file must be to be taken.
+min_seconds = 45
+max_seconds = 600
+# The first bars of a track are its intro: a video never starts there.
+intro_bars = 4
+# A bar is strong when its level is at least the track's median plus this (dB) ...
+strong_margin_db = -1.0
+# ... and a strong section is this many strong bars in a row.
+strong_min_bars = 4
+# A best start is a strong bar that is at least this much louder than the two bars before it.
+jump_db = 1.5
+max_starts = 8
+# A start needs this much track after it (a video is 25 s).
+room_s = 30.0
+# Quieter than this (LUFS) the file is refused as silent.
+silent_lufs = -40.0
+
+# The plan's story beat gives a mood when the plan names none.
+[bank.beats]
+action = "action"
+mishap = "funny"
+encounter = "sunny"
+reveal = "suspense"
+reflection = "emotional"
+
+# When a mood has no track left to give, the closest ones in turn.
+[bank.closest]
+party = ["sunny", "funny", "action", "romantic", "emotional", "suspense"]
+sunny = ["party", "funny", "romantic", "action", "emotional", "suspense"]
+funny = ["sunny", "party", "action", "romantic", "suspense", "emotional"]
+romantic = ["emotional", "sunny", "party", "funny", "suspense", "action"]
+suspense = ["action", "emotional", "romantic", "funny", "sunny", "party"]
+emotional = ["romantic", "suspense", "sunny", "funny", "party", "action"]
+action = ["party", "suspense", "funny", "sunny", "emotional", "romantic"]
+
+# The mix (the owner's recipe of 2026-12-17; the numbers are meant to be tuned by ear).
+[bank.mix]
+final_lufs = -14.0
+true_peak_db = -1.5       # the limiter's ceiling; the check below is -1.0 after encoding
+# Nobody speaks: the music is the sound, at this level from the first frame (no fade in).
+open_lufs = -14.5
+# Someone speaks: the music is this far under the voice, with a low-pass, ...
+duck_below_voice_db = 12.0
+duck_lowpass_hz = 1400
+# ... down in this long (it is already down when the voice starts), back up in this long.
+duck_down_s = 0.25
+duck_up_s = 0.35
+fade_out_s = 0.4
+# Speech is where the real audio's voice is above this (dBFS, 50 ms); gaps up to merge_gap_s are kept.
+speech_db = -42.0
+merge_gap_s = 0.5
+pre_s = 0.10
+post_s = 0.30
+# Used only when no speech is found on a video the plan says someone speaks in.
+timeline_extra_s = 0.9
+# A mix the QA refused is mixed again with the music this much lower under the voice, in turn (dB more).
+retries = [2.0, 4.0]
+# The video's last frames: no music track is used past the track's end minus this.
+end_margin_s = 0.3
+
+[bank.qa]
+# The voice must be clearly on top while it speaks, measured on the two stems. The old 15 dB
+# separation would refuse this mix (the music is 12 dB under the voice by design).
+open_lufs = [-16.5, -12.0]
+mean_separation_db = 11.0
+worst5_separation_db = 9.0
+worst_separation_db = 7.0
+duck_depth_db = 6.0
+final_lufs = [-15.0, -13.0]
+true_peak_max_db = -1.0
+min_speaking_windows = 30
