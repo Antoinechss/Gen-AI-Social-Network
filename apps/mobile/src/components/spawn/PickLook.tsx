@@ -5,6 +5,7 @@ import { FadeInDown } from 'react-native-reanimated';
 import type { Spawn } from '@/api/types';
 import { Button, Text, Tap } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
+import { chooseBefore } from '@/lib/spawn/deadline';
 import { colors, radius, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
@@ -51,7 +52,6 @@ export function PickLook({
   const voiceId = spawn.voices.some((v) => v.id === voice) ? voice : null;
   const left = spawn.tries_max - spawn.tries_used;
   const reduceMotion = usePrefersReducedMotion();
-  const expires = spawn.expires_at ? new Date(spawn.expires_at) : null;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -159,10 +159,9 @@ export function PickLook({
             ? `${left} ${left === 1 ? 'try' : 'tries'} left.${clip ? '' : ' The voices stay the same.'}`
             : 'No tries left. Pick one of these.'}
         </Text>
-        {expires ? (
+        {spawn.expires_at ? (
           <Text variant="small" tone="secondary">
-            Choose by {expires.toLocaleDateString()} {expires.toLocaleTimeString()}, or the spawn
-            expires.
+            {chooseBefore(spawn.expires_at)}
           </Text>
         ) : null}
       </View>

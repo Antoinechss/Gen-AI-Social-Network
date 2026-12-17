@@ -14,6 +14,7 @@ import {
 import { ApiError, describeError } from '@/api/errors';
 import { queryKeys } from '@/api/queryKeys';
 import { selectUser, useAuthStore } from '@/auth/store';
+import { ClipScreen } from '@/components/spawn/ClipScreen';
 import { ClipWaiting } from '@/components/spawn/ClipWaiting';
 import { PickLook } from '@/components/spawn/PickLook';
 import { SpawnDone } from '@/components/spawn/SpawnDone';
@@ -96,8 +97,10 @@ export default function SpawnFlowScreen() {
     if (status === 'spawned' || status === 'failed' || status === 'expired') {
       void clearActiveSpawn().catch(() => undefined);
       if (chosenLookId) forgetLook(chosenLookId);
+      // A failed or expired spawn gives the genial back: `GET /me` knows how many are left.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
     }
-  }, [status, chosenLookId]);
+  }, [status, chosenLookId, queryClient]);
   // The server doesn't know this id (any more): forget it, and start from the form.
   const unknown = spawn.error instanceof ApiError && spawn.error.status === 404;
   useEffect(() => {
@@ -219,37 +222,62 @@ export default function SpawnFlowScreen() {
     );
   }
   if (current.status === 'looks_ready') {
+    const busy =
+      retry.isPending || retryVoices.isPending || choose.isPending || chooseLook.isPending;
+    const unchanged =
+      askedVoices !== null &&
+      !retryVoices.isPending &&
+      askedVoices.length === current.voices.length &&
+      askedVoices.every((id, i) => id === current.voices[i]?.id);
+    const refused = (e: unknown) => {
+      setPickError(refusalOf(e).message);
+      // A clip spawn's refusal may mean it moved on (it expired, or the pick was made): read it.
+      if (current.voice_kind === 'clip') void spawn.refetch();
+    };
+    const newVoices = () => {
+      setPickError(null);
+      setAskedVoices(current.voices.map((voice) => voice.id));
+      retryVoices.mutate(undefined, {
+        onError: (e) => {
+          setAskedVoices(null);
+          refused(e);
+        },
+      });
+    };
+    const keep = (pick: { look_id: string; voice_id: string }) => {
+      setPickError(null);
+      setAskedVoices(null);
+      choose.mutate(pick, { onError: refused });
+    };
+    if (clipLook) {
+      return (
+        <StepIn>
+          <ClipScreen
+            spawn={current}
+            lookUri={clipLookUri}
+            busy={busy}
+            error={pickError}
+            unchanged={unchanged}
+            onKeep={(voiceId) => keep({ look_id: clipLook, voice_id: voiceId })}
+            onNewVoice={newVoices}
+            onReload={() => spawn.refetch()}
+          />
+        </StepIn>
+      );
+    }
     return (
       <PickLook
         spawn={current}
-        busy={retry.isPending || retryVoices.isPending || choose.isPending || chooseLook.isPending}
+        busy={busy}
         error={pickError}
-        voicesUnchanged={
-          askedVoices !== null &&
-          !retryVoices.isPending &&
-          askedVoices.length === current.voices.length &&
-          askedVoices.every((id, i) => id === current.voices[i]?.id)
-        }
+        voicesUnchanged={unchanged}
         onTryAgain={() => {
           setPickError(null);
           setAskedVoices(null);
           retry.mutate(undefined, { onError: (e) => setPickError(refusalOf(e).message) });
         }}
-        onNewVoices={() => {
-          setPickError(null);
-          setAskedVoices(current.voices.map((voice) => voice.id));
-          retryVoices.mutate(undefined, {
-            onError: (e) => {
-              setAskedVoices(null);
-              setPickError(refusalOf(e).message);
-            },
-          });
-        }}
-        onConfirm={(pick) => {
-          setPickError(null);
-          setAskedVoices(null);
-          choose.mutate(pick, { onError: (e) => setPickError(refusalOf(e).message) });
-        }}
+        onNewVoices={newVoices}
+        onConfirm={keep}
         onPickLook={(lookId) => {
           setPickError(null);
           const uri = current.looks.find((look) => look.id === lookId)?.image_url;
@@ -257,12 +285,7 @@ export default function SpawnFlowScreen() {
             setPickedLook({ id: lookId, uri });
             void keepLook(lookId, uri);
           }
-          chooseLook.mutate(lookId, {
-            onError: (e) => {
-              setPickError(refusalOf(e).message);
-              void spawn.refetch();
-            },
-          });
+          chooseLook.mutate(lookId, { onError: refused });
         }}
       />
     );

@@ -8,6 +8,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -129,6 +130,7 @@ function Viewer({
 
   return (
     <View style={styles.screen}>
+      <StatusBar style="light" />
       <Animated.View
         pointerEvents="none"
         testID="viewer-backdrop"
