@@ -12,6 +12,7 @@ from datetime import date, timedelta
 
 from genai_social.agents.reasoning.novelty import repeats, words
 from genai_social.agents.reasoning.overuse import WINDOW
+from genai_social.agents.reasoning.repetition import POSTS_COUNTED
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import (
     ARC_MAX_DAYS,
@@ -260,13 +261,17 @@ def published(
     *,
     nudged: bool,
     shown: tuple[str, ...] = (),
+    said: str = "",
 ) -> StoryState:
     """The story once a post is out: a return moves (or ends) its follow-up, a post that
     followed a nudge opens one, and any other post uses up what it served."""
     link = (plan.story_link or "").strip()
     recent = (*state.recent_features, shown)[-WINDOW:]
     since = 0 if link.casefold() == MAIN_ARC else state.since_main + 1
-    state = state.model_copy(update={"recent_features": recent, "since_main": since})
+    lines = (*state.recent_lines, said)[-POSTS_COUNTED:]
+    state = state.model_copy(
+        update={"recent_features": recent, "recent_lines": lines, "since_main": since}
+    )
     if link.startswith(FOLLOW_UP):
         title = link.removeprefix(FOLLOW_UP)
         kept = []

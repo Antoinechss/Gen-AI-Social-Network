@@ -1,5 +1,5 @@
 """python -m tests.simulation.lab [--scenario rules] [--persona FILE ...] [--days N]
-                                 [--max-usd USD] [--out DIR]
+                                 [--form FILE ...] [--max-usd USD] [--out DIR]
 
 The engine lab: the real posting, reply and reflection workflows on a scripted scenario,
 with the real text models. No image, video, voice or music is ever made, and no database
@@ -13,6 +13,7 @@ import argparse
 import asyncio
 import json
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -21,6 +22,7 @@ from pathlib import Path
 from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.schemas.persona import Persona
 from tests.simulation import lab_scenario
+from tests.simulation.lab_form import LabForm, load_form, written
 from tests.simulation.lab_llm import (
     Call,
     LabGate,
@@ -60,9 +62,16 @@ class DryRun:
     lines: list[str]
 
 
-async def dry_run(personas: list[Persona], lab: LabScenario) -> DryRun:
+async def dry_run(
+    personas: list[Persona], lab: LabScenario, forms: Sequence[LabForm] = ()
+) -> DryRun:
     """The whole scenario on the canned model, to count what a real one would be asked."""
     calls: list[Call] = []
+    personas = list(personas)
+    for lab_form in forms:
+        writer = RecordingLLM()
+        personas.append(await written(lab_form, writer))
+        calls += writer.recorded
     for persona in personas:
         llm = RecordingLLM()
         sim = LabSimulation(persona, lab, llm=llm)
@@ -93,6 +102,7 @@ async def real_run(
     max_usd: Decimal,
     out: Path,
     progress: bool,
+    forms: Sequence[LabForm] = (),
 ) -> list[Path]:
     from genai_social.settings import get_settings
 
@@ -105,6 +115,11 @@ async def real_run(
 
     gate = LabGate(max_usd, out=say)
     ledger = LabLedger(gate)
+    personas, watched = list(personas), {}
+    for lab_form in forms:  # one paid call each, under the same cap
+        persona = await written(lab_form, real_llm([], key, ledger))
+        personas.append(persona)
+        watched[persona.core.id] = lab_form.watch
     llm = real_llm(personas, key, ledger)
     pages = []
     out.mkdir(parents=True, exist_ok=True)
@@ -139,7 +154,8 @@ async def real_run(
         if gate.refused:
             header.append(f"Stopped early: the cap of USD {max_usd} was reached.")
         page = out / f"{stamp}-{lab.name}-{persona.core.handle}.md"
-        page.write_text(render(sim, header))
+        watch = watched.get(persona.core.id)
+        page.write_text(render(sim, header, form_watch=watch))
         pages.append(page)
     say(f"spent USD {ledger.total:.3f} of the cap of USD {max_usd}")
     return pages
@@ -157,6 +173,11 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         help="a persona .json file or a name in lab_personas/ (repeat for several)",
     )
+    parser.add_argument(
+        "--form",
+        action="append",
+        help="a spawn form .toml or a name in lab_forms/: the file is written from it",
+    )
     parser.add_argument("--days", type=int, help="only the first N days")
     parser.add_argument(
         "--max-usd", type=Decimal, help="call the real models, up to this much"
@@ -167,11 +188,15 @@ def main(argv: list[str] | None = None) -> int:
     lab = lab_scenario.load(args.scenario)
     if args.days:
         lab = lab.first_days(args.days)
-    personas = [load_persona(name) for name in args.persona or ["juno"]]
+    forms = [load_form(name) for name in args.form or []]
+    named = args.persona or ([] if forms else ["juno"])
+    personas = [load_persona(name) for name in named]
     if args.max_usd is None:
-        print("\n".join(asyncio.run(dry_run(personas, lab)).lines))
+        print("\n".join(asyncio.run(dry_run(personas, lab, forms)).lines))
         return 0
-    pages = asyncio.run(real_run(personas, lab, args.max_usd, args.out, args.progress))
+    pages = asyncio.run(
+        real_run(personas, lab, args.max_usd, args.out, args.progress, forms)
+    )
     print("\n".join(str(page) for page in pages))
     return 0
 

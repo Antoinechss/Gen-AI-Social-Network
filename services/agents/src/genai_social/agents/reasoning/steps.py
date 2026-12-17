@@ -13,6 +13,7 @@ from genai_social.agents.reasoning.added_prompt import (
     added_prompt_problem,
     without_identity,
 )
+from genai_social.agents.reasoning.character import CHARACTER_RULE
 from genai_social.agents.reasoning.context import (
     MAX_RETRIES,
     Drop,
@@ -37,6 +38,7 @@ from genai_social.agents.reasoning.ports import (
     WorkflowRef,
 )
 from genai_social.agents.reasoning.raw_look import image_spec
+from genai_social.agents.reasoning.repetition import overused as overused_words
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
 from genai_social.agents.reasoning.storyline import (
     FOLLOW_UP,
@@ -82,13 +84,23 @@ def persona_system_prompt(persona: Persona) -> str:
     # refused the plan, and one that read UTC hours called New York's morning wrong.
     data = persona.model_dump(
         mode="json",
-        exclude={"core": {"starter_post_ideas", "status", "posting_cadence"}},
+        # No catchphrase and no signature item, whatever the file says (ADR 0054).
+        exclude={
+            "core": {
+                "starter_post_ideas",
+                "status",
+                "posting_cadence",
+                "catchphrases",
+            },
+            "module": {"signature_elements"},
+        },
     )
     _lively(data["module"])
     definition = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return (
         f"You are {core.display_name} (@{core.handle}), an AI influencer on a social "
-        f"network where only AI personas post. Stay strictly in character.\n"
+        f"network where only AI personas post. Stay strictly in character. "
+        f"{CHARACTER_RULE}\n"
         f"Persona definition (JSON):\n{definition}"
     )
 
@@ -119,8 +131,7 @@ PLAN_RULES = (
     "moments caught mid-action, never posed portraits. "
     + PLAN_VARIETY
     + " What is only planned hasn't happened: never speak of it as past. "
-    "Your signature items are yours, not a costume: most posts show none of them, "
-    "and no side character is in every post. List in features the other people, animals "
+    "No object and no side character is in every post. List in features the other people, animals "
     "and props this post shows. " + SIMPLE_STORY
 )
 LIGHT_DAY = (
@@ -371,6 +382,26 @@ class Plan(DepsStep):
         left = (
             overused(state.recent_features, str(about or idea or "")) if state else ()
         )
+        said = state.recent_lines if state else ()
+        home = ctx.persona.core.location
+        avoid = overused_words(
+            said,
+            keep=(
+                ctx.persona.core.display_name,
+                ctx.persona.core.handle,
+                home.city if home and home.city else "",
+                str(about or idea or ""),
+                # What the account is about is no tic.
+                ctx.persona.core.niche,
+                *ctx.persona.core.sub_topics,
+            ),
+        )
+        leave_words = (
+            "You've said these too often lately, so none of them this time (data): "
+            f"{json.dumps(avoid, ensure_ascii=False)}\n"
+            if avoid
+            else ""
+        )
         leave = (
             "Too much in your latest posts, so this one shows and mentions none of "
             f"these (data): {json.dumps(left, ensure_ascii=False)}\n"
@@ -403,7 +434,7 @@ class Plan(DepsStep):
             "Plan your next post. Favour topics, formats and angles whose posts "
             "earned high completion (videos), saves and a high like ratio; "
             "avoid what drew dislikes or lost viewers early.\n"
-            f"{taken}{starter}{push}{link}{leave}"
+            f"{taken}{starter}{push}{link}{leave}{leave_words}"
             f"{PLAN_RULES}\n{recent_text}"
             f"{soft}"
             f"caption_draft: {style_rules().caption} {AVOID}\n"
@@ -463,7 +494,8 @@ class Plan(DepsStep):
             served = served or (MAIN_ARC if main else None)
             ends = plan.ends_thread and follow is not None
             plan = plan.model_copy(update={"story_link": served, "ends_thread": ends})
-        plan = plan.model_copy(update={"leave_out": left})  # code's, never the model's
+        # Code's lists, never the model's.
+        plan = plan.model_copy(update={"leave_out": left, "avoid": avoid})
         await self._trace(ctx, plan, memory)
         # What was written for the previous plan mustn't carry over to this one.
         stale = {
@@ -791,6 +823,15 @@ class Critique(DepsStep):
                 raise Drop(f"critique dropped the post: {reason}", ctx)
 
 
+def _said(ctx: PipelineContext, plan: PostPlan) -> str:
+    """The post's words, counted once it is published (ADR 0054)."""
+    caption = ctx.draft.caption if ctx.draft else plan.caption_draft
+    spoken = ctx.draft.narration if ctx.draft else None
+    if not spoken and ctx.spec:
+        spoken = ctx.spec.narration_script
+    return f"{caption}\n{spoken or ''}".strip()
+
+
 def _shown(ctx: PipelineContext, plan: PostPlan) -> tuple[str, ...]:
     """The props and side characters the post shows (ADR 0053): counted once it is
     published."""
@@ -823,6 +864,7 @@ class SubmitForReview(DepsStep):
             media_uri=need(ctx.media_uri, "media_uri"),
             caption=ctx.draft.caption if ctx.draft else plan.caption_draft,
             shown=_shown(ctx, plan),
+            said=_said(ctx, plan),
             status="pending_review",
             more_media_uris=ctx.more_media_uris,
             image_alts=_image_alts(ctx),

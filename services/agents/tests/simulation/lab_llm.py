@@ -7,20 +7,26 @@ spend gate (llm/gate.py), with a ledger in memory instead of the database's."""
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import TYPE_CHECKING
+from uuid import UUID
 
 from pydantic import BaseModel, SecretStr
 
 from genai_social.agents.llm_models import load_llm_model_map
-from genai_social.agents.reasoning.ports import LLMClient, LLMTier, MediaImage
+from genai_social.agents.reasoning.ports import LLMTier, MediaImage
 from genai_social.agents.schemas.persona import Persona
 from genai_social.fakes.llm import CannedLLM
 from genai_social.llm.budget import CostReservation, Settlement
 from genai_social.llm.gate import SpendCapExceeded, SpendGate
 from genai_social.llm.prices import PriceBook, Units, load_price_book
+from genai_social.spawn.fakes import FakeSpawnLLM
 from tests.fakes import FakeLedger, FakePersonas, FakeTracer
 from tests.simulation.world import SimClock
 
 CHARS_PER_TOKEN = 3.5
+if TYPE_CHECKING:
+    from genai_social.llm.client import LiteLLMClient
+
 PROMPT_OVERHEAD_TOKENS = 1200
 """The output schema and what the provider adds."""
 OUTPUT_TOKENS: dict[str, int] = {"frontier": 2000, "mid": 1200, "cheap": 500}
@@ -63,6 +69,33 @@ class RecordingLLM:
         )
         return await self.canned.generate(
             persona=persona,
+            step=step,
+            tier=tier,
+            system=system,
+            prompt=prompt,
+            output_type=output_type,
+            validation_context=validation_context,
+            images=images,
+        )
+
+    async def generate_for[T: BaseModel](
+        self,
+        *,
+        persona_id: UUID | None,
+        profile: str,
+        step: str,
+        tier: LLMTier,
+        system: str,
+        prompt: str,
+        output_type: type[T],
+        validation_context: Mapping[str, object] | None = None,
+        images: Sequence[MediaImage] = (),
+    ) -> T:
+        """A spawn's call: the character file written from a form."""
+        self.recorded.append(Call(step, tier, profile, len(system) + len(prompt)))
+        return await FakeSpawnLLM().generate_for(
+            persona_id=persona_id,
+            profile=profile,
             step=step,
             tier=tier,
             system=system,
@@ -139,7 +172,7 @@ class LabLedger(FakeLedger):
 
 def real_llm(
     personas: Sequence[Persona], api_key: SecretStr, ledger: LabLedger
-) -> LLMClient:
+) -> "LiteLLMClient":
     """The agents' client. No budgets of their own here: the gate's cap is the limit."""
     from genai_social.llm.client import LiteLLMClient
     from genai_social.llm.metering import PaidCalls

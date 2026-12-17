@@ -77,7 +77,7 @@ def test_a_slow_low_form_keeps_its_timbre_and_accent_and_gets_energy(
     assert "deep" in prompt and "husky" in prompt and "Irish accent" in prompt
     assert load_spawn_config().voice.default_pace in prompt
     assert not DULL.search(prompt)
-    assert spawn.persona.module.spoken_style == asked.voice  # kept as they said it
+    assert spawn.persona.module.spoken_style == "quick and bright"  # the draft's
 
 
 def test_a_post_prompt_never_quotes_a_dull_voice() -> None:

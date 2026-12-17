@@ -75,7 +75,9 @@ def test_the_line_comes_from_the_persona_and_the_start_of_the_story(
     [asked] = llm.asked
     assert (asked["step"], asked["tier"]) == ("SpawnVoiceLine", "cheap")
     assert persona_form.story in asked["prompt"]
-    assert persona_form.personality in asked["prompt"]
+    # The file's softened tendencies, never the form's own words (ADR 0054).
+    assert persona_form.personality not in asked["prompt"]
+    assert "Tendencies, not constants: curious" in asked["prompt"]
     assert "real person" in asked["system"] and "brand" in asked["system"]
     assert str(CONFIG.line_min_chars) in asked["system"]
 

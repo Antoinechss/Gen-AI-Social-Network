@@ -130,7 +130,7 @@ def _draft() -> PersonaDraft:
             "a sunny riverside promenade",
             "a quiet tiled square with a fountain",
         ),
-        signature_elements=("olive jacket", "red backpack"),
+        spoken_style="quick and bright",
         home_setting="a narrow street in an old city",
         backstory="Left a desk job for her first solo trip.",
         voice_description="bright, quick, laughs at herself, slightly breathless",

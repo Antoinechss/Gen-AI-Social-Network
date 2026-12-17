@@ -302,7 +302,7 @@ def test_the_spawner_listens_and_picks_one(tmp_path: Path) -> None:
     # and always an accent: eleven-v3 picks one at random otherwise
     assert asked[0] == (
         "A 24-year-old woman. bright, quick, laughs at herself, slightly breathless. "
-        "Speaks with a American English accent. " + PACE + " " + STEADY
+        "Speaks with a light American English accent. " + PACE + " " + STEADY
     )
     # the line is written for this character, once, and kept in the run
     assert asked[1] == FAKE_VOICE_LINE == made.voice_text and made.voice is None
@@ -355,12 +355,15 @@ def test_the_voice_prompt_has_the_age_and_the_gender_of_any_kind(
     lab, designers = lab_with_designer(tmp_path)
     made = run(lab.spawner.new(form(age=31, gender="non-binary", voice="dry and slow")))
     run(lab.spawner.voices(made))
-    assert designers.designers[made.run_id].asked[0][0] == (
-        "A 31-year-old non-binary person. dry. "
-        "Speaks with a American English accent. "  # "slow" is taken out (ADR 0052)
-        + PACE
-        + " "
-        + STEADY
+    assert (
+        designers.designers[made.run_id].asked[0][0]
+        == (
+            "A 31-year-old non-binary person. dry. "
+            "Speaks with a light American English accent. "  # "slow" is taken out (ADR 0052)
+            + PACE
+            + " "
+            + STEADY
+        )
     )
 
 
@@ -376,7 +379,7 @@ def test_a_prompt_too_short_for_the_model_gets_the_longer_description(
     assert made.persona.module.voice.voice_description in prompt
     assert prompt.startswith("A 18-year-old m. x. ")
     assert prompt.endswith(
-        "Speaks with a American English accent. " + PACE + " " + STEADY
+        "Speaks with a light American English accent. " + PACE + " " + STEADY
     )
 
 
@@ -406,7 +409,7 @@ def test_an_accent_the_person_named_is_not_overridden(tmp_path: Path) -> None:
     ):
         made.form = form(voice=line)
         assert lab.spawner._voice_prompt(made).endswith(
-            "Speaks with a American English accent. " + PACE + " " + STEADY
+            "Speaks with a light American English accent. " + PACE + " " + STEADY
         )
 
 

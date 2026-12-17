@@ -25,12 +25,18 @@ logger = logging.getLogger(__name__)
 STEP = "SpawnVoiceLine"
 """The name in the cost ledger, and the cap on its output in config/llm_models.toml."""
 
+ONE_TRAIT = (
+    "A whole person, never a caricature: at most one trait shows, never named; no "
+    "catchphrase, tic or signature object."
+)
+
 SYSTEM = """You write what a fictional cartoon character says, out loud, in a voice sample. The
 video model learns their voice from it, so it must be clean and lively.
 
 Write ONE spoken passage of 4 to 6 plain sentences, between {low} and {high} characters (count
 them: about 20 to 25 seconds aloud), in the first person, in this character's own way of
-speaking, about something from their story. Upbeat and engaging from start to end. No laughs, no
+speaking, about something from their story. Upbeat and engaging from start to end.
+{character} No laughs, no
 hesitations or fillers (no "ha", "um", "uh", "hmm", no "..."), no shouting, no stage directions
 or brackets. It is read aloud: no emoji, no hashtags, no lists.
 
@@ -43,7 +49,7 @@ they appear on video. Their voice is learned from it.
 
 Write ONE spoken line of {low} to {high} words (count them: about 6 seconds aloud, said fast), in
 the first person, in this character's own way of speaking, about something from their story. It
-grabs attention from the first word. Short plain sentences, upbeat and full of energy. No laughs, no hesitations or fillers (no "ha", "um", "uh",
+grabs attention from the first word. {character} Short plain sentences, upbeat and full of energy. No laughs, no hesitations or fillers (no "ha", "um", "uh",
 "hmm", no "..."), no stage directions or brackets, no emoji, no hashtags.
 
 Never name a real person, a brand, a company, a product, a song or a film, and never give a
@@ -133,8 +139,7 @@ def prompt_for(persona: Persona, form: SpawnForm) -> str:
     traits = ", ".join(persona.core.personality_traits)
     return (
         f"Character: {form.name}.\n"
-        f"Personality: {form.personality}\n"
-        f"Traits: {traits}\n"
+        f"Tendencies, not constants: {traits}\n"
         f"Tone: {energetic(persona.core.tone)}\n"
         f"The start of their story: {form.story}\n"
     )
@@ -155,7 +160,11 @@ async def write_line(
             profile="default",
             step=STEP,
             tier="cheap",
-            system=SYSTEM.format(low=config.line_min_chars, high=config.line_max_chars),
+            system=SYSTEM.format(
+                low=config.line_min_chars,
+                high=config.line_max_chars,
+                character=ONE_TRAIT,
+            ),
             prompt=prompt_for(persona, form),
             output_type=VoiceLine,
             validation_context={"voice": config},
@@ -184,7 +193,7 @@ async def write_clip_line(
             step=STEP,
             tier="cheap",
             system=CLIP_SYSTEM.format(
-                low=clip.line_min_words, high=clip.line_max_words
+                character=ONE_TRAIT, low=clip.line_min_words, high=clip.line_max_words
             ),
             prompt=prompt_for(persona, form),
             output_type=ClipLine,

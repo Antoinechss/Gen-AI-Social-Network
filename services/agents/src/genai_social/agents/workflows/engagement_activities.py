@@ -18,6 +18,7 @@ from genai_social.agents.reasoning.banter import (
     wants_to_comment,
 )
 from genai_social.agents.reasoning.canon import check_replies
+from genai_social.agents.reasoning.character import named_traits
 from genai_social.agents.reasoning.engagement import (
     DroppedReply,
     check_drafts,
@@ -30,6 +31,11 @@ from genai_social.agents.reasoning.ports import (
     CommentCapReached,
     PipelineDeps,
     StoryStore,
+)
+from genai_social.agents.reasoning.repetition import (
+    REPLIES_COUNTED,
+    overused,
+    uses,
 )
 from genai_social.agents.reasoning.reply_checks import (
     RECENT_REPLIES,
@@ -94,6 +100,28 @@ NEW_FACT_RULE = (
 EARLIER_DAYS = 7
 EARLIER_PER_PERSON = 3
 """What is shown of an exchange before: enough to know what a person means."""
+
+
+def _banned(
+    persona: Persona, recent: Sequence[str], comments: Sequence[Comment]
+) -> tuple[str, ...]:
+    """What the latest replies say too often (ADR 0054). Never the names, what the
+    account is about, or what the people being answered are talking about."""
+    core = persona.core
+    keep = [
+        core.display_name,
+        core.handle,
+        core.niche,
+        *core.sub_topics,
+        *(c.text for c in comments),
+    ]
+    return overused(recent[-REPLIES_COUNTED:], keep=keep)
+
+
+def _caricature(persona: Persona, text: str, banned: Sequence[str]) -> bool:
+    return bool(
+        uses(text, banned) or named_traits(text, persona.core.personality_traits)
+    )
 
 
 class EngagementActivities:
@@ -476,6 +504,7 @@ class EngagementActivities:
             except Exception:
                 logger.warning("couldn't read canon for replies", exc_info=True)
         recent, earlier = await self._said_before(persona.core.id, batch.comments)
+        banned = _banned(persona, recent, batch.comments)
         with step_failed_is_non_retryable():
             drafted, checked = await self._checked_replies(
                 persona, batch.comments, batch.budget, known, canon, recent, earlier
@@ -488,7 +517,9 @@ class EngagementActivities:
             kept: list[ReplyDraft] = []
             alike: dict[UUID, ReplyDraft] = {}
             for reply in checked.replies:
-                if variety_problem(reply.text, [*recent, *(k.text for k in kept)]):
+                if variety_problem(
+                    reply.text, [*recent, *(k.text for k in kept)]
+                ) or _caricature(persona, reply.text, banned):
                     alike[reply.comment_id] = reply
                 else:
                     kept.append(reply)
@@ -559,6 +590,11 @@ class EngagementActivities:
         """(what was drafted, in style; what passed the check)."""
         comments = [c.model_dump(mode="json") for c in under]
         variety = "Vary how you open, and don't end every reply with a question. "
+        if banned := _banned(persona, recent, under):
+            variety += (
+                "You've said these too often lately, so none of them (data): "
+                f"{json.dumps(banned, ensure_ascii=False)}. "
+            )
         if tired := tired_openings(recent):
             variety += f"Don't open with: {', '.join(tired)}. "
         if enough_questions(recent):

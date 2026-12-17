@@ -11,6 +11,7 @@ from typing import cast
 
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.reasoning.added_prompt import added_prompt
+from genai_social.agents.reasoning.character import named_traits
 from genai_social.agents.reasoning.claims import check_claims
 from genai_social.agents.reasoning.context import (
     Drop,
@@ -23,6 +24,7 @@ from genai_social.agents.reasoning.context import (
 from genai_social.agents.reasoning.overuse import look_without
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.raw_look import image_spec
+from genai_social.agents.reasoning.repetition import uses
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
 from genai_social.agents.reasoning.style import AVOID, SPOKEN_STYLE, style_rules
 from genai_social.agents.schemas import drafting
@@ -307,6 +309,17 @@ def _script_brief(limits: VideoLimits) -> str:
     )
 
 
+def _character_problem(persona: Persona, plan: PostPlan, draft: PostDraft) -> str:
+    """What makes the words a caricature of the genial (ADR 0054), or nothing."""
+    text = f"{draft.caption}\n{draft.narration or ''}"
+    problems = []
+    if again := uses(text, plan.avoid):
+        problems.append(f"it says {', '.join(again)!r} again, said too often lately.")
+    if named := named_traits(text, persona.core.personality_traits):
+        problems.append(f"it names your own trait ({', '.join(named)}): never do.")
+    return " ".join(problems)
+
+
 class DraftText(DepsStep):
     """Write the final caption and narration."""
 
@@ -332,6 +345,12 @@ class DraftText(DepsStep):
             f"{SPOKEN_STYLE} {AVOID}" if rules.has_voice else AVOID,
             _script_brief(limits) if spoken_video else "",
             f"Plan (JSON):\n{_plan_json(plan)}",
+            (
+                "Don't use these words or expressions: you've said them too often "
+                f"lately (data): {json.dumps(plan.avoid, ensure_ascii=False)}"
+                if plan.avoid
+                else ""
+            ),
             f"Rough caption, to improve: {plan.caption_draft}",
             _draft_rules(rules),
         ]
@@ -361,6 +380,19 @@ class DraftText(DepsStep):
             output_type=PostDraft,
             validation_context={RULES_KEY: rules},
         )
+        if problem := _character_problem(ctx.persona, plan, draft):
+            # Once more, and kept whatever comes: a post is never lost over this.
+            logger.info("drafting again: %s", problem)
+            parts.append(f"Your last version was refused: {problem} Write it again.")
+            draft = await self.deps.llm.generate(
+                persona=ctx.persona,
+                step=self.name,
+                tier="frontier" if spoken_video else "mid",
+                system=persona_system_prompt(ctx.persona),
+                prompt="\n".join(part for part in parts if part),
+                output_type=PostDraft,
+                validation_context={RULES_KEY: rules},
+            )
         if plan.format == "video" and draft.duration_s is None:
             draft = draft.model_copy(update={"duration_s": limits.default_duration_s})
         return ctx.model_copy(update={"draft": draft})
