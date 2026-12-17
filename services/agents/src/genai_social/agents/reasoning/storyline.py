@@ -26,6 +26,13 @@ from genai_social.agents.schemas.memory import (
 from genai_social.agents.schemas.persona import Persona
 
 MAIN_ARC = "main arc"
+SIMPLE_STORY = (
+    "Keep it simple and fun, from daily life: one clear event with people in it, which "
+    "a stranger scrolling past understands in 3 seconds: who is there and what happens. "
+    "Crazy is welcome, obscure is not: nothing that needs explaining, no mystery or mood "
+    "piece, and no object or technical problem without people reacting to it."
+)
+"""What every post must be (ADR 0050). No examples: models copy them into every post."""
 VAGUE = (
     "whether it works out",
     "whether it works",

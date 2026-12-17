@@ -171,7 +171,7 @@ Write from what the person gave you. Keep their name, their age, their gender, t
 - character_description: ONE short line of about 30 words (never more than 35), what a picture shows and nothing else. It starts with the age and gender, like 'A 24-year-old woman with ...' (the person's own words for the gender), then the hair, one distinctive face detail (a nose, brows, freckles, glasses), and the outfit. Keep the identity details the person gave (hair, glasses, clothes, bag); drop adjectives about style or mood. Never glossy, cute or babyish. No art-style words.
 - sound_family: the instrument family of this character's music (its signature sound), the one that fits their personality, voice and city best. Exactly one of these names: {families}.
 - look_settings: three different real, everyday places in the home city for the first pictures of the character, a few words each (like 'a cobbled street with a yellow tram'), in daylight. The first is where the story starts. No readable signs or shop names, no brands, nobody's home.
-- The story starts where the person's text starts: starter_post_ideas are its first posts, in order, each one short.
+- The story starts where the person's text starts: starter_post_ideas are its first posts, in order, each one short sentence: one clear, fun event from daily life with people in it, understood at once. Crazy is welcome, obscure is not.
 - No real brands, places that are someone's home, or private data.
 - voice_description: register, pace, mannerisms. Keep what the person said about the voice.
 """
