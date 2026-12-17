@@ -71,7 +71,7 @@ def reflect_or_skip(persona: Persona, fakes: FakeDeps) -> DailyReflection | None
 
 
 def test_reflection_gathers_last_24h_and_is_stored() -> None:
-    fakes = setup(OTHER_CHARACTER, DAILY, AudienceNotes())
+    fakes = setup(OTHER_CHARACTER, DAILY, AudienceNotes(), likes=True)
     wanted = human_comment("more soups please", minutes_ago=60)
     fakes.platform.observation = Observation(
         recent_posts=(post("lentil soup", hours_ago=3), post("old news", hours_ago=72)),
@@ -161,7 +161,7 @@ def test_embodied_reflection_fails_non_retryably_after_model_retries() -> None:
 
 
 def test_next_post_reflect_step_reads_latest_daily_reflection() -> None:
-    fakes = setup(OTHER_CHARACTER, DAILY)
+    fakes = setup(OTHER_CHARACTER, DAILY, likes=True)
     reflect(OTHER_CHARACTER, fakes)
 
     run(OTHER_CHARACTER, fakes)  # posting pipeline with the same memory

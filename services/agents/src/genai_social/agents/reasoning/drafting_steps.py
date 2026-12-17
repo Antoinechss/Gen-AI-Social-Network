@@ -68,7 +68,7 @@ SCENE_FRAMINGS = (
     "something from the story, as it was left on a table or a shelf, no hands",
     "a POV of what the character is looking at, no hands and no body in frame",
     (
-        "a random everyday moment in the place: a stray animal, a queue, a funny sign "
+        "a random everyday moment in the place: a stray animal, a queue, a sign "
         "(with no readable text), nobody posing"
     ),
     "a close-up detail of something in the scene, no person at all",
@@ -227,7 +227,7 @@ def split_narration(
 
 def _plan_json(plan: PostPlan) -> str:
     """Without its caption: the draft replaces it."""
-    return plan.model_dump_json(exclude={"caption_draft"})
+    return plan.model_dump_json(exclude={"caption_draft", "looking_back"})
 
 
 def _numbered(sources: SourcedNotes) -> str:

@@ -127,8 +127,14 @@ def _post(run: PostRun) -> list[str]:
         f"{title}: {_quote(plan.topic)}",
         f"  - angle: {_quote(plan.angle)}",
         f"  - caption: “{_quote(request.caption)}”",
-        f"  - kind of moment: {plan.beat}; serves: {plan.story_link or 'nothing'}",
+        (
+            f"  - kind: {plan.kind or '?'}; mood: {plan.mood or '?'}; place: "
+            f"{plan.place or '?'}; people: {', '.join(plan.people) or 'nobody else'}; "
+            f"ended: {plan.ending or '?'}; serves: {plan.story_link or 'nothing'}"
+        ),
     ]
+    if plan.looking_back:
+        lines.append(f"  - its own line: “{_quote(plan.looking_back)}”")
     if run.nudges:
         lines.append("  - from the nudge: " + "; ".join(f"“{n}”" for n in run.nudges))
     spec = run.post.context.spec if run.post.context else None

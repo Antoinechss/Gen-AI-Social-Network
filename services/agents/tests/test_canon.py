@@ -104,17 +104,6 @@ def test_temporary_states_are_never_lasting_facts() -> None:
     assert not _temporary("Mike owns a cream single-fin longboard.")
 
 
-def test_about_40_posts_in_100_are_light_ones_and_it_is_not_the_models_call() -> None:
-    from genai_social.agents.reasoning.steps import LIGHT_SHARE, is_light_day
-
-    share = sum(is_light_day(PID, n) for n in range(2000)) / 20
-    assert abs(share - LIGHT_SHARE) < 5
-    assert is_light_day(PID, 7) == is_light_day(PID, 7)
-
-
-# --- Before any media ---
-
-
 def test_a_contradiction_is_written_again_once_then_the_idea_is_dropped() -> None:
     fakes, store = with_canon(WRONG, WRONG, CanonVerdict())
 
