@@ -426,6 +426,9 @@ persona's posts, comments and replies, the checks that fired, what the layered m
   an activity. Only `env.sleep` moves the clock, so every timestamp is the simulated one.
 - The CI test is `tests/test_simulation.py`: 14 days for the seed and for the imported
   personas, about 10 to 20 seconds each.
+- The engine lab (`python -m tests.simulation.lab`) runs the same workflows on a scripted
+  scenario with the real text models, on demand and capped by `--max-usd`
+  ([runbook](../../docs/runbooks/engine-lab.md)).
 
 ## Post metrics
 
