@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import Animated, {
+import {
   cancelAnimation,
   Easing,
   useAnimatedStyle,
@@ -11,16 +11,16 @@ import Animated, {
 
 import type { Spawn } from '@/api/types';
 import { Icon } from '@/components/icons/Icon';
-import { Photo } from '@/components/Photo';
 import { Button, Text } from '@/components/ui';
 import { STEP_TEXT } from '@/lib/spawn/problems';
 import { colors, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
+import { FramedLook } from './FramedLook';
 import { Stage } from './Stage';
 
 /** How far and how slowly the look comes closer while they wait. */
-const CLOSER = 1.08;
+const CLOSER = 1.05;
 const CLOSER_MS = 12_000;
 
 /**
@@ -94,19 +94,7 @@ function Look({ uri, name }: { uri: string | null; name: string }) {
       </View>
     );
   }
-  return (
-    <Animated.View testID="stage-look-motion" style={[StyleSheet.absoluteFill, animated]}>
-      <Photo
-        testID="stage-look"
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={`${name}’s look`}
-        uri={uri}
-        private
-        style={StyleSheet.absoluteFill}
-      />
-    </Animated.View>
-  );
+  return <FramedLook uri={uri} name={name} motion={animated} />;
 }
 
 const styles = StyleSheet.create({
