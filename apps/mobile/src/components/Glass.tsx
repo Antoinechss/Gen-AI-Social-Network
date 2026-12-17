@@ -32,6 +32,7 @@ import { Text, Tap } from './ui';
  */
 const MAX_BLURS = 3;
 const BLUR_INTENSITY = 40;
+const PANEL_BLUR_INTENSITY = 70;
 
 let blursInUse = 0;
 
@@ -94,12 +95,15 @@ export function GlassSurface({
   radius,
   visible = true,
   pressed = false,
+  strength = 'clear',
   style,
   children,
 }: {
   radius: number;
   visible?: boolean;
   pressed?: boolean;
+  /** `regular` is the frosted glass of a panel with words on it (dark over the globe); `clear` is for buttons. */
+  strength?: 'clear' | 'regular';
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
 }) {
@@ -120,7 +124,7 @@ export function GlassSurface({
     return (
       <GlassView
         testID="glass-surface"
-        glassEffectStyle={visible ? 'clear' : 'none'}
+        glassEffectStyle={visible ? strength : 'none'}
         isInteractive
         style={[styles.surface, shape, style]}
       >
@@ -132,8 +136,14 @@ export function GlassSurface({
   if (kind === 'blur') {
     return (
       <View testID="blur-surface" style={[styles.surface, shape, styles.clip, style]}>
-        <BlurView intensity={BLUR_INTENSITY} style={StyleSheet.absoluteFill} />
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.lighten]} />
+        <BlurView
+          intensity={strength === 'regular' ? PANEL_BLUR_INTENSITY : BLUR_INTENSITY}
+          tint={strength === 'regular' ? 'dark' : undefined}
+          style={StyleSheet.absoluteFill}
+        />
+        {strength === 'regular' ? null : (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.lighten]} />
+        )}
         {press}
         {edge}
         {children}
@@ -148,7 +158,10 @@ export function GlassSurface({
     );
   }
   return (
-    <View testID="flat-surface" style={[styles.surface, shape, styles.lighten, style]}>
+    <View
+      testID="flat-surface"
+      style={[styles.surface, shape, strength === 'regular' ? styles.dim : styles.lighten, style]}
+    >
       {press}
       {edge}
       {children}
@@ -250,6 +263,7 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   lighten: { backgroundColor: colors.glass.lighten },
   solid: { backgroundColor: colors.glass.solid },
+  dim: { backgroundColor: colors.scrim },
   pressed: { backgroundColor: colors.glass.pressed },
   edge: {
     borderWidth: StyleSheet.hairlineWidth * 2,
