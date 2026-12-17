@@ -3,12 +3,12 @@ import { StyleSheet, View } from 'react-native';
 
 import type { Spawn } from '@/api/types';
 import { AiDot } from '@/components/brand/AiDot';
-import { Photo } from '@/components/Photo';
 import { Button, Tap, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 import { ClipPlayer } from './ClipPlayer';
+import { FramedLook } from './FramedLook';
 import { Stage } from './Stage';
 
 /**
@@ -42,15 +42,22 @@ export function ClipScreen({
   const voice = spawn.voices.find((v) => v.id === picked) ?? spawn.voices.at(-1);
   const keepable = voice !== undefined && voice.keepable !== false;
   const left = spawn.new_voices_left;
+  const anotherKeepable = spawn.voices.some((v) => v.id !== voice?.id && v.keepable !== false);
   const expires = spawn.expires_at ? new Date(spawn.expires_at) : null;
 
   return (
     <Stage
       media={
         voice?.video_url ? (
-          <ClipPlayer key={voice.id} url={voice.video_url} poster={lookUri} onReload={onReload} />
+          <ClipPlayer
+            key={voice.id}
+            url={voice.video_url}
+            poster={lookUri}
+            name={spawn.name}
+            onReload={onReload}
+          />
         ) : lookUri ? (
-          <Photo uri={lookUri} private style={StyleSheet.absoluteFill} />
+          <FramedLook uri={lookUri} name={spawn.name} />
         ) : null
       }
     >
@@ -62,7 +69,10 @@ export function ClipScreen({
       </View>
       <View accessibilityLiveRegion="polite" style={styles.messages}>
         {voice && !keepable ? (
-          <Text tone="onMedia">This clip can’t be kept: there isn’t enough speech in it.</Text>
+          <Text tone="onMedia">
+            This clip can’t be kept: there isn’t enough speech in it.
+            {anotherKeepable ? ' You can keep another one.' : ''}
+          </Text>
         ) : null}
         {unchanged ? (
           <Text tone="onMedia">

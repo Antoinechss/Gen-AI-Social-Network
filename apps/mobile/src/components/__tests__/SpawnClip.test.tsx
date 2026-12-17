@@ -321,6 +321,7 @@ describe('keeping a voice', () => {
     expect(
       screen.getByText('This clip can’t be kept: there isn’t enough speech in it.'),
     ).toBeTruthy();
+    expect(screen.queryByText(/keep another one/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Keep this voice' })).toBeNull();
     expect(screen.getByRole('button', { name: 'New voice (2 tries left)' })).toBeTruthy();
   });
@@ -329,6 +330,7 @@ describe('keeping a voice', () => {
     fakeClipApi(clipsReady([clip(0), clip(1, false)], { new_voices_left: 0 }));
     await open();
     expect(screen.queryByRole('button', { name: 'Keep this voice' })).toBeNull();
+    expect(screen.getByText(/You can keep another one\./)).toBeTruthy();
     expect(screen.getByText('No new voices left.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^New voice/ })).toBeNull();
     await fireEvent.press(screen.getByRole('radio', { name: 'Clip 1' }));

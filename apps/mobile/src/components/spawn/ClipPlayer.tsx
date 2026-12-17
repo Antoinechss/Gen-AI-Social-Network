@@ -5,9 +5,10 @@ import { useIsFocused } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 import { Icon } from '@/components/icons/Icon';
-import { Photo } from '@/components/Photo';
 import { Button, Tap, Text } from '@/components/ui';
 import { colors, radius, space, touchTarget } from '@/theme';
+
+import { FramedLook } from './FramedLook';
 
 /**
  * The genial speaking: the clip full screen, with sound, played once, then a button to play
@@ -17,9 +18,11 @@ import { colors, radius, space, touchTarget } from '@/theme';
 export function ClipPlayer({
   url,
   poster,
+  name,
   onReload,
 }: {
   url: string;
+  name: string;
   /** The picked look, shown until the first frame of the clip. */
   poster: string | null;
   /** Reads the spawn again, for new links. */
@@ -38,6 +41,7 @@ export function ClipPlayer({
         key={`${source} ${attempt}`}
         source={source}
         poster={poster}
+        name={name}
         onFailed={() => setFailed(true)}
       />
       {failed ? (
@@ -64,9 +68,11 @@ export function ClipPlayer({
 function Playing({
   source,
   poster,
+  name,
   onFailed,
 }: {
   source: string;
+  name: string;
   poster: string | null;
   onFailed: () => void;
 }) {
@@ -104,18 +110,11 @@ function Playing({
         contentFit="cover"
         nativeControls={false}
         useExoShutter={false}
+        // Otherwise iOS puts its own "Live Text" button on the clip once it stops.
+        allowsVideoFrameAnalysis={false}
         onFirstFrameRender={() => setReady(true)}
       />
-      {!ready && poster ? (
-        <Photo
-          testID="clip-poster"
-          uri={poster}
-          private
-          priority="high"
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
+      {!ready && poster ? <FramedLook uri={poster} name={name} /> : null}
       {ended ? (
         <View style={styles.middle} pointerEvents="box-none">
           <Tap
