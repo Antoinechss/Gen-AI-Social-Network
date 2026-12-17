@@ -30,6 +30,12 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     importing = commands.add_parser("import")
     importing.add_argument("folder", type=Path)
     importing.add_argument("--apply", action="store_true", help="import the new files")
+    previewing = commands.add_parser("preview")
+    previewing.add_argument("video", type=Path)
+    previewing.add_argument("--track", type=Path)
+    previewing.add_argument("--folder", type=Path)
+    previewing.add_argument("--mood")
+    previewing.add_argument("--out", type=Path)
     return parser.parse_args(argv)
 
 
@@ -48,9 +54,32 @@ async def _import(args: argparse.Namespace) -> int:
         await engine.dispose()
 
 
+def _preview(args: argparse.Namespace) -> int:
+    from genai_social.music import bank
+    from genai_social.music.audio import AudioError
+    from genai_social.music.preview import find_track, preview
+
+    config = music_config().bank
+    try:
+        if args.track is None and not (args.folder and args.mood):
+            print("give --track FILE, or --folder DIR with --mood")
+            return 2
+        track = args.track or find_track(args.folder, args.mood, config)
+        out = args.out or args.video.with_name(f"{args.video.stem}-music-preview.mp4")
+        if out.resolve() == args.video.resolve():
+            print("--out must not be the video itself")
+            return 2
+        return 0 if preview(args.video, track, out, config).ok else 1
+    except (bank.Refused, AudioError) as exc:
+        print(f"can't preview: {exc}")
+        return 1
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    sys.exit(asyncio.run(_import(args)))
+    sys.exit(
+        _preview(args) if args.command == "preview" else asyncio.run(_import(args))
+    )
 
 
 if __name__ == "__main__":

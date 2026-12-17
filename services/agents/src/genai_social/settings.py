@@ -249,6 +249,10 @@ class Settings(BaseSettings):
     music_enabled: bool = False
     """GENAI_MUSIC_ENABLED: put music under every video (ADR 0046). Off until the owner turns it on
     (the alpha): each new track is a paid call (USD 0.15), and it needs GENAI_MEDIA_BACKEND=fal."""
+    music_source: Literal["bank", "generated"] = "bank"
+    """GENAI_MUSIC_SOURCE: where the music comes from (ADR 0057). `bank`: the owner's real tracks
+    (python -m genai_social.music import), and while the bank is empty the generated ones;
+    `generated`: only the music model's (ADR 0046). Only matters with GENAI_MUSIC_ENABLED."""
     schedules_enabled: bool = False
     """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every
     persona's schedules paused, so agents don't act on their own (manual triggers still

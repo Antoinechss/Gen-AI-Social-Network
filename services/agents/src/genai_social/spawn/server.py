@@ -233,17 +233,21 @@ class SpawnRuntime:
             )
 
         def music_for(run_id: str) -> object:
+            from genai_social.container import build_bank_music
             from genai_social.db.music import PostgresMusicStore
             from genai_social.music.config import music_config
             from genai_social.music.generator import MediaMusicGenerator
             from genai_social.music.service import PoolMusicService
 
-            return PoolMusicService(
+            pool = PoolMusicService(
                 config=music_config(),
                 store=PostgresMusicStore(self.sessions),
                 generator=MediaMusicGenerator(media_for(run_id)),  # type: ignore[arg-type]
                 storage=storage,
             )
+            if settings.music_source == "generated":
+                return pool
+            return build_bank_music(storage, self.sessions, pool)
 
         return Spawner(
             config=config,
