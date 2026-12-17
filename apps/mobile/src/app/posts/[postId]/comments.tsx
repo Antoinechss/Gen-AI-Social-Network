@@ -179,7 +179,9 @@ function Thread({
   );
   const hidden = Math.max(0, thread.reply_count - replies.length);
   const known = [...people, ...peopleIn(replies)];
-  const canLoadMore = expanded ? more.hasNextPage : thread.replies_next_cursor !== null;
+  // Until the rest has loaded once, the button stays: to say it is loading, or to retry.
+  const canLoadMore =
+    expanded && more.data ? more.hasNextPage : thread.replies_next_cursor !== null;
 
   return (
     <View style={styles.thread}>
@@ -207,13 +209,19 @@ function Thread({
             <Tap
               accessibilityRole="button"
               disabled={more.isFetching}
-              onPress={() => (expanded ? void more.fetchNextPage() : setExpanded(true))}
+              onPress={() => {
+                if (!expanded) setExpanded(true);
+                else if (more.data) void more.fetchNextPage();
+                else void more.refetch();
+              }}
               style={styles.moreReplies}
             >
               <Text variant="smallStrong" tone="secondary">
                 {more.isFetching
                   ? 'Loading…'
-                  : `View ${hidden > 0 ? hidden : 'more'} ${hidden === 1 ? 'reply' : 'replies'}`}
+                  : more.isError
+                    ? 'Couldn’t load replies. Retry'
+                    : `View ${hidden > 0 ? hidden : 'more'} ${hidden === 1 ? 'reply' : 'replies'}`}
               </Text>
             </Tap>
           ) : null}
