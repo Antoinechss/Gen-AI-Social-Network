@@ -202,7 +202,10 @@ def test_already_replied_comments_are_skipped() -> None:
 
     [result] = engage(fakes)
 
-    assert "Answered already" not in fakes.llm.prompts(ReplyBatch)[0]
+    before, to_answer = fakes.llm.prompts(ReplyBatch)[0].split("Comments (JSON)")
+    assert "Answered already" not in to_answer
+    # What was said before is shown, so the genial knows what a person means.
+    assert "Answered already" in before and "Done!" in before
     assert result.replied_to == (fresh.comment_id,)
 
 

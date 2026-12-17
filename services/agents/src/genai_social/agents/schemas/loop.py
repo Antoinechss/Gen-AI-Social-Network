@@ -183,6 +183,14 @@ class PostPlan(BaseModel):
         description="Kind of moment: action, mishap, encounter, reveal or reflection.",
     )
 
+    features: tuple[str, ...] = Field(
+        default=(),
+        description="Other people, animals and props it shows, as short names.",
+    )
+    leave_out: tuple[str, ...] = Field(
+        default=(), description="Set by code: what this post must not show."
+    )
+
     @field_validator("hashtags")
     @classmethod
     def _check_unique_hashtags(cls, value: tuple[str, ...]) -> tuple[str, ...]:
@@ -257,6 +265,9 @@ class GenerationSpec(BaseModel):
     )
     """New specs must also fit the provider's limits (config/media.toml). Not enforced
     here, so that older recorded specs still decode."""
+    leave_out: tuple[str, ...] = Field(
+        default=(), description="Set by code: items left out of the look."
+    )
     aspect_ratio: AspectRatio = Field(
         default="9:16", description="Output aspect ratio; vertical 9:16 by default."
     )
@@ -422,6 +433,9 @@ class PublishRequest(BaseModel):
     idea_id: UUID | None = Field(
         default=None,
         description="The idea from the comments this post takes up (an audience signal).",
+    )
+    shown: tuple[str, ...] = Field(
+        default=(), description="The props and side characters this post showed."
     )
 
 

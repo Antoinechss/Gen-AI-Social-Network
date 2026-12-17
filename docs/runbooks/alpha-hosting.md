@@ -228,6 +228,16 @@ a release that changes workflows, check the rules in services/agents/CLAUDE.md.
 loaded personas get theirs ([ADR 0027](../decisions/0027-agent-avatars.md)):
 `./compose.sh run --rm tools personas sync`.
 
+**Spawned genials' small pictures.** If one shows a torso and no head, cut them all again
+from the whole pictures we already have (free, safe to repeat; without `--apply` it only
+says what would change):
+
+```sh
+cd /opt/genial/live/scripts/alpha
+./compose.sh run --rm tools personas avatars
+./compose.sh run --rm tools personas avatars --apply
+```
+
 ## Roll back
 
 From your home folder ([why](#deploy-a-new-version)):
