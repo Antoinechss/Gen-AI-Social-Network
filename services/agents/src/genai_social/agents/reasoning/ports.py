@@ -176,7 +176,11 @@ class MemoryStore(Protocol):
         `topic` is >= threshold, most similar first."""
         ...
 
-    async def life_events(self, persona_id: UUID) -> tuple[str, ...]: ...
+    async def life_events(
+        self, persona_id: UUID, since: datetime | None = None
+    ) -> tuple[str, ...]:
+        """Oldest first; with `since`, only the ones logged after it."""
+        ...
 
     async def log_life_event(
         self, persona_id: UUID, event: str, request_id: UUID | None = None

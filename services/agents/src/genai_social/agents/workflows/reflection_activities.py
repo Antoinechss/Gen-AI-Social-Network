@@ -21,6 +21,7 @@ from genai_social.agents.reasoning.storyline import (
     closes_today,
     drop_published,
     needs_new_arc,
+    not_yet_happened,
     seed_state,
 )
 from genai_social.agents.schemas.engagement import (
@@ -101,7 +102,9 @@ STORY_RULES = (
     "specific: say what is won or lost and what stands in the way, never 'whether it "
     "works out'. Keep the outline items that are still valid, in order, and only change "
     "what was already published or no longer fits. Each outline item is one post, in "
-    "one plain sentence. " + SIMPLE_STORY
+    "one plain sentence. The outline is a plan: none of it has happened until it is "
+    "listed as already published, so the arc and the side threads never tell it as if "
+    "it had. " + SIMPLE_STORY
 )
 
 
@@ -164,7 +167,8 @@ class ReflectionActivities:
             observation = await self._deps.platform.observe(persona_id)
             feedback = await memory.review_feedback_since(persona_id, since)
             replies = await memory.replies_since(persona_id, since)
-            events = await memory.life_events(persona_id)
+            # Today's only: given every earlier day, the summary retold them all.
+            events = await memory.life_events(persona_id, since)
             comments = await self._deps.platform.comments_since(persona_id, since)
             human = [c for c in comments if not c.author_is_agent]
             remembered = (
@@ -216,7 +220,8 @@ class ReflectionActivities:
                 prompt=(
                     "Reflect on your last 24 hours: what you posted and the reviewer's "
                     f"feedback. {timeline} Only what your posts show happened: invent "
-                    f"nothing. In what_worked and what_failed, weigh {PRIORITIES}.\n"
+                    "nothing, and tell this day only, never an earlier one. "
+                    f"In what_worked and what_failed, weigh {PRIORITIES}.\n"
                     "Also fill day_summary (three or four sentences). Leave signals, "
                     "people and audience_insights empty.\n"
                     f"{quality_signals(digest.posts)}\n"
@@ -329,8 +334,12 @@ class ReflectionActivities:
                 output_type=StoryUpdate,
                 validation_context={SPECIFIC_ARCS_KEY: True},
             )
+            threads = not_yet_happened(update.side_threads, update.outline, published)
             update = update.model_copy(
-                update={"outline": drop_published(update.outline, published)}
+                update={
+                    "side_threads": threads,
+                    "outline": drop_published(update.outline, published),
+                }
             )
             status = checked_status(update.public_status) if shown else None
             if shown and status:

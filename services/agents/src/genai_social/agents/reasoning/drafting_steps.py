@@ -643,6 +643,7 @@ class TextCritique(DepsStep):
                 f"{_already_checked(ctx.sources)}"
                 f"{self._asked(ctx)}"
                 f"{_understood(ctx)}"
+                f"{_cover_rule(spec)}"
                 f"Plan (JSON):\n{_plan_json(plan)}\n"
                 f"Caption: {draft.caption}\n"
                 f"Narration: {draft.narration or '(none)'}\n"
@@ -664,6 +665,18 @@ class TextCritique(DepsStep):
                 target, f"text critique asked to {critique.action}: {reason}", ctx
             )
         return ctx
+
+
+def _cover_rule(spec: GenerationSpec) -> str:
+    """A carousel's images tell the hook together (ADR 0053)."""
+    if spec.media_type != "image":
+        return ""
+    return (
+        "The images of a photo post are read together, and some have nobody in them on "
+        "purpose, the cover included. That is never a problem, nor is a negative prompt "
+        "that keeps people out of such an image, as long as another image (or, with one "
+        "image only, the caption) carries the hook.\n"
+    )
 
 
 def _understood(ctx: PipelineContext) -> str:

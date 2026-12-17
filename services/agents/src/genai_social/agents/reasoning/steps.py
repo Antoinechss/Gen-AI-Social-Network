@@ -40,11 +40,13 @@ from genai_social.agents.reasoning.raw_look import image_spec
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
 from genai_social.agents.reasoning.storyline import (
     FOLLOW_UP,
+    MAIN_ARC,
     MAX_RETURNS,
     SIMPLE_STORY,
     due_follow_up,
     fits,
     link_options,
+    main_due,
     next_idea,
     wants_video,
 )
@@ -116,7 +118,8 @@ PLAN_RULES = (
     "humour, mishaps, absurd situations and light everyday randomness are welcome, as "
     "moments caught mid-action, never posed portraits. "
     + PLAN_VARIETY
-    + " Your signature items are yours, not a costume: most posts show none of them, "
+    + " What is only planned hasn't happened: never speak of it as past. "
+    "Your signature items are yours, not a costume: most posts show none of them, "
     "and no side character is in every post. List in features the other people, animals "
     "and props this post shows. " + SIMPLE_STORY
 )
@@ -322,10 +325,15 @@ class Plan(DepsStep):
         order = await self._order(ctx, nudges)
         if self.deps.nudge_mode == "always" and order is None:
             nudges = ()  # none, or given up on for this run: it waits for the next
+        # The main story, when the latest posts left it aside: only a nudge still
+        # takes the post then, and the post serves both.
+        main = None
+        if state is not None and main_due(state) and ctx.retries < MAX_RETRIES:
+            main = state.main_arc
         follow = None
-        if state is not None and order is None and ctx.retries < MAX_RETRIES:
+        if state is not None and not (order or main) and ctx.retries < MAX_RETRIES:
             follow = due_follow_up(state, self.deps.clock().date())
-        suggested = None if order or follow else await self._suggested(ctx)
+        suggested = None if order or follow or main else await self._suggested(ctx)
         # A nudge, or what an earlier one brought in, or else an idea from the comments,
         # takes the post: the outline waits.
         if order:
@@ -344,6 +352,8 @@ class Plan(DepsStep):
         )
         memory = await self._memory(ctx, about or idea)
         options = link_options(state) if state and not taken else []
+        if main and options:
+            options = [MAIN_ARC]
         link = (
             f"Set story_link to exactly one of: {options!r}: what the post serves in "
             "your story.\n"
@@ -367,6 +377,13 @@ class Plan(DepsStep):
             if left
             else ""
         )
+        push = (
+            "Your latest posts left your main story aside, so this one moves it "
+            f"forward (data): {json.dumps(main.premise, ensure_ascii=False)}. Bend the "
+            "idea above to it if you need to.\n"
+            if main
+            else ""
+        )
         topics = [
             p.topic
             for p in sorted(observation.recent_posts, key=lambda p: p.published_at)[
@@ -386,7 +403,7 @@ class Plan(DepsStep):
             "Plan your next post. Favour topics, formats and angles whose posts "
             "earned high completion (videos), saves and a high like ratio; "
             "avoid what drew dislikes or lost viewers early.\n"
-            f"{taken}{starter}{link}{leave}"
+            f"{taken}{starter}{push}{link}{leave}"
             f"{PLAN_RULES}\n{recent_text}"
             f"{soft}"
             f"caption_draft: {style_rules().caption} {AVOID}\n"
@@ -415,7 +432,11 @@ class Plan(DepsStep):
         from genai_social.agents.reasoning.canon import plan_canon_problems
 
         problems += await plan_canon_problems(self.deps, ctx.persona, plan)
-        if state is not None and not taken and not fits(plan, state):
+        if main and not taken and (plan.story_link or "").casefold() != MAIN_ARC:
+            problems.append(
+                f"it must move your main story, with story_link {MAIN_ARC!r}"
+            )
+        elif state is not None and not taken and not fits(plan, state):
             problems.append(
                 f"it served {plan.story_link!r}, not the story: it must serve one of "
                 f"{link_options(state)!r}, as story_link"
@@ -435,8 +456,11 @@ class Plan(DepsStep):
             )
         if video is not None:  # the calendar decides, not the model
             plan = plan.model_copy(update={"format": "video" if video else "image"})
+        if main:
+            plan = plan.model_copy(update={"story_link": MAIN_ARC})
         if taken:  # it serves no outline item: none is used up
             served = f"{FOLLOW_UP}{follow.title}" if follow else None
+            served = served or (MAIN_ARC if main else None)
             ends = plan.ends_thread and follow is not None
             plan = plan.model_copy(update={"story_link": served, "ends_thread": ends})
         plan = plan.model_copy(update={"leave_out": left})  # code's, never the model's

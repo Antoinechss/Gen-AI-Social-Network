@@ -167,12 +167,16 @@ class PostgresMemoryStore:
 
     # --- Life events ---
 
-    async def life_events(self, persona_id: UUID) -> tuple[str, ...]:
+    async def life_events(
+        self, persona_id: UUID, since: datetime | None = None
+    ) -> tuple[str, ...]:
         query = (
             select(LifeEventRow.event)
             .where(LifeEventRow.persona_id == persona_id)
             .order_by(LifeEventRow.created_at, LifeEventRow.id)
         )
+        if since is not None:
+            query = query.where(LifeEventRow.created_at > since)
         async with self._sessions() as session:
             return tuple((await session.scalars(query)).all())
 

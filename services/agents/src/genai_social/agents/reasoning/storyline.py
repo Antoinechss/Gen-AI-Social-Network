@@ -10,7 +10,7 @@ is canon once published); a rejected post only leaves its "not published" event.
 from collections.abc import Sequence
 from datetime import date, timedelta
 
-from genai_social.agents.reasoning.novelty import repeats
+from genai_social.agents.reasoning.novelty import repeats, words
 from genai_social.agents.reasoning.overuse import WINDOW
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import (
@@ -24,6 +24,7 @@ from genai_social.agents.schemas.memory import (
     OutlineItem,
     StoryState,
     StoryUpdate,
+    Thread,
 )
 from genai_social.agents.schemas.persona import Persona
 
@@ -226,6 +227,32 @@ def due_follow_up(state: StoryState, today: date) -> FollowUp | None:
     return min(due, key=lambda f: f.last_on) if due else None
 
 
+MAIN_EVERY = 3
+"""At least one published post in this many serves the main arc."""
+
+
+def main_due(state: StoryState) -> bool:
+    """The next post must serve the main arc: the latest ones didn't."""
+    return state.main_arc is not None and state.since_main >= MAIN_EVERY - 1
+
+
+def not_yet_happened(
+    threads: tuple[Thread, ...],
+    outline: tuple[OutlineItem, ...],
+    topics: Sequence[str],
+) -> tuple[Thread, ...]:
+    """The side threads, without a note that tells an outline item as if it had
+    happened (ADR 0053): what is only planned was never published."""
+    told = frozenset().union(*(words(t) for t in topics))
+    planned = [words(item.idea) - told for item in outline]
+    return tuple(
+        t.model_copy(update={"note": ""})
+        if any(len(words(t.note) & idea) >= 2 for idea in planned)
+        else t
+        for t in threads
+    )
+
+
 def published(
     state: StoryState,
     plan: PostPlan,
@@ -236,9 +263,10 @@ def published(
 ) -> StoryState:
     """The story once a post is out: a return moves (or ends) its follow-up, a post that
     followed a nudge opens one, and any other post uses up what it served."""
-    recent = (*state.recent_features, shown)[-WINDOW:]
-    state = state.model_copy(update={"recent_features": recent})
     link = (plan.story_link or "").strip()
+    recent = (*state.recent_features, shown)[-WINDOW:]
+    since = 0 if link.casefold() == MAIN_ARC else state.since_main + 1
+    state = state.model_copy(update={"recent_features": recent, "since_main": since})
     if link.startswith(FOLLOW_UP):
         title = link.removeprefix(FOLLOW_UP)
         kept = []

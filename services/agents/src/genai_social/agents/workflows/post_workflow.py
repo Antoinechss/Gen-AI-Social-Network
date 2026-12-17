@@ -64,6 +64,19 @@ GENERATE_RETRY = RetryPolicy(
 )
 
 
+PATIENT_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=10),
+    backoff_coefficient=4.0,
+    maximum_interval=timedelta(minutes=10),
+    maximum_attempts=6,
+    non_retryable_error_types=NON_RETRYABLE,
+)
+"""For a step that calls a model: a provider's error or a timeout is tried again over
+about 20 minutes (10s, 40s, 160s, then 10 minutes twice), not lost in 3 seconds."""
+
+PATIENT_PATCH = "patient-retries"
+"""workflow.patched() id: before it, those steps had the default 3 quick attempts."""
+
 CHECKS_BEFORE_MEDIA = "checks-before-media"
 """workflow.patched() id: before it, the critique and fact check came after Generate."""
 
@@ -82,6 +95,12 @@ COST_OUTCOMES: dict[str, CostOutcome] = {
 }
 """PostStatus.outcome of a run that returned -> the outcome of its costs."""
 TAG_RETRY = RetryPolicy(maximum_attempts=10, non_retryable_error_types=NON_RETRYABLE)
+
+
+def _step_retry(is_generate: bool) -> RetryPolicy:
+    if is_generate:
+        return GENERATE_RETRY
+    return PATIENT_RETRY if workflow.patched(PATIENT_PATCH) else DEFAULT_RETRY
 
 
 @dataclass(frozen=True)
@@ -105,7 +124,7 @@ class _WorkflowStep:
             ctx,
             start_to_close_timeout=timeout or DEFAULT_TIMEOUT,
             heartbeat_timeout=GENERATE_HEARTBEAT_TIMEOUT if timeout else None,
-            retry_policy=GENERATE_RETRY if is_generate else DEFAULT_RETRY,
+            retry_policy=_step_retry(is_generate),
         )
         return outcome.unwrap()
 

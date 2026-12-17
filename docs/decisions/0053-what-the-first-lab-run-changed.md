@@ -32,6 +32,19 @@ All are rules in code: a prompt alone did not hold in that run.
    the last 7 days, and what was answered, are read from the platform and the reply log
    when replies are drafted, shown as claims and stored nowhere else, so a deletion needs
    no new step.
+4. **The main story leads at least 1 post in 3, and a plan is not a memory.** Publishing
+   counts the posts since one served the main arc. After two, the next post serves it: a
+   follow-up or an idea from the comments waits, and a nudge is taken with it. The story
+   update, the plan and the canon extraction are told that what is planned or mentioned
+   has not happened, and code empties a side thread's note that tells an unpublished
+   outline item.
+5. **A post is not lost to a cover or a slow provider.** The text critique no longer
+   rejects a photo post because an image (the cover included) has nobody in it, when
+   another image carries the hook. In a post run, a step that calls a model is tried up to
+   6 times over about 20 minutes instead of 3 times in 3 seconds.
+6. **A day's summary tells that day.** The daily reflection is given the life events
+   logged since its own lookback, not every one there ever was.
+7. The lab genial no longer starts with an idea that copies the owner's example.
 
 ## Consequences
 
@@ -43,3 +56,5 @@ All are rules in code: a prompt alone did not hold in that run.
 - A side character the plan names differently each time can slip past the count.
 - A reply that only sounds like the latest ones is never dropped for it: it can stay alike
   if the second draft is no better.
+- A provider outage holds a post run, and its claim, for up to about 20 minutes per step.
+  Each attempt still passes the budgets.
