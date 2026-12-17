@@ -2,7 +2,7 @@
 
 import re
 import zlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -20,7 +20,7 @@ from genai_social.spawn.expand import PersonaDraft
 from genai_social.spawn.intro import DraftShot, IntroPlan, IntroPlanDraft, IntroShot
 from genai_social.spawn.run import CostLine
 from genai_social.spawn.script import Candidates
-from genai_social.spawn.voice_line import VoiceLine
+from genai_social.spawn.voice_line import ClipLine, VoiceLine
 from genai_social.spawn.voices import Sample
 
 
@@ -90,8 +90,14 @@ class FakeSpawnLLM:
             return output_type.model_validate(_plan(config))
         if output_type is VoiceLine:
             return output_type.model_validate({"text": FAKE_VOICE_LINE})
+        if output_type is ClipLine:
+            return output_type.model_validate({"text": FAKE_CLIP_LINE})
         raise NotImplementedError(output_type.__name__)
 
+
+FAKE_CLIP_LINE = (
+    "Okay, the map said left, so I went left, and now there is a goat here."
+)
 
 FAKE_VOICE_LINE = (
     "Okay, so the map said left, and I went left, and now there is a goat in the middle of the "
@@ -212,6 +218,10 @@ class FakeSpawnMedia:
     def __init__(self, storage: MediaStorage) -> None:
         self._storage = storage
         self.specs: list[GenerationSpec] = []
+        self.clips: list[tuple[str, str, int]] = []
+        """(prompt, start image, seconds) of each voice clip."""
+        self.voices: list[str] = []
+        """The handles a voice was created for."""
         self.bases: list[Path] = []
         """Where the persona's files are looked for, like the real client's (none: not checked)."""
 
@@ -243,6 +253,19 @@ class FakeSpawnMedia:
         with self._storage.incoming() as path:
             Path(path).write_bytes(data)
             return self._storage.save(path, name)
+
+    async def voice_clip(
+        self, prompt: str, *, start: str, seconds: int, persona: Persona, step: str
+    ) -> str:
+        if FICTIONAL_PERSON not in prompt:
+            raise RuntimeError("the prompt doesn't say that the character is fictional")
+        self.clips.append((prompt, start, seconds))
+        with self._storage.incoming() as path:
+            Path(path).write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
+            return self._storage.save(path, f"{uuid4()}.mp4")
+
+    async def ensure_voice(self, persona: Persona, *, step: str) -> None:
+        self.voices.append(persona.core.handle)
 
     async def video_affordable(self, persona: Persona, seconds: float) -> bool:
         return True
@@ -285,6 +308,16 @@ class FakeVoiceDesigner:
                 )
             )
         return samples
+
+
+def fake_speech(seconds: float = 5.6) -> Callable[[Path, Path], float]:
+    """Instead of ffmpeg (spawn/speech.py): every clip has this much speech."""
+
+    def extract(video: Path, out: Path) -> float:
+        Path(out).write_bytes(b"ID3 speech " + video.name.encode())
+        return seconds
+
+    return extract
 
 
 class ScriptedCheck:

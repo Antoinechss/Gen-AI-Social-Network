@@ -21,9 +21,11 @@ from genai_social.spawn.fakes import (
     FakeSpawnMedia,
     FakeVoiceDesigner,
     PublishingJudge,
+    fake_speech,
 )
 from genai_social.spawn.pipeline import CostSource, Spawner
 from genai_social.spawn.run import RunStore
+from genai_social.spawn.speech import extract_speech
 from genai_social.spawn.style import Subject, load_style
 from genai_social.spawn.voices import VoiceDesigner
 
@@ -86,6 +88,8 @@ async def open_spawner(
             storage=storage,
             store=store,
             costs=costs,
+            voice_kind="clip" if settings.spawn_voice == "kling" else "samples",
+            speech=fake_speech(),
             designer=lambda run_id: FakeVoiceDesigner(store.folder(run_id)),
         )
         return
@@ -195,6 +199,8 @@ async def open_spawner(
             costs=_costs(calls),
             taken_handles=taken,
             clip_seconds=_clip_seconds,
+            voice_kind="clip" if settings.spawn_voice == "kling" else "samples",
+            speech=extract_speech if real_media else fake_speech(),
             designer=designer_for,
             look_check=(
                 (lambda run_id: LlmLookCheck(llm, media_for(run_id)))  # type: ignore[arg-type]

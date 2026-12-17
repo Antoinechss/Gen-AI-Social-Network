@@ -72,6 +72,7 @@ class SpawnView:
     extra_cap_usd: float
     hold_waiting_since: datetime | None
     intro_status: str | None
+    voice_tries_left: int
 
 
 class SpawnQueue:
@@ -223,6 +224,7 @@ class SpawnQueue:
             tries_max=row.tries_max,
             chosen_look_id=row.chosen_look_id,
             chosen_voice_id=row.chosen_voice_id,
+            voice_tries_left=row.voice_tries_left,
             persona_id=row.persona_id,
             queued_phase=row.queued_phase,
             phase_seq=row.phase_seq,
@@ -297,7 +299,12 @@ class SpawnQueue:
         One statement; the API's `request_voices` is the same change."""
         async with self._sessions.begin() as session:
             row = await session.get(SpawnRow, spawn_id, with_for_update=True)
-            if row is None or row.status != "looks_ready":
+            if (
+                row is None
+                or row.status != "looks_ready"
+                # A clip is made from the picked look: there must be one.
+                or (row.voice_kind == "clip" and row.chosen_look_id is None)
+            ):
                 return "not_ready"
             if row.expires_at is not None and row.expires_at <= now:
                 return "expired"

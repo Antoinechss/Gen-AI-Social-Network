@@ -144,6 +144,22 @@ slow_words = [
   "drawl", "drawling", "monotone",
 ]
 
+# A voice from a clip of the genial speaking (ADR 0051, GENAI_SPAWN_VOICE=kling): one Kling
+# video with the chosen look as its first image. The line must give at least 5 s of speech in
+# 6 s (Kling speaks about 2.7 words a second). Each new voice takes the next delivery.
+[voice.clip]
+seconds = 6
+min_speech_s = 5.0
+tries = 3
+line_min_words = 15
+line_max_words = 17
+fallback_line = "Oh, you found me. Come in, sit down, I have so much to tell you today."
+deliveries = [
+    "Speaks naturally and clearly, at a moderate pace.",
+    "Speaks quickly, with high energy, in a bright tone.",
+    "Speaks steadily and calmly, warm and a little lower.",
+]
+
 [intro]
 seconds = 15
 min_shots = 3

@@ -16,7 +16,7 @@ import secrets
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -105,6 +105,13 @@ class VoiceOption(_Record):
         description="The design answer's own voice_id (the voice the provider saved), "
         "the same on every sample of one call.",
     )
+    video_uri: str = Field(
+        default="", description="A clip's video (ADR 0051); empty for a sample."
+    )
+    keepable: bool = Field(
+        default=True,
+        description="False: a clip with too little speech, shown and never chosen.",
+    )
 
 
 class ScriptCheck(_Record):
@@ -176,6 +183,11 @@ class SpawnRun(BaseModel):
     looks: list[LookOption] = Field(default_factory=list)
     picked: int | None = None
     angles: list[AngleImage] = Field(default_factory=list)
+    voice_kind: Literal["samples", "clip"] = "samples"
+    """Set when the run is made and never changed: three designed samples (ADR 0036), or
+    clips of the genial speaking, made once the look is picked (ADR 0051)."""
+    clip_attempts: list[int] = Field(default_factory=list)
+    """Every clip asked for, saved before it is paid: its place is its delivery."""
     voice_options: list[VoiceOption] = Field(default_factory=list)
     voice_picked: int | None = None
     voice_text: str = ""

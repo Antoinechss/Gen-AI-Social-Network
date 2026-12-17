@@ -65,6 +65,23 @@ class View(_Strict):
     almost the same as its reference (an angle only)."""
 
 
+class ClipVoiceConfig(_Strict):
+    """A voice taken from a clip of the genial speaking (ADR 0051)."""
+
+    seconds: int = Field(ge=3, le=15)
+    """The video's length."""
+    min_speech_s: float = Field(ge=5.0, le=15)
+    """A clip with less speech can't be kept (`create-voice` takes 5 to 30 s)."""
+    tries: int = Field(ge=1, le=5)
+    """Clips in all: the first and the new ones asked for."""
+    line_min_words: int = Field(ge=8)
+    line_max_words: int = Field(ge=8)
+    fallback_line: str = Field(min_length=20)
+    """What is said if no line could be written for the character."""
+    deliveries: tuple[str, ...] = Field(min_length=2)
+    """The pace and energy of each try, in turn: a new voice sounds different."""
+
+
 class VoiceConfig(_Strict):
     samples: int = Field(ge=1, le=5)
     """The most samples kept from the provider's answer."""
@@ -85,6 +102,7 @@ class VoiceConfig(_Strict):
     explicitly ask for a slow, sleepy or whispered voice."""
     slow_words: tuple[str, ...] = Field(min_length=1)
     """What in the person's voice line counts as explicitly asking for that."""
+    clip: ClipVoiceConfig
 
 
 class IntroConfig(_Strict):

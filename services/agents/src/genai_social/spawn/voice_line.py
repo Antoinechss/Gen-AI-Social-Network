@@ -37,6 +37,18 @@ Never name a real person, a brand, a company, a product, a song or a film, and n
 website, a handle or a number. Do not describe the voice or the accent. Answer with the passage
 only."""
 
+CLIP_SYSTEM = """You write what a fictional cartoon character says, out loud, the first time
+they appear on video. Their voice is learned from it.
+
+Write ONE spoken line of {low} to {high} words (count them: about 6 seconds aloud), in the first
+person, in this character's own way of speaking, about something from their story. Short plain
+sentences, one steady emotion. No laughs, no hesitations or fillers (no "ha", "um", "uh",
+"hmm", no "..."), no stage directions or brackets, no emoji, no hashtags.
+
+Never name a real person, a brand, a company, a product, a song or a film, and never give a
+website, a handle or a number. Do not describe the voice or the accent. Answer with the line
+only."""
+
 UNSTEADY = re.compile(
     r"\b(?:a?ha(?:ha)+|ha|heh|hah|um+|uh+|erm+|hmm+)\b|\.\.\.|…", re.IGNORECASE
 )
@@ -56,15 +68,7 @@ class VoiceLine(BaseModel):
     @field_validator("text")
     @classmethod
     def _spoken(cls, text: str, info: ValidationInfo) -> str:
-        text = " ".join(text.split())
-        if any(pattern.search(text) for pattern in (URL, EMAIL, PHONE, HANDLE_AT)):
-            raise ValueError("a spoken line has no address, handle or number")
-        if any(mark in text for mark in "[]{}<>#*_"):
-            raise ValueError("a spoken line has no markup or stage directions")
-        if UNSTEADY.search(text):
-            raise ValueError(
-                "no laughs, hesitations or '...': say it plainly and steadily"
-            )
+        text = _plain(text)
         context = info.context if isinstance(info.context, dict) else {}
         config = context.get("voice")
         if isinstance(config, VoiceConfig) and not (
@@ -75,6 +79,42 @@ class VoiceLine(BaseModel):
                 f"{config.line_max_chars}"
             )
         return text
+
+
+class ClipLine(BaseModel):
+    """What the model writes for a voice clip (ADR 0051): the same checks, far shorter."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    text: str = Field(
+        description="The spoken line: one or two short sentences in the character's voice, "
+        "plain words only."
+    )
+
+    @field_validator("text")
+    @classmethod
+    def _spoken(cls, text: str, info: ValidationInfo) -> str:
+        text = _plain(text).replace('"', "'")
+        context = info.context if isinstance(info.context, dict) else {}
+        config = context.get("voice")
+        if isinstance(config, VoiceConfig):
+            words = len(text.split())
+            low, high = config.clip.line_min_words, config.clip.line_max_words
+            if not low <= words <= high:
+                raise ValueError(f"{words} words: between {low} and {high}")
+        return text
+
+
+def _plain(text: str) -> str:
+    """What every spoken line must be."""
+    text = " ".join(text.split())
+    if any(pattern.search(text) for pattern in (URL, EMAIL, PHONE, HANDLE_AT)):
+        raise ValueError("a spoken line has no address, handle or number")
+    if any(mark in text for mark in "[]{}<>#*_"):
+        raise ValueError("a spoken line has no markup or stage directions")
+    if UNSTEADY.search(text):
+        raise ValueError("no laughs, hesitations or '...': say it plainly and steadily")
+    return text
 
 
 def _names(voice_line: str, words: tuple[str, ...]) -> bool:
@@ -133,4 +173,29 @@ async def write_line(
             "the voice line is %d characters: the neutral text is used", len(line.text)
         )
         return config.text
+    return line.text
+
+
+async def write_clip_line(
+    llm: SpawnLLM, persona: Persona, form: SpawnForm, config: VoiceConfig
+) -> str:
+    """The one line of a voice clip: like `write_line`, with the configured line if the model
+    could not write a valid one."""
+    clip = config.clip
+    try:
+        line = await llm.generate_for(
+            persona_id=None,
+            profile="default",
+            step=STEP,
+            tier="cheap",
+            system=CLIP_SYSTEM.format(
+                low=clip.line_min_words, high=clip.line_max_words
+            ),
+            prompt=prompt_for(persona, form),
+            output_type=ClipLine,
+            validation_context={"voice": config},
+        )
+    except (StepFailed, OutputValidationError) as exc:
+        logger.warning("no clip line written (%s): the neutral one is used", exc)
+        return clip.fallback_line
     return line.text
