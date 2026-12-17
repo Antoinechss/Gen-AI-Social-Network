@@ -16,6 +16,7 @@ import { colors, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
 import { Icon } from './icons/Icon';
+import { fetchMore, NextPage, type Paging } from './NextPage';
 import { Photo } from './Photo';
 import { formatCount } from './PostActions';
 import { Text, Tap } from './ui';
@@ -30,7 +31,8 @@ const TILE_HEIGHT = TILE_WIDTH * 1.25;
 interface PostGridProps {
   posts: Post[];
   source: ViewSource;
-  onEndReached?: () => void;
+  /** The query behind the grid, if it has more pages. */
+  paging?: Paging;
   header?: ReactElement;
   empty?: ReactElement;
   /** What a tap opens, instead of the post alone. */
@@ -43,7 +45,7 @@ interface PostGridProps {
 export function PostGrid({
   posts,
   source,
-  onEndReached,
+  paging,
   header,
   empty,
   onOpen,
@@ -67,7 +69,15 @@ export function PostGrid({
       onRefresh={onRefresh ? pull.onRefresh : undefined}
       // New posts come in at the top, in sight: keeping the old first tile there would hide them.
       maintainVisibleContentPosition={{ disabled: true }}
-      onEndReached={onEndReached}
+      onEndReached={paging ? () => fetchMore(paging) : undefined}
+      ListFooterComponent={
+        paging && (paging.isFetchingNextPage || paging.isFetchNextPageError) ? (
+          <NextPage
+            loading={paging.isFetchingNextPage}
+            onRetry={() => void paging.fetchNextPage()}
+          />
+        ) : null
+      }
       onEndReachedThreshold={0.5}
       renderItem={({ item, index }) => (
         <Tap
