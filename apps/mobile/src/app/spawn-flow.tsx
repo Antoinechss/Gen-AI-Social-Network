@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { useMe } from '@/api/hooks/me';
 import {
+  useChooseLook,
   useChooseSpawn,
   useCreateSpawn,
   useRetryLooks,
@@ -13,6 +14,7 @@ import {
 import { ApiError, describeError } from '@/api/errors';
 import { queryKeys } from '@/api/queryKeys';
 import { selectUser, useAuthStore } from '@/auth/store';
+import { ClipWaiting } from '@/components/spawn/ClipWaiting';
 import { PickLook } from '@/components/spawn/PickLook';
 import { SpawnDone } from '@/components/spawn/SpawnDone';
 import { SpawnEnded } from '@/components/spawn/SpawnEnded';
@@ -25,6 +27,7 @@ import { uuidv4 } from '@/lib/uuid';
 import type { SpawnDraft } from '@/lib/spawn/draft';
 import { clearDraft, loadDraft } from '@/lib/spawn/draftStore';
 import { clearActiveSpawn, loadActiveSpawn, saveActiveSpawn } from '@/lib/spawn/activeSpawn';
+import { forgetLook, keepLook, keptLookUri } from '@/lib/spawn/keptLook';
 import { refusalOf } from '@/lib/spawn/problems';
 import { askForPushNotifications } from '@/lib/push/register';
 
@@ -33,6 +36,9 @@ import { askForPushNotifications } from '@/lib/push/register';
  * made, then the pick, then waiting while the genial is set up, then done. Where the spawn
  * stands is the API's (`GET /spawn/genials/{id}`, read every few seconds while something is
  * being made); the phone only remembers the id, so leaving and coming back carries on.
+ *
+ * A `clip` spawn (ADR 0051) picks the look alone first; from then on the genial is full screen
+ * while its voice is made from that look.
  */
 export default function SpawnFlowScreen() {
   const queryClient = useQueryClient();
@@ -52,6 +58,8 @@ export default function SpawnFlowScreen() {
   // The voices' ids when new ones were asked for: if they are the same once the spawn is back
   // to picking, the new voices could not be made.
   const [askedVoices, setAskedVoices] = useState<string[] | null>(null);
+  // The look just picked for a clip: the answer to the pick carries no picture of it.
+  const [pickedLook, setPickedLook] = useState<{ id: string; uri: string } | null>(null);
   // One key per attempt: sending the same form again after a failed connection reuses it.
   const key = useRef(uuidv4());
   const alive = useRef(true);
@@ -78,15 +86,18 @@ export default function SpawnFlowScreen() {
   const retry = useRetryLooks(spawnId ?? '');
   const retryVoices = useRetryVoices(spawnId ?? '');
   const choose = useChooseSpawn(spawnId ?? '');
+  const chooseLook = useChooseLook(spawnId ?? '');
   const status = spawn.data?.status;
+  const chosenLookId = spawn.data?.chosen_look_id ?? null;
 
   // A spawn that ended is no longer "in progress": forget it, but keep showing it until the
   // person moves on.
   useEffect(() => {
     if (status === 'spawned' || status === 'failed' || status === 'expired') {
       void clearActiveSpawn().catch(() => undefined);
+      if (chosenLookId) forgetLook(chosenLookId);
     }
-  }, [status]);
+  }, [status, chosenLookId]);
   // The server doesn't know this id (any more): forget it, and start from the form.
   const unknown = spawn.error instanceof ApiError && spawn.error.status === 404;
   useEffect(() => {
@@ -187,14 +198,23 @@ export default function SpawnFlowScreen() {
   const current = spawn.data;
   if (!current) return <Loading />;
 
+  // The look of a clip spawn, once picked: from the answer, from the pick, or from the copy.
+  const clipLook = current.voice_kind === 'clip' ? current.chosen_look_id : null;
+  const clipLookUri = clipLook
+    ? (current.looks.find((look) => look.id === clipLook)?.image_url ??
+      (pickedLook?.id === clipLook ? pickedLook.uri : keptLookUri(clipLook)))
+    : null;
+
   if (current.status === 'creating' || current.status === 'spawning') {
+    const trouble = spawn.isError ? describeError(spawn.error).message : null;
+    const reload = () => void spawn.refetch();
     return (
       <StepIn>
-        <SpawnWaiting
-          spawn={current}
-          trouble={spawn.isError ? describeError(spawn.error).message : null}
-          onRetry={() => void spawn.refetch()}
-        />
+        {clipLook ? (
+          <ClipWaiting spawn={current} lookUri={clipLookUri} trouble={trouble} onRetry={reload} />
+        ) : (
+          <SpawnWaiting spawn={current} trouble={trouble} onRetry={reload} />
+        )}
       </StepIn>
     );
   }
@@ -202,7 +222,7 @@ export default function SpawnFlowScreen() {
     return (
       <PickLook
         spawn={current}
-        busy={retry.isPending || retryVoices.isPending || choose.isPending}
+        busy={retry.isPending || retryVoices.isPending || choose.isPending || chooseLook.isPending}
         error={pickError}
         voicesUnchanged={
           askedVoices !== null &&
@@ -229,6 +249,20 @@ export default function SpawnFlowScreen() {
           setPickError(null);
           setAskedVoices(null);
           choose.mutate(pick, { onError: (e) => setPickError(refusalOf(e).message) });
+        }}
+        onPickLook={(lookId) => {
+          setPickError(null);
+          const uri = current.looks.find((look) => look.id === lookId)?.image_url;
+          if (uri) {
+            setPickedLook({ id: lookId, uri });
+            void keepLook(lookId, uri);
+          }
+          chooseLook.mutate(lookId, {
+            onError: (e) => {
+              setPickError(refusalOf(e).message);
+              void spawn.refetch();
+            },
+          });
         }}
       />
     );

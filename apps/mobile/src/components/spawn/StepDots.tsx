@@ -14,6 +14,8 @@ import { usePrefersReducedMotion } from '@/theme/motion';
 /** The steps of a spawn, in the order they happen, for each of its two waits. */
 export const SPAWN_STEPS = {
   creating: ['writing_profile', 'drawing_looks', 'making_voices'],
+  /** A `clip` spawn: its voice is made later, from the look that is picked. */
+  creatingLooks: ['writing_profile', 'drawing_looks'],
   spawning: ['drawing_angles', 'setting_up'],
 } as const;
 
