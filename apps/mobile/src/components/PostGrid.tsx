@@ -10,6 +10,7 @@ import type { Post, ViewSource } from '@/api/types';
 import { haptic } from '@/lib/haptics';
 import { openFrom } from '@/lib/hero';
 import { HOLD_MS, usePreview } from '@/lib/preview';
+import { usePullRefresh } from '@/lib/usePullRefresh';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
@@ -18,6 +19,8 @@ import { Icon } from './icons/Icon';
 import { Photo } from './Photo';
 import { formatCount } from './PostActions';
 import { Text, Tap } from './ui';
+
+const noRefresh = () => undefined;
 
 const COLUMNS = 3;
 export const GRID_GAP = 3;
@@ -32,15 +35,26 @@ interface PostGridProps {
   empty?: ReactElement;
   /** What a tap opens, instead of the post alone. */
   onOpen?: (post: Post) => void;
+  /** Reads the grid again, with it pull to refresh. Resolves once it has. */
+  onRefresh?: () => unknown;
 }
 
 /** 3-column thumbnail grid (3px gaps, like count on each tile); tapping opens the post. */
-export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }: PostGridProps) {
+export function PostGrid({
+  posts,
+  source,
+  onEndReached,
+  header,
+  empty,
+  onOpen,
+  onRefresh,
+}: PostGridProps) {
   const queryClient = useQueryClient();
   const list = useRef<FlashListRef<Post>>(null);
   useRetapScrollToTop(list);
   const reduceMotion = usePrefersReducedMotion();
   const preview = usePreview.getState;
+  const pull = usePullRefresh(onRefresh ?? noRefresh);
   return (
     <FlashList
       ref={list}
@@ -49,6 +63,10 @@ export function PostGrid({ posts, source, onEndReached, header, empty, onOpen }:
       keyExtractor={(post) => post.id}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
+      refreshing={onRefresh ? pull.refreshing : undefined}
+      onRefresh={onRefresh ? pull.onRefresh : undefined}
+      // New posts come in at the top, in sight: keeping the old first tile there would hide them.
+      maintainVisibleContentPosition={{ disabled: true }}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
       renderItem={({ item, index }) => (

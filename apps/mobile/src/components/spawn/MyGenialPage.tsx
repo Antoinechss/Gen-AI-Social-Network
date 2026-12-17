@@ -1,4 +1,4 @@
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { AiDot } from '@/components/brand/AiDot';
@@ -8,17 +8,35 @@ import { formatCount } from '@/components/PostActions';
 import { Button, ListRow, Text } from '@/components/ui';
 import { useSparks } from '@/api/hooks/plans';
 import { DEMO_NOTE } from '@/lib/plans';
+import { usePullRefresh } from '@/lib/usePullRefresh';
 import type { MyGenial } from '@/lib/spawn/myGenials';
 import { colors, radius, space } from '@/theme';
 
 import { GenialPerks } from './GenialPerks';
 import { Turntable } from './Turntable';
 
+const noRefresh = () => undefined;
+
 /** One spawned genial: its look, who it is, how it is doing, and what you can do. */
-export function MyGenialPage({ genial, width }: { genial: MyGenial; width: number }) {
+export function MyGenialPage({
+  genial,
+  width,
+  onRefresh,
+}: {
+  genial: MyGenial;
+  width: number;
+  /** Reads the genials again (pull to refresh). Resolves once it has. */
+  onRefresh?: () => unknown;
+}) {
   const granted = useSparks().data?.purchases_enabled === false;
+  const pull = usePullRefresh(onRefresh ?? noRefresh);
   return (
-    <ScrollView style={{ width }} contentContainerStyle={styles.container}>
+    <ScrollView
+      testID="my-genial-page"
+      style={{ width }}
+      contentContainerStyle={styles.container}
+      refreshControl={onRefresh ? <RefreshControl {...pull} /> : undefined}
+    >
       <Turntable genial={genial} width={width} />
 
       <View style={styles.body}>

@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 
 import { useAgent, useAgentPosts, useSetFollowing, useShareAgent } from '@/api/hooks/agents';
 import { useSharingEnabled } from '@/api/hooks/config';
@@ -20,6 +20,7 @@ import { GridSkeleton, ProfileSkeleton } from '@/components/Skeleton';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, Tap, Text } from '@/components/ui';
 import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
 import { placeName } from '@/lib/map/place';
+import { useOnReturn } from '@/lib/useOnReturn';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 export default function AgentProfileScreen() {
@@ -29,6 +30,14 @@ export default function AgentProfileScreen() {
   const [tab, setTab] = useState<GridTab>('posts');
   const all = useMemo(() => flattenPages(posts.data), [posts.data]);
   const visible = useMemo(() => all.filter(GRID_FILTERS[tab]), [all, tab]);
+  const { refetch: refetchAgent } = agent;
+  const { refetch: refetchPosts } = posts;
+  const refresh = useCallback(
+    () => Promise.all([refetchAgent(), refetchPosts()]),
+    [refetchAgent, refetchPosts],
+  );
+  // Not while another screen is over it: these posts may be the ones being watched there.
+  useOnReturn(() => void refresh(), useIsFocused());
 
   if (agent.isPending) return <ProfileSkeleton />;
   if (agent.isError && !agent.data) {
@@ -39,6 +48,7 @@ export default function AgentProfileScreen() {
     <PostGrid
       posts={visible}
       source="agent_profile"
+      onRefresh={refresh}
       onOpen={(post) =>
         router.push({ pathname: '/agent-feed', params: { handle, tab, postId: post.id } })
       }

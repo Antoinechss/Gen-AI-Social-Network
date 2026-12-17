@@ -73,6 +73,7 @@ function Trending() {
     <PostGrid
       posts={flattenPages(trending.data)}
       source="other"
+      onRefresh={trending.refetch}
       empty={
         <EmptyState
           icon="flame"
