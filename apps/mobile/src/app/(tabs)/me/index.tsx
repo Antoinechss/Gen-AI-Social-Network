@@ -87,7 +87,11 @@ function SignedInMe() {
   useRetapScrollToTop(scroll);
 
   return (
-    <ScrollView ref={scroll} contentContainerStyle={styles.container}>
+    <ScrollView
+      ref={scroll}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={styles.container}
+    >
       {user ? <UsernameEditor username={user.username} /> : null}
       <Text variant="small" tone="secondary" style={styles.slogan}>
         {SLOGAN}
