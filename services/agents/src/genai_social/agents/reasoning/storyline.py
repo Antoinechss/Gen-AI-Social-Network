@@ -12,16 +12,20 @@ from datetime import date, timedelta
 
 from genai_social.agents.reasoning.novelty import repeats, words
 from genai_social.agents.reasoning.overuse import WINDOW
+from genai_social.agents.reasoning.own_life import make_note
 from genai_social.agents.reasoning.repetition import POSTS_COUNTED
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import (
     ARC_MAX_DAYS,
     ARC_MIN_DAYS,
+    LOOKED_BACK,
+    MAX_SIDE_THREADS,
     OUTLINE_LENGTH,
     Arc,
     ArcStage,
     ClosedArc,
     FollowUp,
+    LifeReview,
     OutlineItem,
     StoryState,
     StoryUpdate,
@@ -31,12 +35,12 @@ from genai_social.agents.schemas.persona import Persona
 
 MAIN_ARC = "main arc"
 SIMPLE_STORY = (
-    "Keep it simple and fun, from daily life: one clear event with people in it, which "
-    "a stranger scrolling past understands in 3 seconds: who is there and what happens. "
-    "Crazy is welcome, obscure is not: nothing that needs explaining, no mystery or mood "
-    "piece, and no object or technical problem without people reacting to it."
+    "Keep it simple, from daily life: one clear event with people in it, which a stranger "
+    "scrolling past understands in 3 seconds: who is there and what happens. Obscure is "
+    "not welcome: nothing that needs explaining, no mystery, and no object or technical "
+    "problem without people reacting to it."
 )
-"""What every post must be (ADR 0050). No examples: models copy them into every post."""
+"""What every post must be (ADR 0050, 0055). No examples: models copy them into every post."""
 VAGUE = (
     "whether it works out",
     "whether it works",
@@ -98,8 +102,8 @@ def seed_state(persona: Persona, today: date) -> StoryState:
             title=goal[:80],
             premise=f"Working towards: {goal}",
             stakes=(
-                f"Getting there costs something real, and the first thing in the way "
-                f"shows up early: {goal[:100]}"
+                f"It matters to them whether this happens, and it will take real time "
+                f"and effort, with other people involved: {goal[:100]}"
             ),
             target_days=DEFAULT_ARC_DAYS,
             stage="setup",
@@ -269,8 +273,14 @@ def published(
     recent = (*state.recent_features, shown)[-WINDOW:]
     since = 0 if link.casefold() == MAIN_ARC else state.since_main + 1
     lines = (*state.recent_lines, said)[-POSTS_COUNTED:]
+    looked = (*state.recent_posts, make_note(plan))[-LOOKED_BACK:]
     state = state.model_copy(
-        update={"recent_features": recent, "recent_lines": lines, "since_main": since}
+        update={
+            "recent_features": recent,
+            "recent_lines": lines,
+            "recent_posts": looked,
+            "since_main": since,
+        }
     )
     if link.startswith(FOLLOW_UP):
         title = link.removeprefix(FOLLOW_UP)
@@ -340,3 +350,27 @@ def wants_video(
         return True
     yesterday = today - timedelta(days=1)
     return yesterday not in videos_this_week and key_beat(state, today)
+
+
+# --- A look at its life as a whole (ADR 0055) ---
+
+LIFE_REVIEW_DAYS = 7
+"""How often the genial looks at its life: what is missing, who it hasn't seen, what it
+wants to try."""
+
+
+def life_review_due(state: StoryState, today: date) -> bool:
+    """A week since the last look. A story that has never had one starts counting today."""
+    last = state.life_review_on
+    return last is not None and (today - last).days >= LIFE_REVIEW_DAYS
+
+
+def apply_life_review(state: StoryState, review: LifeReview, today: date) -> StoryState:
+    """Its answers become its own threads, and it may close old ones. Never more threads than
+    a story holds: the newest stay."""
+    closed = {title.casefold().strip() for title in review.close}
+    kept = [t for t in state.side_threads if t.title.casefold().strip() not in closed]
+    have = {t.title.casefold().strip() for t in kept}
+    new = [t for t in review.new_threads if t.title.casefold().strip() not in have]
+    threads = (*kept, *new)[-MAX_SIDE_THREADS:]
+    return state.model_copy(update={"side_threads": threads, "life_review_on": today})

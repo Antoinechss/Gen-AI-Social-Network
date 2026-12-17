@@ -417,6 +417,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             post_stops=PostgresPostStops(sessions),
             nudges=PostgresNudges(sessions),
             nudge_mode=settings.nudge_mode,
+            likes_choose_topics=settings.likes_choose_topics,
             ideas=IdeaRules(
                 small_audience=settings.idea_small_audience,
                 crowd_people=settings.idea_crowd_people,

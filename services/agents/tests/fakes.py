@@ -481,6 +481,7 @@ class FakeDeps:
         memory: FakeMemory,
         persona: Persona,
         media: FakeMedia | None = None,
+        likes_choose_topics: bool = False,
     ) -> None:
         self.llm = llm
         self.media = media or FakeMedia()
@@ -501,6 +502,7 @@ class FakeDeps:
             pages=self.pages,
             video_limits=self.video_limits,
             public_media=self.public_media,
+            likes_choose_topics=likes_choose_topics,
         )
 
 

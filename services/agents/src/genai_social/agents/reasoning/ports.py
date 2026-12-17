@@ -739,6 +739,9 @@ class PipelineDeps:
     nudge_mode: NudgeMode = "always"
     ideas: IdeaRules = IdeaRules()
     """When an idea from the comments may become a post (ADR 0050)."""
+    likes_choose_topics: bool = False
+    """Whether what people liked steers what a genial posts next (ADR 0055). Off: the plan
+    sees no like, no quality signal, no trend and no lesson from them."""
     music: MusicService | None = None
     """Puts music under every video (ADR 0046). Without it, videos are posted as the model made them."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))

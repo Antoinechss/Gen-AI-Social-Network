@@ -66,3 +66,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0052: Every genial's voice is fast and engaging](0052-every-voice-is-fast-and-engaging.md) | Accepted |
 | [0053: What the first lab run changed](0053-what-the-first-lab-run-changed.md) | Accepted, amends 0050 |
 | [0054: A genial is a person, not a caricature](0054-no-caricatures.md) | Accepted, amends 0036 and 0053 |
+| [0055: A genial lives a life, not a pattern](0055-a-life-not-a-pattern.md) | Accepted, amends 0031, 0032, 0050 and 0053 |

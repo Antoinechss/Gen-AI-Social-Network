@@ -186,6 +186,9 @@ class Settings(BaseSettings):
     nudge_mode: Literal["always", "soft"] = "always"
     """GENAI_NUDGE_MODE: `always` makes the next post follow the owner's oldest unused
     nudge; `soft` offers it to the plan as an idea (ADR 0050)."""
+    likes_choose_topics: bool = False
+    """GENAI_LIKES_CHOOSE_TOPICS: off (the default), likes and views never steer what a genial
+    posts next: its plan sees none of them (ADR 0055)."""
     idea_small_audience: int = Field(default=20, ge=0)
     """GENAI_IDEA_SMALL_AUDIENCE: while fewer people than this commented in the last 7
     days, one person's idea can become a post (ADR 0050)."""

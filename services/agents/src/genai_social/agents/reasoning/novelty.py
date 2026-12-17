@@ -86,10 +86,6 @@ STOP = frozenset(
 )
 SAME_TOPIC = 0.4
 """Share of the words two topics have in common from which they are the same one."""
-REFLECTION = "reflection"
-REFLECTIVE_IN_A_ROW = 5
-"""At most one post in this many is a reflection."""
-BEAT_KEY = "[beat: "
 
 
 def words(text: str) -> frozenset[str]:
@@ -116,30 +112,15 @@ def plan_text(plan: PostPlan) -> str:
     return plan.topic
 
 
-def plan_problems(
-    plan: PostPlan, recent_topics: Sequence[str], recent_beats: Sequence[str]
-) -> list[str]:
-    """Why a plan shouldn't be written: it leads with what the last post led with, or
-    it is a reflection too soon after another. `recent_*` are newest first."""
+def plan_problems(plan: PostPlan, recent_topics: Sequence[str]) -> list[str]:
+    """Why a plan shouldn't be written: it leads with what the last post led with. A kind of
+    moment or an ending that comes back is own_life.repeated's (ADR 0055). `recent_topics`
+    is newest first."""
     problems: list[str] = []
     if recent_topics and (
         repeated := repeats(plan_text(plan), recent_topics[:1], SAME_TOPIC)
     ):
         problems.append(
-            f"it leads with the same object or theme as your last post ({repeated!r}): "
-            "bring something new, a new event, person, place or problem"
-        )
-    window = recent_beats[: REFLECTIVE_IN_A_ROW - 1]
-    if plan.beat == REFLECTION and REFLECTION in window:
-        problems.append(
-            "it is a reflection, but one of your last four posts was: this one must be "
-            "something that happens (an event, a mishap, a decision, a meeting)"
+            f"it leads with the same object or theme as your last post ({repeated!r})"
         )
     return problems
-
-
-def beat_of(event_text: str) -> str | None:
-    """The beat written into a 'Published a post' memory event."""
-    if BEAT_KEY not in event_text:
-        return None
-    return event_text.split(BEAT_KEY, 1)[1].split("]", 1)[0].strip() or None
