@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePost } from '@/api/hooks/posts';
 import type { ViewSource } from '@/api/types';
 import { FeedItem } from '@/components/FeedItem';
+import { MediaStatusBar } from '@/components/MediaStatusBar';
 import { FeedSkeleton } from '@/components/Skeleton';
 import { ErrorState } from '@/components/ui';
 import { colors } from '@/theme';
@@ -29,13 +30,26 @@ export default function PostScreen() {
   const [height, setHeight] = useState(0);
   const insets = useSafeAreaInsets();
 
-  if (post.isPending) return <FeedSkeleton />;
+  if (post.isPending) {
+    return (
+      <>
+        <MediaStatusBar />
+        <FeedSkeleton />
+      </>
+    );
+  }
   if (post.isError && !post.data) {
-    return <ErrorState error={post.error} onRetry={() => post.refetch()} />;
+    return (
+      <>
+        <MediaStatusBar />
+        <ErrorState error={post.error} onRetry={() => post.refetch()} onMedia />
+      </>
+    );
   }
 
   return (
     <View style={styles.container} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+      <MediaStatusBar />
       {height > 0 ? (
         <FeedItem
           post={post.data}
