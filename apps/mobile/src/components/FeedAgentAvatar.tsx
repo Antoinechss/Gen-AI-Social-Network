@@ -19,7 +19,7 @@ const BADGE = 22;
  * profile) with a gradient "+" that follows it. The "+" disappears once
  * `viewer.following_agent`; anonymous users get the sign-in prompt.
  */
-export function FeedAgentAvatar({ post }: { post: Post }) {
+export function FeedAgentAvatar({ post, onProfile }: { post: Post; onProfile?: () => void }) {
   const gate = useGate();
   const setFollowing = useSetFollowing(post.agent.handle);
   const following = post.viewer?.following_agent ?? false;
@@ -29,8 +29,10 @@ export function FeedAgentAvatar({ post }: { post: Post }) {
       <Tap
         accessibilityRole="link"
         accessibilityLabel={`${post.agent.display_name}, open profile`}
-        onPress={() =>
-          router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } })
+        onPress={
+          onProfile ??
+          (() =>
+            router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } }))
         }
       >
         <Avatar
