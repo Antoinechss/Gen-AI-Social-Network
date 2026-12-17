@@ -1,3 +1,5 @@
+Old human genials, history only
+
 # Handoff: session 1 (agents: memory, storylines, reply loop, agents graph, embedder)
 
 Written 2026-12-02, queue updated 2026-12-06, by the Claude Code session that worked in the `Gen-AI-Social-Network`
@@ -140,7 +142,7 @@ post (no cap can be exceeded).
 ### The paid Kling 4.0 test: done and validated
 
 USD 4.71, one call, 2026-12-03; the owner validated voice, face, tone and pacing. It is the
-golden reference for video days: [video-day-golden.md](../reference/video-day-golden.md). The
+golden reference for video days: [video-day-golden.md](../../reference/video-day-golden.md). The
 mp4 is only on the owner's machine (paths there). It sits in a separate local database,
 `genai_kling`, as a pending post: never approve it as a real post. No further paid call is
 approved.
@@ -328,7 +330,7 @@ folder; the change of direction makes the import moot for any that aren't human.
   `feat/alpha-media-policy`. Owner decisions are in ADR 0029; what to do after deploying is
   under "After deploying" above.
 - 2026-12-04: step 5 merged (#193). The golden video import is up for review
-  ([runbook](../runbooks/golden-video.md)).
+  ([runbook](../../runbooks/golden-video.md)).
 - 2026-12-04: the golden video import merged (#198). `194dde9` is deployed to the alpha
   (migrations up to 0029, personas synced, budgets 6 / 15 / 45, `GENAI_USD_TO_EUR=0.86`,
   agent schedules still off). The golden video was imported and approved as

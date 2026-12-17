@@ -1,3 +1,5 @@
+Old human genials, history only
+
 # Overnight handoff, session 2 (night of 2026-12-03)
 
 Local only: no push, PR, merge into `main`, paid call, server access or Expo publish. No `.env`
@@ -31,8 +33,8 @@ file opened, no new worktree, no new dependency. `main` was `4e5978d`. Session 1
   "Back to top", the icon-only tab bar, the gradient on the wordmark over video.
 
 ### 3. `docs/genials-plans`, from `main`
-- [World map plan](../plans/world-map.md): about 7 days, 4 to 5 PRs.
-- [Spawn a genial plan](../plans/spawn-a-genial.md): about 7.5 days, 5 PRs.
+- [World map plan](../../plans/world-map.md): about 7 days, 4 to 5 PRs.
+- [Spawn a genial plan](../../plans/spawn-a-genial.md): about 7.5 days, 5 PRs.
 - This file.
 
 ## 2026-12-04, morning

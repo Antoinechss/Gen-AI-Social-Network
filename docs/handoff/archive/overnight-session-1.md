@@ -1,3 +1,5 @@
+Old human genials, history only
+
 # Overnight handoff, session 1 (night of 2026-12-03)
 
 Local-only mode, from the merge of #192 on: no push, PR, merge, paid call or server access.
@@ -30,7 +32,7 @@ the night's.
 
 - **Done:** `python -m genai_social.ops.golden_video FILE [--apply]`, the new
   `ImportedPostWorkflow` (registered in the worker), `config/golden_video.json`, tests, and
-  the [runbook](../runbooks/golden-video.md).
+  the [runbook](../../runbooks/golden-video.md).
 - **Tests** (at `6ad01f8`): ruff, format, mypy clean; one Alembic head (0029); agents 1468
   passed, 9 skipped; API 464 passed; repo checks (38) OK.
 - **Not run:** the command itself, not even the dry run. It has never touched R2, a real
@@ -92,5 +94,5 @@ Each step needs your go-ahead; one push each, cancel any CI run at 25 minutes.
    [session-1.md](session-1.md): no post run of a removed persona in flight or waiting to
    generate; `GENAI_USD_TO_EUR=0.86`; budgets 6 / 15 / 45; remove `GENAI_ALPHA_REVIEW_MODE`;
    run the migrations; set `daily_budget_eur` to 6 in the five Drive `persona.json` files.
-7. Import: [golden-video.md](../runbooks/golden-video.md). Dry run first; `--apply` needs
+7. Import: [golden-video.md](../../runbooks/golden-video.md). Dry run first; `--apply` needs
    your approval (paid text calls).

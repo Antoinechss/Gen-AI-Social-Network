@@ -6,7 +6,7 @@ all exactly right"). Compare new video days with it, and with this request when 
 prompt, the Kling client or a persona's identity text changes.
 
 The Kling 4.0 client, the 30 s limits and video days are step 5 of the human-only refactor
-(branch `feat/alpha-media-policy`; see the [handoff](../handoff/session-1.md) until it is
+(branch `feat/alpha-media-policy`; see the [handoff](../handoff/archive/session-1.md) until it is
 merged).
 
 ## Result

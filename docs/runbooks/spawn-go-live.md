@@ -142,7 +142,7 @@ check), the Langfuse keys, `GENAI_S3_*` and the Cloudflare ones (files), and `GE
 
 **The fal key replaces the old one**, so follow [rotate-api-key.md](rotate-api-key.md)'s order: new key
 in, deploy the same release, check, **then revoke the old key** on fal's site, and look at fal's usage
-for calls you don't recognise. fal's price lookup is refused for this server's key (session-1.md,
+for calls you don't recognise. fal's price lookup is refused for this server's key ([archived session-1](../handoff/archive/session-1.md),
 "Open items"): the ledger counts our own prices, so compare the Costs page with fal's dashboard.
 
 **Check the LoRA file** (Mac): the address serves the file we trained, without printing the address:
@@ -438,7 +438,7 @@ It is looked up in our own data like the form's city, and it refuses a place tha
 
 ## 7. The app
 
-The app last published to testers (`7a4272b`, session-2.md) has none of spawning, plans or Sparks. **Publishing is your
+The app last published to testers (`7a4272b`, [archived session-2](../handoff/archive/session-2.md)) has none of spawning, plans or Sparks. **Publishing is your
 call** ([alpha-testers.md](alpha-testers.md#publish)): from an up-to-date `main` on your Mac,
 `scripts/app-publish.sh "spawn, plans and Sparks"`. Testers get it by reopening the project. The
 app registers a push token when it can (not in a simulator, nor in Expo Go on Android); nothing
@@ -489,8 +489,7 @@ With your own account in the new app:
    `grant_sparks`; the ledger line says "by <you>"). A granted plan replaces the one that runs, and
    the genial posts within about 5 minutes; grant only a plan you are ready to pay posts for (step
    "Decide", point 3). In My genials the plan, "left this week" and Sparks show as the app reads them.
-5. Compare **Costs** with fal's dashboard, and write the real total in this file's PR or in
-   [session-1.md](../handoff/session-1.md).
+5. Compare **Costs** with fal's dashboard, and write the real total in this file's PR.
 
 If it went well, leave the switch on; tell testers and send them their spawner codes (step "Decide").
 
