@@ -13,6 +13,7 @@ import { PostPreview } from '@/components/PostPreview';
 import { clearFeedCache } from '@/lib/feedCache';
 import { usePushRegistration } from '@/lib/push/usePushRegistration';
 import { useFirstLaunch } from '@/lib/useFirstLaunch';
+import { mediaHeader } from '@/lib/mediaHeader';
 import { colors, fonts, fontSize, radius } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 import { useAppFonts } from '@/theme/fonts';
@@ -92,24 +93,9 @@ export default function RootLayout() {
           />
           <Stack.Screen
             name="posts/[postId]/index"
-            options={{
-              title: '',
-              headerTransparent: true,
-              headerTintColor: colors.text.onMedia,
-              contentStyle: { backgroundColor: colors.bg.media },
-              animation: postsAnimation,
-            }}
+            options={{ ...mediaHeader, animation: postsAnimation }}
           />
-          <Stack.Screen
-            name="agent-feed"
-            options={{
-              title: '',
-              headerTransparent: true,
-              headerTintColor: colors.text.onMedia,
-              contentStyle: { backgroundColor: colors.bg.media },
-              animation: postsAnimation,
-            }}
-          />
+          <Stack.Screen name="agent-feed" options={{ ...mediaHeader, animation: postsAnimation }} />
           <Stack.Screen
             name="posts/[postId]/comments"
             options={{

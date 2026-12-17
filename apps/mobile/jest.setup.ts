@@ -54,6 +54,9 @@ jest.mock('expo-notifications', () => ({
 // Tapping the current tab needs a navigator, which most component tests don't render.
 jest.mock('@/lib/useRetapScrollToTop', () => ({ useRetapScrollToTop: jest.fn() }));
 
+// The status bar over full-screen media needs a navigator too (it has a test of its own).
+jest.mock('@/components/MediaStatusBar', () => ({ MediaStatusBar: () => null }));
+
 // No haptic engine under Jest.
 jest.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },

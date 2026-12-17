@@ -39,6 +39,7 @@ from genai_social.personas.inventory import InventoryError
 from genai_social.personas.manifest import REPO_FOLDER
 from genai_social.personas.old_runs import Runs
 from genai_social.personas.purge import PurgeError
+from genai_social.personas.redraw import redraw_avatars
 from genai_social.personas.repo import RepoError, check_merged, open_pr, read_main
 from genai_social.personas.sync import SyncError, SyncReport, sync
 from genai_social.personas.voices import CannotApprove, approve_voice, list_approvals
@@ -67,6 +68,10 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="required with --apply: confirms the rights to the images and voices",
     )
     commands.add_parser("sync", help="load the merged personas and copy their files")
+    redrawing = commands.add_parser(
+        "avatars", help="cut spawned genials' small pictures again, head included"
+    )
+    redrawing.add_argument("--apply", action="store_true", help="change them")
     approving = commands.add_parser(
         "approve-voice", help="approve the paid creation of a persona's voice"
     )
@@ -213,6 +218,22 @@ async def run_sync(settings: Settings) -> int:
             "genai_social.agents.workflows.sync_schedules --apply"
         )
     return 1 if result.failed or result.missing_files else 0
+
+
+async def run_avatars(args: argparse.Namespace, settings: Settings) -> int:
+    engine = create_engine(settings.database_url)
+    try:
+        sessions = create_sessions(engine)
+        storage = build_storage(settings)
+        public = build_public_media(settings, sessions, storage)
+        failed = await redraw_avatars(
+            sessions, storage, public, apply=args.apply, say=print
+        )
+    except SQLAlchemyError as exc:
+        raise NotReady(f"the database can't be used: {type(exc).__name__}") from None
+    finally:
+        await engine.dispose()
+    return 1 if failed else 0
 
 
 async def run_voices(args: argparse.Namespace, settings: Settings) -> int:
@@ -402,6 +423,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             code = asyncio.run(run_import(args, settings))
         elif args.command == "sync":
             code = asyncio.run(run_sync(settings))
+        elif args.command == "avatars":
+            code = asyncio.run(run_avatars(args, settings))
         elif args.command in ("archive", "unarchive"):
             code = asyncio.run(run_archive(args, settings))
         elif args.command == "export":
