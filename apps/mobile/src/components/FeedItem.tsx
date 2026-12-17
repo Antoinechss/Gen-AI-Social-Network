@@ -13,6 +13,7 @@ import { HeartPop } from './HeartPop';
 import { ImageViewer } from './ImageViewer';
 import { PostMedia } from './PostMedia';
 import { PostOverlay } from './PostOverlay';
+import { SoundButton } from './SoundButton';
 
 interface FeedItemProps {
   post: Post;
@@ -70,6 +71,7 @@ export function FeedItem({ post, height, active, preload, source, bottomInset }:
       />
       <MediaScrims />
       <PostOverlay post={post} active={active} page={page} bottomInset={bottomInset} />
+      {post.media.type === 'video' ? <SoundButton /> : null}
       {viewing !== null ? (
         <ImageViewer
           images={photos}

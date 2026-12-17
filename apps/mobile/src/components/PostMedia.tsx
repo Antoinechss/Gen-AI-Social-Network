@@ -1,11 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { AppState, StyleSheet, View } from 'react-native';
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 import type { Media, PostImage } from '@/api/types';
+import { useSound } from '@/lib/sound';
 import { useTaps } from '@/lib/useTaps';
 import { colors } from '@/theme';
+import { mediaShadow } from '@/theme/shadows';
+
+import { Icon } from './icons/Icon';
 
 import { Photo } from './Photo';
 import { PhotoCarousel } from './PhotoCarousel';
@@ -21,27 +25,34 @@ interface PostMediaProps {
   /** A photo post's images; without them it shows `media`. */
   images?: PostImage[];
   onPage?: (index: number) => void;
-  /** A tap that stays alone on the picture or video. */
+  /** A tap that stays alone on a picture (a video pauses or plays instead). */
   onTap?: () => void;
   /** Two quick taps, with where the second one landed (in the media's own coordinates). */
   onDoubleTap?: (x: number, y: number) => void;
 }
 
-/** The media's box, answering taps and double taps. Not a control for a screen reader: Like is. */
+/**
+ * The media's box, answering taps and double taps. A screen reader gets it only when it has a
+ * `label` (a video's play and pause); liking has its own button.
+ */
 function Frame({
   onTap,
   onDoubleTap,
+  label,
   children,
 }: {
   onTap?: () => void;
   onDoubleTap?: (x: number, y: number) => void;
+  label?: string;
   children: ReactNode;
 }) {
   const press = useTaps({ onTap, onDoubleTap });
   return (
     <Tap
       testID="media-frame"
-      accessible={false}
+      accessible={label !== undefined}
+      accessibilityRole={label === undefined ? undefined : 'button'}
+      accessibilityLabel={label}
       pressedOpacity={1}
       onPress={press}
       style={styles.container}
@@ -82,19 +93,69 @@ export function PostMedia({
     );
   }
   return (
-    <Frame onTap={onTap} onDoubleTap={onDoubleTap}>
-      {preload ? (
-        <VideoMedia
-          url={media.url}
-          poster={media.thumbnail_url}
-          active={active}
-          onProgress={onProgress}
-        />
-      ) : (
-        <Photo uri={media.thumbnail_url} style={StyleSheet.absoluteFill} />
-      )}
-    </Frame>
+    <VideoPost
+      media={media}
+      active={active}
+      preload={preload}
+      onProgress={onProgress}
+      onDoubleTap={onDoubleTap}
+    />
   );
+}
+
+/**
+ * A video post: one tap pauses it, another plays it again. Leaving it (another post, another
+ * screen, the app put away) forgets the pause, so it is playing on the way back.
+ */
+function VideoPost({
+  media,
+  active,
+  preload,
+  onProgress,
+  onDoubleTap,
+}: Pick<PostMediaProps, 'media' | 'active' | 'preload' | 'onProgress' | 'onDoubleTap'>) {
+  const [paused, setPaused] = useState(false);
+  if (paused && !active) setPaused(false);
+  const toggle = useCallback(() => {
+    if (active) setPaused((was) => !was);
+  }, [active]);
+  const resume = useCallback(() => setPaused(false), []);
+
+  return (
+    <>
+      <Frame
+        onTap={preload ? toggle : undefined}
+        onDoubleTap={onDoubleTap}
+        label={paused ? 'Play video' : 'Pause video'}
+      >
+        {preload ? (
+          <VideoMedia
+            url={media.url}
+            poster={media.thumbnail_url}
+            playing={active && !paused}
+            active={active}
+            onReturn={resume}
+            onProgress={onProgress}
+          />
+        ) : (
+          <Photo uri={media.thumbnail_url} style={StyleSheet.absoluteFill} />
+        )}
+      </Frame>
+      {paused ? (
+        // Beside the box, not in it, so it can be drawn above the scrims.
+        <View testID="video-paused" pointerEvents="none" style={styles.paused}>
+          <View style={mediaShadow.icon}>
+            <Icon name="play-solid" size={72} color={colors.text.onMedia} />
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** The player is a native object, set by writing to it (the linter can't tell it from state). */
+function setMuted(player: { muted: boolean }, muted: boolean): void {
+  player.muted = muted;
 }
 
 /**
@@ -105,24 +166,48 @@ export function PostMedia({
 function VideoMedia({
   url,
   poster,
+  playing,
   active,
+  onReturn,
   onProgress,
 }: {
   url: string;
   poster: string;
+  playing: boolean;
   active: boolean;
+  /** The app came back to the front with this post on screen. */
+  onReturn: () => void;
   onProgress?: (position: number, duration: number) => void;
 }) {
   const [ready, setReady] = useState(false);
+  const muted = useSound((s) => s.muted);
   const player = useVideoPlayer(url, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.5;
   });
 
+  // Before playing, so a video never starts out loud when the sound is off.
+  useEffect(() => setMuted(player, muted), [muted, player]);
+
   useEffect(() => {
-    if (active) player.play();
+    if (playing) player.play();
     else player.pause();
-  }, [active, player]);
+  }, [playing, player]);
+
+  // iOS pauses the video when the app is put away, and nothing else starts it again.
+  useEffect(() => {
+    if (!active) return;
+    let away = false;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') away = true;
+      else if (state === 'active' && away) {
+        away = false;
+        onReturn();
+        player.play();
+      }
+    });
+    return () => subscription.remove();
+  }, [active, onReturn, player]);
 
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
     onProgress?.(currentTime, player.duration);
@@ -153,4 +238,10 @@ function VideoMedia({
 
 const styles = StyleSheet.create({
   container: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg.media },
+  paused: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
 });
