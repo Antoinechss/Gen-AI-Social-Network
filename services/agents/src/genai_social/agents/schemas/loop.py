@@ -174,6 +174,10 @@ class PostPlan(BaseModel):
         default=None,
         description="What it serves: the main arc or a side thread.",
     )
+    ends_thread: bool = Field(
+        default=False,
+        description="Coming back to something: true if this post ends it.",
+    )
     beat: Literal["action", "mishap", "encounter", "reveal", "reflection"] = Field(
         default="action",
         description="Kind of moment: action, mishap, encounter, reveal or reflection.",
