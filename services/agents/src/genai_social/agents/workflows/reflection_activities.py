@@ -310,7 +310,12 @@ class ReflectionActivities:
             if version is not None and version.stale:
                 # Made from something a person deleted: what it planned is written again.
                 state = state.model_copy(
-                    update={"outline": (), "place": None, "place_country": None}
+                    update={
+                        "outline": (),
+                        "follow_ups": (),
+                        "place": None,
+                        "place_country": None,
+                    }
                 )
             shown = await self._shown_post(pid, today)
             published = await self._published_topics(pid)

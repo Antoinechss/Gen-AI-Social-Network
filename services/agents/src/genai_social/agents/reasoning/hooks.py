@@ -7,14 +7,14 @@ post, life event), so a retried hook changes nothing the second time.
 
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from genai_social.agents.reasoning.archetype_steps import LogLifeEvent
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.novelty import BEAT_KEY
 from genai_social.agents.reasoning.ports import PipelineDeps
-from genai_social.agents.reasoning.storyline import consume
+from genai_social.agents.reasoning.storyline import published
 from genai_social.agents.schemas.loop import PostPlan, PublishRequest
 from genai_social.agents.schemas.memory import NewEvent
 from genai_social.agents.schemas.persona import Persona
@@ -64,10 +64,17 @@ async def _remember(deps: PipelineDeps, persona: Persona, event: NewEvent) -> No
 
 
 async def _advance_story(
-    deps: PipelineDeps, persona: Persona, plan: PostPlan, reason: str
+    deps: PipelineDeps,
+    persona: Persona,
+    plan: PostPlan,
+    reason: str,
+    *,
+    today: date,
+    nudged: bool,
 ) -> None:
-    """A post is canon once published: its outline item (or topic) leaves the story.
-    Pending and rejected posts never move it. Never fails the hook."""
+    """A post is canon once published: what it served leaves the story, and what a nudge
+    brought in stays to be come back to. Pending and rejected posts never move it. Never
+    fails the hook."""
     if deps.story is None:
         return
     try:
@@ -75,7 +82,7 @@ async def _advance_story(
         if version is not None:
             await deps.story.save_story_state(
                 persona.core.id,
-                consume(version.state, plan),
+                published(version.state, plan, today, nudged=nudged),
                 "post_published",
                 reason,
                 # What it was made from, so a later deletion still marks it stale.
@@ -116,7 +123,15 @@ async def on_post_approved(
             key=f"published:{request.request_id}" if request.request_id else None,
         ),
     )
-    await _advance_story(deps, persona, plan, f"published a post about {plan.topic}")
+    await _advance_story(
+        deps,
+        persona,
+        plan,
+        f"published a post about {plan.topic}",
+        today=(at or deps.clock()).date(),
+        # In `soft` mode the plan may have ignored it: nothing came into the story.
+        nudged=bool(request.nudge_ids) and deps.nudge_mode == "always",
+    )
     ctx = PipelineContext(persona=persona, plan=request.plan, publish_request=request)
     await LogLifeEvent(deps).run(ctx)
 

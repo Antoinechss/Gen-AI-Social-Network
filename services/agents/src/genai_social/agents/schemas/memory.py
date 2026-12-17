@@ -249,6 +249,21 @@ class ClosedArc(BaseModel):
     closed_on: date = Field(description="The day it closed.")
 
 
+class FollowUp(BaseModel):
+    """Something a nudge brought into the story: it comes back in a later post until it has
+    an ending. Code opens, brings back and closes it; no model writes this list."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = Field(
+        min_length=1, description="What the post that brought it was about."
+    )
+    note: str = Field(default="", description="The angle of that post.")
+    opened_on: date = Field(description="The day it was first published.")
+    last_on: date = Field(description="The day of the latest post about it.")
+    returns: int = Field(default=0, ge=0, description="Later posts about it so far.")
+
+
 class StoryState(BaseModel):
     """A persona's story: an arc, side threads and an outline."""
 
@@ -264,6 +279,9 @@ class StoryState(BaseModel):
         default=(),
         max_length=OUTLINE_LENGTH,
         description=f"Ideas for the next posts, at most {OUTLINE_LENGTH}.",
+    )
+    follow_ups: tuple[FollowUp, ...] = Field(
+        default=(), description="What nudges brought in and hasn't ended."
     )
     arc_history: tuple[ClosedArc, ...] = Field(
         default=(), description="Closed arcs, all kept."
