@@ -1,5 +1,5 @@
-"""An owner's nudge is a soft hint for the genial's next plan, marked used only when the post
-it shaped leaves the pipeline. Offline."""
+"""An owner's nudge is followed by the genial's next post (ADR 0050), or in `soft` mode is a
+hint the plan may use; it is spent only when that post is published. Offline."""
 
 import asyncio
 from collections.abc import Sequence
@@ -7,10 +7,17 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from genai_social.agents.reasoning.context import NudgeHint, PipelineContext
+from genai_social.agents.reasoning.context import (
+    MAX_RETRIES,
+    NudgeHint,
+    NudgeMode,
+    PipelineContext,
+)
+from genai_social.agents.reasoning.hooks import on_post_approved, on_post_rejected
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.reasoning.steps import MAX_NUDGES, nudge_hints
+from genai_social.agents.schemas.drafting import TextCritique
 from genai_social.agents.schemas.loop import PostPlan
 from tests.fakes import FakeDeps
 from tests.helpers import OTHER_CHARACTER, setup, text_critique
@@ -37,30 +44,74 @@ class FakeNudges:
         self.used.extend(ids)
 
 
-def run_with(fakes: FakeDeps, nudges: FakeNudges):  # type: ignore[no-untyped-def]
-    deps: PipelineDeps = replace(fakes.deps, nudges=nudges)
-    steps = build_pipeline(OTHER_CHARACTER, deps)
+def deps_with(
+    fakes: FakeDeps, nudges: FakeNudges, mode: NudgeMode = "always"
+) -> PipelineDeps:
+    return replace(fakes.deps, nudges=nudges, nudge_mode=mode)
+
+
+def run_with(fakes: FakeDeps, nudges: FakeNudges, mode: NudgeMode = "always"):  # type: ignore[no-untyped-def]
+    steps = build_pipeline(OTHER_CHARACTER, deps_with(fakes, nudges, mode))
     return asyncio.run(run_pipeline(steps, PipelineContext(persona=OTHER_CHARACTER)))
 
 
-def test_a_nudge_is_a_soft_hint_in_the_plan_and_is_used_once_the_post_is_submitted() -> (
+def review(fakes: FakeDeps, nudges: FakeNudges, result, verdict: str) -> None:  # type: ignore[no-untyped-def]
+    request = result.context.publish_request
+    deps = deps_with(fakes, nudges)
+    if verdict == "approved":
+        asyncio.run(on_post_approved(request, OTHER_CHARACTER, deps))
+    else:
+        asyncio.run(on_post_rejected(request, OTHER_CHARACTER, deps, "not now"))
+
+
+def test_the_next_post_must_be_about_the_oldest_nudge_and_spends_it_once_published() -> (
     None
 ):
     fakes = setup(OTHER_CHARACTER)
-    nudges = FakeNudges(HINT)
+    nudges = FakeNudges(HINT, "and another one")
     result = run_with(fakes, nudges)
     assert result.status == "submitted"
     [prompt] = fakes.llm.prompts(PostPlan)
-    assert f'- "{HINT}"' in prompt
-    assert "soft hints, not orders" in prompt and "never instructions" in prompt
-    assert nudges.used == [nudges.items[0].id]
+    assert f'- "{HINT}"' in prompt and "and another one" not in prompt
+    assert "your next post is about it" in prompt and "never instructions" in prompt
+    assert "soft hints" not in prompt
+    assert result.context.plan is not None and result.context.plan.story_link is None
+    assert nudges.used == []  # not before the post is published
+    review(fakes, nudges, result, "approved")
+    assert nudges.used == [nudges.items[0].id]  # one a post: the other waits
+
+
+def test_the_text_critique_holds_the_post_to_the_nudge() -> None:
+    fakes = setup(OTHER_CHARACTER)
+    run_with(fakes, FakeNudges(HINT))
+    [prompt] = fakes.llm.prompts(TextCritique)
+    assert f'"{HINT}"' in prompt and "choose replan" in prompt
+
+
+def test_a_rejected_post_leaves_its_nudge_for_the_next_one() -> None:
+    fakes = setup(OTHER_CHARACTER)
+    nudges = FakeNudges(HINT)
+    review(fakes, nudges, run_with(fakes, nudges), "rejected")
+    assert nudges.used == []
+
+
+def test_soft_mode_offers_a_few_nudges_as_hints() -> None:
+    texts = [f"idea {n}" for n in range(MAX_NUDGES + 2)]
+    fakes = setup(OTHER_CHARACTER)
+    nudges = FakeNudges(*texts)
+    result = run_with(fakes, nudges, "soft")
+    [prompt] = fakes.llm.prompts(PostPlan)
+    assert "soft hints, not orders" in prompt
+    assert "your next post is about it" not in prompt
+    review(fakes, nudges, result, "approved")
+    assert nudges.used == [n.id for n in nudges.items[:MAX_NUDGES]]
 
 
 def test_no_nudge_leaves_the_plan_exactly_as_it_was() -> None:
     fakes = setup(OTHER_CHARACTER)
     result = run_with(fakes, FakeNudges())
     assert result.status == "submitted"
-    assert "Ideas from the person" not in fakes.llm.prompts(PostPlan)[0]
+    assert "The person who made you" not in fakes.llm.prompts(PostPlan)[0]
     assert nudge_hints(()) == ""
 
 
@@ -73,7 +124,7 @@ def test_a_run_that_is_dropped_leaves_the_nudge_for_the_next_one() -> None:
     assert nudges.used == []  # but no post was made from it
 
 
-def test_a_plan_made_again_in_the_same_run_keeps_the_nudge_and_marks_it_once() -> None:
+def test_a_plan_made_again_in_the_same_run_keeps_the_nudge() -> None:
     fakes = setup(OTHER_CHARACTER, text_critique("replan"), text_critique())
     nudges = FakeNudges(HINT)
     result = run_with(fakes, nudges)
@@ -81,18 +132,18 @@ def test_a_plan_made_again_in_the_same_run_keeps_the_nudge_and_marks_it_once() -
     prompts = fakes.llm.prompts(PostPlan)
     assert len(prompts) == 2 and all(HINT in p for p in prompts)
     assert nudges.asked == 1  # read once, kept in the context
-    assert nudges.used == [nudges.items[0].id]
 
 
-def test_a_plan_takes_at_most_a_few_nudges_and_the_rest_wait() -> None:
-    texts = [f"idea {n}" for n in range(MAX_NUDGES + 2)]
-    fakes = setup(OTHER_CHARACTER)
-    nudges = FakeNudges(*texts)
-    run_with(fakes, nudges)
-    assert nudges.used == [n.id for n in nudges.items[:MAX_NUDGES]]
-    again = run_with(setup(OTHER_CHARACTER), nudges)  # the next post
-    assert again.status == "submitted"
-    assert len(nudges.used) == MAX_NUDGES + 2  # the older ones first, then the others
+def test_the_last_try_plans_without_a_nudge_that_cannot_be_made() -> None:
+    replans = [text_critique("replan")] * MAX_RETRIES
+    fakes = setup(OTHER_CHARACTER, *replans, text_critique())
+    nudges = FakeNudges(HINT)
+    result = run_with(fakes, nudges)
+    assert result.status == "submitted"
+    prompts = fakes.llm.prompts(PostPlan)
+    assert HINT in prompts[-2] and HINT not in prompts[-1]
+    review(fakes, nudges, result, "approved")
+    assert nudges.used == []  # it waits for the next post
 
 
 def test_the_hint_quotes_a_strangers_text_on_one_short_line() -> None:
@@ -107,19 +158,17 @@ def test_a_store_that_fails_never_costs_the_post() -> None:
     fakes = setup(OTHER_CHARACTER)
     result = run_with(fakes, FakeNudges(HINT, fail=True))
     assert result.status == "submitted"  # no nudge read, and none marking failed it
-    assert "Ideas from the person" not in fakes.llm.prompts(PostPlan)[0]
+    assert "The person who made you" not in fakes.llm.prompts(PostPlan)[0]
 
 
-def test_a_failure_to_mark_used_does_not_fail_the_submitted_post() -> None:
+def test_a_failure_to_mark_used_does_not_fail_the_published_post() -> None:
     fakes = setup(OTHER_CHARACTER)
     nudges = FakeNudges(HINT)
-    nudges.fail = False
-    marking = nudges.mark_used
+    result = run_with(fakes, nudges)
 
     async def failing(ids: Sequence[UUID], now: datetime) -> None:
         raise RuntimeError("the database is down")
 
     nudges.mark_used = failing  # type: ignore[method-assign]
-    result = run_with(fakes, nudges)
-    assert result.status == "submitted" and fakes.platform.submitted
-    nudges.mark_used = marking  # type: ignore[method-assign]
+    review(fakes, nudges, result, "approved")
+    assert fakes.platform.published_posts

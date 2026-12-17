@@ -22,9 +22,16 @@ from genai_social.agents.schemas.loop import (
 )
 from genai_social.agents.schemas.persona import Persona
 
+MAX_RETRIES = 2
+"""The most times a run goes back and tries again (see pipeline.run_pipeline)."""
+
+NudgeMode = Literal["always", "soft"]
+"""`always` (ADR 0050): the next post is about the owner's nudge. `soft`: an idea the plan
+may use or ignore."""
+
 
 class NudgeHint(BaseModel):
-    """A nudge an owner paid for, as the plan saw it: a soft idea, not an order."""
+    """A nudge an owner paid for, as the plan saw it."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -59,8 +66,8 @@ class PipelineContext(BaseModel):
     """Issues from rejected attempts, fed back into planning."""
     nudges: tuple[NudgeHint, ...] = ()
     """The owners' nudges the plan took into account. They are marked used only when the
-    post leaves the pipeline (SubmitForReview): a run that is dropped or fails leaves them
-    for the next one, and a plan made again in the same run keeps them."""
+    post is published: a run that is dropped or fails, and a post that is rejected, leave
+    them for the next one. A plan made again in the same run keeps them."""
 
 
 StepName = Literal[

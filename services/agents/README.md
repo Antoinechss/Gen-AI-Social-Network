@@ -227,6 +227,14 @@ Runs that started before this order keep the old one (`workflow.patched`,
 `checks-before-media`): media first, then critique and fact check. Their steps stay in
 the code until no such run is left.
 
+**Owner nudges** (ADR 0050): with `GENAI_NUDGE_MODE=always` (the default), the next post
+planned is about the owner's oldest unused nudge, one per post, in the genial's own way. It
+takes the post from the story beat (no outline item is used up) and skips the topic
+dedup, never the canon checks; the text critique sends a post that ignores it back to
+planning. If the run's last try still has to do without it, or the run is dropped, or the
+post is rejected, the nudge waits for the next post: it is spent only when a post that
+follows it is published. `soft` offers up to three as hints the plan may ignore.
+
 ## Personas from Drive
 
 `uv run personas import` checks the team's Drive folder and, with `--apply`, opens a PR with

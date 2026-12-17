@@ -99,6 +99,7 @@ async def on_post_approved(
         for uri in (request.media_uri, *request.more_media_uris):
             await _make_public(uri, deps)
     await deps.memory.record_post(request.model_copy(update={"status": "approved"}))
+    await _nudges_used(deps, request, at or datetime.now(UTC))
     plan = request.plan
     await _remember(
         deps,
@@ -117,6 +118,20 @@ async def on_post_approved(
     await _advance_story(deps, persona, plan, f"published a post about {plan.topic}")
     ctx = PipelineContext(persona=persona, plan=request.plan, publish_request=request)
     await LogLifeEvent(deps).run(ctx)
+
+
+async def _nudges_used(
+    deps: PipelineDeps, request: PublishRequest, at: datetime
+) -> None:
+    """The post is published: the nudges it follows are spent. A failure never fails the
+    publication; the nudge would only be followed once more."""
+    store = deps.nudges
+    if store is None or not request.nudge_ids:
+        return
+    try:
+        await store.mark_used(list(request.nudge_ids), at)
+    except Exception:
+        logger.warning("could not mark the nudges used", exc_info=True)
 
 
 async def on_post_rejected(

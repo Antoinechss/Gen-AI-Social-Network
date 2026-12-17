@@ -18,6 +18,7 @@ from genai_social.agents.reasoning.archetype_steps import (
 )
 from genai_social.agents.reasoning.canon import CanonCheck, SideCharacterCheck
 from genai_social.agents.reasoning.context import (
+    MAX_RETRIES,
     Drop,
     PipelineContext,
     PipelineResult,
@@ -48,7 +49,6 @@ from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
 
-MAX_RETRIES = 2
 
 LOCAL_STEPS: dict[StepName, Callable[[], Step]] = {
     "IdentityInjection": IdentityInjection,

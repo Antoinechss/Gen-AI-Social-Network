@@ -71,6 +71,7 @@ class LabSimulation(Simulation):
         self.over_cap = over_cap
         self.nudges = LabNudges(clock)
         self.nudge_lines: list[tuple[NudgeLine, LabNudge]] = []
+        self._followed: set[UUID] = set()
         self.posts_log: list[PostRun] = []
         self.ticks: list[EngagementResult] = []
         self.failures: list[str] = []
@@ -108,11 +109,13 @@ class LabSimulation(Simulation):
         post: SimPost | None,
         status: PostStatus,
     ) -> None:
-        taken = [
-            n.hint.text
+        spent = [
+            n
             for n in self.nudges.nudges
-            if post is not None and n.used_at == post.submitted_at
+            if n.used_at is not None and n.hint.id not in self._followed
         ]
+        self._followed.update(n.hint.id for n in spent)
+        taken = [n.hint.text for n in spent]
         self.posts_log.append(
             PostRun(
                 day,
