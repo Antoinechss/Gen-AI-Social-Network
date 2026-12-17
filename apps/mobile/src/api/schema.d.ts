@@ -717,9 +717,41 @@ export interface paths {
      *     all, the first one included; when they are used up this is a `409` with code
      *     `no_tries_left`. Only while the spawn is `looks_ready` (otherwise a `409` with code
      *     `spawn_not_ready`). The voice samples are kept: only the looks are made again. Answers
-     *     with the spawn in status `creating`.
+     *     with the spawn in status `creating`. For a spawn whose `voice_kind` is `clip`, there are
+     *     no new looks once a look is picked (`409` with code `spawn_not_ready`).
      */
     post: operations['requestSpawnLooks'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/spawn/genials/{spawn_id}/look': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Pick the look, then hear the genial
+     * @description Only for a spawn whose `voice_kind` is `clip`: its voice comes from a short video of the
+     *     genial speaking, made from the look the person picks. This picks the look and starts the
+     *     first clip. Only while the spawn is `looks_ready`, before its `expires_at`, and before a
+     *     look is picked. Answers with the spawn in status `creating`, step `making_voices`; poll it
+     *     until `looks_ready`, when `voices` holds the clip. Then keep it (`PUT
+     *     /spawn/genials/{spawn_id}/choice`) or ask for another (`POST
+     *     /spawn/genials/{spawn_id}/voices`). The pick of the look is final: no new looks after it.
+     *
+     *     Sending the same look twice answers `200` both times (a double tap). A different look
+     *     once one is picked, a spawn whose `voice_kind` is `samples`, or any other status, is a
+     *     `409` with code `spawn_not_ready`; a spawn that expired is a `409` with code
+     *     `spawn_expired`. A look that isn't one of the current candidates is a `422`.
+     */
+    put: operations['chooseSpawnLook'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -745,6 +777,11 @@ export interface paths {
      *     Answers with the spawn in status `creating`; poll it until `looks_ready`. If the new voices
      *     could not be made, the spawn goes back to `looks_ready` with the voices it had, and
      *     `new_voices_left` is still one less.
+     *
+     *     For a spawn whose `voice_kind` is `clip`, this makes ONE new clip instead, with a
+     *     different delivery, only once the look is picked (before that, `409` with code
+     *     `spawn_not_ready`). It is added to `voices`, newest last; the earlier clips stay, and any
+     *     of them that is `keepable` can still be chosen.
      */
     post: operations['requestSpawnVoices'];
     delete?: never;
@@ -763,8 +800,10 @@ export interface paths {
     get?: never;
     /**
      * Pick the look and the voice
-     * @description Chooses one of the current candidate looks and one of the current voice samples, and
-     *     sets the genial up. **Choosing the voice is the approval of that designed voice**: the
+     * @description Chooses one of the current candidate looks and one of the current voices, and sets the
+     *     genial up. For a spawn whose `voice_kind` is `clip` this is "Keep this voice": `look_id`
+     *     is the look already picked (`chosen_look_id`), and `voice_id` a voice that is `keepable`
+     *     (one that isn't is a `422`). **Choosing the voice is the approval of that designed voice**: the
      *     voice is the one the person heard. Only while the spawn is `looks_ready` and before its
      *     `expires_at`.
      *
@@ -1655,6 +1694,14 @@ export interface components {
        */
       voice_id: string;
     };
+    /** @description The look to hear the genial with. */
+    ChooseSpawnLookRequest: {
+      /**
+       * Format: uuid
+       * @description Id of one of the spawn's current candidate looks.
+       */
+      look_id: string;
+    };
     /** @description An Expo push token, as `expo-notifications` returns it. No control characters (a NUL can't be stored). */
     PushToken: string;
     /** @description A device to send push notifications to. */
@@ -1687,7 +1734,7 @@ export interface components {
        */
       id: string;
       /**
-       * @description `creating`: the looks and voices are being made. `looks_ready`: pick a look and a voice, or try again for new looks. `spawning`: the pick is made and the genial is being set up. `spawned`: the genial exists. `failed`: it could not be made (see `failure_reason`); start again. `expired`: untouched for 72 hours in `looks_ready`; start again.
+       * @description `creating`: the looks and voices are being made. `looks_ready`: pick a look and a voice (for `voice_kind` `clip`: a look first, then the voice), or try again. `spawning`: the pick is made and the genial is being set up. `spawned`: the genial exists. `failed`: it could not be made (see `failure_reason`); start again. `expired`: untouched for 72 hours in `looks_ready`; start again.
        * @enum {string}
        */
       status: 'creating' | 'looks_ready' | 'spawning' | 'spawned' | 'failed' | 'expired';
@@ -1710,9 +1757,14 @@ export interface components {
       expires_at: components['schemas']['Timestamp'] | null;
       /** @description The name from the form. */
       name: string;
+      /**
+       * @description How this spawn gets its voice. `samples` (or absent): three audio samples to pick from, made with the looks. `clip`: pick the look first (`PUT /spawn/genials/{spawn_id}/look`), then keep or replace a short video of the genial speaking.
+       * @enum {string}
+       */
+      voice_kind?: 'samples' | 'clip';
       /** @description The current candidate looks (three when `looks_ready`, empty while `creating` the first set). After the pick, only the chosen one. */
       looks: components['schemas']['SpawnLook'][];
-      /** @description The current voice samples (three when `looks_ready`, empty before). After the pick, only the chosen one. New looks keep the same voices; new voices replace them. */
+      /** @description The current voices. For `samples`: three when `looks_ready`, empty before; new voices replace them. For `clip`: empty until a look is picked, then every clip made so far, the newest last (at most 3). After the pick, only the chosen one. */
       voices: components['schemas']['SpawnVoice'][];
       /** @description Sets of looks made so far, the first included. */
       tries_used: number;
@@ -1761,8 +1813,12 @@ export interface components {
        * @description The sample. A link that works for 10 minutes and needs no token; read the spawn again for a new one.
        */
       audio_url: string;
-      /** @description Length of the sample, in seconds. */
+      /** @description Length of the sample, in seconds. For a clip, the seconds of speech found in it (0 if none). */
       duration_s: number;
+      /** @description The clip of the genial saying a line, for a spawn whose `voice_kind` is `clip`; `null` or absent for a sample. A link that works for 10 minutes and needs no token. */
+      video_url?: string | null;
+      /** @description Whether this voice can be chosen. `false` for a clip with less than 5 seconds of clear speech: say so and offer a new voice. Absent means `true`. */
+      keepable?: boolean;
     };
     /** @description A genial you spawned, with what only its owner sees. */
     MyGenial: components['schemas']['AgentSummary'] & {
@@ -3804,6 +3860,52 @@ export interface operations {
       403: components['responses']['Forbidden'];
       404: components['responses']['NotFound'];
       409: components['responses']['Conflict'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  chooseSpawnLook: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /**
+         * @description Spawn id.
+         * @example 2a4c6e80-1b3d-4f5a-9c7e-8d0f1a3b5c7e
+         */
+        spawn_id: components['parameters']['SpawnId'];
+      };
+      cookie?: never;
+    };
+    /** @description The chosen look. */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChooseSpawnLookRequest'];
+      };
+    };
+    responses: {
+      /** @description This look was picked already; the spawn as it is now. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Spawn'];
+        };
+      };
+      /** @description Accepted. The first clip is being made. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Spawn'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['NotFound'];
+      409: components['responses']['Conflict'];
+      422: components['responses']['UnprocessableEntity'];
       429: components['responses']['TooManyRequests'];
     };
   };
