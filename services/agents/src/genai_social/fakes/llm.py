@@ -41,6 +41,7 @@ from genai_social.agents.schemas.drafting import (
     VisualSpec,
 )
 from genai_social.agents.schemas.engagement import (
+    AudienceNotes,
     BanterDraft,
     DailyReflection,
     ReplyBatch,
@@ -75,11 +76,16 @@ REPLY_LIMIT = re.compile(r"at most (\d+)")
 
 
 def _daily_reflection(prompt: str) -> DailyReflection:
-    ids = tuple(dict.fromkeys(UUID(i) for i in COMMENT_ID.findall(prompt)))[:6]
     return DailyReflection(
         insights=("offline mode: a quiet day",),
         life_timeline_summary="Nothing happened; the offline LLM is in charge.",
         day_summary="Offline day: the persona posted and answered what came in.",
+    )
+
+
+def _audience(prompt: str) -> AudienceNotes:
+    ids = tuple(dict.fromkeys(UUID(i) for i in COMMENT_ID.findall(prompt)))[:6]
+    return AudienceNotes(
         signals=(
             (
                 SignalDraft(
@@ -88,7 +94,7 @@ def _daily_reflection(prompt: str) -> DailyReflection:
             )
             if ids
             else ()
-        ),
+        )
     )
 
 
@@ -305,6 +311,7 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     ),
     ReplyBatch: _replies,
     DailyReflection: lambda prompt: _daily_reflection(prompt),
+    AudienceNotes: lambda prompt: _audience(prompt),
     StoryUpdate: lambda prompt: _story_update(prompt),
     BanterDraft: lambda prompt: BanterDraft(
         text="Love this one! Teach me your trick?", relation=None

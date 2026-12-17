@@ -307,9 +307,11 @@ by code (`places/status.py`) and stored as waiting in `platform.agent_places`.
   key, so a late retry of its write is skipped. Whatever the memory copies from a comment
   must keep the comment's id, or it can't be erased.
 - **Reflection v2** (`ReflectionWorkflow`, patched `reflection-v2`): the daily reflection
-  now reads every new human comment (the newest 100, not the 10 most liked) and the day's
-  memory events, and its one model call also returns the day summary, one to three audience
-  signals (each with the comments behind it) and notes on regular commenters. Nothing it
+  reads every new human comment (the newest 100) and the day's memory events, in two calls
+  (ADR 0050): the day summary, the life summary and the lessons are written without any
+  comment or reply in the prompt, and a second call reads the comments and may only return
+  one to three audience signals (each with the comments behind it) and notes on regular
+  commenters. No step of a post run reads a comment's words. Nothing the second call
   cites is trusted: signals and notes may only cite comments of the digest, and a note's
   username must be the author of one of them (`reasoning/day_memory.py`). Humans' profiles
   are `human` relationships that keep their comment ids. Running it twice a day is safe: a

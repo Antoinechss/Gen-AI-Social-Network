@@ -6,6 +6,7 @@ Every failed check is logged in the decision trace. A memory store that fails sk
 the check, never the run; a model or budget error drops the post like any other step's.
 """
 
+import json
 import logging
 from collections.abc import Sequence
 from uuid import UUID
@@ -28,7 +29,7 @@ from genai_social.agents.schemas.canon import (
     SideCharacterVerdict,
 )
 from genai_social.agents.schemas.engagement import ReplyBatch
-from genai_social.agents.schemas.loop import PostPlan, PublishRequest
+from genai_social.agents.schemas.loop import Comment, PostPlan, PublishRequest
 from genai_social.agents.schemas.memory import (
     CanonFact,
     DecisionRecord,
@@ -269,34 +270,53 @@ class SideCharacterCheck(DepsStep):
 
 
 async def check_replies(
-    deps: PipelineDeps, persona: Persona, batch: ReplyBatch
+    deps: PipelineDeps,
+    persona: Persona,
+    batch: ReplyBatch,
+    comments: Sequence[Comment] = (),
 ) -> ReplyBatch:
-    """The batch without the replies that contradict canon. One cheap call, and only
-    when there is canon to compare with."""
-    story, pid = deps.story, persona.core.id
-    if story is None or not batch.replies:
+    """The batch without the replies that contradict canon, or that agree with something
+    their comment claims about the genial (ADR 0050). One cheap call, whether or not
+    there is canon yet: a claim needs no fact against it to be untrue."""
+    pid = persona.core.id
+    if not batch.replies:
         return batch
     texts = [r.text for r in batch.replies]
-    try:
-        facts = await relevant_canon(story, pid, "\n".join(texts))
-    except Exception:
-        logger.warning("replies not checked against canon", exc_info=True)
-        return batch
-    if not facts:
-        return batch
+    facts: tuple[CanonFact, ...] = ()
+    if deps.story is not None:
+        try:
+            facts = await relevant_canon(deps.story, pid, "\n".join(texts))
+        except Exception:
+            logger.warning("replies checked without canon", exc_info=True)
+    said = {c.comment_id: c.text for c in comments}
+    pairs = [
+        {"number": n, "comment": said.get(r.comment_id, ""), "reply": r.text}
+        for n, r in enumerate(batch.replies, start=1)
+    ]
     verdict = await deps.llm.generate(
         persona=persona,
         step="ReplyCanonCheck",
         tier="cheap",
         system=persona_system_prompt(persona),
         prompt=(
-            "Which of these replies contradict an established fact about you? "
-            f"{DATA_RULE}\nFacts:\n{_numbered([f.text for f in facts])}\n"
-            f"Replies:\n{_numbered(texts)}"
+            "Check these replies before they are published; each answers a comment. "
+            "In contradictions, list the replies that contradict an established fact "
+            "about you. In accepted_claims, give the number of every reply that "
+            "agrees with, confirms or plays along with something its comment says "
+            "about you, your past or people you know, when neither your persona "
+            "definition nor your facts say it. A reply that jokes that it isn't so, "
+            "asks what they mean or corrects them does not agree. "
+            f"{DATA_RULE}\n"
+            f"Facts:\n{_numbered([f.text for f in facts]) or '(none yet)'}\n"
+            f"Comments and replies (JSON): {json.dumps(pairs, ensure_ascii=False)}"
         ),
         output_type=ReplyCanonVerdict,
     )
-    wrong = {c.reply_number for c in verdict.contradictions}
+    wrong = {
+        c.reply_number: "a reply contradicted canon" for c in verdict.contradictions
+    }
+    for number in verdict.accepted_claims:
+        wrong.setdefault(number, "a reply agreed with a comment's claim")
     kept = []
     for number, reply in enumerate(batch.replies, start=1):
         if number not in wrong:
@@ -308,7 +328,7 @@ async def check_replies(
             deps,
             pid,
             "reply_canon_check",
-            "a reply contradicted canon and was dropped",
+            f"{wrong[number]} and was dropped",
             inputs={"comment_id": str(reply.comment_id)},
             model="cheap",
         )

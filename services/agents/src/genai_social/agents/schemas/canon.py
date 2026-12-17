@@ -51,6 +51,11 @@ class ReplyCanonVerdict(BaseModel):
     contradictions: tuple[ReplyContradiction, ...] = Field(
         default=(), description="Replies that contradict a fact; empty if none do."
     )
+    accepted_claims: tuple[int, ...] = Field(
+        default=(),
+        description="The numbers of the replies that agree with something their comment "
+        "claims about the character, which no fact says; empty if none do.",
+    )
 
 
 class ExtractedFact(BaseModel):

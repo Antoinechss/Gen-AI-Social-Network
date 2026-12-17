@@ -130,6 +130,25 @@ class PersonNote(BaseModel):
     )
 
 
+class AudienceNotes(BaseModel):
+    """What the day's comments ask for and who wrote them. The only call of a reflection
+    that reads comments, so that nothing they claim can pass for the character's life
+    (ADR 0050)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    signals: tuple[SignalDraft, ...] = Field(
+        default=(),
+        max_length=MAX_SIGNALS,
+        description=f"Things people suggest the character does, grouped by theme: at most {MAX_SIGNALS}.",
+    )
+    people: tuple[PersonNote, ...] = Field(
+        default=(),
+        max_length=MAX_PEOPLE,
+        description="Notes about regular commenters themselves; may be empty.",
+    )
+
+
 class DailyReflection(BaseModel):
     """Lessons from the last 24 hours, read by the next posts' Reflect step."""
 
