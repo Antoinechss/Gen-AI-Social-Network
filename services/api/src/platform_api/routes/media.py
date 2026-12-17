@@ -90,7 +90,7 @@ async def get_spawn_media(
     """A candidate look or voice sample of someone's spawn, through a link that
     `GET /spawn/genials/{id}` minted. Private, and gone after ten minutes. From the local
     folder, or, with object storage, read from the private bucket with a read-only key
-    (ADR 0041), range requests included, so a voice sample plays."""
+    (ADR 0041), range requests included, so a voice sample or clip plays."""
     if not services.spawn_links.valid(expires, signature, name):
         raise not_found("No media with this name.")
     if services.files is not None:

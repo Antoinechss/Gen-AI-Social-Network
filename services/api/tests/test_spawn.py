@@ -918,7 +918,7 @@ def test_picking_the_look_queues_the_first_clip(
 
 
 def test_a_clip_is_kept_and_its_audio_approved(
-    api: ContractClient, world: World, media_dir: Path
+    api: ContractClient, world: World, media_dir: Path, http: TestClient
 ) -> None:
     sam = world.spawner("sam")
     spawn_id, looks = clip_spawn(api, world, media_dir, sam.token)
@@ -930,6 +930,9 @@ def test_a_clip_is_kept_and_its_audio_approved(
     [offered] = ready_view["voices"]
     assert offered["keepable"] is True and offered["video_url"]
     assert offered["audio_url"] != offered["video_url"]
+    played = http.get(offered["video_url"].removeprefix("http://testserver"))
+    assert played.status_code == 200
+    assert played.headers["content-type"] == "video/mp4"
 
     chosen = api.put(
         f"/spawn/genials/{spawn_id}/choice",
