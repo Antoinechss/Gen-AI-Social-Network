@@ -68,3 +68,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0054: A genial is a person, not a caricature](0054-no-caricatures.md) | Accepted, amends 0036 and 0053 |
 | [0055: A genial lives a life, not a pattern](0055-a-life-not-a-pattern.md) | Accepted, amends 0031, 0032, 0050 and 0053 |
 | [0056: The last engine fixes](0056-the-last-engine-fixes.md) | Accepted, amends 0050, 0053 and 0054 |
+| [0057: Real music from a bank, and lighter videos](0057-real-music-and-lighter-videos.md) | Accepted, amends 0046 |

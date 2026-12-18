@@ -81,6 +81,76 @@ class Qa(_Strict):
     min_speaking_windows: int = Field(ge=1)
 
 
+class BankMix(_Strict):
+    final_lufs: float
+    true_peak_db: float
+    open_lufs: float
+    duck_below_voice_db: float = Field(gt=0)
+    duck_lowpass_hz: int = Field(gt=0)
+    duck_down_s: float = Field(gt=0)
+    duck_up_s: float = Field(gt=0)
+    fade_out_s: float = Field(ge=0)
+    speech_db: float
+    merge_gap_s: float = Field(ge=0)
+    pre_s: float = Field(ge=0)
+    post_s: float = Field(ge=0)
+    timeline_extra_s: float = Field(ge=0)
+    retries: tuple[float, ...] = ()
+    """What a mix the QA refused is mixed again with, in turn: dB more under the voice."""
+    end_margin_s: float = Field(ge=0)
+    cut_snap_s: float = Field(ge=0)
+
+
+class BankQa(_Strict):
+    open_lufs: tuple[float, float]
+    mean_separation_db: float
+    worst5_separation_db: float
+    worst_separation_db: float
+    duck_depth_db: float
+    final_lufs: tuple[float, float]
+    true_peak_max_db: float
+    min_speaking_windows: int = Field(ge=1)
+
+
+class Bank(_Strict):
+    moods: tuple[str, ...] = Field(min_length=1)
+    intro_mood: str
+    own_recent: int = Field(ge=0)
+    others_recent: int = Field(ge=0)
+    min_seconds: float = Field(gt=0)
+    max_seconds: float = Field(gt=0)
+    intro_bars: int = Field(ge=0)
+    strong_margin_db: float
+    strong_min_bars: int = Field(ge=1)
+    jump_db: float = Field(ge=0)
+    max_starts: int = Field(ge=1)
+    room_s: float = Field(gt=0)
+    silent_lufs: float
+    beats: dict[str, str]
+    closest: dict[str, tuple[str, ...]]
+    mix: BankMix
+    qa: BankQa
+
+    @model_validator(mode="after")
+    def _names(self) -> "Bank":
+        known = set(self.moods)
+        named = {self.intro_mood, *self.beats.values()}
+        for mood, others in self.closest.items():
+            named |= {mood, *others}
+        if unknown := named - known:
+            raise ValueError(f"[bank] names moods that don't exist: {sorted(unknown)}")
+        if missing := known - set(self.closest):
+            raise ValueError(f"[bank.closest] has no order for {sorted(missing)}")
+        return self
+
+    def order(self, mood: str) -> tuple[str, ...]:
+        """The mood, then the closest ones in turn."""
+        return (mood, *(m for m in self.closest.get(mood, ()) if m != mood))
+
+    def mood_for_beat(self, beat: str | None) -> str:
+        return self.beats.get(beat or "", self.moods[0])
+
+
 class Filter(_Strict):
     phrases: tuple[str, ...]
     artists: tuple[str, ...]
@@ -95,6 +165,7 @@ class MusicConfig(_Strict):
     mix: Mix
     qa: Qa
     filter: Filter
+    bank: Bank
 
     @model_validator(mode="after")
     def _beats_name_moods(self) -> "MusicConfig":

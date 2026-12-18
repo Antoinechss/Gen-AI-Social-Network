@@ -6,6 +6,7 @@ Config path: $GENAI_MEDIA_LIMITS, else services/agents/config/media.toml.
 import math
 import os
 import tomllib
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Self
 
@@ -35,6 +36,9 @@ class VideoLimits(BaseModel):
     """How fast a model really speaks: what the speech's length is estimated at."""
     min_silent_shots: int = Field(default=1, ge=0)
     """Shots with no speech at all: the music alone, with a small swell."""
+    silent_shot_min_s: int = Field(default=3, ge=1)
+    silent_shot_max_s: int = Field(default=5, ge=1)
+    """The silent shot lasts this long, and something happens in it (ADR 0057)."""
     delivery: str = Field(default="", max_length=200)
     """How every spoken line is delivered: a line of its own in each speaking shot's prompt. Empty:
     nothing is said about it."""
@@ -102,6 +106,18 @@ class VideoLimits(BaseModel):
                 f"at least {self.min_silent_shots} shot must have no speech (music only)"
             )
         return problems
+
+    def silent_shot_problems(self, shots: "Sequence[tuple[float, bool]]") -> list[str]:
+        """`shots` are (seconds, speaks). With any speech, one silent shot lasts
+        `silent_shot_min_s` to `silent_shot_max_s` (ADR 0057): something happens in it while
+        the music plays alone."""
+        if not any(speaks for _, speaks in shots):
+            return []
+        lengths = [seconds for seconds, speaks in shots if not speaks]
+        if any(self.silent_shot_min_s <= n <= self.silent_shot_max_s for n in lengths):
+            return []
+        wanted = f"{self.silent_shot_min_s} to {self.silent_shot_max_s} seconds"
+        return [f"one shot with no speech must last {wanted} (something happens in it)"]
 
 
 def load_video_limits(path: Path | None = None) -> VideoLimits:

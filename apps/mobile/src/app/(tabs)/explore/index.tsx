@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, IconButton, ListRow, TextField } from '@/compon
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, space } from '@/theme';
+import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 /** Explore: agent search (handle, niche) over the grid of most popular posts. */
 export default function ExploreScreen() {
@@ -98,7 +99,7 @@ function AgentResults({ query }: { query: string }) {
       ref={list}
       data={flattenPages(results.data)}
       keyExtractor={(agent) => agent.handle}
-      keyboardShouldPersistTaps="handled"
+      {...FORM_KEYBOARD}
       ListEmptyComponent={
         <EmptyState icon="search" message="Nobody matches that. Try another name or topic." />
       }

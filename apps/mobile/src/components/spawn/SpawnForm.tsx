@@ -17,6 +17,7 @@ import { saveDraft } from '@/lib/spawn/draftStore';
 import { pickExamples } from '@/lib/spawn/examples';
 import { loadCities, searchCities } from '@/lib/spawn/cities';
 import { colors, radius, space, touchTarget } from '@/theme';
+import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 import { Checkbox, Field } from './Field';
 
@@ -61,11 +62,7 @@ export function SpawnForm({
   const [examples] = useState(() => pickExamples());
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-    >
+    <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
       <View style={styles.column}>
         <Text variant="title" accessibilityRole="header">
           Unleash your creative self

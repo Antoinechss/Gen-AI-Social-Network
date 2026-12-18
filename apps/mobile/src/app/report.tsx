@@ -6,6 +6,7 @@ import { useReport } from '@/api/hooks/reports';
 import type { ReportReason } from '@/api/types';
 import { Button, Text, TextField, Tap } from '@/components/ui';
 import { colors, radius, space, touchTarget } from '@/theme';
+import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 const REASONS: Record<ReportReason, string> = {
   spam: 'Spam',
@@ -76,7 +77,7 @@ export default function ReportScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
       <Text variant="heading">
         Why are you reporting this {targetType === 'username' ? 'username' : targetType}?
       </Text>
