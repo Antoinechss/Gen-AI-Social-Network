@@ -17,7 +17,12 @@ export interface RecordedRequest {
   body: unknown;
 }
 
-type Reply = { status?: number; body?: unknown; contentType?: string };
+type Reply = {
+  status?: number;
+  body?: unknown;
+  contentType?: string;
+  headers?: Record<string, string>;
+};
 type Handler = (req: RecordedRequest) => Reply | Promise<Reply>;
 
 /**
@@ -38,16 +43,19 @@ export function mockFetch(handler: Handler) {
       body: text ? JSON.parse(text) : undefined,
     };
     requests.push(req);
-    const { status = 200, body, contentType } = await handler(req);
+    const { status = 200, body, contentType, headers: extra } = await handler(req);
     const isEmpty = body === undefined;
     return new Response(isEmpty ? null : JSON.stringify(body), {
       status,
-      headers: isEmpty
-        ? { 'Content-Length': '0' }
-        : {
-            'Content-Type':
-              contentType ?? (status >= 400 ? 'application/problem+json' : 'application/json'),
-          },
+      headers: {
+        ...(isEmpty
+          ? { 'Content-Length': '0' }
+          : {
+              'Content-Type':
+                contentType ?? (status >= 400 ? 'application/problem+json' : 'application/json'),
+            }),
+        ...extra,
+      },
     });
   });
   globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -86,6 +94,7 @@ export function resetAuth(session: StoredSession | null = null) {
     session,
     accounts: [],
     signInPrompt: null,
+    dismissedReminders: [],
   });
 }
 
