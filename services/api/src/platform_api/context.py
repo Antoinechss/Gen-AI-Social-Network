@@ -6,14 +6,18 @@ if it raises.
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import Depends, Request
+from fastapi import BackgroundTasks, Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from platform_api.apple import AppleVerifier
+from platform_api.email.codes import EmailKeys
+from platform_api.email.outbox import Outbox, flush
+from platform_api.email.sender import EmailSender
 from platform_api.media import MediaUrls
 from platform_api.media_files import MediaFiles
 from platform_api.moderation.service import Moderator
@@ -41,12 +45,16 @@ class Services:
     passwords: Passwords
     limiter: RateLimiter
     moderator: Moderator
+    mailer: EmailSender
+    email_keys: EmailKeys
     spawn_links: SpawnLinks
     files: MediaFiles | None
     """Local media storage, which this service serves. None with object storage."""
     private_files: PrivateFiles | None = None
     """With object storage: a read-only view of the private bucket, for a spawn's
     candidate files. None if its credential isn't set (ADR 0041)."""
+    apple: AppleVerifier | None = None
+    """Checks Apple's ID tokens; None when API_APPLE_CLIENT_IDS is empty."""
 
 
 def _services(request: Request) -> Services:
@@ -68,6 +76,16 @@ SessionDep = Annotated[AsyncSession, Depends(_session, scope="function")]
 
 _bearer = HTTPBearer(auto_error=False)
 Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
+
+
+async def _outbox(services: ServicesDep, tasks: BackgroundTasks) -> Outbox:
+    box = Outbox()
+    tasks.add_task(flush, box, services.mailer)
+    return box
+
+
+OutboxDep = Annotated[Outbox, Depends(_outbox)]
+"""The emails this request sends once it has answered (ADR 0060)."""
 
 
 @dataclass(frozen=True)
@@ -102,14 +120,24 @@ class UserContext(Context):
 async def _check_exists(
     session: AsyncSession, identity: Identity, lock: Lock = "none"
 ) -> None:
-    """Tokens stop working as soon as their account is erased."""
-    row = UserRow if identity.kind == "user" else DeviceRow
-    query = select(row.id).where(row.id == identity.id)
+    """Tokens stop working as soon as their account is erased, or its password was
+    changed after they were issued (ADR 0060)."""
+    query: Any = (
+        select(UserRow.tokens_valid_after).where(UserRow.id == identity.id)
+        if identity.kind == "user"
+        else select(DeviceRow.id).where(DeviceRow.id == identity.id)
+    )
     if lock == "keep":
         query = query.with_for_update(read=True, key_share=True)
     elif lock == "change":
         query = query.with_for_update()
-    if await session.scalar(query) is None:
+    found = (await session.execute(query)).one_or_none()
+    if found is None:
+        raise invalid_token()
+    if identity.kind != "user":
+        return
+    valid_after = found[0]
+    if valid_after is not None and identity.issued_at < valid_after.timestamp():
         raise invalid_token()
 
 

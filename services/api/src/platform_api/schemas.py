@@ -141,6 +141,9 @@ class Me(PublicUser):
 
     is_spawner: bool
     spawns_left: int
+    email_confirmed: bool
+    confirmation_prompt: bool
+    has_password: bool
 
 
 class RedeemSpawnerCodeRequest(Request):
@@ -176,6 +179,7 @@ class OAuthLogin(Request):
     method: Literal["oauth"]
     provider: Literal["apple", "google"]
     id_token: SecretStr
+    nonce: Omittable[Annotated[str, Field(min_length=8, max_length=128)]] = None
 
 
 class OAuthSignup(OAuthLogin):
@@ -715,3 +719,27 @@ class ReportReceipt(Response):
     reason: Reason
     status: ReportStatus = "received"
     created_at: Timestamp
+
+
+class ForgotPasswordRequest(Request):
+    email: Email
+
+
+class ResetPasswordRequest(Request):
+    email: Email
+    code: Annotated[str, Field(pattern=r"^[0-9]{6}$")]
+    new_password: Password
+
+
+class ChangePasswordRequest(Request):
+    current_password: Password
+    new_password: Password
+
+
+class ChangeEmailRequest(Request):
+    new_email: Email
+    password: Password
+
+
+class ConfirmEmailRequest(Request):
+    code: Annotated[str, Field(pattern=r"^[0-9]{6}$")]

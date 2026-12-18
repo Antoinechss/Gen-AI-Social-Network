@@ -1,15 +1,16 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 
 import { errorMessage } from '@/api/errors';
 import { useMe, useUpdateUsername } from '@/api/hooks/me';
-import { signOut } from '@/auth/session';
-import { selectUser, useAuthStore } from '@/auth/store';
+import { signOut, signOutAll } from '@/auth/session';
+import { selectAccounts, selectUser, useAuthStore } from '@/auth/store';
 import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
 import { JoinShow } from '@/components/JoinShow';
-import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
+import { UnderTitle } from '@/components/TabStack';
+import { Avatar, Button, ListRow, Tap, Text, TextField } from '@/components/ui';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, radius, space } from '@/theme';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
@@ -22,13 +23,15 @@ export default function MeScreen() {
 
 function AnonymousMe() {
   return (
-    <JoinShow>
-      <Button
-        title="About and legal"
-        variant="secondary"
-        onPress={() => router.push('/me/about')}
-      />
-    </JoinShow>
+    <UnderTitle>
+      <JoinShow>
+        <Button
+          title="About and legal"
+          variant="secondary"
+          onPress={() => router.push('/me/about')}
+        />
+      </JoinShow>
+    </UnderTitle>
   );
 }
 
@@ -83,6 +86,7 @@ function SignedInMe() {
   const storedUser = useAuthStore(selectUser);
   const me = useMe();
   const user = me.data ?? storedUser;
+  const accounts = useAuthStore(selectAccounts);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useRetapScrollToTop(scroll);
 
@@ -98,6 +102,22 @@ function SignedInMe() {
       <Group rows={PLANS} />
       <Group title="Settings" rows={SETTINGS} />
       <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
+      {accounts.length > 1 ? (
+        <Button
+          title="Sign out of all accounts"
+          variant="secondary"
+          onPress={() =>
+            Alert.alert(
+              'Sign out of all accounts?',
+              `You will be signed out of ${accounts.length} accounts on this phone.`,
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Sign out of all', style: 'destructive', onPress: () => void signOutAll() },
+              ],
+            )
+          }
+        />
+      ) : null}
       <Group rows={ABOUT} />
     </ScrollView>
   );
@@ -112,9 +132,18 @@ function UsernameEditor({ username }: { username: string }) {
     return (
       <View style={styles.profile}>
         <Avatar name={username} size={64} />
-        <View style={styles.profileText}>
-          <Text variant="title">@{username}</Text>
-        </View>
+        {/* Tap the name to switch to another account, or add one. */}
+        <Tap
+          accessibilityRole="button"
+          accessibilityLabel={`@${username}, switch account`}
+          onPress={() => router.push('/accounts')}
+          style={styles.profileText}
+        >
+          <View style={styles.nameRow}>
+            <Text variant="title">@{username}</Text>
+            <Icon name="chevron-down" size={18} color={colors.text.secondary} />
+          </View>
+        </Tap>
         <Button
           title="Edit"
           variant="secondary"
@@ -160,6 +189,7 @@ const styles = StyleSheet.create({
   container: { padding: space.lg, gap: space.lg },
   profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   profileText: { flex: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   section: { gap: space.sm },
   editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm },
   group: { gap: space.sm },

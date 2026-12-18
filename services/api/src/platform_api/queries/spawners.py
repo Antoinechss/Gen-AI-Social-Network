@@ -9,7 +9,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +28,8 @@ from platform_api.tables import (
     SpawnerCodeRow,
     SpawnerRow,
     SpawnRow,
+    UserCredentialsRow,
+    UserIdentityRow,
     UserRow,
 )
 
@@ -69,7 +71,25 @@ async def spawns_left(session: AsyncSession, user_id: UUID) -> tuple[bool, int]:
 async def me(session: AsyncSession, user_id: UUID) -> schemas.Me:
     is_spawner, left = await spawns_left(session, user_id)
     user = public_user(await session.get_one(UserRow, user_id))
-    return schemas.Me(**user.model_dump(), is_spawner=is_spawner, spawns_left=left)
+    credentials = await session.get(UserCredentialsRow, user_id)
+    # An account made with Apple has no password: its address is the one Apple verified.
+    with_apple = bool(
+        await session.scalar(select(exists().where(UserIdentityRow.user_id == user_id)))
+    )
+    confirmed = with_apple or (
+        credentials is not None and credentials.email_confirmed_at is not None
+    )
+    return schemas.Me(
+        **user.model_dump(),
+        is_spawner=is_spawner,
+        spawns_left=left,
+        email_confirmed=confirmed,
+        # An account from before confirmation, still unconfirmed: a reminder (ADR 0060).
+        confirmation_prompt=credentials is not None
+        and not confirmed
+        and not credentials.confirmation_required,
+        has_password=credentials is not None,
+    )
 
 
 async def redeem(ctx: UserContext, raw: str) -> schemas.Me:

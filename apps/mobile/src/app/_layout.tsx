@@ -135,6 +135,17 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="accounts"
+            options={{
+              headerShown: false,
+              presentation: 'formSheet',
+              sheetAllowedDetents: 'fitToContents',
+              sheetCornerRadius: radius.lg,
+              sheetGrabberVisible: false,
+              contentStyle: { backgroundColor: colors.bg.surface },
+            }}
+          />
+          <Stack.Screen
             name="sign-in-prompt"
             options={{
               headerShown: false,

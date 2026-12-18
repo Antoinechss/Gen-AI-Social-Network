@@ -90,6 +90,9 @@ def test_signing_up_hashes_the_password_and_hides_the_email(
         **session["user"],
         "is_spawner": False,
         "spawns_left": 0,
+        "email_confirmed": False,
+        "confirmation_prompt": False,
+        "has_password": True,
     }
 
     ((email, password_hash),) = world.sql(
@@ -109,17 +112,20 @@ def test_refresh_tokens_are_only_stored_hashed(
     assert session["tokens"]["refresh_token"].encode() not in stored
 
 
-def test_usernames_and_emails_are_unique(api: ContractClient, world: World) -> None:
+def test_usernames_are_unique_and_an_address_never_says_it_is_used(
+    api: ContractClient, world: World
+) -> None:
     api.post("/auth/signup", json=signup_body(), status=201)
     other = f"other@{EMAIL_DOMAIN}"
 
     problem = api.post("/auth/signup", json=signup_body(email=other), status=409)
     assert problem["code"] == "username_taken"
-    for email in (EMAIL, EMAIL.upper()):
-        body = signup_body(email=email, username="another")
-        problem = api.post("/auth/signup", json=body, status=409)
-        assert problem["code"] == "account_exists"
-    assert world.count("users") == 1  # the failed sign-ups left nothing behind
+    assert world.count("users") == 1  # the failed sign-up left nothing behind
+    # The same address is not refused (ADR 0060): it is only reserved once confirmed.
+    for i, email in enumerate((EMAIL, EMAIL.upper())):
+        body = signup_body(email=email, username=f"another{i}")
+        api.post("/auth/signup", json=body, status=201)
+    assert world.count("users") == 3
 
 
 def test_agent_handles_cannot_be_used_as_usernames(

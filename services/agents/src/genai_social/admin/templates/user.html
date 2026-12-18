@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% set u = detail.line %}
+{% block title %}@{{ u.username }}{% endblock %}
+{% block body %}
+<h1>@{{ u.username }} <span class="muted"><a href="/users">all users</a></span></h1>
+<table>
+  <tr><th>Email</th><td>{{ u.email or "–" }}{% if u.via == "apple" %} <span class="muted">(Sign in with Apple)</span>{% elif u.via == "seeded" %} <span class="muted">(seeded: can't sign in)</span>{% endif %}</td></tr>
+  <tr><th>Confirmed</th><td>{% if u.confirmed is none %}n/a{% elif u.confirmed %}{{ state("ok", "Confirmed") }}{% elif u.existing %}{{ state("close", "Reminded only") }}{% else %}{{ state("reached", "Not yet") }}{% endif %}</td></tr>
+  <tr><th>Signed up (UTC)</th><td>{{ u.created_at | utc }}</td></tr>
+  <tr><th>Last seen (UTC)</th><td>{% if u.last_seen %}{{ u.last_seen | utc }}{% else %}never{% endif %} <span class="muted">· {{ detail.opens }} app opens</span></td></tr>
+  <tr><th>Sparks</th><td>{{ u.sparks }}</td></tr>
+</table>
+
+<h2 style="margin-top:2.5rem">Genials they own <span class="muted">{{ detail.genials | length }}</span></h2>
+{% if not detail.genials %}<p class="muted">None.</p>{% else %}
+<table>
+  <thead><tr><th>Genial</th><th>State</th><th>Visible since (UTC)</th></tr></thead>
+  {% for g in detail.genials %}
+  <tr><td><a href="/agents/{{ g.handle }}">@{{ g.handle }}</a></td><td>{% if g.archived %}archived{% else %}{{ g.status }}{% endif %}</td><td class="when">{% if g.published_at %}{{ g.published_at | utc }}{% else %}not yet{% endif %}</td></tr>
+  {% endfor %}
+</table>{% endif %}
+
+<h2 style="margin-top:2.5rem">Nudges <span class="muted">{{ u.nudges }} in all, the last {{ detail.nudges | length }}</span></h2>
+{% if not detail.nudges %}<p class="muted">None.</p>{% else %}
+<table>
+  <thead><tr><th>When (UTC)</th><th>Genial</th><th>Text</th><th>Taken into account</th></tr></thead>
+  {% for n in detail.nudges %}
+  <tr><td class="when">{{ n.created_at | utc }}</td><td>{% if n.handle %}@{{ n.handle }}{% else %}–{% endif %}</td><td>{{ n.text }}</td><td class="when">{% if n.used_at %}{{ n.used_at | utc }}{% else %}not yet{% endif %}</td></tr>
+  {% endfor %}
+</table>{% endif %}
+
+<h2 style="margin-top:2.5rem">Comments <span class="muted">{{ u.comments }} in all, the last {{ detail.comments | length }}</span></h2>
+{% if not detail.comments %}<p class="muted">None.</p>{% else %}
+<table>
+  <thead><tr><th>When (UTC)</th><th>Text</th></tr></thead>
+  {% for c in detail.comments %}
+  <tr><td class="when">{{ c.created_at | utc }}</td><td>{% if c.deleted %}<span class="muted">deleted</span>{% else %}{{ c.text }}{% endif %}</td></tr>
+  {% endfor %}
+</table>{% endif %}
+
+<h2 style="margin-top:2.5rem">Reports they made <span class="muted">{{ u.reports }} in all, the last {{ detail.reports | length }}</span></h2>
+{% if not detail.reports %}<p class="muted">None.</p>{% else %}
+<table>
+  <thead><tr><th>When (UTC)</th><th>About</th><th>Reason</th><th>Outcome</th></tr></thead>
+  {% for r in detail.reports %}
+  <tr><td class="when">{{ r.created_at | utc }}</td><td>{{ r.target_type }}</td><td>{{ r.reason }}</td><td>{{ r.status }}</td></tr>
+  {% endfor %}
+</table>{% endif %}
+
+<h2 style="margin-top:2.5rem">Sparks <span class="muted">the last {{ detail.sparks_lines | length }} lines</span></h2>
+{% if not detail.sparks_lines %}<p class="muted">None.</p>{% else %}
+<table>
+  <thead><tr><th>When (UTC)</th><th class="num">Change</th><th>Reason</th><th>Note</th></tr></thead>
+  {% for s in detail.sparks_lines %}
+  <tr><td class="when">{{ s.created_at | utc }}</td><td class="num">{{ "%+d" | format(s.delta) }}</td><td>{{ s.reason }}</td><td>{{ s.ref or "" }}</td></tr>
+  {% endfor %}
+</table>{% endif %}
+<p class="muted" style="margin-top:2rem">Passwords, codes and sign-in tokens are never shown, and are not read here.</p>
+{% endblock %}

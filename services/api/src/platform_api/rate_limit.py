@@ -20,6 +20,8 @@ LIMITS = {
     "signup": 10,
     "config": 60,
     "login": 10,
+    "forgot": 5,  # each may send an email
+    "reset": 10,
     # By user or device:
     "comment": 20,
     "username": 5,  # each change is judged: a paid call
@@ -31,6 +33,10 @@ LIMITS = {
     "appeal": 5,
     "push_token": 60,  # on every sign-in and token change: rarely
     "sparks": 30,  # buying and spending: cheap, but each writes the ledger
+    "email_code": 5,  # each may send an email
+    "email_change": 5,
+    "email_confirm": 10,
+    "password_change": 5,
     "nudge": 10,  # each text is judged: a paid call
     "spawn_action": 30,  # try again, pick: cheap, but each moves the pipeline
 }

@@ -114,6 +114,47 @@ class Settings(BaseSettings):
     """A blocked comment posted again within this long is blocked again without a new
     call, and counts once."""
 
+    email_backend: Literal["fake", "resend"] = "fake"
+    """API_EMAIL_BACKEND (ADR 0060): "fake" keeps emails in memory and sends nothing
+    (development and tests); "resend" sends them through Resend and needs
+    API_RESEND_API_KEY. On a server with "fake", no code ever arrives."""
+
+    resend_api_key: SecretStr | None = None
+    """API_RESEND_API_KEY. Never printed or logged."""
+
+    email_from: str = "Genials <no-reply@genialsocial.app>"
+    """API_EMAIL_FROM: the sender; its domain must be verified at Resend."""
+
+    email_timeout_s: float = Field(default=5.0, gt=0, le=30)
+    """API_EMAIL_TIMEOUT_S: past this, a send counts as failed."""
+
+    require_confirmed_email: bool = True
+    """API_REQUIRE_CONFIRMED_EMAIL: whether an account made after confirmation came must
+    confirm its email to comment, nudge or spawn (`403 email_not_confirmed`). Off, nobody is
+    refused (a deploy before the email domain works). Accounts that existed before are never
+    refused, whatever this says."""
+
+    email_daily_cap: int = Field(default=100, ge=1)
+    """API_EMAIL_DAILY_CAP: emails sent in 24 hours, all kinds (Resend's free plan allows
+    100 a day). Above it nothing is sent, and a request that asked for a code says
+    `429 rate_limited`."""
+
+    unconfirmed_ttl_hours: int = Field(default=48, ge=1)
+    """API_UNCONFIRMED_TTL_HOURS: an account that must confirm and hasn't is erased after
+    this long, its username freed. Accounts that existed before confirmation are never."""
+
+    sweep_interval_s: int = Field(default=3600, ge=0)
+    """API_SWEEP_INTERVAL_S: how often that and the old codes are swept; 0 turns it off."""
+
+    apple_client_ids: str = ""
+    """API_APPLE_CLIENT_IDS: what Apple's ID tokens must be made for, separated by commas:
+    the app's bundle id, and `host.exp.Exponent` for Expo Go. Empty turns Sign in with
+    Apple off (`method: oauth` is refused with a 422)."""
+
+    email_log_fake: bool = False
+    """API_EMAIL_LOG_FAKE: the fake sender logs whole emails, codes included, so a
+    developer can read them. Only scripts/dev-up.sh turns it on; never on a server."""
+
     spawns_paused: bool = False
     """API_SPAWNS_PAUSED: a second kill switch, in the environment. While true,
     `POST /spawn/genials` answers `503 spawns_paused` before it judges or keeps anything,
@@ -141,6 +182,10 @@ class Settings(BaseSettings):
     spawn_link_ttl_s: int = Field(default=600, gt=0)
     """How long a link to a candidate's file works (ADR 0015's short-lived links)."""
 
+    @property
+    def apple_audiences(self) -> tuple[str, ...]:
+        return tuple(i.strip() for i in self.apple_client_ids.split(",") if i.strip())
+
     def check(self) -> None:
         """Raise InvalidConfiguration if the API can't run with these settings."""
         if self.moderation_backend == "remote" and not (
@@ -150,6 +195,12 @@ class Settings(BaseSettings):
                 "API_MODERATION_BACKEND=remote needs API_MODERATION_URL and "
                 "API_MODERATION_TOKEN"
             )
+        if self.email_backend == "resend" and not self.resend_api_key:
+            raise InvalidConfiguration(
+                "API_EMAIL_BACKEND=resend needs API_RESEND_API_KEY"
+            )
+        if "@" not in self.email_from or len(self.email_from) > 200:
+            raise InvalidConfiguration("API_EMAIL_FROM must be a sender address")
         keys = (self.s3_access_key_id, self.s3_secret_access_key)
         if any(keys) and not (
             all(keys) and self.s3_endpoint and self.s3_private_bucket

@@ -4,7 +4,7 @@ from collections import Counter
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from genai_social.db.agent_tables import MusicBankRow, MusicBankUseRow
@@ -17,7 +17,7 @@ from genai_social.music.choice import BankUsed
 def _track(row: MusicBankRow) -> BankTrack:
     return BankTrack(
         id=row.id, mood=row.mood, source_name=row.source_name, sha256=row.sha256,
-        media_uri=row.media_uri, created_at=row.created_at,
+        media_uri=row.media_uri, created_at=row.created_at, energy=row.energy,
         analysis=Analysis(
             seconds=float(row.seconds), bpm=float(row.bpm), phase_s=float(row.phase_s),
             lufs=float(row.lufs), true_peak_db=float(row.true_peak_db), bar_db=tuple(row.bar_db),
@@ -59,10 +59,22 @@ class PostgresBankStore:
                     phase_s=Decimal(str(a.phase_s)), lufs=Decimal(str(a.lufs)),
                     true_peak_db=Decimal(str(a.true_peak_db)), bar_db=list(a.bar_db),
                     strong=[list(s) for s in a.strong], starts=list(a.starts),
+                    energy=track.energy,
                 )
                 .on_conflict_do_nothing(index_elements=["sha256"])
                 .returning(MusicBankRow.id)
             )  # fmt: skip
+            return done.scalar_one_or_none() is not None
+
+    async def set_energy(self, sha256: str, energy: str) -> bool:
+        """The owner's override for a track already in the bank. False if there is none."""
+        async with self._sessions.begin() as session:
+            done = await session.execute(
+                update(MusicBankRow)
+                .where(MusicBankRow.sha256 == sha256)
+                .values(energy=energy)
+                .returning(MusicBankRow.id)
+            )
             return done.scalar_one_or_none() is not None
 
     async def remove(self, track_id: UUID) -> None:

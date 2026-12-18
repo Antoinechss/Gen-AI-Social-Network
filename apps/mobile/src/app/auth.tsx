@@ -23,7 +23,7 @@ const MODES = [
  * the device's history moves to the account. OAuth (Apple + Google together) later.
  */
 export default function AuthScreen() {
-  const params = useLocalSearchParams<{ mode?: Mode }>();
+  const params = useLocalSearchParams<{ mode?: Mode; expired?: string }>();
   const [mode, setMode] = useState<Mode>(params.mode === 'login' ? 'login' : 'signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,6 +51,11 @@ export default function AuthScreen() {
           save, follow and report.
         </Text>
       </View>
+      {params.expired ? (
+        <Text accessibilityRole="alert" style={styles.center}>
+          {`Your session for @${params.expired} has ended. Log in again to use it.`}
+        </Text>
+      ) : null}
       <View style={styles.tabs}>
         <TopTabs tabs={MODES} value={mode} onChange={setMode} />
       </View>

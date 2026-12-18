@@ -80,7 +80,7 @@ def test_access_tokens_reject_other_algorithms_issuers_and_kinds() -> None:
     valid["exp"] = 9_999_999_999  # type: ignore[assignment]
     key = secret.get_secret_value()
     forged = [
-        jwt.encode(valid, None, algorithm="none"),
+        jwt.encode(valid, None, algorithm="none"),  # type: ignore[arg-type]
         jwt.encode(valid, key, algorithm="HS512"),
         jwt.encode(valid | {"iss": "someone-else"}, key, algorithm="HS256"),
         jwt.encode(valid | {"kind": "admin"}, key, algorithm="HS256"),

@@ -81,7 +81,12 @@ export const userSession: StoredSession = {
 };
 
 export function resetAuth(session: StoredSession | null = null) {
-  useAuthStore.setState({ status: session ? 'ready' : 'loading', session, signInPrompt: null });
+  useAuthStore.setState({
+    status: session ? 'ready' : 'loading',
+    session,
+    accounts: [],
+    signInPrompt: null,
+  });
 }
 
 const testQueryClients: QueryClient[] = [];

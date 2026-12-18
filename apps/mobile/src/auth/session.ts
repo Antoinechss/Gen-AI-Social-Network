@@ -36,7 +36,13 @@ function userSession(tokens: TokenPair, user: PublicUser): StoredSession {
 async function applySession(session: StoredSession): Promise<StoredSession> {
   await tokenStorage.saveSession(session);
   useAuthStore.getState().setSession(session);
+  if (session.kind === 'user') await syncAccounts();
   return session;
+}
+
+/** Reads the kept accounts into the store, for the screens that list them. */
+async function syncAccounts(): Promise<void> {
+  useAuthStore.getState().setAccounts(await tokenStorage.loadAccounts());
 }
 
 function clientPlatform(): 'ios' | 'android' | 'web' {
@@ -65,8 +71,12 @@ export async function bootstrapSession(): Promise<void> {
   setStatus('loading');
   try {
     const stored = await tokenStorage.loadSession();
-    if (stored) setSession(stored);
-    else await startAnonymousSession();
+    if (stored) {
+      setSession(stored);
+      // A phone signed in before accounts existed: its person becomes the first account.
+      if (stored.kind === 'user') await tokenStorage.saveAccount(stored);
+      await syncAccounts();
+    } else await startAnonymousSession();
     setStatus('ready');
   } catch (error) {
     console.warn('Session bootstrap failed', error);
@@ -153,7 +163,7 @@ export async function updateStoredUser(user: PublicUser): Promise<void> {
 
 /** Best effort: this phone stops getting the person's pushes (the next person to use it gets
  * nothing meant for them). After `DELETE /me` the server dropped them already. */
-async function removePushToken(accessToken: string): Promise<void> {
+export async function removePushToken(accessToken: string): Promise<void> {
   try {
     const stored = await loadToken();
     if (stored) {
@@ -167,25 +177,100 @@ async function removePushToken(accessToken: string): Promise<void> {
   }
 }
 
+/** Revokes a session server-side, best effort: a rejected access token is renewed once. */
+async function revoke(session: StoredSession): Promise<void> {
+  const send = (accessToken: string, refreshToken: string) =>
+    authApi.POST('/auth/logout', {
+      body: { refresh_token: refreshToken },
+      headers: bearer(accessToken),
+    });
+  try {
+    const first = await send(session.accessToken, session.refreshToken);
+    if (first.response.status !== 401 || session.kind !== 'user') return;
+    // The access token may have expired (a kept account is not in use): renew it, then revoke.
+    const data = await unwrap(
+      authApi.POST('/auth/refresh', { body: { refresh_token: session.refreshToken } }),
+    );
+    await send(data.tokens.access_token, data.tokens.refresh_token);
+  } catch (error) {
+    console.warn('Logout request failed', error);
+  }
+}
+
+export type SwitchResult = 'switched' | 'expired' | 'failed';
+
 /**
- * Revoke the session server-side (best effort) and continue as a new anonymous
- * device. After `DELETE /me` the server already revoked it: pass `revoke: false`.
+ * Makes a kept account the one in use. Its refresh token is used (and replaced) first: if that is
+ * rejected the account has expired and must sign in again (`expired`); if the server can't be
+ * reached nothing changes (`failed`). Everything that depends on who is signed in follows the
+ * change of identity (the root layout resets the cache and the saved feed).
  */
-export async function signOut({ revoke = true }: { revoke?: boolean } = {}): Promise<void> {
+export async function switchAccount(id: string): Promise<SwitchResult> {
+  const current = useAuthStore.getState().session;
+  if (current?.kind === 'user' && current.user.id === id) return 'switched';
+  const target = await tokenStorage.loadAccount(id);
+  if (!target) return 'expired';
+  let next: StoredSession;
+  try {
+    const data = await unwrap(
+      authApi.POST('/auth/refresh', { body: { refresh_token: target.refreshToken } }),
+    );
+    if (data.kind !== 'user') return 'expired';
+    next = userSession(data.tokens, data.user);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return 'expired';
+    console.warn('Switching account failed', error);
+    return 'failed';
+  }
+  // This phone stops getting the previous account's pushes; the next one's follow the change.
+  if (current?.kind === 'user') await removePushToken(current.accessToken);
+  await applySession(next);
+  return 'switched';
+}
+
+/** Continues as the account used last, or as a new anonymous device if there is none to use. */
+async function continueAfterSignOut(): Promise<void> {
+  for (const account of useAuthStore.getState().accounts) {
+    if ((await switchAccount(account.id)) === 'switched') return;
+  }
+  await startAnonymousSession();
+}
+
+/**
+ * Signs out the account in use only: revoke its session server-side (best effort), forget it, and
+ * continue as the next kept account, or as a new anonymous device. After `DELETE /me` the
+ * server already revoked it: pass `revoke: false`.
+ */
+export async function signOut({
+  revoke: revokeIt = true,
+}: { revoke?: boolean } = {}): Promise<void> {
   const session = useAuthStore.getState().session;
-  if (revoke && session) {
+  if (revokeIt && session) {
     await removePushToken(session.accessToken);
-    try {
-      await authApi.POST('/auth/logout', {
-        body: { refresh_token: session.refreshToken },
-        headers: bearer(session.accessToken),
-      });
-    } catch (error) {
-      console.warn('Logout request failed', error);
-    }
+    await revoke(session);
   }
   await clearToken().catch(() => undefined);
+  if (session?.kind === 'user') await tokenStorage.removeAccount(session.user.id);
   await tokenStorage.clearSession();
   useAuthStore.getState().setSession(null);
+  await syncAccounts();
+  await continueAfterSignOut();
+}
+
+/** Signs out of every account on this phone, then continues as a new anonymous device. */
+export async function signOutAll(): Promise<void> {
+  const session = useAuthStore.getState().session;
+  if (session) await removePushToken(session.accessToken);
+  if (session) await revoke(session);
+  for (const account of await tokenStorage.loadAccounts()) {
+    if (session?.kind === 'user' && session.user.id === account.id) continue;
+    const kept = await tokenStorage.loadAccount(account.id);
+    if (kept) await revoke(kept);
+  }
+  await clearToken().catch(() => undefined);
+  await tokenStorage.clearAccounts();
+  await tokenStorage.clearSession();
+  useAuthStore.getState().setSession(null);
+  await syncAccounts();
   await startAnonymousSession();
 }

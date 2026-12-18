@@ -11,6 +11,7 @@ from typing import Any, ClassVar
 from uuid import UUID
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     ColumnElement,
     DateTime,
@@ -249,6 +250,8 @@ class UserRow(Base):
     id: Mapped[UUID] = _id()
     username: Mapped[str] = mapped_column(String(30))
     created_at: Mapped[datetime] = _created_at()
+    tokens_valid_after: Mapped[datetime | None]
+    """Access tokens issued before this second are refused (ADR 0060)."""
 
 
 class UserCredentialsRow(Base):
@@ -257,6 +260,44 @@ class UserCredentialsRow(Base):
     user_id: Mapped[UUID] = _id()
     email: Mapped[str] = mapped_column(String(320))
     password_hash: Mapped[str]
+    email_confirmed_at: Mapped[datetime | None]
+    confirmation_required: Mapped[bool] = mapped_column(server_default=true())
+    """False for accounts that existed before confirmation did: only reminded."""
+    reminded_at: Mapped[datetime | None]
+
+
+class UserIdentityRow(Base):
+    __tablename__ = "user_identities"
+
+    provider: Mapped[str] = mapped_column(primary_key=True)
+    subject: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID]
+    email: Mapped[str | None]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class EmailCodeRow(Base):
+    __tablename__ = "email_codes"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    purpose: Mapped[str]
+    email: Mapped[str]
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    attempts: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    expires_at: Mapped[datetime]
+    consumed_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = _created_at()
+
+
+class EmailEventRow(Base):
+    __tablename__ = "email_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    kind: Mapped[str]
+    subject_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    emailed: Mapped[bool] = mapped_column(server_default="false")
+    created_at: Mapped[datetime] = _created_at()
 
 
 class DeviceRow(Base):
