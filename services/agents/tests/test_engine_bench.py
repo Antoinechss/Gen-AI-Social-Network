@@ -197,3 +197,50 @@ def test_the_page_escapes_what_people_and_models_wrote(run: RunRecord) -> None:
     for genial in run.genials:
         assert f"id='g-{genial.handle}'" in page
     assert "Scorecard" in page and "Canned model" in page
+
+
+# --- Play mode ---
+
+
+def test_play_mode_comments_nudges_and_moves_time_on() -> None:
+    from tests.simulation.bench.crowd import CrowdPlan
+    from tests.simulation.bench.llm import BenchRecordingLLM
+    from tests.simulation.bench.play import Play
+    from tests.simulation.bench.sim import BenchSimulation
+
+    persona = asyncio.run(
+        chars.write_character(
+            "yanis", load_form(str(chars.FORMS / "yanis.toml")).form, FakeSpawnLLM()
+        )
+    )
+    llm = BenchRecordingLLM()
+    sim = BenchSimulation([persona], llm=llm, crowd_llm=llm, plan=CrowdPlan(3))
+    play = Play(sim, "yanis", seed=3, real=False)
+
+    async def session() -> list[list[str]]:
+        said = []
+        async with sim.opened():
+            for line in (
+                "c lou hello",
+                "d",
+                'c lou "is the sous-chef job yours?"',
+                "n Show us the kitchen before service.",
+                "d",
+                "r 1 marc same question",
+                "story",
+                "nope",
+            ):
+                said.append(await play.step(line))
+        return said
+
+    said = asyncio.run(session())
+    assert said[0] == ["no post yet: move on a day first (d)"]
+    assert said[1][0] == "=== @yanis, day 1 ==="
+    assert any("is the sous-chef job yours?" in line for line in said[4])
+    assert any("from the nudge: Show us the kitchen" in line for line in said[4])
+    assert said[5][0].startswith("@marc answered")
+    assert said[6][0] == "the story now:"
+    assert said[7] == ["unknown command 'nope': type help"]
+    assert sim.day_count == 2
+    with pytest.raises(SystemExit):
+        asyncio.run(play.step("q"))
