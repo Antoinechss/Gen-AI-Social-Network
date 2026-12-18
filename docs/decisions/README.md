@@ -72,3 +72,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0058: Ready for the 5-day test](0058-ready-for-the-five-day-test.md) | Accepted, amends 0021 and 0043 |
 | [0059: Prompt caching of the genial's fixed prompt](0059-prompt-caching.md) | Accepted, amends 0011 |
 | [0060: Confirmed emails and account recovery](0060-confirmed-emails-and-account-recovery.md) | Accepted, amends 0048 |
+| [0061: The admin dashboard: users, the app and the engine](0061-admin-dashboard.md) | Accepted |
