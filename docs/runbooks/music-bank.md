@@ -64,3 +64,26 @@ goes out without music.
 
 It never copies a track to the public bucket, never prints a setting, never calls a paid
 service. A refused file stays where it is.
+
+## Lighter videos (ADR 0057)
+
+Every video is encoded once for phones as the very last step (after the music): H.264, at most
+720 px wide, the slow preset, about CRF 24 with a 2.5 Mbps ceiling, AAC 128k, faststart. Kling's
+originals are 6 to 9 Mbps (20 to 27 MB for 25 s); the encode gives about 1.4 Mbps. The original
+stays in the private bucket; the encoded file (a new name) is the one that is published, with
+`Cache-Control: public, max-age=31536000, immutable` (public bucket and the API's own media route).
+`GENAI_VIDEO_ENCODE=false` turns it off. An encode that fails, saves less than 10% or looks less
+like the original than SSIM 0.95 is not used: the video goes out as it was. All in `[encode]` of
+`config/media.toml`.
+
+Videos that already exist (Elias's intro and the posts that are published or waiting for review):
+
+```bash
+./compose.sh run --rm tools python -m genai_social.media reencode            # a dry run: sizes before and after
+./compose.sh run --rm tools python -m genai_social.media reencode --apply    # replace them, then sync
+./compose.sh run --rm tools python -m genai_social.media reencode --apply --limit 1   # try one first
+```
+
+Free (ffmpeg, no paid call) and repeatable: a video already encoded is skipped. With `--apply` the
+post gets the new file, the public bucket is synced (the old public copy is removed, the original
+stays private).
