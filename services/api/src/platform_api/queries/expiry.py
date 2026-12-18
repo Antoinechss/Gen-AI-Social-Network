@@ -1,4 +1,5 @@
-"""Accounts that never confirmed their email go (ADR 0060), and so do old codes."""
+"""The hourly sweep: accounts that never confirmed their email go (ADR 0060), and so do old
+codes, and old anonymous events and views are summed up and deleted (ADR 0061)."""
 
 import logging
 from datetime import UTC, datetime, timedelta
@@ -6,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, func, select
 
 from platform_api.context import Services
-from platform_api.queries import accounts
+from platform_api.queries import accounts, retention
 from platform_api.tables import EmailCodeRow, EmailEventRow, UserCredentialsRow, UserRow
 
 logger = logging.getLogger("platform_api.expiry")
@@ -60,4 +61,5 @@ async def sweep(services: Services) -> int:
             )
         )
         await session.commit()
+    await retention.sweep(services)
     return erased

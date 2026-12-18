@@ -1,26 +1,35 @@
 """Turns real engagement into post_metrics snapshots, which agents observe, and thins
 out old ones."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
     DateTime,
+    Numeric,
     Subquery,
     case,
+    cast,
     delete,
     exists,
     func,
     literal,
     select,
+    union_all,
 )
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql.dml import ReturningDelete, ReturningInsert
 
-from genai_social.db.api_tables import ReactionRow, SaveRow, ShareLinkRow, ViewRow
+from genai_social.db.api_tables import (
+    ReactionRow,
+    SaveRow,
+    ShareLinkRow,
+    ViewDayRow,
+    ViewRow,
+)
 from genai_social.db.platform_tables import CommentRow, PostMetricsRow, PostRow
 
 COMPLETED = 0.9
@@ -31,6 +40,43 @@ end of a 5 s video may only have reported 4.5 s."""
 
 HOURLY_AFTER = timedelta(hours=24)
 DAILY_AFTER = timedelta(days=7)
+
+
+def _view_totals(at: datetime) -> Subquery:
+    """Per post: how many views, the average watch time and the share watched to the end,
+    over the views kept and the daily sums of the deleted ones (anonymous devices' views
+    older than 90 days: `view_days`, ADR 0061), so deleting them never lowers a total."""
+    reached_end = case((ViewRow.completion >= COMPLETED, 1), else_=0)
+    kept = (
+        select(
+            ViewRow.post_id.label("post_id"),
+            func.count().label("n"),
+            func.sum(ViewRow.watch_time_ms).label("watch"),
+            func.sum(reached_end).label("ended"),
+        )
+        .where(ViewRow.created_at <= at)
+        .group_by(ViewRow.post_id)
+    )
+    summed = select(
+        ViewDayRow.post_id,
+        ViewDayRow.views,
+        ViewDayRow.watch_time_ms,
+        ViewDayRow.completed,
+    ).where(ViewDayRow.day <= at.astimezone(UTC).date())
+    both = union_all(kept, summed).subquery()
+    n = cast(func.sum(both.c.n), Numeric)
+    watch = cast(func.sum(both.c.watch), Numeric)
+    ended = cast(func.sum(both.c.ended), Numeric)
+    return (
+        select(
+            both.c.post_id,
+            n.label("total"),
+            func.round(watch / n / 1000, 1).label("watch_time"),
+            func.round(ended / n, 3).label("completion"),
+        )
+        .group_by(both.c.post_id)
+        .subquery()
+    )
 
 
 def capture_statement(at: datetime) -> ReturningInsert[UUID]:
@@ -56,13 +102,7 @@ def capture_statement(at: datetime) -> ReturningInsert[UUID]:
         )
 
     count = func.count().label("total")
-    reached_end = case((ViewRow.completion >= COMPLETED, 1), else_=0)
-    views = per_post(
-        ViewRow,
-        count,
-        func.round(func.avg(ViewRow.watch_time_ms) / 1000, 1).label("watch_time"),
-        func.round(func.avg(reached_end), 3).label("completion"),
-    )
+    views = _view_totals(at)
     reactions = per_post(
         ReactionRow,
         func.count().filter(ReactionRow.type == "like").label("likes"),
