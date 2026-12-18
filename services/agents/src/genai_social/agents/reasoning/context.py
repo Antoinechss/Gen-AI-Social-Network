@@ -47,6 +47,8 @@ class IdeaHint(BaseModel):
     id: UUID
     theme: str
     text: str
+    people: int = 1
+    """How many people raised it."""
 
 
 class PipelineContext(BaseModel):

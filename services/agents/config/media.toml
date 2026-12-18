@@ -17,6 +17,10 @@ words_per_second = 3.2
 speech_share_max = 0.6
 spoken_words_per_second = 2.7
 min_silent_shots = 1
+# That silent shot is the video's breath (ADR 0057): it lasts this long (seconds), and something happens
+# in it (an action or a reaction, not a still picture). With no narration the whole video is silent.
+silent_shot_min_s = 3
+silent_shot_max_s = 5
 # How every spoken line is delivered, sent in each speaking shot's prompt (a line of its own, after
 # the words, so Kling's `@Element1 says: "..."` stays as it is). Every voice is fast and engaging
 # (ADR 0052): models exaggerate low, slow or calm into sleepy speech (the first real spawn's
@@ -96,3 +100,19 @@ video_with_references = "kwaivgi/kling-v3-omni-video"
 max_prompt_chars = 2500
 output_hosts = ["replicate.delivery"]
 video_aspect_ratios = { "9:16" = "9:16", "16:9" = "16:9", "1:1" = "1:1" }
+
+# Published videos are encoded once for phones, as the very last step after the music mix (ADR 0057):
+# Kling's originals are 6 to 9 Mbps (20 to 27 MB for 25 s). On our own clips this gives about 1.4 Mbps
+# at SSIM 0.98. The original is kept privately; the encoded file is the one that is published.
+[encode]
+max_width_portrait = 720
+max_width_landscape = 1280
+preset = "slow"
+crf = 24
+maxrate_kbps = 2500
+bufsize_kbps = 5000
+audio_kbps = 128
+# An encode that doesn't save at least this share of the file is not used (the original stays).
+min_saving = 0.1
+# And one that looks less like the original than this (SSIM, 1 is identical) is not used either.
+min_ssim = 0.95

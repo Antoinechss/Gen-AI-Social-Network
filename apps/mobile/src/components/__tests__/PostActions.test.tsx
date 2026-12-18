@@ -111,9 +111,10 @@ describe('PostActions over media', () => {
     const icons = screen.getAllByTestId('action-icon');
     expect(icons).toHaveLength(6);
     for (const icon of icons) expect(icon).toHaveStyle(mediaShadow.icon);
-    for (const count of ['10', '2', '5', '3', '1']) {
-      expect(screen.getByText(count)).toHaveStyle(mediaShadow.text);
-    }
+    // Each digit is drawn in its own place (so it can roll), and each carries the shadow.
+    const digits = screen.getAllByText(/^\d$/);
+    expect(digits.map((digit) => digit.props.children).join('')).toBe('102531');
+    for (const digit of digits) expect(digit).toHaveStyle(mediaShadow.text);
   });
 });
 

@@ -4,6 +4,8 @@ doesn't always end with a question, and it brings in no new number or name."""
 import re
 from collections.abc import Sequence
 
+from genai_social.agents.reasoning.repetition import rare_words
+
 RECENT_REPLIES = 10
 """How many of the genial's latest replies a new one is compared with."""
 SAME_OPENING = 2
@@ -61,3 +63,9 @@ def new_detail(text: str, sources: str) -> bool:
     times = (re.sub(r"\s", "", t) for t in _CLOCK.findall(text.casefold()))
     names = (name.casefold() for _, name in _TITLED.findall(text))
     return any(t not in known for t in times) or any(n not in known for n in names)
+
+
+def echoes(now: str, before: str) -> bool:
+    """Whether a comment is about what an earlier one, by someone else, was about: they share
+    a word that says what it is about ("the sister thing")."""
+    return bool(rare_words(now) & rare_words(before))

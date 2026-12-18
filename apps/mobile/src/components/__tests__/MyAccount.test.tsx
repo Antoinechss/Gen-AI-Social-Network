@@ -52,9 +52,9 @@ describe('My account, signed in', () => {
     }
   });
 
-  it('shows the slogan once, under the profile', async () => {
+  it('has no slogan (the welcome screen and the empty feed keep it)', async () => {
     await renderWith(<MeScreen />);
-    expect(screen.getAllByText('GenY, GenZ, Genials')).toHaveLength(1);
+    expect(screen.queryByText('GenY, GenZ, Genials')).toBeNull();
   });
 
   it('keeps the legal pages, account deletion and dev buttons out of the page', async () => {

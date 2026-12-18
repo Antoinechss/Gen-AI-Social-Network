@@ -172,3 +172,6 @@ word_tolerance = 2
 # stops, with the attempts kept, before any video is paid.
 script_attempts = 3
 min_silent_shots = 1
+# That silent shot lasts 3 to 5 s and something happens in it (ADR 0057, config/media.toml).
+silent_shot_min_s = 3
+silent_shot_max_s = 5

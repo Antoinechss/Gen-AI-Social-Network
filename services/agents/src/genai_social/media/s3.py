@@ -30,8 +30,10 @@ from genai_social.media.storage import (
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
-CACHE_CONTROL = "public, max-age=3600"
-"""A file never changes, but a removed post's must not stay cached for long."""
+CACHE_CONTROL = "public, max-age=31536000, immutable"
+"""Public files never change under their name (a UUID, ADR 0018): phones and the CDN keep them for
+a year (ADR 0057). A removed post's file is purged from the CDN; a phone that already has it keeps
+it until the app drops its own cache."""
 THUMBNAILS = "thumbnails/"
 """Public keys of videos' still images: thumbnails/<name>.jpg."""
 CACHE_FOR_S = 24 * 3600

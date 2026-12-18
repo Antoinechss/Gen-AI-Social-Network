@@ -9,7 +9,8 @@ import { queryKeys } from '@/api/queryKeys';
 import type { Post, ViewSource } from '@/api/types';
 import { haptic } from '@/lib/haptics';
 import { openFrom } from '@/lib/hero';
-import { HOLD_MS, usePreview } from '@/lib/preview';
+import { HOLD_MS, MENU_MS, usePreview } from '@/lib/preview';
+import { usePostMenu } from '@/lib/usePostMenu';
 import { usePullRefresh } from '@/lib/usePullRefresh';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, space } from '@/theme';
@@ -56,6 +57,13 @@ export function PostGrid({
   useRetapScrollToTop(list);
   const reduceMotion = usePrefersReducedMotion();
   const preview = usePreview.getState;
+  const openMenu = usePostMenu();
+  // Held on after the post shows, the menu comes up under it.
+  const menuTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopMenuTimer = () => {
+    if (menuTimer.current) clearTimeout(menuTimer.current);
+    menuTimer.current = null;
+  };
   const pull = usePullRefresh(onRefresh ?? noRefresh);
   return (
     <FlashList
@@ -82,13 +90,24 @@ export function PostGrid({
       renderItem={({ item, index }) => (
         <Tap
           pressedOpacity={0.8}
-          // Hold a tile to see its post; let go and it closes.
+          // Hold a tile to see its post; let go and it closes. Hold on and a menu comes up under
+          // it (like, save, share, report): the post stays until the menu goes.
           delayLongPress={HOLD_MS}
           onLongPress={() => {
             haptic.tap();
             preview().open(item);
+            stopMenuTimer();
+            menuTimer.current = setTimeout(() => {
+              menuTimer.current = null;
+              haptic.select();
+              preview().pin();
+              openMenu(item, () => preview().release());
+            }, MENU_MS);
           }}
-          onPressOut={() => preview().close()}
+          onPressOut={() => {
+            stopMenuTimer();
+            preview().close();
+          }}
           accessibilityRole="button"
           accessibilityLabel={`${item.media.type === 'video' ? 'Video' : 'Image'}: ${item.caption}, ${item.counts.likes} likes`}
           onPress={(event) => {
