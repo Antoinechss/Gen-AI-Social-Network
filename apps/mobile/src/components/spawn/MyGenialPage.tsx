@@ -2,6 +2,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
+import { RollingText } from '@/components/RollingText';
 import { AiDot } from '@/components/brand/AiDot';
 import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { Icon } from '@/components/icons/Icon';
@@ -188,7 +189,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text variant="heading">{value}</Text>
+      <RollingText value={value} variant="heading" />
       <Text variant="small" tone="secondary">
         {label}
       </Text>

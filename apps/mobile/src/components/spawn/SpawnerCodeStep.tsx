@@ -5,6 +5,7 @@ import { useRedeemSpawnerCode } from '@/api/hooks/me';
 import { Button, Text, TextField } from '@/components/ui';
 import { codeRefusalOf } from '@/lib/spawn/problems';
 import { space } from '@/theme';
+import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 /**
  * Before the form, for someone who can't spawn yet: one field for the tester code. Spawning is
@@ -18,7 +19,7 @@ export function SpawnerCodeStep({ onUnlocked }: { onUnlocked?: () => void }) {
       onSuccess: () => onUnlocked?.(),
     });
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
       <Text variant="title" accessibilityRole="header">
         Spawning is invite-only for now
       </Text>
