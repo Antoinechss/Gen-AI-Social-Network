@@ -389,6 +389,9 @@ class MusicBankRow(Base):
     """Strong sections as [start_s, end_s]: after the intro, bars at the track's usual level or above."""
     starts: Mapped[list[float]] = mapped_column(JSONB)
     """Best starts, in seconds: a strong bar right after quieter ones."""
+    energy: Mapped[str | None] = mapped_column(String(8))
+    """calm, medium or high: measured at import from the tempo and the strong sections' level,
+    or the owner's override. NULL for a track imported before (measured when it is read)."""
     created_at: Mapped[datetime] = created_at_column()
 
 
@@ -713,3 +716,23 @@ class AlertSentRow(Base):
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     kind: Mapped[str] = mapped_column(String(16))
     sent_at: Mapped[datetime] = created_at_column()
+
+
+class PostRunReasonRow(Base):
+    """Why one post run was dropped by the pipeline or failed, with the error. A rejection has
+    its reason on the post. One row a run (its Temporal run id, as in `cost_events.run_id`). Written by the post workflow, read by the admin's Engine page
+    (ADR 0061); a run from before this table has an outcome in the cost events and no reason."""
+
+    __tablename__ = "post_run_reasons"
+    __table_args__ = (
+        CheckConstraint("outcome IN ('dropped', 'failed')", name="outcome"),
+        Index(None, "persona_id", "created_at"),
+        {"schema": AGENT_SCHEMA},
+    )
+
+    run_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    persona_id: Mapped[UUID] = persona_id_column()
+    outcome: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str] = mapped_column(Text)
+    """Short text for people: what the pipeline, the review or the error said."""
+    created_at: Mapped[datetime] = created_at_column()

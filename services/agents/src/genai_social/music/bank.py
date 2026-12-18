@@ -54,11 +54,38 @@ class BankTrack:
     media_uri: str
     analysis: Analysis
     created_at: datetime
+    energy: str | None = None
+    """calm, medium or high: measured at import, or the owner's override. None for a track
+    imported before energy existed: `energy_of` measures it then."""
 
     @property
     def info(self) -> windows.TrackInfo:
         a = self.analysis
         return windows.TrackInfo(a.seconds, a.bpm, a.phase_s, a.bar_db)
+
+
+def strong_db(analysis: Analysis) -> float:
+    """The mean level of the bars inside the strong sections (dBFS), the track's own level when
+    it plays at full strength."""
+    bars = [
+        level
+        for index, level in enumerate(analysis.bar_db)
+        if any(
+            start - 1e-3 <= analysis.phase_s + index * analysis.bar_s < end - 1e-3
+            for start, end in analysis.strong
+        )
+    ]
+    return statistics.fmean(bars) if bars else statistics.fmean(analysis.bar_db)
+
+
+def measured_energy(analysis: Analysis, config: Bank) -> str:
+    """calm, medium or high, from the tempo and the strong sections' level ([bank.energy])."""
+    return config.energy.of(analysis.bpm, strong_db(analysis))
+
+
+def energy_of(track: BankTrack, config: Bank) -> str:
+    """The track's energy: the stored one (measured at import or overridden), else measured."""
+    return track.energy or measured_energy(track.analysis, config)
 
 
 def sha256_of(path: Path) -> str:
@@ -165,6 +192,10 @@ class Candidate:
     """`new`, `known` (already in the bank) or `refused`."""
     reason: str = ""
     analysis: Analysis | None = None
+    energy: str = ""
+    """What importing it would store: measured, or the owner's override."""
+    measured: str = ""
+    """What was measured (empty for a known file, which isn't read again)."""
 
 
 def mood_folders(root: Path, config: Bank) -> tuple[dict[Path, str], list[str]]:
@@ -199,9 +230,17 @@ def scan(
                 out.append(Candidate(path, mood, digest, "known"))
                 continue
             try:
+                analysis = analyse_file(path, config)
+                energy = measured_energy(analysis, config)
                 out.append(
                     Candidate(
-                        path, mood, digest, "new", analysis=analyse_file(path, config)
+                        path,
+                        mood,
+                        digest,
+                        "new",
+                        analysis=analysis,
+                        energy=energy,
+                        measured=energy,
                     )
                 )
             except Refused as exc:

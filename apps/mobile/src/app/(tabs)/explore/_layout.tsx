@@ -1,5 +1,5 @@
 import { TabStack } from '@/components/TabStack';
 
 export default function Layout() {
-  return <TabStack title="Explore" />;
+  return <TabStack title="Explore" header={false} />;
 }

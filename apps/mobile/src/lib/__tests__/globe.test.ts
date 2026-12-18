@@ -10,6 +10,7 @@ import {
   projectionFor,
   samePlace,
   screenPoint,
+  sortPins,
   START,
   subsolarPoint,
   turn,
@@ -64,6 +65,17 @@ it('groups pins that would overlap, leaves out the far side, and zooms them apar
   expect(group?.pins.map((p) => p.agent.handle)).toEqual(['livia', 'noah']);
   const closer = facing([lisbon, bordeaux], START, size);
   expect(cluster([lisbon, bordeaux], closer, size, 44)).toHaveLength(2);
+});
+
+it('sorts pins by handle once, and groups the same from a list already sorted', () => {
+  const pins = [lisbon, bordeaux, losAngeles];
+  const sorted = sortPins(pins);
+  expect(sorted.map((p) => p.agent.handle)).toEqual(
+    [...pins.map((p) => p.agent.handle)].sort((a, b) => a.localeCompare(b)),
+  );
+  // The input is left alone, so a caller can keep its own order.
+  expect(pins[0]).toBe(lisbon);
+  expect(cluster(sorted, START, size, 44, true)).toEqual(cluster(pins, START, size, 44));
 });
 
 it('turns to a pin behind the globe', () => {

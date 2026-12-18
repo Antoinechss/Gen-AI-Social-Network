@@ -1,0 +1,85 @@
+# 0061: The admin dashboard: users, the app and the engine
+
+- **Status:** Accepted
+- **Date:** 2026-12-18
+- **Source:** the owner's admin brief of 2026-12-18; PRs: Users, App, Engine
+
+## Context
+
+The admin tool (queue, costs, stats, genials) shows the
+engine's work but nothing about the people: no list of accounts, no sign-ups, no return rate.
+The app already reports opens, closes and post views (`platform.events`, issue #102, contract
+`POST /app-events`), and every like, comment, share, nudge, report and Sparks line is
+timestamped. So the dashboard can nearly all be read from what is recorded.
+
+## Decision
+
+**Three pages in the existing admin tool** (`services/agents/src/genai_social/admin/`),
+read-only, in the same plain tables and inline-SVG charts as Stats and Costs (no script, no
+chart library):
+
+- **Users** (`/users`, `/users/{username}`): a searchable list (username or email, the 100
+  most recent sign-ups without a search) with username, email, sign-up date, confirmed or
+  not, last seen, and counts of comments, likes, nudges, genials, reports made and Sparks. A
+  user's page shows their genials, nudges, comments, reports and Sparks lines. The queries name
+  their columns: no password hash, code, token or session is ever read.
+- **App** (`/app`): daily and weekly active people, return after 1 and 7 days, sessions and
+  time spent, sign-ups per day, the most watched posts and genials, and views, likes, comments
+  and shares per day.
+- **Engine** (`/engine`): per genial, posts made and dropped and why, replies, nudges received
+  and taken into account, story changes, cost per day and per post; and the total per day
+  against the budget.
+
+**Definitions** (all days UTC; a *person* is the account, or the device while anonymous):
+- *Active* on a day: an `app_open` or `post_view` event that day. *Weekly active*: the same
+  over the 7 days ending that day.
+- *Return after N days*: of the people first seen on day D, the share seen again on D+N.
+  Only shown for days old enough to have an answer.
+- *Session*: an `app_open` with its `app_close` (same `session_id`). Its time is the gap. A
+  session with no close (the app was killed) counts but has no time; a gap over 4 hours is
+  treated as that.
+- *Last seen*: the last event of the account. *Sign-ups*: `users.created_at`, which is
+  erased with the account (a deleted account is not counted).
+- Likes and shares per day count what is kept: an unlike removes its row.
+
+**Access is unchanged and checked.** The admin listens on `127.0.0.1:8400`; `bootstrap.sh`
+publishes it to the tailnet with `tailscale serve` (never `funnel`, and a comment says so),
+Caddy has no route to it, and `scripts/alpha/check_ports.py` fails if it, or anything but
+Caddy, is reachable from outside. The token still guards every page.
+
+**Nothing new is recorded about people, and there is no third-party analytics.** Every number
+about people is computed from the rows below, on request. For the privacy policy, this is
+everything the dashboard reads about a person:
+
+| What | Where | Content | Kept |
+| --- | --- | --- | --- |
+| Account | `users`, `user_credentials`, `user_identities` | username, sign-up time, email and when it was confirmed, a password hash (never shown), a Sign in with Apple id | until the account is erased |
+| App use | `events` | `app_open` / `app_close` with a random session id, `post_view` with watch time; the account, or the random device id while anonymous; the time. No address, no device details | until the account is erased; an anonymous device's: see open points |
+| Viewing | `views` | the post, watch time, completion, where it was seen from; account or device | same |
+| Actions | `reactions`, `comments`, `follows`, `saves`, `comment_likes`, `share_links`, `genial_nudges`, `reports`, `sparks_ledger` | what, on what, when | until the account is erased (a share link outlives it, unlinked) |
+| Sign-ups | `users.created_at` | derived | derived |
+
+Derived, never stored: last seen, sessions, time spent, active people, return rates.
+
+**What is not recorded yet, and how it will be.** Why a post was dropped or a run failed: the
+pipeline knows (`PipelineResult.reason`) but only the log and the Temporal workflow keep it; the
+cost events keep the outcome alone. The Engine PR adds `agent.post_run_reasons` (one row a run:
+genial, outcome `dropped` or `failed`, a short reason, time; about the genial's work, not about
+people) and the page reads it. A rejection's reason is already on the post. The one write belongs
+to the engine's post workflow, so it is a brief for that session
+([post-run-reasons-for-engine.md](../handoff/post-run-reasons-for-engine.md)). Until it ships,
+and for older runs, the page counts the outcomes from the cost events and says "reason not
+recorded".
+
+## Consequences
+
+- The three pages need no contract change and no new dependency.
+- Last seen and the return rates are only as good as the app's events: an account whose app
+  never sent one shows "never". Anonymous history is attached to the account at sign-up (the
+  contract does it), so a person's first days are not lost.
+
+## Open points for the owner
+
+- **How long to keep `events` and `views` of anonymous devices.** Nothing deletes them today.
+  A year is a common promise in a privacy policy; deciding means a sweep like ADR 0060's.
+- The privacy policy should say what the table above says.

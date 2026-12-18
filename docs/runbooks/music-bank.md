@@ -32,6 +32,15 @@ says why a file is refused: not an MP3 or broken, under 45 s or over 10 minutes,
 steady beat, or the same file as another. Importing again changes nothing (checksums). The exit
 code is 1 when a file was refused, so a script can tell.
 
+Each file also gets an **energy** (calm, medium or high) from its tempo and the level of its
+strong sections (`[bank.energy]` in `config/music.toml`), and the dry run ends with the split per
+mood. If one is wrong, override it by name (the file name, with or without `.mp3`), in the dry
+run to check and then with `--apply`; it also works on a file already in the bank:
+
+```bash
+uv run python -m genai_social.music import ~/Music/genials-bank --energy "some track.mp3=calm"
+```
+
 ## Listen to a mix before anything is published (free)
 
 On any video you already have (Elias's intro, a post's file):
@@ -54,7 +63,8 @@ All the numbers are in `config/music.toml`: `[bank.mix]` (levels, duck, low-pass
 ## In production
 
 `GENAI_MUSIC_ENABLED=true` and `GENAI_MUSIC_SOURCE=bank` (the default). Every video, intro included,
-takes a track from the bank: none the genial used in its last 5 videos, none anyone used in the last
+takes a track of the plan's mood and energy from the bank (then the nearest energy, then the
+closest mood): none the genial used in its last 5 videos, none anyone used in the last
 3, and the closest mood when one is empty. While the bank is empty the generated music (ADR 0046)
 is used, so import before the first spawn to never pay for a track again. A mix the QA refuses is
 mixed again with the music further under the voice, then with another track; if all fail the video

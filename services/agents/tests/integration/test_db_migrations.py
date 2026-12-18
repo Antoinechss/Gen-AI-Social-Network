@@ -38,6 +38,7 @@ EXPECTED_TABLES = {
     ("agent", "video_encodes"),
     ("agent", "alerts_sent"),
     ("agent", "post_stops"),
+    ("agent", "post_run_reasons"),
     ("agent", "media_voices"),
     ("agent", "canon_facts"),
     ("agent", "memory_events"),

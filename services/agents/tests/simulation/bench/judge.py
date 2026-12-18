@@ -5,7 +5,8 @@ post, and the comments and replies under it. Never the scorecard, the character 
 plan or anything the engine noted. It flags; nothing in the engine reads it."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,6 +20,8 @@ from tests.simulation.bench.record import (
     RunRecord,
     Verdict,
 )
+from tests.simulation.lab_llm import Call
+from tests.simulation.world import SimClock
 
 JUDGE_STEP = "BenchJudge"
 JUDGE_TIER: LLMTier = "frontier"
@@ -183,6 +186,37 @@ async def judge_post(llm: ClientFor, record: RunRecord, post: PostRecord) -> Ver
     )
 
 
-async def judge_run(record: RunRecord, llm: ClientFor) -> RunRecord:
-    verdicts = [await judge_post(llm, record, post) for post in published(record)]
+RESERVE_CHARS = 16_000
+"""The prompt size the judge's reserve assumes for every post: over twice the largest
+judge prompt of a canned 14-day run, since real comments are longer."""
+
+
+def judge_reserve(posts: int, clock: SimClock) -> Decimal:
+    """What judging `posts` posts could cost, kept out of a real run's days so that a run
+    that reaches its cap is still judged."""
+    from tests.simulation.bench.llm import estimated  # llm.py imports this module
+
+    calls = [Call(JUDGE_STEP, JUDGE_TIER, "default", RESERVE_CHARS)] * posts
+    return Decimal(str(sum(line.usd for line in estimated(calls, clock))))
+
+
+async def judge_run(
+    record: RunRecord,
+    llm: ClientFor,
+    *,
+    out: Callable[[str], None] = lambda _: None,
+) -> RunRecord:
+    """One verdict per published post. A post whose call fails is left without one,
+    and the others are still judged."""
+    verdicts: list[Verdict] = []
+    posts = published(record)
+    for post in posts:
+        try:
+            verdicts.append(await judge_post(llm, record, post))
+        except Exception as error:  # noqa: BLE001 - a failed verdict never loses the run
+            out(
+                f"judge: no verdict for a post of {post.genial} ({type(error).__name__})"
+            )
+    if len(verdicts) < len(posts):
+        out(f"judge: {len(verdicts)} of {len(posts)} posts judged")
     return record.model_copy(update={"verdicts": tuple(verdicts)})

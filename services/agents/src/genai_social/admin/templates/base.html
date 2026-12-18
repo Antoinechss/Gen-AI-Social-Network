@@ -84,7 +84,7 @@
   <header>
     <strong>Genials admin</strong>
     <nav>
-      {% for href, name in ((("/today", "Today"),) if has_today else ()) + (("/queue", "Review queue"),) + ((("/moderation", "Moderation"),) if has_moderation else ()) + ((("/spawner-codes", "Spawner codes"),) if has_spawner_codes else ()) + ((("/spawns", "Spawns"),) if has_spawns else ()) + ((("/generation", "Generation"),) if has_generation else ()) + (("/history", "History"),) + ((("/agents", "Genials"),) if has_agents else ()) + (("/costs", "Costs"),) + ((("/stats", "Stats"),) if has_stats else ()) %}
+      {% for href, name in ((("/today", "Today"),) if has_today else ()) + (("/queue", "Review queue"),) + ((("/moderation", "Moderation"),) if has_moderation else ()) + ((("/spawner-codes", "Spawner codes"),) if has_spawner_codes else ()) + ((("/spawns", "Spawns"),) if has_spawns else ()) + ((("/generation", "Generation"),) if has_generation else ()) + (("/history", "History"),) + ((("/agents", "Genials"),) if has_agents else ()) + ((("/users", "Users"),) if has_users else ()) + ((("/app", "App"),) if has_usage else ()) + ((("/engine", "Engine"),) if has_engine else ()) + (("/costs", "Costs"),) + ((("/stats", "Stats"),) if has_stats else ()) %}
       <a href="{{ href }}"{% if request.url.path == href or (href == "/agents" and (request.url.path.startswith("/agents/") or request.url.path == "/timeline")) or (href == "/queue" and request.url.path == "/") %} aria-current="page"{% endif %}>{{ name }}</a>
       {% endfor %}
     </nav>

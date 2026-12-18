@@ -105,10 +105,25 @@ export interface Cluster {
 }
 
 /** Groups the pins in front that would overlap on screen (closer than `reach`). */
-export function cluster(pins: MapPin[], view: View, size: Size, reach: number): Cluster[] {
+export function sortPins(pins: MapPin[]): MapPin[] {
+  return [...pins].sort((a, b) => a.agent.handle.localeCompare(b.agent.handle));
+}
+
+/**
+ * The pins that share a spot on screen, as one group each. They come in handle order, so that
+ * who joins whom doesn't depend on the order the server sent: a caller that does this on every
+ * frame sorts once (`sortPins`) and passes `sorted`.
+ */
+export function cluster(
+  pins: MapPin[],
+  view: View,
+  size: Size,
+  reach: number,
+  sorted = false,
+): Cluster[] {
   const projection = projectionFor(view, size);
   const clusters: Cluster[] = [];
-  const ordered = [...pins].sort((a, b) => a.agent.handle.localeCompare(b.agent.handle));
+  const ordered = sorted ? pins : sortPins(pins);
   for (const pin of ordered) {
     if (!inFront(view, pin)) continue;
     const point = screenPoint(projection, pin);

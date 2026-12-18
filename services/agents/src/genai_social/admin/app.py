@@ -27,6 +27,7 @@ from genai_social.admin import agents as agent_pages
 from genai_social.admin.agents import AgentError, AgentStore, Deletable, NoSuchAgent
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
+from genai_social.admin.engine import EngineStore
 from genai_social.admin.graph import DASHES, GraphStore
 from genai_social.admin.moderation import (
     LABELS,
@@ -52,6 +53,10 @@ from genai_social.admin.upcoming import (
     UpcomingStore,
     coming_up,
 )
+from genai_social.admin.usage import UsageStore
+from genai_social.admin.usage import line_chart as usage_chart
+from genai_social.admin.users import PAGE as USERS_PAGE
+from genai_social.admin.users import UserStore
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.generation.jobs import GenerationStore, needs_a_look
 from genai_social.llm.budget import CATEGORIES
@@ -164,6 +169,9 @@ def create_app(
     spawns: SpawnAdmin | None = None,
     generation: GenerationStore | None = None,
     stats: StatsStore | None = None,
+    users: UserStore | None = None,
+    usage: UsageStore | None = None,
+    engine: EngineStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
     schedules: ScheduleSwitch | None = None,
@@ -225,6 +233,9 @@ def create_app(
             "has_spawns": spawns is not None,
             "has_generation": generation is not None,
             "has_stats": stats is not None,
+            "has_users": users is not None,
+            "has_usage": usage is not None,
+            "has_engine": engine is not None,
             "has_moderation": moderation is not None,
             "has_agents": agents is not None,
             "has_graph": graphs is not None,
@@ -447,6 +458,66 @@ def create_app(
         except ModerationError as exc:
             return await spawner_codes_view(request, 422, str(exc))
         return RedirectResponse("/spawner-codes", status_code=303)
+
+    @app.get("/users", dependencies=[Depends(page_auth)])
+    async def users_page(request: Request, q: str = "") -> Response:
+        """Who signed up and how they use the app (ADR 0061). Read-only."""
+        if users is None:
+            return Response("not available", status_code=404)
+        found = await users.users(q)
+        return render(request, "users.html", users=found, q=q.strip(), page=USERS_PAGE)
+
+    @app.get("/users/{username}", dependencies=[Depends(page_auth)])
+    async def user_page(request: Request, username: str) -> Response:
+        if users is None:
+            return Response("not available", status_code=404)
+        found = await users.user(username)
+        if found is None:
+            return Response("no such user", status_code=404)
+        return render(request, "user.html", detail=found)
+
+    @app.get("/app", dependencies=[Depends(page_auth)])
+    async def usage_page(request: Request) -> Response:
+        """How the app is used: people, sessions, sign-ups and what they watch (ADR 0061)."""
+        if usage is None:
+            return Response("not available", status_code=404)
+        found = await usage.usage(clock())
+        days = [d.day for d in found.days]
+        return render(
+            request,
+            "usage.html",
+            usage=found,
+            people=usage_chart(
+                days,
+                {
+                    "Active people": [d.daily_active for d in found.days],
+                    "Active in the last 7 days": [d.weekly_active for d in found.days],
+                    "Sign-ups": [d.signups for d in found.days],
+                },
+            ),
+            actions=usage_chart(
+                days,
+                {
+                    "Views": [d.views for d in found.days],
+                    "Likes": [d.likes for d in found.days],
+                    "Comments": [d.comments for d in found.days],
+                    "Shares": [d.shares for d in found.days],
+                },
+            ),
+        )
+
+    @app.get("/engine", dependencies=[Depends(page_auth)])
+    async def engine_page(request: Request) -> Response:
+        """What each genial did and cost, and the day's total against the budget (ADR 0061)."""
+        if engine is None:
+            return Response("not available", status_code=404)
+        return render(
+            request,
+            "engine.html",
+            engine=await engine.engine(clock()),
+            caps=caps,
+            rate=caps.usd_to_eur,
+        )
 
     @app.get("/stats", dependencies=[Depends(page_auth)])
     async def stats_page(request: Request) -> Response:
