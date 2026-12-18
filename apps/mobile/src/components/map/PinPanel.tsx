@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -24,14 +24,21 @@ import { PlaceRow } from './PlaceRow';
  * globe stays in sight and in reach behind it; the globe still turns above it at the small and
  * half heights. Only the top of it (handle and title) drags, so the list inside scrolls on its own.
  */
-export function PinPanel({
+export const PinPanel = memo(function PinPanel({
   pins,
   containerHeight,
+  moving = false,
   onClose,
 }: {
   pins: MapPin[];
   /** The globe's height: the panel's heights are shares of it. */
   containerHeight: number;
+  /**
+   * The globe is moving behind the panel. Glass has to be drawn again for every frame of what is
+   * behind it, which costs the globe its smoothness, so for as long as it moves the panel is a
+   * dark flat surface, and the glass comes back when it stops.
+   */
+  moving?: boolean;
   onClose: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -70,7 +77,8 @@ export function PinPanel({
   const tone = solid ? colors.text.primary : colors.text.onMedia;
   return (
     <Animated.View testID="pin-bubble" style={[styles.panel, sized]}>
-      <GlassSurface radius={radius.lg} strength="regular" style={styles.glass}>
+      <GlassSurface radius={radius.lg} strength="regular" visible={!moving} style={styles.glass}>
+        {moving ? <View testID="panel-flat" pointerEvents="none" style={styles.flat} /> : null}
         <GestureDetector gesture={drag}>
           <View collapsable={false} style={styles.top}>
             <View
@@ -111,7 +119,7 @@ export function PinPanel({
       </GlassSurface>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0 },
@@ -123,6 +131,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 0,
     overflow: 'hidden',
   },
+  flat: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   top: { minHeight: 44, justifyContent: 'center' },
   grabber: {
     alignSelf: 'center',
