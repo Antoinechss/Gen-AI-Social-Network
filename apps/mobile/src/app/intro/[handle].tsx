@@ -15,15 +15,15 @@ import { useAgent } from '@/api/hooks/agents';
 import { usePost } from '@/api/hooks/posts';
 import { FeedItem } from '@/components/FeedItem';
 import { FADE_MS, Grow, GROW_MS } from '@/components/HeroOverlay';
-import { Icon } from '@/components/icons/Icon';
 import { PullToClose } from '@/components/intro/PullToClose';
 import { MediaStatusBar } from '@/components/MediaStatusBar';
 import { Photo } from '@/components/Photo';
-import { ErrorState, IconButton, Tap, Text } from '@/components/ui';
+import { GlassButton } from '@/components/Glass';
+import { ErrorState, Text } from '@/components/ui';
 import { useWatchedIntros } from '@/lib/intro/watched';
 import { useSound } from '@/lib/sound';
 import { dimFor } from '@/lib/spawn/pinch';
-import { colors, radius, space, touchTarget } from '@/theme';
+import { colors, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
 /** How long the screen takes to fade when the X closes it. */
@@ -162,23 +162,12 @@ export default function IntroScreen() {
           )}
           {playback.ended && post.data ? (
             <View style={styles.middle} pointerEvents="box-none">
-              <Tap
-                accessibilityRole="button"
-                accessibilityLabel="Replay"
-                style={styles.replay}
-                onPress={replay}
-              >
-                <Icon name="play-solid" size={24} color={colors.text.onMedia} />
-                <Text variant="bodyStrong" tone="onMedia">
-                  Replay
-                </Text>
-              </Tap>
+              <GlassButton icon="play-solid" title="Replay" onPress={replay} />
             </View>
           ) : null}
-          <IconButton
+          <GlassButton
             icon="close"
-            label="Close"
-            color={colors.text.onMedia}
+            accessibilityLabel="Close"
             onPress={close}
             style={[styles.close, { top: insets.top + space.xs }]}
           />
@@ -197,19 +186,5 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   centre: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   middle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  replay: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: touchTarget,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.mediaChip.bg,
-  },
-  close: {
-    position: 'absolute',
-    left: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.mediaChip.bg,
-  },
+  close: { position: 'absolute', left: space.md },
 });

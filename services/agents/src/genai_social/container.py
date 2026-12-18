@@ -64,6 +64,7 @@ if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when en
     from genai_social.llm.tracing import Tracer
     from genai_social.media.config import LoraWeight
     from genai_social.media.frames import Frames
+    from genai_social.media.lighten import VideoLighter
     from genai_social.moderation.judge import Judge
     from genai_social.music.service import MusicService
     from genai_social.spawn.cartoon_media import CartoonKit
@@ -242,6 +243,18 @@ def build_music(
     except BackendNotReady:
         pool = None
     return build_bank_music(storage, sessions, pool)
+
+
+def build_lighter(
+    settings: Settings, storage: MediaStorage, sessions: Sessions
+) -> "VideoLighter | None":
+    """The encode of every video for phones (ADR 0057), or None with fake media or when off."""
+    if not settings.video_encode_enabled or settings.media_backend != "fal":
+        return None
+    from genai_social.db.video_encodes import PostgresEncodes
+    from genai_social.media.lighten import VideoLighter
+
+    return VideoLighter(storage, PostgresEncodes(sessions))
 
 
 def build_bank_music(
@@ -464,6 +477,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             music=build_music(
                 settings, calls, PostgresMediaJobs(sessions), storage, sessions
             ),
+            lighten=build_lighter(settings, storage, sessions),
             places=PostgresAgentPlaces(sessions),
             platform=PostgresPlatformClient(sessions),
             personas=personas,

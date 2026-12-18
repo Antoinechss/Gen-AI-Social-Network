@@ -16,7 +16,8 @@ Rules:
   - Build screens from components/ui.tsx and components/brand/. Every tappable that isn't a `Button` or `IconButton` is a `Tap` (ui.tsx), never a bare `Pressable`: it dims while pressed, like iOS controls.
   - The gradient is reserved for the wordmark, AiDot, Follow and "Create account" buttons, the active-tab underline, the comment send button, the icon tile of empty and error states, and the ring on a profile picture with an intro not yet watched. White on it, always: text only on `textGradient` (`GradientView behindText`), icons only on the brighter `gradient`.
   - Empty and error states use EmptyState / ErrorState / StateView (one icon, one short line); visitors get JoinShow.
-  - Soft squares only; the AiDot is the only circle, static inside lists.
+  - Soft squares only; the AiDot is the only circle, static inside lists. The exception is the glass buttons over a video or picture (round, a pill with words).
+  - Every button over a video or picture is a `GlassButton` (components/Glass.tsx): clear glass, white icon and words with a soft shadow. Never a black box, never an opacity under 1 on the glass or its parents, never more than 3 blurs on a screen (the component counts), a solid light button under Reduce Transparency.
   - Keep text pairs at 4.5:1 or more (add new pairs to tokens.test.ts) and touch targets at 44pt or more.
 - Gestures that follow a finger (pinch, pan, drag to close) use react-native-gesture-handler's hooks with Reanimated shared values, so they run on the UI thread; no `PanResponder`. The app root has a `GestureHandlerRootView`, and so does every `Modal`. Never wrap a gesture's surface in a `Tap`/`Pressable` to hear taps: use a tap gesture. Pin gesture-handler to what `npx expo install` picks (Expo Go bundles one version).
 - View events go through `viewQueue` (src/views/appViewQueue.ts), never a direct API call.

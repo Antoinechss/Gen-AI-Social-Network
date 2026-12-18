@@ -253,6 +253,9 @@ class SpawnRuntime:
             config=config,
             style=style,
             music_for=music_for if settings.music_enabled and real_media else None,  # type: ignore[arg-type]
+            lighten=_lighten_for(settings, storage, self.sessions)
+            if real_media
+            else None,  # type: ignore[arg-type]
             llm=llm if real_llm else FakeSpawnLLM(),  # type: ignore[arg-type]
             judge=NeverJudge(),  # type: ignore[arg-type]
             media_for=media_for,  # type: ignore[arg-type]
@@ -297,3 +300,11 @@ async def open_spawn_runtime(
     finally:
         await runtime.close()
         await engine.dispose()
+
+
+def _lighten_for(settings: Settings, storage: object, sessions: object) -> object:
+    """The intro's encode for phones (ADR 0057), or None when GENAI_VIDEO_ENCODE is off."""
+    from genai_social.container import build_lighter
+
+    lighter = build_lighter(settings, storage, sessions)  # type: ignore[arg-type]
+    return None if lighter is None else lighter.lighten

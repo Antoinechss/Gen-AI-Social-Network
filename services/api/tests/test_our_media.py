@@ -257,7 +257,7 @@ def test_files_are_cached_and_revalidated(
 ) -> None:
     path = video[0] + suffix
     first = http.get(path)
-    assert first.headers["cache-control"] == "public, max-age=3600"
+    assert first.headers["cache-control"] == "public, max-age=31536000, immutable"
     assert first.headers["last-modified"]
     etag = first.headers["etag"]
 
@@ -266,7 +266,7 @@ def test_files_are_cached_and_revalidated(
         assert again.status_code == 304
         assert again.content == b""
         assert again.headers["etag"] == etag
-        assert again.headers["cache-control"] == "public, max-age=3600"
+        assert again.headers["cache-control"] == "public, max-age=31536000, immutable"
     assert http.get(path, headers={"If-None-Match": '"other"'}).status_code == 200
 
 

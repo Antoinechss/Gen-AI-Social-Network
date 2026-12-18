@@ -100,3 +100,19 @@ video_with_references = "kwaivgi/kling-v3-omni-video"
 max_prompt_chars = 2500
 output_hosts = ["replicate.delivery"]
 video_aspect_ratios = { "9:16" = "9:16", "16:9" = "16:9", "1:1" = "1:1" }
+
+# Published videos are encoded once for phones, as the very last step after the music mix (ADR 0057):
+# Kling's originals are 6 to 9 Mbps (20 to 27 MB for 25 s). On our own clips this gives about 1.4 Mbps
+# at SSIM 0.98. The original is kept privately; the encoded file is the one that is published.
+[encode]
+max_width_portrait = 720
+max_width_landscape = 1280
+preset = "slow"
+crf = 24
+maxrate_kbps = 2500
+bufsize_kbps = 5000
+audio_kbps = 128
+# An encode that doesn't save at least this share of the file is not used (the original stays).
+min_saving = 0.1
+# And one that looks less like the original than this (SSIM, 1 is identical) is not used either.
+min_ssim = 0.95
