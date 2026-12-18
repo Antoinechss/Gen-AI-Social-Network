@@ -45,7 +45,7 @@ export function mockFetch(handler: Handler) {
     requests.push(req);
     const { status = 200, body, contentType, headers: extra } = await handler(req);
     const isEmpty = body === undefined;
-    return new Response(isEmpty ? null : JSON.stringify(body), {
+    const response = new Response(isEmpty ? null : JSON.stringify(body), {
       status,
       headers: {
         ...(isEmpty
@@ -57,6 +57,9 @@ export function mockFetch(handler: Handler) {
         ...extra,
       },
     });
+    // A real response knows the address it came from.
+    Object.defineProperty(response, 'url', { value: input.url });
+    return response;
   });
   globalThis.fetch = fetchMock as unknown as typeof fetch;
   return { requests, fetchMock };
@@ -94,6 +97,7 @@ export function resetAuth(session: StoredSession | null = null) {
     session,
     accounts: [],
     signInPrompt: null,
+    confirmPrompt: null,
     dismissedReminders: [],
   });
 }
