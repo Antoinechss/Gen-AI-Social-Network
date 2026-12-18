@@ -91,6 +91,8 @@ describe('contrast (WCAG AA, >= 4.5:1)', () => {
     ['text.primary on bg.surface', colors.text.primary, colors.bg.surface],
     ['text.secondary on bg.base', colors.text.secondary, colors.bg.base],
     ['text.secondary on bg.surface', colors.text.secondary, colors.bg.surface],
+    ['text.secondary on fieldFill (search placeholder)', colors.text.secondary, colors.fieldFill],
+    ['text.primary on fieldFill', colors.text.primary, colors.fieldFill],
     ['chip.text on chip.bg', colors.chip.text, colors.chip.bg],
     ['text.onInk on ink (primary button)', colors.text.onInk, colors.ink],
     ['text.onInk on danger (danger button)', colors.text.onInk, colors.danger],

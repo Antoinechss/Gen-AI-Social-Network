@@ -7,10 +7,8 @@ import { MyGenialPage } from '@/components/spawn/MyGenialPage';
 import { mockGenial } from '@/lib/spawn/myGenials';
 import { createTestQueryClient, mockFetch, resetAuth, userSession, wrapperFor } from '@/test/utils';
 
-const mockSetOptions = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
-  useNavigation: () => ({ setOptions: mockSetOptions }),
   useLocalSearchParams: () => ({}),
 }));
 
@@ -25,6 +23,10 @@ it('says buying and selling genials is coming soon, and does nothing else', asyn
   expect(screen.getByText(/Not open yet\./)).toBeTruthy();
   expect(screen.queryAllByRole('button')).toHaveLength(0);
 });
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 
 it('is one tap from Explore', async () => {
   mockFetch(() => ({ body: { items: [], next_cursor: null } }));
