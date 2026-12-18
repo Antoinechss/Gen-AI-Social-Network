@@ -1,17 +1,20 @@
 import { create } from 'zustand';
 
 import type { GatedAction } from './gating';
-import type { StoredSession } from './tokenStorage';
+import type { AccountEntry, StoredSession } from './tokenStorage';
 
 export type AuthStatus = 'loading' | 'ready' | 'error';
 
 export interface AuthState {
   status: AuthStatus;
   session: StoredSession | null;
+  /** The accounts kept on this phone (not their tokens), most recently used first. */
+  accounts: AccountEntry[];
   /** Action that triggered the sign-in prompt, or null when it is hidden. */
   signInPrompt: GatedAction | null;
   setStatus: (status: AuthStatus) => void;
   setSession: (session: StoredSession | null) => void;
+  setAccounts: (accounts: AccountEntry[]) => void;
   promptSignIn: (action: GatedAction) => void;
   dismissSignInPrompt: () => void;
 }
@@ -23,9 +26,11 @@ export interface AuthState {
 export const useAuthStore = create<AuthState>()((set) => ({
   status: 'loading',
   session: null,
+  accounts: [],
   signInPrompt: null,
   setStatus: (status) => set({ status }),
   setSession: (session) => set({ session }),
+  setAccounts: (accounts) => set({ accounts }),
   promptSignIn: (action) => set({ signInPrompt: action }),
   dismissSignInPrompt: () => set({ signInPrompt: null }),
 }));
@@ -35,3 +40,4 @@ export const selectIdentity = (s: AuthState) =>
   s.session ? (s.session.kind === 'user' ? `user:${s.session.user.id}` : 'anonymous') : null;
 export const selectKind = (s: AuthState) => s.session?.kind ?? null;
 export const selectUser = (s: AuthState) => (s.session?.kind === 'user' ? s.session.user : null);
+export const selectAccounts = (s: AuthState) => s.accounts;
