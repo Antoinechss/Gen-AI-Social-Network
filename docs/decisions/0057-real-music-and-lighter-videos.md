@@ -1,6 +1,7 @@
 # 0057. Real music from a bank, and lighter videos
 
-Status: accepted (2026-12-17). Amends 0046 (the generated afro-house stays as the fallback).
+Status: accepted (2026-12-17), amended 2026-12-18 (energy, below). Amends 0046 (the generated
+afro-house stays as the fallback).
 
 ## Context
 
@@ -51,3 +52,27 @@ listened to a mix recipe they approve. Published videos are Kling's originals (6
 - A bank that is too small repeats tracks: with 68 tracks, a 5 and 3 video memory leaves
   enough in every mood but one that has fewer than about 9 tracks.
 - A new migration (0055) adds the two tables.
+
+## Amendment (2026-12-18): energy
+
+A mood alone puts a peak moment and an after-party under the same track. The owner asked for an
+energy level next to the mood, measured, never labelled by hand.
+
+- **At import** every track gets an energy, `calm`, `medium` or `high`, from its measured tempo
+  and the mean level of its strong sections (`music/bank.py` `strong_db`). Each counts a point:
+  -1 under its calm limit, +1 from its high limit (`[bank.energy]` in `config/music.toml`:
+  under 95 BPM / from 125 BPM, under -16 dB / from -11 dB). Below 0 is calm, above 0 high, else
+  medium. The dry run prints each file's tempo, strong level and energy, and the split per mood.
+  `import FOLDER --energy NAME=LEVEL` overrides one file, also one already in the bank.
+  `agent.music_bank.energy` stores it (migration 0059); a track imported before has NULL and is
+  measured when it is read.
+- **The plan** says `music_energy` next to `music` (closed list of 3), from what happens in the
+  scene, like the mood. Code still picks the track.
+- **The choice** takes the mood and the energy first, then the nearest energy in the same mood
+  (the lower one on a tie), then the closest mood (`[bank.closest]`), nearest energy first, each
+  time with the same rotation (5 and 3 videos) and the same relaxing. Without an energy (the
+  intro, plans from before) every energy is as good, as before.
+- The first dry run on the owner's 68 tracks: 64 read (4 refused as before), and the split per
+  mood is in the PR. The limits are guesses until the owner has listened: tune them in
+  `[bank.energy]`, or override a file.
+

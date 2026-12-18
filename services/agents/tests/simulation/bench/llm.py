@@ -11,7 +11,9 @@ from pydantic import BaseModel
 
 from genai_social.agents.llm_models import load_llm_model_map
 from genai_social.agents.reasoning.ports import LLMTier, MediaImage
+from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.prices import Units, load_price_book
+from tests.simulation.bench.caching import Prompted
 from tests.simulation.bench.crowd_llm import CROWD_STEP, CrowdLine
 from tests.simulation.bench.judge import JUDGE_STEP, JudgeAnswer
 from tests.simulation.bench.record import CostLine
@@ -43,11 +45,49 @@ class BenchRecordingLLM(RecordingLLM):
 
     def __init__(self) -> None:
         super().__init__()
+        self.clock: SimClock | None = None
+        """The run's clock, for the cache's 5 minutes (caching.py)."""
+        self.prompted: list[Prompted] = []
         self.answers: dict[type[BaseModel], BaseModel] = {
             JudgeAnswer: JudgeAnswer(
                 want_next=3, same_person=5, why="A canned verdict.", knows_returning=()
             )
         }
+
+    async def generate[T: BaseModel](
+        self,
+        *,
+        persona: Persona,
+        step: str,
+        tier: LLMTier,
+        system: str,
+        prompt: str,
+        output_type: type[T],
+        validation_context: Mapping[str, object] | None = None,
+        images: Sequence[MediaImage] = (),
+    ) -> T:
+        if self.clock is not None:
+            self.prompted.append(
+                Prompted(
+                    tier,
+                    persona.core.llm_profile,
+                    step,
+                    persona.core.handle,
+                    system,
+                    len(prompt),
+                    self.clock.now,
+                )
+            )
+        return await super().generate(
+            persona=persona,
+            step=step,
+            tier=tier,
+            system=system,
+            prompt=prompt,
+            output_type=output_type,
+            validation_context=validation_context,
+            images=images,
+        )
 
     async def generate_for[T: BaseModel](
         self,

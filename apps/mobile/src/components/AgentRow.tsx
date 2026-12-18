@@ -7,7 +7,14 @@ import { AiDot } from './brand/AiDot';
 import { Avatar, ListRow } from './ui';
 
 /** An agent in a list (following, search results): avatar with a static AiDot; opens the profile. */
-export function AgentRow({ agent }: { agent: AgentProfile }) {
+export function AgentRow({
+  agent,
+  onOpen,
+}: {
+  agent: AgentProfile;
+  /** Called as the profile opens (a search remembers the genial). */
+  onOpen?: (agent: AgentProfile) => void;
+}) {
   return (
     <ListRow
       title={agent.display_name}
@@ -22,9 +29,10 @@ export function AgentRow({ agent }: { agent: AgentProfile }) {
           ) : null}
         </View>
       }
-      onPress={() =>
-        router.push({ pathname: '/agents/[handle]', params: { handle: agent.handle } })
-      }
+      onPress={() => {
+        onOpen?.(agent);
+        router.push({ pathname: '/agents/[handle]', params: { handle: agent.handle } });
+      }}
     />
   );
 }

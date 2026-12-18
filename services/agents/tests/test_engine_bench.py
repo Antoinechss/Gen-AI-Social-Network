@@ -133,6 +133,39 @@ def test_the_judge_sees_only_what_a_person_sees(run: RunRecord) -> None:
     assert JudgeAnswer.model_json_schema()["properties"]["want_next"]["maximum"] == 5
 
 
+def test_a_failed_judge_call_loses_one_verdict_not_the_run(run: RunRecord) -> None:
+    from tests.simulation.bench.judge import judge_run
+    from tests.simulation.bench.llm import BenchRecordingLLM
+
+    llm = BenchRecordingLLM()
+    first = True
+    canned = llm.generate_for
+
+    async def once_down(**kwargs):  # type: ignore[no-untyped-def]
+        nonlocal first
+        if first:
+            first = False
+            raise RuntimeError("the cap was reached")
+        return await canned(**kwargs)
+
+    llm.generate_for = once_down  # type: ignore[method-assign]
+    said: list[str] = []
+    judged = asyncio.run(
+        judge_run(run.model_copy(update={"verdicts": ()}), llm, out=said.append)
+    )
+    assert len(judged.verdicts) == len(run.verdicts) - 1
+    assert any("judged" in line for line in said)
+
+
+def test_the_judge_reserve_grows_with_the_posts() -> None:
+    from tests.simulation.bench.judge import judge_reserve
+    from tests.simulation.world import SimClock
+
+    clock = SimClock()
+    one = judge_reserve(1, clock)
+    assert one > 0 and judge_reserve(84, clock) == pytest.approx(one * 84)
+
+
 # --- The page and the scorecard ---
 
 
@@ -244,3 +277,83 @@ def test_play_mode_comments_nudges_and_moves_time_on() -> None:
     assert sim.day_count == 2
     with pytest.raises(SystemExit):
         asyncio.run(play.step("q"))
+
+
+# --- Prompt caching (ADR 0059) ---
+
+
+def test_the_cache_is_read_within_5_minutes_of_the_same_prompt_and_model() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from tests.simulation.bench.caching import Prompted, replay
+
+    at = datetime(2026, 12, 18, 9, tzinfo=UTC)
+    long = "x" * 4000  # over the 512-token minimum at 3.5 characters a token
+    calls = [
+        Prompted("mid", "default", "Plan", "yanis", long, 1000, at),
+        Prompted(
+            "mid",
+            "default",
+            "DraftText",
+            "yanis",
+            long,
+            1000,
+            at + timedelta(minutes=2),
+        ),
+        Prompted(
+            "frontier",
+            "default",
+            "WriteSpec",
+            "yanis",
+            long,
+            1000,
+            at + timedelta(minutes=3),
+        ),
+        Prompted(
+            "mid",
+            "default",
+            "Plan",
+            "malo",
+            long + "m",
+            1000,
+            at + timedelta(minutes=3),
+        ),
+        Prompted(
+            "mid", "default", "Plan", "yanis", long, 1000, at + timedelta(hours=4)
+        ),
+    ]
+    saving = replay(calls, 3.5)
+    # Only the second call reads: another model, another genial and 4 hours later write.
+    assert (saving.reads, saving.writes) == (1, 4)
+    short = replay(
+        [Prompted("mid", "default", "Plan", "yanis", "x" * 100, 10, at)] * 2, 3.5
+    )
+    assert (short.reads, short.writes, short.share) == (0, 0, 0.0)
+
+
+def test_a_real_runs_cache_report_reads_the_ledger_as_it_is_written() -> None:
+    """Round 1 (2026-12-18) was lost here: the ledger keeps the provider apart."""
+    from datetime import UTC, datetime
+    from decimal import Decimal
+    from uuid import uuid4
+
+    from genai_social.llm.budget import CostReservation, Settlement
+    from genai_social.llm.prices import Units
+    from tests.simulation.bench.caching import billed
+    from tests.simulation.lab_llm import LabGate, LabLedger
+
+    ledger = LabLedger(LabGate(Decimal(1)))
+    call = uuid4()
+    ledger.reservations[call] = CostReservation(
+        call_id=call, ts=datetime(2026, 12, 18, tzinfo=UTC), category="llm",
+        provider="anthropic", model="claude-haiku-5-5", tier="mid", persona_id=None,
+        workflow_id=None, run_id=None, step="Plan", worst_case_usd=Decimal("0.01"),
+        langfuse_trace_id=None, limits=None,  # type: ignore[arg-type]
+    )  # fmt: skip
+    units = Units(tokens_in=500, tokens_out=200, cache_read=1000)
+    ledger.settlements[call] = Settlement(
+        units=units, cost_usd=Decimal("0.0002"), computed_usd=None, reported_usd=None,
+        price_date=None, mismatch=False,
+    )  # fmt: skip
+    report = billed(ledger)
+    assert "1,000 tokens read" in report and "saved" in report

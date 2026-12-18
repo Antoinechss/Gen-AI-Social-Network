@@ -806,6 +806,7 @@ class Generate(DepsStep):
             mood=music_config().mood_for_beat(plan.beat),
             work_key=run_key(ctx.persona.core.id),
             bank_mood=plan.music or music_config().bank.mood_for_beat(plan.beat),
+            bank_energy=plan.music_energy,
         )
         try:
             return (await music.add_music(request)).uri

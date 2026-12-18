@@ -6,6 +6,7 @@ import { ApiError, unwrap } from '@/api/errors';
 import type { LoginRequest, PublicUser, SignupRequest, TokenPair } from '@/api/types';
 import { API_URL } from '@/lib/env';
 import { clearToken, loadToken } from '@/lib/push/tokenStore';
+import { clearRecent } from '@/lib/recentSearches';
 
 import { useAuthStore } from './store';
 import * as tokenStorage from './tokenStorage';
@@ -250,7 +251,11 @@ export async function signOut({
     await revoke(session);
   }
   await clearToken().catch(() => undefined);
-  if (session?.kind === 'user') await tokenStorage.removeAccount(session.user.id);
+  if (session?.kind === 'user') {
+    await tokenStorage.removeAccount(session.user.id);
+    // What this account searched for goes with it.
+    await clearRecent(session.user.id);
+  }
   await tokenStorage.clearSession();
   useAuthStore.getState().setSession(null);
   await syncAccounts();
@@ -268,6 +273,7 @@ export async function signOutAll(): Promise<void> {
     if (kept) await revoke(kept);
   }
   await clearToken().catch(() => undefined);
+  for (const account of await tokenStorage.loadAccounts()) await clearRecent(account.id);
   await tokenStorage.clearAccounts();
   await tokenStorage.clearSession();
   useAuthStore.getState().setSession(null);
