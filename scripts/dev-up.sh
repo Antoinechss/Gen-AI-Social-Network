@@ -206,6 +206,8 @@ wait_for worker worker_ready
 export API_SIMULATED_PURCHASES="${API_SIMULATED_PURCHASES:-true}"
 # Locally, share links are made too (the alpha leaves it off: its links open nothing yet).
 export API_SHARING_ENABLED="${API_SHARING_ENABLED:-true}"
+# Locally, emails are not sent: the fake sender logs them (codes included) in the API's log.
+export API_EMAIL_LOG_FAKE="${API_EMAIL_LOG_FAKE:-true}"
 start api "$API" .venv/bin/python -m uvicorn --factory platform_api.app:create_app \
   --host "$API_HOST" --port 8000
 wait_for api responds 401 http://127.0.0.1:8000/v0/me # up, and asking for a token

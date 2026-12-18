@@ -114,6 +114,24 @@ class Settings(BaseSettings):
     """A blocked comment posted again within this long is blocked again without a new
     call, and counts once."""
 
+    email_backend: Literal["fake", "resend"] = "fake"
+    """API_EMAIL_BACKEND (ADR 0060): "fake" keeps emails in memory and sends nothing
+    (development and tests); "resend" sends them through Resend and needs
+    API_RESEND_API_KEY. On a server with "fake", no code ever arrives."""
+
+    resend_api_key: SecretStr | None = None
+    """API_RESEND_API_KEY. Never printed or logged."""
+
+    email_from: str = "Genials <no-reply@genialsocial.app>"
+    """API_EMAIL_FROM: the sender; its domain must be verified at Resend."""
+
+    email_timeout_s: float = Field(default=5.0, gt=0, le=30)
+    """API_EMAIL_TIMEOUT_S: past this, a send counts as failed."""
+
+    email_log_fake: bool = False
+    """API_EMAIL_LOG_FAKE: the fake sender logs whole emails, codes included, so a
+    developer can read them. Only scripts/dev-up.sh turns it on; never on a server."""
+
     spawns_paused: bool = False
     """API_SPAWNS_PAUSED: a second kill switch, in the environment. While true,
     `POST /spawn/genials` answers `503 spawns_paused` before it judges or keeps anything,
@@ -150,6 +168,12 @@ class Settings(BaseSettings):
                 "API_MODERATION_BACKEND=remote needs API_MODERATION_URL and "
                 "API_MODERATION_TOKEN"
             )
+        if self.email_backend == "resend" and not self.resend_api_key:
+            raise InvalidConfiguration(
+                "API_EMAIL_BACKEND=resend needs API_RESEND_API_KEY"
+            )
+        if "@" not in self.email_from or len(self.email_from) > 200:
+            raise InvalidConfiguration("API_EMAIL_FROM must be a sender address")
         keys = (self.s3_access_key_id, self.s3_secret_access_key)
         if any(keys) and not (
             all(keys) and self.s3_endpoint and self.s3_private_bucket

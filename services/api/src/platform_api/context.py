@@ -14,6 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from platform_api.email.sender import EmailSender
 from platform_api.media import MediaUrls
 from platform_api.media_files import MediaFiles
 from platform_api.moderation.service import Moderator
@@ -41,6 +42,7 @@ class Services:
     passwords: Passwords
     limiter: RateLimiter
     moderator: Moderator
+    mailer: EmailSender
     spawn_links: SpawnLinks
     files: MediaFiles | None
     """Local media storage, which this service serves. None with object storage."""
