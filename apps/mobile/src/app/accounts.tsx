@@ -29,8 +29,13 @@ export default function AccountsSheet() {
 
   async function choose(account: AccountEntry) {
     if (busy) return;
-    if (account.id === currentId) {
+    if (account.id === currentId && !account.expired) {
       router.back();
+      return;
+    }
+    if (account.expired) {
+      // Its session ended: it signs in again, here, like any account.
+      router.replace({ pathname: '/auth', params: { mode: 'login', expired: account.username } });
       return;
     }
     setBusy(account.id);
@@ -59,9 +64,11 @@ export default function AccountsSheet() {
             key={account.id}
             title={`@${account.username}`}
             subtitle={
-              account.id === currentId && me.data?.confirmation_prompt
-                ? 'Confirm your email'
-                : undefined
+              account.expired
+                ? 'Signed out. Sign in again.'
+                : account.id === currentId && me.data?.confirmation_prompt
+                  ? 'Confirm your email'
+                  : undefined
             }
             left={<Avatar name={account.username} size={44} />}
             right={
