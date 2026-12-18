@@ -20,8 +20,8 @@ another.
   It also holds against the handles of genials (`nova_chef` takes `nova.chef` and
   `novachef`), and the handles of purged genials stay reserved the same way.
 - **Existing usernames stay valid, as they are.** One that breaks the separator rule
-  (`_sam`, `sam__eats`) is read, shown, and kept; it can't be chosen again, and renaming to
-  the same name is still a no-op. The contract has two schemas: `Username` (what is read:
+  (`_sam`, `sam__eats`) is read, shown, and kept; it can't be chosen again (not even by its own
+  owner, as a rename to the same name). The contract has two schemas: `Username` (what is read:
   characters and length only) and `ChosenUsername` (what sign-up and rename accept: the
   whole rule).
 - **Where it is enforced.** The API checks the rule (`422` on `/username`) and uniqueness
