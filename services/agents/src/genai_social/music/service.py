@@ -102,6 +102,8 @@ class MixRequest:
     """The run (a workflow run's key, or a spawn's): the same run gets the same mix again."""
     bank_mood: str | None = None
     """The mood of the bank's moods (ADR 0057) that fits this video; None: from `mood`'s story beat."""
+    bank_energy: str | None = None
+    """calm, medium or high (the plan's); None for every energy."""
 
 
 @dataclass(frozen=True)

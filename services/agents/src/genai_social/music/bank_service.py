@@ -104,7 +104,7 @@ class BankMusicService:
         for _ in range(ATTEMPTS):
             chosen = choice.choose(
                 tracks, uses, persona_id=persona_id, mood=request.bank_mood or bank.intro_mood,
-                work_key=request.work_key, config=bank, skip=skip,
+                work_key=request.work_key, config=bank, skip=skip, energy=request.bank_energy,
             )  # fmt: skip
             if chosen is None:
                 break

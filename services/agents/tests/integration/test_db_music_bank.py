@@ -40,3 +40,20 @@ def test_a_track_comes_back_as_it_went_in_and_a_checksum_is_added_once(db: str) 
 
     run_db(db, scenario)
     assert sql(db, "SELECT count(*) FROM agent.music_bank") == [(2,)]
+
+
+def test_a_tracks_energy_is_kept_and_the_owner_can_change_it(db: str) -> None:
+    from dataclasses import replace
+
+    async def scenario(sessions: Sessions) -> None:
+        store = PostgresBankStore(sessions)
+        await store.add(replace(track("c"), energy="high"))
+        await store.add(track("d"))  # from before energy: none stored
+        found = {t.sha256: t for t in await store.tracks()}
+        assert found["c" * 64].energy == "high" and found["d" * 64].energy is None
+        assert await store.set_energy("d" * 64, "calm") is True
+        assert await store.set_energy("e" * 64, "calm") is False
+        found = {t.sha256: t for t in await store.tracks()}
+        assert found["d" * 64].energy == "calm"
+
+    run_db(db, scenario)
