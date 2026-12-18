@@ -144,7 +144,7 @@ class LiteLLMClient:
                 return await litellm.acompletion(
                     model=spec.model,
                     messages=[
-                        {"role": "system", "content": system},
+                        {"role": "system", "content": _cached(system)},
                         {
                             "role": "user",
                             "content": _user_content(attempt_prompt, images),
@@ -207,13 +207,32 @@ class LiteLLMClient:
         )
 
 
+CACHE = {"type": "ephemeral"}
+"""Anthropic's prompt cache, 5 minutes (ADR 0059): the system prompt is the genial's
+fixed identity, the same for every step of a run. A prefix under the model's minimum is
+simply not cached, and a read or a write is priced by LiteLLM's completion cost."""
+
+
+def _cached(system: str) -> list[dict[str, Any]]:
+    return [{"type": "text", "text": system, "cache_control": CACHE}]
+
+
 def _usage(response: Any, model: str) -> Usage:
     try:
         cost = litellm.completion_cost(completion_response=response, model=model)
     except Exception:  # noqa: BLE001 - an unpriced answer keeps its worst case as spent
         cost = 0.0
+    usage = response.usage
+    # LiteLLM counts the prompt cache in prompt_tokens; it is priced apart.
+    read = getattr(usage, "cache_read_input_tokens", 0) or 0
+    written = getattr(usage, "cache_creation_input_tokens", 0) or 0
     return Usage(
-        Units(response.usage.prompt_tokens, response.usage.completion_tokens),
+        Units(
+            max(0, usage.prompt_tokens - read - written),
+            usage.completion_tokens,
+            cache_read=read,
+            cache_write=written,
+        ),
         cost_usd=Decimal(str(cost)) if cost else None,
     )
 

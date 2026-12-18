@@ -14,6 +14,7 @@ LIVE="$GENIAL_HOME/live"
 STATE="$GENIAL_HOME/state"
 export GENIAL_SECRETS_DIR="${GENIAL_SECRETS_DIR:-$GENIAL_HOME/secrets}"
 export GENIAL_EXPORTS_DIR="${GENIAL_EXPORTS_DIR:-$GENIAL_HOME/exports}"
+export GENIAL_MUSIC_DIR="${GENIAL_MUSIC_DIR:-$GENIAL_HOME/music}"
 
 fail() {
   echo "$(basename "$0"): $*" >&2

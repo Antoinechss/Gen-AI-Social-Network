@@ -31,7 +31,10 @@ STEP = "SpawnExpand"
 REFERENCE_FRONT = "front"
 DAILY_BUDGET_EUR = 6.0
 """What the agents' own personas have (the server's setting overrides it)."""
-ACTIVE_HOURS_UTC = (12, 18)
+ACTIVE_HOURS_UTC = (9, 23)
+"""The hours a spawned genial posts and replies in, [start, end) in its own city's time (the
+field is called UTC, but entitlements and schedules read it in the home zone). Was 12 to 18
+(ADR 0058)."""
 PENDING_VOICE = "pending"
 
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]

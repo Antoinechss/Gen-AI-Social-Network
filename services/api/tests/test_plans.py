@@ -277,6 +277,29 @@ def test_the_ticket_is_a_weekly_photo_but_not_a_plan(
     assert timedelta(days=27) < until - datetime.now(UTC) <= timedelta(days=28)
 
 
+def test_the_ticket_photo_does_not_add_to_a_plan_that_runs(
+    api: ContractClient, world: World
+) -> None:
+    sam = world.user("sam")
+    persona = genial(world, sam)
+    world.sql(
+        "INSERT INTO platform.genial_entitlements (id, persona_id, kind, per_week, source, "
+        "source_ref, valid_from, valid_until) VALUES (%s, %s, 'photo', 1, 'ticket', 'x', "
+        "now(), now() + interval '28 days'), (%s, %s, 'photo', 4, 'plan', 'active', now(), "
+        "now() + interval '7 days'), (%s, %s, 'video', 1, 'plan', 'active', now(), "
+        "now() + interval '7 days') RETURNING 1",
+        uuid4(), persona, uuid4(), persona, uuid4(), persona,
+    )  # fmt: skip
+    got = allowance(api, sam)
+    assert (got["photos_left"], got["videos_left"]) == (
+        4,
+        1,
+    )  # the plan's: no fifth photo
+    assert (
+        got["ticket"]["photos_per_week"] == 1
+    )  # still shown: it is back when the plan ends
+
+
 def test_no_ticket_when_none_runs(api: ContractClient, world: World) -> None:
     sam = world.user("sam")
     persona = genial(world, sam)

@@ -6,6 +6,7 @@ import { flattenPages } from '@/api/pagination';
 import { selectKind, useAuthStore } from '@/auth/store';
 import { ActivityRow } from '@/components/ActivityRow';
 import { JoinShow } from '@/components/JoinShow';
+import { fetchMore, NextPage } from '@/components/NextPage';
 import { RowsSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorState } from '@/components/ui';
 import { useOnReturn } from '@/lib/useOnReturn';
@@ -42,9 +43,15 @@ function SignedInActivity() {
           message="Nothing yet. Comment on posts and follow genials to see activity here."
         />
       }
-      onEndReached={() => {
-        if (activity.hasNextPage && !activity.isFetchingNextPage) void activity.fetchNextPage();
-      }}
+      onEndReached={() => fetchMore(activity)}
+      ListFooterComponent={
+        activity.isFetchingNextPage || activity.isFetchNextPageError ? (
+          <NextPage
+            loading={activity.isFetchingNextPage}
+            onRetry={() => void activity.fetchNextPage()}
+          />
+        ) : undefined
+      }
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
     />

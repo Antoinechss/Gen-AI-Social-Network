@@ -2,6 +2,7 @@ import { FlatList } from 'react-native';
 
 import { useBlockedUsers, useSetBlocked } from '@/api/hooks/me';
 import { flattenPages } from '@/api/pagination';
+import { fetchMore, NextPage } from '@/components/NextPage';
 import { RowsSkeleton } from '@/components/Skeleton';
 import { Avatar, Button, EmptyState, ErrorState, ListRow } from '@/components/ui';
 
@@ -17,9 +18,15 @@ export default function BlocksScreen() {
       data={flattenPages(blocks.data)}
       keyExtractor={(user) => user.id}
       ListEmptyComponent={<EmptyState icon="user" message="You haven’t blocked anyone." />}
-      onEndReached={() => {
-        if (blocks.hasNextPage && !blocks.isFetchingNextPage) void blocks.fetchNextPage();
-      }}
+      onEndReached={() => fetchMore(blocks)}
+      ListFooterComponent={
+        blocks.isFetchingNextPage || blocks.isFetchNextPageError ? (
+          <NextPage
+            loading={blocks.isFetchingNextPage}
+            onRetry={() => void blocks.fetchNextPage()}
+          />
+        ) : undefined
+      }
       renderItem={({ item }) => (
         <ListRow
           title={`@${item.username}`}

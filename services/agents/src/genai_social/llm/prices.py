@@ -33,7 +33,12 @@ class Units:
     """What a call used. Output tokens include thinking."""
 
     tokens_in: int = 0
+    """Input tokens at the full price: not read from or written to the prompt cache."""
     tokens_out: int = 0
+    cache_read: int = 0
+    """Input tokens read from the prompt cache (ADR 0059)."""
+    cache_write: int = 0
+    """Input tokens written to the prompt cache (5 minutes)."""
     seconds: Decimal = Decimal(0)
     """Of video without sound."""
     audio_seconds: Decimal = Decimal(0)
@@ -59,8 +64,11 @@ class _Strict(BaseModel):
 
 class LongPrompt(_Strict):
     over: int = Field(gt=0)
+    """Input tokens, cache reads and writes included."""
     tokens_in: Usd
     tokens_out: Usd
+    cache_read: Usd | None = None
+    cache_write: Usd | None = None
 
 
 class Price(_Strict):
@@ -69,6 +77,10 @@ class Price(_Strict):
     effective_from: date
     tokens_in: Usd | None = None
     tokens_out: Usd | None = None
+    cache_read: Usd | None = None
+    """USD per million input tokens read from the prompt cache."""
+    cache_write: Usd | None = None
+    """USD per million input tokens written to the 5-minute prompt cache."""
     seconds: Usd | None = None
     audio_seconds: Usd | None = None
     images: Usd | None = None
@@ -80,13 +92,19 @@ class Price(_Strict):
     def cost(self, units: Units) -> Decimal:
         """In USD. Raises UnknownPrice if a unit that was used has no price."""
         tokens_in, tokens_out = self.tokens_in, self.tokens_out
-        if self.long_prompt and units.tokens_in > self.long_prompt.over:
+        cache_read, cache_write = self.cache_read, self.cache_write
+        prompt = units.tokens_in + units.cache_read + units.cache_write
+        if self.long_prompt and prompt > self.long_prompt.over:
             tokens_in = self.long_prompt.tokens_in
             tokens_out = self.long_prompt.tokens_out
+            cache_read = self.long_prompt.cache_read
+            cache_write = self.long_prompt.cache_write
         total = Decimal(0)
         for name, used, rate, per in (
             ("tokens_in", Decimal(units.tokens_in), tokens_in, MILLION),
             ("tokens_out", Decimal(units.tokens_out), tokens_out, MILLION),
+            ("cache_read", Decimal(units.cache_read), cache_read, MILLION),
+            ("cache_write", Decimal(units.cache_write), cache_write, MILLION),
             ("seconds", units.seconds, self.seconds, Decimal(1)),
             (
                 "audio_seconds",

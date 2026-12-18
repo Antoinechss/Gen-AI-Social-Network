@@ -86,7 +86,12 @@ def _session_id() -> str | None:
 
 def _usage_details(units: Units) -> dict[str, int]:
     """Langfuse's names for tokens, and whole numbers only."""
-    names = {"tokens_in": "input", "tokens_out": "output"}
+    names = {
+        "tokens_in": "input",
+        "tokens_out": "output",
+        "cache_read": "input_cache_read",
+        "cache_write": "input_cache_creation",
+    }
     return {
         names.get(name, name): math.ceil(value)
         for name, value in units.as_json().items()

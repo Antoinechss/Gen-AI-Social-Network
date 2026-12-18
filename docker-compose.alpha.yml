@@ -283,6 +283,8 @@ services:
       # A second spawn kill switch: true answers `503 spawns_paused` whatever the owner's
       # switch (the admin tool's Spawns page) says. The switch is off until turned on.
       API_SPAWNS_PAUSED: ${API_SPAWNS_PAUSED:-false}
+      # Spawn forms one person may send in 24 hours (default 2): 5 for the 5-day test with one account.
+      API_SPAWNS_PER_DAY: ${API_SPAWNS_PER_DAY:-}
       # Whether people may start a plan or buy Sparks themselves (simulated). Off on the
       # alpha: the team grants them from the admin tool (docs/runbooks/spawn-go-live.md).
       API_SIMULATED_PURCHASES: ${API_SIMULATED_PURCHASES:-false}
@@ -415,6 +417,9 @@ services:
       - media-cache:/data/media-cache
       # Only here: where `personas export` writes (ADR 0047), for rsync to the owner's machine.
       - ${GENIAL_EXPORTS_DIR:-/opt/genial/exports}:/exports
+      # Only here, read only: the owner's music folders, for `python -m genai_social.music import /music`
+      # (ADR 0057). Copy them to the server first; they are never in Git.
+      - ${GENIAL_MUSIC_DIR:-/opt/genial/music}:/music:ro
       - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/tls:/secrets/tls:ro
       # Only here: the Drive key is for `personas sync`.
       - ${GENIAL_SECRETS_DIR:-/opt/genial/secrets}/drive:/secrets/drive:ro
