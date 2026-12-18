@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -18,6 +18,7 @@ import { colors, radius, sheetGrabber, space } from '@/theme';
  */
 export default function AccountsSheet() {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const accounts = useAuthStore(selectAccounts);
   const currentId = useAuthStore(selectUser)?.id;
   const [busy, setBusy] = useState<string | null>(null);
@@ -49,23 +50,26 @@ export default function AccountsSheet() {
       <Text variant="heading" accessibilityRole="header" style={styles.title}>
         Accounts
       </Text>
-      {accounts.map((account) => (
-        <ListRow
-          key={account.id}
-          title={`@${account.username}`}
-          left={<Avatar name={account.username} size={44} />}
-          right={
-            account.id === currentId ? (
-              <View accessible accessibilityLabel="Current account">
-                <Icon name="check" size={20} color={colors.text.primary} />
-              </View>
-            ) : (
-              <View style={styles.noCheck} />
-            )
-          }
-          onPress={() => void choose(account)}
-        />
-      ))}
+      {/* Up to ten accounts: the list scrolls inside the sheet, Add account stays in reach. */}
+      <ScrollView style={{ maxHeight: height * 0.5 }} bounces={false}>
+        {accounts.map((account) => (
+          <ListRow
+            key={account.id}
+            title={`@${account.username}`}
+            left={<Avatar name={account.username} size={44} />}
+            right={
+              account.id === currentId ? (
+                <View accessible accessibilityLabel="Current account">
+                  <Icon name="check" size={20} color={colors.text.primary} />
+                </View>
+              ) : (
+                <View style={styles.noCheck} />
+              )
+            }
+            onPress={() => void choose(account)}
+          />
+        ))}
+      </ScrollView>
       <ListRow
         title="Add account"
         subtitle={full ? `${MAX_ACCOUNTS} accounts is the most on one phone.` : undefined}
