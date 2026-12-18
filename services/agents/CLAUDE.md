@@ -44,6 +44,7 @@ Paid calls and keys (src/genai_social/llm/):
 - Every paid call, media included, goes through PaidCalls.run (budget, cost event, trace, real cost), with provider retries off: Temporal retries, so each attempt passes the budget. BudgetExceeded is non-retryable and skips the step (posts are dropped, never submitted unchecked).
 - Cost ledger (agent.cost_events, README "Costs"): one event per call id, written before sending and settled once. Budgets read their totals only from it, through db/costs.py; the Costs page reuses the same conditions. Demo events (`demo`) never count: every total filters on `demo`.
 - Prices live only in config/prices.toml: add an entry with a new effective_from, from the provider's own price page; never edit one, and never price a call in code.
+- Prompt caching (ADR 0059): `LiteLLMClient` marks only the system prompt (5 minutes); never mark what varies. Cache reads and writes are their own units (`Units.cache_read`, `cache_write`) with their own prices in prices.toml.
 - PostWorkflow tags its run's costs as its last step, on every path except termination and timeouts (patch "tag-cost-outcome"). Tagging must never change how a run ends.
 - Langfuse gets metadata only, except what ADR 0025 allows (below).
 

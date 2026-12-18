@@ -70,3 +70,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0056: The last engine fixes](0056-the-last-engine-fixes.md) | Accepted, amends 0050, 0053 and 0054 |
 | [0057: Real music from a bank, and lighter videos](0057-real-music-and-lighter-videos.md) | Accepted, amends 0046 |
 | [0058: Ready for the 5-day test](0058-ready-for-the-five-day-test.md) | Accepted, amends 0021 and 0043 |
+| [0059: Prompt caching of the genial's fixed prompt](0059-prompt-caching.md) | Accepted, amends 0011 |
