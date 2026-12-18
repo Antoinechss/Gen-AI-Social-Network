@@ -2,6 +2,8 @@
 
 For the next engine session. Start with [engine.md](engine.md) (the engine itself), then this
 (what changed on 2026-12-18). Paid runs always need the owner's go with the dry run first.
+Where the iteration loop stands (paused, round 2's numbers, the fixes since):
+[engine-iterations.md](engine-iterations.md).
 
 ## 1. Merged today
 
