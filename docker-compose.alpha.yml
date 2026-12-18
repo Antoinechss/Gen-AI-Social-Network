@@ -293,7 +293,7 @@ services:
       API_RESEND_API_KEY: ${API_RESEND_API_KEY:-}
       API_EMAIL_FROM: ${API_EMAIL_FROM:-Genials <no-reply@genialsocial.app>}
       API_APPLE_CLIENT_IDS: ${API_APPLE_CLIENT_IDS:-}
-      API_REQUIRE_CONFIRMED_EMAIL: ${API_REQUIRE_CONFIRMED_EMAIL:-true}
+      API_REQUIRE_CONFIRMED_EMAIL: ${API_REQUIRE_CONFIRMED_EMAIL:-false}
       API_EMAIL_DAILY_CAP: ${API_EMAIL_DAILY_CAP:-100}
       # Moderation of what humans post (ADR 0023): off, or remote (the moderation service).
       API_MODERATION_BACKEND: ${API_MODERATION_BACKEND:-off}

@@ -60,6 +60,11 @@ test account with an address you own: the code arrives within seconds. If it doe
 `./compose.sh logs --since 10m api` says that a send failed (never the address or the code),
 and Resend's **Emails** page says what it did with it.
 
+**Only then turn the rule on**: add `API_REQUIRE_CONFIRMED_EMAIL=true` to `/opt/genial/.env` and
+deploy again. It is off until you do, so that a server whose email doesn't work yet never keeps
+new people from commenting, nor deletes their account after 48 hours for a code that never came.
+The 7 accounts that exist today are reminded, never refused, either way.
+
 ## 3. Locally
 
 Nothing to set up: `scripts/dev-up.sh` runs the API with the fake sender, which logs each
