@@ -7,8 +7,10 @@ import { MyGenialPage } from '@/components/spawn/MyGenialPage';
 import { mockGenial } from '@/lib/spawn/myGenials';
 import { createTestQueryClient, mockFetch, resetAuth, userSession, wrapperFor } from '@/test/utils';
 
+const mockSetOptions = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
+  useNavigation: () => ({ setOptions: mockSetOptions }),
   useLocalSearchParams: () => ({}),
 }));
 

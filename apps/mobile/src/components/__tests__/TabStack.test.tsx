@@ -25,6 +25,7 @@ jest.mock('expo-router', () => ({
 
 describe('the tabs with a header', () => {
   it.each([
+    ['Explore', ExploreLayout],
     ['Activity', ActivityLayout],
     ['My account', MeLayout],
   ])('%s has a large title that shrinks on scroll, in our colours', async (title, Layout) => {
@@ -37,16 +38,11 @@ describe('the tabs with a header', () => {
 
   // iOS lays a large-title page out from the top of the screen and only insets a scroll view, so
   // a search bar and rows above a grid, or a pager, would sit under the title (the map row on
-  // Explore did, in update 845ad69f). These two keep a plain header, which keeps them below it.
-  it.each([
-    ['Explore', ExploreLayout],
-    ['My genials', GenialLayout],
-  ])(
-    '%s is not a scroll view, so its title is plain and its page starts below it',
-    async (title, Layout) => {
-      await render(<Layout />);
-      expect(screenTitle).toBe(title);
-      expect(stackOptions.headerLargeTitle).toBe(false);
-    },
-  );
+  // Explore did, in update 845ad69f). My genials is a pager, so it keeps a plain header, which
+  // keeps it below it; Explore is a grid, which iOS insets.
+  it('My genials is not a scroll view, so its title is plain and its page starts below it', async () => {
+    await render(<GenialLayout />);
+    expect(screenTitle).toBe('My genials');
+    expect(stackOptions.headerLargeTitle).toBe(false);
+  });
 });

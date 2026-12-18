@@ -35,6 +35,7 @@ export const ICON_PATHS = {
   send: ['m5 12 7-7 7 7', 'M12 19V5'],
   close: ['M18 6 6 18', 'm6 6 12 12'],
   'chevron-right': ['m9 18 6-6-6-6'],
+  'chevron-down': ['m6 9 6 6 6-6'],
   minus: ['M5 12h14'],
   upvote: ['M9 19v-7H5l7-8 7 8h-4v7z'],
   map: [
