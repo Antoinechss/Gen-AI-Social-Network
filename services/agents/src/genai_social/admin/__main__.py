@@ -26,6 +26,7 @@ from genai_social.admin.stats import PostgresStatsStore
 from genai_social.admin.store import PostgresReviewStore
 from genai_social.admin.today import PostgresTodayStore
 from genai_social.admin.upcoming import PostgresUpcomingStore, TemporalPostSchedules
+from genai_social.admin.users import PostgresUserStore
 from genai_social.container import build_embedder, build_storage, build_takedowns
 from genai_social.db.engine import create_engine, create_sessions
 from genai_social.db.story import PostgresStoryStore
@@ -69,6 +70,7 @@ def build_app(settings: Settings) -> FastAPI:
         spawns=PostgresSpawnAdmin(sessions),
         generation=PostgresGenerationStore(sessions),
         stats=PostgresStatsStore(sessions, settings.usd_to_eur),
+        users=PostgresUserStore(sessions),
         moderation=PostgresModerationStore(sessions),
         graphs=PostgresGraphStore(sessions),
         agents=PostgresAgentStore(
