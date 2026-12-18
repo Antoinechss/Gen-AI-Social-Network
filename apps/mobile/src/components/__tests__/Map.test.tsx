@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { State } from 'react-native-gesture-handler';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
 import type { MapPin } from '@/api/types';
 import MapScreen from '@/app/map';
@@ -109,6 +111,36 @@ it('zooms into neighbouring cities until their pins part', async () => {
   await layOut();
   await fireEvent.press(screen.getByRole('button', { name: '2 genials close together, zoom in' }));
   expect(screen.getByRole('button', { name: /^Noah, Porto/ })).toBeTruthy();
+});
+
+it('draws the panel flat while the globe is moved under it, and as glass when it stops', async () => {
+  jest.useFakeTimers({ now: new Date('2026-12-04T06:00:00Z') });
+  await open([pin('livia', 'Livia')]);
+  await layOut();
+  await fireEvent.press(screen.getByRole('button', { name: LIVIA }));
+  expect(screen.queryByTestId('panel-flat')).toBeNull();
+
+  // Glass is drawn again for every frame of what is behind it: not while the globe moves.
+  await act(async () => {
+    fireGestureHandler(getByGestureTestId('globe:pan'), [
+      { state: State.BEGAN },
+      { state: State.ACTIVE, changeX: 0, changeY: 0, numberOfPointers: 1 },
+      { state: State.ACTIVE, changeX: 40, changeY: 0, numberOfPointers: 1 },
+    ] as never);
+    jest.advanceTimersByTime(40);
+  });
+  expect(screen.getByTestId('panel-flat')).toBeTruthy();
+
+  await act(async () => {
+    fireGestureHandler(getByGestureTestId('globe:pan'), [
+      { state: State.END, velocityX: 0, velocityY: 0 },
+    ] as never);
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(2000);
+  });
+  expect(screen.queryByTestId('panel-flat')).toBeNull();
+  jest.useRealTimers();
 });
 
 it('draws borders and the night, has no list, and credits the data', async () => {
