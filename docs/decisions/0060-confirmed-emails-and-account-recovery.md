@@ -62,14 +62,19 @@ leaked), used once, and never logged. All wrong answers are one `422 invalid_cod
 **Never say whether an address has an account.**
 - `forgot`, `change email` and sign-up answer the same whatever the address, and take the
   same time: the email is sent after the response is committed, in the background.
-- An address is *reserved by confirmation, not by sign-up*: the unique index is on
-  confirmed addresses only. Signing up with an address that has an account makes a
-  second, unconfirmed account that can never be confirmed; the real owner gets a short
-  "someone tried to sign up with this address" notice, with no code. (Usernames stay a
+- An address is *reserved by confirmation, not by sign-up*. **Reserved** means confirmed,
+  or belonging to an account that existed before this ADR (`confirmation_required = false`,
+  see above: the 7 accounts of the alpha keep their addresses though they are unconfirmed).
+  The unique index covers reserved addresses only. Signing up with a reserved address makes
+  a second, unconfirmed account that can never be confirmed (confirming it would break the
+  index, and the code goes to the real owner's inbox); the real owner gets a short
+  "someone tried to sign up with this address" notice, with no code. The old account
+  keeps signing in as before: login checks the password against each account with the
+  address. (Usernames stay a
   public `409`: they are public anyway.) A Sign in with Apple sign-up with an identity
   that already has an account may say so (`409 account_exists`): the caller just proved
   the identity.
-- A reset targets the account that has the address confirmed; if none does, the only
+- A reset targets the account that has the address reserved; if none does, the only
   account with it; if several, none (nobody owns the address yet).
 - Limits count *requests per address*, not emails sent, so they too say nothing.
 
@@ -110,8 +115,8 @@ Google stays refused. No phone numbers, ever.
 
 ## Consequences
 
-- The migration (PR 3) adds on `user_credentials` the confirmation time, drops the unique
-  email for a partial one, adds `tokens_valid_after` and `confirmation_required` (false for every existing row), and adds
+- The migration (PR 3) adds on `user_credentials` the confirmation time, replaces the unique
+  email by one over reserved addresses, adds `tokens_valid_after` and `confirmation_required` (false for every existing row), and adds
   `platform.email_codes` and `platform.email_sends` (kind, keyed hash of the address, time:
   no address, no text). `tables.py` follows. Accounts erased also lose their codes.
 - Existing accounts are never refused anything; new ones must confirm first. Deploy
