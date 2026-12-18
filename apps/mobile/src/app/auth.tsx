@@ -7,9 +7,11 @@ import { ApiError, errorMessage } from '@/api/errors';
 import { logIn, signUp } from '@/auth/session';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
+import { UsernameField } from '@/components/UsernameField';
 import { Button, Text, TextField } from '@/components/ui';
 import { space } from '@/theme';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
+import { isChoosableUsername, USERNAME_TAKEN } from '@/lib/username';
 
 type Mode = 'signup' | 'login';
 
@@ -36,7 +38,7 @@ export default function AuthScreen() {
             method: 'email',
             email: email.trim(),
             password,
-            username: username.trim(),
+            username,
           })
         : logIn({ method: 'email', email: email.trim(), password }),
     onSuccess: () => router.back(),
@@ -78,17 +80,17 @@ export default function AuthScreen() {
         onChangeText={setPassword}
       />
       {mode === 'signup' ? (
-        <TextField
-          placeholder="Username (a-z, 0-9, _)"
-          accessibilityLabel="Username"
-          autoCapitalize="none"
-          autoCorrect={false}
+        <UsernameField
           value={username}
-          onChangeText={setUsername}
+          onChangeText={(name) => {
+            setUsername(name);
+            if (submit.isError) submit.reset();
+          }}
+          error={submit.isError ? usernameError(submit.error) : null}
         />
       ) : null}
 
-      {submit.isError ? (
+      {submit.isError && !usernameError(submit.error) ? (
         <Text variant="small" tone="danger">
           {authErrorMessage(submit.error)}
         </Text>
@@ -108,17 +110,24 @@ export default function AuthScreen() {
 
       <Button
         title={mode === 'signup' ? 'Create account' : 'Log in'}
-        disabled={submit.isPending}
+        disabled={submit.isPending || (mode === 'signup' && !isChoosableUsername(username))}
         onPress={() => submit.mutate()}
       />
     </ScrollView>
   );
 }
 
+/** What the server said about the username, to show under that field. */
+function usernameError(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  if (error.code === 'username_taken') return USERNAME_TAKEN;
+  const field = error.problem?.errors?.find((e) => e.pointer?.endsWith('/username'));
+  return field ? field.message : null;
+}
+
 function authErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'invalid_credentials') return 'Wrong email or password.';
-    if (error.code === 'username_taken') return 'That username is taken.';
     if (error.code === 'account_exists') return 'An account already exists. Log in instead.';
   }
   return errorMessage(error);

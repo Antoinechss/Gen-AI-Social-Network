@@ -2,7 +2,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 
-import { errorMessage } from '@/api/errors';
+import { ApiError, errorMessage } from '@/api/errors';
 import { useMe, useUpdateUsername } from '@/api/hooks/me';
 import { signOut, signOutAll } from '@/auth/session';
 import { selectAccounts, selectUser, useAuthStore } from '@/auth/store';
@@ -10,8 +10,10 @@ import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
 import { JoinShow } from '@/components/JoinShow';
 import { UnderTitle } from '@/components/TabStack';
-import { Avatar, Button, ListRow, Tap, Text, TextField } from '@/components/ui';
+import { UsernameField } from '@/components/UsernameField';
+import { Avatar, Button, ListRow, Tap, Text } from '@/components/ui';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
+import { isChoosableUsername, USERNAME_TAKEN } from '@/lib/username';
 import { colors, radius, space } from '@/theme';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
 
@@ -161,28 +163,32 @@ function UsernameEditor({ username }: { username: string }) {
       <Text variant="label" tone="secondary">
         Username
       </Text>
-      <TextField
+      <UsernameField
         value={value}
-        onChangeText={setValue}
-        autoCapitalize="none"
-        autoCorrect={false}
-        accessibilityLabel="Username"
+        current={username}
+        autoFocus
+        onChangeText={(name) => {
+          setValue(name);
+          if (update.isError) update.reset();
+        }}
+        error={update.isError ? changeError(update.error) : null}
       />
-      {update.isError ? (
-        <Text variant="small" tone="danger">
-          {errorMessage(update.error)}
-        </Text>
-      ) : null}
       <View style={styles.editActions}>
         <Button title="Cancel" variant="secondary" onPress={() => setEditing(false)} />
         <Button
           title="Save"
-          disabled={update.isPending || value.trim() === username}
-          onPress={() => update.mutate(value.trim(), { onSuccess: () => setEditing(false) })}
+          disabled={update.isPending || value === username || !isChoosableUsername(value)}
+          onPress={() => update.mutate(value, { onSuccess: () => setEditing(false) })}
         />
       </View>
     </View>
   );
+}
+
+/** `409` says taken, without saying which look-alike took it; a `422` says why, in its own words. */
+function changeError(error: unknown): string {
+  if (error instanceof ApiError && error.code === 'username_taken') return USERNAME_TAKEN;
+  return errorMessage(error);
 }
 
 const styles = StyleSheet.create({
