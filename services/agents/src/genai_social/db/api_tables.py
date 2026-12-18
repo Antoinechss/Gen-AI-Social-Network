@@ -105,6 +105,26 @@ class UserCredentialsRow(Base):
     """When the last reminder code was emailed at sign-in."""
 
 
+class UserIdentityRow(Base):
+    """Who an account is at the provider that signed it in (Sign in with Apple, ADR 0060).
+    Such an account has no password and no `user_credentials`."""
+
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        _one_of("provider", "apple", "google"),
+        UniqueConstraint("user_id", "provider"),
+        SCHEMA,
+    )
+
+    provider: Mapped[str] = mapped_column(Text, primary_key=True)
+    subject: Mapped[str] = mapped_column(Text, primary_key=True)
+    """The provider's stable id for the person (Apple's `sub`)."""
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    email: Mapped[str | None] = mapped_column(Text)
+    """The email the provider verified. Never returned by the API."""
+    created_at: Mapped[datetime] = created_at_column()
+
+
 class EmailCodeRow(Base):
     """A 6-digit code emailed to confirm an address, reset a password or change the
     address (ADR 0060). Only a keyed hash of the code is kept."""
