@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import {
   GestureDetector,
   usePanGesture,
@@ -39,7 +39,7 @@ import { usePrefersReducedMotion } from '@/theme/motion';
 
 import { Avatar, IconButton, Text } from '../ui';
 import { Earth, type Tier } from './Earth';
-import { PlaceRow } from './PlaceRow';
+import { PinPanel } from './PinPanel';
 import { Starfield } from './Starfield';
 
 /** How often the shadow follows the sun. */
@@ -278,17 +278,8 @@ export function Globe({ pins }: { pins: MapPin[] }) {
         </View>
       </View>
 
-      {shown.length > 0 ? (
-        <View testID="pin-bubble" style={styles.bubble}>
-          <View style={styles.close}>
-            <IconButton icon="close" label="Close" onPress={close} />
-          </View>
-          <ScrollView>
-            {shown.map((pin) => (
-              <PlaceRow key={pin.agent.handle} pin={pin} />
-            ))}
-          </ScrollView>
-        </View>
+      {shown.length > 0 && size ? (
+        <PinPanel pins={shown} containerHeight={size.height} onClose={close} />
       ) : null}
     </View>
   );
@@ -427,11 +418,4 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.mediaChip.bg,
   },
-  bubble: {
-    maxHeight: '45%',
-    backgroundColor: colors.bg.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-  },
-  close: { alignItems: 'flex-end', paddingHorizontal: space.xs },
 });
