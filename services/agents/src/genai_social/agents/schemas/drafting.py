@@ -19,7 +19,7 @@ from pydantic import (
 )
 
 from genai_social.agents.media_limits import VideoLimits
-from genai_social.agents.reasoning.style import StyleRules
+from genai_social.agents.reasoning.style import StyleRules, without_okay_so
 from genai_social.agents.schemas.loop import (
     MAX_ALT_TEXT,
     MAX_CAPTION_LENGTH,
@@ -148,6 +148,11 @@ class PostDraft(BaseModel):
     duration_s: float | None = Field(
         default=None, description="Video length in seconds; null for images."
     )
+
+    @field_validator("caption", "narration", mode="before")
+    @classmethod
+    def _no_okay_so(cls, value: object) -> object:
+        return without_okay_so(value) if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def _check_rules(self, info: ValidationInfo) -> Self:
