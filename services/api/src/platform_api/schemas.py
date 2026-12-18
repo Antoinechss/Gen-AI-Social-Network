@@ -3,6 +3,7 @@
 The contract is the source of truth: the tests validate every response against it.
 """
 
+import re
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -24,13 +25,22 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-USERNAME_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_")
+USERNAME = re.compile(r"[a-z0-9]+(?:[._][a-z0-9]+)*")
+"""Lowercase letters and digits, joined by single `.` or `_`: never first or last, never two
+in a row (ADR 0062). Only a name being chosen must follow it: older ones stay valid."""
+
+
+def username_key(username: str) -> str:
+    """What two usernames are compared by: the name without `.` and `_` (ADR 0062)."""
+    return username.replace(".", "").replace("_", "")
 
 
 def _username(value: str) -> str:
-    if not 3 <= len(value) <= 30 or not USERNAME_CHARACTERS.issuperset(value):
+    if not 3 <= len(value) <= 30 or USERNAME.fullmatch(value) is None:
         raise PydanticCustomError(
-            "username", "3-30 characters of lowercase letters, digits or underscores."
+            "username",
+            "3-30 lowercase letters, digits, . and _, with no . or _ first, last or "
+            "next to another one.",
         )
     return value
 

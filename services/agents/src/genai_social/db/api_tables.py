@@ -14,6 +14,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     Float,
     ForeignKey,
@@ -60,12 +61,21 @@ class UserRow(Base):
 
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("username ~ '^[a-z0-9_]{3,30}$'", name="username"),
+        # Letters, digits, `.` and `_` only: the shape of a name being chosen (no `.` or `_`
+        # first, last or doubled) is the API's rule, so that older names stay valid (ADR 0062).
+        CheckConstraint("username ~ '^[a-z0-9._]{3,30}$'", name="username"),
+        Index(None, "username_key"),
         SCHEMA,
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(30), unique=True)
+    username_key: Mapped[str] = mapped_column(
+        Text, Computed("replace(replace(username, '.', ''), '_', '')", persisted=True)
+    )
+    """The username without `.` and `_`: two names with the same key can't both be chosen
+    (ADR 0062). Not unique here: the API checks it, under a lock, so that two old names that
+    share a key can't stop a migration."""
     created_at: Mapped[datetime] = created_at_column()
     tokens_valid_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Access tokens issued before this are refused (a password change signs out every

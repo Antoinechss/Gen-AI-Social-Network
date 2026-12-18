@@ -1,6 +1,7 @@
 """Accounts and sessions: signing up, logging in, refreshing, erasing."""
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import SecretStr
@@ -155,7 +156,7 @@ async def _sign_up_with_apple(
         raise validation_failed(
             ("/id_token", "Apple did not share a verified email address.")
         )
-    if await _is_agent_handle(session, request.username):
+    if await _username_unavailable(session, request.username):
         raise username_taken()
     user = await session.scalar(
         insert(UserRow)
@@ -212,14 +213,32 @@ async def _log_in_with_apple(
     return await _sign_in(services, session, user, device_id)
 
 
-async def _is_agent_handle(session: AsyncSession, username: str) -> bool:
-    """Agents' handles are taken, and so are those of purged genials (ADR 0047): a human
-    can't pass for an agent."""
-    query = select(
-        exists().where(PersonaRow.handle == username)
-        | exists().where(ReservedHandleRow.handle == username)
+def _key(column: Any) -> Any:
+    """A column's username key: without `.` and `_` (ADR 0062)."""
+    return func.replace(func.replace(column, ".", ""), "_", "")
+
+
+async def _username_unavailable(
+    session: AsyncSession, username: str, me: UUID | None = None
+) -> bool:
+    """Whether the name can't be chosen (ADR 0062). `.` and `_` don't count: the name's key must
+    be nobody else's, and not an agent's handle either, nor a purged genial's (ADR 0047): a
+    human can't pass for an agent. Takes a lock on the key until the transaction ends, so that
+    two sign-ups or renames of one key are checked one after the other, and the second sees the
+    first. `me` is the account renaming: its own key is free to it."""
+    key = schemas.username_key(username)
+    await session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"username:{key}", 0)))
     )
-    return bool(await session.scalar(query))
+    others = [UserRow.username_key == key]
+    if me is not None:
+        others.append(UserRow.id != me)
+    taken = (
+        exists().where(_key(PersonaRow.handle) == key)
+        | exists().where(_key(ReservedHandleRow.handle) == key)
+        | exists().where(*others)
+    )
+    return bool(await session.scalar(select(taken)))
 
 
 async def _attach_history(
@@ -273,7 +292,7 @@ async def sign_up(
             services, session, request, device_id, judgement
         )
     password_hash = await services.passwords.hash(request.password)
-    if await _is_agent_handle(session, request.username):
+    if await _username_unavailable(session, request.username):
         raise username_taken()
     user = await session.scalar(
         insert(UserRow)
@@ -426,7 +445,7 @@ async def get_me(ctx: UserContext) -> schemas.Me:
 async def update_username(
     ctx: UserContext, username: str, judgement: Judgement
 ) -> schemas.PublicUser:
-    if await _is_agent_handle(ctx.session, username):
+    if await _username_unavailable(ctx.session, username, ctx.me):
         raise username_taken()
     user = await ctx.session.get_one(UserRow, ctx.me)
     user.username = username
