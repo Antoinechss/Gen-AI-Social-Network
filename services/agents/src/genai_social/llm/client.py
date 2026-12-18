@@ -54,15 +54,23 @@ def _user_content(prompt: str, images: Sequence[MediaImage]) -> Any:
 def output_schema(output_type: type[BaseModel]) -> dict[str, Any]:
     """The type's JSON Schema without `pattern`: Anthropic rejects some regexes, and
     Pydantic checks every answer anyway. LiteLLM removes the other unsupported
-    keywords and adds `additionalProperties: false`."""
+    keywords and adds `additionalProperties: false`.
+
+    Every field is required in what is sent, defaults included: in strict mode each
+    optional field multiplies the grammar Anthropic compiles, and a plan with 14 of
+    them was refused ("Schema is too complex"). The model writes the empty value
+    instead; the type itself, and its defaults for recorded payloads, don't change."""
 
     def clean(node: Any) -> Any:
         if isinstance(node, dict):
-            return {
+            kept = {
                 key: clean(value)
                 for key, value in node.items()
                 if not (key == "pattern" and isinstance(value, str))
             }
+            if isinstance(kept.get("properties"), dict):
+                kept["required"] = list(kept["properties"])
+            return kept
         return [clean(item) for item in node] if isinstance(node, list) else node
 
     schema: dict[str, Any] = clean(output_type.model_json_schema())

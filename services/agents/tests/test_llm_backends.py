@@ -254,6 +254,50 @@ def test_every_output_schema_is_accepted_by_structured_outputs(
     [body] = backend.bodies
     sent = (body.get("output_format") or body["output_config"]["format"])["schema"]
     assert unsupported(sent) == set()
+    assert optional(sent) == set()
+
+
+def every_output_type() -> list[type[BaseModel]]:
+    """Every type the code passes as `output_type=`, found in the source."""
+    import ast
+    import importlib
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "src"
+    found: dict[str, type[BaseModel]] = {}
+    for path in sorted((root / "genai_social").rglob("*.py")):
+        module = ".".join(path.relative_to(root).with_suffix("").parts)
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.keyword)
+                and node.arg == "output_type"
+                and isinstance(node.value, ast.Name)
+            ):
+                kind = getattr(importlib.import_module(module), node.value.id, None)
+                if isinstance(kind, type) and issubclass(kind, BaseModel):
+                    found[f"{module}.{kind.__name__}"] = kind
+    return list(found.values())
+
+
+def test_no_output_type_sends_an_optional_field() -> None:
+    kinds = every_output_type()
+    assert PostPlan in kinds and len(kinds) > len(OUTPUT_TYPES)
+    for kind in kinds:
+        assert optional(output_schema(kind)) == set(), kind.__name__
+
+
+def optional(node: object) -> set[str]:
+    """Fields an object of the schema doesn't require: in strict mode each one
+    multiplies the grammar, and too many are refused ("Schema is too complex")."""
+    found: set[str] = set()
+    if isinstance(node, dict):
+        fields = node.get("properties")
+        if isinstance(fields, dict):
+            found |= set(fields) - set(node.get("required", []))
+        return found.union(*map(optional, node.values()))
+    if isinstance(node, list):
+        return found.union(*map(optional, node))
+    return found
 
 
 def test_schema_drops_regexes_but_not_a_field_called_pattern() -> None:
