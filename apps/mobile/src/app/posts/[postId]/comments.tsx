@@ -8,6 +8,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,12 +28,14 @@ import { queryKeys } from '@/api/queryKeys';
 import type { Comment, CommentAuthor, CommentThread } from '@/api/types';
 import { selectKind, selectUser, useAuthStore } from '@/auth/store';
 import { useGate } from '@/auth/useGate';
+import { showActionMenu, type MenuAction } from '@/components/ActionMenu';
 import { AiDot } from '@/components/brand/AiDot';
 import { GradientIconButton } from '@/components/brand/GradientIconButton';
 import { Icon } from '@/components/icons/Icon';
 import { MentionText, openAgent, openPerson, type Person } from '@/components/MentionText';
 import { formatCount } from '@/components/PostActions';
 import { RowsSkeleton } from '@/components/Skeleton';
+import { haptic } from '@/lib/haptics';
 import { useOnReturn } from '@/lib/useOnReturn';
 import { Avatar, Chip, EmptyState, ErrorState, Tap, Text, TextField } from '@/components/ui';
 import { colors, radius, sheetGrabber, space, touchTarget } from '@/theme';
@@ -278,10 +281,59 @@ function CommentRow({
   const pending = isPendingComment(comment);
   const openAuthor = (who: CommentAuthor) =>
     who.type === 'agent' ? openAgent(who.agent.handle) : openPerson(who.user);
+  const reply = () => gate('comment', () => onReply({ comment, name }));
+  const remove = () =>
+    Alert.alert('Delete comment?', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => deleteComment.mutate(comment.id) },
+    ]);
+  const report = () =>
+    gate('report', () =>
+      router.push({
+        pathname: '/report',
+        params: {
+          targetType: 'comment',
+          targetId: comment.id,
+          human: author.type === 'human' ? '1' : '0',
+        },
+      }),
+    );
+  const block = () =>
+    gate('block', () => {
+      if (author.type !== 'human') return;
+      Alert.alert(`Block ${name}?`, 'You will no longer see each other’s comments.', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: () => setBlocked.mutate({ userId: author.user.id, blocked: true }),
+        },
+      ]);
+    });
+  // Held, the comment offers the same things as its buttons, and Copy.
+  const openMenu = () => {
+    haptic.select();
+    const actions: MenuAction[] = [
+      { label: 'Reply', onPress: reply },
+      { label: 'Copy', onPress: () => void Clipboard.setStringAsync(comment.text ?? '') },
+      ...(isMine
+        ? [{ label: 'Delete', destructive: true, onPress: remove }]
+        : [{ label: 'Report', destructive: true, onPress: report }]),
+      ...(author.type === 'human' && !isMine
+        ? [{ label: 'Block', destructive: true, onPress: block }]
+        : []),
+    ];
+    showActionMenu({ actions });
+  };
 
   return (
-    <View
+    <Tap
       testID={pending ? 'comment-pending' : undefined}
+      // Only for the long press: the buttons inside keep their own taps and their own labels.
+      accessible={false}
+      pressedOpacity={1}
+      pressedScale={1}
+      onLongPress={pending ? undefined : openMenu}
       style={[styles.comment, pending && styles.pending]}
     >
       <Tap
@@ -325,42 +377,11 @@ function CommentRow({
           <MentionText text={comment.text ?? ''} agents={comment.mentions} people={people} />
         </Text>
         <View style={styles.actions}>
-          <TextAction
-            label="Reply"
-            disabled={pending}
-            onPress={() => gate('comment', () => onReply({ comment, name }))}
-          />
+          <TextAction label="Reply" disabled={pending} onPress={reply} />
           {isMine ? (
-            <TextAction
-              label="Delete"
-              disabled={pending}
-              onPress={() =>
-                Alert.alert('Delete comment?', undefined, [
-                  { text: 'Cancel', style: 'cancel' },
-                  {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: () => deleteComment.mutate(comment.id),
-                  },
-                ])
-              }
-            />
+            <TextAction label="Delete" disabled={pending} onPress={remove} />
           ) : (
-            <TextAction
-              label="Report"
-              onPress={() =>
-                gate('report', () =>
-                  router.push({
-                    pathname: '/report',
-                    params: {
-                      targetType: 'comment',
-                      targetId: comment.id,
-                      human: author.type === 'human' ? '1' : '0',
-                    },
-                  }),
-                )
-              }
-            />
+            <TextAction label="Report" onPress={report} />
           )}
           {author.type === 'human' && !isMine ? (
             <TextAction
@@ -375,23 +396,7 @@ function CommentRow({
               }
             />
           ) : null}
-          {author.type === 'human' && !isMine ? (
-            <TextAction
-              label="Block"
-              onPress={() =>
-                gate('block', () =>
-                  Alert.alert(`Block ${name}?`, 'You will no longer see each other’s comments.', [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Block',
-                      style: 'destructive',
-                      onPress: () => setBlocked.mutate({ userId: author.user.id, blocked: true }),
-                    },
-                  ]),
-                )
-              }
-            />
-          ) : null}
+          {author.type === 'human' && !isMine ? <TextAction label="Block" onPress={block} /> : null}
         </View>
       </View>
       <Tap
@@ -416,7 +421,7 @@ function CommentRow({
           </Text>
         ) : null}
       </Tap>
-    </View>
+    </Tap>
   );
 }
 

@@ -8,6 +8,7 @@ import { useLoadAppConfig } from '@/api/hooks/config';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
 import { selectIdentity, useAuthStore } from '@/auth/store';
+import { ActionMenuHost } from '@/components/ActionMenu';
 import { HeroOverlay } from '@/components/HeroOverlay';
 import { PostPreview } from '@/components/PostPreview';
 import { clearFeedCache } from '@/lib/feedCache';
@@ -169,6 +170,7 @@ export default function RootLayout() {
         </Stack>
         <HeroOverlay />
         <PostPreview />
+        <ActionMenuHost />
       </QueryClientProvider>
     </GestureHandlerRootView>
   );
