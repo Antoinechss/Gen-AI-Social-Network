@@ -41,7 +41,12 @@ export default function AuthScreen() {
             username,
           })
         : logIn({ method: 'email', email: email.trim(), password }),
-    onSuccess: () => router.back(),
+    onSuccess: () => {
+      // A new account has a code in its inbox: type it now, or later (never a wall).
+      if (mode === 'signup') {
+        router.replace({ pathname: '/confirm-email', params: { email: email.trim(), fresh: '1' } });
+      } else router.back();
+    },
   });
 
   return (
