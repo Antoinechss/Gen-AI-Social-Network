@@ -5,6 +5,11 @@ accent stay ("low" becomes "deep")."""
 
 import re
 
+from genai_social.agents.schemas.shared import VoiceProfile
+
+LIVELY_PACE = "fast"
+"""Every voice's pace, whatever its file says: never slow."""
+
 _DEEPER = (
     (re.compile(r"\blow[- ]pitched\b", re.IGNORECASE), "deep"),
     (re.compile(r"\blower\b", re.IGNORECASE), "deeper"),
@@ -73,3 +78,15 @@ def energetic(text: str) -> str:
             continue
         kept.append(" ".join(words) + mark)
     return " ".join(kept).rstrip(",;: ")
+
+
+def lively(voice: VoiceProfile) -> VoiceProfile:
+    """The voice as a post uses it: fast, without the words that make it slow. Its file keeps
+    what was written."""
+    return voice.model_copy(
+        update={
+            "speaking_pace": LIVELY_PACE,
+            "voice_description": energetic(voice.voice_description)
+            or "bright and lively",
+        }
+    )

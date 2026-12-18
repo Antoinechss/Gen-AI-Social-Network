@@ -8,7 +8,7 @@ import pytest
 
 from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.steps import persona_system_prompt
-from genai_social.agents.voice_words import energetic
+from genai_social.agents.voice_words import energetic, lively
 from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.fakes import FakeVoiceDesigner
 from tests.factories import embodied_module, make_persona
@@ -89,3 +89,29 @@ def test_a_post_prompt_never_quotes_a_dull_voice() -> None:
     prompt = persona_system_prompt(base.model_copy(update={"module": module}))
     assert '"voice_description":"deep"' in prompt
     assert '"speaking_pace":"fast"' in prompt
+
+
+def test_a_posts_voice_is_always_fast_and_its_file_is_kept() -> None:
+    base = make_persona(embodied_module())
+    slow = base.module.voice.model_copy(
+        update={
+            "voice_description": "Low, calm and slightly amused",
+            "speaking_pace": "slow",
+        }
+    )
+    used = lively(slow)
+    assert used.speaking_pace == "fast" and "calm" not in used.voice_description
+    assert used.voice_id == slow.voice_id and used.clip == slow.clip
+    assert slow.speaking_pace == "slow"
+    dull = slow.model_copy(update={"voice_description": "calm and slow"})
+    assert lively(dull).voice_description == "bright and lively"
+
+
+def test_the_text_critique_never_sees_the_voice_id_or_the_paths() -> None:
+    from genai_social.agents.reasoning.drafting_steps import _spec_json
+    from tests.helpers import spec
+
+    seen = _spec_json(spec(reference_images=()))
+    assert "llm-picked-voice" not in seen and '"voice_id"' not in seen
+    assert '"clip"' not in seen and '"reference_images"' not in seen
+    assert '"speaking_pace"' in seen

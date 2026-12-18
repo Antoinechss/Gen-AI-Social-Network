@@ -29,6 +29,7 @@ from genai_social.agents.schemas.drafting import (
 from genai_social.agents.schemas.loop import ContinuityVerdict, PostPlan, Reflection
 from genai_social.agents.schemas.memory import DaySummary
 from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.voice_words import lively
 from genai_social.fakes.story import InMemoryStoryStore
 from genai_social.llm.tracing import CONTENT_STEPS
 from tests.factories import VOICE, embodied_module
@@ -412,7 +413,7 @@ def test_the_voice_always_comes_from_the_persona() -> None:
     fakes = setup(persona, PostDraft(caption="c", narration=SPOKEN_LINE, duration_s=25))
     run(persona, fakes)
     [spec] = fakes.media.specs
-    assert spec.voice == persona.module.voice
+    assert spec.voice == lively(persona.module.voice)  # fast, whatever its file says
     assert spec.voice is not None and spec.voice.voice_id == VOICE["voice_id"]
     assert (spec.audio, spec.narration_script, spec.duration_s) == (
         "narration",
