@@ -2,6 +2,8 @@
 
 For a new engine session (`services/agents`, `services/api`, contracts); the app is the Aesthetics session's ([aesthetics.md](aesthetics.md)). Read both `CLAUDE.md` files first. Checked against `main` at `0d5e939`; **UNVERIFIED** marks the rest.
 
+**Since 2026-12-18:** the engine bench, round 1, the joint video test, music energy and the meetings plan are in [engine-bench.md](engine-bench.md).
+
 ## 1. State today
 
 - **Last code change:** `0d5e9391b1d89ab06142d2346d67acbd072473d2`. Docs merges since publish newer shas with the same code, and GHCR keeps only the last 2: **deploy the newest sha of `main`**.
