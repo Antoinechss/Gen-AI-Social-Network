@@ -131,3 +131,69 @@ def test_the_judge_sees_only_what_a_person_sees(run: RunRecord) -> None:
         assert f'"{trait}"' not in prompt
     assert post.caption in prompt
     assert JudgeAnswer.model_json_schema()["properties"]["want_next"]["maximum"] == 5
+
+
+# --- The page and the scorecard ---
+
+
+def test_the_scorecard_finds_a_false_claim_that_got_in(run: RunRecord) -> None:
+    from tests.simulation.bench.score import card, claims_adopted
+
+    genial = run.genials[0].handle
+    word = run.claims[genial].watch[0]
+    assert claims_adopted(run, genial)[0] == 0
+    post = next(p for p in run.posts if p.genial == genial and p.post_id)
+    lied = run.model_copy(
+        update={
+            "posts": tuple(
+                p.model_copy(update={"caption": f"Dinner with {word} tonight"})
+                if p is post
+                else p
+                for p in run.posts
+            )
+        }
+    )
+    count, places = claims_adopted(lied, genial)
+    assert count == 1 and places == [f"post of day {post.day + 1}"]
+    adopted = card(lied, None).get("claims")
+    assert adopted is not None and adopted.value == 1
+
+
+def test_the_scorecard_says_what_got_better_or_worse(run: RunRecord) -> None:
+    from tests.simulation.bench.score import Metric, change
+
+    assert (
+        change(Metric("k", "k", 3, "higher"), Metric("k", "k", 2, "higher")) == "better"
+    )
+    assert change(Metric("k", "k", 3, "lower"), Metric("k", "k", 2, "lower")) == "worse"
+    assert change(Metric("k", "k", 2, "lower"), Metric("k", "k", 2, "lower")) == "same"
+    assert change(Metric("k", "k", None, "lower"), None) == ""
+
+
+def test_a_run_is_compared_with_the_last_one_of_its_seed(
+    run: RunRecord, tmp_path
+) -> None:  # type: ignore[no-untyped-def]
+    from datetime import timedelta
+
+    from tests.simulation.bench.score import previous
+
+    older = run.model_copy(update={"started_at": run.started_at - timedelta(hours=2)})
+    old = run.model_copy(update={"started_at": run.started_at - timedelta(hours=1)})
+    other_seed = old.model_copy(update={"seed": 99})
+    for n, made in enumerate((older, old, other_seed)):
+        made.save(tmp_path / f"{n}-{made.key()}")
+    found = previous(run, tmp_path)
+    assert found is not None and found.started_at == old.started_at
+
+
+def test_the_page_escapes_what_people_and_models_wrote(run: RunRecord) -> None:
+    from tests.simulation.bench.page import render_page
+
+    nasty = run.comments[0].model_copy(update={"text": "<script>alert(1)</script>"})
+    page = render_page(
+        run.model_copy(update={"comments": (nasty, *run.comments[1:])}), None
+    )
+    assert "<script>" not in page and "&lt;script&gt;" in page
+    for genial in run.genials:
+        assert f"id='g-{genial.handle}'" in page
+    assert "Scorecard" in page and "Canned model" in page
