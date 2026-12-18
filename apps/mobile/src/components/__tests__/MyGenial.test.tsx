@@ -6,11 +6,10 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react-native';
-import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
 import MyGenialScreen from '@/app/(tabs)/genial';
 import { useKeepLinksFresh } from '@/lib/useKeepLinksFresh';
-import { BottomNav } from '@/components/brand/BottomNav';
+import TabsLayout from '@/app/(tabs)/_layout';
 import { DevResetOnboarding } from '@/components/DevResetOnboarding';
 import { ANGLES, mineOf, mockGenial, newGenial, useMyGenials } from '@/lib/spawn/myGenials';
 import type { ApiMyGenial } from '@/api/types';
@@ -25,6 +24,19 @@ jest.mock('@/lib/useKeepLinksFresh', () => ({
   ...jest.requireActual('@/lib/useKeepLinksFresh'),
   useKeepLinksFresh: jest.fn(),
 }));
+// The tab bar is the system's: each tab is a plain view that says whether it is hidden.
+jest.mock('expo-router/native-tabs', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const Trigger = Object.assign(
+    ({ name, hidden }: { name: string; hidden?: boolean }) => (
+      <View testID={`tab-${name}`} accessibilityState={{ disabled: hidden === true }} />
+    ),
+    { Icon: () => null, Label: () => null },
+  );
+  return {
+    NativeTabs: Object.assign(({ children }: { children: ReactElement }) => children, { Trigger }),
+  };
+});
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -134,31 +146,25 @@ describe('the store', () => {
   });
 });
 
-describe('the My genials tab button', () => {
-  const props = (names: string[]) =>
-    ({
-      state: { index: 0, routes: names.map((name) => ({ key: name, name })) },
-      emitter: { emit: () => ({ defaultPrevented: false }) },
-      navigateToTab: jest.fn(),
-    }) as unknown as BottomTabBarProps;
-  const names = ['index', 'explore', 'genial', 'activity', 'me'];
+describe('the My genials tab', () => {
+  const hidden = () => screen.getByTestId('tab-genial').props.accessibilityState.disabled;
 
   it('is not there for someone with no genial', async () => {
-    await render(<BottomNav {...props(names)} />);
-    expect(screen.getByRole('tab', { name: 'Explore' })).toBeTruthy();
-    expect(screen.queryByRole('tab', { name: 'My genials' })).toBeNull();
+    await render(<TabsLayout />);
+    expect(screen.getByTestId('tab-explore')).toBeTruthy();
+    expect(hidden()).toBe(true);
   });
 
   it('appears once they own one', async () => {
     await seed(0);
-    await render(<BottomNav {...props(names)} />);
-    expect(screen.getByRole('tab', { name: 'My genials' })).toBeTruthy();
+    await render(<TabsLayout />);
+    expect(hidden()).toBe(false);
   });
 
   it("is not there for someone else's genial, or when signed out", async () => {
     await useMyGenials.getState().add(mockGenial('somebody-else', 0));
-    await render(<BottomNav {...props(names)} />);
-    expect(screen.queryByRole('tab', { name: 'My genials' })).toBeNull();
+    await render(<TabsLayout />);
+    expect(hidden()).toBe(true);
   });
 });
 
@@ -355,19 +361,13 @@ describe('the list from the server', () => {
     expect(await screen.findByLabelText('Genial 1 of 2')).toBeTruthy();
   });
 
-  it('puts the tab button up once the server lists a genial', async () => {
+  it('puts the tab up once the server lists a genial', async () => {
     dev(false);
     served = [SERVED];
-    await render(
-      <BottomNav
-        {...({
-          state: { index: 0, routes: ['index', 'genial'].map((name) => ({ key: name, name })) },
-          emitter: { emit: () => ({ defaultPrevented: false }) },
-          navigateToTab: jest.fn(),
-        } as unknown as BottomTabBarProps)}
-      />,
+    await render(<TabsLayout />);
+    await waitFor(() =>
+      expect(screen.getByTestId('tab-genial').props.accessibilityState.disabled).toBe(false),
     );
-    expect(await screen.findByRole('tab', { name: 'My genials' })).toBeTruthy();
   });
 });
 
