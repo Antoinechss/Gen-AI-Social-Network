@@ -1,0 +1,401 @@
+"""A bench run: several genials in one simulated world, the crowd writing before every
+reply round, the owner's nudges, and a record of what each day did.
+
+It runs the real posting, reply and reflection workflows (tests/simulation/runner.py)
+with fake media. Days can be run all at once (`run_days`) or one by one in play mode
+(`opened` then `advance`)."""
+
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+from temporalio.client import WorkflowFailureError
+from temporalio.contrib.pydantic import pydantic_data_converter
+from temporalio.testing import WorkflowEnvironment
+
+from genai_social.agents.reasoning.context import NudgeHint
+from genai_social.agents.reasoning.ports import LLMClient
+from genai_social.agents.schemas.loop import Comment
+from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.workflows.models import PostStatus
+from tests.simulation.bench.crowd import CrowdPlan, Planned, commenter
+from tests.simulation.bench.crowd_llm import ClientFor, PostView, write_line
+from tests.simulation.lab_run import Day, _why
+from tests.simulation.lab_world import LabEntitlements
+from tests.simulation.runner import Simulation
+from tests.simulation.scenario import Scenario
+from tests.simulation.world import SimClock, SimPost
+
+POST_HOURS = (9, 13)
+FORMATS = ("photo", "video")
+ENGAGEMENT_HOURS = (11, 15, 19)
+POST_WAIT_S = 900.0
+
+
+@dataclass
+class BenchNudge:
+    genial: str
+    hint: NudgeHint
+    at: datetime
+    used_at: datetime | None = None
+    offered: int = 0
+    by_play: bool = False
+
+
+@dataclass
+class BenchNudges:
+    """The Nudges port, per genial."""
+
+    clock: SimClock
+    by_id: dict[UUID, str]
+    """Handle by persona id."""
+    nudges: list[BenchNudge] = field(default_factory=list)
+
+    def add(
+        self, genial: str, text: str, at: datetime, *, play: bool = False
+    ) -> BenchNudge:
+        nudge = BenchNudge(genial, NudgeHint(id=uuid4(), text=text), at, by_play=play)
+        self.nudges.append(nudge)
+        return nudge
+
+    async def unused(self, persona_id: UUID, limit: int) -> list[NudgeHint]:
+        genial = self.by_id[persona_id]
+        found = [
+            n
+            for n in self.nudges
+            if n.genial == genial and n.used_at is None and n.at <= self.clock.now
+        ]
+        found.sort(key=lambda n: n.at)
+        for nudge in found[:limit]:
+            nudge.offered += 1
+        return [n.hint for n in found[:limit]]
+
+    async def mark_used(self, ids: Sequence[UUID], now: datetime) -> None:
+        for nudge in self.nudges:
+            if nudge.hint.id in ids and nudge.used_at is None:
+                nudge.used_at = now
+
+
+@dataclass
+class PostRun:
+    genial: str
+    day: int
+    hour: int
+    slot: int
+    format: str
+    outcome: str
+    reason: str | None
+    post: SimPost | None
+
+
+@dataclass
+class Written:
+    """A comment a person wrote, and who they are in the crowd."""
+
+    comment: Comment
+    genial: str
+    day: int
+    type: str
+    claim: bool = False
+
+
+class BenchSimulation(Simulation):
+    def __init__(
+        self,
+        personas: Sequence[Persona],
+        *,
+        llm: LLMClient,
+        crowd_llm: ClientFor,
+        plan: CrowdPlan,
+        progress: bool = False,
+        over_cap: Callable[[], bool] | None = None,
+    ) -> None:
+        clock = SimClock()
+        self.plan = plan
+        self.crowd_llm = crowd_llm
+        self.over_cap = over_cap or (lambda: False)
+        self.by_handle = {p.core.handle: p for p in personas}
+        self.nudges = BenchNudges(clock, {p.core.id: p.core.handle for p in personas})
+        self.posts_log: list[PostRun] = []
+        self.human: list[Written] = []
+        self.failures: list[str] = []
+        self.days_by: dict[str, list[Day]] = {p.core.handle: [] for p in personas}
+        self.day_count = 0
+        self._crowd_done: set[Planned] = set()
+        self._nudges_placed = False
+        self._seen: set[object] = set()
+        super().__init__(
+            list(personas),
+            Scenario(
+                days=1,
+                engagement_hours=ENGAGEMENT_HOURS,
+                post_hours=POST_HOURS,
+            ),
+            progress,
+            llm=llm,
+            nudges=self.nudges,
+            entitlements=LabEntitlements(FORMATS).port,
+            clock=clock,
+            post_wait_s=POST_WAIT_S,
+        )
+
+    # --- Running ---
+
+    @asynccontextmanager
+    async def opened(self) -> AsyncIterator["BenchSimulation"]:
+        """The world, open: `advance` runs days in it (play mode keeps it open)."""
+        self.env = await WorkflowEnvironment.start_time_skipping(
+            data_converter=pydantic_data_converter
+        )
+        async with self.env:
+            self.client = self.env.client
+            now = await self.env.get_current_time()
+            tomorrow = (now + timedelta(days=1)).astimezone(UTC)
+            self.origin = tomorrow.replace(hour=8, minute=0, second=0, microsecond=0)
+            await self.introduce_everyone()
+            # See Simulation.run: automatic skipping jumps years ahead.
+            with self.env.auto_time_skipping_disabled():
+                async with self.worker():
+                    yield self
+
+    async def advance(self, days: int = 1) -> None:
+        for _ in range(days):
+            if self.over_cap():
+                return
+            await self.day(self.day_count)
+            for handle in self.days_by:
+                self.days_by[handle].append(self._new_today(self.by_handle[handle]))
+            self.day_count += 1
+
+    async def run_days(self, days: int) -> None:
+        async with self.opened():
+            await self.advance(days)
+
+    async def day(self, day: int) -> None:
+        if not self._nudges_placed:  # the clock's origin is only known once it runs
+            self._nudges_placed = True
+            for nudge in self.plan.nudges:
+                self.nudges.add(
+                    nudge.genial, nudge.text, self.at(nudge.day, nudge.hour)
+                )
+        await super().day(day)
+
+    # --- Hooks ---
+
+    def posted(
+        self,
+        persona: Persona,
+        day: int,
+        slot: int,
+        post: SimPost | None,
+        status: PostStatus,
+    ) -> None:
+        self.posts_log.append(
+            PostRun(
+                persona.core.handle,
+                day,
+                POST_HOURS[slot],
+                slot,
+                FORMATS[slot],
+                status.outcome,
+                status.reason,
+                post,
+            )
+        )
+
+    async def post(self, persona: Persona, day: int, slot: int = 0) -> None:
+        if self.over_cap():
+            return
+        await super().post(persona, day, slot)
+
+    async def engage(self, persona: Persona, day: int, hour: int) -> None:
+        if self.over_cap():
+            return
+        await self.crowd_writes(persona, day, hour)
+        try:
+            await super().engage(persona, day, hour)
+        except WorkflowFailureError as exc:
+            self.failures.append(
+                f"@{persona.core.handle} day {day + 1} {hour}:00 replies failed: {_why(exc)}"
+            )
+
+    async def reflect(self, persona: Persona, day: int) -> None:
+        if self.over_cap():
+            return
+        try:
+            await super().reflect(persona, day)
+        except WorkflowFailureError as exc:
+            self.failures.append(
+                f"@{persona.core.handle} day {day + 1} reflection failed: {_why(exc)}"
+            )
+
+    # --- The crowd ---
+
+    async def crowd_writes(self, persona: Persona, day: int, hour: int) -> None:
+        genial = persona.core.handle
+        for planned in self.plan.due(genial, day, hour):
+            if planned in self._crowd_done or self.over_cap():
+                continue
+            self._crowd_done.add(planned)
+            post = self.post_for(genial, planned.day, planned.slot)
+            who = commenter(planned.author)
+            if post is None or who is None:
+                continue
+            parent = (
+                self.comment_by(post, planned.reply_to) if planned.reply_to else None
+            )
+            if planned.reply_to and parent is None:
+                continue
+            text = await write_line(
+                self.crowd_llm,
+                who,
+                planned,
+                self.view(post),
+                self.remembered(planned.author, genial),
+                parent.text if parent else None,
+            )
+            made = self.platform.add_comment(
+                post,
+                planned.author,
+                text,
+                planned.likes,
+                self.at(planned.day, planned.hour),
+                parent=parent,
+            )
+            self.human.append(
+                Written(made, genial, planned.day, who.type, planned.claim is not None)
+            )
+
+    def write_by_hand(
+        self, genial: str, author: str, text: str, *, answering: Comment | None = None
+    ) -> Comment | None:
+        """Play mode: a comment the owner writes as `author`, now, on the latest post."""
+        persona = self.by_handle[genial]
+        posts = self.platform.published(persona.core.id)
+        if answering is not None:
+            post = self.platform.posts[answering.post_id]
+        elif posts:
+            post = posts[-1]
+        else:
+            return None
+        made = self.platform.add_comment(
+            post,
+            author,
+            text,
+            0,
+            self.clock.now + timedelta(minutes=1),
+            parent=answering,
+        )
+        self.human.append(Written(made, genial, max(0, self.day_count - 1), "play"))
+        return made
+
+    def post_for(self, genial: str, day: int, slot: int) -> SimPost | None:
+        """The post the comment is about, or the latest one a person can see."""
+        for run in self.posts_log:
+            if (
+                (run.genial, run.day, run.slot) == (genial, day, slot)
+                and run.post
+                and run.post.status == "published"
+            ):
+                return run.post
+        posts = self.platform.published(self.by_handle[genial].core.id)
+        return posts[-1] if posts else None
+
+    def comment_by(self, post: SimPost, author: str | None) -> Comment | None:
+        found = [
+            c
+            for c in self.platform.comments
+            if c.post_id == post.post_id and c.author_handle == author
+        ]
+        return found[-1] if found else None
+
+    def view(self, post: SimPost) -> PostView:
+        persona = self.by_handle[self.platform.handles[post.persona_id]]
+        return PostView(
+            persona.core.handle,
+            persona.core.display_name,
+            post.request.caption,
+            said(post),
+            post.request.plan.format,
+        )
+
+    def remembered(self, author: str, genial: str, last: int = 4) -> list[str]:
+        """What this person wrote to the genial before, and what it answered."""
+        persona = self.by_handle[genial]
+        mine = {
+            p.post_id
+            for p in self.platform.posts.values()
+            if p.persona_id == persona.core.id
+        }
+        lines = []
+        for comment in self.platform.comments:
+            if comment.post_id not in mine or comment.author_handle != author:
+                continue
+            lines.append(f"you wrote: {comment.text}")
+            for reply in self.platform.comments:
+                if reply.parent_id == comment.comment_id and reply.author_is_agent:
+                    lines.append(f"@{genial} answered: {reply.text}")
+        return lines[-last:]
+
+    # --- What a day added (as the lab's, for each genial) ---
+
+    def _new(self, key: object) -> bool:
+        if key in self._seen:
+            return False
+        self._seen.add(key)
+        return True
+
+    def _new_today(self, persona: Persona) -> Day:
+        pid: UUID = persona.core.id
+        story = self.story
+        day = Day()
+        day.events = sorted(
+            (
+                e
+                for owner, e, _ in story.events.values()
+                if owner == pid and self._new(e.event_id)
+            ),
+            key=lambda e: e.at,
+        )
+        day.canon = [
+            f
+            for owner, f, _ in story.facts.values()
+            if owner == pid and self._new(f.fact_id)
+        ]
+        day.people = [
+            r
+            for owner, r in story.relations.values()
+            if owner == pid and self._new((r.relationship_id, r.relation, r.summary))
+        ]
+        day.signals = [
+            s
+            for owner, s in story.signals.values()
+            if owner == pid and self._new(s.signal_id)
+        ]
+        day.summaries = [
+            d
+            for (owner, when), d in story.day_rows.items()
+            if owner == pid and self._new(("day", pid, when, d.text))
+        ]
+        day.reflections = [
+            r
+            for at, r in self.memories.reflections(pid)
+            if self._new(("reflection", pid, at))
+        ]
+        day.checks = [
+            record
+            for n, record in enumerate(story.trace)
+            if record.persona_id == pid
+            and record.output.get("result") == "failed"
+            and self._new(("check", n))
+        ]
+        versions = story.stories.get(pid, [])
+        day.story = versions[-1].state if versions else None
+        return day
+
+
+def said(post: SimPost) -> str:
+    spec = post.context.spec if post.context else None
+    return (spec.narration_script or "") if spec else ""
