@@ -6,8 +6,8 @@ is the name without `.` and `_`, generated, with an index. It is not unique: the
 sign-ups and renames of one key with a lock and checks it, because a unique index would fail
 this migration, and so a deploy, if two older names ever shared a key.
 
-Revision ID: 0060
-Revises: 0059
+Revision ID: 0061
+Revises: 0060
 """
 
 from collections.abc import Sequence
@@ -16,8 +16,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0060"
-down_revision: str | Sequence[str] | None = "0059"
+revision: str = "0061"
+down_revision: str | Sequence[str] | None = "0060"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
