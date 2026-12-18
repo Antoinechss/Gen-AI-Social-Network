@@ -40,6 +40,8 @@ interface PostGridProps {
   onOpen?: (post: Post) => void;
   /** Reads the grid again, with it pull to refresh. Resolves once it has. */
   onRefresh?: () => unknown;
+  /** For a grid that is the first scroll view of a page under a large title: iOS insets it. */
+  insetUnderHeader?: boolean;
 }
 
 /** 3-column thumbnail grid (3px gaps, like count on each tile); tapping opens the post. */
@@ -51,6 +53,7 @@ export function PostGrid({
   empty,
   onOpen,
   onRefresh,
+  insetUnderHeader,
 }: PostGridProps) {
   const queryClient = useQueryClient();
   const list = useRef<FlashListRef<Post>>(null);
@@ -68,6 +71,7 @@ export function PostGrid({
   return (
     <FlashList
       ref={list}
+      contentInsetAdjustmentBehavior={insetUnderHeader ? 'automatic' : undefined}
       data={posts}
       numColumns={COLUMNS}
       keyExtractor={(post) => post.id}

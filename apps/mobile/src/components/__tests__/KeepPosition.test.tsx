@@ -9,8 +9,10 @@ import { selectIdentity, useAuthStore } from '@/auth/store';
 import { makePost, resetAuth, userSession } from '@/test/utils';
 
 const mounts: string[] = [];
+const mockSetOptions = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
+  useNavigation: () => ({ setOptions: mockSetOptions }),
   useIsFocused: () => true,
   useLocalSearchParams: () => ({}),
 }));
@@ -133,6 +135,12 @@ describe('the saved posts and the real feed', () => {
   });
 });
 
+/** Types in the system's search bar, which the screen put in its header options. */
+async function typeInSearch(text: string) {
+  const options = mockSetOptions.mock.lastCall?.[0];
+  await act(async () => options.headerSearchBarOptions.onChangeText({ nativeEvent: { text } }));
+}
+
 describe('Explore keeps its grid behind a search', () => {
   it('does not make the grid again when the search is cleared', async () => {
     jest.mocked(useTrendingPosts).mockReturnValue(feed('t1') as never);
@@ -146,11 +154,11 @@ describe('Explore keeps its grid behind a search', () => {
     await render(<ExploreScreen />);
     expect(mounts).toEqual(['grid']);
 
-    await fireEvent.changeText(screen.getByLabelText('Search genials'), 'nova');
+    await typeInSearch('nova');
     await act(async () => void (await new Promise((done) => setTimeout(done, 400))));
     expect(screen.getByText('the grid', { includeHiddenElements: true })).toBeTruthy();
 
-    await fireEvent.changeText(screen.getByLabelText('Search genials'), '');
+    await typeInSearch('');
     await act(async () => void (await new Promise((done) => setTimeout(done, 400))));
     expect(screen.getByText('the grid')).toBeTruthy();
     expect(mounts).toEqual(['grid']);
