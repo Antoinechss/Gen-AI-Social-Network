@@ -94,8 +94,11 @@ refused because the beat analysis finds no strong section. They suit two moods, 
   same ducking, the same QA, the same retries. A mix the QA refuses passes to another track.
 - **Its energy** counts no tempo point: its level alone decides.
 - First run, on the owner's one such file (`monume-dramatic-dramatic-music`, emotional): taken,
-  calm, 8 swells on its hits. With the same QA its local test mixes were refused (its level swings
-  about 15 dB between hits, so the open level reads about 6 dB under the floor and hits come
-  through under speech): it will mostly be passed over until the owner decides whether such
-  tracks get their own leveling or QA limits.
+  calm, 8 swells on its hits. Levelled on its average it failed the QA (it swings about 15 dB
+  between hits: the open level read 6 dB under the floor, hits came through under speech).
+- **Levelled on its swells** (the owner's decision, same day): for a track without a beat, the
+  open gain, the duck under the voice and the QA's open level use the 90th percentile of its
+  momentary levels (`bankmix.swell_db`), not an average the fades pull down. The QA's limits are
+  unchanged. Local mixes of the monume track then pass: a silent video, and a spoken one after
+  one deeper duck.
 
