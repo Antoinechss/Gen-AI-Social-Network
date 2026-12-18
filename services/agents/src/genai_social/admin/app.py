@@ -27,6 +27,7 @@ from genai_social.admin import agents as agent_pages
 from genai_social.admin.agents import AgentError, AgentStore, Deletable, NoSuchAgent
 from genai_social.admin.charts import daily_bars
 from genai_social.admin.costs import DAYS, Caps, CostStore, spending
+from genai_social.admin.engine import EngineStore
 from genai_social.admin.graph import DASHES, GraphStore
 from genai_social.admin.moderation import (
     LABELS,
@@ -170,6 +171,7 @@ def create_app(
     stats: StatsStore | None = None,
     users: UserStore | None = None,
     usage: UsageStore | None = None,
+    engine: EngineStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
     schedules: ScheduleSwitch | None = None,
@@ -233,6 +235,7 @@ def create_app(
             "has_stats": stats is not None,
             "has_users": users is not None,
             "has_usage": usage is not None,
+            "has_engine": engine is not None,
             "has_moderation": moderation is not None,
             "has_agents": agents is not None,
             "has_graph": graphs is not None,
@@ -501,6 +504,19 @@ def create_app(
                     "Shares": [d.shares for d in found.days],
                 },
             ),
+        )
+
+    @app.get("/engine", dependencies=[Depends(page_auth)])
+    async def engine_page(request: Request) -> Response:
+        """What each genial did and cost, and the day's total against the budget (ADR 0061)."""
+        if engine is None:
+            return Response("not available", status_code=404)
+        return render(
+            request,
+            "engine.html",
+            engine=await engine.engine(clock()),
+            caps=caps,
+            rate=caps.usd_to_eur,
         )
 
     @app.get("/stats", dependencies=[Depends(page_auth)])
