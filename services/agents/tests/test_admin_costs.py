@@ -521,7 +521,7 @@ def test_csv_cells_are_plain_and_cannot_be_formulas() -> None:
     assert '"\'=HYPERLINK(""x"")"' in row
     assert '"\'+1, or 2"' in row
     assert "'@nova" in row
-    assert ",10,,,,,,0.0000001000,,,,false," in row
+    assert ",10,,,,,,,,0.0000001000,,,,false," in row  # the 2 cache units: ADR 0059
 
 
 def test_the_spawn_pool_is_shown_apart_and_only_when_there_is_one() -> None:

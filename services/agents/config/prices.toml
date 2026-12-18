@@ -36,6 +36,28 @@ tokens_out = 0.50
 long_prompt = { over = 100_000, tokens_in = 0.50, tokens_out = 2.50 }
 
 # https://developers.openai.com/api/docs/models/text-embedding-3-small (checked 2026-11-29)
+# The same prices with the prompt cache's (ADR 0059), from
+# https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-18): a 5-minute
+# write is 1.25x the input price, a read 0.05x on Sonnet 5.5 and 0.1x on Haiku 5.5.
+[[prices]]
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+effective_from = 2026-12-18
+tokens_in = 2.00
+tokens_out = 10.00
+cache_write = 2.50
+cache_read = 0.10
+
+[[prices]]
+provider = "anthropic"
+model = "claude-haiku-5-5"
+effective_from = 2026-12-18
+tokens_in = 0.10
+tokens_out = 0.50
+cache_write = 0.125
+cache_read = 0.01
+long_prompt = { over = 100_000, tokens_in = 0.50, tokens_out = 2.50, cache_write = 0.625, cache_read = 0.05 }
+
 [[prices]]
 provider = "openai"
 model = "text-embedding-3-small"

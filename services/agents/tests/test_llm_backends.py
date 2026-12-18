@@ -595,3 +595,42 @@ def test_a_call_about_people_never_sends_its_content() -> None:
     asyncio.run(main())
     [(info, _)] = backend.tracer.calls
     assert info.input is None and backend.tracer.outputs == [None]
+
+
+def test_the_system_prompt_is_cached_for_five_minutes() -> None:
+    """ADR 0059: the fixed part every step of a genial shares is marked for the cache;
+    what varies (the prompt) is after it and never marked."""
+    backend = Backend(message(plan().model_dump(mode="json")))
+    backend.generate(PostPlan, "mid")
+    [body] = backend.bodies
+    [system] = body["system"]
+    assert system["cache_control"] == {"type": "ephemeral"}
+    assert system["type"] == "text" and system["text"]
+    assert "cache_control" not in json.dumps(body["messages"])
+
+
+def test_a_cached_prompt_is_priced_as_the_provider_bills_it() -> None:
+    """ADR 0059: reads and writes of the prompt cache have their own prices, and the
+    price book agrees with LiteLLM's cost, so no mismatch is flagged."""
+    body = {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude",
+        "content": [{"type": "text", "text": json.dumps({"passed": True})}],
+        "stop_reason": "end_turn",
+        "usage": {
+            "input_tokens": 200,
+            "cache_read_input_tokens": 800,
+            "cache_creation_input_tokens": 100,
+            "output_tokens": 50,
+        },
+    }
+    backend = Backend(httpx.Response(200, json=body))
+    backend.generate(Verdict)
+    [settlement] = backend.ledger.settlements.values()
+    assert settlement.units == Units(200, 50, cache_read=800, cache_write=100)
+    # 200 x $2 + 100 x $2.50 + 800 x $0.10 + 50 x $10, per million.
+    assert settlement.cost_usd == Decimal("0.00123")
+    assert settlement.computed_usd == Decimal("0.00123")
+    assert not settlement.mismatch
