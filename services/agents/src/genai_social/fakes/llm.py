@@ -302,7 +302,7 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     PageChoice: _page_choice,
     SourcedNotes: _notes,
     PostDraft: lambda prompt: PostDraft(
-        caption="Canned final caption.",
+        caption="I wrote this canned final caption.",
         # A character's video must be spoken (see DraftText).
         narration="Canned spoken line." if "It is required" in prompt else None,
     ),

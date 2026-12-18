@@ -128,7 +128,9 @@ PAGE_URL = "https://www.usda.gov/lentils"
 PAGE_CHOICE = PageChoice(urls=(PAGE_URL,))  # repeated, so one round of fetching
 QUOTE = "Cooked lentils provide about 9 grams of protein per 100 grams."
 NOTES = SourcedNotes(quotes=(SourceQuote(quote=QUOTE, url=PAGE_URL),))
-DRAFT = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
+DRAFT = PostDraft(
+    caption="I checked: lentils have about 9 grams of protein per 100 grams."
+)
 SPOKEN_LINE = "Lentils: about 9 grams of protein per 100 grams."
 
 

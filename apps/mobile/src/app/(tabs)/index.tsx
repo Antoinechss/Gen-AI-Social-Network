@@ -17,6 +17,7 @@ import { JoinShow } from '@/components/JoinShow';
 import { FeedSkeleton } from '@/components/Skeleton';
 import { Button, EmptyState, ErrorState, IconButton, StateView } from '@/components/ui';
 import { useCachedFeedPage, writeFeedCache } from '@/lib/feedCache';
+import { useTabBarClearance } from '@/lib/useTabBarClearance';
 import { colors, space } from '@/theme';
 
 type FeedTab = 'following' | 'for_you';
@@ -65,6 +66,7 @@ export default function HomeScreen() {
 }
 
 function ForYou({ focused }: { focused: boolean }) {
+  const bottomInset = useTabBarClearance();
   const stop = useStopFeedRefresh('for_you');
   const authStatus = useAuthStore((s) => s.status);
   const hasSession = useAuthStore((s) => s.session !== null);
@@ -102,6 +104,7 @@ function ForYou({ focused }: { focused: boolean }) {
         onRefresh={() => feed.refetch()}
         stopReturnRefresh={stop}
         onMoved={() => setMovedOnSaved(true)}
+        bottomInset={bottomInset}
       />
     );
   }
@@ -126,11 +129,13 @@ function ForYou({ focused }: { focused: boolean }) {
         return feed.refetch();
       }}
       stopReturnRefresh={stop}
+      bottomInset={bottomInset}
     />
   );
 }
 
 function Following({ focused }: { focused: boolean }) {
+  const bottomInset = useTabBarClearance();
   const isUser = useAuthStore(selectKind) === 'user';
   const stop = useStopFeedRefresh('following');
   const feed = useFollowingFeed({ enabled: isUser });
@@ -158,6 +163,7 @@ function Following({ focused }: { focused: boolean }) {
       nextPageFailed={feed.isFetchNextPageError}
       onRefresh={() => feed.refetch()}
       stopReturnRefresh={stop}
+      bottomInset={bottomInset}
     />
   );
 }

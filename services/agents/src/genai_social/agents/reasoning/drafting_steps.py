@@ -11,7 +11,7 @@ from typing import cast
 
 from genai_social.agents.media_limits import VideoLimits
 from genai_social.agents.reasoning.added_prompt import added_prompt
-from genai_social.agents.reasoning.character import named_traits
+from genai_social.agents.reasoning.character import caption_problems, named_traits
 from genai_social.agents.reasoning.claims import check_claims
 from genai_social.agents.reasoning.context import (
     Drop,
@@ -172,14 +172,26 @@ def framings(
 
 
 def fit_durations(
-    shots: tuple[ShotDraft, ...], total: int, low: int, high: int
+    shots: tuple[ShotDraft, ...],
+    total: int,
+    low: int,
+    high: int,
+    closing: tuple[int, int] | None = None,
 ) -> tuple[ShotDraft, ...]:
     """The shots with their lengths evened out to add up to `total`, one second at a
-    time on the shot with the most room, each staying within low..high."""
+    time on the shot with the most room, each staying within low..high. With `closing` the
+    last shot stays within that range (the silent shot, ADR 0057), inside low..high."""
     lengths = [s.duration_s for s in shots]
+    bounds = [(low, high)] * len(lengths)
+    if closing is not None and len(lengths) > 1:
+        bounds[-1] = (max(low, closing[0]), min(high, closing[1]))
+        lengths[-1] = min(max(lengths[-1], bounds[-1][0]), bounds[-1][1])
     while (gap := total - sum(lengths)) != 0:
         step = 1 if gap > 0 else -1
-        room = [(high - n if step > 0 else n - low, i) for i, n in enumerate(lengths)]
+        room = [
+            (hi - n if step > 0 else n - lo, i)
+            for i, (n, (lo, hi)) in enumerate(zip(lengths, bounds, strict=True))
+        ]
         spare, index = max(room)
         if spare <= 0:
             break
@@ -283,7 +295,9 @@ def _draft_rules(rules: DraftRules) -> str:
         f"spoken words. Music runs under every video, so speech fills at most "
         f"{limits.speech_share_max:.0%} of it: at most "
         f"{limits.max_spoken_words(limits.default_duration_s)} words in "
-        f"{limits.default_duration_s:g} seconds, and the last shot has no speech.{must}"
+        f"{limits.default_duration_s:g} seconds, and the last shot has no speech: it lasts "
+        f"{limits.silent_shot_min_s} to {limits.silent_shot_max_s} seconds and something happens in "
+        f"it.{must}"
     )
 
 
@@ -317,6 +331,10 @@ def _character_problem(persona: Persona, plan: PostPlan, draft: PostDraft) -> st
         problems.append(f"it says {', '.join(again)!r} again, said too often lately.")
     if named := named_traits(text, persona.core.personality_traits):
         problems.append(f"it names your own trait ({', '.join(named)}): never do.")
+    if persona.core.content_mode != "knowledge":
+        core = persona.core
+        for problem in caption_problems(draft.caption, core.display_name, core.handle):
+            problems.append(f"The caption: {problem}.")
     return " ".join(problems)
 
 
@@ -340,6 +358,12 @@ class DraftText(DepsStep):
             (
                 "The caption first says what happened in one plain sentence, clear "
                 "without seeing the post."
+                + (
+                    " It is always in the first person, you speaking, and never says "
+                    "the same sentence twice."
+                    if ctx.persona.core.content_mode != "knowledge"
+                    else ""
+                )
             ),
             style.caption,
             f"{SPOKEN_STYLE} {AVOID}" if rules.has_voice else AVOID,
@@ -571,8 +595,10 @@ class WriteSpec(DepsStep):
         )
         spoken = (
             "The narration is spread over the shots in order, except the last, which has "
-            "no speech (the music alone, a small swell): so what a shot shows should fit "
-            "the words said during it, and the last shot is a closing image. "
+            f"no speech: it lasts {limits.silent_shot_min_s} to {limits.silent_shot_max_s} "
+            "seconds, the music plays alone, and something happens in it (an action, a "
+            "reaction or a movement, never a still picture). What a shot shows should fit "
+            "the words said during it. "
             if draft.narration
             else ""
         )
@@ -614,7 +640,13 @@ class WriteSpec(DepsStep):
         fields["duration_s"] = duration
         limits = self.deps.video_limits
         shots = fit_durations(
-            visual.shots, round(duration), limits.min_shot_s, limits.max_shot_s
+            visual.shots,
+            round(duration),
+            limits.min_shot_s,
+            limits.max_shot_s,
+            (limits.silent_shot_min_s, limits.silent_shot_max_s)
+            if draft.narration
+            else None,
         )
         fields["shots"] = split_narration(shots, draft.narration, silent_last=True)
         problems = limits.speech_problems(
@@ -622,6 +654,8 @@ class WriteSpec(DepsStep):
             len(shots),
             sum(1 for s in fields["shots"] if not s["says"]),  # type: ignore[index]
             duration,
+        ) + limits.silent_shot_problems(
+            [(s["duration_s"], bool(s["says"])) for s in fields["shots"]]  # type: ignore[index]
         )
         if problems:
             raise StepFailed("; ".join(problems))

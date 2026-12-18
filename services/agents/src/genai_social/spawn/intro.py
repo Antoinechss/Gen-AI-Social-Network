@@ -111,7 +111,23 @@ class IntroPlan(BaseModel):
                 f"at least {config.min_silent_shots} shot must have no speech (an empty "
                 "`says`): the music plays alone there"
             )
+        if words and not _has_breath(config, [(s.duration_s, bool(s.says.strip())) for s in self.shots]):  # fmt: skip
+            raise ValueError(_BREATH.format(config=config))
         return self
+
+
+_BREATH = (
+    "one shot with no speech must last {config.silent_shot_min_s} to {config.silent_shot_max_s} "
+    "seconds: something happens in it while the music plays alone"
+)
+
+
+def _has_breath(config: IntroConfig, shots: list[tuple[int, bool]]) -> bool:
+    """True if a shot with no speech lasts `silent_shot_min_s` to `silent_shot_max_s`."""
+    return any(
+        not speaks and config.silent_shot_min_s <= seconds <= config.silent_shot_max_s
+        for seconds, speaks in shots
+    )
 
 
 class DraftShot(BaseModel):
@@ -201,6 +217,8 @@ class IntroPlanDraft(BaseModel):
                 f"at least {config.min_silent_shots} shot must have no speech (`speaks` false): "
                 "the music plays alone there"
             )
+        if speaking and not _has_breath(config, [(s.duration_s, s.speaks) for s in self.shots]):  # fmt: skip
+            raise ValueError(_BREATH.format(config=config))
         return self
 
 
@@ -228,7 +246,7 @@ SYSTEM = """You plan the first video of a new genial, an invented adult cartoon 
 - The character is not a static talking head: they do everyday things from their own life while they talk, taken from their story. The first shot, where the opening line is said, shows them looking at the camera and speaking to it, in the middle of one of those everyday moments.
 - {rules}
 - Every shot has an action or an expression with attitude. Describe what the camera sees; never the character's looks, never the art style.
-- You do not write the words: the character's script is below (when there is one) and is spread over the shots that speak, in order. Say which shots speak (`speaks`): the script has {sentences} sentences, so most shots speak; music plays under the whole video, so at least one shot (the last is a good one) has no speech at all and is a closing image. Match what each speaking shot shows to the words it will carry.
+- You do not write the words: the character's script is below (when there is one) and is spread over the shots that speak, in order. Say which shots speak (`speaks`): the script has {sentences} sentences, so most shots speak; music plays under the whole video, so at least one shot (the last is a good one) has no speech at all, lasts 3 to 5 seconds, and something happens in it (an action or a reaction, never a still picture). Match what each speaking shot shows to the words it will carry.
 - The `setting` is at most {setting} characters and each shot's `prompt` at most {shot}: one short sentence each.
 {silent}"""
 
