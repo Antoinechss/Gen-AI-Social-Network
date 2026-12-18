@@ -9,6 +9,7 @@ import { RowsSkeleton } from '@/components/Skeleton';
 import { Button, EmptyState, ErrorState, Text, TextField } from '@/components/ui';
 import { dateTime } from '@/lib/time';
 import { colors, space } from '@/theme';
+import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 const WHAT: Record<Restriction['kind'], string> = {
   comment_hidden: 'A comment of yours was removed',
@@ -35,7 +36,7 @@ export default function RestrictionsScreen() {
     <FlatList
       data={flattenPages(restrictions.data)}
       keyExtractor={(restriction) => restriction.id}
-      keyboardShouldPersistTaps="handled"
+      {...FORM_KEYBOARD}
       ListEmptyComponent={
         <EmptyState icon="flag" message="No moderator has done anything to your account." />
       }

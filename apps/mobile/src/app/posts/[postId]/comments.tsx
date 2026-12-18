@@ -40,6 +40,7 @@ import { useOnReturn } from '@/lib/useOnReturn';
 import { Avatar, Chip, EmptyState, ErrorState, Tap, Text, TextField } from '@/components/ui';
 import { colors, radius, sheetGrabber, space, touchTarget } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
+import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 type ReplyTarget = { comment: Comment; name: string };
 
@@ -139,8 +140,9 @@ export default function CommentsSheet() {
                 void comments.fetchNextPage();
               }
             }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
+            // The box around it already makes room for the keyboard: no second inset.
+            {...FORM_KEYBOARD}
+            automaticallyAdjustKeyboardInsets={false}
             contentContainerStyle={styles.list}
           />
         )}

@@ -12,6 +12,7 @@ import { JoinShow } from '@/components/JoinShow';
 import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, radius, space } from '@/theme';
+import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 export default function MeScreen() {
   const storedUser = useAuthStore(selectUser);
@@ -90,6 +91,7 @@ function SignedInMe() {
       ref={scroll}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.container}
+      {...FORM_KEYBOARD}
     >
       {user ? <UsernameEditor username={user.username} /> : null}
       <Group rows={YOU} />
