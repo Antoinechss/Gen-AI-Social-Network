@@ -13,12 +13,15 @@ function isProblem(value: unknown): value is Problem {
 export class ApiError extends Error {
   readonly status: number;
   readonly problem: Problem | null;
+  /** Seconds the server asks to wait (`Retry-After` on a `429`), when it said. */
+  readonly retryAfter: number | null;
 
-  constructor(status: number, problem: Problem | null) {
+  constructor(status: number, problem: Problem | null, retryAfter: number | null = null) {
     super(problem?.detail ?? problem?.title ?? `Request failed with status ${status}`);
     this.name = 'ApiError';
     this.status = status;
     this.problem = problem;
+    this.retryAfter = retryAfter;
   }
 
   get code(): string | undefined {
@@ -26,13 +29,23 @@ export class ApiError extends Error {
   }
 
   static from(response: Response, body: unknown): ApiError {
-    return new ApiError(response.status, isProblem(body) ? body : null);
+    const wait = Number(response.headers.get('Retry-After'));
+    return new ApiError(
+      response.status,
+      isProblem(body) ? body : null,
+      Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : null,
+    );
   }
 }
 
 /** An anonymous token was used on a user-only operation (`403 sign_in_required`). */
 export function isSignInRequired(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403 && error.code === 'sign_in_required';
+}
+
+/** A new account that has not typed its code tried to comment, nudge or spawn. */
+export function isEmailNotConfirmed(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403 && error.code === 'email_not_confirmed';
 }
 
 /** A moderator's sanction refused the request (`403 muted` or `account_banned`). */
@@ -86,6 +99,18 @@ type FetchResult<T> = { data?: T; error?: unknown; response: Response };
 /** Turns an openapi-fetch result into data, or throws an ApiError (for TanStack Query). */
 export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
   const { data, error, response } = await request;
-  if (!response.ok) throw ApiError.from(response, error);
+  if (!response.ok) {
+    const failure = ApiError.from(response, error);
+    // Whoever made the call, the reader is told to confirm their email (see `ConfirmPromptHost`).
+    if (isEmailNotConfirmed(failure)) emailNotConfirmed?.(response.url);
+    throw failure;
+  }
   return data as T;
+}
+
+let emailNotConfirmed: ((url: string) => void) | null = null;
+
+/** The app's one answer to `email_not_confirmed`, whichever call it came from. */
+export function onEmailNotConfirmed(listener: ((url: string) => void) | null): void {
+  emailNotConfirmed = listener;
 }
