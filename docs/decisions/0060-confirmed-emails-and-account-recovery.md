@@ -32,7 +32,8 @@ restart: fine for requests, not for something that costs money per email.
   sign-in sends this, so it reveals nothing about any address.
 - The gate is `confirmation_required AND NOT confirmed`; it can be raised for old accounts
   later (one UPDATE and a new ADR), once they have confirmed.
-- `API_REQUIRE_CONFIRMED_EMAIL` (default true) switches the gate off for new accounts too,
+- `API_REQUIRE_CONFIRMED_EMAIL` (default true in the code; **false in the alpha's compose file until the
+  owner turns it on once a real code has arrived**, so a server without working email never locks people out) switches the gate off for new accounts too,
   so a deploy doesn't lock people out if the email domain isn't ready yet.
 - A Sign in with Apple account is confirmed if Apple's token says `email_verified`.
 
