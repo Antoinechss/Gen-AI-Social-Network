@@ -13,10 +13,11 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Icon } from '@/components/icons/Icon';
-import { Text, Tap } from '@/components/ui';
+import { GlassButton, GlassSurface } from '@/components/Glass';
+import { Text } from '@/components/ui';
+import { mediaShadow } from '@/theme/shadows';
 import { dimFor } from '@/lib/spawn/pinch';
-import { colors, radius, space, touchTarget } from '@/theme';
+import { colors, space, touchTarget } from '@/theme';
 
 import { ZoomableImage } from './spawn/ZoomableImage';
 
@@ -171,23 +172,20 @@ function Viewer({
         pointerEvents="box-none"
       >
         {images.length > 1 || footer ? (
-          <View style={styles.counter}>
-            <Text variant="bodyStrong" tone="onMedia" accessibilityLiveRegion="polite">
+          <GlassSurface radius={touchTarget / 2} style={styles.counter}>
+            <Text
+              variant="bodyStrong"
+              tone="onMedia"
+              accessibilityLiveRegion="polite"
+              style={mediaShadow.glassText}
+            >
               {title(index, images.length)}
             </Text>
-          </View>
+          </GlassSurface>
         ) : (
           <View />
         )}
-        <Tap
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          onPress={onClose}
-          hitSlop={space.sm}
-          style={styles.close}
-        >
-          <Icon name="close" size={24} color={colors.text.onMedia} />
-        </Tap>
+        <GlassButton icon="close" accessibilityLabel="Close" onPress={onClose} />
       </Animated.View>
       {footer ? (
         <Animated.View
@@ -215,23 +213,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: space.lg,
   },
-  counter: {
-    minHeight: touchTarget,
-    justifyContent: 'center',
-    paddingHorizontal: space.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.mediaChip.bg,
-  },
-  close: {
-    width: touchTarget + space.xs,
-    height: touchTarget + space.xs,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.mediaChip.border,
-    backgroundColor: colors.mediaChip.bg,
-  },
+  counter: { minHeight: touchTarget, paddingHorizontal: space.lg },
   bottom: {
     position: 'absolute',
     bottom: 0,

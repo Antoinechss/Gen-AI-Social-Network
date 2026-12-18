@@ -111,3 +111,19 @@ afterEach(() => {
   ).clearTestQueryClients();
   (jest.requireMock('expo-secure-store') as { __store: Map<string, string> }).__store.clear();
 });
+
+// The native glass and blur views aren't in Jest: plain views that keep their props. Glass is
+// reported as available so the buttons' own glass path is the one under test.
+jest.mock('expo-glass-effect', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    GlassView: View,
+    GlassContainer: View,
+    isLiquidGlassAvailable: jest.fn(() => false),
+    isGlassEffectAPIAvailable: jest.fn(() => false),
+  };
+});
+jest.mock('expo-blur', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { BlurView: View };
+});

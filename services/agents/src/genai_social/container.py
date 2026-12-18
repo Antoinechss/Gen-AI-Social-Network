@@ -64,6 +64,7 @@ if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when en
     from genai_social.llm.tracing import Tracer
     from genai_social.media.config import LoraWeight
     from genai_social.media.frames import Frames
+    from genai_social.media.lighten import VideoLighter
     from genai_social.moderation.judge import Judge
     from genai_social.music.service import MusicService
     from genai_social.spawn.cartoon_media import CartoonKit
@@ -229,8 +230,58 @@ def build_music(
     storage: MediaStorage,
     sessions: Sessions,
 ) -> "MusicService | None":
-    """Music under every video (ADR 0046), or None while GENAI_MUSIC_ENABLED is off or the
-    media is fake. Raises BackendNotReady if the music model has no price, or without ffmpeg."""
+    """Music under every video, or None while GENAI_MUSIC_ENABLED is off or the media is fake.
+    GENAI_MUSIC_SOURCE=bank (ADR 0057): the owner's tracks, and the generated ones (ADR 0046)
+    only while the bank is empty; a generated pool that can't be built is then no fallback,
+    not an error. `generated`: only the music model's."""
+    if not settings.music_enabled or settings.media_backend != "fal":
+        return None
+    if settings.music_source == "generated":
+        return build_generated_music(settings, calls, jobs, storage, sessions)
+    try:
+        pool = build_generated_music(settings, calls, jobs, storage, sessions)
+    except BackendNotReady:
+        pool = None
+    return build_bank_music(storage, sessions, pool)
+
+
+def build_lighter(
+    settings: Settings, storage: MediaStorage, sessions: Sessions
+) -> "VideoLighter | None":
+    """The encode of every video for phones (ADR 0057), or None with fake media or when off."""
+    if not settings.video_encode_enabled or settings.media_backend != "fal":
+        return None
+    from genai_social.db.video_encodes import PostgresEncodes
+    from genai_social.media.lighten import VideoLighter
+
+    return VideoLighter(storage, PostgresEncodes(sessions))
+
+
+def build_bank_music(
+    storage: MediaStorage, sessions: Sessions, fallback: "MusicService | None"
+) -> "MusicService":
+    """The bank's music (ADR 0057), with the generated music for as long as the bank is empty."""
+    from genai_social.db.music_bank import PostgresBankStore
+    from genai_social.music.bank_service import BankFirstMusic, BankMusicService
+    from genai_social.music.config import music_config
+
+    return BankFirstMusic(
+        BankMusicService(
+            config=music_config(), store=PostgresBankStore(sessions), storage=storage
+        ),
+        fallback,
+    )
+
+
+def build_generated_music(
+    settings: Settings,
+    calls: "PaidCalls | None",
+    jobs: MediaJobs,
+    storage: MediaStorage,
+    sessions: Sessions,
+) -> "MusicService | None":
+    """The generated music (ADR 0046), or None while GENAI_MUSIC_ENABLED is off or the media is
+    fake. Raises BackendNotReady if the music model has no price, or without ffmpeg."""
     if not settings.music_enabled or settings.media_backend != "fal" or calls is None:
         return None
     from genai_social.db.music import PostgresMusicStore
@@ -426,6 +477,7 @@ async def open_deps(settings: Settings | None = None) -> AsyncIterator[PipelineD
             music=build_music(
                 settings, calls, PostgresMediaJobs(sessions), storage, sessions
             ),
+            lighten=build_lighter(settings, storage, sessions),
             places=PostgresAgentPlaces(sessions),
             platform=PostgresPlatformClient(sessions),
             personas=personas,

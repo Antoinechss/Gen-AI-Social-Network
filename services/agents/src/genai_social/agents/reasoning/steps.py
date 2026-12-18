@@ -772,6 +772,10 @@ class Generate(DepsStep):
             )
         if spec.media_type == "video" and self.deps.music is not None:
             uris[0] = await self._with_music(ctx, spec, uris[0])
+        if spec.media_type == "video" and self.deps.lighten is not None:
+            uris[0] = await self.deps.lighten.lighten(
+                uris[0]
+            )  # the last step (ADR 0057)
         return ctx.model_copy(
             update={"media_uri": uris[0], "more_media_uris": tuple(uris[1:])}
         )
@@ -801,6 +805,7 @@ class Generate(DepsStep):
             speaks=bool(spec.narration_script),
             mood=music_config().mood_for_beat(plan.beat),
             work_key=run_key(ctx.persona.core.id),
+            bank_mood=plan.music or music_config().bank.mood_for_beat(plan.beat),
         )
         try:
             return (await music.add_music(request)).uri
