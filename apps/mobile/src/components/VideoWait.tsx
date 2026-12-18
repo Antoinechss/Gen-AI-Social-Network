@@ -1,10 +1,10 @@
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { colors, radius, space, touchTarget } from '@/theme';
+import { colors, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
-import { Icon } from './icons/Icon';
-import { Text, Tap } from './ui';
+import { GlassButton, GlassSurface } from './Glass';
+import { Text } from './ui';
 
 /** A small chip in the middle of a video that is slow to start. Still words with Reduce Motion. */
 export function VideoLoader() {
@@ -18,7 +18,7 @@ export function VideoLoader() {
       pointerEvents="none"
       style={styles.middle}
     >
-      <View style={styles.chip}>
+      <GlassSurface radius={20} style={styles.chip}>
         {reduceMotion ? (
           <Text variant="caption" tone="onMedia">
             Loading…
@@ -26,7 +26,7 @@ export function VideoLoader() {
         ) : (
           <ActivityIndicator color={colors.text.onMedia} />
         )}
-      </View>
+      </GlassSurface>
     </View>
   );
 }
@@ -35,18 +35,7 @@ export function VideoLoader() {
 export function VideoRetry({ onPress }: { onPress: () => void }) {
   return (
     <View style={styles.middle} pointerEvents="box-none">
-      <Tap
-        testID="video-retry"
-        accessibilityRole="button"
-        accessibilityLabel="Retry"
-        onPress={onPress}
-        style={styles.retry}
-      >
-        <Icon name="play-solid" size={20} color={colors.text.onMedia} />
-        <Text variant="bodyStrong" tone="onMedia">
-          Retry
-        </Text>
-      </Tap>
+      <GlassButton testID="video-retry" icon="play-solid" title="Retry" onPress={onPress} />
     </View>
   );
 }
@@ -57,22 +46,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chip: {
-    minWidth: 40,
-    minHeight: 40,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.mediaChip.bg,
-  },
-  retry: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: touchTarget,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.mediaChip.bg,
-  },
+  chip: { minWidth: 40, minHeight: 40, paddingHorizontal: space.md },
 });

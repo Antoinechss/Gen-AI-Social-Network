@@ -11,6 +11,7 @@ import { useStall } from '@/lib/video/useStall';
 import { colors } from '@/theme';
 import { mediaShadow } from '@/theme/shadows';
 
+import { GlassSurface } from './Glass';
 import { Icon } from './icons/Icon';
 
 import { Photo } from './Photo';
@@ -163,9 +164,11 @@ function VideoPost({
       {paused ? (
         // Beside the box, not in it, so it can be drawn above the scrims.
         <View testID="video-paused" pointerEvents="none" style={styles.paused}>
-          <View style={mediaShadow.icon}>
-            <Icon name="play-solid" size={72} color={colors.text.onMedia} />
-          </View>
+          <GlassSurface radius={PAUSED_SIZE / 2} style={styles.pausedGlass}>
+            <View style={mediaShadow.glassIcon}>
+              <Icon name="play-solid" size={32} color={colors.text.onMedia} />
+            </View>
+          </GlassSurface>
         </View>
       ) : null}
     </>
@@ -289,8 +292,11 @@ function VideoMedia({
   );
 }
 
+const PAUSED_SIZE = 72;
+
 const styles = StyleSheet.create({
   container: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg.media },
+  pausedGlass: { width: PAUSED_SIZE, height: PAUSED_SIZE },
   paused: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
