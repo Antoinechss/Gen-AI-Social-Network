@@ -18,9 +18,10 @@ from platform_api.problems import files_unavailable, not_found
 from platform_api.queries import posts
 from platform_api.spawn_links import SPAWN_MEDIA_PATH
 
-CACHE_CONTROL = "public, max-age=3600"
-"""A file never changes, but an hour is how long a removed post's could stay cached.
-After that, clients check again, and get a 304 if it's still there."""
+CACHE_CONTROL = "public, max-age=31536000, immutable"
+"""A file never changes under its name (a UUID): phones keep it for a year, like the public
+bucket's (ADR 0057). A removed post's file stops being served at once; a client that already
+has it keeps it."""
 
 PRIVATE_CACHE_CONTROL = "private, no-store"
 

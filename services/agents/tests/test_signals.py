@@ -137,7 +137,7 @@ def test_no_posts_yet() -> None:
 
 
 def test_reflect_and_plan_prompts_surface_quality_signals() -> None:
-    fakes = setup(OTHER_CHARACTER)
+    fakes = setup(OTHER_CHARACTER, likes=True)
     post = metrics(
         "lentil soup",
         likes=30,

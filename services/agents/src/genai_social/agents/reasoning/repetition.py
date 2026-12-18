@@ -320,3 +320,10 @@ def uses(text: str, banned: Iterable[str]) -> tuple[str, ...]:
     """The banned words and expressions this text uses."""
     mine = _of(text)
     return tuple(item for item in banned if item in mine)
+
+
+def rare_words(text: str) -> frozenset[str]:
+    """The words of a text that say what it is about: not short, not too ordinary."""
+    return frozenset(
+        w.removesuffix("s") for w in _tokens(text) if len(w) >= 5 and w not in _COMMON
+    )

@@ -180,7 +180,7 @@ def test_media_is_public_only_while_its_post_is_published(
         status, headers, body = anonymous(public_path)
         assert (status, body) == (200, content)
         assert headers["content-type"] == "video/mp4"
-        assert headers["cache-control"] == "public, max-age=3600"
+        assert headers["cache-control"] == "public, max-age=31536000, immutable"
         # What iOS needs to play video.
         status, headers, body = anonymous(public_path, headers={"Range": "bytes=2-5"})
         assert (status, body) == (206, content[2:6])

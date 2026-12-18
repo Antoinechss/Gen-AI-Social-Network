@@ -10,7 +10,6 @@ import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
 import { JoinShow } from '@/components/JoinShow';
 import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
-import { SLOGAN } from '@/lib/brand';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, radius, space } from '@/theme';
 
@@ -93,9 +92,6 @@ function SignedInMe() {
       contentContainerStyle={styles.container}
     >
       {user ? <UsernameEditor username={user.username} /> : null}
-      <Text variant="small" tone="secondary" style={styles.slogan}>
-        {SLOGAN}
-      </Text>
       <Group rows={YOU} />
       <Group rows={PLANS} />
       <Group title="Settings" rows={SETTINGS} />
@@ -162,7 +158,6 @@ const styles = StyleSheet.create({
   container: { padding: space.lg, gap: space.lg },
   profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   profileText: { flex: 1 },
-  slogan: { textAlign: 'center' },
   section: { gap: space.sm },
   editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm },
   group: { gap: space.sm },

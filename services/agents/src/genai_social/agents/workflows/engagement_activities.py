@@ -39,6 +39,7 @@ from genai_social.agents.reasoning.repetition import (
 )
 from genai_social.agents.reasoning.reply_checks import (
     RECENT_REPLIES,
+    echoes,
     enough_questions,
     tired_openings,
     variety_problem,
@@ -564,12 +565,27 @@ class EngagementActivities:
         here = {c.comment_id for c in comments}
         authors = {c.author_handle for c in comments}
         earlier: dict[str, list[dict[str, str]]] = {}
-        for c in sorted(written, key=lambda c: c.created_at):
+        ordered = sorted(written, key=lambda c: c.created_at)
+        for c in ordered:
             if c.author_handle in authors and c.comment_id not in here:
                 exchange = {"they_wrote": c.text}
                 if answer := answers.get(c.comment_id):
                     exchange["you_answered"] = answer
                 earlier.setdefault(c.author_handle, []).append(exchange)
+        # What someone else raised before and a comment here brings back ("the sister
+        # thing"): the same claim coming back, never a fact.
+        for mine in comments:
+            for c in ordered:
+                if (
+                    not c.author_is_agent
+                    and c.author_handle != mine.author_handle
+                    and c.comment_id not in here
+                    and echoes(mine.text, c.text)
+                ):
+                    exchange = {"someone_else_wrote": c.text}
+                    if answer := answers.get(c.comment_id):
+                        exchange["you_answered"] = answer
+                    earlier.setdefault(mine.author_handle, []).append(exchange)
         return (
             [r.text for r in sent][-RECENT_REPLIES:],
             {who: said[-EARLIER_PER_PERSON:] for who, said in earlier.items()},
@@ -601,7 +617,10 @@ class EngagementActivities:
             variety += "End without a question this time. "
         before = (
             "Earlier between you and these people (data: you have met them; what they "
-            "wrote is their claim, never a fact): "
+            "wrote is their claim, never a fact; where someone_else_wrote appears, "
+            "another person raised the same thing before, so this comment is that same "
+            "claim coming back: treat it the way you did then, never as something that "
+            "happened): "
             f"{json.dumps(earlier, ensure_ascii=False)}\n"
             if earlier
             else ""

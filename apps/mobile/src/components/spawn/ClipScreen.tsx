@@ -3,10 +3,11 @@ import { StyleSheet, View } from 'react-native';
 
 import type { Spawn } from '@/api/types';
 import { AiDot } from '@/components/brand/AiDot';
+import { GlassButton } from '@/components/Glass';
 import { Button, Tap, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { chooseBefore } from '@/lib/spawn/deadline';
-import { colors, radius, space, touchTarget } from '@/theme';
+import { colors, space, touchTarget } from '@/theme';
 
 import { ClipPlayer } from './ClipPlayer';
 import { FramedLook } from './FramedLook';
@@ -85,22 +86,40 @@ export function ClipScreen({
         <View style={styles.clips} accessibilityRole="radiogroup">
           {spawn.voices.map((candidate, i) => {
             const on = candidate.id === voice?.id;
+            const press = () => {
+              haptic.select();
+              setPicked(candidate.id);
+            };
+            const label =
+              candidate.keepable === false ? `Clip ${i + 1}, can’t be kept` : `Clip ${i + 1}`;
+            // The one heard is a plain white button, the others are glass.
+            if (!on) {
+              return (
+                <GlassButton
+                  key={candidate.id}
+                  title={`Clip ${i + 1}`}
+                  accessibilityLabel={label}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on, disabled: busy }}
+                  disabled={busy}
+                  dimmed={busy}
+                  fill
+                  onPress={press}
+                  style={styles.clip}
+                />
+              );
+            }
             return (
               <Tap
                 key={candidate.id}
                 accessibilityRole="radio"
-                accessibilityLabel={
-                  candidate.keepable === false ? `Clip ${i + 1}, can’t be kept` : `Clip ${i + 1}`
-                }
+                accessibilityLabel={label}
                 accessibilityState={{ selected: on, disabled: busy }}
                 disabled={busy}
-                onPress={() => {
-                  haptic.select();
-                  setPicked(candidate.id);
-                }}
-                style={[styles.clip, on && styles.clipOn]}
+                onPress={press}
+                style={[styles.clip, styles.clipOn]}
               >
-                <Text variant="bodyStrong" tone={on ? 'primary' : 'onMedia'}>
+                <Text variant="bodyStrong" tone="primary">
                   Clip {i + 1}
                 </Text>
               </Tap>
@@ -120,17 +139,14 @@ export function ClipScreen({
         />
       ) : null}
       {left > 0 ? (
-        <Tap
-          accessibilityRole="button"
+        <GlassButton
+          title={`New voice (${left} ${left === 1 ? 'try' : 'tries'} left)`}
           accessibilityState={{ disabled: busy }}
           disabled={busy}
+          dimmed={busy}
+          fill
           onPress={onNewVoice}
-          style={[styles.another, busy && styles.busy]}
-        >
-          <Text variant="bodyStrong" tone="onMedia">
-            New voice ({left} {left === 1 ? 'try' : 'tries'} left)
-          </Text>
-        </Tap>
+        />
       ) : (
         <Text variant="small" tone="onMediaMuted" style={styles.centered}>
           No new voices left.
@@ -149,25 +165,13 @@ const styles = StyleSheet.create({
   name: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   messages: { gap: space.xs },
   clips: { flexDirection: 'row', gap: space.sm },
-  clip: {
-    flex: 1,
+  clip: { flex: 1 },
+  clipOn: {
     minHeight: touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.mediaChip.border,
+    borderRadius: touchTarget / 2,
+    backgroundColor: colors.bg.surface,
   },
-  clipOn: { backgroundColor: colors.bg.surface, borderColor: colors.bg.surface },
-  another: {
-    minHeight: touchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.mediaChip.border,
-    backgroundColor: colors.mediaChip.bg,
-  },
-  busy: { opacity: 0.5 },
   centered: { textAlign: 'center' },
 });

@@ -123,7 +123,6 @@ def test_only_the_fact_check_final_spec_and_media_critique_use_frontier() -> Non
     run(EMBODIED_KNOWLEDGE, fakes)
     tiers = {call.step: call.tier for call in fakes.llm.calls}
     assert tiers == {
-        "Reflect": "mid",
         "Plan": "mid",
         "ContinuityCheck": "mid",
         "FindPages1": "mid",
@@ -475,9 +474,18 @@ def test_a_spec_outside_the_providers_limits_never_reaches_it() -> None:
 
 
 def test_reflection_still_runs_once() -> None:
-    fakes = setup(OTHER_CHARACTER, text_critique("replan"), text_critique())
+    fakes = setup(OTHER_CHARACTER, text_critique("replan"), text_critique(), likes=True)
     run(OTHER_CHARACTER, fakes)
     assert fakes.llm.count(Reflection) == 1
+
+
+def test_likes_do_not_choose_topics_so_nothing_is_asked_about_them() -> None:
+    fakes = setup(OTHER_CHARACTER)
+    run(OTHER_CHARACTER, fakes)
+    assert fakes.llm.count(Reflection) == 0
+    [prompt] = fakes.llm.prompts(PostPlan)
+    for gone in ("like ratio", "Quality signals", "Trending", "Favour", "earned"):
+        assert gone not in prompt
 
 
 # --- What may be sent to Langfuse (ADR 0025) ---

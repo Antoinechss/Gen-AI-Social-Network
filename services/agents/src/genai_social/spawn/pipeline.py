@@ -138,6 +138,8 @@ class Spawner:
     is put. None: the run's folder only."""
     """The look check of a run (by its id): it judges every look and angle before it is
     kept (ADR 0040). None: nothing is checked (runs that don't pay)."""
+    lighten: Callable[[str], Awaitable[str]] | None = None
+    """Encodes the intro once for phones, after the music (ADR 0057); never raises. None: as made."""
     music_for: Callable[[str], MusicService] | None = None
     """The music of a run (by its id): the intro goes out with music under it (ADR 0046). None:
     no music (runs that don't pay, and while GENAI_MUSIC_ENABLED is off)."""
@@ -887,6 +889,8 @@ class Spawner:
             master = ""
             if self.music_for is not None:
                 uri, master = await self._with_music(run, uri, shots, bool(narration))
+            if self.lighten is not None:
+                uri = await self.lighten(uri)  # the last step (ADR 0057)
             run.intro = IntroRecord(
                 silent=silent,
                 seconds=config.seconds,
@@ -918,6 +922,7 @@ class Spawner:
             speaks=speaks,
             mood=music_config().mood_for_beat("reveal"),
             work_key=f"spawn/{run.run_id}/intro/{attempt}",
+            bank_mood=music_config().bank.intro_mood,
         )
         with self._keyed(run, "intro", "music"):
             try:

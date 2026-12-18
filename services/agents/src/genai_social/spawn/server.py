@@ -233,22 +233,29 @@ class SpawnRuntime:
             )
 
         def music_for(run_id: str) -> object:
+            from genai_social.container import build_bank_music
             from genai_social.db.music import PostgresMusicStore
             from genai_social.music.config import music_config
             from genai_social.music.generator import MediaMusicGenerator
             from genai_social.music.service import PoolMusicService
 
-            return PoolMusicService(
+            pool = PoolMusicService(
                 config=music_config(),
                 store=PostgresMusicStore(self.sessions),
                 generator=MediaMusicGenerator(media_for(run_id)),  # type: ignore[arg-type]
                 storage=storage,
             )
+            if settings.music_source == "generated":
+                return pool
+            return build_bank_music(storage, self.sessions, pool)
 
         return Spawner(
             config=config,
             style=style,
             music_for=music_for if settings.music_enabled and real_media else None,  # type: ignore[arg-type]
+            lighten=_lighten_for(settings, storage, self.sessions)
+            if real_media
+            else None,  # type: ignore[arg-type]
             llm=llm if real_llm else FakeSpawnLLM(),  # type: ignore[arg-type]
             judge=NeverJudge(),  # type: ignore[arg-type]
             media_for=media_for,  # type: ignore[arg-type]
@@ -293,3 +300,11 @@ async def open_spawn_runtime(
     finally:
         await runtime.close()
         await engine.dispose()
+
+
+def _lighten_for(settings: Settings, storage: object, sessions: object) -> object:
+    """The intro's encode for phones (ADR 0057), or None when GENAI_VIDEO_ENCODE is off."""
+    from genai_social.container import build_lighter
+
+    lighter = build_lighter(settings, storage, sessions)  # type: ignore[arg-type]
+    return None if lighter is None else lighter.lighten
