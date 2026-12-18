@@ -10,6 +10,7 @@ import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
 import { JoinShow } from '@/components/JoinShow';
 import { UnderTitle } from '@/components/TabStack';
+import { ConfirmReminder } from '@/components/ConfirmReminder';
 import { UsernameField } from '@/components/UsernameField';
 import { Avatar, Button, ListRow, Tap, Text } from '@/components/ui';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
@@ -89,6 +90,8 @@ function SignedInMe() {
   const me = useMe();
   const user = me.data ?? storedUser;
   const accounts = useAuthStore(selectAccounts);
+  const dismissed = useAuthStore((s) => s.dismissedReminders);
+  const dismissReminder = useAuthStore((s) => s.dismissReminder);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useRetapScrollToTop(scroll);
 
@@ -99,9 +102,30 @@ function SignedInMe() {
       contentContainerStyle={styles.container}
       {...FORM_KEYBOARD}
     >
+      {me.data?.confirmation_prompt && !dismissed.includes(me.data.id) ? (
+        <ConfirmReminder onDismiss={() => dismissReminder(me.data.id)} />
+      ) : null}
       {user ? <UsernameEditor username={user.username} /> : null}
       <Group rows={YOU} />
       <Group rows={PLANS} />
+      {me.data ? (
+        <View style={styles.group}>
+          <Text variant="label" tone="secondary" accessibilityRole="header">
+            Account
+          </Text>
+          <View style={styles.card}>
+            <ListRow
+              title="Email"
+              subtitle={me.data.email_confirmed ? 'Confirmed' : 'Not confirmed yet'}
+              left={<Icon name="info" size={20} color={colors.text.primary} />}
+              right={
+                me.data.email_confirmed ? undefined : <Text variant="bodyStrong">Confirm now</Text>
+              }
+              onPress={me.data.email_confirmed ? undefined : () => router.push('/confirm-email')}
+            />
+          </View>
+        </View>
+      ) : null}
       <Group title="Settings" rows={SETTINGS} />
       <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
       {accounts.length > 1 ? (

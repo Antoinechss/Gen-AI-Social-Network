@@ -158,6 +158,10 @@ export default function RootLayout() {
           />
           <Stack.Screen name="auth" options={{ title: '', presentation: 'modal' }} />
           <Stack.Screen
+            name="confirm-email"
+            options={{ title: '', presentation: 'modal', headerShadowVisible: false }}
+          />
+          <Stack.Screen
             name="start"
             options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
           />

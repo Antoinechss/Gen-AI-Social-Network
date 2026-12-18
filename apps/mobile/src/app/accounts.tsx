@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useMe } from '@/api/hooks/me';
 import { switchAccount } from '@/auth/session';
 import { selectAccounts, selectUser, useAuthStore } from '@/auth/store';
 import { MAX_ACCOUNTS, type AccountEntry } from '@/auth/tokenStorage';
@@ -24,6 +25,7 @@ export default function AccountsSheet() {
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const full = accounts.length >= MAX_ACCOUNTS;
+  const me = useMe();
 
   async function choose(account: AccountEntry) {
     if (busy) return;
@@ -56,6 +58,11 @@ export default function AccountsSheet() {
           <ListRow
             key={account.id}
             title={`@${account.username}`}
+            subtitle={
+              account.id === currentId && me.data?.confirmation_prompt
+                ? 'Confirm your email'
+                : undefined
+            }
             left={<Avatar name={account.username} size={44} />}
             right={
               account.id === currentId ? (

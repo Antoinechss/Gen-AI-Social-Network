@@ -10,6 +10,8 @@ export interface AuthState {
   session: StoredSession | null;
   /** The accounts kept on this phone (not their tokens), most recently used first. */
   accounts: AccountEntry[];
+  /** The accounts whose "confirm your email" reminder was put away, until the app is closed. */
+  dismissedReminders: string[];
   /** Action that triggered the sign-in prompt, or null when it is hidden. */
   signInPrompt: GatedAction | null;
   setStatus: (status: AuthStatus) => void;
@@ -17,6 +19,7 @@ export interface AuthState {
   setAccounts: (accounts: AccountEntry[]) => void;
   promptSignIn: (action: GatedAction) => void;
   dismissSignInPrompt: () => void;
+  dismissReminder: (userId: string) => void;
 }
 
 /**
@@ -28,11 +31,14 @@ export const useAuthStore = create<AuthState>()((set) => ({
   session: null,
   accounts: [],
   signInPrompt: null,
+  dismissedReminders: [],
   setStatus: (status) => set({ status }),
   setSession: (session) => set({ session }),
   setAccounts: (accounts) => set({ accounts }),
   promptSignIn: (action) => set({ signInPrompt: action }),
   dismissSignInPrompt: () => set({ signInPrompt: null }),
+  dismissReminder: (userId) =>
+    set((s) => ({ dismissedReminders: [...s.dismissedReminders, userId] })),
 }));
 
 /** Who is using the app, as a string that changes when they sign in or out; null before a session. */
