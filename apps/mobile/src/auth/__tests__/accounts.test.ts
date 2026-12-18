@@ -66,7 +66,7 @@ describe('the accounts kept on the phone', () => {
     });
     const keys = (SecureStore.setItemAsync as jest.Mock).mock.calls.map(([key]) => key as string);
     expect(keys.some((key) => key.includes(kai.user.id))).toBe(true);
-    expect(MAX_ACCOUNTS).toBe(5);
+    expect(MAX_ACCOUNTS).toBe(10);
   });
 
   it('does not keep an anonymous session as an account', async () => {

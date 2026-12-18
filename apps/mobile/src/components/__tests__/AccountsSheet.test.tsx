@@ -153,9 +153,12 @@ describe('the accounts sheet', () => {
     expect(useAuthStore.getState().session).toMatchObject({ user: { username: 'sam_eats' } });
   });
 
-  it('allows five accounts at most: Add account is off at five', async () => {
+  it('allows ten accounts at most: Add account is off at ten', async () => {
     await signedInWithKai();
-    const ids = ['a', 'b', 'c'].map((letter) => letter.repeat(8) + '-0000-4000-8000-000000000000');
+    const ids = Array.from(
+      { length: MAX_ACCOUNTS - 2 },
+      (_, index) => `${String(index).padStart(8, '0')}-0000-4000-8000-000000000000`,
+    );
     for (const [index, id] of ids.entries()) {
       await saveAccount({
         ...kai,
@@ -170,7 +173,7 @@ describe('the accounts sheet', () => {
 
     await fireEvent.press(screen.getByText('Add account'));
 
-    expect(screen.getByText(/5 accounts is the most/)).toBeTruthy();
+    expect(screen.getByText(/10 accounts is the most/)).toBeTruthy();
     expect(router.replace).not.toHaveBeenCalled();
   });
 });
