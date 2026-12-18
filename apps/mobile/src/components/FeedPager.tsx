@@ -52,6 +52,8 @@ interface FeedPagerProps {
   startAt?: string;
   /** The reader went past the first post. */
   onMoved?: () => void;
+  /** Room to keep clear at the bottom of each post (a tab bar floating over the feed). */
+  bottomInset?: number;
 }
 
 /** Vertical full-screen paging; only the visible post plays, its neighbours preload. */
@@ -67,6 +69,7 @@ export function FeedPager({
   stopReturnRefresh,
   startAt,
   onMoved,
+  bottomInset,
 }: FeedPagerProps) {
   const [height, setHeight] = useState(0);
   // Ranked pages can repeat a post (and Prism returns the same page every time).
@@ -172,6 +175,7 @@ export function FeedPager({
               active={focused && !atEnd && index === activeIndex}
               preload={shouldPreload(index, activeIndex)}
               source={source}
+              bottomInset={bottomInset}
             />
           )}
           pagingEnabled

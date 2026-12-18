@@ -86,7 +86,11 @@ function SignedInMe() {
   useRetapScrollToTop(scroll);
 
   return (
-    <ScrollView ref={scroll} contentContainerStyle={styles.container}>
+    <ScrollView
+      ref={scroll}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={styles.container}
+    >
       {user ? <UsernameEditor username={user.username} /> : null}
       <Group rows={YOU} />
       <Group rows={PLANS} />
