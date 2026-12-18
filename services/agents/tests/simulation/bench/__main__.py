@@ -4,6 +4,9 @@
       Write the genials' character files from the owner's forms (the real spawn text
       step, no media). Without --max-usd: a dry run that says what it would cost.
       --fake writes canned files instead, free, to try the bench.
+  play GENIAL [--with a,b] [--crowd] [--fake-characters] [--max-usd USD]
+      Play mode: comment and nudge as anyone, move on a day or a week, read what
+      happened. Without --max-usd it plays on the canned model (free).
   page FOLDER
       Write a saved run's page again (after a change to the page or the scorecard).
   run [--round N | --genials a,b,c] [--days N] [--seed N] [--fake-characters]
@@ -20,6 +23,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.schemas.persona import Persona
@@ -226,6 +230,79 @@ async def real_run(
     return record
 
 
+PLAY_DAYS = 60
+"""How far ahead the crowd is planned in play mode."""
+
+
+async def play_loop(
+    names: Sequence[str],
+    personas: Sequence[Persona],
+    *,
+    seed: int,
+    crowd: bool,
+    max_usd: Decimal | None,
+) -> None:
+    from tests.simulation.bench.crowd import CrowdPlan
+    from tests.simulation.bench.play import HELP, Play
+
+    llm: Any
+    if max_usd is None:
+        llm = BenchRecordingLLM()
+        gate = None
+        spent_now = lambda: "nothing (canned model)"
+    else:
+        from genai_social.settings import get_settings
+
+        key = get_settings().anthropic_api_key
+        if key is None:
+            raise RuntimeError("set ANTHROPIC_API_KEY (the environment or .env)")
+        gate = LabGate(max_usd, out=say)
+        ledger = LabLedger(gate)
+        llm = real_llm(personas, key, ledger)
+        spent_now = lambda: f"USD {ledger.total:.3f} of USD {max_usd}"
+    plan = (
+        plan_crowd(
+            [
+                (p.core.handle, p.core.location.city if p.core.location else "")
+                for p in personas
+            ],
+            PLAY_DAYS,
+            seed=seed,
+            post_hours=POST_HOURS,
+            last_hour=ENGAGEMENT_HOURS[-1],
+        )
+        if crowd
+        else CrowdPlan(seed)
+    )
+    plan.nudges = []  # in play mode, the owner nudges
+    sim = BenchSimulation(
+        personas,
+        llm=llm,
+        crowd_llm=llm,
+        plan=plan,
+        over_cap=(lambda: gate.refused) if gate else None,
+    )
+    play = Play(sim, names[0], seed=seed, real=max_usd is not None, spent=spent_now)
+    async with sim.opened():
+        print(HELP)
+        while True:
+            try:
+                line = await asyncio.to_thread(
+                    input, f"@{play.focus} day {sim.day_count}> "
+                )
+            except EOFError:
+                break
+            try:
+                out = await play.step(line)
+            except SystemExit:
+                break
+            except ValueError as exc:
+                out = [f"? {exc}"]
+            print("\n".join(out), flush=True)
+        if sim.day_count:
+            print(play.write_page())
+
+
 def save(record: RunRecord, out: Path) -> Path:
     """Save the run, write its page, and print its scorecard."""
     stamp = f"{record.started_at:%Y%m%d-%H%M%S}"
@@ -258,9 +335,36 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--max-usd", type=Decimal)
     run.add_argument("--out", type=Path, default=RUNS)
     run.add_argument("--progress", action="store_true")
+    play = commands.add_parser("play", help="play mode, in the terminal")
+    play.add_argument("genial", help="the genial you look at first")
+    play.add_argument("--with", dest="others", help="more genials, comma separated")
+    play.add_argument("--crowd", action="store_true", help="the crowd writes too")
+    play.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    play.add_argument("--fake-characters", action="store_true")
+    play.add_argument("--max-usd", type=Decimal)
     page = commands.add_parser("page", help="write a saved run's page again")
     page.add_argument("folder", type=Path)
     args = parser.parse_args(argv)
+
+    if args.command == "play":
+        names = [args.genial, *(args.others.split(",") if args.others else [])]
+        personas, stood_in = load_genials(
+            names, fake=args.fake_characters, allow_stand_in=args.max_usd is None
+        )
+        if stood_in:
+            say(
+                f"not written yet, a canned stand-in is used for: {', '.join(stood_in)}"
+            )
+        asyncio.run(
+            play_loop(
+                names,
+                personas,
+                seed=args.seed,
+                crowd=args.crowd,
+                max_usd=args.max_usd,
+            )
+        )
+        return 0
 
     if args.command == "page":
         record = load_record(args.folder)
@@ -287,7 +391,11 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(map(str, paths)))
         return 0
 
-    names = args.genials.split(",") if args.genials else round_genials(args.round or 1)
+    names = (
+        args.genials.split(",")
+        if args.genials
+        else list(round_genials(args.round or 1))
+    )
     real = args.max_usd is not None
     personas, stood_in = load_genials(
         names, fake=args.fake_characters, allow_stand_in=not real
