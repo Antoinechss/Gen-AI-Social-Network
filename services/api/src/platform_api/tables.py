@@ -5,7 +5,7 @@ now (src/genai_social/db/{platform,api}_tables.py there). tests/test_tables.py c
 these columns against the migrated database.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, ClassVar
 from uuid import UUID
@@ -15,6 +15,7 @@ from sqlalchemy import (
     Boolean,
     ColumnElement,
     Computed,
+    Date,
     DateTime,
     Double,
     Integer,
@@ -417,6 +418,31 @@ class EventRow(Base):
     completed: Mapped[bool | None]
     occurred_at: Mapped[datetime]
     received_at: Mapped[datetime] = _created_at()
+
+
+class EventDayRow(Base):
+    """A day's events of one kind from devices without an account, kept when the events
+    were deleted (ADR 0061)."""
+
+    __tablename__ = "event_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    events: Mapped[int] = mapped_column(Integer)
+    devices: Mapped[int] = mapped_column(Integer)
+
+
+class ViewDayRow(Base):
+    """A day's views of one post from devices without an account, kept when the views
+    were deleted (ADR 0061)."""
+
+    __tablename__ = "view_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    post_id: Mapped[UUID] = mapped_column(primary_key=True)
+    views: Mapped[int] = mapped_column(Integer)
+    watch_time_ms: Mapped[int] = mapped_column(BigInteger)
+    completed: Mapped[int] = mapped_column(Integer)
 
 
 class ReportRow(Base):

@@ -96,7 +96,9 @@ change-address request over its address limit is answered as usual and sends not
 a reserved address too. The accounts that existed before (`confirmation_required = false`)
 and confirmed accounts are never touched. An hourly sweep inside the API process does it
 with the same erasure as `DELETE /me`, and also deletes old codes (a day after they expire)
-and old counts (after 2 days). It does nothing while `API_REQUIRE_CONFIRMED_EMAIL` is off.
+and old counts (after 2 days). The erasure does nothing while `API_REQUIRE_CONFIRMED_EMAIL`
+is off. The same sweep also sums up and deletes old anonymous events and views
+([ADR 0061](0061-admin-dashboard.md)).
 
 **Email.** A small interface (`EmailSender`) with a Resend one (`POST /emails` over HTTPS,
 with an idempotency key), and a fake one for tests and local work: tests read its

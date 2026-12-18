@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
-- **Source:** the owner's admin brief of 2026-12-18; PRs: Users, App, Engine
+- **Source:** the owner's admin brief of 2026-12-18; PRs: Users, App, Engine, Retention
 
 ## Context
 
@@ -54,12 +54,29 @@ everything the dashboard reads about a person:
 | What | Where | Content | Kept |
 | --- | --- | --- | --- |
 | Account | `users`, `user_credentials`, `user_identities` | username, sign-up time, email and when it was confirmed, a password hash (never shown), a Sign in with Apple id | until the account is erased |
-| App use | `events` | `app_open` / `app_close` with a random session id, `post_view` with watch time; the account, or the random device id while anonymous; the time. No address, no device details | until the account is erased; an anonymous device's: see open points |
+| App use | `events` | `app_open` / `app_close` with a random session id, `post_view` with watch time; the account, or the random device id while anonymous; the time. No address, no device details | until the account is erased; an anonymous device's: 90 days, then only daily totals (Retention) |
 | Viewing | `views` | the post, watch time, completion, where it was seen from; account or device | same |
+| Daily totals | `event_days`, `view_days` | what an anonymous device's deleted events and views add up to, per day: events of each kind and how many devices; views of each post, their watch time and how many were watched to the end. No device id, nothing about a person | kept |
 | Actions | `reactions`, `comments`, `follows`, `saves`, `comment_likes`, `share_links`, `genial_nudges`, `reports`, `sparks_ledger` | what, on what, when | until the account is erased (a share link outlives it, unlinked) |
 | Sign-ups | `users.created_at` | derived | derived |
 
 Derived, never stored: last seen, sessions, time spent, active people, return rates.
+
+**Retention of anonymous devices' events and views** (the owner's decision of 2026-12-18).
+The `events` and `views` of a device that has no account (`user_id` null) are kept 90 days
+(`API_ANONYMOUS_USAGE_DAYS`, whole UTC days), then deleted. Just before, the same statement adds
+them to two small tables: `platform.event_days` (day, kind, events, devices) and
+`platform.view_days` (day, post, views, watch time, watched to the end). They hold no device id
+and nothing about one person, so they are kept. The API's hourly sweep (ADR 0060's, same
+`API_SWEEP_INTERVAL_S`) does it, in one statement per table, so a row is counted once or not at
+all; it runs whether or not `API_REQUIRE_CONFIRMED_EMAIL` is on. What is not touched: rows with
+an account (`user_id` set), which includes what a device did before signing up, since the
+contract attaches that to the account; they go with the account.
+
+Readers: the post metrics snapshots (`post_metrics`) count a post's lifetime views, so
+`db/metrics.py` adds `view_days` to the live rows and deleting never lowers a total or changes
+the average watch time or completion rate. The ranking of Explore and the admin pages look at
+the last 30 days or less, which are never summed up; nothing else reads old anonymous rows.
 
 **What is not recorded yet, and how it will be.** Why a post was dropped or a run failed: the
 pipeline knows (`PipelineResult.reason`) but only the log and the Temporal workflow keep it; the
@@ -74,12 +91,15 @@ recorded".
 ## Consequences
 
 - The three pages need no contract change and no new dependency.
+- The retention leaves two small limits. A device that was last active more than 90 days ago and
+  comes back is first seen again on the day it comes back (its old events are gone), so the
+  App page counts it as new. And an event that reaches the API late for a day already summed up
+  is added to that day, with its device counted again. Both are rare, and the totals are for
+  trends, not accounts.
 - Last seen and the return rates are only as good as the app's events: an account whose app
   never sent one shows "never". Anonymous history is attached to the account at sign-up (the
   contract does it), so a person's first days are not lost.
 
 ## Open points for the owner
 
-- **How long to keep `events` and `views` of anonymous devices.** Nothing deletes them today.
-  A year is a common promise in a privacy policy; deciding means a sweep like ADR 0060's.
 - The privacy policy should say what the table above says.

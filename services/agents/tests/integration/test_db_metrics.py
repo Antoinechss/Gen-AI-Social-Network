@@ -330,6 +330,40 @@ def test_every_capture_adds_a_snapshot_and_agents_read_the_newest(
     assert (observed.views, observed.completion_rate) == (2, 0.5)
 
 
+def test_views_summed_into_days_still_count_in_the_next_snapshot(world: World) -> None:
+    """The API's sweep deletes old anonymous views after adding them to `view_days`
+    (ADR 0061): the lifetime numbers must not go down."""
+    post = world.post()
+    world.view(post, watch_time_ms=3000, completion=1.0)  # reached the end
+    world.view(post, watch_time_ms=1000, completion=0.2)
+    world.view(post, watch_time_ms=2000, completion=0.9)  # reached the end
+    world.capture(NOW)
+    before = world.observe()[post]
+    assert (before.views, before.avg_watch_time_s, before.completion_rate) == (
+        3,
+        2.0,
+        0.667,
+    )
+
+    # What the sweep does with the first two: sums them up, then deletes them.
+    sql(world.db, "DELETE FROM platform.views WHERE watch_time_ms IN (3000, 1000)")
+    world.insert(
+        "view_days",
+        day=(BEFORE - timedelta(days=100)).date(),
+        post_id=post,
+        views=2,
+        watch_time_ms=4000,
+        completed=1,
+    )
+    world.capture(LATER)
+    after = world.observe()[post]
+    assert (after.views, after.avg_watch_time_s, after.completion_rate) == (
+        3,
+        2.0,
+        0.667,
+    )
+
+
 def test_a_late_capture_does_not_replace_a_newer_one(world: World) -> None:
     post = world.post()
     world.view(post)
