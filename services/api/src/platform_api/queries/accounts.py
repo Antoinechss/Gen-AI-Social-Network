@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
 from platform_api.context import Services, UserContext
+from platform_api.email import templates
+from platform_api.email.outbox import Outbox
 from platform_api.moderation.service import Judgement, record
 from platform_api.problems import (
     Problem,
@@ -19,8 +21,9 @@ from platform_api.problems import (
     unauthorized,
     username_taken,
     validation_failed,
+    wrong_password,
 )
-from platform_api.queries import spawners
+from platform_api.queries import email_flows, spawners
 from platform_api.queries.comments import erase_comments, public_user
 from platform_api.restrictions import is_banned
 from platform_api.security import Identity, new_refresh_token, refresh_token_hash
@@ -176,6 +179,7 @@ async def sign_up(
     request: schemas.EmailSignup | schemas.OAuthSignup,
     device_id: UUID | None,
     judgement: Judgement,
+    outbox: Outbox,
 ) -> schemas.UserSession:
     if isinstance(request, schemas.OAuthSignup):
         raise _oauth_unavailable()
@@ -190,16 +194,14 @@ async def sign_up(
     )
     if user is None:
         raise username_taken()
-    created = await session.scalar(
-        insert(UserCredentialsRow)
-        .values(user_id=user.id, email=request.email, password_hash=password_hash)
-        .on_conflict_do_nothing()
-        .returning(UserCredentialsRow.user_id)
-    )
-    if created is None:  # rolls back the new user too
-        raise Problem(
-            409, "account_exists", "Account already exists", "Log in instead."
+    # Whatever the address: it is only reserved once confirmed (or by an account from
+    # before confirmation), so this never says whether it has an account (ADR 0060).
+    await session.execute(
+        insert(UserCredentialsRow).values(
+            user_id=user.id, email=request.email, password_hash=password_hash
         )
+    )
+    await email_flows.after_sign_up(session, services, outbox, user.id, request.email)
     await record(session, "username", user.id, user.id, judgement)
     await _attach_events(session, device_id, user.id)
     return await _sign_in(services, session, user, device_id)
@@ -210,20 +212,30 @@ async def log_in(
     session: AsyncSession,
     request: schemas.EmailLogin | schemas.OAuthLogin,
     device_id: UUID | None,
+    outbox: Outbox,
 ) -> schemas.UserSession:
     if isinstance(request, schemas.OAuthLogin):
         raise _oauth_unavailable()
-    row = (
+    # Several accounts can have an address (ADR 0060): the one that reserves it first.
+    candidates = (
         await session.execute(
-            select(UserCredentialsRow.user_id, UserCredentialsRow.password_hash).where(
-                UserCredentialsRow.email == request.email
+            select(UserCredentialsRow.user_id, UserCredentialsRow.password_hash)
+            .where(UserCredentialsRow.email == request.email)
+            .order_by(
+                email_flows.RESERVED.desc(),
+                UserCredentialsRow.user_id,
             )
+            .limit(3)
         )
-    ).one_or_none()
-    matches = await services.passwords.verify(
-        row.password_hash if row else None, request.password
-    )
-    if row is None or not matches:
+    ).all()
+    row = None
+    for candidate in candidates:
+        if await services.passwords.verify(candidate.password_hash, request.password):
+            row = candidate
+            break
+    if not candidates:  # as long as for a real account: timing tells nothing
+        await services.passwords.verify(None, request.password)
+    if row is None:
         raise invalid_credentials()
     # Locked so the account can't be erased meanwhile.
     user = await session.scalar(
@@ -239,6 +251,8 @@ async def log_in(
             "This account is banned. It can appeal from a device where it is still "
             "signed in."
         )
+    credentials = await session.get_one(UserCredentialsRow, user.id)
+    await email_flows.remind_at_sign_in(session, services, outbox, credentials)
     return await _sign_in(services, session, user, device_id)
 
 
@@ -340,6 +354,23 @@ async def update_username(
     return public_user(user)
 
 
+async def change_password(
+    ctx: UserContext, request: schemas.ChangePasswordRequest, outbox: Outbox
+) -> schemas.UserSession:
+    """Needs the current password. Every device is signed out, this one gets a fresh
+    session, a pending change of address is cancelled, and the address is told."""
+    session, services = ctx.session, ctx.services
+    row = await email_flows.credentials(session, ctx.me, wrong_password)
+    await email_flows.check_password(ctx, row, request.current_password)
+    row.password_hash = await services.passwords.hash(request.new_password)
+    await email_flows.consume_codes(session, ctx.me, "reset", "change")
+    await email_flows.sign_out_everywhere(session, ctx.me)
+    outbox.add(templates.password_changed(row.email))
+    user = await session.get_one(UserRow, ctx.me)
+    tokens = await _open_session(services, session, Identity("user", ctx.me))
+    return schemas.UserSession(tokens=tokens, user=public_user(user))
+
+
 async def _flush_unless_taken(session: AsyncSession) -> bool:
     try:
         await session.flush()
@@ -349,10 +380,17 @@ async def _flush_unless_taken(session: AsyncSession) -> bool:
 
 
 async def erase_account(ctx: UserContext) -> schemas.AccountDeletion:
-    """Erase the account and everything tied to it, now, in this transaction. Deleting
-    the user also deletes its other rows (ON DELETE CASCADE), sessions included."""
-    session, me = ctx.session, ctx.me
     requested_at = datetime.now(UTC)
+    await erase_user(ctx.session, ctx.me)
+    return schemas.AccountDeletion(
+        requested_at=requested_at, completes_by=requested_at + ERASURE_DEADLINE
+    )
+
+
+async def erase_user(session: AsyncSession, me: UUID) -> None:
+    """Erase the account and everything tied to it, now, in this transaction. Deleting
+    the user also deletes its other rows (ON DELETE CASCADE), sessions included. The
+    caller holds the account's row lock."""
     await session.execute(select(func.pg_advisory_xact_lock(BULK_LOCK)))
 
     commented = select(CommentRow.post_id).where(CommentRow.user_id == me)
@@ -423,7 +461,4 @@ async def erase_account(ctx: UserContext) -> schemas.AccountDeletion:
         delete(UserRow)
         .where(UserRow.id == me)
         .execution_options(synchronize_session=False)
-    )
-    return schemas.AccountDeletion(
-        requested_at=requested_at, completes_by=requested_at + ERASURE_DEADLINE
     )

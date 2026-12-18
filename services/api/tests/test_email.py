@@ -29,7 +29,7 @@ def all_emails() -> list[Email]:
         templates.change_warning(ADDRESS, "new.person@example.org"),
         templates.email_changed(ADDRESS),
         templates.password_changed(ADDRESS),
-        templates.signup_attempt(ADDRESS),
+        templates.address_used(ADDRESS),
     ]
 
 

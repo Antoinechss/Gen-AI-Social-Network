@@ -361,3 +361,49 @@ def install_handlers(app: FastAPI) -> None:
         return Problem(
             500, "internal_error", "Internal error", "Something went wrong."
         ).response(request)
+
+
+def email_not_confirmed() -> Problem:
+    return Problem(
+        403,
+        "email_not_confirmed",
+        "Email not confirmed",
+        "Confirm your email to comment, nudge or spawn.",
+    )
+
+
+def wrong_password() -> Problem:
+    return Problem(
+        403, "wrong_password", "Wrong password", "The password is not right."
+    )
+
+
+def invalid_code() -> Problem:
+    """Wrong, expired, used or never sent: one answer for all of them."""
+    reason = "This code is not valid."
+    return Problem(
+        422,
+        "invalid_code",
+        "Invalid code",
+        "This code is not valid. Ask for a new one.",
+        errors=[("/code", reason)],
+    )
+
+
+def too_many_attempts() -> Problem:
+    return Problem(
+        429,
+        "too_many_attempts",
+        "Too many tries",
+        "Ask for a new code.",
+        headers={"Retry-After": "60"},
+    )
+
+
+def email_already_confirmed() -> Problem:
+    return Problem(
+        409,
+        "email_already_confirmed",
+        "Email already confirmed",
+        "This email is already confirmed.",
+    )

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from platform_api.app import create_app
+from platform_api.email.fake import FakeSender
 from platform_api.security import AccessTokens
 from platform_api.settings import Settings
 from tests.contract import ContractClient
@@ -72,6 +73,14 @@ def settings(db: str, media_dir: Path, tmp_path: Path) -> Settings:
 def http(settings: Settings) -> Iterator[TestClient]:
     with TestClient(create_app(settings)) as client:
         yield client
+
+
+@pytest.fixture
+def mailer(http: TestClient) -> FakeSender:
+    """What the API would have emailed (the fake sender's outbox)."""
+    sender = http.app.state.services.mailer  # type: ignore[attr-defined]
+    assert isinstance(sender, FakeSender)
+    return sender
 
 
 @pytest.fixture

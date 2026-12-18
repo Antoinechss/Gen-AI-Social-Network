@@ -128,6 +128,24 @@ class Settings(BaseSettings):
     email_timeout_s: float = Field(default=5.0, gt=0, le=30)
     """API_EMAIL_TIMEOUT_S: past this, a send counts as failed."""
 
+    require_confirmed_email: bool = True
+    """API_REQUIRE_CONFIRMED_EMAIL: whether an account made after confirmation came must
+    confirm its email to comment, nudge or spawn (`403 email_not_confirmed`). Off, nobody is
+    refused (a deploy before the email domain works). Accounts that existed before are never
+    refused, whatever this says."""
+
+    email_daily_cap: int = Field(default=100, ge=1)
+    """API_EMAIL_DAILY_CAP: emails sent in 24 hours, all kinds (Resend's free plan allows
+    100 a day). Above it nothing is sent, and a request that asked for a code says
+    `429 rate_limited`."""
+
+    unconfirmed_ttl_hours: int = Field(default=48, ge=1)
+    """API_UNCONFIRMED_TTL_HOURS: an account that must confirm and hasn't is erased after
+    this long, its username freed. Accounts that existed before confirmation are never."""
+
+    sweep_interval_s: int = Field(default=3600, ge=0)
+    """API_SWEEP_INTERVAL_S: how often that and the old codes are swept; 0 turns it off."""
+
     email_log_fake: bool = False
     """API_EMAIL_LOG_FAKE: the fake sender logs whole emails, codes included, so a
     developer can read them. Only scripts/dev-up.sh turns it on; never on a server."""

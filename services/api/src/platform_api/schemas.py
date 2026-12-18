@@ -718,3 +718,27 @@ class ReportReceipt(Response):
     reason: Reason
     status: ReportStatus = "received"
     created_at: Timestamp
+
+
+class ForgotPasswordRequest(Request):
+    email: Email
+
+
+class ResetPasswordRequest(Request):
+    email: Email
+    code: Annotated[str, Field(pattern=r"^[0-9]{6}$")]
+    new_password: Password
+
+
+class ChangePasswordRequest(Request):
+    current_password: Password
+    new_password: Password
+
+
+class ChangeEmailRequest(Request):
+    new_email: Email
+    password: Password
+
+
+class ConfirmEmailRequest(Request):
+    code: Annotated[str, Field(pattern=r"^[0-9]{6}$")]

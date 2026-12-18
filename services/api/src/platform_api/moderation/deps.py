@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
+from platform_api.confirmation import refuse_unconfirmed
 from platform_api.context import Credentials, Services, ServicesDep
 from platform_api.moderation.service import (
     Judgement,
@@ -71,6 +72,7 @@ async def judge_comment(
     async with services.sessions() as session:
         await refuse_banned(session, user)
         await refuse_muted(session, user)
+        await refuse_unconfirmed(session, user, services.settings)
     return JudgedComment(
         body,
         await prejudge_comment(
@@ -159,6 +161,7 @@ async def judge_new_spawn(
     async with services.sessions() as session:
         await refuse_banned(session, user)
         await refuse_muted(session, user)
+        await refuse_unconfirmed(session, user, services.settings)
         replay = await spawn.precheck(
             session,
             user,
@@ -208,6 +211,7 @@ async def judge_new_nudge(
     async with services.sessions() as session:
         await refuse_banned(session, user)
         await refuse_muted(session, user)
+        await refuse_unconfirmed(session, user, services.settings)
         fresh = await plans.can_spend(session, user, handle, "nudge", idempotency_key)
     if fresh:
         refuse_private_data(body.text)

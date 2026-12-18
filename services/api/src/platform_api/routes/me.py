@@ -7,6 +7,7 @@ from platform_api import schemas
 from platform_api.context import (
     AccountEraser,
     AccountOwner,
+    OutboxDep,
     SelfReader,
     SelfWriter,
     UserReader,
@@ -18,6 +19,7 @@ from platform_api.queries import (
     accounts,
     activity,
     agents,
+    email_flows,
     engagement,
     posts,
     push,
@@ -46,6 +48,36 @@ async def update_me(judged: JudgedUsernameDep, ctx: AccountOwner) -> schemas.Pub
     return await accounts.update_username(
         ctx, judged.request.username, judged.judgement
     )
+
+
+@router.post("/password")
+async def change_password(
+    body: schemas.ChangePasswordRequest, ctx: AccountOwner, outbox: OutboxDep
+) -> schemas.UserSession:
+    ctx.limit("password_change")
+    return await accounts.change_password(ctx, body, outbox)
+
+
+@router.post("/email", status_code=204)
+async def change_email(
+    body: schemas.ChangeEmailRequest, ctx: AccountOwner, outbox: OutboxDep
+) -> None:
+    ctx.limit("email_change")
+    await email_flows.change_email(ctx, outbox, body)
+
+
+@router.post("/email/code", status_code=204)
+async def send_email_code(ctx: AccountOwner, outbox: OutboxDep) -> None:
+    ctx.limit("email_code")
+    await email_flows.send_code(ctx, outbox)
+
+
+@router.post("/email/confirm")
+async def confirm_email(
+    body: schemas.ConfirmEmailRequest, ctx: AccountOwner, outbox: OutboxDep
+) -> schemas.Me:
+    ctx.limit("email_confirm")
+    return await email_flows.confirm(ctx, outbox, body.code)
 
 
 @router.delete("", status_code=202)

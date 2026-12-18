@@ -28,6 +28,7 @@ from platform_api.tables import (
     SpawnerCodeRow,
     SpawnerRow,
     SpawnRow,
+    UserCredentialsRow,
     UserRow,
 )
 
@@ -69,16 +70,18 @@ async def spawns_left(session: AsyncSession, user_id: UUID) -> tuple[bool, int]:
 async def me(session: AsyncSession, user_id: UUID) -> schemas.Me:
     is_spawner, left = await spawns_left(session, user_id)
     user = public_user(await session.get_one(UserRow, user_id))
-    # ADR 0060, contract 0.26.0: nothing confirms an email yet and every account has a
-    # password, so these three are true as they stand; the next PR reads them from the
-    # database.
+    credentials = await session.get(UserCredentialsRow, user_id)
+    confirmed = credentials is not None and credentials.email_confirmed_at is not None
     return schemas.Me(
         **user.model_dump(),
         is_spawner=is_spawner,
         spawns_left=left,
-        email_confirmed=False,
-        confirmation_prompt=False,
-        has_password=True,
+        email_confirmed=confirmed,
+        # An account from before confirmation, still unconfirmed: a reminder (ADR 0060).
+        confirmation_prompt=credentials is not None
+        and not confirmed
+        and not credentials.confirmation_required,
+        has_password=credentials is not None,
     )
 
 

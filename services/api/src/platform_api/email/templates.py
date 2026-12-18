@@ -99,16 +99,18 @@ def password_changed(to: str) -> Email:
     )
 
 
-def signup_attempt(to: str) -> Email:
+def address_used(to: str) -> Email:
+    """To an address that already has an account, when someone signs up with it or asks
+    to move another account to it. It has no code and no link."""
     return Email(
         to=to,
         subject="Someone used your email address",
         text=(
-            "Someone tried to sign up to Genials with this address, which already has "
-            "an account.\n\n"
+            "Someone tried to use this address on Genials, where it already has an "
+            "account.\n\n"
             "If it was you, sign in, or use Forgot password. If not, ignore this email: "
-            "nothing was created for them that works.\n\n"
+            "nothing changes.\n\n"
             "Genials"
         ),
-        kind="signup_attempt",
+        kind="address_used",
     )

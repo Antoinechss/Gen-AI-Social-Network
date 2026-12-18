@@ -11,17 +11,21 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
     true,
 )
@@ -63,6 +67,9 @@ class UserRow(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(30), unique=True)
     created_at: Mapped[datetime] = created_at_column()
+    tokens_valid_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Access tokens issued before this are refused (a password change signs out every
+    device, ADR 0060)."""
 
 
 class UserCredentialsRow(Base):
@@ -70,13 +77,73 @@ class UserCredentialsRow(Base):
     and can't sign in."""
 
     __tablename__ = "user_credentials"
-    __table_args__ = (CheckConstraint("email = lower(email)", name="email"), SCHEMA)
+    __table_args__ = (
+        CheckConstraint("email = lower(email)", name="email"),
+        Index(None, "email"),
+        # An address is reserved by confirmation, or by an account that existed before
+        # confirmation did (ADR 0060): only those are unique.
+        Index(
+            "uq_user_credentials_reserved_email",
+            "email",
+            unique=True,
+            postgresql_where=text(
+                "email_confirmed_at IS NOT NULL OR NOT confirmation_required"
+            ),
+        ),
+        SCHEMA,
+    )
 
     user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
-    email: Mapped[str] = mapped_column(String(320), unique=True)
+    email: Mapped[str] = mapped_column(String(320))
     """Lower-cased. Never returned by the API."""
     password_hash: Mapped[str] = mapped_column(Text)
     """argon2id."""
+    email_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmation_required: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    """False for the accounts that existed when confirmation came: only reminded."""
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the last reminder code was emailed at sign-in."""
+
+
+class EmailCodeRow(Base):
+    """A 6-digit code emailed to confirm an address, reset a password or change the
+    address (ADR 0060). Only a keyed hash of the code is kept."""
+
+    __tablename__ = "email_codes"
+    __table_args__ = (
+        _one_of("purpose", "confirm", "reset", "change"),
+        Index(None, "user_id", "created_at"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    purpose: Mapped[str] = mapped_column(Text)
+    email: Mapped[str] = mapped_column(Text)
+    """Where it was sent (the new address, for a change)."""
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    attempts: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class EmailEventRow(Base):
+    """One request that could send an email, for the limits and the daily cap: a keyed
+    hash of the address (or of the user, for a wrong password), never the address."""
+
+    __tablename__ = "email_events"
+    __table_args__ = (
+        Index(None, "subject_hash", "created_at"),
+        Index(None, "created_at"),
+        SCHEMA,
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    kind: Mapped[str] = mapped_column(Text)
+    subject_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    emailed: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    created_at: Mapped[datetime] = created_at_column()
 
 
 class DeviceRow(Base):

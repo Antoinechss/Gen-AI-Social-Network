@@ -19,15 +19,7 @@ METHODS = ("get", "post", "put", "patch", "delete")
 
 schema = schemathesis.openapi.from_path(SPEC)
 paths: dict[str, dict[str, Any]] = schema.raw_schema["paths"]
-NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {
-    # ADR 0060: the flows come in the next PRs.
-    ("POST", "/auth/password/forgot"),
-    ("POST", "/auth/password/reset"),
-    ("POST", "/me/password"),
-    ("POST", "/me/email"),
-    ("POST", "/me/email/code"),
-    ("POST", "/me/email/confirm"),
-}
+NOT_IMPLEMENTED_YET: set[tuple[str, str]] = set()
 """In the contract (contract-first, ADR 0010) and not served yet: the API PR for it
 removes the entry. Every test over the operations leaves these out."""
 OPERATIONS = [

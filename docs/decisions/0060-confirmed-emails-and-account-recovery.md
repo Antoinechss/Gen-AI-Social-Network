@@ -56,8 +56,10 @@ leaked), used once, and never logged. All wrong answers are one `422 invalid_cod
 - *Sign out everywhere:* a password change or reset revokes every refresh token of the
   user and moves `tokens_valid_after`; the API refuses access tokens issued before it,
   in the lookup it already does on each request, so the other devices are out at once, not
-  after the 15 minutes an access token lives. A change returns a fresh session for the
-  device that made it.
+  after the 15 minutes an access token lives (an access token carries its issue time to the
+  microsecond, in an `at` claim, as `iat` is whole seconds; a token from before that
+  claim existed falls back to `iat`). A change returns a fresh session for the device that
+  made it. Logging out one session still leaves its access token to expire on its own.
 
 **Never say whether an address has an account.**
 - `forgot`, `change email` and sign-up answer the same whatever the address, and take the
@@ -78,12 +80,22 @@ leaked), used once, and never logged. All wrong answers are one `422 invalid_cod
   account with it; if several, none (nobody owns the address yet).
 - Limits count *requests per address*, not emails sent, so they too say nothing.
 
-**Limits** (kept in Postgres, not in memory, because the cost is real and restarts must
-not reset it; the address is kept as a keyed hash). Per address: 1 request a minute,
-5 an hour, 10 a day. Per IP: 20 an hour over sign-up, forgot and resend. Per user: the same
-for resends, and 5 wrong current passwords an hour. Overall: `API_EMAIL_DAILY_CAP` emails a
-day (default 100, Resend's free plan); above it, nothing is sent and the admin Today page
-says so, and user-triggered requests get `429 rate_limited`, which says nothing either.
+**Limits.** What costs money or can be guessed is kept in Postgres (`email_events`), not in
+memory, so a restart doesn't reset it; the address is kept as a keyed hash. Per address: 1
+request a minute, 5 an hour, 10 a day. Wrong current passwords: 5 an hour per user.
+Overall: `API_EMAIL_DAILY_CAP` emails a day (default 100, Resend's free plan); above it
+nothing is sent, and a request that asked for a code gets `429 rate_limited`, which says
+nothing either. On top, the usual per-minute limits in memory, per IP address for the
+operations nobody is signed in for (forgot 5, reset 10) and per user for the others
+(resend 5, change address 5, confirm 10, change password 5). A sign-up, forgot or
+change-address request over its address limit is answered as usual and sends nothing.
+
+**Expiry.** An account that must confirm and hasn't is erased 48 hours after it was made
+(`API_UNCONFIRMED_TTL_HOURS`), its username free again: the "never confirmable" ones made on
+a reserved address too. The accounts that existed before (`confirmation_required = false`)
+and confirmed accounts are never touched. An hourly sweep inside the API process does it
+with the same erasure as `DELETE /me`, and also deletes old codes (a day after they expire)
+and old counts (after 2 days). It does nothing while `API_REQUIRE_CONFIRMED_EMAIL` is off.
 
 **Email.** A small interface (`EmailSender`) with a Resend one (`POST /emails` over HTTPS,
 with an idempotency key), and a fake one for tests and local work: tests read its
