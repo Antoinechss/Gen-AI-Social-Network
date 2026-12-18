@@ -45,7 +45,7 @@ from genai_social.agents.schemas.drafting import (
 )
 from genai_social.agents.schemas.loop import GenerationSpec, PostPlan, Slide
 from genai_social.agents.schemas.persona import Persona
-from genai_social.agents.script import AIM_BELOW, SCRIPT_BRIEF
+from genai_social.agents.script import SCRIPT_BRIEF
 from genai_social.agents.shot_rules import IMAGE_VARIETY, SHOT_RULES_POST
 from genai_social.agents.voice_words import lively
 
@@ -292,7 +292,8 @@ def _draft_rules(rules: DraftRules) -> str:
         "quotes)."
     )
     return (
-        f"{length} Aim for about {limits.max_spoken_words(limits.default_duration_s) - 5} "
+        f"{length} Aim for about "
+        f"{limits.max_spoken_words(limits.default_duration_s) - POST_AIM_BELOW} "
         f"spoken words. Music runs under every video, so speech fills at most "
         f"{limits.speech_share_max:.0%} of it: at most "
         f"{limits.max_spoken_words(limits.default_duration_s)} words in "
@@ -310,6 +311,17 @@ def _already_spoken(ctx: PipelineContext) -> bool:
 
 
 VISUAL_AIM_PERCENT = 70
+POST_AIM_BELOW = 10
+"""A post's narration aims this many words under its limit: drafts overshot a closer aim."""
+LENGTH_AIM = 0.75
+"""A character limit is stated with an aim this far under it: models overshoot an aim a little,
+and each overshoot is a whole step asked again."""
+
+
+def _aim(limit: int) -> int:
+    return int(limit * LENGTH_AIM)
+
+
 CHARS_PER_WORD = 6
 """With its space, in a visual description."""
 
@@ -319,7 +331,7 @@ def _script_brief(limits: VideoLimits) -> str:
     return "The narration is " + SCRIPT_BRIEF.format(
         sentences="2 to 4",
         words=limits.max_spoken_words(limits.default_duration_s),
-        aim=limits.max_spoken_words(limits.default_duration_s) - AIM_BELOW,
+        aim=limits.max_spoken_words(limits.default_duration_s) - POST_AIM_BELOW,
         rate=limits.spoken_words_per_second,
     )
 
@@ -608,10 +620,12 @@ class WriteSpec(DepsStep):
             f"dynamic cuts: {style} Change the angle, "
             "distance and place of the camera from one shot to the next (close-up on "
             "the face, a detail, a wide shot, over the shoulder, moving handheld). "
-            f"prompt is the setting all shots share, at most {limits.max_shared_chars} "
-            "characters, with no description of the character (the generator has "
-            f"their photos); each shot's prompt says what it shows, at most "
-            f"{limits.max_shot_prompt_chars} characters. Shot lengths are whole seconds, "
+            "prompt is the setting all shots share, about "
+            f"{_aim(limits.max_shared_chars)} characters and never over "
+            f"{limits.max_shared_chars}, with no description of the character (the "
+            "generator has their photos); each shot's prompt says what it shows, about "
+            f"{_aim(limits.max_shot_prompt_chars)} characters and never over "
+            f"{limits.max_shot_prompt_chars}. Shot lengths are whole seconds, "
             f"{limits.min_shot_s} to {limits.max_shot_s} each, adding up to "
             f"{draft.duration_s:g}. {spoken}Keep every shot's prompt short: all the "
             "prompts together share one small character budget. Keep the energy up: no long static moments. "
