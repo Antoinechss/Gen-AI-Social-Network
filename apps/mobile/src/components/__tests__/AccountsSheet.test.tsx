@@ -130,6 +130,26 @@ describe('the accounts sheet', () => {
     expect(useAuthStore.getState().session).toMatchObject({ user: { username: 'sam_eats' } });
   });
 
+  it('says “Signed out. Sign in again.” on an account that ended, and goes straight to Log in for it', async () => {
+    await signedInWithKai();
+    const accounts = useAuthStore.getState().accounts;
+    useAuthStore
+      .getState()
+      .setAccounts(accounts.map((a) => (a.username === 'kai_cooks' ? { ...a, expired: true } : a)));
+    const { requests } = mockFetch(() => ({ status: 500 }));
+    await show(<AccountsSheet />);
+
+    expect(screen.getByText('Signed out. Sign in again.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('@kai_cooks'));
+
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/auth',
+      params: { mode: 'login', expired: 'kai_cooks' },
+    });
+    // No call is made for an account we know is out.
+    expect(requests.filter((r) => route(r) === 'POST /auth/refresh')).toHaveLength(0);
+  });
+
   it('says so, and stays, when the server can’t be reached', async () => {
     await signedInWithKai();
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);

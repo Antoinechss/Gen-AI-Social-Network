@@ -4,7 +4,7 @@ import { loadPendingEmail, savePendingEmail } from '@/lib/pendingEmail';
 import { loadRecent, rememberGenial } from '@/lib/recentSearches';
 import { mockFetch, problem, resetAuth, route, userSession } from '@/test/utils';
 
-import { logIn, signOut, signOutAll, switchAccount } from '../session';
+import { logIn, refreshAccessToken, signOut, signOutAll, switchAccount } from '../session';
 import { selectIdentity, useAuthStore } from '../store';
 import {
   loadAccount,
@@ -132,6 +132,37 @@ describe('switchAccount', () => {
 
     expect(useAuthStore.getState().session).toMatchObject({ user: { username: 'sam_eats' } });
     expect((await loadAccounts()).map((a) => a.username)).toContain('kai_cooks');
+  });
+
+  it('marks that account “signed out” in the list instead of dropping it, until it signs in again', async () => {
+    await twoAccounts();
+    mockFetch(() => problem(401, 'invalid_token'));
+
+    await switchAccount(kai.user.id);
+
+    expect((await loadAccounts()).find((a) => a.id === kai.user.id)).toMatchObject({
+      expired: true,
+    });
+    expect(useAuthStore.getState().accounts.find((a) => a.id === kai.user.id)?.expired).toBe(true);
+    expect((await loadAccounts()).find((a) => a.id === sam.user.id)?.expired).toBeUndefined();
+
+    // Signing in again keeps it, whole.
+    await saveAccount(kai);
+    expect((await loadAccounts()).find((a) => a.id === kai.user.id)?.expired).toBeUndefined();
+  });
+
+  it('marks the account in use too when its own session is rejected (its password changed elsewhere)', async () => {
+    await twoAccounts();
+    mockFetch((req) =>
+      route(req) === 'POST /auth/refresh' ? problem(401, 'token_expired') : anonymous,
+    );
+
+    await refreshAccessToken();
+
+    expect(useAuthStore.getState().session?.kind).toBe('anonymous');
+    expect((await loadAccounts()).find((a) => a.id === sam.user.id)).toMatchObject({
+      expired: true,
+    });
   });
 
   it('stays on the current account when the server can’t be reached', async () => {
