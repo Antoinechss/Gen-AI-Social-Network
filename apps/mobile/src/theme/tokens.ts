@@ -39,6 +39,8 @@ export const colors = {
     danger: '#B3261E',
   },
   border: '#E6E4DF',
+  /** The search field's fill: a light grey wash on the page, as the system's search bar. */
+  fieldFill: '#ECEBE9',
   chip: {
     bg: '#EAE8E3',
     text: ink,
@@ -159,6 +161,8 @@ export const fontSize = {
   lg: 17,
   xl: 20,
   xxl: 24,
+  /** A page's large title. */
+  display: 34,
 } as const;
 
 /** Minimum touch target, in points. */
