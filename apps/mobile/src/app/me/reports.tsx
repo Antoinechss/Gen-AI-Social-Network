@@ -2,6 +2,7 @@ import { FlatList } from 'react-native';
 
 import { useMyReports } from '@/api/hooks/reports';
 import { flattenPages } from '@/api/pagination';
+import { fetchMore, NextPage } from '@/components/NextPage';
 import type { ReportReceipt } from '@/api/types';
 import { RowsSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorState, ListRow } from '@/components/ui';
@@ -31,9 +32,15 @@ export default function MyReportsScreen() {
       data={flattenPages(reports.data)}
       keyExtractor={(report) => report.id}
       ListEmptyComponent={<EmptyState icon="flag" message="You haven’t reported anything." />}
-      onEndReached={() => {
-        if (reports.hasNextPage && !reports.isFetchingNextPage) void reports.fetchNextPage();
-      }}
+      onEndReached={() => fetchMore(reports)}
+      ListFooterComponent={
+        reports.isFetchingNextPage || reports.isFetchNextPageError ? (
+          <NextPage
+            loading={reports.isFetchingNextPage}
+            onRetry={() => void reports.fetchNextPage()}
+          />
+        ) : undefined
+      }
       renderItem={({ item }) => (
         <ListRow title={`You reported ${WHAT[item.target_type]}`} subtitle={OUTCOME[item.status]} />
       )}

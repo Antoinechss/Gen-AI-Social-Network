@@ -112,20 +112,30 @@ def test_a_run_that_does_not_publish_gives_its_post_back(db: str) -> None:
     run_db(db, scenario)
 
 
-def test_a_plan_and_sparks_add_to_the_ticket(db: str) -> None:
+def test_a_plan_takes_the_place_of_the_ticket_while_it_runs_and_sparks_add_to_it(
+    db: str,
+) -> None:
     async def scenario(sessions: Sessions) -> None:
         store = PostgresEntitlements(sessions)
         pid, sid = await spawned_genial(db, sessions)
         await store.grant_ticket(pid, sid, MONDAY)
-        await store.grant(pid, plan_grants("active", MONDAY, MONDAY + WEEK * 4))
-        # 1 + 4 photos and 1 video in the first week: six posts, then none.
-        kinds = [await store.claim(pid, f"run-{n}", MONDAY) for n in range(7)]
-        assert sorted(k for k in kinds if k) == ["photo"] * 5 + ["video"]
+        await store.grant(pid, plan_grants("active", MONDAY, MONDAY + WEEK))
+        # While the plan runs its posts are all there are (4 photos and 1 video): the ticket's
+        # weekly photo does not add to them (ADR 0058).
+        kinds = [await store.claim(pid, f"run-{n}", MONDAY) for n in range(6)]
+        assert sorted(k for k in kinds if k) == ["photo"] * 4 + ["video"]
         assert kinds[-1] is None
+        assert [line.kind for line in await store.lines(pid, MONDAY)].count(
+            "photo"
+        ) == 1
         # A Sparks video is on top, whenever, once.
         await store.grant(pid, [sparks_grant("video", "buy-1", MONDAY)])
         assert await store.claim(pid, "run-spark", MONDAY) == "video"
         assert await store.claim(pid, "run-spark-2", MONDAY) is None
+        # When the plan has ended the ticket is back, with its own weeks.
+        later = MONDAY + WEEK + timedelta(hours=1)
+        assert await store.claim(pid, "run-after", later) == "photo"
+        assert await store.claim(pid, "run-after-2", later) is None
 
     run_db(db, scenario)
 

@@ -184,6 +184,11 @@ class PostgresEntitlements:
                 )
             )
         ).all()
+        if any(row.source == "plan" for row in rows):
+            # A plan runs: its posts are all there are. The ticket's weekly photo does not
+            # add to them (exactly a photo and a video a day on Superstar), and is back, with
+            # what is left of its weeks, when the plan ends (ADR 0058).
+            rows = [row for row in rows if row.source != "ticket"]
         lines: list[Line] = []
         for row in rows:
             kind: Kind = "video" if row.kind == "video" else "photo"

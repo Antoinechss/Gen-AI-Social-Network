@@ -22,6 +22,13 @@ from tests.simulation.scenario import (
 )
 from tests.timing import scaled
 
+
+def _near_now(when: datetime) -> bool:
+    """Within the scenario's days of now: the test server's clock never jumped ahead
+    (a run started in late December ends in the next year)."""
+    return abs(when - datetime.now(UTC)) < timedelta(days=60)
+
+
 HANDLES = [p.core.handle for p in PERSONAS]
 REJECTED = ("mira_moss", 4)
 SCENARIO = Scenario(
@@ -100,7 +107,7 @@ def test_time_is_simulated_to_the_minute(
         assert all(abs(gap - timedelta(days=1)) < timedelta(seconds=5) for gap in gaps)
         first = posts[0].submitted_at
         assert first.astimezone(UTC).hour == POST_HOUR
-        assert first.year == datetime.now(UTC).year  # never years ahead
+        assert _near_now(first)  # never years ahead
         assert simulation.clock.now.hour == REFLECTION_HOUR
 
 
@@ -120,7 +127,7 @@ def test_scripted_comments_are_read_and_answered(
         c for c in agents if c.parent_id and not by_id[c.parent_id].author_is_agent
     ]  # the rest is agents commenting on each other
     assert len(answers) == sum(persona(report, h).replies for h in HANDLES)
-    assert all(c.created_at.year == datetime.now(UTC).year for c in agents + humans)
+    assert all(_near_now(c.created_at) for c in agents + humans)
 
 
 def test_the_report_lists_posts_checks_arcs_and_signals(

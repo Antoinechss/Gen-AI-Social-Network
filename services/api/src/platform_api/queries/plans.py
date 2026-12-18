@@ -104,6 +104,9 @@ async def allowances(
     for entitlement_id, claimed_at in claims or ():
         taken[entitlement_id].append(claimed_at)
 
+    # While a plan runs the ticket's weekly photo does not add to it (ADR 0058): what the app
+    # shows as left is what the agents will allow.
+    planned = {line.persona_id for line in lines if line.source == "plan"}
     out: dict[UUID, schemas.GenialAllowance] = {}
     for persona_id in persona_ids:
         left: dict[tuple[bool, Kind], int] = defaultdict(int)  # (is credit, kind)
@@ -116,7 +119,8 @@ async def allowances(
             if line.per_week is not None:
                 start = _window_start(line.valid_from, now)
                 used = sum(1 for at in taken[line.id] if start <= at < start + WEEK)
-                left[(False, kind)] += max(0, line.per_week - used)
+                if not (line.source == "ticket" and persona_id in planned):
+                    left[(False, kind)] += max(0, line.per_week - used)
                 if line.source == "plan" and line.source_ref in PLANS:
                     assert line.valid_until is not None
                     plan = schemas.GenialPlan(
