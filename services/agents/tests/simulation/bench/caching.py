@@ -108,9 +108,8 @@ def billed(ledger: LabLedger) -> str:
         read, written = read + r, written + w
         reservation = ledger.reservations[call_id]
         plain = Units(units.tokens_in + r + w, units.tokens_out)
-        saved += prices.cost(
-            reservation.model, plain, reservation.ts
-        ).usd - ledger.cost(call_id)
+        model = f"{reservation.provider}/{reservation.model}"
+        saved += prices.cost(model, plain, reservation.ts).usd - ledger.cost(call_id)
     return (
         f"prompt cache: {read:,} tokens read, {written:,} written; "
         f"USD {saved:.3f} saved (ADR 0059)"

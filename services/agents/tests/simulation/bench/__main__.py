@@ -19,7 +19,7 @@ Nothing is ever paid without --max-usd, and a call that would pass it is never s
 import argparse
 import asyncio
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -201,7 +201,10 @@ async def real_run(
     *,
     progress: bool,
     judge: bool = True,
+    checkpoint: Callable[[RunRecord], object] = lambda _: None,
 ) -> RunRecord:
+    """`checkpoint` saves the record as soon as the days are over and again once judged, so
+    that nothing after it can lose what was paid for."""
     from genai_social.settings import get_settings
 
     key = get_settings().anthropic_api_key
@@ -246,13 +249,18 @@ async def real_run(
         started_at=started,
         stopped=stopped,
     )
+    checkpoint(record)
     if judge:
         from tests.simulation.bench.judge import judge_run
 
         record = await judge_run(record, llm, out=say)
+        checkpoint(record)
     record = record.model_copy(update={"costs": tuple(spent(ledger))})
     say(f"spent USD {ledger.total:.3f} of the cap of USD {max_usd}")
-    say(caching.billed(ledger))
+    try:  # a report that fails must never lose what was paid for: the record comes first
+        say(caching.billed(ledger))
+    except Exception as error:  # noqa: BLE001
+        say(f"prompt cache: not measured ({type(error).__name__}: {error})")
     return record
 
 
@@ -443,6 +451,9 @@ def main(argv: list[str] | None = None) -> int:
             args.max_usd,
             progress=args.progress,
             judge=not args.no_judge,
+            checkpoint=lambda r: r.save(
+                args.out / f"{r.started_at:%Y%m%d-%H%M%S}-unsaved"
+            ),
         )
     )
     print(save(record, args.out))
