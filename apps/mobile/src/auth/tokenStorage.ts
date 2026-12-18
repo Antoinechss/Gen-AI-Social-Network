@@ -16,7 +16,7 @@ const KEYS = {
 type Meta = { kind: 'anonymous' } | { kind: 'user'; user: PublicUser };
 
 /** The most accounts one phone keeps signed in. */
-export const MAX_ACCOUNTS = 5;
+export const MAX_ACCOUNTS = 10;
 
 /** A signed-in account kept on this phone: who it is, not its tokens. */
 export interface AccountEntry {
