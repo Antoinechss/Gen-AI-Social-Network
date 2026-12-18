@@ -4,6 +4,7 @@ what the import command does."""
 import asyncio
 import subprocess
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 from uuid import UUID
 
@@ -51,6 +52,13 @@ class MemoryBank:
             return False
         self.tracks.append(track)
         return True
+
+    async def set_energy(self, sha256: str, energy: str) -> bool:
+        found = [t for t in self.tracks if t.sha256 == sha256]
+        self.tracks = [
+            replace(t, energy=energy) if t.sha256 == sha256 else t for t in self.tracks
+        ]
+        return bool(found)
 
 
 def test_strong_sections_skip_the_intro_and_a_quiet_stretch() -> None:
@@ -171,3 +179,73 @@ def test_a_mood_folder_needs_one_of_the_banks_moods() -> None:
     assert bank.FOLDER.match("1 party") and bank.FOLDER.match("7 action")
     assert bank.FOLDER.match("party") is None  # the number is what marks a mood folder
     assert Counter(CONFIG.moods)["party"] == 1
+
+
+# --- Energy (ADR 0057, amended 2026-12-18) ---
+
+
+def test_energy_counts_a_point_for_the_tempo_and_one_for_the_strong_level() -> None:
+    e = CONFIG.energy
+    assert e.of(e.high_from_bpm, e.high_from_db) == "high"
+    assert e.of(e.calm_below_bpm - 1, e.calm_below_db - 1) == "calm"
+    assert e.of(e.high_from_bpm, e.calm_below_db - 1) == "medium"  # they cancel out
+    assert e.of(e.calm_below_bpm, e.calm_below_db) == "medium"  # at the limits: neither
+    assert e.of(e.high_from_bpm + 10, e.calm_below_db) == "high"
+
+
+def test_the_strong_level_is_the_mean_of_the_strong_bars_only() -> None:
+    a = bank.Analysis(
+        seconds=60.0, bpm=120.0, phase_s=0.0, lufs=-14.0, true_peak_db=-1.0,
+        bar_db=(-30.0,) * 4 + (-10.0,) * 8 + (-20.0,) * 4, strong=((8.0, 24.0),),
+        starts=(8.0,),
+    )  # fmt: skip
+    assert bank.strong_db(a) == pytest.approx(-10.0)
+
+
+@needs_ffmpeg
+def test_the_dry_run_shows_each_files_energy_and_the_split_per_mood(
+    tmp_path: Path, song: Path
+) -> None:
+    root = tmp_path / "music"
+    said: list[str] = []
+    folders(root, song)
+    asyncio.run(
+        run_import(root, CONFIG, LocalMediaStorage(tmp_path / "m"), MemoryBank(),
+                   apply=False, say=said.append)
+    )  # fmt: skip
+    line = next(s for s in said if "Big Night" in s)
+    assert "strong level" in line and "energy " in line
+    assert any(s.startswith("  party: calm ") for s in said)
+
+
+@needs_ffmpeg
+def test_the_owner_overrides_one_files_energy_by_name_even_once_imported(
+    tmp_path: Path, song: Path
+) -> None:
+    root = tmp_path / "music"
+    folders(root, song)
+    store, storage = MemoryBank(), LocalMediaStorage(tmp_path / "media")
+    said: list[str] = []
+    asyncio.run(
+        run_import(root, CONFIG, storage, store, apply=True, say=said.append,
+                   energies={"Big Night - Someone": "high"})
+    )  # fmt: skip
+    assert store.tracks[0].energy == "high"
+    assert any("your override; measured" in s for s in said) or any(
+        "energy high" in s for s in said
+    )
+    again: list[str] = []
+    asyncio.run(
+        run_import(root, CONFIG, storage, store, apply=True, say=again.append,
+                   energies={"Big Night - Someone.mp3": "calm"})
+    )  # fmt: skip
+    assert store.tracks[0].energy == "calm" and "imported 0" in again
+    wrong: list[str] = []
+    code = asyncio.run(
+        run_import(root, CONFIG, storage, store, apply=True, say=wrong.append,
+                   energies={"Nobody.mp3": "high", "Big Night - Someone": "loud"})
+    )  # fmt: skip
+    assert code == 1 and store.tracks[0].energy == "calm"
+    assert any("no such file" in s for s in wrong) and any(
+        "must be one of" in s for s in wrong
+    )

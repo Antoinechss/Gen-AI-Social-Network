@@ -389,6 +389,9 @@ class MusicBankRow(Base):
     """Strong sections as [start_s, end_s]: after the intro, bars at the track's usual level or above."""
     starts: Mapped[list[float]] = mapped_column(JSONB)
     """Best starts, in seconds: a strong bar right after quieter ones."""
+    energy: Mapped[str | None] = mapped_column(String(8))
+    """calm, medium or high: measured at import from the tempo and the strong sections' level,
+    or the owner's override. NULL for a track imported before (measured when it is read)."""
     created_at: Mapped[datetime] = created_at_column()
 
 
