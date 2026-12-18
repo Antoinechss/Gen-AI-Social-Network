@@ -85,10 +85,31 @@ Prism has an example for each error (`Prefer: code=403, example=emailNotConfirme
   to the field as the sign-up already does.
 - No phone number anywhere, ever.
 
+## The username rule (contract 0.27.0, [ADR 0062](../decisions/0062-usernames-with-dots-and-underscores.md))
+
+Applies to the sign-up form (email and Apple's username step) and to Change username. The API
+is done in its own PR; the types are regenerated (`ChosenUsername` for what is sent, `Username`
+for what is read).
+
+- **The rule:** lowercase letters, digits, `.` and `_`; 3 to 30 characters; `.` and `_` never first or
+  last and never two in a row (`..`, `__`, `._`, `_.`). As a pattern: `^[a-z0-9]+([._][a-z0-9]+)*$`,
+  plus the length. Put it in one place (`src/lib/username.ts`, with a test), as `lib/mentions.ts` does for handles.
+- **Typing:** lower-case what the person types, and refuse a space, an accent and anything else
+  as they type, instead of at the end. Show the rule under the field in one line ("Letters, numbers,
+  . and _. 3 to 30 characters.") and name the broken part when it breaks ("Can't start or end with . or _",
+  "No two of . or _ in a row").
+- **Uniqueness is the server's:** `.` and `_` don't count, so `jade.vnc` is taken when `jadevnc` is, and a
+  genial's handle with its `_` removed is taken too. Do not check it on the device. A `409 username_taken` says
+  "That name is taken. Try another." (it can't say which look-alike took it) and stays on the form;
+  `422` on `/username` is the rule or moderation: show the message of the answer.
+- **Existing names stay as they are**, even `_sam` or `a__b`: show and link them as they are, never
+  re-validate a stored one. Only a name being chosen is checked; sending one's own old name to Change username is
+  a `422`, so disable Save while the field equals the current name.
+- Profile links (`/people/{username}`) and share links carry the name as is; `.` is fine in a path.
+
 ## Not here
 
-The username rule (letters, digits, `.` and `_`) is a separate brief and PR. The admin tool has nothing for
-the app.
+The admin tool has nothing for the app.
 
 ## Open for you
 
