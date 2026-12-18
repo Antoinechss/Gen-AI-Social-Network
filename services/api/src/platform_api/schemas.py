@@ -141,6 +141,9 @@ class Me(PublicUser):
 
     is_spawner: bool
     spawns_left: int
+    email_confirmed: bool
+    confirmation_prompt: bool
+    has_password: bool
 
 
 class RedeemSpawnerCodeRequest(Request):
