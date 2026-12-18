@@ -95,6 +95,40 @@ describe('the username on the sign-up form', () => {
   });
 });
 
+describe('after sign-up', () => {
+  it('goes to Check your email, with the address that was typed, and never blocks', async () => {
+    await openSignUp(
+      () =>
+        ({
+          status: 201,
+          body: {
+            kind: 'user',
+            tokens: {
+              token_type: 'Bearer',
+              access_token: 'a',
+              access_token_expires_in: 3600,
+              refresh_token: 'r',
+              refresh_token_expires_in: 7776000,
+            },
+            user: {
+              id: '3f8a1c2e-6b7d-4e9f-a1b2-c3d4e5f60718',
+              username: 'sam.eats',
+              created_at: '2026-12-18T09:00:00Z',
+            },
+          },
+        }) as never,
+    );
+    await type('sam.eats');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() =>
+      expect(jest.requireMock('expo-router').router.replace).toHaveBeenCalledWith({
+        pathname: '/confirm-email',
+        params: { email: 'sam@example.com', fresh: '1' },
+      }),
+    );
+  });
+});
+
 describe('Change username', () => {
   async function openChange(
     stored = 'sam_eats',

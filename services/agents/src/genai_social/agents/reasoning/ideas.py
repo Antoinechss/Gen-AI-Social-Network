@@ -48,6 +48,39 @@ def asks_for_dropped(signal: AudienceSignal, dropped: Sequence[str]) -> bool:
     return False
 
 
+_PRESUMES = re.compile(
+    r"\b(?:promis\w*|told|said|says|remember\w*|used to|before|again|still|owes?|owed|"
+    r"waiting|admits?|back then|your|his|her|their)\b",
+    re.IGNORECASE,
+)
+"""Words with which an idea takes something about the genial's life as given."""
+_NAME = re.compile(r"[A-ZÀ-ÖØ-Þ][\w'’-]{2,}")
+OWN_KINDS = frozenset({"post_published", "nudge", "other"})
+"""What the genial's own story holds: its posts, its owner's nudges, its life. Never what
+commenters or its replies said."""
+
+
+def names_in(text: str) -> list[str]:
+    """Capitalised words that don't start a sentence: the names an idea uses."""
+    found = []
+    for match in _NAME.finditer(text):
+        before = text[: match.start()].rstrip()
+        if before and not before.endswith((".", "!", "?", ":", '"', "(")):
+            found.append(match.group().rstrip("'’-"))
+    return found
+
+
+def claims_about(signal: AudienceSignal, known: str) -> bool:
+    """Whether an idea takes as given something of the genial's life that its own story
+    doesn't hold (ADR 0050): "share the Rocco photo you promised" when it has no Rocco. Such
+    an idea is a commenter's claim, never a topic: a post about it would make it true."""
+    text = f"{signal.theme}. {signal.text}"
+    if not _PRESUMES.search(text):
+        return False
+    words = set(re.findall(r"[\w'’-]+", known.casefold()))
+    return any(name.casefold() not in words for name in names_in(text))
+
+
 def people_behind(signal: AudienceSignal, authors: dict[UUID, str]) -> int:
     return len({authors[i] for i in signal.comment_ids if i in authors})
 
@@ -91,8 +124,10 @@ async def next_idea_from_comments(
     persona_id: UUID,
     now: datetime,
     dropped: Sequence[str] = (),
+    known: str = "",
 ) -> IdeaHint | None:
-    """Never fails the plan: a post is not lost over an idea."""
+    """Never fails the plan: a post is not lost over an idea. `known` is the genial's own
+    file: with its posts and nudges, what an idea may take as given."""
     story = deps.story
     if story is None:
         return None
@@ -111,6 +146,15 @@ async def next_idea_from_comments(
         )
     except Exception:
         logger.warning("planning without the comments' ideas", exc_info=True)
+        return None
+    own = " ".join(
+        [known, *(e.text for e in events if e.kind in OWN_KINDS and not e.deleted)]
+    )
+    claims = [s for s in signals if claims_about(s, own)]
+    for claim in claims:
+        logger.info("idea left out, a claim about the genial: %s", claim.theme)
+    signals = tuple(s for s in signals if s not in claims)
+    if not signals:
         return None
     authors = {
         c.comment_id: c.author_handle.casefold()

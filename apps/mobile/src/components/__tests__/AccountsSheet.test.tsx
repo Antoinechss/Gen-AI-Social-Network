@@ -110,7 +110,8 @@ describe('the accounts sheet', () => {
     await fireEvent.press(screen.getByText('@sam_eats'));
 
     expect(router.back).toHaveBeenCalledTimes(1);
-    expect(requests).toHaveLength(0);
+    // The sheet reads who it is for (the reminder), and sends nothing else.
+    expect(requests.filter((r) => route(r) !== 'GET /me')).toHaveLength(0);
   });
 
   it('sends an account whose session has ended to sign in again', async () => {
