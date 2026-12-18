@@ -622,6 +622,8 @@ async def _runs(
 UNITS = (
     "tokens_in",
     "tokens_out",
+    "cache_read",
+    "cache_write",
     "seconds",
     "audio_seconds",
     "images",

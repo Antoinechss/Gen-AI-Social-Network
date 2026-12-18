@@ -178,3 +178,41 @@ def test_our_prices_match_litellms_for_every_model_we_use(tokens_in: int) -> Non
         ours = book.cost(spec.model, Units(tokens_in, 2_000), NOVEMBER).usd
         assert not is_mismatch(ours, price_usd(spec.model, tokens_in, 2_000)), spec
     assert litellm.model_cost  # the price list shipped with LiteLLM, not downloaded
+
+
+CACHING = datetime(2026, 12, 18, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("cached", [1_000, 150_000])
+def test_cache_reads_and_writes_match_litellms_prices(cached: int) -> None:
+    """ADR 0059, below and above Haiku's long-prompt threshold (cache tokens count in
+    a prompt's length)."""
+    book = load_price_book()
+    for spec in load_llm_model_map().models.values():
+        for units, usage in (
+            (Units(500, 2_000, cache_read=cached), {"cache_read_input_tokens": cached}),
+            (
+                Units(500, 2_000, cache_write=cached),
+                {"cache_creation_input_tokens": cached},
+            ),
+        ):
+            ours = book.cost(spec.model, units, CACHING).usd
+            theirs = sum(
+                litellm.cost_per_token(
+                    model=spec.model,
+                    prompt_tokens=500 + cached,
+                    completion_tokens=2_000,
+                    cache_read_input_tokens=usage.get("cache_read_input_tokens", 0),
+                    cache_creation_input_tokens=usage.get(
+                        "cache_creation_input_tokens", 0
+                    ),
+                )
+            )
+            assert not is_mismatch(ours, Decimal(str(theirs))), (spec, units)
+
+
+def test_a_cache_without_a_price_is_never_free() -> None:
+    with pytest.raises(UnknownPrice):
+        load_price_book().cost(
+            "anthropic/claude-sonnet-5-5", Units(10, 10, cache_read=10), NOVEMBER
+        )
