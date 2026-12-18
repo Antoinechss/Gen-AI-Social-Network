@@ -38,9 +38,10 @@ def reply_budget(config: EngagementConfig, replies_last_24h: int) -> int:
     )
 
 
-REPLIES_PER_DAY = 12
+REPLIES_PER_DAY = 30
 """Replies a genial writes a day, whatever its config: schedules keep the config they
-were made with (ADR 0031)."""
+were made with (ADR 0031). It was 12 (ADR 0021); 30 for the 5-day test (ADR 0058): replies use
+the cheap model, and the monthly budget (`GENAI_SPAWNED_MONTHLY_EUR`) is still the limit."""
 
 
 def spread_budget(config: EngagementConfig, now: datetime, replies_today: int) -> int:

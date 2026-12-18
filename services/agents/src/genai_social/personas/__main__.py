@@ -80,6 +80,14 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         "--by", required=True, metavar="YOUR_NAME", help="who approves it"
     )
     commands.add_parser("voices", help="list the voice approvals")
+    hours = commands.add_parser(
+        "hours",
+        help="set the active hours of spawned genials (a dry run without --apply)",
+    )
+    hours.add_argument("handles", nargs="+")
+    hours.add_argument("--from", dest="start", type=int, default=9)
+    hours.add_argument("--to", dest="end", type=int, default=23)
+    hours.add_argument("--apply", action="store_true", help="change them")
     archiving = commands.add_parser(
         "archive",
         help="archive genials (reversible, nothing deleted); a dry run without --apply",
@@ -262,6 +270,28 @@ async def run_voices(args: argparse.Namespace, settings: Settings) -> int:
         await engine.dispose()
 
 
+async def run_hours(args: argparse.Namespace, settings: Settings) -> int:
+    from genai_social.personas.hours import HoursError, set_hours
+
+    engine = create_engine(settings.database_url)
+    try:
+        await set_hours(
+            create_sessions(engine),
+            args.handles,
+            args.start,
+            args.end,
+            apply=args.apply,
+        )
+        return 0
+    except HoursError as exc:
+        print(f"not changed: {exc}")
+        return 1
+    except SQLAlchemyError as exc:
+        raise NotReady(f"the database can't be used: {type(exc).__name__}") from None
+    finally:
+        await engine.dispose()
+
+
 async def run_archive(args: argparse.Namespace, settings: Settings) -> int:
     """Archive or bring back genials: the database, then their schedules (paused through
     sync_schedules, which treats an archived genial like a paused one). A dry run says
@@ -425,6 +455,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             code = asyncio.run(run_sync(settings))
         elif args.command == "avatars":
             code = asyncio.run(run_avatars(args, settings))
+        elif args.command == "hours":
+            code = asyncio.run(run_hours(args, settings))
         elif args.command in ("archive", "unarchive"):
             code = asyncio.run(run_archive(args, settings))
         elif args.command == "export":
