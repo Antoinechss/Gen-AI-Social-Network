@@ -21,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from genai_social.agents.schemas.loop import MomentEnding, MomentKind
 from genai_social.agents.schemas.persona import Ratio
 
 MAX_FACT_CHARS = 400
@@ -264,6 +265,23 @@ class FollowUp(BaseModel):
     returns: int = Field(default=0, ge=0, description="Later posts about it so far.")
 
 
+class PostNote(BaseModel):
+    """What one published post was like, in a line: what the genial looks back at before it
+    plans (ADR 0055). No words of the post: only what kind of moment it was."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: MomentKind | None = Field(default=None, description="The kind of moment.")
+    mood: str = Field(default="", description="Its mood.")
+    place: str = Field(default="", description="Where it was.")
+    people: tuple[str, ...] = Field(default=(), description="Who was in it.")
+    ending: MomentEnding | None = Field(default=None, description="How it ended.")
+
+
+LOOKED_BACK = 8
+"""The posts a genial looks back at."""
+
+
 class StoryState(BaseModel):
     """A persona's story: an arc, side threads and an outline."""
 
@@ -293,6 +311,15 @@ class StoryState(BaseModel):
     recent_lines: tuple[str, ...] = Field(
         default=(),
         description="The words of each of the last published posts, newest last.",
+    )
+    recent_posts: tuple[PostNote, ...] = Field(
+        default=(),
+        max_length=LOOKED_BACK,
+        description="What each of the last published posts was like, newest last.",
+    )
+    life_review_on: date | None = Field(
+        default=None,
+        description="The day the genial last looked at its life as a whole (ADR 0055).",
     )
     arc_history: tuple[ClosedArc, ...] = Field(
         default=(), description="Closed arcs, all kept."
@@ -338,6 +365,29 @@ class ArcDraft(BaseModel):
     stakes: str = Field(min_length=1, description="What is at stake.")
     target_days: int = Field(
         ge=ARC_MIN_DAYS, le=ARC_MAX_DAYS, description="How many days it should last."
+    )
+
+
+class LifeReview(BaseModel):
+    """What the genial writes when it looks at its life as a whole, once a week (ADR 0055)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    missing: str = Field(min_length=1, description="What is missing from your life.")
+    unseen: str = Field(
+        default="", description="Who you haven't seen for a while, if anyone."
+    )
+    to_try: str = Field(
+        min_length=1, description="What you want to try, outside your work."
+    )
+    new_threads: tuple[Thread, ...] = Field(
+        default=(),
+        max_length=2,
+        description="One or two new threads of your own life, from your answers.",
+    )
+    close: tuple[str, ...] = Field(
+        default=(),
+        description="Titles of open threads you are done with, exactly as written.",
     )
 
 

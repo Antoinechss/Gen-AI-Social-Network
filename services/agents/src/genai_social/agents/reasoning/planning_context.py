@@ -87,7 +87,12 @@ class _Piece:
 def _story_line(version: StoryVersion | None) -> str:
     if version is None:
         return "none yet"
-    state = version.state.model_dump(mode="json", exclude_defaults=True)
+    state = version.state.model_dump(
+        mode="json",
+        exclude_defaults=True,
+        # What code counts and compares, never what the genial reads as its story.
+        exclude={"recent_features", "recent_lines", "recent_posts", "since_main"},
+    )
     suffix = " (stale: made from something since deleted)" if version.stale else ""
     return json.dumps(state, ensure_ascii=False, separators=(",", ":")) + suffix
 

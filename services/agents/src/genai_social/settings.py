@@ -186,6 +186,9 @@ class Settings(BaseSettings):
     nudge_mode: Literal["always", "soft"] = "always"
     """GENAI_NUDGE_MODE: `always` makes the next post follow the owner's oldest unused
     nudge; `soft` offers it to the plan as an idea (ADR 0050)."""
+    likes_choose_topics: bool = False
+    """GENAI_LIKES_CHOOSE_TOPICS: off (the default), likes and views never steer what a genial
+    posts next: its plan sees none of them (ADR 0055)."""
     idea_small_audience: int = Field(default=20, ge=0)
     """GENAI_IDEA_SMALL_AUDIENCE: while fewer people than this commented in the last 7
     days, one person's idea can become a post (ADR 0050)."""
@@ -246,6 +249,13 @@ class Settings(BaseSettings):
     music_enabled: bool = False
     """GENAI_MUSIC_ENABLED: put music under every video (ADR 0046). Off until the owner turns it on
     (the alpha): each new track is a paid call (USD 0.15), and it needs GENAI_MEDIA_BACKEND=fal."""
+    music_source: Literal["bank", "generated"] = "bank"
+    """GENAI_MUSIC_SOURCE: where the music comes from (ADR 0057). `bank`: the owner's real tracks
+    (python -m genai_social.music import), and while the bank is empty the generated ones;
+    `generated`: only the music model's (ADR 0046). Only matters with GENAI_MUSIC_ENABLED."""
+    video_encode_enabled: bool = True
+    """GENAI_VIDEO_ENCODE: encode every video once for phones, as the last step after the music
+    (ADR 0057; H.264 720p, about 1.4 Mbps instead of 6 to 9). Free and local. Only with real media."""
     schedules_enabled: bool = False
     """GENAI_SCHEDULES_ENABLED: when false, sync_schedules creates and updates every
     persona's schedules paused, so agents don't act on their own (manual triggers still

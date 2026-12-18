@@ -711,6 +711,12 @@ class IdeaRules:
     """At most 1 post in this many comes from the comments."""
 
 
+class VideoLightener(Protocol):
+    async def lighten(self, uri: str) -> str:
+        """The encoded file's URI, or `uri` when it can't be encoded: never raises."""
+        ...
+
+
 @dataclass(frozen=True)
 class PipelineDeps:
     """Everything steps need to talk to the outside world."""
@@ -739,7 +745,12 @@ class PipelineDeps:
     nudge_mode: NudgeMode = "always"
     ideas: IdeaRules = IdeaRules()
     """When an idea from the comments may become a post (ADR 0050)."""
+    likes_choose_topics: bool = False
+    """Whether what people liked steers what a genial posts next (ADR 0055). Off: the plan
+    sees no like, no quality signal, no trend and no lesson from them."""
     music: MusicService | None = None
     """Puts music under every video (ADR 0046). Without it, videos are posted as the model made them."""
+    lighten: VideoLightener | None = None
+    """Encodes a video once for phones, after the music (ADR 0057). Without it, as made."""
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     """What time it is for the memory. The simulation sets its own."""

@@ -8,7 +8,7 @@ dedup never rewinds; replies answer the candidate comments named in the prompt.
 import ast
 import re
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
@@ -54,6 +54,8 @@ from genai_social.agents.schemas.loop import (
     CritiqueScores,
     Fact,
     GenerationSpec,
+    MomentEnding,
+    MomentKind,
     PostPlan,
     Reflection,
     ResearchNotes,
@@ -62,6 +64,7 @@ from genai_social.agents.schemas.loop import (
 from genai_social.agents.schemas.memory import (
     ArcDraft,
     ChapterDraft,
+    LifeReview,
     OutlineItem,
     StoryUpdate,
     Thread,
@@ -203,9 +206,25 @@ def _made_up_words(token: str) -> str:
     return " ".join(words)
 
 
+KINDS: tuple[MomentKind, ...] = get_args(MomentKind)
+ENDINGS: tuple[MomentEnding, ...] = get_args(MomentEnding)
+
+
+def _unused[T: str](options: tuple[T, ...], prompt: str, label: str, last: int) -> T:
+    """The first option none of the `last` newest posts in the view shows: a canned plan never
+    trips the check on a kind or an ending coming back."""
+    shown = set(re.findall(rf"{label}: (\w+)", prompt)[:last])
+    return next((o for o in options if o not in shown), options[0])
+
+
 def _plan(prompt: str) -> PostPlan:
     token = uuid4().hex[:8]
     return PostPlan(
+        looking_back="Offline mode: nothing to look back at.",
+        kind=_unused(KINDS, prompt, "kind", 4),
+        mood="calm",
+        place="home",
+        ending=_unused(ENDINGS, prompt, "ended", 2),
         format="image",
         topic=_made_up_words(token),
         angle="a canned angle from the offline LLM",
@@ -283,7 +302,7 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     PageChoice: _page_choice,
     SourcedNotes: _notes,
     PostDraft: lambda prompt: PostDraft(
-        caption="Canned final caption.",
+        caption="I wrote this canned final caption.",
         # A character's video must be spoken (see DraftText).
         narration="Canned spoken line." if "It is required" in prompt else None,
     ),
@@ -313,6 +332,9 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     DailyReflection: lambda prompt: _daily_reflection(prompt),
     AudienceNotes: lambda prompt: _audience(prompt),
     StoryUpdate: lambda prompt: _story_update(prompt),
+    LifeReview: lambda prompt: LifeReview(
+        missing="offline: nothing", to_try="offline: nothing"
+    ),
     BanterDraft: lambda prompt: BanterDraft(
         text="Love this one! Teach me your trick?", relation=None
     ),

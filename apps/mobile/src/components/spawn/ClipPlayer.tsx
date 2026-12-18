@@ -4,9 +4,9 @@ import { useEventListener } from 'expo';
 import { useIsFocused } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
-import { Icon } from '@/components/icons/Icon';
-import { Button, Tap, Text } from '@/components/ui';
-import { colors, radius, space, touchTarget } from '@/theme';
+import { GlassButton } from '@/components/Glass';
+import { Button, Text } from '@/components/ui';
+import { colors, radius, space } from '@/theme';
 
 import { FramedLook } from './FramedLook';
 
@@ -120,20 +120,14 @@ function Playing({
       {!ready && poster ? <FramedLook uri={poster} name={name} /> : null}
       {ended ? (
         <View style={styles.middle} pointerEvents="box-none">
-          <Tap
-            accessibilityRole="button"
-            accessibilityLabel="Replay"
-            style={styles.replay}
+          <GlassButton
+            icon="play-solid"
+            title="Replay"
             onPress={() => {
               player.replay();
               setEnded(false);
             }}
-          >
-            <Icon name="play-solid" size={24} color={colors.text.onMedia} />
-            <Text variant="bodyStrong" tone="onMedia">
-              Replay
-            </Text>
-          </Tap>
+          />
         </View>
       ) : null}
     </>
@@ -157,13 +151,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.scrim,
   },
   message: { textAlign: 'center' },
-  replay: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: touchTarget,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.mediaChip.bg,
-  },
 });

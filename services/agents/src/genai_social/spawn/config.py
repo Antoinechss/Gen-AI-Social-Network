@@ -115,6 +115,9 @@ class IntroConfig(_Strict):
     script_attempts: int = Field(default=3, ge=1, le=5)
     """How many times the script is written (each a paid call) before the intro stops."""
     min_silent_shots: int = Field(default=0, ge=0)
+    silent_shot_min_s: int = Field(default=3, ge=1)
+    silent_shot_max_s: int = Field(default=5, ge=1)
+    """The silent shot lasts this long, and something happens in it (ADR 0057)."""
 
     @property
     def hard_max_words(self) -> int:

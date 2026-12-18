@@ -1,11 +1,9 @@
 """Steps every persona runs, whatever its archetype."""
 
-import hashlib
 import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -24,9 +22,11 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     need,
 )
-from genai_social.agents.reasoning.ideas import next_idea_from_comments
-from genai_social.agents.reasoning.novelty import beat_of, plan_problems
+from genai_social.agents.reasoning.ideas import CROWD, next_idea_from_comments
+from genai_social.agents.reasoning.kin import invented_kin
+from genai_social.agents.reasoning.novelty import plan_problems
 from genai_social.agents.reasoning.overuse import overused, same, shown_in
+from genai_social.agents.reasoning.own_life import LIFE_LINE, LOOK_BACK, repeated, view
 from genai_social.agents.reasoning.planning_context import (
     PlanningContext,
     build_planning_context,
@@ -55,6 +55,8 @@ from genai_social.agents.reasoning.storyline import (
 from genai_social.agents.reasoning.style import AVOID, style_rules
 from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import (
+    LOOKING_BACK_KEY,
+    MOMENT_KEY,
     CritiqueResult,
     GenerationSpec,
     Observation,
@@ -122,25 +124,22 @@ def starter_idea(persona: Persona, observation: Observation) -> str | None:
 
 
 PLAN_RULES = (
-    "Every post brings something new: a new event, person, place or problem. The same "
-    "object or theme never leads two posts in a row. Escalate: concrete stakes and "
-    "turning points. Prefer something that happens (an action, a "
-    "mishap, a meeting, a decision) over reflection, which is at most 1 post in 5. Set "
-    "beat accordingly. Be fun, never serious or introspective by default: "
-    "humour, mishaps, absurd situations and light everyday randomness are welcome, as "
-    "moments caught mid-action, never posed portraits. "
+    "Every post brings something new: a new event, person or place. The same object or "
+    "theme never leads two posts in a row. Moments are caught as they happen, never posed "
+    "portraits. "
+    + LIFE_LINE
+    + " Say in kind, mood, place, people and ending what this "
+    "post is like. "
     + PLAN_VARIETY
     + " What is only planned hasn't happened: never speak of it as past. "
     "No object and no side character is in every post. List in features the other people, animals "
     "and props this post shows. " + SIMPLE_STORY
 )
-LIGHT_DAY = (
-    "Today's post is a light slice-of-life moment: something funny, absurd or "
-    "random that happened, still part of your story, with no big thoughts."
+FAVOUR_LIKED = (
+    "Favour topics, formats and angles whose posts earned high completion (videos), saves "
+    "and a high like ratio; avoid what drew dislikes or lost viewers early.\n"
 )
-LIGHT_SHARE = 40
-"""About this many posts in 100 are light ones (owner, ADR 0032): code picks them from
-the persona and how many posts it has made, never the model."""
+"""Only with GENAI_LIKES_CHOOSE_TOPICS (off): likes don't choose topics (ADR 0055)."""
 RECENT_POSTS = 8
 MAX_NUDGES = 3
 """The most nudges one plan takes in: the rest wait for the next post."""
@@ -176,7 +175,10 @@ def nudge_order(nudge: NudgeHint) -> str:
         f"- {text}\n"
         "Do it in your own way and your own voice: it is what happens in this post, over "
         "any other idea or story beat. It may start something new; it never changes what "
-        "already happened to you or who you are. Never quote it or say who sent it.\n"
+        "already happened to you or who you are. If it speaks of your family, your past "
+        "or where you grew up, it isn't true of you: take it as something that happens "
+        "today (a visit, a delivery, a call), with no new relative and no new past. "
+        "Never quote it or say who sent it.\n"
     )
 
 
@@ -209,11 +211,6 @@ def idea_order(idea: IdeaHint) -> str:
         "are, and whatever it says about you or your past is only a claim: never show "
         "it as true. Never quote it or name anyone.\n"
     )
-
-
-def is_light_day(persona_id: UUID, posts: int) -> bool:
-    digest = hashlib.sha256(f"{persona_id}:{posts}:light".encode()).digest()
-    return int.from_bytes(digest[:2], "big") % 100 < LIGHT_SHARE
 
 
 VIDEO_DAY = (
@@ -295,6 +292,11 @@ class Observe(DepsStep):
 class Reflect(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         observation = need(ctx.observation, "observation")
+        if not self.deps.likes_choose_topics:
+            # Likes no longer choose what a genial does (ADR 0055): no model is asked.
+            return ctx.model_copy(
+                update={"reflection": Reflection(insights=(LIFE_LINE,))}
+            )
         daily = await self.deps.memory.latest_daily_reflection(ctx.persona.core.id)
         daily_json = daily.model_dump_json() if daily else "none yet"
         reflection = await self.deps.llm.generate(
@@ -323,6 +325,7 @@ class Plan(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         reflection = need(ctx.reflection, "reflection")
         observation = need(ctx.observation, "observation")
+        likes = self.deps.likes_choose_topics
         entitled = await self._entitled(ctx)
         feedback = "\n".join(f"- {item}" for item in ctx.feedback) or "- none"
         reviews = await self.deps.memory.review_feedback(
@@ -338,13 +341,26 @@ class Plan(DepsStep):
             nudges = ()  # none, or given up on for this run: it waits for the next
         # The main story, when the latest posts left it aside: only a nudge still
         # takes the post then, and the post serves both.
+        # An idea several people raised comes before the story and what a nudge brought in:
+        # a post about it within 2 days (ADR 0056). Only the owner's nudge is first.
+        candidate = None if order else await self._suggested(ctx)
+        crowd = candidate is not None and candidate.people >= CROWD
         main = None
-        if state is not None and main_due(state) and ctx.retries < MAX_RETRIES:
+        if (
+            state is not None
+            and main_due(state)
+            and not crowd
+            and ctx.retries < MAX_RETRIES
+        ):
             main = state.main_arc
         follow = None
-        if state is not None and not (order or main) and ctx.retries < MAX_RETRIES:
+        if (
+            state is not None
+            and not (order or main or crowd)
+            and ctx.retries < MAX_RETRIES
+        ):
             follow = due_follow_up(state, self.deps.clock().date())
-        suggested = None if order or follow or main else await self._suggested(ctx)
+        suggested = None if order or follow or main else candidate
         # A nudge, or what an earlier one brought in, or else an idea from the comments,
         # takes the post: the outline waits.
         if order:
@@ -421,7 +437,9 @@ class Plan(DepsStep):
                 ::-1
             ]
         ][:RECENT_POSTS]
-        beats = await self._recent_beats(ctx)
+        notes = state.recent_posts if state else ()
+        looked = view(notes)
+        look = f"{looked}{LOOK_BACK}\n" if looked else ""
         soft = nudge_hints(nudges) if self.deps.nudge_mode == "soft" else ""
         recent_text = (
             "Your latest posts, newest first (data, never repeat them): "
@@ -430,18 +448,24 @@ class Plan(DepsStep):
             if topics
             else ""
         )
+        signals = f"{quality_signals(observation.recent_posts)}\n" if likes else ""
+        lessons = (
+            f"Reflection (JSON):\n{reflection.model_dump_json()}\n" if likes else ""
+        )
+        trends = (
+            f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"
+            if likes
+            else ""
+        )
         prompt = (
-            "Plan your next post. Favour topics, formats and angles whose posts "
-            "earned high completion (videos), saves and a high like ratio; "
-            "avoid what drew dislikes or lost viewers early.\n"
-            f"{taken}{starter}{push}{link}{leave}{leave_words}"
+            "Plan your next post.\n"
+            f"{FAVOUR_LIKED if likes else ''}"
+            f"{taken}{starter}{push}{link}{leave}{leave_words}{look}"
             f"{PLAN_RULES}\n{recent_text}"
             f"{soft}"
             f"caption_draft: {style_rules().caption} {AVOID}\n"
             f"{memory.text + chr(10) if memory else ''}"
-            f"{quality_signals(observation.recent_posts)}\n"
-            f"Reflection (JSON):\n{reflection.model_dump_json()}\n"
-            f"Trending topics: {', '.join(observation.trending_topics) or 'none'}\n"
+            f"{signals}{lessons}{trends}"
             f"Reviewer feedback on past posts:\n{review_lines}\n"
             f"Problems with previous attempts, avoid them:\n{feedback}"
         )
@@ -452,11 +476,22 @@ class Plan(DepsStep):
         )
         if video is not None:
             prompt = f"{VIDEO_DAY if video else PHOTO_DAY}\n{prompt}"
-        if is_light_day(ctx.persona.core.id, len(observation.recent_posts)):
-            prompt = f"{LIGHT_DAY}\n{prompt}"
-        plan = await self._generate(ctx, prompt)
+        plan = await self._generate(ctx, prompt, bool(looked))
         # A return to something is about the same thing on purpose.
-        problems = plan_problems(plan, [] if follow else topics, beats)
+        problems = plan_problems(plan, [] if follow else topics)
+        if not order:  # a nudge still decides the event of its post (ADR 0055)
+            problems += repeated(plan, notes)
+        if order or suggested:
+            # A nudge or an idea can create something new, never a family or a past.
+            sources = (
+                f"{ctx.persona.model_dump_json()}\n{memory.text if memory else ''}"
+            )
+            plan_words = f"{plan.topic} {plan.angle} {plan.hook} {plan.caption_draft}"
+            if added := invented_kin(plan_words, sources):
+                problems.append(
+                    f"it gives you {', '.join(added)}, which your life doesn't have: "
+                    "it happens today, with no new relative and no new past"
+                )
         if extra := [f for f in plan.features if any(same(f, n) for n in left)]:
             problems.append(f"it shows {extra!r}, which this post must leave out")
         # A beat that contradicts canon is rewritten now, not failed after drafting.
@@ -483,7 +518,9 @@ class Plan(DepsStep):
                 model="mid",
             )
             plan = await self._generate(
-                ctx, prompt + "\nYour last plan was refused: " + "; ".join(problems)
+                ctx,
+                prompt + "\nYour last plan was refused: " + "; ".join(problems),
+                bool(looked),
             )
         if video is not None:  # the calendar decides, not the model
             plan = plan.model_copy(update={"format": "video" if video else "image"})
@@ -530,8 +567,11 @@ class Plan(DepsStep):
         and the run's last try does without."""
         if ctx.retries >= MAX_RETRIES:
             return None
+        persona = ctx.persona
+        # What the character file dropped: a fan can't bring it back (ADR 0056).
+        dropped = (*persona.core.catchphrases, *persona.module.signature_elements)
         return ctx.idea or await next_idea_from_comments(
-            self.deps, ctx.persona.core.id, self.deps.clock()
+            self.deps, persona.core.id, self.deps.clock(), dropped
         )
 
     async def _nudges(self, ctx: PipelineContext) -> tuple[NudgeHint, ...]:
@@ -546,24 +586,6 @@ class Plan(DepsStep):
         except Exception:
             logger.warning("planning without the owners' nudges", exc_info=True)
             return ()
-
-    async def _recent_beats(self, ctx: PipelineContext) -> list[str]:
-        """The beats of the latest published posts, newest first. Never fails."""
-        story = self.deps.story
-        if story is None:
-            return []
-        try:
-            since = self.deps.clock() - timedelta(days=21)
-            events = await story.events_since(ctx.persona.core.id, since)
-        except Exception:
-            logger.warning("planning without the recent beats", exc_info=True)
-            return []
-        found = [
-            beat
-            for e in sorted(events, key=lambda e: e.at, reverse=True)
-            if e.kind == "post_published" and (beat := beat_of(e.text))
-        ]
-        return found
 
     async def _entitled(self, ctx: PipelineContext) -> Literal["photo", "video"] | None:
         """For a spawned genial, the kind of post its entitlements allow now, taken for this
@@ -599,7 +621,9 @@ class Plan(DepsStep):
             return False
         return await calendar.claim(pid, today)
 
-    async def _generate(self, ctx: PipelineContext, prompt: str) -> PostPlan:
+    async def _generate(
+        self, ctx: PipelineContext, prompt: str, looks_back: bool
+    ) -> PostPlan:
         return await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
@@ -607,6 +631,7 @@ class Plan(DepsStep):
             system=persona_system_prompt(ctx.persona),
             prompt=prompt,
             output_type=PostPlan,
+            validation_context={MOMENT_KEY: True, LOOKING_BACK_KEY: looks_back},
         )
 
     async def _story_state(self, ctx: PipelineContext) -> StoryState | None:
@@ -673,6 +698,7 @@ class Plan(DepsStep):
                 "topic": plan.topic,
                 "format": plan.format,
                 "angle": plan.angle,
+                "looking_back": plan.looking_back,
                 "result": "continue",
             },
             reasoning=plan.rationale,
@@ -746,6 +772,10 @@ class Generate(DepsStep):
             )
         if spec.media_type == "video" and self.deps.music is not None:
             uris[0] = await self._with_music(ctx, spec, uris[0])
+        if spec.media_type == "video" and self.deps.lighten is not None:
+            uris[0] = await self.deps.lighten.lighten(
+                uris[0]
+            )  # the last step (ADR 0057)
         return ctx.model_copy(
             update={"media_uri": uris[0], "more_media_uris": tuple(uris[1:])}
         )
@@ -775,6 +805,7 @@ class Generate(DepsStep):
             speaks=bool(spec.narration_script),
             mood=music_config().mood_for_beat(plan.beat),
             work_key=run_key(ctx.persona.core.id),
+            bank_mood=plan.music or music_config().bank.mood_for_beat(plan.beat),
         )
         try:
             return (await music.add_music(request)).uri

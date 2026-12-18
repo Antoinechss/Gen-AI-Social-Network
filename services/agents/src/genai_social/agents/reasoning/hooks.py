@@ -12,7 +12,6 @@ from uuid import UUID
 
 from genai_social.agents.reasoning.archetype_steps import LogLifeEvent
 from genai_social.agents.reasoning.context import PipelineContext
-from genai_social.agents.reasoning.novelty import BEAT_KEY
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.reasoning.storyline import published
 from genai_social.agents.schemas.loop import PostPlan, PublishRequest
@@ -122,10 +121,7 @@ async def on_post_approved(
         persona,
         NewEvent(
             kind="post_published",
-            text=(
-                f"Published a post about {plan.topic}: {plan.angle} "
-                f"{BEAT_KEY}{plan.beat}]"
-            ),
+            text=f"Published a post about {plan.topic}: {plan.angle}",
             at=at or datetime.now(UTC),
             # The second ref, the idea it took up, is what the next plans count.
             refs=tuple(i for i in (request.request_id, request.idea_id) if i),

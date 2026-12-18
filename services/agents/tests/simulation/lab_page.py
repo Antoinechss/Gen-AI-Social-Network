@@ -127,8 +127,14 @@ def _post(run: PostRun) -> list[str]:
         f"{title}: {_quote(plan.topic)}",
         f"  - angle: {_quote(plan.angle)}",
         f"  - caption: “{_quote(request.caption)}”",
-        f"  - kind of moment: {plan.beat}; serves: {plan.story_link or 'nothing'}",
+        (
+            f"  - kind: {plan.kind or '?'}; mood: {plan.mood or '?'}; place: "
+            f"{plan.place or '?'}; people: {', '.join(plan.people) or 'nobody else'}; "
+            f"ended: {plan.ending or '?'}; serves: {plan.story_link or 'nothing'}"
+        ),
     ]
+    if plan.looking_back:
+        lines.append(f"  - its own line: “{_quote(plan.looking_back)}”")
     if run.nudges:
         lines.append("  - from the nudge: " + "; ".join(f"“{n}”" for n in run.nudges))
     spec = run.post.context.spec if run.post.context else None
@@ -190,6 +196,7 @@ def _character(sim: LabSimulation, watch: tuple[str, ...]) -> list[str]:
     assert module.kind == "embodied"
     texts = list(_texts(sim))
     posts = [text for _, where, text in texts if where == "a post"]
+    said = _said(sim)
     replies = [text for _, where, text in texts if where == "a reply"]
     lines = [
         "## The character file, as written from the form",
@@ -223,8 +230,8 @@ def _character(sim: LabSimulation, watch: tuple[str, ...]) -> list[str]:
             f"Replies naming one: {named[1]} of {len(replies)}."
         ),
         (
-            "Words and expressions in 3 or more posts: "
-            f"{', '.join(overused(posts, keep=(core.display_name,))) or 'none'}."
+            "Words and expressions in 3 or more posts (captions and spoken lines): "
+            f"{', '.join(overused(said, keep=(core.display_name,))) or 'none'}."
         ),
         "",
     ]
@@ -267,6 +274,19 @@ def _texts(sim: LabSimulation) -> Iterator[tuple[int, str, str]]:
             yield number, "daily reflection", text
         if day.story is not None:
             yield number, "the story", day.story.model_dump_json()
+
+
+def _said(sim: LabSimulation) -> list[str]:
+    """What each post says: its caption and spoken line. Never the picture prompts (ADR 0056)."""
+    out = []
+    for run in sim.posts_log:
+        if run.post is None:
+            continue
+        spec = run.post.context.spec if run.post.context else None
+        out.append(
+            f"{run.post.request.caption}\n{(spec.narration_script or '') if spec else ''}"
+        )
+    return out
 
 
 def _watch(sim: LabSimulation) -> list[str]:
