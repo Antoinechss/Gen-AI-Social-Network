@@ -32,6 +32,7 @@ function SignedInActivity() {
   return (
     <FlatList
       ref={list}
+      contentInsetAdjustmentBehavior="automatic"
       data={flattenPages(activity.data)}
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => <ActivityRow item={item} />}
