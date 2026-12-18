@@ -8,6 +8,9 @@
                               Dry run without --apply. Local files are never deleted.
   sync                        make the public bucket match the published posts now
   remove POST_ID --reason R   take a published post down and delete its public files
+  reencode [--apply] [--limit N]
+                              encode the videos that exist for phones (ADR 0057): a dry run
+                              shows each one's size before and after; free, repeatable
 
 Settings are the agents' (GENAI_DATABASE_URL, GENAI_S3_*, GENAI_MEDIA_PUBLIC_URL).
 """
@@ -44,6 +47,9 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     upload.add_argument("--from", dest="folder", type=Path)
     upload.add_argument("--apply", action="store_true", help="upload the files")
     commands.add_parser("sync")
+    again = commands.add_parser("reencode")
+    again.add_argument("--apply", action="store_true", help="encode and replace them")
+    again.add_argument("--limit", type=int, help="at most this many videos")
     remove = commands.add_parser("remove")
     remove.add_argument("post_id", type=UUID)
     remove.add_argument("--reason", required=True)
@@ -91,6 +97,12 @@ async def run(
                 return 0
             status = _report(await public.sync(), out)
             return EXIT_FAILED if moved.conflicts else status
+        if args.command == "reencode":
+            from genai_social.media.reencode import reencode
+
+            return await reencode(
+                sessions, storage, public, apply=args.apply, limit=args.limit, say=out
+            )
         if args.command == "remove":
             takedowns = build_takedowns(settings, sessions, storage)
             try:

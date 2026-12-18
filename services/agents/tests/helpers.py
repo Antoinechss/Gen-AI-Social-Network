@@ -97,6 +97,11 @@ def plan(topic: str = "meal prep") -> PostPlan:
         caption_draft="Five lunches, one hour, under 20 euros.",
         hashtags=("#mealprep",),
         rationale="Budget content performed best.",
+        looking_back="Nothing in particular.",
+        kind="good",
+        mood="calm",
+        place="the kitchen",
+        ending="calm",
     )
 
 
@@ -123,7 +128,9 @@ PAGE_URL = "https://www.usda.gov/lentils"
 PAGE_CHOICE = PageChoice(urls=(PAGE_URL,))  # repeated, so one round of fetching
 QUOTE = "Cooked lentils provide about 9 grams of protein per 100 grams."
 NOTES = SourcedNotes(quotes=(SourceQuote(quote=QUOTE, url=PAGE_URL),))
-DRAFT = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
+DRAFT = PostDraft(
+    caption="I checked: lentils have about 9 grams of protein per 100 grams."
+)
 SPOKEN_LINE = "Lentils: about 9 grams of protein per 100 grams."
 
 
@@ -258,8 +265,10 @@ def setup(
     *responses: Any,
     memory: FakeMemory | None = None,
     media: FakeMedia | None = None,
+    likes: bool = False,
 ) -> FakeDeps:
-    """Fakes with a passing default script; `responses` override per output type."""
+    """Fakes with a passing default script; `responses` override per output type. `likes`
+    lets what people liked steer the plan (off by default, ADR 0055)."""
     llm = FakeLLM(
         [
             *(REFLECTION, plan(), spec(), critique("publish"), RESEARCH, PASS),
@@ -270,7 +279,7 @@ def setup(
     if not any(isinstance(r, PostDraft) for r in responses):
         # A character's video is spoken: the plan's spoken line is never dropped.
         llm.script(DRAFT.model_copy(update={"narration": SPOKEN_LINE}))
-    return FakeDeps(llm, OBSERVATION, memory or FakeMemory(), persona, media)
+    return FakeDeps(llm, OBSERVATION, memory or FakeMemory(), persona, media, likes)
 
 
 def run(
