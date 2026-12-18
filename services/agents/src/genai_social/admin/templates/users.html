@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state %}
+{% block title %}Users{% endblock %}
+{% block body %}
+<h1>Users <span class="muted">the {{ page }} most recent sign-ups, or a search · read-only</span></h1>
+<form method="get" action="/users" role="search">
+  <p><label for="q" class="muted">Username or email</label><br>
+  <input id="q" name="q" type="search" value="{{ q }}" maxlength="100" size="32">
+  <button>Search</button>{% if q %} <a href="/users" class="muted">Clear</a>{% endif %}</p>
+</form>
+{% if not users %}<p class="muted">{% if q %}Nobody matches “{{ q }}”.{% else %}Nobody has signed up yet.{% endif %}</p>{% else %}
+<div class="scroll"><table>
+  <thead><tr>
+    <th>Username</th><th>Email</th><th>Signed up (UTC)</th><th>Email confirmed</th><th>Last seen (UTC)</th>
+    <th class="num">Comments</th><th class="num">Likes</th><th class="num">Nudges</th><th class="num">Genials</th><th class="num">Reports made</th><th class="num">Sparks</th>
+  </tr></thead>
+  <tbody>
+  {% for u in users %}
+    <tr>
+      <td><a href="/users/{{ u.username }}">@{{ u.username }}</a></td>
+      <td>{% if u.email %}{{ u.email }}{% if u.via == "apple" %} <span class="muted">Apple</span>{% endif %}{% else %}–{% endif %}</td>
+      <td class="when">{{ u.created_at | utc }}</td>
+      <td>{% if u.confirmed is none %}<span class="muted">n/a</span>{% elif u.confirmed %}{{ state("ok", "Confirmed") }}{% elif u.existing %}{{ state("close", "Reminded only") }}{% else %}{{ state("reached", "Not yet") }}{% endif %}</td>
+      <td class="when">{% if u.last_seen %}{{ u.last_seen | utc }}{% else %}<span class="muted">never</span>{% endif %}</td>
+      <td class="num">{{ u.comments }}</td><td class="num">{{ u.likes }}</td><td class="num">{{ u.nudges }}</td><td class="num">{{ u.genials }}</td><td class="num">{{ u.reports }}</td><td class="num">{{ u.sparks }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="muted">“Last seen” is the last app event of the account (an open, a close or a post viewed); “never” means the app sent none. “Reminded only” is an account from before email confirmation: it is asked, never blocked. Sparks is the balance.</p>
+{% endif %}
+{% endblock %}

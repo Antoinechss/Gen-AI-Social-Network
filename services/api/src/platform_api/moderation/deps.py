@@ -126,8 +126,6 @@ async def judge_signup(
     """Listed before the session in the route, which would otherwise hold a connection
     (a device token is checked in the database) during the call. The sign-up limit per
     address is counted before this, by the route's own dependency."""
-    if isinstance(body, schemas.OAuthSignup):
-        return JudgedSignup(body, _NOT_JUDGED)
     return JudgedSignup(body, await judge_username(services.moderator, body.username))
 
 

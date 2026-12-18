@@ -179,6 +179,7 @@ class OAuthLogin(Request):
     method: Literal["oauth"]
     provider: Literal["apple", "google"]
     id_token: SecretStr
+    nonce: Omittable[Annotated[str, Field(min_length=8, max_length=128)]] = None
 
 
 class OAuthSignup(OAuthLogin):

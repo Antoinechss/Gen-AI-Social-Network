@@ -266,6 +266,16 @@ class UserCredentialsRow(Base):
     reminded_at: Mapped[datetime | None]
 
 
+class UserIdentityRow(Base):
+    __tablename__ = "user_identities"
+
+    provider: Mapped[str] = mapped_column(primary_key=True)
+    subject: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID]
+    email: Mapped[str | None]
+    created_at: Mapped[datetime] = _created_at()
+
+
 class EmailCodeRow(Base):
     __tablename__ = "email_codes"
 

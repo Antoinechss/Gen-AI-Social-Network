@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import schemas
+from platform_api.apple import AppleIdentity, AppleRejected
 from platform_api.context import Services, UserContext
 from platform_api.email import templates
 from platform_api.email.outbox import Outbox
@@ -42,6 +43,7 @@ from platform_api.tables import (
     ShareLinkRow,
     SpawnRow,
     UserCredentialsRow,
+    UserIdentityRow,
     UserRow,
     ViewRow,
 )
@@ -122,7 +124,92 @@ async def start_anonymous(
 
 
 def _oauth_unavailable() -> Problem:
-    return validation_failed(("/method", "Only email sign-in is available for now."))
+    return validation_failed(
+        ("/method", "Only email and Sign in with Apple are available for now.")
+    )
+
+
+async def _apple_identity(
+    services: Services, request: schemas.OAuthSignup | schemas.OAuthLogin
+) -> AppleIdentity:
+    """Who Apple says this is. A token that isn't valid for this app is the same 401 as
+    wrong credentials."""
+    if request.provider != "apple" or services.apple is None:
+        raise _oauth_unavailable()
+    try:
+        return await services.apple.verify(request.id_token, request.nonce)
+    except AppleRejected:
+        pass
+    raise invalid_credentials()  # outside `except`: nothing of the token is attached
+
+
+async def _sign_up_with_apple(
+    services: Services,
+    session: AsyncSession,
+    request: schemas.OAuthSignup,
+    device_id: UUID | None,
+    judgement: Judgement,
+) -> schemas.UserSession:
+    apple = await _apple_identity(services, request)
+    if apple.email is None:  # Apple only shares verified addresses
+        raise validation_failed(
+            ("/id_token", "Apple did not share a verified email address.")
+        )
+    if await _is_agent_handle(session, request.username):
+        raise username_taken()
+    user = await session.scalar(
+        insert(UserRow)
+        .values(id=uuid4(), username=request.username)
+        .on_conflict_do_nothing()
+        .returning(UserRow)
+    )
+    if user is None:
+        raise username_taken()
+    created = await session.scalar(
+        insert(UserIdentityRow)
+        .values(
+            provider="apple", subject=apple.subject, user_id=user.id, email=apple.email
+        )
+        .on_conflict_do_nothing()
+        .returning(UserIdentityRow.user_id)
+    )
+    if created is None:  # rolls back the new user too
+        raise Problem(
+            409, "account_exists", "Account already exists", "Log in instead."
+        )
+    await record(session, "username", user.id, user.id, judgement)
+    await _attach_events(session, device_id, user.id)
+    return await _sign_in(services, session, user, device_id)
+
+
+async def _log_in_with_apple(
+    services: Services,
+    session: AsyncSession,
+    request: schemas.OAuthLogin,
+    device_id: UUID | None,
+) -> schemas.UserSession:
+    apple = await _apple_identity(services, request)
+    user_id = await session.scalar(
+        select(UserIdentityRow.user_id).where(
+            UserIdentityRow.provider == "apple",
+            UserIdentityRow.subject == apple.subject,
+        )
+    )
+    if user_id is None:  # no account yet: the app asks for a username, then signs up
+        raise invalid_credentials()
+    user = await session.scalar(
+        select(UserRow)
+        .where(UserRow.id == user_id)
+        .with_for_update(read=True, key_share=True)
+    )
+    if user is None:
+        raise invalid_credentials()
+    if await is_banned(session, user.id):
+        raise account_banned(
+            "This account is banned. It can appeal from a device where it is still "
+            "signed in."
+        )
+    return await _sign_in(services, session, user, device_id)
 
 
 async def _is_agent_handle(session: AsyncSession, username: str) -> bool:
@@ -182,7 +269,9 @@ async def sign_up(
     outbox: Outbox,
 ) -> schemas.UserSession:
     if isinstance(request, schemas.OAuthSignup):
-        raise _oauth_unavailable()
+        return await _sign_up_with_apple(
+            services, session, request, device_id, judgement
+        )
     password_hash = await services.passwords.hash(request.password)
     if await _is_agent_handle(session, request.username):
         raise username_taken()
@@ -215,7 +304,7 @@ async def log_in(
     outbox: Outbox,
 ) -> schemas.UserSession:
     if isinstance(request, schemas.OAuthLogin):
-        raise _oauth_unavailable()
+        return await _log_in_with_apple(services, session, request, device_id)
     # Several accounts can have an address (ADR 0060): the one that reserves it first.
     candidates = (
         await session.execute(
