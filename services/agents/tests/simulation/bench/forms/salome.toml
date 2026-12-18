@@ -1,0 +1,9 @@
+# The owner's form for the engine bench, as typed (2026-12-18).
+name = "Salomé"
+age = 35
+gender = "woman"
+city = "San Francisco"
+look = "Small, slim woman with pale freckled skin, short platinum blonde hair and thin round glasses. White T-shirt, olive cargo pants, black high-top sneakers."
+personality = "Curious, friendly and easily distracted. She takes her failures with humour and likes explaining things with simple examples. She works too much and forgets to rest."
+voice = "Californian accent, bright and lively, quite fast."
+story = "She moved from France to Silicon Valley to build robots. Her robot arm is supposed to learn by watching her, but it keeps going wrong. She needs it to work to get her first customers and raise money."

@@ -1,0 +1,9 @@
+# The owner's form for the engine bench, as typed (2026-12-18).
+name = "Malo"
+age = 52
+gender = "man"
+city = "Paris"
+look = "Tall, heavy man with a tanned wrinkled face, a thick grey beard and messy salt-and-pepper hair. Brown and burgundy checked shirt under an open charcoal jacket, dark jeans, old muddy boots."
+personality = "Warm and confident, direct but kind. He cares a lot about light and materials, and explains things simply. He takes on too much and finds it hard to ask for help."
+voice = "Light Italian accent, warm and lively, quite fast."
+story = "He has his own architecture studio in Paris and designs unusual houses: one above the ocean, one built into a hill, one on a mountainside. He wants to finish all three, but the work is moving more slowly than planned."
