@@ -66,6 +66,13 @@ export interface paths {
      *     reason.
      *
      *     Sign-up is open to everyone: it needs no code.
+     *
+     *     An email sign-up sends a 6-digit code to the address (see `POST /me/email/confirm`).
+     *     The answer is the same whether or not that address already has an account, so sign-up
+     *     never reveals it: an address is only reserved once its owner has confirmed it. A
+     *     Sign in with Apple sign-up is confirmed when Apple says the address is verified. A
+     *     username that is taken is a `409` with code `username_taken` (usernames are public);
+     *     an Apple identity that already has an account is a `409` with code `account_exists`.
      */
     post: operations['signUp'];
     delete?: never;
@@ -85,7 +92,9 @@ export interface paths {
     put?: never;
     /**
      * Sign in
-     * @description Sign in with email and password or an OAuth ID token. Wrong credentials and
+     * @description Sign in with email and password or an OAuth ID token (for now only `apple` is accepted;
+     *     `google` is a `422`). Signing in is never blocked by an unconfirmed email. An older
+     *     account that is still unconfirmed is emailed a code at sign-in (at most one a day). Wrong credentials and
      *     unknown accounts return the same `401` (`invalid_credentials`) so the API
      *     never reveals whether an email is registered. An anonymous token, if sent,
      *     attaches that device's history to the account. A banned account is refused with
@@ -140,6 +149,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/auth/password/forgot': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask for a code to reset a forgotten password
+     * @description Always answers `204`, whether or not the address has an account with a password, so
+     *     it never reveals which addresses are registered. If there is one, a 6-digit code is
+     *     emailed (valid 15 minutes). Requests are limited per address and per IP address; the
+     *     limits count requests, not emails, and are the same for every address.
+     */
+    post: operations['forgotPassword'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/auth/password/reset': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Set a new password with the emailed code
+     * @description Sets the new password, confirms the address (the owner just proved the mailbox) and
+     *     signs the account out everywhere: every refresh token is revoked, and access tokens
+     *     issued before now stop working. The app then signs in with the new password. A wrong,
+     *     expired or used code, or an address without a pending code, is the same `422` with code
+     *     `invalid_code` on `/code`. After 5 wrong tries the code is burned: `429` with code
+     *     `too_many_attempts`.
+     */
+    post: operations['resetPassword'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/me': {
     parameters: {
       query?: never;
@@ -152,7 +209,8 @@ export interface paths {
      * @description The same three public fields as any human profile (no email or OAuth identity), plus
      *     whether this user may spawn a genial. During the alpha, spawning is for users who
      *     redeemed a tester code (`POST /me/spawner-code`); everyone else can still watch, like
-     *     and comment.
+     *     and comment. It also says whether the email is confirmed, whether the app should show a
+     *     reminder to confirm it, and whether the account has a password.
      */
     get: operations['getMe'];
     put?: never;
@@ -176,6 +234,102 @@ export interface paths {
      *     nothing.
      */
     patch: operations['updateMe'];
+    trace?: never;
+  };
+  '/me/password': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Change the password
+     * @description Needs the current password: a wrong one is a `403` with code `wrong_password`, and
+     *     tries are limited (`429`). On success every other session is signed out (every refresh
+     *     token is revoked and earlier access tokens stop working), and a fresh session for this
+     *     device is returned. An account that only signs in with Apple has no password: it always
+     *     gets `wrong_password` (`GET /me` says `has_password`). An email tells the address the
+     *     password changed.
+     */
+    post: operations['changePassword'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/email': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask to change the email address
+     * @description Needs the password (`403` `wrong_password`). Emails a code to the **new** address and a
+     *     warning to the old one; the old address stays in use until `POST /me/email/confirm`
+     *     succeeds with that code. Answers `204` whether or not the new address is already
+     *     used by another account. A new request replaces a pending one. Changing the password
+     *     cancels it.
+     */
+    post: operations['changeEmail'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/email/code': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send the confirmation code again
+     * @description Emails a new 6-digit code (valid 15 minutes) for what is pending: the pending address
+     *     change if there is one (to the new address), otherwise the account's own address. The
+     *     earlier codes stop working. Limited per address, user and IP address, and by a daily
+     *     cap on all emails (`429`). An address already confirmed is a `409` with code
+     *     `email_already_confirmed`.
+     */
+    post: operations['sendEmailCode'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/email/confirm': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirm an address with its code
+     * @description Confirms the account's address, or completes a pending change to a new one (the one
+     *     the last code was sent to). A wrong, expired or used code is a `422` with code
+     *     `invalid_code` on `/code`; after 5 wrong tries the code is burned and the answer is a
+     *     `429` with code `too_many_attempts` (ask for a new code).
+     */
+    post: operations['confirmEmail'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/me/spawner-code': {
@@ -538,7 +692,8 @@ export interface paths {
      *     joins the thread of the parent's top-level comment.
      *
      *     A muted user (see `GET /me/restrictions`) gets a `403` with code `muted` and
-     *     `until`, the time the mute ends. Every comment is moderated before it shows. The rules are loose: banter, swearing
+     *     `until`, the time the mute ends. An account whose email isn't confirmed gets a `403`
+     *     with code `email_not_confirmed`. Every comment is moderated before it shows. The rules are loose: banter, swearing
      *     and insults are published. A comment that is blocked (threats, sexual content
      *     involving minors, encouraging self-harm, private data) is a `422` on `/text` with
      *     a short reason, and is not published. Some comments are published and also queued
@@ -636,7 +791,8 @@ export interface paths {
      *
      *     Needs an account. An anonymous token gets a `403` with code `sign_in_required`; a
      *     user a moderator muted or banned gets a `403` with code `muted` or `account_banned`
-     *     (see `GET /me/restrictions`).
+     *     (see `GET /me/restrictions`). An account whose email isn't confirmed gets a `403` with
+     *     code `email_not_confirmed`.
      *
      *     During the alpha spawning is for testers. A user who has not redeemed a tester code
      *     (`POST /me/spawner-code`; `GET /me` says `is_spawner`) gets a `403` with code
@@ -970,7 +1126,8 @@ export interface paths {
      *     spawn form: a refused text is a `422` with code `spawn_blocked` and nothing is spent. If
      *     the judge is down: `503` with code `moderation_unavailable`. Not enough Sparks is a
      *     `409` with code `not_enough_sparks`. Only for a genial of yours that is public (`409`
-     *     with code `genial_not_live`). A genial that isn't yours is a `404`.
+     *     with code `genial_not_live`). A genial that isn't yours is a `404`. An account whose
+     *     email isn't confirmed gets a `403` with code `email_not_confirmed`.
      *
      *     Send an `Idempotency-Key` to make a retry safe: the same user and key spend once. A
      *     signed-in user only.
@@ -1468,6 +1625,11 @@ export interface components {
     Email: string;
     /** @description ID token issued by the OAuth provider to the app; verified server-side, never returned. */
     IdToken: string;
+    /**
+     * @description The raw nonce the app hashed into its Apple request (replay protection). The server
+     *     checks it against the token's `nonce` claim; when sent, a mismatch is a `401`.
+     */
+    OAuthNonce: string;
     /** @description Switches the app follows. */
     AppConfig: {
       /** @description Whether the app may offer Share. `false` means the share endpoints refuse (`403` `sharing_disabled`). */
@@ -1493,6 +1655,7 @@ export interface components {
       method: 'oauth';
       provider: components['schemas']['OAuthProvider'];
       id_token: components['schemas']['IdToken'];
+      nonce?: components['schemas']['OAuthNonce'];
       username: components['schemas']['Username'];
     };
     /** @description Sign-up by email or OAuth, told apart by `method`. */
@@ -1516,9 +1679,41 @@ export interface components {
       method: 'oauth';
       provider: components['schemas']['OAuthProvider'];
       id_token: components['schemas']['IdToken'];
+      nonce?: components['schemas']['OAuthNonce'];
     };
     /** @description Sign-in by email or OAuth, told apart by `method`. */
     LoginRequest: components['schemas']['EmailLogin'] | components['schemas']['OAuthLogin'];
+    /** @description An empty object. */
+    Empty: Record<string, never>;
+    /**
+     * @description The 6-digit code from an email.
+     * @example 482913
+     */
+    EmailCode: string;
+    /** @description The address of the account that forgot its password. */
+    ForgotPasswordRequest: {
+      email: components['schemas']['Email'];
+    };
+    /** @description The emailed code and the new password. */
+    ResetPasswordRequest: {
+      email: components['schemas']['Email'];
+      code: components['schemas']['EmailCode'];
+      new_password: components['schemas']['EmailPassword'];
+    };
+    /** @description The current password and the new one. */
+    ChangePasswordRequest: {
+      current_password: components['schemas']['EmailPassword'];
+      new_password: components['schemas']['EmailPassword'];
+    };
+    /** @description The new address, and the password that allows the change. */
+    ChangeEmailRequest: {
+      new_email: components['schemas']['Email'];
+      password: components['schemas']['EmailPassword'];
+    };
+    /** @description The code emailed to the address being confirmed. */
+    ConfirmEmailRequest: {
+      code: components['schemas']['EmailCode'];
+    };
     /** @description A refresh token. */
     RefreshRequest: {
       /** @description Refresh token from the current session. */
@@ -1553,6 +1748,12 @@ export interface components {
       is_spawner: boolean;
       /** @description Genials the user can still spawn. 0 for anyone who is not a spawner. A failed, expired or refunded spawn gives its genial back. */
       spawns_left: number;
+      /** @description Whether the account's email is confirmed. Until it is, a newer account can't comment, nudge or spawn (`email_not_confirmed`); an older one is only reminded. */
+      email_confirmed: boolean;
+      /** @description `true` for an account that existed before confirmation did and is still unconfirmed: the app shows a banner (a reminder, nothing is refused) and a code was emailed at sign-in. Always `false` once confirmed, and for newer accounts. */
+      confirmation_prompt: boolean;
+      /** @description Whether the account has a password (`false` for an account that only signs in with Apple), so whether Change password makes sense. */
+      has_password: boolean;
     };
     /** @description A tester code to redeem. */
     RedeemSpawnerCodeRequest: {
@@ -2591,6 +2792,53 @@ export interface components {
         'application/problem+json': components['schemas']['Problem'];
       };
     };
+    /** @description The code is wrong, expired or already used (one answer for all three). */
+    InvalidCode: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        /**
+         * @example {
+         *       "type": "https://docs.example.com/problems/invalid-code",
+         *       "title": "Invalid code",
+         *       "status": 422,
+         *       "code": "invalid_code",
+         *       "detail": "This code is not valid. Ask for a new one.",
+         *       "errors": [
+         *         {
+         *           "pointer": "/code",
+         *           "message": "This code is not valid."
+         *         }
+         *       ]
+         *     }
+         */
+        'application/problem+json': components['schemas']['Problem'];
+      };
+    };
+    /** @description Too many wrong tries; the code is burned and a new one must be asked for. */
+    TooManyAttempts: {
+      headers: {
+        /**
+         * @description Seconds to wait before asking for a new code.
+         * @example 60
+         */
+        'Retry-After'?: number;
+        [name: string]: unknown;
+      };
+      content: {
+        /**
+         * @example {
+         *       "type": "https://docs.example.com/problems/too-many-attempts",
+         *       "title": "Too many tries",
+         *       "status": 429,
+         *       "code": "too_many_attempts",
+         *       "detail": "Ask for a new code."
+         *     }
+         */
+        'application/problem+json': components['schemas']['Problem'];
+      };
+    };
     /** @description Rate limit exceeded. Retry after the number of seconds in `Retry-After`. */
     TooManyRequests: {
       headers: {
@@ -2864,6 +3112,68 @@ export interface operations {
       422: components['responses']['UnprocessableEntity'];
     };
   };
+  forgotPassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The address of the account. */
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "email": "sam@example.com"
+         *     }
+         */
+        'application/json': components['schemas']['ForgotPasswordRequest'];
+      };
+    };
+    responses: {
+      /** @description Done. A code was sent if the address can use one; nothing says which. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  resetPassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The address, the code and the new password. */
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "email": "sam@example.com",
+         *       "code": "482913",
+         *       "new_password": "a-brand-new-password"
+         *     }
+         */
+        'application/json': components['schemas']['ResetPasswordRequest'];
+      };
+    };
+    responses: {
+      /** @description Password changed; all sessions are signed out. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      422: components['responses']['InvalidCode'];
+      429: components['responses']['TooManyAttempts'];
+    };
+  };
   getMe: {
     parameters: {
       query?: never;
@@ -2955,6 +3265,136 @@ export interface operations {
       409: components['responses']['Conflict'];
       422: components['responses']['UnprocessableEntity'];
       429: components['responses']['TooManyRequests'];
+    };
+  };
+  changePassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The current and the new password. */
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "current_password": "correct-horse-battery",
+         *       "new_password": "a-brand-new-password"
+         *     }
+         */
+        'application/json': components['schemas']['ChangePasswordRequest'];
+      };
+    };
+    responses: {
+      /** @description Password changed; this device's new session. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserSession'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  changeEmail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The new address and the current password. */
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "new_email": "sam.new@example.com",
+         *       "password": "correct-horse-battery"
+         *     }
+         */
+        'application/json': components['schemas']['ChangeEmailRequest'];
+      };
+    };
+    responses: {
+      /** @description A code was sent to the new address, if it can be used. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  sendEmailCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description No body. */
+    requestBody?: {
+      content: {
+        /** @example {} */
+        'application/json': components['schemas']['Empty'];
+      };
+    };
+    responses: {
+      /** @description A code was sent. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  confirmEmail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The 6 digits. */
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "code": "482913"
+         *     }
+         */
+        'application/json': components['schemas']['ConfirmEmailRequest'];
+      };
+    };
+    responses: {
+      /** @description Confirmed; the user as `GET /me` now says. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Me'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      422: components['responses']['InvalidCode'];
+      429: components['responses']['TooManyAttempts'];
     };
   };
   redeemSpawnerCode: {
