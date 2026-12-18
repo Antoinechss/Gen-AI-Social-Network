@@ -44,6 +44,15 @@ from genai_social.music.mixer import (
 
 OPEN_MIN_S = 0.8
 """A stretch with no speech this long (apart from the ramps) is where the open level is checked."""
+SWELL_PERCENTILE = 0.9
+"""A track without a steady beat swings between swells and fades: its level is the level of its
+swells, this high in its momentary levels, not its average (which the fades pull down)."""
+
+
+def swell_db(levels: list[float]) -> float:
+    """The level of a beatless track's swells: a high percentile of its momentary levels."""
+    ordered = sorted(levels)
+    return ordered[min(len(ordered) - 1, int(len(ordered) * SWELL_PERCENTILE))]
 
 
 def speech_gate(
@@ -177,7 +186,13 @@ def mix_bank(
         raw_music = tmp / "segment.wav"
         run_ffmpeg("-ss", f"{offset:.3f}", "-t", f"{duration:.3f}", "-i", music, "-af", f"apad=whole_dur={duration:.3f}", "-ar", RATE, "-ac", 2, raw_music)  # fmt: skip
         opened = tmp / "open.wav"
-        run_ffmpeg("-i", raw_music, "-af", f"volume={mix.open_lufs - lufs(raw_music)[0]:.2f}dB", opened)  # fmt: skip
+        # A beatless track is levelled on its swells, not on an average the fades pull down.
+        level = (
+            lufs(raw_music)[0]
+            if track.beat
+            else swell_db(momentary_db(decode_mono(raw_music, RATE), RATE))
+        )
+        run_ffmpeg("-i", raw_music, "-af", f"volume={mix.open_lufs - level:.2f}dB", opened)  # fmt: skip
         low = tmp / "low.wav"
         run_ffmpeg("-i", opened, "-af", f"lowpass=f={mix.duck_lowpass_hz}", low)
 
@@ -191,7 +206,13 @@ def mix_bank(
             usable = [i for i in windows if i < min(len(vm), len(lm))]
             if usable:
                 voice_level = statistics.median(vm[i] for i in usable)
-                music_level = statistics.median(lm[i] for i in usable)
+                music_level = (
+                    statistics.median(lm[i] for i in usable)
+                    if track.beat
+                    else swell_db(
+                        [lm[i] for i in usable]
+                    )  # duck the swells under the voice
+                )
             else:
                 voice_level, music_level = lufs(voice)[0], lufs(low)[0]
             duck_gain = (voice_level - (mix.duck_below_voice_db + extra_duck_db)) - music_level  # fmt: skip
@@ -262,7 +283,7 @@ def mix_bank(
             for i in range(int(a / HOP_S), min(len(open_db), int((b - 0.4) / HOP_S)))
         ]
         if levels:
-            level = sum(levels) / len(levels)
+            level = sum(levels) / len(levels) if track.beat else swell_db(levels)
             report.checks["music alone, open (dB)"] = Check(
                 round(level, 1),
                 qa.open_lufs[0] <= level <= qa.open_lufs[1],

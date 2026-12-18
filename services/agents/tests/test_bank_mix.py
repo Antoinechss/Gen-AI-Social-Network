@@ -419,3 +419,28 @@ def test_the_preview_reads_cuts_and_speech_from_the_video_and_touches_nothing_el
         any("a strong bar on the cut" in line for line in said)
         and "passes the QA" in said[-1]
     )
+
+
+def test_a_beatless_tracks_level_is_its_swells_not_its_fades() -> None:
+    # Hits at -10 dB fading to -40: the average is far down, the swells are what is heard.
+    levels = [-10.0] * 10 + [-40.0] * 90
+    assert bankmix.swell_db(levels) == -10.0
+    assert bankmix.swell_db([-20.0]) == -20.0
+
+
+@needs_ffmpeg
+def test_a_beatless_track_is_levelled_on_its_swells_and_passes_the_same_qa(
+    tmp_path: Path,
+) -> None:
+    from tests.test_music_bank import hits
+
+    mp3 = hits(tmp_path / "hits.mp3")
+    found = bank.analyse_file(mp3, CONFIG, "emotional")
+    assert not found.beat
+    report = bankmix.mix_bank(
+        make_video(tmp_path / "v.mp4", 25, []), mp3, tmp_path / "out.mp4",
+        track=found, cuts=(), timeline=[], speaks=False, config=CONFIG,
+    )  # fmt: skip
+    assert report.music_start_s in found.starts
+    open_level = report.checks["music alone, open (dB)"]
+    assert open_level.ok, open_level

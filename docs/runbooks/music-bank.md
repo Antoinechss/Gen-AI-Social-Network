@@ -34,8 +34,8 @@ code is 1 when a file was refused, so a script can tell.
 
 A file with no steady beat is taken only in `emotional` and `suspense` (`[bank.no_beat]`): its line
 says "no steady beat" and how many swells (rises in level after a quieter stretch) a video can
-start on. Its mixes get the same QA, which a track that swings a lot between loud and quiet often
-fails: listen with `preview` before counting on it.
+start on. Its mixes are levelled on its swells, not its fades, and get the same QA: listen with
+`preview` to check one.
 
 Each file also gets an **energy** (calm, medium or high) from its tempo and the level of its
 strong sections (`[bank.energy]` in `config/music.toml`), and the dry run ends with the split per
