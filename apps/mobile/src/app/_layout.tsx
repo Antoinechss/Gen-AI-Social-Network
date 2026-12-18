@@ -4,9 +4,11 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { router, SplashScreen, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
+import { onEmailNotConfirmed } from '@/api/errors';
 import { useLoadAppConfig } from '@/api/hooks/config';
 import { createQueryClient } from '@/api/queryClient';
 import { bootstrapSession } from '@/auth/session';
+import { confirmActionOf } from '@/auth/confirmPrompt';
 import { selectIdentity, useAuthStore } from '@/auth/store';
 import { ActionMenuHost } from '@/components/ActionMenu';
 import { HeroOverlay } from '@/components/HeroOverlay';
@@ -72,6 +74,7 @@ export default function RootLayout() {
         <StatusBar style="auto" />
         <AppConfigLoader />
         <SignInPromptHost />
+        <ConfirmPromptHost />
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: colors.bg.base },
@@ -158,6 +161,17 @@ export default function RootLayout() {
           />
           <Stack.Screen name="auth" options={{ title: '', presentation: 'modal' }} />
           <Stack.Screen
+            name="confirm-prompt"
+            options={{
+              headerShown: false,
+              presentation: 'formSheet',
+              sheetAllowedDetents: 'fitToContents',
+              sheetCornerRadius: radius.lg,
+              sheetGrabberVisible: false,
+              contentStyle: { backgroundColor: colors.bg.surface },
+            }}
+          />
+          <Stack.Screen
             name="confirm-email"
             options={{ title: '', presentation: 'modal', headerShadowVisible: false }}
           />
@@ -198,6 +212,26 @@ export default function RootLayout() {
 /** Fetches what the server lets the app offer, once the query client is there. */
 function AppConfigLoader() {
   useLoadAppConfig();
+  return null;
+}
+
+/**
+ * A `403 email_not_confirmed` from any call (comment, nudge, spawn) opens the sheet that leads to
+ * the code screen. The server is the truth here: nothing is pre-empted from `GET /me`, which
+ * can't tell whether the server is refusing yet.
+ */
+function ConfirmPromptHost() {
+  const action = useAuthStore((s) => s.confirmPrompt);
+  const dismiss = useAuthStore((s) => s.dismissConfirmPrompt);
+  useEffect(() => {
+    onEmailNotConfirmed((url) => useAuthStore.getState().promptConfirm(confirmActionOf(url)));
+    return () => onEmailNotConfirmed(null);
+  }, []);
+  useEffect(() => {
+    if (!action) return;
+    dismiss();
+    router.push({ pathname: '/confirm-prompt', params: { action } });
+  }, [action, dismiss]);
   return null;
 }
 
