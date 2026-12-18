@@ -39,7 +39,7 @@ def test_reading_and_changing_the_username(api: ContractClient, world: World) ->
     assert problem["errors"] == [
         {
             "pointer": "/username",
-            "message": "3-30 characters of lowercase letters, digits or underscores.",
+            "message": "3-30 lowercase letters, digits, . and _, with no . or _ first, last or next to another one.",
         }
     ]
     body = {"username": "fine", "email": f"new@{EMAIL_DOMAIN}"}
