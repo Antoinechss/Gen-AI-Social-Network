@@ -7,7 +7,7 @@ db/metrics.py reads them, to count engagement, and dev/seed.py adds users.
 services/api maps the same tables itself, and its tests compare the two.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
@@ -15,6 +15,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Computed,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -434,6 +435,37 @@ class EventRow(Base):
     completed: Mapped[bool | None]
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     received_at: Mapped[datetime] = created_at_column()
+
+
+class EventDayRow(Base):
+    """What was kept of the events of devices without an account once they were deleted
+    (ADR 0061): a day's events of one kind, and how many devices sent them. Written by the
+    API's hourly sweep just before it deletes the events. No device id."""
+
+    __tablename__ = "event_days"
+    __table_args__ = (_one_of("kind", "app_open", "app_close", "post_view"), SCHEMA)
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    """UTC."""
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    events: Mapped[int] = mapped_column(Integer)
+    devices: Mapped[int] = mapped_column(Integer)
+
+
+class ViewDayRow(Base):
+    """What was kept of the views of devices without an account once they were deleted
+    (ADR 0061): a day's views of one post, their watch time and how many were watched to
+    the end. The post's lifetime numbers (`post_metrics`) still count them."""
+
+    __tablename__ = "view_days"
+    __table_args__ = (Index(None, "post_id"), SCHEMA)
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    """UTC."""
+    post_id: Mapped[UUID] = mapped_column(_fk("posts.id"), primary_key=True)
+    views: Mapped[int] = mapped_column(Integer)
+    watch_time_ms: Mapped[int] = mapped_column(BigInteger)
+    completed: Mapped[int] = mapped_column(Integer)
 
 
 # --- Moderation ---

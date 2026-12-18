@@ -143,8 +143,14 @@ class Settings(BaseSettings):
     """API_UNCONFIRMED_TTL_HOURS: an account that must confirm and hasn't is erased after
     this long, its username freed. Accounts that existed before confirmation are never."""
 
+    anonymous_usage_days: int = Field(default=90, ge=1)
+    """API_ANONYMOUS_USAGE_DAYS: events and views of a device that has no account are
+    deleted after this many days, once summed up into daily totals (ADR 0061). Those of an
+    account stay as long as the account."""
+
     sweep_interval_s: int = Field(default=3600, ge=0)
-    """API_SWEEP_INTERVAL_S: how often that and the old codes are swept; 0 turns it off."""
+    """API_SWEEP_INTERVAL_S: how often that, the old codes and the old anonymous events and
+    views are swept; 0 turns it off."""
 
     apple_client_ids: str = ""
     """API_APPLE_CLIENT_IDS: what Apple's ID tokens must be made for, separated by commas:
