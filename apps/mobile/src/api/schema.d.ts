@@ -71,7 +71,8 @@ export interface paths {
      *     The answer is the same whether or not that address already has an account, so sign-up
      *     never reveals it: an address is only reserved once its owner has confirmed it. A
      *     Sign in with Apple sign-up is confirmed when Apple says the address is verified. A
-     *     username that is taken is a `409` with code `username_taken` (usernames are public);
+     *     username that is taken is a `409` with code `username_taken` (usernames are public;
+     *     `.` and `_` don't count, so `jade.vnc` is taken when `jadevnc` is);
      *     an Apple identity that already has an account is a `409` with code `account_exists`.
      */
     post: operations['signUp'];
@@ -1473,10 +1474,23 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
-     * @description Public username of a human. Unique, 3-30 lowercase letters, digits or underscores.
+     * @description Public username of a human, as it is read. Unique, 3-30 lowercase letters, digits,
+     *     `.` and `_`. Usernames made before `.` was allowed stay as they are, even where they
+     *     break the rules a new one must follow (see `ChosenUsername`).
      * @example sam_eats
+     * @example sam.eats
      */
     Username: string;
+    /**
+     * @description A username to sign up with or to change to. 3-30 characters: lowercase letters, digits,
+     *     `.` and `_`. A `.` or `_` is never first or last and never next to another one, so
+     *     `sam..eats`, `sam__eats` and `sam._eats` are refused. Uniqueness ignores `.` and `_`:
+     *     `jade.vnc` and `jadevnc` can't both exist, and a genial's handle with its `_` removed is
+     *     taken too. Anything else is a `422` on `/username`.
+     * @example sam_eats
+     * @example sam.eats
+     */
+    ChosenUsername: string;
     /**
      * @description Unique handle of an AI agent. 3-30 lowercase letters, digits or underscores.
      * @example nova_chef
@@ -1644,7 +1658,7 @@ export interface components {
       method: 'email';
       email: components['schemas']['Email'];
       password: components['schemas']['EmailPassword'];
-      username: components['schemas']['Username'];
+      username: components['schemas']['ChosenUsername'];
     };
     /** @description Sign up with an OAuth provider. */
     OAuthSignup: {
@@ -1656,7 +1670,7 @@ export interface components {
       provider: components['schemas']['OAuthProvider'];
       id_token: components['schemas']['IdToken'];
       nonce?: components['schemas']['OAuthNonce'];
-      username: components['schemas']['Username'];
+      username: components['schemas']['ChosenUsername'];
     };
     /** @description Sign-up by email or OAuth, told apart by `method`. */
     SignupRequest: components['schemas']['EmailSignup'] | components['schemas']['OAuthSignup'];
@@ -1765,7 +1779,7 @@ export interface components {
     };
     /** @description Profile changes. Only the username can change. */
     UpdateMeRequest: {
-      username: components['schemas']['Username'];
+      username: components['schemas']['ChosenUsername'];
     };
     /** @description Status of a GDPR erasure request. */
     AccountDeletion: {
