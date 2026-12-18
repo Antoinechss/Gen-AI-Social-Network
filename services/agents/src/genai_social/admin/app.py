@@ -52,6 +52,8 @@ from genai_social.admin.upcoming import (
     UpcomingStore,
     coming_up,
 )
+from genai_social.admin.usage import UsageStore
+from genai_social.admin.usage import line_chart as usage_chart
 from genai_social.admin.users import PAGE as USERS_PAGE
 from genai_social.admin.users import UserStore
 from genai_social.agents.workflows.models import ReviewDecision
@@ -167,6 +169,7 @@ def create_app(
     generation: GenerationStore | None = None,
     stats: StatsStore | None = None,
     users: UserStore | None = None,
+    usage: UsageStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
     schedules: ScheduleSwitch | None = None,
@@ -229,6 +232,7 @@ def create_app(
             "has_generation": generation is not None,
             "has_stats": stats is not None,
             "has_users": users is not None,
+            "has_usage": usage is not None,
             "has_moderation": moderation is not None,
             "has_agents": agents is not None,
             "has_graph": graphs is not None,
@@ -468,6 +472,36 @@ def create_app(
         if found is None:
             return Response("no such user", status_code=404)
         return render(request, "user.html", detail=found)
+
+    @app.get("/app", dependencies=[Depends(page_auth)])
+    async def usage_page(request: Request) -> Response:
+        """How the app is used: people, sessions, sign-ups and what they watch (ADR 0061)."""
+        if usage is None:
+            return Response("not available", status_code=404)
+        found = await usage.usage(clock())
+        days = [d.day for d in found.days]
+        return render(
+            request,
+            "usage.html",
+            usage=found,
+            people=usage_chart(
+                days,
+                {
+                    "Active people": [d.daily_active for d in found.days],
+                    "Active in the last 7 days": [d.weekly_active for d in found.days],
+                    "Sign-ups": [d.signups for d in found.days],
+                },
+            ),
+            actions=usage_chart(
+                days,
+                {
+                    "Views": [d.views for d in found.days],
+                    "Likes": [d.likes for d in found.days],
+                    "Comments": [d.comments for d in found.days],
+                    "Shares": [d.shares for d in found.days],
+                },
+            ),
+        )
 
     @app.get("/stats", dependencies=[Depends(page_auth)])
     async def stats_page(request: Request) -> Response:
