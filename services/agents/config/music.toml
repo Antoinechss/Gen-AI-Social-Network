@@ -156,6 +156,15 @@ high_from_bpm = 125.0
 calm_below_db = -16.0
 high_from_db = -11.0
 
+# A track whose beat analysis finds no strong section (no steady beat: slow hits, swells, free
+# tempo) is refused, except in these moods. Its level is read in 0.5 s blocks instead of bars, its
+# intro is its first `intro_s` seconds, and a video starts on a swell: a block at least `swell_db`
+# louder than the 2 s before it, biggest rise first. Its tempo counts no energy point.
+[bank.no_beat]
+moods = ["emotional", "suspense"]
+intro_s = 8.0
+swell_db = 6.0
+
 # The plan's story beat gives a mood when the plan names none.
 [bank.beats]
 action = "action"

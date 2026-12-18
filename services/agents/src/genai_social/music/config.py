@@ -135,8 +135,13 @@ class Energy(_Strict):
             )
         return self
 
-    def of(self, bpm: float, strong_db: float) -> str:
-        points = (bpm >= self.high_from_bpm) - (bpm < self.calm_below_bpm)
+    def of(self, bpm: float | None, strong_db: float) -> str:
+        """`bpm` None: a track without a steady beat, whose tempo counts no point."""
+        points = (
+            0
+            if bpm is None
+            else (bpm >= self.high_from_bpm) - (bpm < self.calm_below_bpm)
+        )
         points += (strong_db >= self.high_from_db) - (strong_db < self.calm_below_db)
         return "high" if points > 0 else "calm" if points < 0 else "medium"
 
@@ -147,6 +152,15 @@ def nearest_energies(energy: str) -> tuple[str, ...]:
     return tuple(
         sorted(ENERGIES, key=lambda e: (abs(ENERGIES.index(e) - at), ENERGIES.index(e)))
     )
+
+
+class NoBeat(_Strict):
+    """Tracks without a steady beat (no strong section on a beat grid): only these moods take
+    them, and their starts are swells, where the level rises after a quieter stretch."""
+
+    moods: tuple[str, ...]
+    intro_s: float = Field(ge=0)
+    swell_db: float = Field(gt=0)
 
 
 class Bank(_Strict):
@@ -164,6 +178,7 @@ class Bank(_Strict):
     room_s: float = Field(gt=0)
     silent_lufs: float
     energy: Energy
+    no_beat: NoBeat
     beats: dict[str, str]
     closest: dict[str, tuple[str, ...]]
     mix: BankMix
@@ -172,7 +187,7 @@ class Bank(_Strict):
     @model_validator(mode="after")
     def _names(self) -> "Bank":
         known = set(self.moods)
-        named = {self.intro_mood, *self.beats.values()}
+        named = {self.intro_mood, *self.beats.values(), *self.no_beat.moods}
         for mood, others in self.closest.items():
             named |= {mood, *others}
         if unknown := named - known:

@@ -38,7 +38,7 @@ def find_track(folder: Path, mood: str, config: Bank) -> Path:
         raise bank.Refused(f"no folder for the mood {mood!r} in {folder}")
     for path in sorted(p for p in mine[0].rglob("*.mp3") if not p.name.startswith(".")):
         try:
-            bank.analyse_file(path, config)
+            bank.analyse_file(path, config, mood)
         except bank.Refused:
             continue
         return path
@@ -53,7 +53,7 @@ def preview(
     say: Callable[[str], None] = print,
 ) -> MixReport:
     """Mixes `track` under `video` into `out`, and says what it did and what the QA found."""
-    found = bank.analyse_file(track, config)
+    found = bank.analyse_file(track, config, bank.mood_of(track, config))
     seconds = probe_seconds(video)
     cuts = scene_cuts(video)
     speech = (
@@ -67,14 +67,14 @@ def preview(
         f"video: {seconds:.1f} s, cuts at {', '.join(f'{c:.1f}' for c in cuts) or 'none found'}"
     )
     say(f"speech: {', '.join(f'{a:.1f}-{b:.1f} s' for a, b in speech) or 'none heard'}")
-    say(f"track: {track.name}, {found.bpm:.0f} BPM, {found.lufs:.1f} LUFS")
+    say(f"track: {track.name}, {found.tempo}, {found.lufs:.1f} LUFS")
     report = bankmix.mix_bank(
         video, track, out, track=found, cuts=cuts, timeline=[], speaks=bool(speech), config=config
     )  # fmt: skip
     say(
         f"music starts at {report.music_start_s:.1f} s of the track"
         + (
-            f", a strong bar on the cut at {report.cut_s:.1f} s"
+            f", a {'strong bar' if found.beat else 'swell'} on the cut at {report.cut_s:.1f} s"
             if report.cut_s is not None
             else ", no cut to land on"
         )
