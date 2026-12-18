@@ -10,6 +10,7 @@ from datetime import timedelta
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from platform_api.apple import AppleVerifier, RemoteAppleVerifier
 from platform_api.context import Services
 from platform_api.email.codes import EmailKeys
 from platform_api.email.fake import FakeSender
@@ -51,9 +52,10 @@ def create_app(
     settings: Settings | None = None,
     classifier: Classifier | None = None,
     mailer: EmailSender | None = None,
+    apple: AppleVerifier | None = None,
 ) -> FastAPI:
-    """Raises InvalidConfiguration if the settings can't work. `classifier` and `mailer`
-    replace the configured ones (tests)."""
+    """Raises InvalidConfiguration if the settings can't work. `classifier`, `mailer` and
+    `apple` replace the configured ones (tests)."""
     config = settings or get_settings()
     config.check()
     assert config.jwt_secret is not None  # checked just above
@@ -89,6 +91,8 @@ def create_app(
             {"spawn": config.moderation_spawn_timeout_s},
         )
     email_keys = EmailKeys.from_secret(config.jwt_secret)
+    if apple is None and config.apple_audiences:
+        apple = RemoteAppleVerifier(config.apple_audiences)
     sender = mailer
     if sender is None:
         if config.email_backend == "resend" and config.resend_api_key:
@@ -117,6 +121,7 @@ def create_app(
             moderator=moderator,
             mailer=sender,
             email_keys=email_keys,
+            apple=apple,
             spawn_links=spawn_links,
             files=(
                 MediaFiles(config.media_dir, config.thumbnail_dir) if local else None

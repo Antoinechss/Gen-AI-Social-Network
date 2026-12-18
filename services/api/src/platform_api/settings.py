@@ -146,6 +146,11 @@ class Settings(BaseSettings):
     sweep_interval_s: int = Field(default=3600, ge=0)
     """API_SWEEP_INTERVAL_S: how often that and the old codes are swept; 0 turns it off."""
 
+    apple_client_ids: str = ""
+    """API_APPLE_CLIENT_IDS: what Apple's ID tokens must be made for, separated by commas:
+    the app's bundle id, and `host.exp.Exponent` for Expo Go. Empty turns Sign in with
+    Apple off (`method: oauth` is refused with a 422)."""
+
     email_log_fake: bool = False
     """API_EMAIL_LOG_FAKE: the fake sender logs whole emails, codes included, so a
     developer can read them. Only scripts/dev-up.sh turns it on; never on a server."""
@@ -176,6 +181,10 @@ class Settings(BaseSettings):
 
     spawn_link_ttl_s: int = Field(default=600, gt=0)
     """How long a link to a candidate's file works (ADR 0015's short-lived links)."""
+
+    @property
+    def apple_audiences(self) -> tuple[str, ...]:
+        return tuple(i.strip() for i in self.apple_client_ids.split(",") if i.strip())
 
     def check(self) -> None:
         """Raise InvalidConfiguration if the API can't run with these settings."""
