@@ -136,11 +136,13 @@ export function GlassSurface({
   if (kind === 'blur') {
     return (
       <View testID="blur-surface" style={[styles.surface, shape, styles.clip, style]}>
-        <BlurView
-          intensity={strength === 'regular' ? PANEL_BLUR_INTENSITY : BLUR_INTENSITY}
-          tint={strength === 'regular' ? 'dark' : undefined}
-          style={StyleSheet.absoluteFill}
-        />
+        {visible ? (
+          <BlurView
+            intensity={strength === 'regular' ? PANEL_BLUR_INTENSITY : BLUR_INTENSITY}
+            tint={strength === 'regular' ? 'dark' : undefined}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
         {strength === 'regular' ? null : (
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.lighten]} />
         )}

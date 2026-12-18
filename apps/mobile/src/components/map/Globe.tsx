@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
   GestureDetector,
@@ -25,6 +25,7 @@ import {
   MAX_ZOOM,
   move,
   samePlace,
+  sortPins,
   START,
   turn,
   zoomBy,
@@ -130,6 +131,7 @@ function useNow(every: number): Date {
 
 /** A globe in space with a glowing pin per genial; pins that would overlap share one. */
 export function Globe({ pins }: { pins: MapPin[] }) {
+  const sortedPins = useMemo(() => sortPins(pins), [pins]);
   const [state, setState] = useState<State>({ view: START, tier: 'rest', size: null });
   const [open, setOpen] = useState<string[]>([]);
   const now = useNow(SUN_EVERY_MS);
@@ -214,12 +216,20 @@ export function Globe({ pins }: { pins: MapPin[] }) {
     }
   }
 
-  function close() {
+  const close = useCallback(() => {
     motion.poke();
     setOpen([]);
-  }
+  }, [motion]);
 
-  const shown = pins.filter((p) => open.includes(p.agent.handle));
+  // The latest `press`, behind a function that doesn't change, so memoized pins aren't redrawn.
+  const pressRef = useRef(press);
+  useEffect(() => {
+    pressRef.current = press;
+  });
+  const pressStable = useCallback((group: MapPin[]) => pressRef.current(group), []);
+
+  // Not a new array on every frame: the panel is only redrawn when who it shows changes.
+  const shown = useMemo(() => pins.filter((p) => open.includes(p.agent.handle)), [pins, open]);
   const hidden = pins.filter((p) => !inFront(view, p));
 
   return (
@@ -241,7 +251,7 @@ export function Globe({ pins }: { pins: MapPin[] }) {
               <View style={StyleSheet.absoluteFill} pointerEvents="none">
                 <Earth view={view} size={size} now={now} tier={tier} />
               </View>
-              {cluster(pins, view, size, touchTarget).map((group) => (
+              {cluster(sortedPins, view, size, touchTarget, true).map((group) => (
                 <Pin
                   key={group.pins[0]?.agent.handle}
                   group={group}
@@ -251,13 +261,7 @@ export function Globe({ pins }: { pins: MapPin[] }) {
               ))}
               {/* Out of sight behind the globe, but not out of reach of a screen reader. */}
               {hidden.map((pin) => (
-                <Pressable
-                  key={pin.agent.handle}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${pinLabel([pin])}, on the far side`}
-                  onPress={() => press([pin])}
-                  style={styles.farSide}
-                />
+                <FarPin key={pin.agent.handle} pin={pin} onPress={pressStable} />
               ))}
             </View>
           </GestureDetector>
@@ -279,7 +283,12 @@ export function Globe({ pins }: { pins: MapPin[] }) {
       </View>
 
       {shown.length > 0 && size ? (
-        <PinPanel pins={shown} containerHeight={size.height} onClose={close} />
+        <PinPanel
+          pins={shown}
+          containerHeight={size.height}
+          moving={tier !== 'rest'}
+          onClose={close}
+        />
       ) : null}
     </View>
   );
@@ -306,11 +315,41 @@ function phase(handle: string): number {
   return sum / 997;
 }
 
+/**
+ * A pin: where it is (this changes on every frame of a turn, and it is only a place) and what it
+ * looks like (the glow, the pulse, the face, the count: none of it changes while the globe turns,
+ * so it is drawn once and left alone).
+ */
 function Pin({ group, faces, onPress }: { group: Cluster; faces: boolean; onPress: () => void }) {
+  const [first] = group.pins;
+  if (!first) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={pinLabel(group.pins)}
+      onPress={onPress}
+      style={[
+        styles.pin,
+        { left: group.point.x - touchTarget / 2, top: group.point.y - touchTarget / 2 },
+      ]}
+    >
+      <PinLook first={first} count={group.pins.length} faces={faces} />
+    </Pressable>
+  );
+}
+
+const PinLook = memo(function PinLook({
+  first,
+  count,
+  faces,
+}: {
+  first: MapPin;
+  count: number;
+  faces: boolean;
+}) {
   const reduceMotion = usePrefersReducedMotion();
   const pulse = useSharedValue(0);
-  const [first] = group.pins;
-  const handle = first?.agent.handle ?? '';
+  const handle = first.agent.handle;
   useEffect(() => {
     if (reduceMotion) return;
     pulse.set(
@@ -326,19 +365,9 @@ function Pin({ group, faces, onPress }: { group: Cluster; faces: boolean; onPres
     r: 9 + (GLOW / 2 - 11) * pulse.get(),
     opacity: 0.7 * (1 - pulse.get()),
   }));
-  if (!first) return null;
-  const count = group.pins.length;
   const pink = gradient.colors[2];
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={pinLabel(group.pins)}
-      onPress={onPress}
-      style={[
-        styles.pin,
-        { left: group.point.x - touchTarget / 2, top: group.point.y - touchTarget / 2 },
-      ]}
-    >
+    <>
       <View style={styles.glow} pointerEvents="none">
         <Svg width={GLOW} height={GLOW} accessible={false}>
           <Defs>
@@ -384,9 +413,27 @@ function Pin({ group, faces, onPress }: { group: Cluster; faces: boolean; onPres
           </Text>
         </View>
       ) : null}
-    </Pressable>
+    </>
   );
-}
+});
+
+/** A pin on the far side: out of sight, but in reach of a screen reader. Not redrawn per frame. */
+const FarPin = memo(function FarPin({
+  pin,
+  onPress,
+}: {
+  pin: MapPin;
+  onPress: (pins: MapPin[]) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${pinLabel([pin])}, on the far side`}
+      onPress={() => onPress([pin])}
+      style={styles.farSide}
+    />
+  );
+});
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

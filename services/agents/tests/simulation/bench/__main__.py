@@ -19,7 +19,7 @@ Nothing is ever paid without --max-usd, and a call that would pass it is never s
 import argparse
 import asyncio
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -28,6 +28,7 @@ from typing import Any
 from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.schemas.persona import Persona
 from genai_social.spawn.fakes import FakeSpawnLLM
+from tests.simulation.bench import caching
 from tests.simulation.bench import characters as chars
 from tests.simulation.bench.crowd import plan_crowd
 from tests.simulation.bench.llm import BenchRecordingLLM, estimated, spent, total
@@ -154,6 +155,7 @@ async def dry_run(
     llm = BenchRecordingLLM()
     started = datetime.now(UTC)
     sim = new_sim(personas, days, seed, llm, llm)
+    llm.clock = sim.clock
     await sim.run_days(days)
     record = record_of(
         sim, name="dry", seed=seed, days=days, real=False, started_at=started
@@ -176,6 +178,8 @@ async def dry_run(
             "estimate; the lab's real runs cost about a third of their estimate)"
         ),
         f"To run it: the same command with --max-usd {suggested_cap(usd):.2f}",
+        "Prompt caching of the system prompt (ADR 0059), engine calls only:",
+        *caching.lines(llm.prompted),
     ]
     if sim.failures:
         lines += ["Failures:", *(f"  {f}" for f in sim.failures)]
@@ -197,7 +201,10 @@ async def real_run(
     *,
     progress: bool,
     judge: bool = True,
+    checkpoint: Callable[[RunRecord], object] = lambda _: None,
 ) -> RunRecord:
+    """`checkpoint` saves the record as soon as the days are over and again once judged, so
+    that nothing after it can lose what was paid for."""
     from genai_social.settings import get_settings
 
     key = get_settings().anthropic_api_key
@@ -208,10 +215,31 @@ async def real_run(
     llm = real_llm(personas, key, ledger)
     started = datetime.now(UTC)
     sim = new_sim(
-        personas, days, seed, llm, llm, progress=progress, over_cap=lambda: gate.refused
+        personas, days, seed, llm, llm, progress=progress, over_cap=lambda: over()
     )
-    await sim.run_days(days)
-    stopped = f"the cap of USD {max_usd} was reached" if gate.refused else None
+    reserve = Decimal(0)
+    if judge:
+        from tests.simulation.bench.judge import judge_reserve
+
+        reserve = judge_reserve(len(personas) * days * len(POST_HOURS), sim.clock)
+    days_cap = max_usd - reserve
+    if days_cap <= 0:
+        raise SystemExit(
+            f"the judge alone could cost USD {reserve:.2f}: raise --max-usd or pass --no-judge"
+        )
+    say(f"the days stop at USD {days_cap:.2f}, keeping USD {reserve:.2f} for the judge")
+
+    def over() -> bool:
+        return gate.refused or ledger.total >= days_cap
+
+    stopped = None
+    try:
+        await sim.run_days(days)
+    except Exception as error:  # noqa: BLE001 - what was made is still judged and saved
+        stopped = f"the run broke ({type(error).__name__}: {str(error)[:200]})"
+        say(stopped)
+    if stopped is None and over():
+        stopped = f"stopped at USD {ledger.total:.2f}, keeping USD {reserve:.2f} for the judge"
     record = record_of(
         sim,
         name="real",
@@ -221,12 +249,18 @@ async def real_run(
         started_at=started,
         stopped=stopped,
     )
-    if judge and not gate.refused:
+    checkpoint(record)
+    if judge:
         from tests.simulation.bench.judge import judge_run
 
-        record = await judge_run(record, llm)
+        record = await judge_run(record, llm, out=say)
+        checkpoint(record)
     record = record.model_copy(update={"costs": tuple(spent(ledger))})
     say(f"spent USD {ledger.total:.3f} of the cap of USD {max_usd}")
+    try:  # a report that fails must never lose what was paid for: the record comes first
+        say(caching.billed(ledger))
+    except Exception as error:  # noqa: BLE001
+        say(f"prompt cache: not measured ({type(error).__name__}: {error})")
     return record
 
 
@@ -417,6 +451,9 @@ def main(argv: list[str] | None = None) -> int:
             args.max_usd,
             progress=args.progress,
             judge=not args.no_judge,
+            checkpoint=lambda r: r.save(
+                args.out / f"{r.started_at:%Y%m%d-%H%M%S}-unsaved"
+            ),
         )
     )
     print(save(record, args.out))

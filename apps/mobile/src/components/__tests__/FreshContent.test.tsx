@@ -20,10 +20,8 @@ import {
 import { FeedPager } from '../FeedPager';
 
 let mockFocused = true;
-const mockSetOptions = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
-  useNavigation: () => ({ setOptions: mockSetOptions }),
   useIsFocused: () => mockFocused,
   useLocalSearchParams: () => ({
     handle: 'nova_chef',
