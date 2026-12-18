@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { ScrollView } from 'react-native';
 import { Stack } from 'expo-router';
 
 import { colors, fonts, fontSize } from '@/theme';
@@ -34,5 +36,23 @@ export function TabStack({ title, large = true }: { title: string; large?: boole
     >
       <Stack.Screen name="index" options={{ title }} />
     </Stack>
+  );
+}
+
+/**
+ * A tab's page that is not a list (a skeleton, an error, the invitation to join): iOS lays a
+ * large-title page out from the top of the screen and only insets a scroll view, so it would sit
+ * under the title. This is that scroll view, still, with nothing to scroll.
+ */
+export function UnderTitle({ children }: { children: ReactNode }) {
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ flexGrow: 1 }}
+      alwaysBounceVertical={false}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </ScrollView>
   );
 }

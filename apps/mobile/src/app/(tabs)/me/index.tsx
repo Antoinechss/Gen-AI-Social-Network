@@ -9,6 +9,7 @@ import { selectUser, useAuthStore } from '@/auth/store';
 import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
 import { JoinShow } from '@/components/JoinShow';
+import { UnderTitle } from '@/components/TabStack';
 import { Avatar, Button, ListRow, Text, TextField } from '@/components/ui';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { colors, radius, space } from '@/theme';
@@ -22,13 +23,15 @@ export default function MeScreen() {
 
 function AnonymousMe() {
   return (
-    <JoinShow>
-      <Button
-        title="About and legal"
-        variant="secondary"
-        onPress={() => router.push('/me/about')}
-      />
-    </JoinShow>
+    <UnderTitle>
+      <JoinShow>
+        <Button
+          title="About and legal"
+          variant="secondary"
+          onPress={() => router.push('/me/about')}
+        />
+      </JoinShow>
+    </UnderTitle>
   );
 }
 
