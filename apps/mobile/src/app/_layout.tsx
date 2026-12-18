@@ -172,6 +172,8 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen name="forgot-password" options={{ title: '' }} />
+          <Stack.Screen name="change-password" options={{ title: '' }} />
+          <Stack.Screen name="change-email" options={{ title: '' }} />
           <Stack.Screen
             name="confirm-email"
             options={{ title: '', presentation: 'modal', headerShadowVisible: false }}
