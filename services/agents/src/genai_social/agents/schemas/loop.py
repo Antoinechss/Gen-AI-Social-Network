@@ -12,6 +12,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    ValidationInfo,
     computed_field,
     field_validator,
     model_validator,
@@ -22,6 +23,20 @@ from genai_social.agents.schemas.persona import Persona, Ratio
 from genai_social.agents.schemas.shared import VoiceProfile
 
 MediaType = Literal["image", "video"]
+MomentKind = Literal["good", "tender", "boring", "proud", "difficult", "funny"]
+"""What sort of moment a post is (ADR 0055). A life has all of them."""
+MomentEnding = Literal["laughter", "success", "setback", "warmth", "calm", "open"]
+"""How a post ended: what code compares, to see an ending coming back again."""
+MusicMood = Literal[
+    "party", "sunny", "funny", "romantic", "suspense", "emotional", "action"
+]
+"""The mood of the music under a video (ADR 0057): the bank's folders (config/music.toml)."""
+MOMENT_KEY = "moment"
+"""Validation context of PostPlan: a new plan says what kind of moment it is and how it ends.
+Recorded plans, from before, decode without."""
+LOOKING_BACK_KEY = "looking_back"
+"""Validation context of PostPlan: the genial has posts behind it, so it says what it has been
+repeating before it plans."""
 AspectRatio = Literal["1:1", "4:5", "9:16", "16:9"]
 Count = Annotated[int, Field(ge=0)]
 
@@ -137,10 +152,10 @@ class Reflection(BaseModel):
         min_length=1, description="Key takeaways from recent performance; at least one."
     )
     what_worked: tuple[str, ...] = Field(
-        default=(), description="Choices that drove engagement and should be repeated."
+        default=(), description="Choices that drove engagement."
     )
     what_failed: tuple[str, ...] = Field(
-        default=(), description="Choices that underperformed and should be avoided."
+        default=(), description="Choices that underperformed."
     )
 
 
@@ -152,6 +167,12 @@ class PostPlan(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    looking_back: str = Field(
+        default="",
+        description=(
+            "First, one line: what have I repeated, and what do I feel like doing?"
+        ),
+    )
     format: MediaType = Field(description="Media type to produce.")
     topic: str = Field(description="Subject of the post, within the persona's niche.")
     angle: str = Field(description="Specific take or perspective on the topic.")
@@ -180,7 +201,24 @@ class PostPlan(BaseModel):
     )
     beat: Literal["action", "mishap", "encounter", "reveal", "reflection"] = Field(
         default="action",
-        description="Kind of moment: action, mishap, encounter, reveal or reflection.",
+        description="What the scene is: action, mishap, encounter, reveal or reflection.",
+    )
+    music: MusicMood | None = Field(
+        default=None,
+        description="Video only: the mood of the music under it, from what happens in it.",
+    )
+    kind: MomentKind | None = Field(
+        default=None, description="What sort of moment this post is."
+    )
+    mood: str = Field(
+        default="", description="The mood of the post, in one or two words."
+    )
+    place: str = Field(default="", description="Where it happens, in a few words.")
+    people: tuple[str, ...] = Field(
+        default=(), description="Who is in it besides you, as short names."
+    )
+    ending: MomentEnding | None = Field(
+        default=None, description="How the moment ends."
     )
 
     features: tuple[str, ...] = Field(
@@ -202,6 +240,22 @@ class PostPlan(BaseModel):
         if len(set(lowered)) != len(lowered):
             raise ValueError("hashtags must be unique (case-insensitive)")
         return value
+
+    @model_validator(mode="after")
+    def _check_own_life(self, info: ValidationInfo) -> Self:
+        context = info.context or {}
+        if context.get(MOMENT_KEY) and (
+            self.kind is None or self.ending is None or not self.mood.strip()
+        ):
+            raise ValueError(
+                "kind, mood and ending are required: say what the moment is"
+            )
+        if context.get(LOOKING_BACK_KEY) and not self.looking_back.strip():
+            raise ValueError(
+                "looking_back is required: what have I been repeating, and what do I "
+                "feel like doing now?"
+            )
+        return self
 
 
 # --- Generate ---

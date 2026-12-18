@@ -66,7 +66,7 @@ class ContinuityCheck(DepsStep):
                 f"Home: {f'{home.city}, {home.country}. ' if home else ''}{module.home_setting}\n"
                 f"Past life events: {list(events)}\n"
                 f"Your earlier posts: {earlier}\n"
-                f"Plan (JSON):\n{plan.model_dump_json(exclude={'rationale'})}"
+                f"Plan (JSON):\n{plan.model_dump_json(exclude={'rationale', 'looking_back'})}"
             ),
             output_type=ContinuityVerdict,
         )

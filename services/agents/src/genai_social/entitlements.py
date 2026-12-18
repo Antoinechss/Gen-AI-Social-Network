@@ -140,6 +140,27 @@ class Standing:
     last_try: datetime | None
     """When it last claimed, released claims included: a run that was dropped doesn't make
     it try again at once."""
+    retry: bool = False
+    """Its latest post run was lost a few hours ago and has not had its second try: that one
+    doesn't wait for the posts to be spread over the day (ADR 0056)."""
+
+
+RETRY_HOURS = 6
+"""A lost post is planned again once, if it was lost this recently."""
+
+
+def lost_post_retry(runs: Sequence[tuple[str, datetime]], now: datetime) -> bool:
+    """`runs`: the outcome and end of a genial's latest post runs, newest first. The newest was
+    lost (dropped) not long ago, and the one before it was not a lost one just before it: a
+    lost post gets one more try, never a loop."""
+    if not runs or runs[0][0] != "dropped":
+        return False
+    lost_at = runs[0][1]
+    if now - lost_at > timedelta(hours=RETRY_HOURS):
+        return False
+    if len(runs) > 1 and runs[1][0] == "dropped":
+        return lost_at - runs[1][1] > timedelta(hours=RETRY_HOURS)
+    return True
 
 
 def posts_per_day(standing: Standing) -> int:
@@ -167,7 +188,7 @@ def due(standing: Standing, now: datetime, window: tuple[int, int]) -> bool:
     Sparks credit goes at the next free slot, so within a day of its purchase."""
     if standing.left <= 0 or not in_window(now, window):
         return False
-    if standing.last_try is None:
+    if standing.last_try is None or standing.retry:
         return True
     slot = timedelta(hours=window_hours(window) / posts_per_day(standing))
     return now - standing.last_try >= slot

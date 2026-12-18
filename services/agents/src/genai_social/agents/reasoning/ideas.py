@@ -6,6 +6,7 @@ keeps its id in the memory of being published (`refs`), which is how the next pl
 """
 
 import logging
+import re
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -21,6 +22,34 @@ AUDIENCE_DAYS = 7
 IDEA_DAYS = 3
 """An idea older than this is let go."""
 HISTORY_DAYS = 21
+CROWD = 2
+"""An idea this many people raised comes before everything but the owner's nudge: a post
+about it within 2 days (ADR 0056)."""
+_CRAVING = re.compile(
+    r"catch\s?-?phrase|tag\s?-?line|trade\s?-?mark|signature|\btics?\b|\bmotto\b|"
+    r"\b(?:say|shout|yell|scream|chant)\w*\b.{0,30}\bagain\b|\bwhere\b.{0,30}\b(?:is|are|went|gone)\b|what happened to\b",
+    re.IGNORECASE,
+)
+"""What asks for the genial's old self back: a catchphrase, a tic, an object, a question about
+the past. It is no idea for a post."""
+
+
+def asks_for_dropped(signal: AudienceSignal, dropped: Sequence[str]) -> bool:
+    """Whether an idea asks for what the character file dropped (ADR 0056): a catchphrase,
+    a tic, a signature object. The owner's nudge is never checked: it passes."""
+    text = f"{signal.theme} {signal.text}"
+    if _CRAVING.search(text):
+        return True
+    words = set(re.findall(r"[a-z']+", text.casefold()))
+    for phrase in dropped:
+        found = re.findall(r"[a-z']+", phrase.casefold())
+        if found and found[-1] in words:
+            return True
+    return False
+
+
+def people_behind(signal: AudienceSignal, authors: dict[UUID, str]) -> int:
+    return len({authors[i] for i in signal.comment_ids if i in authors})
 
 
 def published_posts(events: Sequence[MemoryEvent]) -> list[MemoryEvent]:
@@ -58,7 +87,10 @@ def choose_idea(
 
 
 async def next_idea_from_comments(
-    deps: PipelineDeps, persona_id: UUID, now: datetime
+    deps: PipelineDeps,
+    persona_id: UUID,
+    now: datetime,
+    dropped: Sequence[str] = (),
 ) -> IdeaHint | None:
     """Never fails the plan: a post is not lost over an idea."""
     story = deps.story
@@ -68,6 +100,7 @@ async def next_idea_from_comments(
         signals = await story.signals_since(
             persona_id, (now - timedelta(days=IDEA_DAYS)).date()
         )
+        signals = tuple(s for s in signals if not asks_for_dropped(s, dropped))
         if not signals:
             return None
         events = await story.events_since(
@@ -93,6 +126,11 @@ async def next_idea_from_comments(
         rules.crowd_people,
         rules.every,
     )
-    return (
-        IdeaHint(id=idea.signal_id, theme=idea.theme, text=idea.text) if idea else None
+    if idea is None:
+        return None
+    return IdeaHint(
+        id=idea.signal_id,
+        theme=idea.theme,
+        text=idea.text,
+        people=people_behind(idea, authors),
     )

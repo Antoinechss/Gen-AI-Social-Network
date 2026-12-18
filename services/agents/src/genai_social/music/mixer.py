@@ -18,6 +18,7 @@ import math
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 from genai_social.music.audio import (
     AudioError,
@@ -67,6 +68,10 @@ class MixReport:
     checks: dict[str, Check] = field(default_factory=dict)
     speech: list[tuple[float, float]] = field(default_factory=list)
     silent: list[tuple[float, float]] = field(default_factory=list)
+    music_start_s: float | None = None
+    """Bank mixes: where in the track the video's first frame plays."""
+    cut_s: float | None = None
+    """Bank mixes: the cut where a strong beat lands (None: no spoken part, or no cut after it)."""
 
     def failures(self) -> list[str]:
         return [
@@ -359,20 +364,32 @@ def _mix_once(
             f"<= {qa.true_peak_max_db}",
         )
         if speaks:
-            _speech_checks(report, stems, detected, gain, config)
+            speech_checks(
+                report, stems, detected, gain, config.qa, config.mix.speech_db
+            )
         report.ok = all(c.ok for c in report.checks.values())
         return report
 
 
-def _speech_checks(
+class SpeechQa(Protocol):
+    """The limits both mixes (the generated pool's and the bank's) are checked against."""
+
+    mean_separation_db: float
+    worst5_separation_db: float
+    worst_separation_db: float
+    duck_depth_db: float
+    min_speaking_windows: int
+
+
+def speech_checks(
     report: MixReport,
     stems: dict[str, Path],
     detected: list[tuple[float, float]],
     gain: float,
-    config: MusicConfig,
+    qa: SpeechQa,
+    speech_db: float,
 ) -> None:
     """The voice against the music over the 400 ms windows where she speaks."""
-    qa = config.qa
     voice, music, prep = (
         decode_mono(stems[k], RATE) for k in ("voice", "music", "prep")
     )
@@ -382,7 +399,7 @@ def _speech_checks(
         frame_db(prep, RATE, HOP_S),
     )
     n = min(len(vdb), len(mdb), len(pdb))
-    threshold = config.mix.speech_db + gain
+    threshold = speech_db + gain
     speech = [
         i
         for i in range(n)
@@ -426,4 +443,4 @@ def _speech_checks(
         report.checks["duck depth in speech (dB)"] = Check(0.0, False, "not measurable")
 
 
-__all__ = ["AudioError", "Check", "MixReport", "Shot", "mix"]
+__all__ = ["AudioError", "Check", "MixReport", "Shot", "mix", "speech_checks"]
