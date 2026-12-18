@@ -28,6 +28,7 @@ from typing import Any
 from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.schemas.persona import Persona
 from genai_social.spawn.fakes import FakeSpawnLLM
+from tests.simulation.bench import caching
 from tests.simulation.bench import characters as chars
 from tests.simulation.bench.crowd import plan_crowd
 from tests.simulation.bench.llm import BenchRecordingLLM, estimated, spent, total
@@ -154,6 +155,7 @@ async def dry_run(
     llm = BenchRecordingLLM()
     started = datetime.now(UTC)
     sim = new_sim(personas, days, seed, llm, llm)
+    llm.clock = sim.clock
     await sim.run_days(days)
     record = record_of(
         sim, name="dry", seed=seed, days=days, real=False, started_at=started
@@ -176,6 +178,8 @@ async def dry_run(
             "estimate; the lab's real runs cost about a third of their estimate)"
         ),
         f"To run it: the same command with --max-usd {suggested_cap(usd):.2f}",
+        "Prompt caching of the system prompt (ADR 0059), engine calls only:",
+        *caching.lines(llm.prompted),
     ]
     if sim.failures:
         lines += ["Failures:", *(f"  {f}" for f in sim.failures)]
@@ -227,6 +231,7 @@ async def real_run(
         record = await judge_run(record, llm)
     record = record.model_copy(update={"costs": tuple(spent(ledger))})
     say(f"spent USD {ledger.total:.3f} of the cap of USD {max_usd}")
+    say(caching.billed(ledger))
     return record
 
 

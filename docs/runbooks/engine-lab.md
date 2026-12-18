@@ -5,6 +5,9 @@ the server, a database or any media. It runs the real posting, reply and reflect
 workflows (`services/agents/tests/simulation/`) and writes one page per genial to read:
 the replies, what entered memory, the story's changes and the planned posts.
 
+For several genials at once with a synthetic crowd, a scorecard, a judge and a play
+mode, use the engine bench (docs/runbooks/engine-bench.md).
+
 Run everything from `services/agents`.
 
 ## 1. Dry run (free)

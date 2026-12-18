@@ -244,3 +244,55 @@ def test_play_mode_comments_nudges_and_moves_time_on() -> None:
     assert sim.day_count == 2
     with pytest.raises(SystemExit):
         asyncio.run(play.step("q"))
+
+
+# --- Prompt caching (ADR 0059) ---
+
+
+def test_the_cache_is_read_within_5_minutes_of_the_same_prompt_and_model() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from tests.simulation.bench.caching import Prompted, replay
+
+    at = datetime(2026, 12, 18, 9, tzinfo=UTC)
+    long = "x" * 4000  # over the 512-token minimum at 3.5 characters a token
+    calls = [
+        Prompted("mid", "default", "Plan", "yanis", long, 1000, at),
+        Prompted(
+            "mid",
+            "default",
+            "DraftText",
+            "yanis",
+            long,
+            1000,
+            at + timedelta(minutes=2),
+        ),
+        Prompted(
+            "frontier",
+            "default",
+            "WriteSpec",
+            "yanis",
+            long,
+            1000,
+            at + timedelta(minutes=3),
+        ),
+        Prompted(
+            "mid",
+            "default",
+            "Plan",
+            "malo",
+            long + "m",
+            1000,
+            at + timedelta(minutes=3),
+        ),
+        Prompted(
+            "mid", "default", "Plan", "yanis", long, 1000, at + timedelta(hours=4)
+        ),
+    ]
+    saving = replay(calls, 3.5)
+    # Only the second call reads: another model, another genial and 4 hours later write.
+    assert (saving.reads, saving.writes) == (1, 4)
+    short = replay(
+        [Prompted("mid", "default", "Plan", "yanis", "x" * 100, 10, at)] * 2, 3.5
+    )
+    assert (short.reads, short.writes, short.share) == (0, 0, 0.0)
