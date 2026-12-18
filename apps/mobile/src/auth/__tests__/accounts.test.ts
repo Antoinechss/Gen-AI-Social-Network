@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
+import { loadRecent, rememberGenial } from '@/lib/recentSearches';
 import { mockFetch, problem, resetAuth, route, userSession } from '@/test/utils';
 
 import { logIn, signOut, signOutAll, switchAccount } from '../session';
@@ -152,6 +153,34 @@ describe('switchAccount', () => {
 });
 
 describe('signing out', () => {
+  const livia = { handle: 'livia', name: 'Livia', avatar: null };
+
+  it('forgets what the account searched for, and keeps the other account’s', async () => {
+    await twoAccounts();
+    await rememberGenial(sam.user.id, livia);
+    await rememberGenial(kai.user.id, livia);
+    mockFetch((req) =>
+      route(req) === 'POST /auth/logout' ? { status: 204 } : refreshAs(kai, 'kai2'),
+    );
+
+    await signOut();
+
+    await expect(loadRecent(sam.user.id)).resolves.toEqual([]);
+    await expect(loadRecent(kai.user.id)).resolves.toEqual([livia]);
+  });
+
+  it('forgets every account’s searches when signing out of all', async () => {
+    await twoAccounts();
+    await rememberGenial(sam.user.id, livia);
+    await rememberGenial(kai.user.id, livia);
+    mockFetch((req) => (route(req) === 'POST /auth/logout' ? { status: 204 } : anonymous));
+
+    await signOutAll();
+
+    await expect(loadRecent(sam.user.id)).resolves.toEqual([]);
+    await expect(loadRecent(kai.user.id)).resolves.toEqual([]);
+  });
+
   it('signs out only the current account, and continues as the other', async () => {
     await twoAccounts();
     const { requests } = mockFetch((req) =>

@@ -15,11 +15,21 @@ import { colors, fonts, fontSize } from '@/theme';
  * view for it, so everything above the list would sit under the title. A plain header keeps
  * the page below it.
  */
-export function TabStack({ title, large = true }: { title: string; large?: boolean }) {
+export function TabStack({
+  title,
+  large = true,
+  header = true,
+}: {
+  title: string;
+  large?: boolean;
+  /** `false` when the page draws its own title (Explore: a title and a search field that stay). */
+  header?: boolean;
+}) {
   return (
     <Stack
       screenOptions={{
         // The title is large and shrinks as the page scrolls (iOS; Android keeps its header).
+        headerShown: header,
         headerLargeTitle: large,
         headerLargeTitleShadowVisible: false,
         headerLargeStyle: { backgroundColor: colors.bg.base },

@@ -1,4 +1,5 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 
 import ActivityScreen from '@/app/(tabs)/activity';
 import ExploreScreen from '@/app/(tabs)/explore';
@@ -12,6 +13,7 @@ import {
 } from '@/test/utils';
 
 import { useSearchAgents, useTrendingPosts } from '@/api/hooks/explore';
+import { loadRecent, rememberGenial } from '@/lib/recentSearches';
 
 const mockSetOptions = jest.fn();
 jest.mock('expo-router', () => ({
@@ -61,21 +63,45 @@ beforeEach(() => {
   resetAuth(userSession);
 });
 
-describe('Explore under its large title', () => {
-  it('has the system search bar, called “Search genials”, always showing', async () => {
+const livia = {
+  handle: 'livia',
+  display_name: 'Livia',
+  niche: 'food',
+  avatar_url: null,
+  is_ai_agent: true,
+};
+
+function searchIs(items: unknown[]) {
+  jest.mocked(useSearchAgents).mockReturnValue({
+    isPending: false,
+    isError: false,
+    data: { pages: [{ items, next_cursor: null }], pageParams: [undefined] },
+  } as never);
+}
+
+const field = () => screen.getByLabelText('Search genials');
+async function type(text: string) {
+  await fireEvent.changeText(field(), text);
+  await act(async () => void (await new Promise((done) => setTimeout(done, 400))));
+}
+
+describe('Explore: a title and a search field that stay', () => {
+  beforeEach(() => {
     jest.mocked(useTrendingPosts).mockReturnValue({ isPending: true, data: undefined } as never);
-    await show(<ExploreScreen />);
-    const options = mockSetOptions.mock.lastCall?.[0].headerSearchBarOptions;
-    expect(options).toMatchObject({ placeholder: 'Search genials', hideWhenScrolling: false });
+    jest.mocked(useSearchAgents).mockReturnValue({ isPending: true } as never);
   });
 
-  it('keeps a large title that shrinks, now the grid is the scroll view', async () => {
+  it('draws its own title, so the system header is off and nothing collapses', async () => {
     await render(<ExploreLayout />);
-    expect(mockStackOptions.headerLargeTitle).toBe(true);
+    expect(mockStackOptions.headerShown).toBe(false);
+    await show(<ExploreScreen />);
+    expect(screen.getByRole('header', { name: 'Explore' })).toBeTruthy();
+    expect(field().props.placeholder).toBe('Search genials');
+    // Not the system's bar: nothing is put in the header.
+    expect(mockSetOptions).not.toHaveBeenCalled();
   });
 
   it('shows the map and Marketplace rows above the grid, while it loads and when it failed', async () => {
-    jest.mocked(useTrendingPosts).mockReturnValue({ isPending: true, data: undefined } as never);
     const view = await show(<ExploreScreen />);
     expect(screen.getByText('Where the genials are')).toBeTruthy();
     expect(screen.getByText('Marketplace')).toBeTruthy();
@@ -96,20 +122,90 @@ describe('Explore under its large title', () => {
     expect(screen.getByText('Marketplace')).toBeTruthy();
   });
 
-  it('lets iOS inset the grid under the title and the search bar', async () => {
-    jest.mocked(useTrendingPosts).mockReturnValue({ isPending: true, data: undefined } as never);
+  it('searches with what is typed', async () => {
     await show(<ExploreScreen />);
-    expect(screen.getByTestId('grid').props.contentInsetAdjustmentBehavior).toBe('automatic');
+    await type('nova');
+    expect(useSearchAgents).toHaveBeenLastCalledWith('nova');
   });
 
-  it('searches with what is typed in the system bar', async () => {
-    jest.mocked(useTrendingPosts).mockReturnValue({ isPending: true, data: undefined } as never);
-    jest.mocked(useSearchAgents).mockReturnValue({ isPending: true } as never);
+  it('clears what is typed with the ✕, and with Cancel when it has the keyboard', async () => {
     await show(<ExploreScreen />);
-    const options = mockSetOptions.mock.lastCall?.[0].headerSearchBarOptions;
-    await act(async () => options.onChangeText({ nativeEvent: { text: 'nova' } }));
-    await act(async () => void (await new Promise((done) => setTimeout(done, 400))));
-    expect(useSearchAgents).toHaveBeenLastCalledWith('nova');
+    await type('nova');
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(field().props.value).toBe('');
+
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await fireEvent(field(), 'focus');
+    await type('no');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(field().props.value).toBe('');
+    // It puts the keyboard away (the test renderer has no keyboard to send the event).
+    await fireEvent(field(), 'blur');
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  });
+});
+
+describe('recent searches', () => {
+  beforeEach(() => {
+    jest.mocked(useTrendingPosts).mockReturnValue({ isPending: true, data: undefined } as never);
+    jest.mocked(router.push).mockClear();
+  });
+
+  it('remembers a genial opened from the results, and lists it when the field is focused and empty', async () => {
+    searchIs([livia]);
+    await show(<ExploreScreen />);
+    await fireEvent(field(), 'focus');
+    expect(screen.getByText('Genials you search for show up here.')).toBeTruthy();
+
+    await type('liv');
+    await fireEvent.press(screen.getByText('Livia'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/agents/[handle]',
+      params: { handle: 'livia' },
+    });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    await waitFor(() => expect(screen.getByText('Recent')).toBeTruthy());
+    expect(screen.getByText('@livia')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Livia from recent searches' })).toBeTruthy();
+  });
+
+  it('is not shown before the field has the keyboard', async () => {
+    await rememberGenial('11111111-1111-4111-8111-111111111111', {
+      handle: 'livia',
+      name: 'Livia',
+      avatar: null,
+    });
+    await show(<ExploreScreen />);
+    expect(screen.queryByText('Recent')).toBeNull();
+  });
+
+  it('opens a recent one, removes one, and clears all', async () => {
+    const owner = userSession.kind === 'user' ? userSession.user.id : '';
+    await rememberGenial(owner, { handle: 'livia', name: 'Livia', avatar: null });
+    await rememberGenial(owner, { handle: 'noah', name: 'Noah', avatar: null });
+    await show(<ExploreScreen />);
+    await fireEvent(field(), 'focus');
+    await waitFor(() => expect(screen.getByText('Recent')).toBeTruthy());
+    // Newest first.
+    const handles = screen.getAllByText(/^@/).map((n) => n.props.children);
+    expect(handles).toEqual(['@noah', '@livia']);
+
+    await fireEvent.press(screen.getByText('Livia'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/agents/[handle]',
+      params: { handle: 'livia' },
+    });
+
+    await fireEvent(field(), 'focus');
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove Noah from recent searches' }));
+    await waitFor(() => expect(screen.queryByText('Noah')).toBeNull());
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear all' }));
+    await waitFor(() =>
+      expect(screen.getByText('Genials you search for show up here.')).toBeTruthy(),
+    );
+    await expect(loadRecent(owner)).resolves.toEqual([]);
   });
 });
 
