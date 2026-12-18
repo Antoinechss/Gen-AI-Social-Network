@@ -4,6 +4,8 @@
       Write the genials' character files from the owner's forms (the real spawn text
       step, no media). Without --max-usd: a dry run that says what it would cost.
       --fake writes canned files instead, free, to try the bench.
+  page FOLDER
+      Write a saved run's page again (after a change to the page or the scorecard).
   run [--round N | --genials a,b,c] [--days N] [--seed N] [--fake-characters]
       [--max-usd USD] [--progress]
       A seeded run of N days with the crowd. Without --max-usd: a dry run on the canned
@@ -25,7 +27,8 @@ from genai_social.spawn.fakes import FakeSpawnLLM
 from tests.simulation.bench import characters as chars
 from tests.simulation.bench.crowd import plan_crowd
 from tests.simulation.bench.llm import BenchRecordingLLM, estimated, spent, total
-from tests.simulation.bench.record import CostLine, RunRecord, record_of
+from tests.simulation.bench.output import write_outputs
+from tests.simulation.bench.record import CostLine, RunRecord, load_record, record_of
 from tests.simulation.bench.sim import ENGAGEMENT_HOURS, POST_HOURS, BenchSimulation
 from tests.simulation.lab import load_persona
 from tests.simulation.lab_form import load_form
@@ -224,10 +227,12 @@ async def real_run(
 
 
 def save(record: RunRecord, out: Path) -> Path:
+    """Save the run, write its page, and print its scorecard."""
     stamp = f"{record.started_at:%Y%m%d-%H%M%S}"
     kind = "real" if record.real else "dry"
     folder = out / f"{stamp}-{kind}-{record.key()}"
     record.save(folder)
+    print("\n".join(write_outputs(record, folder, out)))
     return folder
 
 
@@ -253,7 +258,15 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--max-usd", type=Decimal)
     run.add_argument("--out", type=Path, default=RUNS)
     run.add_argument("--progress", action="store_true")
+    page = commands.add_parser("page", help="write a saved run's page again")
+    page.add_argument("folder", type=Path)
     args = parser.parse_args(argv)
+
+    if args.command == "page":
+        record = load_record(args.folder)
+        print("\n".join(write_outputs(record, args.folder, args.folder.parent)))
+        print(args.folder / "page.html")
+        return 0
 
     if args.command == "characters":
         names = args.names or chars.form_names()
