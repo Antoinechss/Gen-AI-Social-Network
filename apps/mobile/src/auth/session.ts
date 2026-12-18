@@ -42,6 +42,12 @@ async function applySession(session: StoredSession): Promise<StoredSession> {
   return session;
 }
 
+/** A kept account's session ended: say so in the list (see `AccountEntry.expired`). */
+async function expireAccount(id: string): Promise<void> {
+  await tokenStorage.markAccountExpired(id);
+  await syncAccounts();
+}
+
 /** Reads the kept accounts into the store, for the screens that list them. */
 async function syncAccounts(): Promise<void> {
   useAuthStore.getState().setAccounts(await tokenStorage.loadAccounts());
@@ -111,6 +117,9 @@ async function doRefresh(): Promise<string | null> {
     return (await applySession(next)).accessToken;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
+      // Its session ended (say, its password was changed on another phone): the phone carries on
+      // as a visitor, and the account waits in the sheet to sign in again.
+      if (current.kind === 'user') await expireAccount(current.user.id);
       return (await startAnonymousSession()).accessToken;
     }
     console.warn('Token refresh failed', error);
@@ -211,16 +220,25 @@ export async function switchAccount(id: string): Promise<SwitchResult> {
   const current = useAuthStore.getState().session;
   if (current?.kind === 'user' && current.user.id === id) return 'switched';
   const target = await tokenStorage.loadAccount(id);
-  if (!target) return 'expired';
+  if (!target) {
+    await expireAccount(id);
+    return 'expired';
+  }
   let next: StoredSession;
   try {
     const data = await unwrap(
       authApi.POST('/auth/refresh', { body: { refresh_token: target.refreshToken } }),
     );
-    if (data.kind !== 'user') return 'expired';
+    if (data.kind !== 'user') {
+      await expireAccount(id);
+      return 'expired';
+    }
     next = userSession(data.tokens, data.user);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return 'expired';
+    if (error instanceof ApiError && error.status === 401) {
+      await expireAccount(id);
+      return 'expired';
+    }
     console.warn('Switching account failed', error);
     return 'failed';
   }

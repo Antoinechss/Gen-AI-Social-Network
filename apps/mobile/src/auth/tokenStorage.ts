@@ -22,6 +22,11 @@ export const MAX_ACCOUNTS = 10;
 export interface AccountEntry {
   id: string;
   username: string;
+  /**
+   * Its session ended (a password change or reset elsewhere, or it ran out): the sheet says to
+   * sign in again. The account stays in the list; signing in clears this.
+   */
+  expired?: boolean;
 }
 
 // The accounts: a list (ids and usernames) and, per account, its own tokens. All in SecureStore,
@@ -83,6 +88,16 @@ export async function saveAccount(session: Extract<StoredSession, { kind: 'user'
     SecureStore.setItemAsync(accountKey(id, 'refresh'), session.refreshToken),
     SecureStore.setItemAsync(ACCOUNTS_KEY, JSON.stringify([{ id, username }, ...others])),
   ]);
+}
+
+/** Marks a kept account as signed out: kept in the list, to sign in again from the sheet. */
+export async function markAccountExpired(id: string): Promise<void> {
+  const accounts = await loadAccounts();
+  if (!accounts.some((a) => a.id === id)) return;
+  await SecureStore.setItemAsync(
+    ACCOUNTS_KEY,
+    JSON.stringify(accounts.map((a) => (a.id === id ? { ...a, expired: true } : a))),
+  );
 }
 
 /** One kept account's session, or null if it isn't kept (or its tokens are gone). */
