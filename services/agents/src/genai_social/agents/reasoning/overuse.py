@@ -12,6 +12,8 @@ MAX_FEATURES = 8
 """Per post: the rest of a long list is not kept."""
 _DETERMINER = r"(?:(?:an?|the|her|his|their)\s+)?"
 _ADJECTIVES = r"(?:[\w'-]+\s+){0,3}?"
+_WORN = r"(?:buttoned|zipped|worn|draped|layered|thrown|open|left\s+open)"
+"""Between a garment and "over": "a blazer buttoned over a shirt"."""
 
 
 def _words(item: str) -> list[str]:
@@ -69,8 +71,13 @@ def look_without(description: str, items: Iterable[str]) -> str:
             continue
         phrase = rf"{_DETERMINER}{_ADJECTIVES}{re.escape(words[-1])}s?\b"
         for pattern in (
-            # "a yellow apron over a striped top"
-            rf"\b(?:an?|her|his|their)\s+{_ADJECTIVES}{re.escape(words[-1])}s?\s+over\s+",
+            # "a yellow apron over a striped top", "a blazer buttoned over wide trousers"
+            (
+                rf"\b(?:an?|her|his|their)\s+{_ADJECTIVES}{re.escape(words[-1])}s?"
+                rf"\s+(?:{_WORN}\s+)?over\s+"
+            ),
+            # "a white collar under a long wool coat": the coat goes, the collar stays
+            rf"\s+(?:under|beneath|underneath)\s+{phrase}(?=\s*(?:[,.;]|$|\band\b))",
             # "with round glasses and a grey beard"
             rf"(?<=\bwith ){phrase}\s+and\s+",
             # "a grey beard and round glasses", "curly hair, round glasses."
@@ -78,3 +85,12 @@ def look_without(description: str, items: Iterable[str]) -> str:
         ):
             description = re.sub(pattern, "", description, flags=re.IGNORECASE)
     return description
+
+
+def can_leave_out(description: str, item: str) -> bool:
+    """Whether a post can go without the item: it isn't part of the look, or it cuts out of
+    the look cleanly. If it can't, the item stays in the post (the look never breaks), and
+    no later step has to find the look and the plan at odds."""
+    return not mentions(description, item) or not mentions(
+        look_without(description, [item]), item
+    )

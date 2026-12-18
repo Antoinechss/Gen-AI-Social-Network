@@ -25,7 +25,12 @@ from genai_social.agents.reasoning.context import (
 from genai_social.agents.reasoning.ideas import CROWD, next_idea_from_comments
 from genai_social.agents.reasoning.kin import invented_kin
 from genai_social.agents.reasoning.novelty import plan_problems
-from genai_social.agents.reasoning.overuse import overused, same, shown_in
+from genai_social.agents.reasoning.overuse import (
+    can_leave_out,
+    overused,
+    same,
+    shown_in,
+)
 from genai_social.agents.reasoning.own_life import LIFE_LINE, LOOK_BACK, repeated, view
 from genai_social.agents.reasoning.planning_context import (
     PlanningContext,
@@ -68,7 +73,7 @@ from genai_social.agents.schemas.loop import (
 from genai_social.agents.schemas.memory import DecisionRecord, FollowUp, StoryState
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.shot_rules import PLAN_VARIETY
-from genai_social.agents.voice_words import energetic
+from genai_social.agents.voice_words import LIVELY_PACE, energetic
 from genai_social.entitlements import run_key
 from genai_social.music.config import music_config
 from genai_social.music.mixer import Shot as MixShot
@@ -111,7 +116,7 @@ def _lively(module: dict[str, Any]) -> None:
     """Every voice is fast and engaging (ADR 0052), whatever its character file says."""
     if voice := module.get("voice"):
         voice["voice_description"] = energetic(voice["voice_description"])
-        voice["speaking_pace"] = "fast"
+        voice["speaking_pace"] = LIVELY_PACE
     if module.get("spoken_style"):
         module["spoken_style"] = energetic(module["spoken_style"])
 
@@ -398,6 +403,9 @@ class Plan(DepsStep):
         left = (
             overused(state.recent_features, str(about or idea or "")) if state else ()
         )
+        # Only what the character's look can do without.
+        look = getattr(ctx.persona.module, "character_description", "") or ""
+        left = tuple(item for item in left if can_leave_out(look, item))
         said = state.recent_lines if state else ()
         home = ctx.persona.core.location
         avoid = overused_words(
