@@ -9,6 +9,15 @@ import { colors, gradient } from '@/theme';
 /** The night, as caps around the point opposite the sun: each deeper one adds shade. */
 const SHADES = [90, 84, 78];
 const GRATICULE = geoGraticule().step([20, 20])();
+/**
+ * The same grid with fewer points along each line, for while the globe moves: it costs as much
+ * to draw as the land, and a turning grid needs no finer curve than this.
+ */
+type Graticule = ReturnType<typeof geoGraticule>;
+// d3 has `precision`, the typings (as of now) don't.
+const GRATICULE_COARSE = (
+  geoGraticule().step([20, 20]) as Graticule & { precision(angle: number): Graticule }
+).precision(6)();
 /** The halo reaches this far past the globe's edge, in radii. */
 const HALO = 1.35;
 
@@ -83,7 +92,7 @@ export const Earth = memo(function Earth({
       <Circle cx={cx} cy={cy} r={r} fill={colors.globe.ocean} />
       <Path
         testID="globe-graticule"
-        d={path(GRATICULE) ?? ''}
+        d={path(rest ? GRATICULE : GRATICULE_COARSE) ?? ''}
         fill="none"
         stroke={colors.globe.graticule}
         strokeWidth={0.6}
