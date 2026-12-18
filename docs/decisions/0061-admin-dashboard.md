@@ -61,12 +61,15 @@ everything the dashboard reads about a person:
 
 Derived, never stored: last seen, sessions, time spent, active people, return rates.
 
-**What is not recorded yet, and how it will be.** Why a post was dropped: the pipeline knows
-(`PipelineResult.reason`) but only the log and the Temporal workflow keep it; the cost events
-keep the outcome alone. The Engine PR adds `agent.post_runs` (genial, run, outcome, reason,
-time) and the page reads it; the one line that writes it belongs to the engine's post workflow,
-so it is a brief for that session. Until it ships the page shows outcomes from the cost events
-and says "reason not recorded" for the runs before it.
+**What is not recorded yet, and how it will be.** Why a post was dropped or a run failed: the
+pipeline knows (`PipelineResult.reason`) but only the log and the Temporal workflow keep it; the
+cost events keep the outcome alone. The Engine PR adds `agent.post_run_reasons` (one row a run:
+genial, outcome `dropped` or `failed`, a short reason, time; about the genial's work, not about
+people) and the page reads it. A rejection's reason is already on the post. The one write belongs
+to the engine's post workflow, so it is a brief for that session
+([post-run-reasons-for-engine.md](../handoff/post-run-reasons-for-engine.md)). Until it ships,
+and for older runs, the page counts the outcomes from the cost events and says "reason not
+recorded".
 
 ## Consequences
 
