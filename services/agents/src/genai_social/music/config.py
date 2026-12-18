@@ -112,6 +112,43 @@ class BankQa(_Strict):
     min_speaking_windows: int = Field(ge=1)
 
 
+ENERGIES = ("calm", "medium", "high")
+"""A track's energy, lowest first (ADR 0057)."""
+
+
+class Energy(_Strict):
+    """How a track's energy is measured from its tempo and its strong sections' level."""
+
+    calm_below_bpm: float
+    high_from_bpm: float
+    calm_below_db: float
+    high_from_db: float
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "Energy":
+        if not (
+            self.calm_below_bpm <= self.high_from_bpm
+            and self.calm_below_db <= self.high_from_db
+        ):
+            raise ValueError(
+                "[bank.energy]: each calm limit must be under its high limit"
+            )
+        return self
+
+    def of(self, bpm: float, strong_db: float) -> str:
+        points = (bpm >= self.high_from_bpm) - (bpm < self.calm_below_bpm)
+        points += (strong_db >= self.high_from_db) - (strong_db < self.calm_below_db)
+        return "high" if points > 0 else "calm" if points < 0 else "medium"
+
+
+def nearest_energies(energy: str) -> tuple[str, ...]:
+    """The energy, then the others by distance (the lower one first on a tie)."""
+    at = ENERGIES.index(energy)
+    return tuple(
+        sorted(ENERGIES, key=lambda e: (abs(ENERGIES.index(e) - at), ENERGIES.index(e)))
+    )
+
+
 class Bank(_Strict):
     moods: tuple[str, ...] = Field(min_length=1)
     intro_mood: str
@@ -126,6 +163,7 @@ class Bank(_Strict):
     max_starts: int = Field(ge=1)
     room_s: float = Field(gt=0)
     silent_lufs: float
+    energy: Energy
     beats: dict[str, str]
     closest: dict[str, tuple[str, ...]]
     mix: BankMix
