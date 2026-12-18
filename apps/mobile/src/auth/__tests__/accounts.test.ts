@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
+import { loadPendingEmail, savePendingEmail } from '@/lib/pendingEmail';
 import { loadRecent, rememberGenial } from '@/lib/recentSearches';
 import { mockFetch, problem, resetAuth, route, userSession } from '@/test/utils';
 
@@ -167,6 +168,24 @@ describe('signing out', () => {
 
     await expect(loadRecent(sam.user.id)).resolves.toEqual([]);
     await expect(loadRecent(kai.user.id)).resolves.toEqual([livia]);
+  });
+
+  it('forgets an address that was waiting for its code', async () => {
+    await twoAccounts();
+    await savePendingEmail(sam.user.id, 'new@example.com');
+    await savePendingEmail(kai.user.id, 'other@example.com');
+    mockFetch((req) =>
+      route(req) === 'POST /auth/logout' ? { status: 204 } : refreshAs(kai, 'kai2'),
+    );
+
+    await signOut();
+
+    await expect(loadPendingEmail(sam.user.id)).resolves.toBeNull();
+    await expect(loadPendingEmail(kai.user.id)).resolves.toBe('other@example.com');
+
+    mockFetch((req) => (route(req) === 'POST /auth/logout' ? { status: 204 } : anonymous));
+    await signOutAll();
+    await expect(loadPendingEmail(kai.user.id)).resolves.toBeNull();
   });
 
   it('forgets every account’s searches when signing out of all', async () => {
