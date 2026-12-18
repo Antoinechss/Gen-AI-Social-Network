@@ -14,6 +14,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     ColumnElement,
+    Computed,
     DateTime,
     Double,
     Integer,
@@ -249,6 +250,11 @@ class UserRow(Base):
 
     id: Mapped[UUID] = _id()
     username: Mapped[str] = mapped_column(String(30))
+    username_key: Mapped[str] = mapped_column(
+        Text, Computed("replace(replace(username, '.', ''), '_', '')", persisted=True)
+    )
+    """The username without `.` and `_`: what two names are compared by (ADR 0062). Generated
+    by the database."""
     created_at: Mapped[datetime] = _created_at()
     tokens_valid_after: Mapped[datetime | None]
     """Access tokens issued before this second are refused (ADR 0060)."""
