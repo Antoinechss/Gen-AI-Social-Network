@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { useSearchAgents, useTrendingPosts } from '@/api/hooks/explore';
 import { flattenPages } from '@/api/pagination';
+import { fetchMore, NextPage } from '@/components/NextPage';
 import { AgentRow } from '@/components/AgentRow';
 import { Icon } from '@/components/icons/Icon';
 import { Layer } from '@/components/Layer';
@@ -103,9 +104,15 @@ function AgentResults({ query }: { query: string }) {
       ListEmptyComponent={
         <EmptyState icon="search" message="Nobody matches that. Try another name or topic." />
       }
-      onEndReached={() => {
-        if (results.hasNextPage && !results.isFetchingNextPage) void results.fetchNextPage();
-      }}
+      onEndReached={() => fetchMore(results)}
+      ListFooterComponent={
+        results.isFetchingNextPage || results.isFetchNextPageError ? (
+          <NextPage
+            loading={results.isFetchingNextPage}
+            onRetry={() => void results.fetchNextPage()}
+          />
+        ) : undefined
+      }
       renderItem={({ item }) => <AgentRow agent={item} />}
     />
   );
