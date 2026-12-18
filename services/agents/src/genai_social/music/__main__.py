@@ -1,9 +1,12 @@
 """The music bank's commands: `uv run python -m genai_social.music <command>` (ADR 0057).
 
-import FOLDER [--apply]   read the mood folders ("1 party", "2 sunny", ...) of FOLDER, say
-                          what each file is (tempo, loudness, strong sections) and which are
-                          refused and why. Imports only with --apply. Free, and local: the
-                          tracks go to private storage and never anywhere else.
+import FOLDER [--apply] [--energy NAME=LEVEL ...]
+                          read the mood folders ("1 party", "2 sunny", ...) of FOLDER, say
+                          what each file is (tempo, loudness, strong sections, energy) and which
+                          are refused and why. Imports only with --apply. --energy sets one
+                          file's energy (calm, medium or high) instead of the measured one, also
+                          for a file already in the bank. Free, and local: the tracks go to
+                          private storage and never anywhere else.
 """
 
 import argparse
@@ -30,6 +33,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     importing = commands.add_parser("import")
     importing.add_argument("folder", type=Path)
     importing.add_argument("--apply", action="store_true", help="import the new files")
+    importing.add_argument(
+        "--energy",
+        action="append",
+        default=[],
+        metavar="NAME=LEVEL",
+        help="the energy of one file (calm, medium or high), instead of the measured one",
+    )
     previewing = commands.add_parser("preview")
     previewing.add_argument("video", type=Path)
     previewing.add_argument("--track", type=Path)
@@ -37,6 +47,11 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     previewing.add_argument("--mood")
     previewing.add_argument("--out", type=Path)
     return parser.parse_args(argv)
+
+
+def _override(text: str) -> tuple[str, str]:
+    name, _, level = text.rpartition("=")
+    return name.strip(), level.strip().lower()
 
 
 async def _import(args: argparse.Namespace) -> int:
@@ -49,6 +64,7 @@ async def _import(args: argparse.Namespace) -> int:
             build_storage(settings),
             PostgresBankStore(create_sessions(engine)),
             apply=args.apply,
+            energies=dict(_override(e) for e in args.energy),
         )
     finally:
         await engine.dispose()

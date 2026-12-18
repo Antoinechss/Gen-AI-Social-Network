@@ -16,8 +16,8 @@ from genai_social.agents.reasoning.llm_output import (
 )
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
 from genai_social.agents.schemas.drafting import PostDraft
-from genai_social.agents.schemas.loop import MusicMood
-from genai_social.music.config import music_config
+from genai_social.agents.schemas.loop import MusicEnergy, MusicMood
+from genai_social.music.config import ENERGIES, music_config
 from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.intro import IntroPlan
 from tests.helpers import EMBODIED, setup
@@ -105,6 +105,7 @@ def test_an_intro_needs_a_silent_shot_of_3_to_5_seconds() -> None:
 
 def test_the_plans_music_moods_are_the_banks_folders() -> None:
     assert set(get_args(MusicMood)) == set(music_config().bank.moods)
+    assert get_args(MusicEnergy) == ENERGIES
 
 
 def test_the_plans_mood_is_the_music_asked_for_and_the_story_beat_is_the_fallback() -> (
