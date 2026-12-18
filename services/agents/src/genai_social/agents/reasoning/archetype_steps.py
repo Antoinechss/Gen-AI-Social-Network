@@ -23,6 +23,7 @@ from genai_social.agents.schemas.loop import (
     ResearchNotes,
     Verdict,
 )
+from genai_social.agents.voice_words import lively
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ class IdentityInjection(LocalStep):
                 for s in spec.more_slides
             ),
             reference_images=module.reference_images,
-            voice=module.voice.model_dump() if spec.narration_script else None,
+            voice=lively(module.voice).model_dump() if spec.narration_script else None,
             leave_out=left,
         )
         return ctx.model_copy(update={"spec": spec})

@@ -47,6 +47,7 @@ from genai_social.agents.schemas.loop import GenerationSpec, PostPlan, Slide
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.script import AIM_BELOW, SCRIPT_BRIEF
 from genai_social.agents.shot_rules import IMAGE_VARIETY, SHOT_RULES_POST
+from genai_social.agents.voice_words import lively
 
 logger = logging.getLogger(__name__)
 
@@ -669,7 +670,7 @@ class WriteSpec(DepsStep):
             fields |= {
                 "audio": "narration",
                 "narration_script": draft.narration,
-                "voice": voice.model_dump(),
+                "voice": lively(voice).model_dump(),
             }
         return GenerationSpec.model_validate(fields)
 
@@ -713,7 +714,7 @@ class TextCritique(DepsStep):
                 f"Plan (JSON):\n{_plan_json(plan)}\n"
                 f"Caption: {draft.caption}\n"
                 f"Narration: {draft.narration or '(none)'}\n"
-                f"Spec (JSON):\n{spec.model_dump_json()}"
+                f"Spec (JSON):\n{_spec_json(spec)}"
             ),
             output_type=drafting.TextCritique,
         )
@@ -731,6 +732,15 @@ class TextCritique(DepsStep):
                 target, f"text critique asked to {critique.action}: {reason}", ctx
             )
         return ctx
+
+
+def _spec_json(spec: GenerationSpec) -> str:
+    """The spec as the critique reads it: what the media will be, without the provider's
+    voice id, the clip's path or the reference pictures' paths (operational fields: a model
+    flags a voice id still 'pending' as if the post couldn't be voiced)."""
+    return spec.model_dump_json(
+        exclude={"reference_images": True, "voice": {"voice_id", "clip"}}
+    )
 
 
 def _cover_rule(spec: GenerationSpec) -> str:

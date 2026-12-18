@@ -10,6 +10,7 @@ from genai_social.agents.reasoning.hooks import on_post_approved
 from genai_social.agents.reasoning.overuse import (
     MOST,
     WINDOW,
+    can_leave_out,
     look_without,
     overused,
     shown_in,
@@ -58,6 +59,34 @@ def test_the_look_loses_an_item_only_where_it_cuts_cleanly() -> None:
     assert look_without(woven, ["apron"]) == woven
 
 
+def test_a_garment_goes_under_or_buttoned_over_as_well() -> None:
+    # The two looks of the engine bench whose posts were dropped: the plan left the garment
+    # out, the look kept it, and the critique asked for a new spec twice.
+    elias = (
+        "A 28-year-old man with short tousled brown hair, light stubble and a sharp jaw, "
+        "wearing a grey merino sweater over a white collar under a long charcoal wool coat"
+    )
+    assert look_without(elias, ["long charcoal wool coat"]) == elias.removesuffix(
+        " under a long charcoal wool coat"
+    )
+    assert look_without(elias, ["coat"]) == look_without(elias, ["wool coat"])
+    capucine = (
+        "A 24-year-old woman with very long wavy hair, gold hoop earrings and an oversized "
+        "charcoal blazer buttoned over matching wide trousers"
+    )
+    assert look_without(capucine, ["blazer"]) == (
+        "A 24-year-old woman with very long wavy hair, gold hoop earrings and matching "
+        "wide trousers"
+    )
+
+
+def test_an_item_the_look_cant_lose_cleanly_is_never_left_out() -> None:
+    woven = "A woman whose apron strings are always loose"
+    assert not can_leave_out(woven, "apron")
+    assert can_leave_out(woven, "red kettle")  # not part of the look
+    assert can_leave_out("A man with round glasses and a grey beard", "round glasses")
+
+
 def test_the_signature_items_are_never_added_to_a_prompt() -> None:
     module = OTHER_CHARACTER.module
     look = identity_prompt(module)
@@ -92,3 +121,30 @@ def test_published_posts_are_counted_and_the_next_plan_leaves_the_overused_out()
     asyncio.run(on_post_approved(request, OTHER_CHARACTER, deps))
     version = asyncio.run(store.story_state(pid))
     assert version is not None and len(version.state.recent_features) == MOST + 1
+
+
+def test_the_plan_never_leaves_out_what_the_look_cant_lose() -> None:
+    module = OTHER_CHARACTER.module.model_copy(
+        update={"character_description": "A woman whose apron strings are always loose"}
+    )
+    persona = OTHER_CHARACTER.model_copy(update={"module": module})
+    fakes = setup(persona)
+    store = InMemoryStoryStore()
+    state = seed_state(persona, date(2026, 12, 2))
+    for _ in range(MOST):
+        state = published(
+            state,
+            plan("x"),
+            date(2026, 12, 2),
+            nudged=False,
+            shown=("apron", "a red kettle"),
+        )
+    asyncio.run(
+        store.save_story_state(persona.core.id, state, "reflection", "seed", ())
+    )
+    deps = replace(fakes.deps, story=store, clock=lambda: NOW + timedelta(days=1))
+    result = asyncio.run(
+        run_pipeline(build_pipeline(persona, deps), PipelineContext(persona=persona))
+    )
+    assert result.context.plan is not None
+    assert result.context.plan.leave_out == ("a red kettle",)
