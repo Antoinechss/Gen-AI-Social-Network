@@ -2,6 +2,7 @@ import { FlatList } from 'react-native';
 
 import { useFollowedAgents } from '@/api/hooks/me';
 import { flattenPages } from '@/api/pagination';
+import { fetchMore, NextPage } from '@/components/NextPage';
 import { AgentRow } from '@/components/AgentRow';
 import { RowsSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorState } from '@/components/ui';
@@ -14,12 +15,19 @@ export default function FollowingScreen() {
   }
   return (
     <FlatList
+      testID="list"
       data={flattenPages(following.data)}
       keyExtractor={(agent) => agent.handle}
       ListEmptyComponent={<EmptyState icon="user" message="You don’t follow any genials yet." />}
-      onEndReached={() => {
-        if (following.hasNextPage && !following.isFetchingNextPage) void following.fetchNextPage();
-      }}
+      onEndReached={() => fetchMore(following)}
+      ListFooterComponent={
+        following.isFetchingNextPage || following.isFetchNextPageError ? (
+          <NextPage
+            loading={following.isFetchingNextPage}
+            onRetry={() => void following.fetchNextPage()}
+          />
+        ) : undefined
+      }
       renderItem={({ item }) => <AgentRow agent={item} />}
     />
   );

@@ -17,6 +17,7 @@ import { IntroAvatar } from '@/components/intro/IntroAvatar';
 import { MeetButton } from '@/components/intro/MeetButton';
 import { OwnerLine } from '@/components/OwnerLine';
 import { formatCount } from '@/components/PostActions';
+import { RollingText } from '@/components/RollingText';
 import { PostGrid } from '@/components/PostGrid';
 import { ImageViewer } from '@/components/ImageViewer';
 import { fetchMore } from '@/components/NextPage';
@@ -218,7 +219,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text variant="heading">{value}</Text>
+      <RollingText value={value} variant="heading" />
       <Text variant="small" tone="secondary">
         {label}
       </Text>
