@@ -3,7 +3,7 @@
 import asyncio
 import hashlib
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
@@ -57,6 +57,9 @@ class Identity:
 
     kind: Kind
     id: UUID
+    issued_at: float = field(default=0.0, compare=False)
+    """When the access token was issued, to the microsecond (0 for an identity made here,
+    not read from a token). A password change refuses tokens issued before it (ADR 0060)."""
 
 
 class AccessTokens:
@@ -72,6 +75,7 @@ class AccessTokens:
             "iat": now,
             "exp": now + timedelta(seconds=ttl_s),
             "jti": uuid4().hex,
+            "at": now.timestamp(),  # `iat` is whole seconds
         }
         return jwt.encode(claims, self._secret.get_secret_value(), algorithm=ALGORITHM)
 
@@ -95,7 +99,8 @@ class AccessTokens:
             kind = claims.get("kind")
             if kind not in ("anonymous", "user"):
                 return invalid_token()
-            return Identity(kind, UUID(claims["sub"]))
+            at = float(claims.get("at", claims.get("iat", 0)))
+            return Identity(kind, UUID(claims["sub"]), at)
         except jwt.ExpiredSignatureError:
             return unauthorized(
                 "token_expired",

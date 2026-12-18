@@ -59,6 +59,8 @@ EXPECTED_TABLES = {
     ("platform", "suggestion_attempts"),
     ("platform", "invite_codes"),
     ("platform", "spawner_codes"),
+    ("platform", "email_codes"),
+    ("platform", "email_events"),
     ("platform", "spawners"),
     ("platform", "spawner_grants"),
     ("platform", "spawner_code_attempts"),

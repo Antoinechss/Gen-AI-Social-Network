@@ -68,6 +68,7 @@ def test_erasing_an_account_removes_everything_tied_to_it(
     }
     signup = credentials | {"username": "sam_eats"}
     session = api.post("/auth/signup", device, json=signup, status=201)
+    world.sql("UPDATE platform.user_credentials SET email_confirmed_at = now()")
     token = session["tokens"]["access_token"]
     second = api.post("/auth/login", json=credentials)
     user_id = session["user"]["id"]

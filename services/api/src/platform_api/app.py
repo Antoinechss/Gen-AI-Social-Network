@@ -1,6 +1,8 @@
 """The app. Run with: uv run uvicorn --factory platform_api.app:create_app"""
 
+import asyncio
 import hashlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -9,6 +11,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from platform_api.context import Services
+from platform_api.email.codes import EmailKeys
 from platform_api.email.fake import FakeSender
 from platform_api.email.resend import ResendSender
 from platform_api.email.sender import EmailSender
@@ -18,6 +21,7 @@ from platform_api.moderation.classifier import Classifier, RemoteClassifier
 from platform_api.moderation.service import Moderator
 from platform_api.private_files import PrivateFiles
 from platform_api.problems import install_handlers
+from platform_api.queries.expiry import sweep
 from platform_api.rate_limit import RateLimiter
 from platform_api.routes import media_router, router, spawn_media_router
 from platform_api.security import AccessTokens, Passwords
@@ -25,6 +29,22 @@ from platform_api.settings import Settings, get_settings
 from platform_api.spawn_links import SpawnLinks
 
 API_PREFIX = "/v0"
+
+
+logger = logging.getLogger("platform_api")
+
+
+async def _sweep_forever(services: Services) -> None:
+    """Erase unconfirmed accounts that are too old (ADR 0060), now and then."""
+    while True:
+        await asyncio.sleep(services.settings.sweep_interval_s)
+        try:
+            erased = await sweep(services)
+        except Exception as error:  # noqa: BLE001 - a failed sweep is tried again later
+            logger.warning("the account sweep failed (%s)", type(error).__name__)
+        else:
+            if erased:
+                logger.info("erased %d unconfirmed accounts", erased)
 
 
 def create_app(
@@ -68,6 +88,7 @@ def create_app(
             config.moderation_timeout_s,
             {"spawn": config.moderation_spawn_timeout_s},
         )
+    email_keys = EmailKeys.from_secret(config.jwt_secret)
     sender = mailer
     if sender is None:
         if config.email_backend == "resend" and config.resend_api_key:
@@ -95,15 +116,23 @@ def create_app(
             limiter=RateLimiter(enabled=config.rate_limits),
             moderator=moderator,
             mailer=sender,
+            email_keys=email_keys,
             spawn_links=spawn_links,
             files=(
                 MediaFiles(config.media_dir, config.thumbnail_dir) if local else None
             ),
             private_files=private_files,
         )
+        sweeper = (
+            asyncio.create_task(_sweep_forever(app.state.services))
+            if config.sweep_interval_s
+            else None
+        )
         try:
             yield
         finally:
+            if sweeper is not None:
+                sweeper.cancel()
             await engine.dispose()
 
     app = FastAPI(
