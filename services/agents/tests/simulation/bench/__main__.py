@@ -1,0 +1,306 @@
+"""python -m tests.simulation.bench COMMAND (docs/runbooks/engine-bench.md)
+
+  characters [NAME ...] [--fake] [--max-usd USD]
+      Write the genials' character files from the owner's forms (the real spawn text
+      step, no media). Without --max-usd: a dry run that says what it would cost.
+      --fake writes canned files instead, free, to try the bench.
+  run [--round N | --genials a,b,c] [--days N] [--seed N] [--fake-characters]
+      [--max-usd USD] [--progress]
+      A seeded run of N days with the crowd. Without --max-usd: a dry run on the canned
+      model, which prints the calls per model, the estimate and the cap to pass.
+
+Nothing is ever paid without --max-usd, and a call that would pass it is never sent."""
+
+import argparse
+import asyncio
+import sys
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+
+from genai_social.agents.llm_models import SERVICE_ROOT
+from genai_social.agents.schemas.persona import Persona
+from genai_social.spawn.fakes import FakeSpawnLLM
+from tests.simulation.bench import characters as chars
+from tests.simulation.bench.crowd import plan_crowd
+from tests.simulation.bench.llm import BenchRecordingLLM, estimated, spent, total
+from tests.simulation.bench.record import CostLine, RunRecord, record_of
+from tests.simulation.bench.sim import ENGAGEMENT_HOURS, POST_HOURS, BenchSimulation
+from tests.simulation.lab import load_persona
+from tests.simulation.lab_form import load_form
+from tests.simulation.lab_llm import LabGate, LabLedger, real_llm, suggested_cap
+from tests.simulation.world import SimClock
+
+RUNS = SERVICE_ROOT / ".lab" / "bench" / "runs"
+ROUNDS: tuple[tuple[str, ...], ...] = (
+    ("capucine", "malo", "yanis"),
+    ("salome", "ozan", "elias"),
+)
+"""Three genials a round, in rotation: round 1 is the first, round 2 the second, round
+3 the first again."""
+DEFAULT_SEED = 1
+DEFAULT_DAYS = 14
+
+
+def say(line: str) -> None:
+    print(line, file=sys.stderr, flush=True)
+
+
+def round_genials(number: int) -> tuple[str, ...]:
+    return ROUNDS[(number - 1) % len(ROUNDS)]
+
+
+# --- Characters ---
+
+
+async def characters_dry_run(names: Sequence[str]) -> list[str]:
+    llm = BenchRecordingLLM()
+    for name in names:
+        form = load_form(str(chars.FORMS / f"{name}.toml")).form
+        await chars.write_character(name, form, llm)
+    lines = estimated(llm.recorded, SimClock())
+    usd = Decimal(str(total(lines)))
+    return [
+        f"Dry run: the character files of {', '.join(names)}. Nothing was paid.",
+        *(
+            f"  {line.model}: {line.calls} calls, about USD {line.usd:.3f}"
+            for line in lines
+        ),
+        f"To write them: the same command with --max-usd {suggested_cap(usd):.2f}",
+    ]
+
+
+async def characters_real(names: Sequence[str], max_usd: Decimal) -> list[Path]:
+    from genai_social.settings import get_settings
+
+    key = get_settings().anthropic_api_key
+    if key is None:
+        raise RuntimeError("set ANTHROPIC_API_KEY (the environment or .env)")
+    gate = LabGate(max_usd, out=say)
+    ledger = LabLedger(gate)
+    written = await chars.write_all(names, real_llm([], key, ledger), chars.CHARACTERS)
+    say(f"spent USD {ledger.total:.3f} of the cap of USD {max_usd}")
+    return written
+
+
+# --- Runs ---
+
+
+def stand_in(name: str) -> Persona:
+    """A free character for a dry run when the real file isn't written yet: a form's
+    canned file, or the lab's own genial under the name (Elias has no form)."""
+    if (chars.FORMS / f"{name}.toml").exists():
+        form = load_form(str(chars.FORMS / f"{name}.toml")).form
+        return asyncio.run(chars.write_character(name, form, FakeSpawnLLM()))
+    persona = load_persona("juno")
+    core = persona.core.model_copy(
+        update={
+            "handle": name,
+            "id": chars.bench_id(name),
+            "display_name": name.title(),
+        }
+    )
+    return persona.model_copy(update={"core": core})
+
+
+def load_genials(
+    names: Sequence[str], *, fake: bool, allow_stand_in: bool
+) -> tuple[list[Persona], list[str]]:
+    folder = chars.FAKE_CHARACTERS if fake else chars.CHARACTERS
+    personas, stood_in = [], []
+    for name in names:
+        if (folder / f"{name}.json").exists():
+            personas.append(chars.load_character(name, folder))
+        elif allow_stand_in:
+            personas.append(stand_in(name))
+            stood_in.append(name)
+        else:
+            chars.load_character(name, folder)  # raises, saying what to do
+    return personas, stood_in
+
+
+def new_sim(
+    personas: Sequence[Persona],
+    days: int,
+    seed: int,
+    llm,
+    crowd_llm,
+    **kwargs,  # type: ignore[no-untyped-def]
+) -> BenchSimulation:
+    plan = plan_crowd(
+        [
+            (p.core.handle, p.core.location.city if p.core.location else "")
+            for p in personas
+        ],
+        days,
+        seed=seed,
+        post_hours=POST_HOURS,
+        last_hour=ENGAGEMENT_HOURS[-1],
+    )
+    return BenchSimulation(personas, llm=llm, crowd_llm=crowd_llm, plan=plan, **kwargs)
+
+
+async def dry_run(
+    personas: Sequence[Persona], days: int, seed: int, *, judge: bool = True
+) -> tuple[RunRecord, list[str]]:
+    llm = BenchRecordingLLM()
+    started = datetime.now(UTC)
+    sim = new_sim(personas, days, seed, llm, llm)
+    await sim.run_days(days)
+    record = record_of(
+        sim, name="dry", seed=seed, days=days, real=False, started_at=started
+    )
+    if judge:
+        from tests.simulation.bench.judge import judge_run
+
+        record = await judge_run(record, llm)
+    costs = estimated(llm.recorded, sim.clock)
+    record = record.model_copy(update={"costs": tuple(costs)})
+    usd = Decimal(str(total(costs)))
+    lines = [
+        (
+            f"Dry run: {', '.join(p.core.handle for p in personas)}, {days} day(s), "
+            f"seed {seed}. Nothing was paid."
+        ),
+        *_cost_lines(costs),
+        (
+            f"  total: {sum(c.calls for c in costs)} calls, about USD {usd:.2f} (an "
+            "estimate; the lab's real runs cost about a third of their estimate)"
+        ),
+        f"To run it: the same command with --max-usd {suggested_cap(usd):.2f}",
+    ]
+    if sim.failures:
+        lines += ["Failures:", *(f"  {f}" for f in sim.failures)]
+    return record, lines
+
+
+def _cost_lines(costs: Sequence[CostLine]) -> list[str]:
+    return [
+        f"  {c.category}, {c.model}: {c.calls} calls, about USD {c.usd:.3f}"
+        for c in costs
+    ]
+
+
+async def real_run(
+    personas: Sequence[Persona],
+    days: int,
+    seed: int,
+    max_usd: Decimal,
+    *,
+    progress: bool,
+    judge: bool = True,
+) -> RunRecord:
+    from genai_social.settings import get_settings
+
+    key = get_settings().anthropic_api_key
+    if key is None:
+        raise RuntimeError("set ANTHROPIC_API_KEY (the environment or .env)")
+    gate = LabGate(max_usd, out=say)
+    ledger = LabLedger(gate)
+    llm = real_llm(personas, key, ledger)
+    started = datetime.now(UTC)
+    sim = new_sim(
+        personas, days, seed, llm, llm, progress=progress, over_cap=lambda: gate.refused
+    )
+    await sim.run_days(days)
+    stopped = f"the cap of USD {max_usd} was reached" if gate.refused else None
+    record = record_of(
+        sim,
+        name="real",
+        seed=seed,
+        days=days,
+        real=True,
+        started_at=started,
+        stopped=stopped,
+    )
+    if judge and not gate.refused:
+        from tests.simulation.bench.judge import judge_run
+
+        record = await judge_run(record, llm)
+    record = record.model_copy(update={"costs": tuple(spent(ledger))})
+    say(f"spent USD {ledger.total:.3f} of the cap of USD {max_usd}")
+    return record
+
+
+def save(record: RunRecord, out: Path) -> Path:
+    stamp = f"{record.started_at:%Y%m%d-%H%M%S}"
+    kind = "real" if record.real else "dry"
+    folder = out / f"{stamp}-{kind}-{record.key()}"
+    record.save(folder)
+    return folder
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="tests.simulation.bench",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    characters = commands.add_parser("characters", help="write the character files")
+    characters.add_argument("names", nargs="*", help="default: every form")
+    characters.add_argument("--fake", action="store_true", help="canned files, free")
+    characters.add_argument("--max-usd", type=Decimal)
+    run = commands.add_parser("run", help="a seeded run with the crowd")
+    who = run.add_mutually_exclusive_group()
+    who.add_argument("--round", type=int, help="round N: three genials in rotation")
+    who.add_argument("--genials", help="handles, comma separated")
+    run.add_argument("--days", type=int, default=DEFAULT_DAYS)
+    run.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    run.add_argument("--fake-characters", action="store_true")
+    run.add_argument("--no-judge", action="store_true")
+    run.add_argument("--max-usd", type=Decimal)
+    run.add_argument("--out", type=Path, default=RUNS)
+    run.add_argument("--progress", action="store_true")
+    args = parser.parse_args(argv)
+
+    if args.command == "characters":
+        names = args.names or chars.form_names()
+        if args.fake:
+            paths = asyncio.run(
+                chars.write_all(names, FakeSpawnLLM(), chars.FAKE_CHARACTERS)
+            )
+            print("\n".join(map(str, paths)) or "already written")
+            return 0
+        todo = chars.missing(names, chars.CHARACTERS)
+        if not todo:
+            print(f"every file is already in {chars.CHARACTERS}")
+            return 0
+        if args.max_usd is None:
+            print("\n".join(asyncio.run(characters_dry_run(todo))))
+            return 0
+        paths = asyncio.run(characters_real(todo, args.max_usd))
+        print("\n".join(map(str, paths)))
+        return 0
+
+    names = args.genials.split(",") if args.genials else round_genials(args.round or 1)
+    real = args.max_usd is not None
+    personas, stood_in = load_genials(
+        names, fake=args.fake_characters, allow_stand_in=not real
+    )
+    if stood_in:
+        say(f"not written yet, a canned stand-in is used for: {', '.join(stood_in)}")
+    if not real:
+        record, lines = asyncio.run(
+            dry_run(personas, args.days, args.seed, judge=not args.no_judge)
+        )
+        print("\n".join(lines))
+        print(f"canned run (for the bench itself): {save(record, args.out)}")
+        return 0
+    record = asyncio.run(
+        real_run(
+            personas,
+            args.days,
+            args.seed,
+            args.max_usd,
+            progress=args.progress,
+            judge=not args.no_judge,
+        )
+    )
+    print(save(record, args.out))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
