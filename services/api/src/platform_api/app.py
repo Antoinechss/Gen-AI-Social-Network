@@ -9,6 +9,9 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from platform_api.context import Services
+from platform_api.email.fake import FakeSender
+from platform_api.email.resend import ResendSender
+from platform_api.email.sender import EmailSender
 from platform_api.media import mount_placeholders
 from platform_api.media_files import MediaFiles
 from platform_api.moderation.classifier import Classifier, RemoteClassifier
@@ -25,10 +28,12 @@ API_PREFIX = "/v0"
 
 
 def create_app(
-    settings: Settings | None = None, classifier: Classifier | None = None
+    settings: Settings | None = None,
+    classifier: Classifier | None = None,
+    mailer: EmailSender | None = None,
 ) -> FastAPI:
-    """Raises InvalidConfiguration if the settings can't work. `classifier` replaces the
-    configured one (tests)."""
+    """Raises InvalidConfiguration if the settings can't work. `classifier` and `mailer`
+    replace the configured ones (tests)."""
     config = settings or get_settings()
     config.check()
     assert config.jwt_secret is not None  # checked just above
@@ -63,6 +68,14 @@ def create_app(
             config.moderation_timeout_s,
             {"spawn": config.moderation_spawn_timeout_s},
         )
+    sender = mailer
+    if sender is None:
+        if config.email_backend == "resend" and config.resend_api_key:
+            sender = ResendSender(
+                config.resend_api_key, config.email_from, config.email_timeout_s
+            )
+        else:
+            sender = FakeSender(log=config.email_log_fake)
     moderator = Moderator(
         classifier,
         timedelta(minutes=config.moderation_retry_minutes),
@@ -81,6 +94,7 @@ def create_app(
             passwords=Passwords(),
             limiter=RateLimiter(enabled=config.rate_limits),
             moderator=moderator,
+            mailer=sender,
             spawn_links=spawn_links,
             files=(
                 MediaFiles(config.media_dir, config.thumbnail_dir) if local else None

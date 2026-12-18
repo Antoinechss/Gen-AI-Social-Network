@@ -49,6 +49,10 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_SHARE_BASE_URL` | `https://share.example.com` | start of share links |
 | `API_SHARING_ENABLED` | `false` | whether share links are made. Off (the default, and the alpha: its links open nothing yet), both share endpoints answer `403 sharing_disabled`, count nothing, and `GET /config` tells the app to hide Share. `scripts/dev-up.sh` and the test settings turn it on |
 | `API_RATE_LIMITS` | `true` | |
+| `API_EMAIL_BACKEND` | `fake` | `resend` sends the confirmation, reset and warning emails through Resend (needs `API_RESEND_API_KEY`; setup in [email.md](../../docs/runbooks/email.md)); `fake` keeps them in memory and sends nothing, so no code arrives. See [ADR 0060](../../docs/decisions/0060-confirmed-emails-and-account-recovery.md) |
+| `API_RESEND_API_KEY` | none | the Resend key, a secret |
+| `API_EMAIL_FROM` | `Genials <no-reply@genialsocial.app>` | the sender; its domain must be verified at Resend |
+| `API_EMAIL_LOG_FAKE` | `false` | the fake sender logs whole emails, codes included. Only `scripts/dev-up.sh` sets it; never on a server |
 | `API_MODERATION_BACKEND` | `off` | `remote` asks the moderation server in services/agents (Claude Haiku, our written policy, through the cost ledger); `off` judges nothing (the code rules too). See [ADR 0023](../../docs/decisions/0023-moderation-of-human-content.md) |
 | `API_MODERATION_URL`, `API_MODERATION_TOKEN` | none | where that server is (e.g. `http://moderation:8001`) and its bearer token (the agents' `GENAI_MODERATION_TOKEN`); required with `remote`. The token is never printed or logged |
 | `API_MODERATION_TIMEOUT_S` | `2` | past this the judge counts as down and comments publish unjudged |

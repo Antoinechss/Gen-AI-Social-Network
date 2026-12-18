@@ -12,6 +12,7 @@
 | archive a genial, or export and purge genials for good | [archive-genials.md](archive-genials.md), [purge-genials.md](purge-genials.md) |
 | train and test the house-style LoRA (paid) | [style-lora.md](style-lora.md) |
 | react to high or unexpected costs | [cost-alert.md](cost-alert.md) |
+| set up the emails (Resend, DNS) | [email.md](email.md) |
 | replace an API key | [rotate-api-key.md](rotate-api-key.md) |
 | release a version | [release.md](release.md) |
 | get ready for the 5-day test with 5 genials | [five-day-test.md](five-day-test.md) |
