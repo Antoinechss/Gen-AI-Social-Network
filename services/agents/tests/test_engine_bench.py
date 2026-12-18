@@ -133,6 +133,39 @@ def test_the_judge_sees_only_what_a_person_sees(run: RunRecord) -> None:
     assert JudgeAnswer.model_json_schema()["properties"]["want_next"]["maximum"] == 5
 
 
+def test_a_failed_judge_call_loses_one_verdict_not_the_run(run: RunRecord) -> None:
+    from tests.simulation.bench.judge import judge_run
+    from tests.simulation.bench.llm import BenchRecordingLLM
+
+    llm = BenchRecordingLLM()
+    first = True
+    canned = llm.generate_for
+
+    async def once_down(**kwargs):  # type: ignore[no-untyped-def]
+        nonlocal first
+        if first:
+            first = False
+            raise RuntimeError("the cap was reached")
+        return await canned(**kwargs)
+
+    llm.generate_for = once_down  # type: ignore[method-assign]
+    said: list[str] = []
+    judged = asyncio.run(
+        judge_run(run.model_copy(update={"verdicts": ()}), llm, out=said.append)
+    )
+    assert len(judged.verdicts) == len(run.verdicts) - 1
+    assert any("judged" in line for line in said)
+
+
+def test_the_judge_reserve_grows_with_the_posts() -> None:
+    from tests.simulation.bench.judge import judge_reserve
+    from tests.simulation.world import SimClock
+
+    clock = SimClock()
+    one = judge_reserve(1, clock)
+    assert one > 0 and judge_reserve(84, clock) == pytest.approx(one * 84)
+
+
 # --- The page and the scorecard ---
 
 

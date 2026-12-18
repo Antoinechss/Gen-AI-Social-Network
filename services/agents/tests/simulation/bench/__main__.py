@@ -212,10 +212,31 @@ async def real_run(
     llm = real_llm(personas, key, ledger)
     started = datetime.now(UTC)
     sim = new_sim(
-        personas, days, seed, llm, llm, progress=progress, over_cap=lambda: gate.refused
+        personas, days, seed, llm, llm, progress=progress, over_cap=lambda: over()
     )
-    await sim.run_days(days)
-    stopped = f"the cap of USD {max_usd} was reached" if gate.refused else None
+    reserve = Decimal(0)
+    if judge:
+        from tests.simulation.bench.judge import judge_reserve
+
+        reserve = judge_reserve(len(personas) * days * len(POST_HOURS), sim.clock)
+    days_cap = max_usd - reserve
+    if days_cap <= 0:
+        raise SystemExit(
+            f"the judge alone could cost USD {reserve:.2f}: raise --max-usd or pass --no-judge"
+        )
+    say(f"the days stop at USD {days_cap:.2f}, keeping USD {reserve:.2f} for the judge")
+
+    def over() -> bool:
+        return gate.refused or ledger.total >= days_cap
+
+    stopped = None
+    try:
+        await sim.run_days(days)
+    except Exception as error:  # noqa: BLE001 - what was made is still judged and saved
+        stopped = f"the run broke ({type(error).__name__}: {str(error)[:200]})"
+        say(stopped)
+    if stopped is None and over():
+        stopped = f"stopped at USD {ledger.total:.2f}, keeping USD {reserve:.2f} for the judge"
     record = record_of(
         sim,
         name="real",
@@ -225,10 +246,10 @@ async def real_run(
         started_at=started,
         stopped=stopped,
     )
-    if judge and not gate.refused:
+    if judge:
         from tests.simulation.bench.judge import judge_run
 
-        record = await judge_run(record, llm)
+        record = await judge_run(record, llm, out=say)
     record = record.model_copy(update={"costs": tuple(spent(ledger))})
     say(f"spent USD {ledger.total:.3f} of the cap of USD {max_usd}")
     say(caching.billed(ledger))
