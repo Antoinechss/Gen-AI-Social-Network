@@ -4,10 +4,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { useConfirmEmail, useSendEmailCode } from '@/api/hooks/email';
 import { useMe } from '@/api/hooks/me';
+import { selectUser, useAuthStore } from '@/auth/store';
 import { CODE_LENGTH, CodeBoxes } from '@/components/CodeBoxes';
 import { Button, Tap, Text } from '@/components/ui';
 import { accountErrorMessage } from '@/lib/emailCopy';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
+import { clearPendingEmail } from '@/lib/pendingEmail';
 import { useCountdown } from '@/lib/useCountdown';
 import { space } from '@/theme';
 
@@ -23,6 +25,7 @@ const RESEND_AFTER_S = 60;
 export default function ConfirmEmailScreen() {
   const { email, fresh } = useLocalSearchParams<{ email?: string; fresh?: string }>();
   const me = useMe();
+  const owner = useAuthStore(selectUser)?.id;
   const confirm = useConfirmEmail();
   const send = useSendEmailCode();
   const wait = useCountdown(fresh === '1' ? RESEND_AFTER_S : 0);
@@ -38,7 +41,13 @@ export default function ConfirmEmailScreen() {
   function submit(digits: string) {
     if (digits.length !== CODE_LENGTH || confirm.isPending) return;
     tried.current = digits;
-    confirm.mutate(digits, { onSuccess: () => router.back() });
+    confirm.mutate(digits, {
+      onSuccess: async () => {
+        // A change of address that was waiting on this code is done.
+        if (owner) await clearPendingEmail(owner);
+        router.back();
+      },
+    });
   }
 
   function change(digits: string) {
