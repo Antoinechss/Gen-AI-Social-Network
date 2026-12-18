@@ -13,6 +13,7 @@ import { UnderTitle } from '@/components/TabStack';
 import { ConfirmReminder } from '@/components/ConfirmReminder';
 import { UsernameField } from '@/components/UsernameField';
 import { Avatar, Button, ListRow, Tap, Text } from '@/components/ui';
+import { usePendingEmail } from '@/lib/usePendingEmail';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { isChoosableUsername, USERNAME_TAKEN } from '@/lib/username';
 import { colors, radius, space } from '@/theme';
@@ -109,22 +110,7 @@ function SignedInMe() {
       <Group rows={YOU} />
       <Group rows={PLANS} />
       {me.data ? (
-        <View style={styles.group}>
-          <Text variant="label" tone="secondary" accessibilityRole="header">
-            Account
-          </Text>
-          <View style={styles.card}>
-            <ListRow
-              title="Email"
-              subtitle={me.data.email_confirmed ? 'Confirmed' : 'Not confirmed yet'}
-              left={<Icon name="info" size={20} color={colors.text.primary} />}
-              right={
-                me.data.email_confirmed ? undefined : <Text variant="bodyStrong">Confirm now</Text>
-              }
-              onPress={me.data.email_confirmed ? undefined : () => router.push('/confirm-email')}
-            />
-          </View>
-        </View>
+        <AccountGroup email={me.data.email_confirmed} hasPassword={me.data.has_password} />
       ) : null}
       <Group title="Settings" rows={SETTINGS} />
       <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
@@ -146,6 +132,52 @@ function SignedInMe() {
       ) : null}
       <Group rows={ABOUT} />
     </ScrollView>
+  );
+}
+
+/** Email (confirmed, or waiting on a code), and what changes it, then the password. */
+function AccountGroup({ email, hasPassword }: { email: boolean; hasPassword: boolean }) {
+  const pending = usePendingEmail();
+  return (
+    <View style={styles.group}>
+      <Text variant="label" tone="secondary" accessibilityRole="header">
+        Account
+      </Text>
+      <View style={styles.card}>
+        {pending ? (
+          <ListRow
+            title="Email"
+            subtitle={`Waiting for the code we sent to ${pending}`}
+            left={<Icon name="info" size={20} color={colors.text.primary} />}
+            right={<Text variant="bodyStrong">Resend</Text>}
+            onPress={() => router.push({ pathname: '/confirm-email', params: { email: pending } })}
+          />
+        ) : (
+          <ListRow
+            title="Email"
+            subtitle={email ? 'Confirmed' : 'Not confirmed yet'}
+            left={<Icon name="info" size={20} color={colors.text.primary} />}
+            right={email ? undefined : <Text variant="bodyStrong">Confirm now</Text>}
+            onPress={email ? undefined : () => router.push('/confirm-email')}
+          />
+        )}
+        {/* An Apple account has no password, so nothing to change here. */}
+        {hasPassword ? (
+          <>
+            <ListRow
+              title="Change email"
+              left={<Icon name="user" size={20} color={colors.text.primary} />}
+              onPress={() => router.push('/change-email')}
+            />
+            <ListRow
+              title="Change password"
+              left={<Icon name="user" size={20} color={colors.text.primary} />}
+              onPress={() => router.push('/change-password')}
+            />
+          </>
+        ) : null}
+      </View>
+    </View>
   );
 }
 
