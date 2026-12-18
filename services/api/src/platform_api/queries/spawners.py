@@ -69,7 +69,17 @@ async def spawns_left(session: AsyncSession, user_id: UUID) -> tuple[bool, int]:
 async def me(session: AsyncSession, user_id: UUID) -> schemas.Me:
     is_spawner, left = await spawns_left(session, user_id)
     user = public_user(await session.get_one(UserRow, user_id))
-    return schemas.Me(**user.model_dump(), is_spawner=is_spawner, spawns_left=left)
+    # ADR 0060, contract 0.26.0: nothing confirms an email yet and every account has a
+    # password, so these three are true as they stand; the next PR reads them from the
+    # database.
+    return schemas.Me(
+        **user.model_dump(),
+        is_spawner=is_spawner,
+        spawns_left=left,
+        email_confirmed=False,
+        confirmation_prompt=False,
+        has_password=True,
+    )
 
 
 async def redeem(ctx: UserContext, raw: str) -> schemas.Me:

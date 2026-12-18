@@ -23,12 +23,9 @@ def test_reading_and_changing_the_username(api: ContractClient, world: World) ->
 
     updated = api.patch("/me", user.token, json={"username": "sam_cooks"})
     assert updated == {
-        k: v for k, v in me.items() if k not in ("is_spawner", "spawns_left")
+        k: v for k, v in me.items() if k in ("id", "username", "created_at")
     } | {"username": "sam_cooks"}
-    assert api.get("/me", user.token) == updated | {
-        "is_spawner": False,
-        "spawns_left": 0,
-    }
+    assert api.get("/me", user.token) == me | {"username": "sam_cooks"}
     assert api.patch("/me", user.token, json={"username": "sam_cooks"}) == updated
     (comment,) = api.get(f"/posts/{post}/comments", user.token)["items"]
     assert comment["author"]["user"]["username"] == "sam_cooks"
