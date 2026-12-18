@@ -7,13 +7,18 @@ import { colors, fonts, fontSize } from '@/theme';
  * each of these tabs is a stack of one screen, with our header colours and font, and a large
  * title that shrinks on scroll when the page is a scroll view (iOS shrinks it by tracking the
  * screen's first scroll view, so `contentInsetAdjustmentBehavior="automatic"` goes on it).
+ *
+ * `large={false}` is for a screen that is not a scroll view (a search bar above a grid, a
+ * pager): iOS lays a large-title page out from the top of the screen and only insets a scroll
+ * view for it, so everything above the list would sit under the title. A plain header keeps
+ * the page below it.
  */
-export function TabStack({ title }: { title: string }) {
+export function TabStack({ title, large = true }: { title: string; large?: boolean }) {
   return (
     <Stack
       screenOptions={{
         // The title is large and shrinks as the page scrolls (iOS; Android keeps its header).
-        headerLargeTitle: true,
+        headerLargeTitle: large,
         headerLargeTitleShadowVisible: false,
         headerLargeStyle: { backgroundColor: colors.bg.base },
         headerLargeTitleStyle: { fontFamily: fonts.extraBold, color: colors.text.primary },
