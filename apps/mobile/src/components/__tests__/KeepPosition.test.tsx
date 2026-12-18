@@ -9,10 +9,8 @@ import { selectIdentity, useAuthStore } from '@/auth/store';
 import { makePost, resetAuth, userSession } from '@/test/utils';
 
 const mounts: string[] = [];
-const mockSetOptions = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
-  useNavigation: () => ({ setOptions: mockSetOptions }),
   useIsFocused: () => true,
   useLocalSearchParams: () => ({}),
 }));
@@ -135,10 +133,9 @@ describe('the saved posts and the real feed', () => {
   });
 });
 
-/** Types in the system's search bar, which the screen put in its header options. */
+/** Types in Explore's search field. */
 async function typeInSearch(text: string) {
-  const options = mockSetOptions.mock.lastCall?.[0];
-  await act(async () => options.headerSearchBarOptions.onChangeText({ nativeEvent: { text } }));
+  await fireEvent.changeText(screen.getByLabelText('Search genials'), text);
 }
 
 describe('Explore keeps its grid behind a search', () => {
