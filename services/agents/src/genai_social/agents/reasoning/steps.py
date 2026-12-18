@@ -571,7 +571,11 @@ class Plan(DepsStep):
         # What the character file dropped: a fan can't bring it back (ADR 0056).
         dropped = (*persona.core.catchphrases, *persona.module.signature_elements)
         return ctx.idea or await next_idea_from_comments(
-            self.deps, persona.core.id, self.deps.clock(), dropped
+            self.deps,
+            persona.core.id,
+            self.deps.clock(),
+            dropped,
+            known=persona.model_dump_json(),
         )
 
     async def _nudges(self, ctx: PipelineContext) -> tuple[NudgeHint, ...]:
