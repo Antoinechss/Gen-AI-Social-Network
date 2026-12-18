@@ -13,14 +13,25 @@ DEFAULT_STYLE_PATH = Path(__file__).resolve().parents[4] / "config" / "style.tom
 
 CAPTION_STYLE = (
     "Style: write like a real creator typing a caption on their phone. At most "
-    "{lines} short lines, {chars} characters in all, natural and conversational, "
+    "{lines} short lines, about {aim} characters and never over {chars}, natural and "
+    "conversational, "
     "never descriptive or literary: say what is happening or what you think, the way "
     "you would tell a friend. No hashtag walls."
 )
+_OKAY_SO = re.compile(r"^\s*(?:okay|ok),?\s+so\b[,.]?\s*", re.IGNORECASE)
+
+
+def without_okay_so(text: str) -> str:
+    """The text without an "Okay so" opener: it became every genial's tic, and code takes it
+    off rather than ask for the whole draft again."""
+    rest = _OKAY_SO.sub("", text, count=1)
+    return rest[:1].upper() + rest[1:] if rest.strip() and rest != text else text
+
+
 SPOKEN_STYLE = (
     "Spoken words: natural talking rhythm. Mix short and long sentences, let some run "
-    "on the way people really talk, use casual fillers ('okay', 'so', 'honestly', "
-    "'like') now and then. Energetic and fast, no long pauses, and never a string of "
+    "on the way people really talk, with a casual filler now and then (never to "
+    "open). Energetic and fast, no long pauses, and never a string of "
     "choppy short sentences that sounds written."
 )
 REPLY_STYLE = (
@@ -50,7 +61,9 @@ class StyleRules:
     @property
     def caption(self) -> str:
         return CAPTION_STYLE.format(
-            lines=self.caption_max_lines, chars=self.caption_max_chars
+            lines=self.caption_max_lines,
+            chars=self.caption_max_chars,
+            aim=int(self.caption_max_chars * 0.75),
         )
 
     @property
