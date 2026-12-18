@@ -25,6 +25,7 @@ SCRIPT_BRIEF = (
     "second."
 )
 
+FRAGMENT = "has no subject or verb (a fragment)"
 MIN_SENTENCE_WORDS = 2
 SHORT_SENTENCE_WORDS = 5
 """Only a sentence this short is refused for having no verb: a longer one that the word list
@@ -366,7 +367,7 @@ def sentence_problem(sentence: str, *, punchline: bool = False) -> str | None:
         and not inflected
         and not any(_verbish(w) for w in words)
     ):
-        return "has no subject or verb (a fragment)"
+        return FRAGMENT
     return None
 
 
@@ -481,6 +482,9 @@ def script_checks(
                 f"sentence {number}",
                 why is None,
                 f"sentence {number} ({sentence!r}) {why}" if why else "a sentence",
+                # In a post's narration, a short reaction after the first sentence ("Honestly,
+                # fair enough.") is how people talk: a warning, not a refusal.
+                blocking=linked or number == 1 or why != FRAGMENT,
             )
         )
     scraps = sum(1 for sentence in found if _scrap(sentence))

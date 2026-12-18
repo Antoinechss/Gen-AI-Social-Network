@@ -244,3 +244,27 @@ def test_recorded_payloads_decode_without_the_rules_of_their_run() -> None:
     assert old.audio is None
     critique = PostCritique(text=text_critique())
     assert PostCritique.model_validate(critique.model_dump(mode="json")) == critique
+
+
+# --- First-try drafts (engine bench, 2026-12-18) ---
+
+
+def test_an_okay_so_opener_is_taken_off_instead_of_asking_again() -> None:
+    from genai_social.agents.reasoning.style import without_okay_so
+
+    assert without_okay_so("Okay so the shelf is still up.") == "The shelf is still up."
+    assert without_okay_so("ok, so, I did it.") == "I did it."
+    assert (
+        without_okay_so("Okay so") == "Okay so"
+    )  # nothing left: the check still says why
+    assert without_okay_so("So okay, fine.") == "So okay, fine."
+    draft = PostDraft(caption="Okay so we won.", narration="OK so I finally fixed it.")
+    assert (draft.caption, draft.narration) == ("We won.", "I finally fixed it.")
+
+
+def test_a_short_reaction_after_the_first_sentence_is_said_not_refused() -> None:
+    from genai_social.agents.script import script_problems
+
+    said = "I dropped the mug in the middle of the demo. Honestly, fair enough."
+    assert script_problems(said, max_words=40, linked=False) == []
+    assert script_problems("Honestly, fair enough. I dropped it.", linked=False)
