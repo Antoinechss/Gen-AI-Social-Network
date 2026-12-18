@@ -171,6 +171,7 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: colors.bg.surface },
             }}
           />
+          <Stack.Screen name="forgot-password" options={{ title: '' }} />
           <Stack.Screen
             name="confirm-email"
             options={{ title: '', presentation: 'modal', headerShadowVisible: false }}

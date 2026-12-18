@@ -8,7 +8,7 @@ import { logIn, signUp } from '@/auth/session';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { UsernameField } from '@/components/UsernameField';
-import { Button, Text, TextField } from '@/components/ui';
+import { Button, Tap, Text, TextField } from '@/components/ui';
 import { space } from '@/theme';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
 import { isChoosableUsername, USERNAME_TAKEN } from '@/lib/username';
@@ -25,7 +25,7 @@ const MODES = [
  * the device's history moves to the account. OAuth (Apple + Google together) later.
  */
 export default function AuthScreen() {
-  const params = useLocalSearchParams<{ mode?: Mode; expired?: string }>();
+  const params = useLocalSearchParams<{ mode?: Mode; expired?: string; reset?: string }>();
   const [mode, setMode] = useState<Mode>(params.mode === 'login' ? 'login' : 'signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -58,6 +58,11 @@ export default function AuthScreen() {
           save, follow and report.
         </Text>
       </View>
+      {params.reset ? (
+        <Text accessibilityRole="alert" style={styles.center}>
+          Password changed. Log in with your new password.
+        </Text>
+      ) : null}
       {params.expired ? (
         <Text accessibilityRole="alert" style={styles.center}>
           {`Your session for @${params.expired} has ended. Log in again to use it.`}
@@ -84,6 +89,20 @@ export default function AuthScreen() {
         value={password}
         onChangeText={setPassword}
       />
+      {mode === 'login' ? (
+        <Tap
+          accessibilityRole="link"
+          accessibilityLabel="Forgot password?"
+          onPress={() =>
+            router.push({ pathname: '/forgot-password', params: { email: email.trim() } })
+          }
+          style={styles.forgot}
+        >
+          <Text variant="small" tone="secondary">
+            Forgot password?
+          </Text>
+        </Tap>
+      ) : null}
       {mode === 'signup' ? (
         <UsernameField
           value={username}
@@ -142,6 +161,7 @@ const styles = StyleSheet.create({
   container: { padding: space.xl, gap: space.md },
   brand: { alignItems: 'center', gap: space.sm, marginBottom: space.md },
   center: { textAlign: 'center' },
+  forgot: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' },
   terms: { textAlign: 'center', paddingVertical: space.md },
   tabs: { alignItems: 'center', marginBottom: space.sm },
 });
