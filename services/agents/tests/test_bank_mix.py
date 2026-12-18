@@ -67,6 +67,18 @@ def test_with_no_cut_the_best_start_plays_at_the_first_frame() -> None:
     assert bankmix.pick_offset(analysis(), 25.0, None, CONFIG) == (8.5, False)
 
 
+def test_a_track_without_a_beat_lands_a_swell_on_the_cut_never_in_its_intro() -> None:
+    # 0.5 s blocks: quiet, a swell at 20 s and one at 40 s; strong is all of it after the intro.
+    blocks = (-30.0,) * 40 + (-18.0,) * 40 + (-30.0,) * 160
+    no_beat = analysis(
+        bpm=0.0, phase_s=0.0, bar_db=blocks, strong=((8.0, 120.0),), starts=(20.0, 40.0)
+    )
+    assert bankmix.pick_offset(no_beat, 25.0, 6.0, CONFIG) == (14.0, True)
+    # A cut too late for the first swell to be after the intro: the next one.
+    assert bankmix.pick_offset(no_beat, 25.0, 15.0, CONFIG) == (25.0, True)
+    assert bankmix.pick_offset(no_beat, 25.0, None, CONFIG) == (20.0, False)
+
+
 def test_a_track_without_room_for_the_video_is_refused() -> None:
     with pytest.raises(AudioError, match="no strong start"):
         bankmix.pick_offset(

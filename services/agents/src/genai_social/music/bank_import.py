@@ -45,9 +45,14 @@ def _line(item: bank.Candidate, root: Path) -> str:
     a = item.analysis
     assert a is not None
     return (
-        f"  new      {name}: {a.seconds:.0f} s, {a.bpm:.0f} BPM, {a.lufs:.1f} LUFS, "
-        f"peak {a.true_peak_db:.1f} dB, {len(a.strong)} strong sections, {len(a.starts)} starts, "
-        f"strong level {bank.strong_db(a):.1f} dB, {_energy(item)}"
+        f"  new      {name}: {a.seconds:.0f} s, {a.tempo}, {a.lufs:.1f} LUFS, "
+        f"peak {a.true_peak_db:.1f} dB, "
+        + (
+            f"{len(a.strong)} strong sections, {len(a.starts)} starts, "
+            if a.beat
+            else f"{len(a.starts)} swells to start on, "
+        )
+        + f"strong level {bank.strong_db(a):.1f} dB, {_energy(item)}"
     )
 
 

@@ -5,7 +5,8 @@
   It is down in `duck_down_s` (already down when the voice starts) and back up in `duck_up_s`,
   the rise ending on the first cut after the spoken part, where the music opens fully.
 - A strong bar of the track lands on that cut, and the video starts inside a strong section,
-  never in the track's intro.
+  never in the track's intro. A track without a steady beat lands a swell there instead (its
+  "bars" are 0.5 s blocks, its strong section all of it after the intro: music/bank.py).
 - Speech is found on the real audio (the plan's timeline only when detection disagrees with it).
 - 0.4 s fade out, then the whole mix goes to `final_lufs` under a peak limit.
 
@@ -71,7 +72,8 @@ def pick_offset(
     cut: float | None,
     config: Bank,
 ) -> tuple[float, bool]:
-    """Where in the track the video's first frame plays, and whether a strong bar lands on `cut`.
+    """Where in the track the video's first frame plays, and whether a strong bar (a swell, for a
+    track without a beat) lands on `cut`.
 
     A strong bar (the best starts first, then every bar of the strong sections, strongest first)
     on the cut, and the first frame inside a strong section; else the best start itself at the

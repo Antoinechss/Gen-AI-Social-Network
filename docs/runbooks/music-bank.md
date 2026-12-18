@@ -32,6 +32,11 @@ says why a file is refused: not an MP3 or broken, under 45 s or over 10 minutes,
 steady beat, or the same file as another. Importing again changes nothing (checksums). The exit
 code is 1 when a file was refused, so a script can tell.
 
+A file with no steady beat is taken only in `emotional` and `suspense` (`[bank.no_beat]`): its line
+says "no steady beat" and how many swells (rises in level after a quieter stretch) a video can
+start on. Its mixes get the same QA, which a track that swings a lot between loud and quiet often
+fails: listen with `preview` before counting on it.
+
 Each file also gets an **energy** (calm, medium or high) from its tempo and the level of its
 strong sections (`[bank.energy]` in `config/music.toml`), and the dry run ends with the split per
 mood. If one is wrong, override it by name (the file name, with or without `.mp3`), in the dry

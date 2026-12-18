@@ -76,3 +76,26 @@ energy level next to the mood, measured, never labelled by hand.
   mood is in the PR. The limits are guesses until the owner has listened: tune them in
   `[bank.energy]`, or override a file.
 
+## Amendment (2026-12-18): tracks without a steady beat
+
+The owner's bank has slow, beatless pieces (dramatic hits, swells, free tempo) that the import
+refused because the beat analysis finds no strong section. They suit two moods, so:
+
+- **Only `emotional` and `suspense`** take such a track (`[bank.no_beat] moods`). In any other
+  mood it is still refused, and the reason now says which moods would take it.
+- **Its level is read in 0.5 s blocks** instead of bars, stored in `bar_db` with `bpm` = 0 (no
+  migration). Its intro is its first `intro_s` (8 s), and all of it after the intro counts as
+  its strong section.
+- **Its starts are swells:** a block at least `swell_db` (6 dB) louder than the mean of the 2 s
+  before it, biggest rise first, two swells at least 2 s apart, each with `room_s` of track after
+  it. A track with no swell is refused.
+- **The mix is unchanged:** a swell lands on the cut where the music opens after the speech (as a
+  strong bar does on a track with a beat), or plays at the first frame when nobody speaks; the
+  same ducking, the same QA, the same retries. A mix the QA refuses passes to another track.
+- **Its energy** counts no tempo point: its level alone decides.
+- First run, on the owner's one such file (`monume-dramatic-dramatic-music`, emotional): taken,
+  calm, 8 swells on its hits. With the same QA its local test mixes were refused (its level swings
+  about 15 dB between hits, so the open level reads about 6 dB under the floor and hits come
+  through under speech): it will mostly be passed over until the owner decides whether such
+  tracks get their own leveling or QA limits.
+

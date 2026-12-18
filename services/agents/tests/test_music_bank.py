@@ -249,3 +249,89 @@ def test_the_owner_overrides_one_files_energy_by_name_even_once_imported(
     assert any("no such file" in s for s in wrong) and any(
         "must be one of" in s for s in wrong
     )
+
+
+# --- Tracks without a steady beat (ADR 0057, amended 2026-12-18) ---
+
+
+def hits(path: Path, seconds: float = 70.0, every_s: float = 5.3) -> Path:
+    """A tone struck every `every_s` seconds and fading in between: no beat a grid can find."""
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+         f"aevalsrc='0.5*sin(2*PI*220*t)*exp(-1.2*mod(t\\,{every_s}))':s=22050:d={seconds}",
+         str(path)],
+        check=True,
+    )  # fmt: skip
+    return path
+
+
+def test_a_swell_is_a_rise_after_a_quieter_stretch_after_the_intro() -> None:
+    levels: tuple[float, ...] = (
+        (-20.0,) * 4 + (-40.0,) * 20 + (-22.0,) + (-38.0,) * 9 + (-24.0,) + (-23.0,)
+    )
+    levels += (-40.0,) * 10 + (-30.0,) + (-40.0,) * 80
+    # The loud start (0 s) is the intro; 12 s rises 18 dB, 17 s 14 dB and 17.5 s (closer than
+    # 2 s to it) is dropped; 23 s rises only 10 dB, still a swell, last.
+    assert bank.swells(levels, 80.0, CONFIG) == (12.0, 17.0, 23.0)
+    # A swell needs `room_s` of track after it.
+    assert bank.swells(levels, 12.0 + CONFIG.room_s, CONFIG) == (12.0,)
+
+
+def test_a_track_without_a_beat_counts_no_tempo_point_for_its_energy() -> None:
+    e = CONFIG.energy
+    assert e.of(None, e.high_from_db) == "high"
+    assert e.of(None, e.calm_below_db - 1) == "calm"
+    assert e.of(None, (e.calm_below_db + e.high_from_db) / 2) == "medium"
+
+
+def test_a_files_mood_is_its_folders() -> None:
+    root = Path("/music")
+    assert bank.mood_of(root / "6 emotional" / "a.mp3", CONFIG) == "emotional"
+    assert bank.mood_of(root / "7 suspense" / "sub" / "a.mp3", CONFIG) == "suspense"
+    assert bank.mood_of(root / "notes" / "a.mp3", CONFIG) is None
+
+
+@needs_ffmpeg
+def test_only_emotional_and_suspense_take_a_track_without_a_beat(
+    tmp_path: Path,
+) -> None:
+    track = hits(tmp_path / "hits.mp3")
+    with pytest.raises(
+        bank.Refused, match="no steady beat found.*emotional and suspense"
+    ):
+        bank.analyse_file(track, CONFIG, "party")
+    with pytest.raises(bank.Refused, match="no steady beat"):
+        bank.analyse_file(track, CONFIG)
+    found = bank.analyse_file(track, CONFIG, "emotional")
+    assert not found.beat and found.bpm == 0 and found.bar_s == bank.BLOCK_S
+    assert found.tempo == "no steady beat"
+    assert found.strong == ((CONFIG.no_beat.intro_s, pytest.approx(70.0, abs=0.1)),)
+    # Every start is the block a hit falls in (each 5.3 s), after the intro, with room after it.
+    assert found.starts and all(
+        CONFIG.no_beat.intro_s <= s <= 70.0 - CONFIG.room_s for s in found.starts
+    )
+    for start in found.starts:
+        hit = round(start / 5.3) * 5.3
+        assert 0 <= hit - start < bank.BLOCK_S + 1e-6
+    assert len(found.bar_db) == int(70.0 / bank.BLOCK_S)
+
+
+@needs_ffmpeg
+def test_the_dry_run_says_a_track_has_no_beat_and_counts_its_swells(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "music"
+    (root / "6 emotional").mkdir(parents=True)
+    (root / "1 party").mkdir()
+    hits(root / "6 emotional" / "Slow Hits.mp3")
+    hits(root / "1 party" / "Not A Party.mp3", every_s=5.2)
+    said: list[str] = []
+    asyncio.run(
+        run_import(root, CONFIG, LocalMediaStorage(tmp_path / "m"), MemoryBank(),
+                   apply=False, say=said.append)
+    )  # fmt: skip
+    text = "\n".join(said)
+    assert (
+        "Slow Hits.mp3: 70 s, no steady beat" in text and "swells to start on" in text
+    )
+    assert "REFUSED  1 party/Not A Party.mp3: no strong section" in text

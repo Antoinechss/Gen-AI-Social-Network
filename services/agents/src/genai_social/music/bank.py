@@ -7,6 +7,7 @@ here reaches the network or a paid call, and a file is never served on its own.
 """
 
 import hashlib
+import math
 import re
 import statistics
 from dataclasses import dataclass
@@ -16,11 +17,17 @@ from uuid import UUID
 
 from genai_social.media.storage import extension_of
 from genai_social.music import windows
-from genai_social.music.audio import AudioError, lufs
+from genai_social.music.audio import AudioError, decode_mono, lufs
 from genai_social.music.config import Bank
 
 FOLDER = re.compile(r"^\s*\d+\s*[-_. ]?\s*(?P<mood>[A-Za-z]+)\s*$")
 """A mood folder: "1 party", "2 sunny", ... (the number only orders them)."""
+
+BLOCK_S = 0.5
+"""A track without a steady beat has its level read in blocks of this length instead of bars.
+Fixed in code: the levels stored for such a track are counted in it."""
+SWELL_BEFORE = 4
+"""A swell is compared with this many blocks before it (2 s), and two swells are this far apart."""
 
 
 class Refused(Exception):
@@ -32,17 +39,29 @@ class Analysis:
     seconds: float
     bpm: float
     phase_s: float
+    """0 for a track without a steady beat (`beat` is False)."""
     lufs: float
     true_peak_db: float
     bar_db: tuple[float, ...]
+    """The level of each bar, or of each 0.5 s block for a track without a beat (dBFS)."""
     strong: tuple[tuple[float, float], ...]
-    """Strong sections after the intro, as (start_s, end_s)."""
+    """Strong sections after the intro, as (start_s, end_s). Without a beat: all of the track
+    after its intro."""
     starts: tuple[float, ...]
-    """Best starts first: a strong bar after quieter ones, then the strong sections' own starts."""
+    """Best starts first: a strong bar after quieter ones, then the strong sections' own starts.
+    Without a beat: the swells, biggest rise first."""
+
+    @property
+    def beat(self) -> bool:
+        return self.bpm > 0
 
     @property
     def bar_s(self) -> float:
-        return 240.0 / self.bpm
+        return 240.0 / self.bpm if self.beat else BLOCK_S
+
+    @property
+    def tempo(self) -> str:
+        return f"{self.bpm:.0f} BPM" if self.beat else "no steady beat"
 
 
 @dataclass(frozen=True)
@@ -57,11 +76,6 @@ class BankTrack:
     energy: str | None = None
     """calm, medium or high: measured at import, or the owner's override. None for a track
     imported before energy existed: `energy_of` measures it then."""
-
-    @property
-    def info(self) -> windows.TrackInfo:
-        a = self.analysis
-        return windows.TrackInfo(a.seconds, a.bpm, a.phase_s, a.bar_db)
 
 
 def strong_db(analysis: Analysis) -> float:
@@ -79,8 +93,11 @@ def strong_db(analysis: Analysis) -> float:
 
 
 def measured_energy(analysis: Analysis, config: Bank) -> str:
-    """calm, medium or high, from the tempo and the strong sections' level ([bank.energy])."""
-    return config.energy.of(analysis.bpm, strong_db(analysis))
+    """calm, medium or high, from the tempo and the strong sections' level ([bank.energy]). A track
+    without a beat has no tempo point."""
+    return config.energy.of(
+        analysis.bpm if analysis.beat else None, strong_db(analysis)
+    )
 
 
 def energy_of(track: BankTrack, config: Bank) -> str:
@@ -143,8 +160,68 @@ def best_starts(
     return tuple(seen[: config.max_starts])
 
 
-def analyse_file(path: Path, config: Bank) -> Analysis:
-    """Everything the choice and the mix need. Raises Refused, with the reason."""
+def block_levels(path: Path) -> tuple[float, ...]:
+    """The level of each 0.5 s block of the file (dBFS), for a track without a beat."""
+    samples = decode_mono(path, windows.RATE)
+    size = int(BLOCK_S * windows.RATE)
+    levels = []
+    for start in range(0, len(samples) - size + 1, size):
+        power = sum(x * x for x in samples[start : start + size]) / size / 32768**2
+        levels.append(round(10 * math.log10(max(power, 1e-12)), 2))
+    return tuple(levels)
+
+
+def swells(
+    levels: tuple[float, ...], seconds: float, config: Bank
+) -> tuple[float, ...]:
+    """Where a track without a beat lifts: a block at least `swell_db` louder than the mean of the
+    2 s before it, after the intro, with `room_s` of track after it. The biggest rise first; of
+    two swells closer than 2 s, only the bigger one."""
+    first = max(SWELL_BEFORE, math.ceil(config.no_beat.intro_s / BLOCK_S - 1e-9))
+    rises = []
+    for index in range(first, len(levels)):
+        rise = levels[index] - statistics.fmean(levels[index - SWELL_BEFORE : index])
+        if (
+            rise >= config.no_beat.swell_db
+            and index * BLOCK_S + config.room_s <= seconds
+        ):
+            rises.append((rise, index))
+    kept: list[int] = []
+    for _, index in sorted(rises, key=lambda r: (-r[0], r[1])):
+        if all(abs(index - other) >= SWELL_BEFORE for other in kept):
+            kept.append(index)
+    return tuple(round(i * BLOCK_S, 3) for i in kept[: config.max_starts])
+
+
+def _without_beat(
+    path: Path, seconds: float, loudness: float, peak: float, config: Bank
+) -> Analysis:
+    levels = block_levels(path)
+    starts = swells(levels, seconds, config)
+    if not starts:
+        raise Refused(
+            f"no steady beat, and no swell (a rise of {config.no_beat.swell_db:.0f} dB after its "
+            f"first {config.no_beat.intro_s:.0f} s) with {config.room_s:.0f} s of track after it"
+        )
+    return Analysis(
+        seconds=round(seconds, 2), bpm=0.0, phase_s=0.0, lufs=round(loudness, 2),
+        true_peak_db=round(peak, 2), bar_db=levels,
+        strong=((config.no_beat.intro_s, round(seconds, 3)),), starts=starts,
+    )  # fmt: skip
+
+
+def mood_of(path: Path, config: Bank) -> str | None:
+    """The mood of the folder a file is in (a mood folder above it), if any."""
+    for folder in path.parents:
+        match = FOLDER.match(folder.name)
+        if match and (mood := match.group("mood").lower()) in config.moods:
+            return mood
+    return None
+
+
+def analyse_file(path: Path, config: Bank, mood: str | None = None) -> Analysis:
+    """Everything the choice and the mix need. Raises Refused, with the reason. A track with no
+    strong section on a beat is taken only in the moods of [bank.no_beat], read by its swells."""
     if extension_of(path) != "mp3":
         raise Refused(
             "it isn't an MP3 (or it is broken: its content doesn't read as one)"
@@ -168,7 +245,12 @@ def analyse_file(path: Path, config: Bank) -> Analysis:
         raise Refused("it has too few bars to find a beat in")
     sections = strong_sections(info.bar_db, info.phase_s, info.bar_s, config)
     if not sections:
-        raise Refused("no strong section after its intro (no steady beat found)")
+        if mood in config.no_beat.moods:
+            return _without_beat(path, info.seconds, loudness, peak, config)
+        raise Refused(
+            "no strong section after its intro (no steady beat found); only "
+            f"{' and '.join(config.no_beat.moods)} take a track without a beat"
+        )
     starts = best_starts(
         info.bar_db, info.phase_s, info.bar_s, info.seconds, sections, config
     )
@@ -230,7 +312,7 @@ def scan(
                 out.append(Candidate(path, mood, digest, "known"))
                 continue
             try:
-                analysis = analyse_file(path, config)
+                analysis = analyse_file(path, config, mood)
                 energy = measured_energy(analysis, config)
                 out.append(
                     Candidate(
