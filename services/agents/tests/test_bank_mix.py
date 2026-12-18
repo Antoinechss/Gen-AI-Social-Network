@@ -40,10 +40,10 @@ def analysis(**changes: object) -> Analysis:
     return Analysis(**{**base, **changes})  # type: ignore[arg-type]
 
 
-def track(mood: str = "party", name: str = "t") -> BankTrack:
+def track(mood: str = "party", name: str = "t", energy: str | None = None) -> BankTrack:
     return BankTrack(
         id=uuid4(), mood=mood, source_name=f"{name}.mp3", sha256=uuid4().hex * 2,
-        media_uri="media://x", analysis=analysis(), created_at=NOW,
+        media_uri="media://x", analysis=analysis(), created_at=NOW, energy=energy,
     )  # fmt: skip
 
 
@@ -131,6 +131,57 @@ def test_an_empty_mood_takes_the_closest_one_and_a_used_up_bank_relaxes_the_rule
     )
     skipped = choose(only_sunny, [], persona_id=mine, mood="party", work_key="k", config=CONFIG, skip={t.id for t in only_sunny})  # fmt: skip
     assert skipped is None
+
+
+def test_the_choice_takes_the_mood_and_energy_then_the_nearest_energy_then_the_closest_mood() -> (
+    None
+):
+    mine = uuid4()
+    calm, high = track("party", "calm", "calm"), track("party", "high", "high")
+    medium = track("party", "medium", "medium")
+    sunny_high = track("sunny", "sunny", "high")
+    bank_ = [calm, high, medium, sunny_high]
+
+    def pick(energy: str | None, uses: list[BankUsed] = [], tracks=bank_):  # type: ignore[no-untyped-def]  # noqa: B006
+        return choose(tracks, uses, persona_id=mine, mood="party", work_key="k",
+                      config=CONFIG, energy=energy)  # fmt: skip
+
+    got = pick("high")
+    assert (
+        got is not None
+        and got.track.id == high.id
+        and got.energy == "high"
+        and not got.note
+    )
+    # High is used: the nearest energy of the same mood, before a high track of another mood.
+    got = pick("high", [used(high, mine, 10)])
+    assert got is not None and got.track.id == medium.id and got.mood == "party"
+    assert "no free high party track: a medium one" in got.note
+    # Calm then medium are used: high is the farthest, but it is still party.
+    got = pick("calm", [used(calm, mine, 10), used(medium, mine, 9)])
+    assert got is not None and got.track.id == high.id
+    # No party track left at all: the closest mood, its nearest energy first.
+    got = pick(
+        "high", [used(t, mine, 10 - n) for n, t in enumerate((calm, high, medium))]
+    )
+    assert got is not None and got.track.id == sunny_high.id and got.mood == "sunny"
+    # Without an energy (the intro, older plans): every energy is as good, as before.
+    assert pick(None) is not None
+
+
+def test_a_track_from_before_energy_is_measured_when_it_is_chosen() -> None:
+    fast_loud = track(
+        "party", "old"
+    )  # 120 BPM, strong bars at -12 dB: medium by default
+    assert fast_loud.energy is None
+    assert bank.energy_of(fast_loud, CONFIG) == bank.measured_energy(
+        fast_loud.analysis, CONFIG
+    )
+    got = choose([fast_loud], [], persona_id=uuid4(), mood="party", work_key="k",
+                 config=CONFIG, energy="high")  # fmt: skip
+    assert got is not None and got.energy == bank.measured_energy(
+        fast_loud.analysis, CONFIG
+    )
 
 
 def test_the_choice_spreads_over_the_bank() -> None:

@@ -14,6 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from platform_api.apple import AppleVerifier
 from platform_api.email.codes import EmailKeys
 from platform_api.email.outbox import Outbox, flush
 from platform_api.email.sender import EmailSender
@@ -52,6 +53,8 @@ class Services:
     private_files: PrivateFiles | None = None
     """With object storage: a read-only view of the private bucket, for a spawn's
     candidate files. None if its credential isn't set (ADR 0041)."""
+    apple: AppleVerifier | None = None
+    """Checks Apple's ID tokens; None when API_APPLE_CLIENT_IDS is empty."""
 
 
 def _services(request: Request) -> Services:

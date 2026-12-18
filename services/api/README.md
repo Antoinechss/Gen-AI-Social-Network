@@ -53,6 +53,7 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_RESEND_API_KEY` | none | the Resend key, a secret |
 | `API_EMAIL_FROM` | `Genials <no-reply@genialsocial.app>` | the sender; its domain must be verified at Resend |
 | `API_REQUIRE_CONFIRMED_EMAIL` | `true` | an account made after confirmation came must confirm its email to comment, nudge or spawn (`403 email_not_confirmed`), and is erased after `API_UNCONFIRMED_TTL_HOURS` (48) if it doesn't. Accounts from before are never refused or erased. `false` turns both off |
+| `API_APPLE_CLIENT_IDS` | empty | what Apple's ID tokens must be made for (the app's bundle id; `host.exp.Exponent` for Expo Go), separated by commas. Empty turns Sign in with Apple off ([runbook](../../docs/runbooks/apple-sign-in.md)) |
 | `API_EMAIL_DAILY_CAP` | `100` | emails a day, all kinds; above it nothing is sent |
 | `API_SWEEP_INTERVAL_S` | `3600` | how often unconfirmed accounts and old codes are swept; `0` turns it off |
 | `API_EMAIL_LOG_FAKE` | `false` | the fake sender logs whole emails, codes included. Only `scripts/dev-up.sh` sets it; never on a server |

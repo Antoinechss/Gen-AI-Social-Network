@@ -105,14 +105,23 @@ no links, no images, no tracking, from `no-reply@genialsocial.app`. Settings:
 `API_EMAIL_BACKEND` (`fake` or `resend`), `API_RESEND_API_KEY` (a secret), `API_EMAIL_FROM`.
 A send that fails is logged without the address and costs the user a "send again".
 
-**Sign in with Apple.** The contract already has `method: oauth`. The API checks the
-ID token itself: signature against Apple's public keys, issuer, audience in
-`API_APPLE_CLIENT_IDS`, expiry and the `nonce` the app sent (new optional field). That
-needs no secret and no paid step. What does need Apple's paid developer account: the
-app's own identifier with the capability (Expo Go uses its own), and revoking the
-Apple token when an account is deleted, which Apple requires and which needs a signing key.
-That second part waits until the account exists (an issue, not this ADR).
-Google stays refused. No phone numbers, ever.
+**Sign in with Apple.** The contract already had `method: oauth`; it now takes an optional
+`nonce`. The API checks the ID token itself: signature against Apple's public keys (fetched
+and cached for an hour), issuer, audience in `API_APPLE_CLIENT_IDS` (the app's bundle id, and
+`host.exp.Exponent` for Expo Go), expiry, and the nonce (the SHA-256 of what the app sent, or
+the nonce itself). That needs no secret and no paid step, and one dependency: `pyjwt[crypto]`
+(`cryptography`), approved by the owner. An Apple account has no password and no
+`user_credentials`: `platform.user_identities` (provider, Apple's `sub`, the verified email)
+is how it signs in again, and its address counts as confirmed because Apple verified it.
+Accounts are never linked by email (that would let anyone who controls an Apple relay
+address take an email account over). Sign-up needs a verified address in the token, and its
+username is judged like any other. A login with an identity that has no account is the
+same `401 invalid_credentials` as a bad token; a sign-up with an identity that has one is
+`409 account_exists` (the caller just proved it). What does need Apple's paid developer
+account: the app's own identifier with the capability (Expo Go uses its own), and
+revoking the Apple token when an account is deleted, which Apple requires and which needs
+a signing key: that waits until the account exists (an issue, not this ADR). Google stays
+refused (`422`). No phone numbers, ever.
 
 ## Alternatives
 

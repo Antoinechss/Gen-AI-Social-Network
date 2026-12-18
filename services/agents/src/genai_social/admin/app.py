@@ -52,6 +52,8 @@ from genai_social.admin.upcoming import (
     UpcomingStore,
     coming_up,
 )
+from genai_social.admin.users import PAGE as USERS_PAGE
+from genai_social.admin.users import UserStore
 from genai_social.agents.workflows.models import ReviewDecision
 from genai_social.generation.jobs import GenerationStore, needs_a_look
 from genai_social.llm.budget import CATEGORIES
@@ -164,6 +166,7 @@ def create_app(
     spawns: SpawnAdmin | None = None,
     generation: GenerationStore | None = None,
     stats: StatsStore | None = None,
+    users: UserStore | None = None,
     moderation: ModerationStore | None = None,
     agents: AgentStore | None = None,
     schedules: ScheduleSwitch | None = None,
@@ -225,6 +228,7 @@ def create_app(
             "has_spawns": spawns is not None,
             "has_generation": generation is not None,
             "has_stats": stats is not None,
+            "has_users": users is not None,
             "has_moderation": moderation is not None,
             "has_agents": agents is not None,
             "has_graph": graphs is not None,
@@ -447,6 +451,23 @@ def create_app(
         except ModerationError as exc:
             return await spawner_codes_view(request, 422, str(exc))
         return RedirectResponse("/spawner-codes", status_code=303)
+
+    @app.get("/users", dependencies=[Depends(page_auth)])
+    async def users_page(request: Request, q: str = "") -> Response:
+        """Who signed up and how they use the app (ADR 0061). Read-only."""
+        if users is None:
+            return Response("not available", status_code=404)
+        found = await users.users(q)
+        return render(request, "users.html", users=found, q=q.strip(), page=USERS_PAGE)
+
+    @app.get("/users/{username}", dependencies=[Depends(page_auth)])
+    async def user_page(request: Request, username: str) -> Response:
+        if users is None:
+            return Response("not available", status_code=404)
+        found = await users.user(username)
+        if found is None:
+            return Response("no such user", status_code=404)
+        return render(request, "user.html", detail=found)
 
     @app.get("/stats", dependencies=[Depends(page_auth)])
     async def stats_page(request: Request) -> Response:

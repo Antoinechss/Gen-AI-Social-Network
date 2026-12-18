@@ -31,6 +31,8 @@ MusicMood = Literal[
     "party", "sunny", "funny", "romantic", "suspense", "emotional", "action"
 ]
 """The mood of the music under a video (ADR 0057): the bank's folders (config/music.toml)."""
+MusicEnergy = Literal["calm", "medium", "high"]
+"""How much energy the music under a video has (ADR 0057): measured on each bank track."""
 MOMENT_KEY = "moment"
 """Validation context of PostPlan: a new plan says what kind of moment it is and how it ends.
 Recorded plans, from before, decode without."""
@@ -206,6 +208,10 @@ class PostPlan(BaseModel):
     music: MusicMood | None = Field(
         default=None,
         description="Video only: the mood of the music under it, from what happens in it.",
+    )
+    music_energy: MusicEnergy | None = Field(
+        default=None,
+        description="Video only: how much energy that music has, from what happens in it.",
     )
     kind: MomentKind | None = Field(
         default=None, description="What sort of moment this post is."
