@@ -128,7 +128,11 @@ function SignedInMe() {
       <Group rows={YOU} />
       <Group rows={PLANS} />
       {me.data ? (
-        <AccountGroup email={me.data.email_confirmed} hasPassword={me.data.has_password} />
+        <AccountGroup
+          address={me.data.email}
+          confirmed={me.data.email_confirmed}
+          hasPassword={me.data.has_password}
+        />
       ) : null}
       <Group title="Settings" rows={SETTINGS} />
       <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
@@ -154,8 +158,17 @@ function SignedInMe() {
 }
 
 /** Email (confirmed, or waiting on a code), and what changes it, then the password. */
-function AccountGroup({ email, hasPassword }: { email: boolean; hasPassword: boolean }) {
+function AccountGroup({
+  address,
+  confirmed,
+  hasPassword,
+}: {
+  address: string | null | undefined;
+  confirmed: boolean;
+  hasPassword: boolean;
+}) {
   const pending = usePendingEmail();
+  const state = confirmed ? 'Confirmed' : 'Not confirmed yet';
   return (
     <View style={styles.group}>
       <Text variant="label" tone="secondary" accessibilityRole="header">
@@ -175,10 +188,10 @@ function AccountGroup({ email, hasPassword }: { email: boolean; hasPassword: boo
         ) : (
           <ListRow
             title="Email"
-            subtitle={email ? 'Confirmed' : 'Not confirmed yet'}
+            subtitle={address ? `${address}\n${state}` : state}
             left={<Icon name="info" size={20} color={colors.text.primary} />}
-            right={email ? undefined : <Text variant="bodyStrong">Confirm now</Text>}
-            onPress={email ? undefined : () => router.push('/confirm-email')}
+            right={confirmed ? undefined : <Text variant="bodyStrong">Confirm now</Text>}
+            onPress={confirmed ? undefined : () => router.push('/confirm-email')}
           />
         )}
         {/* An Apple account has no password: that part is left out, here and on the page. */}
