@@ -219,7 +219,7 @@ def test_signing_up_and_in_with_apple(
     api, fake = apple_api
     session = api.post(
         "/auth/signup",
-        json=oauth(nonce=NONCE, username="sam_apple"),
+        json=oauth(nonce=NONCE, username="sam_apple") | {"age_confirmed": True},
         status=201,
     )
     assert fake.nonces == [NONCE]
@@ -228,12 +228,14 @@ def test_signing_up_and_in_with_apple(
     me = api.get("/me", token)
     # No password, and the address Apple verified counts as confirmed.
     assert me["email"] == "sam@privaterelay.example"
+    assert me["ai_consent"] is None
     assert (me["email_confirmed"], me["has_password"], me["confirmation_prompt"]) == (
         True,
         False,
         False,
     )
     assert world.count("user_credentials") == 0
+    assert world.count("users", "age_confirmed_at IS NOT NULL") == 1
     assert world.sql(
         "SELECT provider, subject, email FROM platform.user_identities"
     ) == [("apple", "sub-1", "sam@privaterelay.example")]

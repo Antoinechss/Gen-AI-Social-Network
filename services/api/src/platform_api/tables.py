@@ -259,6 +259,20 @@ class UserRow(Base):
     created_at: Mapped[datetime] = _created_at()
     tokens_valid_after: Mapped[datetime | None]
     """Access tokens issued before this second are refused (ADR 0060)."""
+    age_confirmed_at: Mapped[datetime | None]
+    """When they said at sign-up that they are 18 or older. Never shown to others."""
+
+
+class AiConsentEventRow(Base):
+    """AI consent given or withdrawn: the latest row is what holds."""
+
+    __tablename__ = "ai_consent_events"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    version: Mapped[int]
+    given: Mapped[bool]
+    created_at: Mapped[datetime] = _created_at()
 
 
 class UserCredentialsRow(Base):

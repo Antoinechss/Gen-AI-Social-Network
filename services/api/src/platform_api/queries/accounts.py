@@ -160,7 +160,11 @@ async def _sign_up_with_apple(
         raise username_taken()
     user = await session.scalar(
         insert(UserRow)
-        .values(id=uuid4(), username=request.username)
+        .values(
+            id=uuid4(),
+            username=request.username,
+            age_confirmed_at=func.now() if request.age_confirmed else None,
+        )
         .on_conflict_do_nothing()
         .returning(UserRow)
     )
@@ -296,7 +300,11 @@ async def sign_up(
         raise username_taken()
     user = await session.scalar(
         insert(UserRow)
-        .values(id=uuid4(), username=request.username)
+        .values(
+            id=uuid4(),
+            username=request.username,
+            age_confirmed_at=func.now() if request.age_confirmed else None,
+        )
         .on_conflict_do_nothing()
         .returning(UserRow)
     )

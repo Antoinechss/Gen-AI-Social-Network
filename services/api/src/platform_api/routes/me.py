@@ -19,6 +19,7 @@ from platform_api.queries import (
     accounts,
     activity,
     agents,
+    consent,
     email_flows,
     engagement,
     posts,
@@ -33,6 +34,18 @@ router = APIRouter(prefix="/me")
 @router.get("")
 async def get_me(ctx: SelfReader) -> schemas.Me:
     return await accounts.get_me(ctx)
+
+
+@router.put("/ai-consent")
+async def give_ai_consent(
+    body: schemas.AiConsentRequest, ctx: AccountOwner
+) -> schemas.AiConsent:
+    return await consent.give(ctx, body.version)
+
+
+@router.delete("/ai-consent", status_code=204)
+async def withdraw_ai_consent(ctx: AccountEraser) -> None:
+    await consent.withdraw(ctx)
 
 
 @router.post("/spawner-code")

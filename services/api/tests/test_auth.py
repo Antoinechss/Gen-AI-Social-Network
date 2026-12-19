@@ -94,6 +94,7 @@ def test_signing_up_hashes_the_password_and_hides_the_email(
         "email_confirmed": False,
         "confirmation_prompt": False,
         "has_password": True,
+        "ai_consent": None,
     }
 
     ((email, password_hash),) = world.sql(

@@ -81,6 +81,22 @@ class UserRow(Base):
     tokens_valid_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Access tokens issued before this are refused (a password change signs out every
     device, ADR 0060)."""
+    age_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When they said at sign-up that they are 18 or older. Null: never said."""
+
+
+class AiConsentEventRow(Base):
+    """A person agreeing that AI providers read what they write or say, or withdrawing
+    it: the latest row is what holds. Written by the API; erased with the account."""
+
+    __tablename__ = "ai_consent_events"
+    __table_args__ = (Index(None, "user_id", "created_at"), SCHEMA)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    version: Mapped[int] = mapped_column(Integer)
+    given: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = created_at_column()
 
 
 class UserCredentialsRow(Base):

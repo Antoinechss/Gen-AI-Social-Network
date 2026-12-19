@@ -22,6 +22,7 @@ from platform_api.problems import (
     spawner_code_revoked,
     spawner_code_used,
 )
+from platform_api.queries import consent
 from platform_api.queries.comments import public_user
 from platform_api.tables import (
     SpawnerCodeAttemptRow,
@@ -98,6 +99,7 @@ async def me(session: AsyncSession, user_id: UUID) -> schemas.Me:
         and not confirmed
         and not credentials.confirmation_required,
         has_password=credentials is not None,
+        ai_consent=await consent.current(session, user_id),
     )
 
 

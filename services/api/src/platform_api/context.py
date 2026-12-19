@@ -198,7 +198,8 @@ SelfReader = Annotated[UserContext, Depends(_signed_in("none", banned_too=True))
 SelfWriter = Annotated[UserContext, Depends(_signed_in("keep", banned_too=True))]
 AccountEraser = Annotated[UserContext, Depends(_signed_in("change", banned_too=True))]
 """A banned account is disabled, but can still read itself and its restrictions,
-appeal, and be erased: these are the only dependencies that let it in."""
+appeal, withdraw its AI consent and be erased: these are the only dependencies that let
+it in."""
 
 
 async def _optional_device(
