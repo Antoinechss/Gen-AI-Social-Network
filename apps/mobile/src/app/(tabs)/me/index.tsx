@@ -14,6 +14,7 @@ import { ConfirmReminder } from '@/components/ConfirmReminder';
 import { UsernameField } from '@/components/UsernameField';
 import { Avatar, Button, ListRow, Tap, Text } from '@/components/ui';
 import { usePendingEmail } from '@/lib/usePendingEmail';
+import { openLegal, PRIVACY_URL, TERMS_URL } from '@/lib/legalLinks';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { isChoosableUsername, USERNAME_TAKEN } from '@/lib/username';
 import { colors, radius, space } from '@/theme';
@@ -34,18 +35,35 @@ function AnonymousMe() {
           variant="secondary"
           onPress={() => router.push('/me/about')}
         />
+        <View style={styles.legal}>
+          {LEGAL.map((row) => (
+            <Tap
+              key={row.label}
+              accessibilityRole="link"
+              accessibilityLabel={row.label}
+              onPress={() => openLegal(row.url)}
+              style={styles.legalLink}
+            >
+              <Text variant="small" tone="secondary">
+                {row.label}
+              </Text>
+            </Tap>
+          ))}
+        </View>
       </JoinShow>
     </UnderTitle>
   );
 }
 
-interface Row {
-  label: string;
-  href: Href;
-  icon: IconName;
-}
+/** A row leads to a screen of the app (`href`) or to a web page (`url`). */
+type Row = { label: string; icon: IconName } & ({ href: Href } | { url: string });
 
-/** Top to bottom: you, plans, settings, then About and legal. */
+const LEGAL = [
+  { label: 'Terms', url: TERMS_URL, icon: 'flag' },
+  { label: 'Privacy Policy', url: PRIVACY_URL, icon: 'flag' },
+] as const satisfies readonly Row[];
+
+/** Top to bottom: you, plans, settings, then the legal pages and About and legal. */
 const YOU: Row[] = [
   { label: 'Spawn a genial', href: '/spawn-flow', icon: 'genial' },
   { label: 'My genials', href: '/genial', icon: 'user' },
@@ -62,7 +80,7 @@ const SETTINGS: Row[] = [
   { label: 'Moderation', href: '/me/restrictions', icon: 'flag' },
 ];
 
-const ABOUT: Row[] = [{ label: 'About and legal', href: '/me/about', icon: 'info' }];
+const ABOUT: Row[] = [...LEGAL, { label: 'About and legal', href: '/me/about', icon: 'info' }];
 
 function Group({ title, rows }: { title?: string; rows: Row[] }) {
   return (
@@ -78,7 +96,7 @@ function Group({ title, rows }: { title?: string; rows: Row[] }) {
             key={row.label}
             title={row.label}
             left={<Icon name={row.icon} size={20} color={colors.text.primary} />}
-            onPress={() => router.push(row.href)}
+            onPress={() => ('url' in row ? openLegal(row.url) : router.push(row.href))}
           />
         ))}
       </View>
@@ -242,6 +260,8 @@ function changeError(error: unknown): string {
 
 const styles = StyleSheet.create({
   container: { padding: space.lg, gap: space.lg },
+  legal: { flexDirection: 'row', gap: space.xl },
+  legalLink: { minHeight: 44, justifyContent: 'center' },
   profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   profileText: { flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
