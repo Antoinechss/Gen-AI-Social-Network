@@ -243,3 +243,8 @@ Malo 4.2 and 4, Salomé 3.8 and 4, Noor 3.8 and 4, Ozan 3.4 and 4, Capucine 3.2 
 
 The changes to the season step stop here. Iteration 5 was to start once Elias's season is clearly stronger, and it
 isn't: the owner decides. Spent so far: about USD 16.95 of 35.
+
+**The owner's decision** (ADR 0071, amended): no pinned season, as Elias's swing would hit real users too. Each new
+season is now picked from three, by the season judge, on boldness and fit. A season never gives its genial a family
+or a past that isn't in its file: on the earlier draws that check finds Elias's younger sister, Salomé's brother and
+late father, and Yanis's sister, and nothing else. Then iteration 5, then the finals.

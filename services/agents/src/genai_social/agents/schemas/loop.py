@@ -379,6 +379,11 @@ class SeasonRead(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    number: int = Field(default=1, description="The number of the season.")
+    made_up: tuple[str, ...] = Field(
+        default=(),
+        description="Their relatives and shared past that the file doesn't say.",
+    )
     world: str = Field(default="", description="The world its goal is in, 1-6 words.")
     score: int = Field(ge=1, le=5, description="How much it comes from what they do.")
     size: int = Field(
@@ -403,6 +408,14 @@ class SeasonRead(BaseModel):
         default=(),
         description="Numbers of the other stories with the same core situation.",
     )
+
+
+class SeasonsRead(BaseModel):
+    """The seasons a genial wrote, read side by side to keep one (ADR 0071)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    seasons: tuple[SeasonRead, ...] = Field(description="Every season, in order.")
 
 
 class IdeaMark(BaseModel):

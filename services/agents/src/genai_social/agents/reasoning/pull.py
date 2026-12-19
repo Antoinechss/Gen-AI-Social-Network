@@ -3,7 +3,7 @@ it names what a plan is really about, which is what the balance counts, and whet
 wait for the next post. The other has never seen the genial and reads only the words of the
 post. Each can send a text back once; a post is never lost over them, and they say what is
 missing, never what to do instead. A third, on the better model, marks the ideas for a
-season and reads the season made from one."""
+season, then reads the seasons made from the best ones to keep one."""
 
 import json
 import logging
@@ -19,6 +19,7 @@ from genai_social.agents.schemas.loop import (
     PlanPull,
     PostPlan,
     SeasonRead,
+    SeasonsRead,
 )
 from genai_social.agents.schemas.memory import PostNote, SeasonDraft, SeasonIdea
 from genai_social.agents.schemas.persona import Persona
@@ -30,8 +31,10 @@ PULL_ENOUGH = 4
 BELIEVED = 3
 """Out of 5: an idea for a season less believable than this, or that ends sooner, comes
 last."""
+ONE_OCCASION = 3
+"""What a season loses when nearly all of it happens at one occasion."""
 ALIKE = 6
-"""What an idea loses for being like another genial's season: not all, or a reader who
+"""What an idea or a season loses for being like another genial's season: not all, or a reader who
 sees likeness everywhere leaves only the worst one."""
 WORST = 35
 """The most an idea can be worth."""
@@ -103,8 +106,14 @@ async def read_plan(
 
 
 SEASON_QUESTIONS = (
-    "This is the story an account will tell for two weeks, with who the person is. Answer in "
+    "An account will tell one of these stories for two weeks. Here they are, with everything "
+    "that is known of the person. Mark each one against the others, with the whole scale, in "
     "this order.\n"
+    "- made_up: every relative of the person, and everyone or everything from before these "
+    "weeks (an old friend, an ex, a former colleague, a childhood, an earlier event), that "
+    "what is known of the person doesn't say. Look at the people and the private life too. "
+    "People they know now (a colleague, a neighbour, someone they meet) are fine, and so are "
+    "the families and the pasts of the others.\n"
     "- world: which world the goal is in.\n"
     "- score: how much it is theirs. 1 = anyone could have this story, 3 = it fits anyone "
     "who does the same work, or asks for a trade they don't have, 4 = the goal and who is against it come from what they do, and "
@@ -187,84 +196,67 @@ async def read_ideas(
     return {m.number: mark(m) for m in read.marks}
 
 
-async def read_season(
+async def read_seasons(
     deps: PipelineDeps,
     persona: Persona,
-    draft: SeasonDraft,
+    drafts: Sequence[SeasonDraft],
     others: Sequence[str] = (),
-) -> SeasonRead | None:
-    """A new season as an editor reads it. `others` is what the other genials' seasons are
-    about. A season is written once in a week or two and every post comes from it: the better
-    model reads it, as the smaller one found the same story in a cliff house and an app.
-    None if the reader fails."""
+    lived: Sequence[str] = (),
+) -> dict[int, SeasonRead]:
+    """The seasons a genial wrote, read side by side as an editor does, by their number from
+    1. `others` is what the other genials' seasons are about, `lived` what the genial's own
+    posts already told. The better model reads them: the smaller one found the same story in
+    a cliff house and an app. Empty if the reader fails."""
     core = persona.core
-    season = {
+    data = {
         "person": {
             "does": core.niche,
             "bio": core.bio,
             "character": list(core.personality_traits),
+            "past": persona.module.backstory,
+            "goals": list(core.goals),
+            "first_ideas": list(core.starter_post_ideas),
+            "lived_since": list(lived),
         },
-        "goal": draft.goal,
-        "obstacle": draft.obstacle,
-        "stakes": draft.stakes,
-        "events": [t.what for t in draft.turns],
-        "people": [c.link for c in draft.cast],
+        "seasons": {
+            n: {
+                "goal": d.goal,
+                "obstacle": d.obstacle,
+                "stakes": d.stakes,
+                "events": [t.what for t in d.turns],
+                "people": [f"{c.name}: {c.link}" for c in d.cast],
+                "private_life": d.second,
+            }
+            for n, d in enumerate(drafts, start=1)
+        },
         "stories_of_other_accounts": dict(enumerate(others, start=1)),
     }
     try:
-        return await deps.llm.generate(
+        read = await deps.llm.generate(
             persona=persona,
-            step="SeasonRead",
+            step="SeasonsRead",
             tier="frontier",
             system=STRANGER,
-            prompt=f"{SEASON_QUESTIONS}{json.dumps(season, ensure_ascii=False)}",
-            output_type=SeasonRead,
+            prompt=f"{SEASON_QUESTIONS}{json.dumps(data, ensure_ascii=False)}",
+            output_type=SeasonsRead,
         )
     except Exception:
-        logger.warning("season not read", exc_info=True)
-        return None
+        logger.warning("seasons not read", exc_info=True)
+        return {}
+    return {r.number: r for r in read.seasons}
 
 
-def worth(read: SeasonRead | None) -> int:
-    """How good a season is, to keep the best of those that were written."""
-    return read.score + read.size + read.bold if read else 0
-
-
-def not_its_own(read: SeasonRead | None, others: Sequence[str] = ()) -> bool:
-    """Whether the idea itself is wrong: anyone's, or another genial's."""
-    return read is not None and (
-        read.score < PULL_ENOUGH or any(0 < n <= len(others) for n in read.same_as)
-    )
-
-
-def season_doubts(read: SeasonRead | None, others: Sequence[str] = ()) -> list[str]:
-    """Why a season should be written again: it isn't this genial's own (a product engineer
-    got a neighbours' dinner, twice), it is small or flat, or another genial is living it."""
+def worth(read: SeasonRead | None, others: Sequence[str] = ()) -> int:
+    """How strong a season is: how bold, how much it is this genial's, then how big. It
+    loses marks if it all happens at one occasion, or if another genial is living it."""
     if read is None:
-        return []
-    problems: list[str] = []
-    if read.score < PULL_ENOUGH:
-        problems.append(
-            f"someone else could have this season ({read.world or 'unclear'}): it has to "
-            "come from what you do and how you are"
-        )
-    if read.size < PULL_ENOUGH:
-        why = " ".join(read.thin.split()) or "little can be won or lost"
-        problems.append(f"it is too small to follow for two weeks: {why}")
-    if read.bold < PULL_ENOUGH:
-        why = " ".join(read.flat.split()) or "people mostly talk"
-        problems.append(f"a stranger wouldn't stop for its events: {why}")
+        return 0
+    good = 2 * read.bold + 2 * read.score + read.size
     if read.occasion.strip() and read.on_occasion > TURNS_ON_TOPIC:
-        problems.append(
-            f"{read.on_occasion} events turn around {read.occasion!r}: "
-            f"{TURNS_ON_TOPIC} at most, the others are about something else"
-        )
-    if same := [others[n - 1] for n in read.same_as if 0 < n <= len(others)]:
-        problems.append(
-            f"another genial is living the same situation ({'; '.join(same)}): have "
-            "another sort of goal, occasion and trouble, not the same with other people"
-        )
-    return problems
+        good -= ONE_OCCASION
+    if any(0 < n <= len(others) for n in read.same_as):
+        good -= ALIKE
+    return good
 
 
 def pull_problem(read: PlanPull | None) -> str | None:
