@@ -112,6 +112,10 @@ afterEach(() => {
   (jest.requireMock('expo-secure-store') as { __store: Map<string, string> }).__store.clear();
 });
 
+// The waiting screen's pictures are read from their folder by Metro (`require.context`), which
+// Jest doesn't have.
+jest.mock('@/lib/spawn/waitingPictures', () => ({ WAITING_PICTURES: [1, 2, 3, 4, 5] }));
+
 // The native glass and blur views aren't in Jest: plain views that keep their props. Glass is
 // reported as available so the buttons' own glass path is the one under test.
 jest.mock('expo-glass-effect', () => {
