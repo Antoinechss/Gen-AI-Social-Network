@@ -2,19 +2,27 @@
 
 import asyncio
 from dataclasses import replace
+from datetime import date
 
-from genai_social.agents.reasoning.balance import always_there
+from genai_social.agents.reasoning.balance import may_leave, resting
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
-from genai_social.agents.reasoning.pull import pull_problems
-from genai_social.agents.reasoning.reply_checks import knows_them, wrong_name
+from genai_social.agents.reasoning.pull import pull_problem, read_plan, stranger_problem
+from genai_social.agents.reasoning.reply_checks import (
+    knows_them,
+    running_words,
+    wrong_name,
+)
+from genai_social.agents.reasoning.storyline import published
+from genai_social.agents.schemas.drafting import PostDraft
 from genai_social.agents.schemas.loop import (
+    ColdRead,
     ContinuityVerdict,
     Contradiction,
     PlanPull,
     PostPlan,
 )
-from genai_social.agents.schemas.memory import PostNote
+from genai_social.agents.schemas.memory import PostNote, StoryState
 from genai_social.fakes.story import InMemoryStoryStore
 from tests.helpers import OTHER_CHARACTER, plan, season_state, setup
 from tests.test_nudges_in_planning import FakeNudges
@@ -23,11 +31,16 @@ WEAK = PlanPull(score=2, missing="Nothing is different after it.")
 STRONG = PlanPull(different="Marta has the key.", score=4)
 
 
-def plans(*reads: PlanPull, nudge: str = "", people: tuple[str, ...] = ()) -> list[str]:
+def plans(
+    *reads: PlanPull,
+    nudge: str = "",
+    people: tuple[str, ...] = (),
+    state: StoryState | None = None,
+) -> list[str]:
     first = plan().model_copy(update={"people": people} if people else {})
     fakes = setup(OTHER_CHARACTER, first, *reads)
     store = InMemoryStoryStore()
-    state = season_state(OTHER_CHARACTER)
+    state = state or season_state(OTHER_CHARACTER)
     asyncio.run(store.save_story_state(OTHER_CHARACTER.core.id, state, "t", "t"))
     nudges = FakeNudges(*([nudge] if nudge else []))
     deps = replace(fakes.deps, story=store, nudges=nudges)
@@ -46,21 +59,55 @@ def test_a_plan_nobody_would_wait_for_is_made_again_once() -> None:
 def test_a_reader_that_fails_never_costs_the_post() -> None:
     fakes = setup(OTHER_CHARACTER)
     fakes.llm.errors[PlanPull] = RuntimeError("down")
-    assert asyncio.run(pull_problems(fakes.deps, OTHER_CHARACTER, plan(), ())) == []
+    fakes.llm.errors[ColdRead] = RuntimeError("down")
+    read = asyncio.run(read_plan(fakes.deps, OTHER_CHARACTER, plan()))
+    assert read is None and pull_problem(read) is None
+    draft = PostDraft(caption="Marta waved.")
+    assert asyncio.run(stranger_problem(fakes.deps, OTHER_CHARACTER, draft)) is None
 
 
-def test_a_nudge_reaches_someone_of_the_season() -> None:
-    alone = plans(STRONG, nudge="get a parrot", people=("A stranger",))
-    assert len(alone) == 2 and "nobody of your season" in alone[1]
-    assert len(plans(STRONG, nudge="get a parrot", people=("Marta",))) == 1
+def test_a_nudge_can_be_a_small_moment_beside_the_season() -> None:
+    assert len(plans(WEAK, nudge="get a parrot", people=("A stranger",))) == 1
+    notes = [PostNote(people=("Marta",), source="season")] * 3
+    assert may_leave(notes, ["Marta"])
+    nudged = PostNote(people=("Marta",), source="nudge")
+    assert not may_leave([*notes, nudged], ["Marta"])  # it was the detour
 
 
-def test_who_is_in_every_post_rests_but_one_of_the_season_stays_free() -> None:
-    notes = [PostNote(people=("Marta", "Rui")) for _ in range(5)]
-    assert always_there(notes, ["Marta", "Rui", "Ines"]) == ("Marta", "Rui")
-    assert always_there(notes, ["Marta", "Rui"]) == ("Marta",)
-    assert always_there(notes[:3], ["Marta", "Rui"]) == ()
-    assert always_there(notes, ["Marta", "Ines"], keep="Marta calls") == ()
+def test_what_the_reader_names_is_what_is_counted_turns_included() -> None:
+    again = PlanPull(about="the lease", different="It is signed.", score=5)
+    state = season_state(OTHER_CHARACTER)
+    for n in range(2):
+        post = plan(f"p{n}").model_copy(update={"about": "lease", "place": f"p{n}"})
+        state = published(state, post, date(2026, 12, 2))
+    prompts = plans(again, people=("Marta",), state=state)
+    assert "plays the next turn" in prompts[0]
+    assert len(prompts) == 3 and "'the lease' once more" in prompts[1]
+    assert "through something else" in prompts[2]
+
+
+def test_people_may_come_back_but_not_the_same_situation() -> None:
+    marta = [PostNote(people=("Marta",), driver="Marta") for _ in range(5)]
+    assert resting(marta) == ()
+    lease = [PostNote(people=("Marta",), driver="the lease") for _ in range(2)]
+    assert resting([*marta, *lease]) == ("the lease",)
+
+
+def test_a_draft_a_stranger_doesnt_get_is_written_again_once() -> None:
+    fakes = setup(OTHER_CHARACTER, ColdRead(score=2, lost="Who is Marta?"))
+    asyncio.run(
+        run_pipeline(
+            build_pipeline(OTHER_CHARACTER, fakes.deps),
+            PipelineContext(persona=OTHER_CHARACTER),
+        )
+    )
+    first, second = fakes.llm.prompts(PostDraft)
+    assert "Who is Marta?" in second and "Who is Marta?" not in first
+
+
+def test_a_running_joke_is_about_what_the_genial_lived_never_a_claim() -> None:
+    said = ["that teapot again", "how is the teapot?", "show us Rocco", "Rocco now"]
+    assert running_words(said, "Marta gave me a teapot.") == ["teapot"]
 
 
 def test_a_habit_that_ends_stops_no_plan() -> None:

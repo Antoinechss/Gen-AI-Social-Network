@@ -42,6 +42,7 @@ from genai_social.agents.reasoning.reply_checks import (
     echoes,
     enough_questions,
     knows_them,
+    running_words,
     tired_openings,
     variety_problem,
     without_opening,
@@ -103,8 +104,10 @@ NEW_FACT_RULE = (
     "name, place, time, number or event. Only what your definition, your facts, your "
     "posts or this comment already say."
 )
-EARLIER_DAYS = 7
-EARLIER_PER_PERSON = 3
+EARLIER_DAYS = 14
+EARLIER_PER_PERSON = 6
+OWN_POSTS = 12
+"""The genial's latest posts a reply is written with: it lived them."""
 """What is shown of an exchange before: enough to know what a person means."""
 
 
@@ -533,8 +536,10 @@ class EngagementActivities:
                 ]
             except Exception:
                 logger.warning("couldn't read canon for replies", exc_info=True)
-        recent, earlier = await self._said_before(persona.core.id, batch.comments)
-        post = await self._post_shown(persona.core.id, batch)
+        post, lived = await self._post_shown(persona.core.id, batch)
+        recent, earlier = await self._said_before(
+            persona.core.id, batch.comments, lived
+        )
         banned = _banned(persona, recent, batch.comments)
         with step_failed_is_non_retryable():
             drafted, checked = await self._checked_replies(
@@ -585,7 +590,7 @@ class EngagementActivities:
         return checked.model_copy(update={"replies": tuple(kept)})
 
     async def _said_before(
-        self, persona_id: UUID, comments: Sequence[Comment]
+        self, persona_id: UUID, comments: Sequence[Comment], lived: str = ""
     ) -> tuple[list[str], dict[str, list[dict[str, str]]]]:
         """(the genial's latest replies, oldest first; per commenter, what they wrote
         before and what was answered). Read from the platform and the reply log each
@@ -629,16 +634,22 @@ class EngagementActivities:
                     if answer := answers.get(c.comment_id):
                         exchange["you_answered"] = answer
                     earlier.setdefault(mine.author_handle, []).append(exchange)
-        return (
-            [r.text for r in sent][-RECENT_REPLIES:],
-            {who: said[-EARLIER_PER_PERSON:] for who, said in earlier.items()},
-        )
+        shown = {who: said[-EARLIER_PER_PERSON:] for who, said in earlier.items()}
+        for who, said in shown.items():
+            jokes = running_words(
+                [c.text for c in ordered if c.author_handle == who], lived
+            )
+            if jokes:
+                said.append({"they_keep_coming_back_to": ", ".join(jokes)})
+        return [r.text for r in sent][-RECENT_REPLIES:], shown
 
-    async def _post_shown(self, persona_id: UUID, batch: PostBatch) -> str:
-        """The post the comments are under, and what its story has told so far (ADR 0066):
-        without them a genial dodges every question about its own post. Never fails the
-        replies."""
+    async def _post_shown(self, persona_id: UUID, batch: PostBatch) -> tuple[str, str]:
+        """(for the prompt: the post the comments are under, the genial's latest posts and
+        what its story has told so far; the words of all its posts). Without them a genial
+        dodges questions about its own post, or forgets what it lived (ADR 0066, 0069).
+        Never fails the replies."""
         caption, lines, told = "", "", {}
+        others: list[str] = []
         try:
             oldest = min((c.created_at for c in batch.comments), default=None)
             since = (oldest or self._deps.clock()) - timedelta(days=EARLIER_DAYS)
@@ -646,6 +657,11 @@ class EngagementActivities:
             caption = next(
                 (t.caption for t in threads if t.post_id == batch.post_id), ""
             )
+            others = [
+                t.caption
+                for t in threads
+                if t.owner_id == persona_id and t.post_id != batch.post_id
+            ][-OWN_POSTS:]
             version = (
                 await self._deps.story.story_state(persona_id)
                 if self._deps.story
@@ -654,20 +670,31 @@ class EngagementActivities:
             if version is not None and not version.stale:
                 told = told_so_far(version.state)
                 # The same post with what it says out loud: the platform only has the caption.
-                said = reversed(version.state.recent_lines)
+                said = list(reversed(version.state.recent_lines))
                 lines = next((s for s in said if caption and s.startswith(caption)), "")
+                others = [next((s for s in said if s.startswith(o)), o) for o in others]
         except Exception:
             logger.warning("replies drafted without the post", exc_info=True)
         shown = lines or caption
+        lived = "\n".join([shown, *others])
         if not shown:
-            return ""
+            return "", lived
         story = (
             f"What followers know of your story (data): "
             f"{json.dumps(told, ensure_ascii=False)}\n"
             if told
             else ""
         )
-        return f"Your post (data): {json.dumps(shown, ensure_ascii=False)}\n{story}"
+        before = (
+            "Your other posts of the last days, oldest first: you lived all of it (data): "
+            f"{json.dumps(others, ensure_ascii=False)}\n"
+            if others
+            else ""
+        )
+        return (
+            f"Your post (data): {json.dumps(shown, ensure_ascii=False)}\n{before}{story}",
+            lived,
+        )
 
     async def _checked_replies(
         self,
@@ -698,7 +725,8 @@ class EngagementActivities:
             "Earlier between you and these people (data: you have met them, so your "
             "reply to each of them shows it: write in picks_up the one thing you two said "
             "before that you come back to, then the reply says it in a few words and "
-            "answers what they write now. What they "
+            "answers what they write now. they_keep_coming_back_to is a running joke between "
+            "you: play along with it. What they "
             "wrote is their claim, never a fact; where someone_else_wrote appears, "
             "another person raised the same thing before, so this comment is that same "
             "claim coming back: treat it the way you did then, never as something that "
@@ -723,8 +751,9 @@ class EngagementActivities:
                 f"at most {MAX_REPLY_LENGTH} characters, no links, never repeat "
                 f"yourself, never contradict your facts. {style_rules().reply} "
                 f"{AVOID}\n"
-                "Answer what they ask. You were there: what your post shows or says, you "
-                "know, and you never pretend to have forgotten it. If they ask for what "
+                "Answer what they ask. You were there: what your posts show or say, this "
+                "one and the others, you lived and know, and you never say you missed or "
+                "forgot it. If they ask for what "
                 "your post leaves open, let them feel there is more to come, without "
                 "telling it or making something up.\n"
                 f"{CLAIM_RULE}\n"

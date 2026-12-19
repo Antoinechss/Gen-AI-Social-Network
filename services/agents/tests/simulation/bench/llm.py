@@ -16,9 +16,11 @@ from genai_social.llm.prices import Units, load_price_book
 from tests.simulation.bench.caching import Prompted
 from tests.simulation.bench.crowd_llm import CROWD_STEP, CrowdLine
 from tests.simulation.bench.judge import (
+    COLD_STEP,
     JUDGE_STEP,
     POSTS_KEY,
     SEASON_STEP,
+    ColdAnswer,
     FeedAnswer,
     FeedPost,
     JudgeAnswer,
@@ -40,7 +42,7 @@ CHARACTER_STEP = "SpawnExpand"
 def category(step: str) -> str:
     if step == CROWD_STEP:
         return "crowd"
-    if step in (JUDGE_STEP, SEASON_STEP):
+    if step in (JUDGE_STEP, COLD_STEP, SEASON_STEP):
         return "judge"
     if step == CHARACTER_STEP:
         return "characters"
@@ -64,7 +66,8 @@ class BenchRecordingLLM(RecordingLLM):
                 open_loop=False,
                 why="A canned verdict.",
                 knows_returning=(),
-            )
+            ),
+            ColdAnswer: ColdAnswer(what_happens="A canned scene.", lost="", score=3),
         }
 
     async def generate[T: BaseModel](
@@ -125,8 +128,16 @@ class BenchRecordingLLM(RecordingLLM):
             self.recorded.append(Call(step, tier, profile, len(system) + len(prompt)))
             count = int(str((validation_context or {}).get(POSTS_KEY, 0)))
             feed = FeedAnswer(
+                main_arc="",
+                own=1,
                 posts=tuple(
-                    FeedPost(number=n, about=f"thing {n}", event="other", follows=False)
+                    FeedPost(
+                        number=n,
+                        about=f"thing {n}",
+                        event="other",
+                        follows=False,
+                        detour=False,
+                    )
                     for n in range(1, count + 1)
                 ),
                 characters=(),

@@ -24,6 +24,7 @@ from genai_social.agents.reasoning.context import (
 from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.reasoning.overuse import look_without
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
+from genai_social.agents.reasoning.pull import stranger_problem
 from genai_social.agents.reasoning.raw_look import image_spec
 from genai_social.agents.reasoning.repetition import uses
 from genai_social.agents.reasoning.steps import DepsStep, persona_system_prompt
@@ -450,7 +451,11 @@ class DraftText(DepsStep):
                 f"{most * 3 // 4} words in all."
             )
             draft = await write()
-        if problem := _character_problem(ctx.persona, plan, draft):
+        problem = _character_problem(ctx.persona, plan, draft)
+        if ctx.persona.core.content_mode != "knowledge":
+            lost = await stranger_problem(self.deps, ctx.persona, draft)
+            problem = " ".join(p for p in (problem, lost) if p)
+        if problem:
             # Once more, and kept whatever comes: a post is never lost over this.
             logger.info("drafting again: %s", problem)
             parts.append(f"Your last version was refused: {problem} Write it again.")

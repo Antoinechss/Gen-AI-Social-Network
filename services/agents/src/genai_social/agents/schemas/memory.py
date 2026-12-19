@@ -240,9 +240,6 @@ class Arc(BaseModel):
     premise: str = Field(description="What the arc is about.")
     stakes: str = Field(description="What's at stake.")
     obstacle: str = Field(default="", description="Who or what stands in the way.")
-    second: str = Field(
-        default="", description="The other thing going on beside the goal."
-    )
     topic: str = Field(
         default="", description="The concrete subject it could shrink to."
     )
@@ -432,9 +429,6 @@ class TurnDraft(BaseModel):
         description="One concrete event, in one sentence: who does what, and where.",
     )
     event: EventType = Field(description="What sort of event it is. Never quiet.")
-    who: str = Field(
-        default="", description="First name of the person it is mostly about."
-    )
 
 
 class CastDraft(BaseModel):
@@ -464,7 +458,8 @@ class SeasonDraft(BaseModel):
     )
     second: str = Field(
         default="",
-        description="The other thing going on: what you want there, and from whom.",
+        description="What goes on in your private life meanwhile, and with whom, in a "
+        "few words.",
     )
     topic: str = Field(
         min_length=1,

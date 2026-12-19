@@ -116,3 +116,10 @@ down, and what iteration 3 changes (ADR 0068):
 **Budget decision.** USD 9.60 is spent, and the two final 14-day runs need about USD 5.10 each at today's
 cost. So iteration 3 is measured on round 2 only (the worst fixation and recognition), and the rest is
 kept for the final runs.
+
+**The owner's changes after iteration 2 (2026-12-19).** Fixation counts situations, details, places and
+inputs, never a person. The main arc grows from who the genial is, and private life is a side thread. 2 or
+3 detours in 7 days are fine, as photos, and don't count against events. Every post works for a stranger
+(new score, target 4 of 5). Recognition comes second. The budget is USD 30 instead of 25, so that both
+final runs last 14 days. Iteration 3 was already running: it has none of this. Iteration 4 has all of it
+(ADR 0069), and the saved runs are judged again before they are compared.
