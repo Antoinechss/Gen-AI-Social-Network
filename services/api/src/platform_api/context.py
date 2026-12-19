@@ -29,6 +29,7 @@ from platform_api.security import AccessTokens, Identity, Passwords
 from platform_api.settings import Settings
 from platform_api.spawn_links import SpawnLinks
 from platform_api.tables import DeviceRow, UserRow
+from platform_api.vision.client import Listener
 
 Lock = Literal["none", "keep", "change"]
 """How to lock the caller's account row: not at all, so it can't be erased during the
@@ -55,6 +56,8 @@ class Services:
     candidate files. None if its credential isn't set (ADR 0041)."""
     apple: AppleVerifier | None = None
     """Checks Apple's ID tokens; None when API_APPLE_CLIENT_IDS is empty."""
+    listener: Listener | None = None
+    """Turns a voice note into form suggestions; None while API_VISION_BACKEND is off."""
 
 
 def _services(request: Request) -> Services:
@@ -117,7 +120,7 @@ class UserContext(Context):
         return self.identity.id
 
 
-async def _check_exists(
+async def check_exists(
     session: AsyncSession, identity: Identity, lock: Lock = "none"
 ) -> None:
     """Tokens stop working as soon as their account is erased, or its password was
@@ -162,7 +165,7 @@ def _any_caller(lock: Lock) -> Callable[..., Awaitable[Context]]:
                 "missing_token", "Missing token", "Send a bearer access token."
             )
         identity = services.tokens.read(credentials.credentials)
-        await _check_exists(session, identity, lock)
+        await check_exists(session, identity, lock)
         return Context(session, identity, _media_urls(request, services), services)
 
     return dependency
@@ -206,7 +209,7 @@ async def _optional_device(
     identity = services.tokens.read(credentials.credentials)
     if identity.kind != "anonymous":
         raise invalid_token()
-    await _check_exists(session, identity)
+    await check_exists(session, identity)
     return identity.id
 
 

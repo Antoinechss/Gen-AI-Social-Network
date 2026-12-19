@@ -28,6 +28,7 @@ from platform_api.routes import media_router, router, spawn_media_router
 from platform_api.security import AccessTokens, Passwords
 from platform_api.settings import Settings, get_settings
 from platform_api.spawn_links import SpawnLinks
+from platform_api.vision.client import Listener, RemoteListener
 
 API_PREFIX = "/v0"
 
@@ -53,9 +54,10 @@ def create_app(
     classifier: Classifier | None = None,
     mailer: EmailSender | None = None,
     apple: AppleVerifier | None = None,
+    listener: Listener | None = None,
 ) -> FastAPI:
-    """Raises InvalidConfiguration if the settings can't work. `classifier`, `mailer` and
-    `apple` replace the configured ones (tests)."""
+    """Raises InvalidConfiguration if the settings can't work. `classifier`, `mailer`,
+    `apple` and `listener` replace the configured ones (tests)."""
     config = settings or get_settings()
     config.check()
     assert config.jwt_secret is not None  # checked just above
@@ -89,6 +91,15 @@ def create_app(
             config.moderation_token,
             config.moderation_timeout_s,
             {"spawn": config.moderation_spawn_timeout_s},
+        )
+    if (
+        listener is None
+        and config.vision_backend == "remote"
+        and config.moderation_url
+        and config.moderation_token
+    ):
+        listener = RemoteListener(
+            config.moderation_url, config.moderation_token, config.vision_timeout_s
         )
     email_keys = EmailKeys.from_secret(config.jwt_secret)
     if apple is None and config.apple_audiences:
@@ -127,6 +138,7 @@ def create_app(
                 MediaFiles(config.media_dir, config.thumbnail_dir) if local else None
             ),
             private_files=private_files,
+            listener=listener,
         )
         sweeper = (
             asyncio.create_task(_sweep_forever(app.state.services))

@@ -75,6 +75,7 @@ def test_output_caps_are_for_real_steps_and_never_raise_a_models_cap() -> None:
         "SpawnIntroPlan",
         "SpawnIntroScript",
         "SpawnLookCheck",
+        "SpawnVision",
         "SpawnVoiceLine",
     }
     assert set(models.step_max_output_tokens) - outside <= set(get_args(StepName))

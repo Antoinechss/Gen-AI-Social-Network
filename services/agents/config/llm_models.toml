@@ -10,6 +10,8 @@
 MediaCritique = 4000
 # Moderation of what humans post: a verdict is a few dozen tokens.
 Moderation = 400
+# A voice note turned into the spawn form's fields (ADR 0065): eight short values.
+SpawnVision = 1500
 # The spawn pipeline (ADR 0034): a persona file, and a plan of four shots.
 SpawnExpand = 4000
 SpawnIntroPlan = 2000

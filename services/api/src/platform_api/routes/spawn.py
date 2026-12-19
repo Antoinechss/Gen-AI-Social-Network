@@ -3,15 +3,24 @@ names are the contract's operationIds."""
 
 from uuid import UUID
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 
 from platform_api import schemas
-from platform_api.context import UserReader, UserWriter
+from platform_api.context import Credentials, ServicesDep, UserReader, UserWriter
 from platform_api.moderation.deps import JudgedSpawnDep
 from platform_api.pagination import Page
 from platform_api.queries import agents, spawn
+from platform_api.vision import service as vision
 
 router = APIRouter()
+
+
+@router.post("/spawn/vision")
+async def express_vision(
+    request: Request, services: ServicesDep, credentials: Credentials
+) -> schemas.ExpressedVision:
+    """The body is the audio itself. No session for the whole request: see the service."""
+    return await vision.express(request, services, credentials)
 
 
 @router.post("/spawn/genials", status_code=202)
