@@ -195,6 +195,8 @@ def _feed(record: RunRecord, genial: GenialRecord) -> list[str]:
         out.append(
             f"<div class='verdict'>The whole feed: one story {season.continuity}/5, "
             f"{season.arcs} storylines, {season.twists} twists"
+            f"<div class='detail'>The main story: {_e(season.main_arc or 'none')}"
+            f"{f' (its own: {season.own}/5)' if season.own else ''}</div>"
             f"<div class='detail'>{_e(season.why)}</div>"
             f"<div class='detail'>{_e(people)}</div></div>"
         )
@@ -282,6 +284,10 @@ def _post(
                 f"{' · something changes' if verdict.something_changes else ''}"
                 f"{' · leaves a question' if verdict.open_loop else ''}"
             )
+        if verdict.cold is not None:
+            more += f", a stranger gets it {verdict.cold}/5 ({_e(verdict.cold_why)})"
+        if about is not None and about.detour:
+            more += " · detour"
         if about is not None:
             more += f" · about: {_e(about.about)} ({_e(about.event)})"
         out.append(

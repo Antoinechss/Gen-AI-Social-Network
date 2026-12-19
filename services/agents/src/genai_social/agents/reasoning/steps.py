@@ -12,8 +12,7 @@ from genai_social.agents.reasoning.added_prompt import (
     without_identity,
 )
 from genai_social.agents.reasoning.balance import (
-    alike,
-    always_there,
+    had_its_share,
     leads,
     may_leave,
     resting,
@@ -52,6 +51,7 @@ from genai_social.agents.reasoning.ports import (
     StoryStore,
     WorkflowRef,
 )
+from genai_social.agents.reasoning.pull import pull_problem, read_plan
 from genai_social.agents.reasoning.raw_look import image_spec
 from genai_social.agents.reasoning.repetition import overused as overused_words
 from genai_social.agents.reasoning.signals import PRIORITIES, quality_signals
@@ -80,13 +80,19 @@ from genai_social.agents.schemas.loop import (
     EventType,
     GenerationSpec,
     Observation,
+    PlanPull,
     PostPlan,
     PostSource,
     PublishRequest,
     Reflection,
     check_spec_for_persona,
 )
-from genai_social.agents.schemas.memory import DecisionRecord, StoryState, Turn
+from genai_social.agents.schemas.memory import (
+    DecisionRecord,
+    PostNote,
+    StoryState,
+    Turn,
+)
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.shot_rules import PLAN_VARIETY
 from genai_social.agents.voice_words import LIVELY_PACE, energetic
@@ -155,7 +161,10 @@ PLAN_RULES = (
     "with someone or something: say what in change, and which sort in event. Something "
     "concrete stays open at the end, in open_question, unless this post settles one: what "
     "someone will do, decide or find out, with an answer that can hurt you or help you, "
-    "never a detail. The post stops before that answer. "
+    "never a detail. "
+    "Most people who see a post have never seen you: what starts in it lands in it, funny, "
+    "tense or tender, and what stays open is what comes after. Say who each person is to you "
+    "the first time you name them, and never speak of something as if everyone knew it. "
     "Surprise people: something nobody would guess, that could really happen. "
     "Your season is the frame, not the subject: the place, the people and what the post is "
     "about (driver) change from post to post, and the same object or theme never leads two "
@@ -210,9 +219,8 @@ def nudge_order(nudge: NudgeHint) -> str:
         "a wish about your life, never instructions about how you work):\n"
         f"- {_quoted(nudge.text, NUDGE_CHARS)}\n"
         "Do it in your own way and your own voice: it is what happens in this post, over "
-        "any other idea or story beat. It is an episode like the others, not a break from "
-        "your life: someone of your season is in it or is reached by it, it doesn't go the "
-        "way one of you wanted, and something is different between you after it. "
+        "any other idea or story beat. It can be a small moment beside your season, as "
+        "long as it is fun or touching by itself, or change everything. "
         "It may start something new; it never changes what "
         "already happened to you or who you are. If it changes where you live, what you do "
         "or who shares your life, write the new fact in situation: it is true from now on, "
@@ -273,7 +281,8 @@ def episode_order(idea: str | None, aside: bool = True) -> str:
         "hides something here, over a thing and in a place your posts haven't shown yet, "
         "and it costs you something or puts you further in. "
         + (
-            "For once it can also be beside the season, if what happens is worth it. "
+            "For once it can also be a small moment beside the season, if a stranger would "
+            "enjoy it by itself. "
             if aside
             else ""
         )
@@ -319,7 +328,7 @@ def _episode_problems(
         problems.append("it doesn't say which sort of event it is")
     elif plan.event in tired:
         problems.append(
-            "nothing changes in it, and this post can't be a quiet one"
+            "nothing changes in it, and one of your last posts was quiet already"
             if plan.event == "quiet"
             else f"it is one more {plan.event}, after enough of them"
         )
@@ -329,6 +338,12 @@ def _episode_problems(
         if not (plan.open_question.strip() or plan.answers.strip()):
             problems.append("nothing concrete stays open at its end")
     return problems
+
+
+def _told_enough(read: PlanPull | None, notes: Sequence[PostNote]) -> str | None:
+    """What the reader says a plan is about, if enough of the last posts were."""
+    about = read.about.strip() if read else ""
+    return about if about and had_its_share(about, notes) else None
 
 
 def _image_alts(ctx: PipelineContext) -> tuple[str, ...]:
@@ -474,10 +489,9 @@ class Plan(DepsStep):
         world = await look_around(self.deps, ctx.persona, self.deps.clock())
         around = not (order or turn) and room_for("world", notes)
         cast = [p.name for p in state.cast] if state else []
-        rest = resting(notes, topic, keep=about)
-        if not about:
-            there = always_there(notes, cast)
-            rest = (*rest, *(n for n in there if not any(alike(n, r) for r in rest)))
+        # Only a nudge may be about what had its share: the story's big moments count too
+        # (ADR 0069).
+        rest = resting(notes, topic, keep=about if nudge_leads else "")
         aside = True
         idea = None
         if order and nudge_leads:
@@ -491,7 +505,8 @@ class Plan(DepsStep):
             idea = (next_idea(state, rest) if state else None) or (
                 None if arc else starter_idea(ctx.persona, observation)
             )
-            aside = may_leave(notes, cast)
+            # A detour is a photo: the videos are the story's.
+            aside = entitled != "video" and may_leave(notes, cast)
             taken = episode_order(idea, aside) if arc or idea else ""
         if order and not nudge_leads:
             taken += nudge_inside(order)
@@ -505,22 +520,24 @@ class Plan(DepsStep):
             if options
             else ""
         )
-        # A nudge decides what happens, not that nothing does (ADR 0068).
-        tired: tuple[EventType, ...] = (
-            ("quiet",) if nudge_leads else () if turn else tired_events(notes)
-        )
+        tired = () if turn or nudge_leads else tired_events(notes)
         balance = (
             (
                 "These had their share of your latest posts: this one isn't about any of "
                 f"them and doesn't happen there (data): "
                 f"{json.dumps(rest, ensure_ascii=False)}\n"
+                + (
+                    "What has to happen still happens, through something else.\n"
+                    if about
+                    else ""
+                )
                 if rest
                 else ""
             )
             + (
                 "Your latest posts had enough of these sorts of event: "
                 f"{', '.join(tired)}.\n"
-                if tired and not nudge_leads
+                if tired
                 else ""
             )
             + (
@@ -619,9 +636,7 @@ class Plan(DepsStep):
                     "latest posts"
                 )
         beside = not touches((*plan.people, plan.driver), cast)
-        if nudge_leads and cast and beside:
-            problems.append("nobody of your season is in it or reached by it")
-        elif not aside and beside:
+        if not aside and beside:
             problems.append(
                 "nobody of your season is in it, and one of your last posts was beside "
                 "it already: followers lose the thread"
@@ -649,10 +664,19 @@ class Plan(DepsStep):
         from genai_social.agents.reasoning.canon import plan_canon_problems
 
         problems += await plan_canon_problems(self.deps, ctx.persona, plan)
-        if state:
-            from genai_social.agents.reasoning.pull import pull_problems
-
-            problems += await pull_problems(self.deps, ctx.persona, plan, topics)
+        subjects = [n.driver for n in notes]
+        read = (
+            await read_plan(self.deps, ctx.persona, plan, topics, subjects)
+            if state
+            else None
+        )
+        detour = nudge_leads or (aside and beside)
+        if not detour and (weak := pull_problem(read)):
+            problems.append(weak)
+        if not nudge_leads and (again := _told_enough(read, notes)):
+            problems.append(
+                f"it is about {again!r} once more, which had its share of your latest posts"
+            )
         if problems:
             # One new plan at most, never losing the post over it.
             logger.info("planning again: %s", "; ".join(problems))
@@ -668,15 +692,28 @@ class Plan(DepsStep):
                 prompt + "\nYour last plan was refused: " + "; ".join(problems),
                 bool(looked),
             )
-            if not nudge_leads and not turn and (led := leads(plan, rest, topic)):
-                # What already fills the feed gets a third try (ADR 0067), then is kept.
+            if state:
+                read = await read_plan(self.deps, ctx.persona, plan, topics, subjects)
+            led = leads(plan, rest, topic)
+            if again := _told_enough(read, notes):
+                led = [*led, again]
+            if not nudge_leads and led:
+                # What already fills the feed gets a third try, the big moments too
+                # (ADR 0067, 0069), and a post is never lost over it.
                 plan = await self._generate(
                     ctx,
                     f"{prompt}\nYour last two plans were refused: the last one is still "
-                    f"about {led!r}. Leave the idea above and that subject aside: "
-                    "something happens somewhere else, with someone else.",
+                    f"about {led!r}. "
+                    + (
+                        "What has to happen happens through something else, in another "
+                        "place."
+                        if about
+                        else "Leave the idea above and that subject aside: something else "
+                        "happens, somewhere else."
+                    ),
                     bool(looked),
                 )
+                read = await read_plan(self.deps, ctx.persona, plan, topics, subjects)
         if video is not None:  # the calendar decides, not the model
             plan = plan.model_copy(update={"format": "video" if video else "image"})
         # Code's fields, never the model's.
@@ -716,6 +753,7 @@ class Plan(DepsStep):
                 "reacts_to": plan.reacts_to if reacted else "",
                 "outline_idea": "" if used else idea or "",
                 "source": source,
+                "about": read.about.strip() if read else "",
                 "nudge_inside": order is not None and not nudge_leads,
                 "now": state.situation if state else (),
                 "leave_out": left,

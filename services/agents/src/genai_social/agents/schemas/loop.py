@@ -283,6 +283,9 @@ class PostPlan(BaseModel):
     source: PostSource | None = Field(
         default=None, description="Set by code: what the post came from."
     )
+    about: str = Field(
+        default="", description="Set by code: what a reader says it is about."
+    )
     nudge_inside: bool = Field(
         default=False,
         description="Set by code: the nudge appears in it, it doesn't lead it.",
@@ -331,6 +334,10 @@ class PlanPull(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    about: str = Field(
+        default="",
+        description="The situation, detail or thing at its centre, 1-4 words, never only a person.",
+    )
     different: str = Field(
         default="", description="What is different after it, or empty if nothing."
     )
@@ -342,6 +349,18 @@ class PlanPull(BaseModel):
         default="",
         description="Below 4: what it lacks, in one sentence, without a solution.",
     )
+
+
+class ColdRead(BaseModel):
+    """The words of a post, read by someone who never saw the genial (ADR 0069)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    what: str = Field(default="", description="Who is there and what happens.")
+    lost: str = Field(
+        default="", description="What you can't place, in one sentence, or empty."
+    )
+    score: int = Field(ge=1, le=5, description="How well you get it.")
 
 
 # --- Generate ---

@@ -68,11 +68,9 @@ VAGUE = (
     "it comes to a close",
 )
 """Stakes that say nothing: they must name what is lost."""
-TURNS_ON_TOPIC = 1
+TURNS_ON_TOPIC = 2
 """Turns of a season that may be about its own subject: one post in 3 is a turn, so more
-would make it a third of the feed (ADR 0067)."""
-TURNS_ON_PERSON = 2
-"""Turns of a season that may be about the same person (ADR 0068)."""
+would make it a third of the feed (ADR 0067, 0069)."""
 MIN_STAKES_WORDS = 6
 COPIED = 0.7
 """Word overlap from which a season's goal is a goal of the character file said again."""
@@ -162,15 +160,8 @@ def season_problems(
             f"{len(same)} turns are about {draft.topic!r}: each turn is about another "
             f"person, place or thing, and {TURNS_ON_TOPIC} at most is about that"
         )
-    who = [t.who for t in draft.turns if t.who.strip()]
-    if led := {a for a in who if sum(same_person(a, b) for b in who) > TURNS_ON_PERSON}:
-        problems.append(
-            f"{len([a for a in who if a in led])} turns are about "
-            f"{', '.join(sorted(led))}: {TURNS_ON_PERSON} at most are about the same "
-            "person"
-        )
     if not draft.second.strip():
-        problems.append("only one thing goes on in it: second is empty")
+        problems.append("nothing goes on in your private life: second is empty")
     return problems
 
 
@@ -216,7 +207,6 @@ def open_season(state: StoryState, draft: SeasonDraft, today: date) -> StoryStat
                 premise=draft.goal,
                 obstacle=draft.obstacle,
                 stakes=draft.stakes,
-                second=draft.second,
                 topic=draft.topic,
                 format_line=draft.format_line,
                 turns=_turns(draft.turns),
@@ -225,6 +215,11 @@ def open_season(state: StoryState, draft: SeasonDraft, today: date) -> StoryStat
             ),
             "outline": tuple(OutlineItem(idea=e) for e in draft.episodes),
             "cast": merge_cast(state.cast, people),
+            # Private life goes on beside the season, in no turn of it (ADR 0069).
+            "side_threads": (
+                *state.side_threads,
+                *([Thread(title=draft.second.strip())] if draft.second.strip() else []),
+            )[-MAX_SIDE_THREADS:],
             "since_turn": 0,
             "bent": False,
         }
@@ -488,7 +483,6 @@ def story_view(state: StoryState) -> dict[str, Any]:
             "goal": arc.premise,
             "in_the_way": arc.obstacle,
             "what_you_lose": arc.stakes,
-            "also_going_on": arc.second,
             "format": arc.format_line,
             "happened": [t.told for t in arc.turns if t.told],
             "next_turn_not_happened_yet": turn.what if turn else "",

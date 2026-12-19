@@ -2,6 +2,7 @@
 doesn't always end with a question, and it brings in no new number or name."""
 
 import re
+from collections import Counter
 from collections.abc import Sequence
 
 from genai_social.agents.reasoning.repetition import rare_words
@@ -70,6 +71,19 @@ def knows_them(reply: str, before: Sequence[str], now: str) -> bool:
     doesn't say itself (ADR 0068)."""
     old = frozenset().union(*(rare_words(text) for text in before)) - rare_words(now)
     return not old or bool(rare_words(reply) & old)
+
+
+RUNNING = 2
+"""Comments of one person with the same rare word that make it a running joke."""
+
+
+def running_words(comments: Sequence[str], lived: str) -> list[str]:
+    """What someone keeps coming back to, the most often first. Only what the genial's own
+    posts say: a claim repeated is no joke between them (ADR 0050, 0069)."""
+    own = rare_words(lived)
+    counts = Counter(w for text in comments for w in rare_words(text) & own)
+    often = [(w, n) for w, n in counts.items() if n >= RUNNING]
+    return [w for w, _ in sorted(often, key=lambda pair: (-pair[1], pair[0]))[:3]]
 
 
 def wrong_name(reply: str, author: str, others: Sequence[str], said: str) -> str | None:

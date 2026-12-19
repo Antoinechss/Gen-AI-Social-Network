@@ -103,6 +103,8 @@ The judge sees only what followers see, never the genial's own labels.
   index** and the types, and flags a season where one type dominates (owner).
 
 Targets are the owner's: wait-for-next ≥ 4.2, events ≥ 80%, fixation ≤ 25%, and the earlier ones.
+Since ADR 0069, fixation counts situations and details, never people, events leave out up to 3 detours
+in 7 days, and a stranger who sees only one post has to get it (≥ 4 of 5).
 
 Two bench fixes come first. It ignores the daily limit on genial-to-genial comments (round 2 already
 had 1.5 a day). And its nudges are all small ("what does your morning look like?"), so no run tests a

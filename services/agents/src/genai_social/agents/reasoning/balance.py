@@ -13,10 +13,8 @@ from genai_social.agents.schemas.loop import EventType, PostPlan, PostSource
 from genai_social.agents.schemas.memory import LOOKED_BACK, PostNote
 
 LED_MOST = 2
-"""Posts out of 8 about the same person, place, object or input, or the season's subject."""
-SEEN_MOST = 4
-"""Posts out of 8 with the same person in them, whoever leads: then they rest too, as long as
-someone else of the season can take over (ADR 0068)."""
+"""Posts out of 8 about the same situation, detail, object, occasion or input, at the same
+place, or about the season's subject. Never the same person: people come back (ADR 0069)."""
 NUDGES_MOST = 2
 IDEAS_MOST = 1
 WORLD_MOST = 1
@@ -69,6 +67,17 @@ def room_for(source: PostSource, notes: Sequence[PostNote]) -> bool:
     return outside < OUTSIDE_MOST and mine < MOST_FROM.get(source, LOOKED_BACK)
 
 
+def only_a_person(name: str, people: Sequence[str]) -> bool:
+    """Whether a name is just someone's: what they do this time is what counts."""
+    said = words(name)
+    return bool(said) and any(said <= words(p) for p in people)
+
+
+def had_its_share(about: str, notes: Sequence[PostNote]) -> bool:
+    """Whether what a post is about already led enough of the last ones."""
+    return sum(alike(about, n.driver) for n in _window(notes)) >= LED_MOST
+
+
 def resting(
     notes: Sequence[PostNote], topic: str = "", keep: str = ""
 ) -> tuple[str, ...]:
@@ -76,9 +85,14 @@ def resting(
     about: nothing it names rests."""
     window = _window(notes)
     kept = words(keep)
+    people = [p for n in window for p in n.people]
     found: list[str] = []
     for name in [x for n in window for x in (n.driver, n.place) if x.strip()]:
-        if any(alike(name, f) for f in found) or words(name) & kept:
+        if (
+            any(alike(name, f) for f in found)
+            or words(name) & kept
+            or only_a_person(name, people)
+        ):
             continue
         led = sum(alike(name, n.driver) or alike(name, n.place) for n in window)
         if led >= LED_MOST:
@@ -91,23 +105,6 @@ def resting(
     ):
         found.append(topic)
     return tuple(found)
-
-
-def always_there(
-    notes: Sequence[PostNote], cast: Sequence[str], keep: str = ""
-) -> tuple[str, ...]:
-    """The people of the season who are in too many of the last posts, the most seen first.
-    One of the cast is always free: an episode needs someone of the season."""
-    window, kept = _window(notes), words(keep)
-    seen = {
-        name: sum(any(alike(name, p) for p in n.people) for n in window)
-        for name in cast
-        if not words(name) & kept
-    }
-    often = sorted(
-        (n for n, count in seen.items() if count >= SEEN_MOST), key=lambda n: -seen[n]
-    )
-    return tuple(often[: max(0, len(cast) - 1)])
 
 
 def leads(plan: PostPlan, rest: Sequence[str], topic: str = "") -> list[str]:
@@ -127,9 +124,11 @@ def touches(people: Sequence[str], cast: Sequence[str]) -> bool:
 
 
 def may_leave(notes: Sequence[PostNote], cast: Sequence[str]) -> bool:
-    """Whether the next post may be beside the season: none of the last ones was."""
+    """Whether the next post may be a detour: none of the last ones was, a nudge's
+    included. That makes 2 or 3 in 14 posts (ADR 0069)."""
     return all(
-        touches((*n.people, n.driver), cast) for n in notes[-(ASIDE_EVERY - 1) :]
+        n.source != "nudge" and touches((*n.people, n.driver), cast)
+        for n in notes[-(ASIDE_EVERY - 1) :]
     )
 
 

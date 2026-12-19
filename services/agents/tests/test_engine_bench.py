@@ -423,6 +423,7 @@ def test_a_feed_answer_must_hold_every_post() -> None:
 
     answer = {
         "posts": [], "characters": [], "arcs": 0, "twists": 0, "continuity": 1, "why": "",
+        "main_arc": "", "own": 1,
     }  # fmt: skip
     FeedAnswer.model_validate(answer, context={POSTS_KEY: 0})
     with pytest.raises(ValidationError, match="every post"):
@@ -474,3 +475,32 @@ def test_first_tries_count_plans_drafts_and_specs_only() -> None:
     ):  # fmt: skip
         logger.warning("%s was invalid on attempt %d of %d%s", name, attempt, 3, "")
     assert dict(tries.counts) == {"PostPlan": 1, "Carousel3": 1}
+
+
+def test_a_few_detours_a_week_are_not_failures(run: RunRecord) -> None:
+    from tests.simulation.bench.score import detours
+
+    season = _season("ozan", [("a", "nothing")] * 5)
+    posts = tuple(p.model_copy(update={"detour": True}) for p in season.posts)
+    beside = season.model_copy(update={"posts": posts})
+    assert len(detours(beside, 7)) == 3 and len(detours(beside, 14)) == 5
+    assert detours(season, 7) == []
+    assert all(v.cold == 3 for v in run.verdicts)
+
+
+def test_what_a_post_is_about_is_never_only_a_person() -> None:
+    from pydantic import ValidationError
+
+    from tests.simulation.bench.judge import POSTS_KEY, FeedAnswer
+
+    def answer(about: str) -> dict[str, object]:
+        post = {"number": 1, "about": about, "event": "win", "follows": False}
+        odile = {"name": "Odile", "want": "", "flaw": ""}
+        return {
+            "main_arc": "", "own": 1, "posts": [post | {"detour": False}],
+            "characters": [odile], "arcs": 1, "twists": 0, "continuity": 1, "why": "",
+        }  # fmt: skip
+
+    FeedAnswer.model_validate(answer("odile's lease"), context={POSTS_KEY: 1})
+    with pytest.raises(ValidationError, match="only a person"):
+        FeedAnswer.model_validate(answer("Odile"), context={POSTS_KEY: 1})

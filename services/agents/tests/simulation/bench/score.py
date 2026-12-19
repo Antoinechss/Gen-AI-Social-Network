@@ -153,6 +153,17 @@ def fixation(season: SeasonVerdict) -> tuple[float, str]:
     return count / len(season.posts), about
 
 
+DETOURS_A_WEEK = 3
+"""Small moments beside the story that a genial may post in 7 days: they aren't expected to
+change anything (ADR 0069). Past it they count like any other post."""
+
+
+def detours(season: SeasonVerdict, days: int) -> list[str]:
+    """The detours of a feed that are within what a genial may post in that time."""
+    most = max(1, round(DETOURS_A_WEEK * days / 7))
+    return [p.post_id for p in season.posts if p.detour][:most]
+
+
 def top_event(season: SeasonVerdict) -> tuple[float, str]:
     """The share of the season's events that are of its most common type, and which."""
     events = [p.event for p in season.posts if p.event != "nothing"]
@@ -178,7 +189,10 @@ def story_metrics(
     and the dominant type are the worst one's: an average would hide it."""
     verdicts = [v for v in record.verdicts if v.post_id in ids]
     seasons = [s for s in record.seasons if s.genial in handles]
-    events = _share([v.something_changes for v in verdicts])
+    beside = {i for s in seasons for i in detours(s, record.days_run)}
+    events = _share([v.something_changes for v in verdicts if v.post_id not in beside])
+    strange = [v.cold for v in verdicts if v.cold is not None]
+    own = [s.own for s in seasons if s.own is not None]
     loops = _share([v.open_loop for v in verdicts])
     follows = _share([p.follows for s in seasons for p in s.posts])
     fixed = {s.genial: fixation(s) for s in seasons}
@@ -201,10 +215,39 @@ def story_metrics(
         ),
         Metric(
             "events",
-            "Posts where something changes",
+            "Posts where something changes (detours left out)",
             events,
             "higher",
             _percent(events),
+        ),
+        Metric(
+            "cold",
+            "A stranger gets the post by itself (judge, 1-5)",
+            _mean(strange),
+            "higher",
+            detail=f"{sum(c >= 4 for c in strange)} of {len(strange)} at 4 or 5"
+            if strange
+            else "",
+        ),
+        Metric(
+            "own_arc",
+            "The main story comes from who the genial is (judge, 1-5)",
+            _mean(own),
+            "higher",
+            detail="; ".join(
+                f"@{s.genial} ({s.own}/5): {s.main_arc or 'none'}"
+                for s in seasons
+                if s.own is not None
+            ),
+        ),
+        Metric(
+            "detours",
+            "Posts beside the main story",
+            sum(p.detour for s in seasons for p in s.posts) if seasons else None,
+            "lower",
+            detail=", ".join(
+                f"@{s.genial}: {sum(p.detour for p in s.posts)}" for s in seasons
+            ),
         ),
         Metric(
             "open_loops",
