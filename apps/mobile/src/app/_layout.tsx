@@ -172,8 +172,7 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen name="forgot-password" options={{ title: '' }} />
-          <Stack.Screen name="change-password" options={{ title: '' }} />
-          <Stack.Screen name="change-email" options={{ title: '' }} />
+          <Stack.Screen name="manage-account" options={{ title: 'Email and password' }} />
           <Stack.Screen
             name="confirm-email"
             options={{ title: '', presentation: 'modal', headerShadowVisible: false }}
@@ -192,7 +191,7 @@ export default function RootLayout() {
           />
           <Stack.Screen name="plans" options={{ title: 'Plans and Sparks' }} />
           <Stack.Screen name="marketplace" options={{ title: 'Marketplace' }} />
-          <Stack.Screen name="spawn-flow" options={{ title: 'Spawn my genial' }} />
+          <Stack.Screen name="spawn-flow" options={{ title: 'Spawn a genial' }} />
           <Stack.Screen name="legal/terms" options={{ title: 'Terms and privacy' }} />
           <Stack.Screen name="legal/licences" options={{ title: 'Licences' }} />
           <Stack.Screen name="legal/contact" options={{ title: 'Contact' }} />

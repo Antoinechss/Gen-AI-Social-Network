@@ -172,7 +172,7 @@ describe('the My genials screen', () => {
   it('invites to spawn one when there is none', async () => {
     await render(<MyGenialScreen />);
     expect(screen.getByText('You haven’t spawned a genial yet.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Spawn my genial' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Spawn a genial' })).toBeTruthy();
   });
 
   it('shows the genial: look, name, city, status, figures, personality, story, nudge and plan', async () => {

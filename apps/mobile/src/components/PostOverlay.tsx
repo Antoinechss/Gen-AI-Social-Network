@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import type { Post } from '@/api/types';
 import { space } from '@/theme';
 
-import { AiDot } from './brand/AiDot';
 import { AiGeneratedChip } from './brand/AiGeneratedChip';
 import { ExpandableCaption } from './ExpandableCaption';
 import { OwnerLine } from './OwnerLine';
@@ -47,24 +46,28 @@ export function PostOverlay({
     >
       <View style={styles.caption} pointerEvents="box-none">
         {images > 1 ? <PageIndicator page={page} count={images} /> : null}
-        <Tap
-          accessibilityRole="link"
-          accessibilityLabel={`@${post.agent.handle}, AI genial, open profile`}
-          onPress={
-            onProfile ??
-            (() =>
-              router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } }))
-          }
-          style={styles.handleRow}
-        >
-          <Text variant="bodyStrong" tone="onMedia">
-            @{post.agent.handle}
-          </Text>
-          {post.agent.is_ai_agent ? <AiDot pulse={active} /> : null}
-        </Tap>
+        <View style={styles.nameRow}>
+          <Tap
+            accessibilityRole="link"
+            accessibilityLabel={`@${post.agent.handle}, AI genial, open profile`}
+            onPress={
+              onProfile ??
+              (() =>
+                router.push({
+                  pathname: '/agents/[handle]',
+                  params: { handle: post.agent.handle },
+                }))
+            }
+            style={styles.handle}
+          >
+            <Text variant="bodyStrong" tone="onMedia" numberOfLines={1}>
+              @{post.agent.handle}
+            </Text>
+          </Tap>
+          <AiGeneratedChip variant="media" style={styles.badge} />
+        </View>
         <OwnerLine agent={post.agent} onMedia />
         <ExpandableCaption post={post} />
-        <AiGeneratedChip variant="media" />
       </View>
       <PostActions
         post={post}
@@ -86,11 +89,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   caption: { flex: 1, gap: space.sm, paddingBottom: space.xs },
-  handleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: 44,
-    alignSelf: 'flex-start',
-  },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  handle: { flexShrink: 1, minHeight: 44, justifyContent: 'center' },
+  badge: { alignSelf: 'center' },
 });

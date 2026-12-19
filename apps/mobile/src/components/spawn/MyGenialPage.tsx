@@ -3,7 +3,6 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-nativ
 import { router } from 'expo-router';
 
 import { RollingText } from '@/components/RollingText';
-import { AiDot } from '@/components/brand/AiDot';
 import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { Icon } from '@/components/icons/Icon';
 import { ImageViewer } from '@/components/ImageViewer';
@@ -16,6 +15,7 @@ import { openIntro } from '@/lib/intro/open';
 import { DEMO_NOTE } from '@/lib/plans';
 import { usePullRefresh } from '@/lib/usePullRefresh';
 import type { MyGenial } from '@/lib/spawn/myGenials';
+import { useTabBarClearance } from '@/lib/useTabBarClearance';
 import { colors, radius, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
@@ -37,11 +37,13 @@ export function MyGenialPage({
 }) {
   const granted = useSparks().data?.purchases_enabled === false;
   const pull = usePullRefresh(onRefresh ?? noRefresh);
+  const clearance = useTabBarClearance();
   return (
     <ScrollView
       testID="my-genial-page"
       style={{ width }}
-      contentContainerStyle={styles.container}
+      // The last row has to scroll clear of the floating tab bar.
+      contentContainerStyle={[styles.container, { paddingBottom: space.xxl + clearance }]}
       refreshControl={onRefresh ? <RefreshControl {...pull} /> : undefined}
     >
       <Turntable genial={genial} width={width} />
@@ -52,11 +54,15 @@ export function MyGenialPage({
           {genial.live && genial.avatar ? <Intro genial={genial} /> : null}
           <View style={styles.who}>
             <View style={styles.nameRow}>
-              <Text variant="title" accessibilityRole="header">
+              <Text
+                variant="title"
+                accessibilityRole="header"
+                numberOfLines={1}
+                style={styles.name}
+              >
                 {genial.name}
               </Text>
-              <AiDot />
-              <AiGeneratedChip />
+              <AiGeneratedChip style={styles.badge} />
             </View>
             {genial.city ? (
               <View style={styles.place}>
@@ -126,7 +132,7 @@ export function MyGenialPage({
           }
         />
         <ListRow
-          title="Marketplace"
+          title="Sell your genial on the marketplace"
           subtitle="Buy and sell genials. Coming soon."
           left={<Icon name="ticket" size={20} color={colors.text.primary} />}
           onPress={() => router.push('/marketplace')}
@@ -198,11 +204,13 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
-  container: { paddingVertical: space.lg, paddingBottom: space.xxl, gap: space.lg },
+  container: { paddingTop: space.lg, gap: space.lg },
   body: { paddingHorizontal: space.lg, gap: space.lg },
   identity: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   who: { flex: 1, gap: space.sm },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  name: { flexShrink: 1 },
+  badge: { alignSelf: 'center' },
   place: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   now: {
     gap: space.xs,

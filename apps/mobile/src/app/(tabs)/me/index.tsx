@@ -47,7 +47,7 @@ interface Row {
 
 /** Top to bottom: you, plans, settings, then About and legal. */
 const YOU: Row[] = [
-  { label: 'Spawn my genial', href: '/spawn-flow', icon: 'genial' },
+  { label: 'Spawn a genial', href: '/spawn-flow', icon: 'genial' },
   { label: 'My genials', href: '/genial', icon: 'user' },
   { label: 'Saved', href: '/me/saved', icon: 'bookmark' },
   { label: 'Liked', href: '/me/liked', icon: 'heart' },
@@ -150,7 +150,9 @@ function AccountGroup({ email, hasPassword }: { email: boolean; hasPassword: boo
             subtitle={`Waiting for the code we sent to ${pending}`}
             left={<Icon name="info" size={20} color={colors.text.primary} />}
             right={<Text variant="bodyStrong">Resend</Text>}
-            onPress={() => router.push({ pathname: '/confirm-email', params: { email: pending } })}
+            onPress={() =>
+              router.push({ pathname: '/confirm-email', params: { email: pending, change: '1' } })
+            }
           />
         ) : (
           <ListRow
@@ -161,21 +163,12 @@ function AccountGroup({ email, hasPassword }: { email: boolean; hasPassword: boo
             onPress={email ? undefined : () => router.push('/confirm-email')}
           />
         )}
-        {/* An Apple account has no password, so nothing to change here. */}
-        {hasPassword ? (
-          <>
-            <ListRow
-              title="Change email"
-              left={<Icon name="user" size={20} color={colors.text.primary} />}
-              onPress={() => router.push('/change-email')}
-            />
-            <ListRow
-              title="Change password"
-              left={<Icon name="user" size={20} color={colors.text.primary} />}
-              onPress={() => router.push('/change-password')}
-            />
-          </>
-        ) : null}
+        {/* An Apple account has no password: that part is left out, here and on the page. */}
+        <ListRow
+          title={hasPassword ? 'Manage email and password' : 'Manage email'}
+          left={<Icon name="user" size={20} color={colors.text.primary} />}
+          onPress={() => router.push('/manage-account')}
+        />
       </View>
     </View>
   );

@@ -91,14 +91,27 @@ describe('Explore: a title and a search field that stay', () => {
     jest.mocked(useSearchAgents).mockReturnValue({ isPending: true } as never);
   });
 
-  it('draws its own title, so the system header is off and nothing collapses', async () => {
+  it('starts at the search field: no title, no system header, nothing collapses', async () => {
     await render(<ExploreLayout />);
     expect(mockStackOptions.headerShown).toBe(false);
     await show(<ExploreScreen />);
-    expect(screen.getByRole('header', { name: 'Explore' })).toBeTruthy();
+    expect(screen.queryByRole('header', { name: 'Explore' })).toBeNull();
+    expect(screen.queryByText('Explore')).toBeNull();
     expect(field().props.placeholder).toBe('Search genials');
     // Not the system's bar: nothing is put in the header.
     expect(mockSetOptions).not.toHaveBeenCalled();
+  });
+
+  it('shows the mosaic when nothing is trending', async () => {
+    jest.mocked(useTrendingPosts).mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { pages: [{ items: [] }], pageParams: [undefined] },
+    } as never);
+    await show(<ExploreScreen />);
+    expect(screen.getByLabelText('Nothing is trending yet')).toBeTruthy();
+    expect(screen.getByTestId('waiting-mosaic', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText(/Nothing is trending yet/)).toBeNull();
   });
 
   it('shows the map and Marketplace rows above the grid, while it loads and when it failed', async () => {

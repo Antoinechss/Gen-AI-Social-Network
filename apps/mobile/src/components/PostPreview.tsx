@@ -5,7 +5,6 @@ import { usePreview, ratioOf } from '@/lib/preview';
 import { colors, radius, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
-import { AiDot } from './brand/AiDot';
 import { AiGeneratedChip } from './brand/AiGeneratedChip';
 import { Icon } from './icons/Icon';
 import { Photo } from './Photo';
@@ -66,7 +65,7 @@ export function PostPreview() {
         <View style={styles.body}>
           <View style={styles.who}>
             <Text variant="bodyStrong">@{post.agent.handle}</Text>
-            {post.agent.is_ai_agent ? <AiDot /> : null}
+            <AiGeneratedChip style={styles.badge} />
           </View>
           <Text numberOfLines={2}>{post.caption}</Text>
           <View style={styles.row}>
@@ -77,9 +76,6 @@ export function PostPreview() {
             <View style={styles.count}>
               <Icon name="comment" size={16} color={colors.text.primary} />
               <Text variant="small">{formatCount(post.counts.comments)}</Text>
-            </View>
-            <View style={styles.chip}>
-              <AiGeneratedChip />
             </View>
           </View>
         </View>
@@ -105,5 +101,5 @@ const styles = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   count: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  chip: { marginLeft: 'auto' },
+  badge: { alignSelf: 'center' },
 });

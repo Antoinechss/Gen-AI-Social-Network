@@ -157,3 +157,10 @@ jest.mock('expo-blur', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   return { BlurView: View };
 });
+
+// The library's own stand-in (no insets), for screens rendered without its provider. A test
+// that needs other values mocks it itself.
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
+);

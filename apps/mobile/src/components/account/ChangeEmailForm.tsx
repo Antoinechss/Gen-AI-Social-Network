@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { ApiError } from '@/api/errors';
@@ -7,7 +7,6 @@ import { useChangeEmail } from '@/api/hooks/account';
 import { selectUser, useAuthStore } from '@/auth/store';
 import { Button, Text, TextField } from '@/components/ui';
 import { accountErrorMessage, WRONG_PASSWORD } from '@/lib/emailCopy';
-import { FORM_KEYBOARD } from '@/lib/keyboard';
 import { savePendingEmail } from '@/lib/pendingEmail';
 import { space } from '@/theme';
 
@@ -16,7 +15,7 @@ import { space } from '@/theme';
  * address (typed on Check your email); the old address stays in use until then, and gets a
  * warning from us.
  */
-export default function ChangeEmailScreen() {
+export function ChangeEmailForm() {
   const owner = useAuthStore(selectUser)?.id;
   const change = useChangeEmail();
   const [email, setEmail] = useState('');
@@ -34,23 +33,21 @@ export default function ChangeEmailScreen() {
         onSuccess: async () => {
           // The server never returns an address: keep this one to say what is being waited for.
           if (owner) await savePendingEmail(owner, address);
-          router.replace({ pathname: '/confirm-email', params: { email: address, fresh: '1' } });
+          router.replace({
+            pathname: '/confirm-email',
+            params: { email: address, fresh: '1', change: '1' },
+          });
         },
       },
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
-      <View style={styles.head}>
-        <Text variant="title" accessibilityRole="header" style={styles.center}>
-          Change email
-        </Text>
-        <Text tone="secondary" style={styles.center}>
-          We send a code to the new address. Your old address gets a warning from us, in case it
-          wasn’t you.
-        </Text>
-      </View>
+    <View style={styles.form}>
+      <Text tone="secondary">
+        We send a code to the new address. Your old address gets a warning from us, in case it
+        wasn’t you.
+      </Text>
       <TextField
         placeholder="New email"
         accessibilityLabel="New email"
@@ -62,7 +59,6 @@ export default function ChangeEmailScreen() {
           setEmail(text);
           if (change.isError) change.reset();
         }}
-        autoFocus
       />
       <View style={styles.field}>
         <TextField
@@ -93,13 +89,11 @@ export default function ChangeEmailScreen() {
         disabled={!email.trim() || !password || change.isPending}
         onPress={save}
       />
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: space.xl, gap: space.lg },
-  head: { gap: space.sm, marginTop: space.lg },
-  center: { textAlign: 'center' },
+  form: { gap: space.md },
   field: { gap: space.xs },
 });
