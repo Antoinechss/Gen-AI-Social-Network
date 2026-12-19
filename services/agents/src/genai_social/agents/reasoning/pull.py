@@ -118,7 +118,10 @@ async def season_problem(
                 "have this goal, whatever they do, 3 = what they do is only where it "
                 "happens, or is named in passing, 4 = the goal, who is against it and most "
                 "events come from what they do, 5 = nobody who does something else could "
-                "have it. Then the one occasion most events turn around, if any (one that "
+                "have it. Then how big it is for this person: 1 = a chore or a habit, 3 = it "
+                "would be nice to have, 4 = their place, their name, their living or "
+                "someone they need is at risk, and the events change their life, 5 = you "
+                "have to know how it ends. Then the one occasion most events turn around, if any (one that "
                 "comes back every week is one occasion), and how many events prepare it, "
                 "happen at it or are about it. Then the numbers of the other accounts' "
                 "stories with the same core situation: the same sort of goal, occasion or "
@@ -137,6 +140,9 @@ async def season_problem(
             f"the goal is in another world than what you do ({read.world or 'unclear'}): "
             "someone who does something else could have this season"
         )
+    if read.size < PULL_ENOUGH:
+        why = " ".join(read.thin.split()) or "little can be won or lost"
+        problems.append(f"it is too small to follow for two weeks: {why}")
     if read.occasion.strip() and read.on_occasion > TURNS_ON_TOPIC:
         problems.append(
             f"{read.on_occasion} events turn around {read.occasion!r}: "

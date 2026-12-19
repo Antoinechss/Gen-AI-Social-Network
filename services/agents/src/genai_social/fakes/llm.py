@@ -67,6 +67,8 @@ from genai_social.agents.schemas.loop import (
     Verdict,
 )
 from genai_social.agents.schemas.memory import (
+    AMBITION_AREAS,
+    Ambition,
     CastDraft,
     ChapterDraft,
     LifeReview,
@@ -164,6 +166,11 @@ def _season(prompt: str) -> SeasonDraft:
         goal=f"Win the canned {tag} before the offline month ends.",
         obstacle="Robin wants it too.",
         stakes="The offline genial loses the canned deadline and Robin's trust.",
+        second=f"Sam is hiding {tag} from everyone.",
+        ambitions=tuple(
+            Ambition(area=area, want=f"An offline {area} {tag}.", cost="A canned loss.")
+            for area in AMBITION_AREAS
+        ),
         topic=tag,
         cast=(
             CastDraft(name="Robin", link="a neighbour", want="the same", flaw="lies"),

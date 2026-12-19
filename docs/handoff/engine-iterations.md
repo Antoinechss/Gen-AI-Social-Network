@@ -162,3 +162,8 @@ Decision: the season's goal is in the genial's niche, checked once by a cheap re
   posts are about.
 
 A first start of iteration 5 was stopped after two minutes to take these in (USD 0.03).
+
+**The owner's third point for iteration 5** (ADR 0071): a short form must be enough for an ambitious season.
+The season step now works out its own ambitions (work, people, city) before the season. The bench has a
+seventh genial, Noor, with about ten words a field. It is checked with `bench seasons`, then joins the
+finals.

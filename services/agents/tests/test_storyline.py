@@ -23,6 +23,7 @@ from genai_social.agents.reasoning.storyline import (
     next_idea,
     next_turn,
     not_yet_happened,
+    open_season,
     published,
     season_problems,
     seed_state,
@@ -146,6 +147,25 @@ def test_a_season_anyone_could_have_is_written_again_once() -> None:
     first, again = fakes.llm.prompts(SeasonDraft)
     assert EMBODIED.core.niche in first
     assert "another world than what you do (a neighbours' dinner)" in again
+
+
+def test_the_genial_says_what_it_wants_whatever_its_file_leaves_out() -> None:
+    silent = SEASON.model_copy(update={"ambitions": SEASON.ambitions[:1]})
+    [problem] = season_problems(silent, EMBODIED)
+    assert "no ambition for people and city" in problem
+    state = open_season(seed_state(EMBODIED), SEASON, NOW.date())
+    assert [t.title for t in state.side_threads] == [
+        "Be known on your street.",
+        SEASON.second,
+    ]
+
+
+def test_a_season_too_small_to_follow_is_written_again() -> None:
+    small = SeasonRead(score=5, size=2, thin="She only tidies a shelf.")
+    fakes = setup(EMBODIED, small, SeasonRead(score=5))
+    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+    run_post(fakes)
+    assert "She only tidies a shelf." in fakes.llm.prompts(SeasonDraft)[1]
 
 
 def test_two_genials_never_keep_the_same_situation() -> None:
@@ -455,5 +475,5 @@ def test_private_life_goes_on_beside_the_season_as_a_thread() -> None:
     [problem] = season_problems(alone, EMBODIED)
     assert "private life" in problem
     state = season_state(EMBODIED)
-    assert [t.title for t in state.side_threads] == [SEASON.second]
+    assert state.side_threads[-1].title == SEASON.second
     assert f"thread: {SEASON.second}" in link_options(state)

@@ -4,6 +4,9 @@
       Write the genials' character files from the owner's forms (the real spawn text
       step, no media). Without --max-usd: a dry run that says what it would cost.
       --fake writes canned files instead, free, to try the bench.
+  seasons [--genials a,b,c] [--fake-characters] [--max-usd USD]
+      Only the first season of each genial (default: all), then a judge compares them:
+      is the one from a form of a few words (noor) as rich as the others? No days.
   play GENIAL [--with a,b] [--crowd] [--fake-characters] [--max-usd USD]
       Play mode: comment and nudge as anyone, move on a day or a week, read what
       happened. Without --max-usd it plays on the canned model (free).
@@ -51,6 +54,8 @@ ROUNDS: tuple[tuple[str, ...], ...] = (
 )
 """Three genials a round, in rotation: round 1 is the first, round 2 the second, round
 3 the first again."""
+SHORT_FORM = "noor"
+"""The genial with a form of about ten words a field: in no round, named with --genials."""
 DEFAULT_SEED = 1
 DEFAULT_DAYS = 14
 
@@ -304,6 +309,58 @@ async def judge_again(
     return [*write_outputs(record, made, out), str(made / "page.html")]
 
 
+async def seasons_only(
+    personas: Sequence[Persona], seed: int, max_usd: Decimal | None
+) -> list[str]:
+    from tests.simulation.bench import seasons
+
+    started = datetime.now(UTC)
+    folder = seasons.SEASONS / f"{started:%Y%m%d-%H%M%S}"
+    llm: Any
+    ledger = None
+    if max_usd is None:
+        llm = BenchRecordingLLM()
+    else:
+        from genai_social.settings import get_settings
+
+        key = get_settings().anthropic_api_key
+        if key is None:
+            raise RuntimeError("set ANTHROPIC_API_KEY (the environment or .env)")
+        ledger = LabLedger(LabGate(max_usd, out=say))
+        llm = real_llm(personas, key, ledger)
+    sim = new_sim(personas, 1, seed, llm, llm)
+    by_id = {p.core.id: p.core.handle for p in personas}
+
+    def refused() -> dict[str, list[str]]:
+        found: dict[str, list[str]] = {}
+        for d in sim.story.trace:
+            if d.step == "season":
+                found.setdefault(by_id[d.persona_id], []).append(d.reasoning or "")
+        return found
+
+    def write(made, rich):  # type: ignore[no-untyped-def]
+        text = "\n".join(seasons.lines(personas, made, rich, refused()))
+        return seasons.save(folder, "seasons.md", text), text
+
+    made = await seasons.write_seasons(sim, personas, lambda m: write(m, {}))
+    rich = await seasons.compare(llm, personas, made)
+    path, text = write(made, rich)
+    if ledger is None:
+        costs = estimated(llm.recorded, sim.clock)
+        usd = Decimal(str(total(costs)))
+        return [
+            "Dry run. Nothing was paid.",
+            *_cost_lines(costs),
+            f"To run it: the same command with --max-usd {suggested_cap(usd):.2f}",
+            str(path),
+        ]
+    return [
+        text,
+        str(path),
+        f"spent USD {ledger.total:.3f} of the cap of USD {max_usd}",
+    ]
+
+
 PLAY_DAYS = 60
 """How far ahead the crowd is planned in play mode."""
 
@@ -409,6 +466,11 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--max-usd", type=Decimal)
     run.add_argument("--out", type=Path, default=RUNS)
     run.add_argument("--progress", action="store_true")
+    only = commands.add_parser("seasons", help="only the seasons, compared")
+    only.add_argument("--genials", help="names, comma separated (default: all)")
+    only.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    only.add_argument("--fake-characters", action="store_true")
+    only.add_argument("--max-usd", type=Decimal)
     play = commands.add_parser("play", help="play mode, in the terminal")
     play.add_argument("genial", help="the genial you look at first")
     play.add_argument("--with", dest="others", help="more genials, comma separated")
@@ -443,6 +505,17 @@ def main(argv: list[str] | None = None) -> int:
                 max_usd=args.max_usd,
             )
         )
+        return 0
+
+    if args.command == "seasons":
+        everyone = [*(n for r in ROUNDS for n in r), SHORT_FORM]
+        names = args.genials.split(",") if args.genials else everyone
+        personas, stood_in = load_genials(
+            names, fake=args.fake_characters, allow_stand_in=args.max_usd is None
+        )
+        if stood_in:
+            say(f"a canned stand-in is used for: {', '.join(stood_in)}")
+        print("\n".join(asyncio.run(seasons_only(personas, args.seed, args.max_usd))))
         return 0
 
     if args.command == "judge":

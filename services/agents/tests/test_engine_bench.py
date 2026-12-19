@@ -3,7 +3,10 @@ and a canned run records what each genial did, what people wrote and the judge's
 
 import asyncio
 import itertools
+import tempfile
 from collections import Counter
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -11,6 +14,7 @@ from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.fakes import FakeSpawnLLM
 from genai_social.spawn.form import check_form
 from tests.simulation.bench import characters as chars
+from tests.simulation.bench.__main__ import SHORT_FORM, seasons_only, stand_in
 from tests.simulation.bench.crowd import CROWD, ghost_away, plan_crowd
 from tests.simulation.bench.crowd_llm import CrowdLine, PostView, crowd_prompt
 from tests.simulation.bench.judge import JudgeAnswer, judge_prompt
@@ -28,7 +32,25 @@ def test_the_owners_forms_pass_the_spawn_checks() -> None:
     limits = load_spawn_config().form
     for name in chars.form_names():
         check_form(load_form(str(chars.FORMS / f"{name}.toml")).form, limits)
-    assert chars.form_names() == ["capucine", "malo", "ozan", "salome", "yanis"]
+    everyone = ["capucine", "malo", "noor", "ozan", "salome", "yanis"]
+    assert chars.form_names() == everyone
+
+
+def test_the_short_form_stays_short() -> None:
+    form = load_form(str(chars.FORMS / f"{SHORT_FORM}.toml")).form
+    for text in (form.look, form.personality, form.voice, form.story):
+        assert len(text.split()) <= 12
+
+
+def test_the_seasons_are_written_and_compared_without_any_day() -> None:
+    personas = [stand_in(name) for name in ("yanis", SHORT_FORM)]
+    with tempfile.TemporaryDirectory() as folder:
+        with patch("tests.simulation.bench.seasons.SEASONS", Path(folder)):
+            out = asyncio.run(seasons_only(personas, 1, None))
+        text = Path(out[-1]).read_text()
+    assert "Nothing was paid" in out[0]
+    assert "## yanis" in text and f"## {SHORT_FORM}" in text
+    assert f"| {SHORT_FORM} | 3 | 3 | 3 | 3 | 3 | 3.0 |" in text
 
 
 def test_the_same_seed_gives_the_same_crowd_and_another_does_not() -> None:

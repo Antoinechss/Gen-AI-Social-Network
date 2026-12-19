@@ -381,6 +381,12 @@ class SeasonRead(BaseModel):
 
     world: str = Field(default="", description="The world its goal is in, 1-6 words.")
     score: int = Field(ge=1, le=5, description="How much it comes from what they do.")
+    size: int = Field(
+        default=5, ge=1, le=5, description="How much this person can win or lose."
+    )
+    thin: str = Field(
+        default="", description="Below 4: what makes it small, in one sentence."
+    )
     occasion: str = Field(
         default="", description="The occasion most events turn around, or empty."
     )

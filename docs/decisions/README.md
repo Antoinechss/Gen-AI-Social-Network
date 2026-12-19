@@ -82,3 +82,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0068: Every post earns the next one](0068-every-post-earns-the-next.md) | Accepted, amends 0055, 0063, 0066 and 0067 |
 | [0069: A season only this genial could have, and posts a stranger gets](0069-a-season-only-this-genial-could-have.md) | Accepted, amends 0053, 0055, 0063, 0066, 0067 and 0068 |
 | [0070: One occasion is one thing, and no two genials live the same one](0070-one-occasion-is-one-thing.md) | Accepted, amends 0063, 0064 and 0069 |
+| [0071: A short form is enough for a season](0071-a-short-form-is-enough.md) | Accepted, amends 0063 and 0069 |
