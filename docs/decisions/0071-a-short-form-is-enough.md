@@ -27,7 +27,11 @@ ambitions written in the character file. A thin file gave a thin season.
 6. **The best season is kept, not the last.** It is written three times at most. `SeasonRead` runs on the
    better model: the smaller one called a cliff house and a vendors' app the same story, and those rewrites
    made the season worse.
-7. **The bench has a genial with a form of about ten words a field** (`noor`), and `bench seasons` writes
+7. **Five ideas before one.** The first idea is the same for everyone: in the third comparison four genials of
+   seven won over a stubborn old person before a date. The step writes five different seasons in one line each
+   (`SeasonDraft.options`), then picks. It wins or loses by its own trade. A season refused because anyone could
+   live it, or because another genial does, starts again from a new idea instead of being mended.
+8. **The bench has a genial with a form of about ten words a field** (`noor`), and `bench seasons` writes
    and compares the seasons alone, for cents.
 
 ## Consequences

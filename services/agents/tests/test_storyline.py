@@ -177,6 +177,15 @@ def test_a_season_of_people_talking_is_written_again() -> None:
     assert "wouldn't stop for its events: They only meet in offices." in again
 
 
+def test_a_season_that_is_not_its_own_starts_again_from_another_idea() -> None:
+    fakes = setup(EMBODIED, SeasonRead(score=2), SeasonRead(score=5, size=2))
+    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+    run_post(fakes)
+    _, again, mended = fakes.llm.prompts(SeasonDraft)
+    assert "Start again from other options" in again and SEASON.goal in again
+    assert "Your last try" not in again and "Your last try" in mended
+
+
 def test_the_best_season_is_kept_not_the_last() -> None:
     drafts = [SEASON.model_copy(update={"title": f"Try {n}"}) for n in (1, 2, 3)]
     reads = [SeasonRead(score=5, bold=b, size=s) for b, s in ((3, 3), (3, 5), (2, 4))]

@@ -470,6 +470,10 @@ class SeasonDraft(BaseModel):
         max_length=len(AMBITION_AREAS),
         description="First: one for work, one for people, one for your city.",
     )
+    options: tuple[str, ...] = Field(
+        default=(),
+        description="Then five seasons you could have, one line each, nothing alike.",
+    )
     title: str = Field(min_length=1, max_length=80, description="Short title.")
     goal: str = Field(
         min_length=1, description="What you want now, concretely, in one sentence."

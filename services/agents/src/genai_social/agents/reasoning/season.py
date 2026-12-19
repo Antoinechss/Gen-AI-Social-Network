@@ -10,7 +10,12 @@ from datetime import date
 
 from genai_social.agents.reasoning.own_life import LIFE_LINE
 from genai_social.agents.reasoning.ports import PipelineDeps, StoryStore
-from genai_social.agents.reasoning.pull import read_season, season_doubts, worth
+from genai_social.agents.reasoning.pull import (
+    not_its_own,
+    read_season,
+    season_doubts,
+    worth,
+)
 from genai_social.agents.reasoning.steps import persona_system_prompt, record_failure
 from genai_social.agents.reasoning.storyline import (
     SIMPLE_STORY,
@@ -46,6 +51,11 @@ SEASON_RULES = (
     "from the city you live in. One for your work or what you do, one for people, one for "
     "your city: each something big you could get or lose within weeks, not a habit, a mood "
     "or a lesson. They add nothing to your past and no relative.\n"
+    "- options come next: five seasons that could come out of these ambitions, one line "
+    "each, as different from each other as you can: another sort of goal, another sort of "
+    "person against you, another sort of trouble. The first ideas are the ones everybody "
+    "has. Then take the one that is most yours, that a stranger would most want to see, and "
+    "that is least like the seasons of other genials, and write only that one.\n"
     "- goal: something big you go after now in the world of what you do (given below): it "
     "is the biggest of your ambitions, and the two others pull at it. It "
     "grows out of your work there, what you are good at and what you want to become. Not "
@@ -60,12 +70,13 @@ SEASON_RULES = (
     "understands it, without knowing your trade: it is about people.\n"
     "- obstacle: a person from that world who wants something else, with reasons that make "
     "sense to them.\n"
-    "- stakes: what losing takes for good, from you and from someone who counts on you. A "
-    "stranger feels it. Your job, your money or your good name alone is not enough. Never "
-    "an object or a plan.\n"
+    "- stakes: what losing takes from you for good. A stranger feels it. Your job, your "
+    "money or your good name alone is not enough. Never an object or a plan.\n"
     "- Your character makes it happen: what is best in you gets you into it, and what is "
     "worst in you makes it go wrong. With someone else in your place, in the same job, "
-    "these turns would not happen. It shows in what you do, and is never named.\n"
+    "these turns would not happen. You win or lose by what you know how to do: nobody "
+    "believes a season where you turn to a trade you don't have. It shows in what you do, "
+    "and is never named.\n"
     "- Someone in it doesn't know something that would change everything between you, and "
     "followers do.\n"
     "- second: what goes on in your private life meanwhile, with someone close to you. It "
@@ -185,6 +196,8 @@ async def _others_seasons(
                     names.setdefault(first.casefold(), first)
             if (arc := version.state.main_arc) and arc.turns:
                 about = f"{arc.topic}: {arc.premise}"
+                if arc.obstacle:
+                    about += f" Against it: {arc.obstacle}"
                 seasons.append((arc.started_on or date.min, about))
     except Exception:
         logger.warning("season written without the others'", exc_info=True)
@@ -214,17 +227,19 @@ async def write_season(
             output_type=SeasonDraft,
         )
 
-    async def judged(draft: SeasonDraft) -> tuple[list[str], int]:
-        """What is wrong with it, and how good it is."""
+    async def judged(draft: SeasonDraft) -> tuple[list[str], int, bool]:
+        """What is wrong with it, how good it is, and whether it needs another idea."""
         read = await read_season(deps, persona, draft, others)
         problems = season_problems(draft, persona, taken)
-        return problems + season_doubts(read, others), worth(read)
+        problems += season_doubts(read, others)
+        return problems, worth(read), not_its_own(read, others)
 
     tries: list[tuple[int, int, SeasonDraft]] = []
+    refused: list[str] = []
     extra = ""
     for left in range(MAX_SEASONS - 1, -1, -1):
         draft = await write(extra)
-        problems, good = await judged(draft)
+        problems, good, new = await judged(draft)
         tries.append((-len(problems), good, draft))
         if not problems or not left:
             break
@@ -232,7 +247,20 @@ async def write_season(
         await record_failure(
             deps, persona.core.id, SEASON_STEP, reason, model="frontier"
         )
-        extra = f"\nYour last try (JSON): {draft.model_dump_json()}\nIt was refused: {reason}"
+        if new:
+            # Mended, it stays the same story: it starts again from another idea.
+            refused.append(draft.goal)
+            extra = (
+                "\nSeasons you wrote that were refused (data): "
+                f"{json.dumps(refused, ensure_ascii=False)}\nWhy, for the last one: "
+                f"{reason}\nStart again from other options: none of these, nor one like "
+                "them."
+            )
+        else:
+            extra = (
+                f"\nYour last try (JSON): {draft.model_dump_json()}\n"
+                f"It was refused: {reason}"
+            )
     best = max(tries, key=lambda t: (t[1] + 2 * t[0], t[1]))[2]
     return open_season(state, best, today)
 

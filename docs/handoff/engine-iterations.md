@@ -190,3 +190,16 @@ are far more visual, but Elias is not stronger, so iteration 5 waits:
 
 The better model now reads the seasons, the best of three is kept, the genial's character has to cause the
 turns, and one crowd at most.
+
+**The seven seasons a third time** (USD 0.61; same two numbers): Capucine 4.2 and 5, Ozan 4.2 and 4, Malo 3.8 and
+4, Yanis 3.6 and 4, Elias 3.6 and 3, Noor 3.4 and 4, Salomé 3.4 and 3. The mean goes from 3.4 to 3.7, but
+iteration 5 still waits:
+
+- Elias rebuilds an old woman's wooden boat. It scores higher, but 2 of 5 for being his own: he is a product
+  engineer, and nothing in it needs one.
+- Elias, Malo, Noor and Salomé share one plot: an outsider wins over a stubborn old person before a date. The
+  stakes rule asked for "someone who counts on you", and the first idea is always the same one.
+- A season sent back was mended, so it stayed the same story.
+
+The step now writes five different ideas before it picks one, wins or loses by the genial's own trade, and starts
+from a new idea when the idea itself was refused (ADR 0071, amended).
