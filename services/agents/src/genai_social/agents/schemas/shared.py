@@ -67,3 +67,8 @@ class KnowledgeConfig(BaseModel):
         default=True,
         description="Fact-check claims against sources before posting; must be true.",
     )
+
+
+DifferenceKind = Literal["identity", "past", "change", "habit", "new", "none"]
+"""How a text differs from a fact. Only the first two are contradictions (ADR 0067): a life
+where things happen changes, and people do what they never did."""

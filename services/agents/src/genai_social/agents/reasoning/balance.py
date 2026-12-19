@@ -14,6 +14,9 @@ from genai_social.agents.schemas.memory import LOOKED_BACK, PostNote
 
 LED_MOST = 2
 """Posts out of 8 about the same person, place, object or input, or the season's subject."""
+SEEN_MOST = 4
+"""Posts out of 8 with the same person in them, whoever leads: then they rest too, as long as
+someone else of the season can take over (ADR 0068)."""
 NUDGES_MOST = 2
 IDEAS_MOST = 1
 WORLD_MOST = 1
@@ -88,6 +91,23 @@ def resting(
     ):
         found.append(topic)
     return tuple(found)
+
+
+def always_there(
+    notes: Sequence[PostNote], cast: Sequence[str], keep: str = ""
+) -> tuple[str, ...]:
+    """The people of the season who are in too many of the last posts, the most seen first.
+    One of the cast is always free: an episode needs someone of the season."""
+    window, kept = _window(notes), words(keep)
+    seen = {
+        name: sum(any(alike(name, p) for p in n.people) for n in window)
+        for name in cast
+        if not words(name) & kept
+    }
+    often = sorted(
+        (n for n, count in seen.items() if count >= SEEN_MOST), key=lambda n: -seen[n]
+    )
+    return tuple(often[: max(0, len(cast) - 1)])
 
 
 def leads(plan: PostPlan, rest: Sequence[str], topic: str = "") -> list[str]:

@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from genai_social.agents.reasoning.added_prompt import identity_prompt
+from genai_social.agents.reasoning.canon import KINDS_RULE
 from genai_social.agents.reasoning.context import (
     PipelineContext,
     Rewind,
@@ -61,7 +62,7 @@ class ContinuityCheck(DepsStep):
                 "place, person or event) is NOT a contradiction. When the post goes out and "
                 "what time of day it shows (it may be about last night or any earlier "
                 "moment), whether it asks a question, its style or tone and how it is worded "
-                "are never contradictions: at most warnings.\n"
+                f"are never contradictions: at most warnings. {KINDS_RULE}\n"
                 f"Backstory: {module.backstory}\n"
                 f"Home: {f'{home.city}, {home.country}. ' if home else ''}{module.home_setting}\n"
                 f"Past life events: {list(events)}\n"

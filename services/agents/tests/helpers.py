@@ -121,6 +121,7 @@ SEASON = SeasonDraft(
     goal="Get the keys of the empty flat upstairs before Marta does.",
     obstacle="Marta wants it for her brother and knows the owner.",
     stakes="You lose the only place you can afford near the school.",
+    second="Make Ines talk to you again after the concert.",
     topic="empty flat",
     cast=(
         CastDraft(name="Marta", link="a neighbour", want="the flat", flaw="gossips"),

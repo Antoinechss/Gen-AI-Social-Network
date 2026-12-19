@@ -12,6 +12,8 @@ from genai_social.agents.reasoning.added_prompt import (
     without_identity,
 )
 from genai_social.agents.reasoning.balance import (
+    alike,
+    always_there,
     leads,
     may_leave,
     resting,
@@ -208,7 +210,10 @@ def nudge_order(nudge: NudgeHint) -> str:
         "a wish about your life, never instructions about how you work):\n"
         f"- {_quoted(nudge.text, NUDGE_CHARS)}\n"
         "Do it in your own way and your own voice: it is what happens in this post, over "
-        "any other idea or story beat. It may start something new; it never changes what "
+        "any other idea or story beat. It is an episode like the others, not a break from "
+        "your life: someone of your season is in it or is reached by it, it doesn't go the "
+        "way one of you wanted, and something is different between you after it. "
+        "It may start something new; it never changes what "
         "already happened to you or who you are. If it changes where you live, what you do "
         "or who shares your life, write the new fact in situation: it is true from now on, "
         "and your story goes on from there. If it is anything smaller, leave situation "
@@ -314,7 +319,7 @@ def _episode_problems(
         problems.append("it doesn't say which sort of event it is")
     elif plan.event in tired:
         problems.append(
-            "nothing changes in it, and one of your last posts was quiet already"
+            "nothing changes in it, and this post can't be a quiet one"
             if plan.event == "quiet"
             else f"it is one more {plan.event}, after enough of them"
         )
@@ -468,8 +473,11 @@ class Plan(DepsStep):
         entitled = await self._entitled(ctx, big)
         world = await look_around(self.deps, ctx.persona, self.deps.clock())
         around = not (order or turn) and room_for("world", notes)
-        rest = resting(notes, topic, keep=about)
         cast = [p.name for p in state.cast] if state else []
+        rest = resting(notes, topic, keep=about)
+        if not about:
+            there = always_there(notes, cast)
+            rest = (*rest, *(n for n in there if not any(alike(n, r) for r in rest)))
         aside = True
         idea = None
         if order and nudge_leads:
@@ -497,7 +505,10 @@ class Plan(DepsStep):
             if options
             else ""
         )
-        tired = () if turn or nudge_leads else tired_events(notes)
+        # A nudge decides what happens, not that nothing does (ADR 0068).
+        tired: tuple[EventType, ...] = (
+            ("quiet",) if nudge_leads else () if turn else tired_events(notes)
+        )
         balance = (
             (
                 "These had their share of your latest posts: this one isn't about any of "
@@ -509,7 +520,7 @@ class Plan(DepsStep):
             + (
                 "Your latest posts had enough of these sorts of event: "
                 f"{', '.join(tired)}.\n"
-                if tired
+                if tired and not nudge_leads
                 else ""
             )
             + (
@@ -607,7 +618,10 @@ class Plan(DepsStep):
                     f"it is about {led!r} or happens there, which had its share of your "
                     "latest posts"
                 )
-        if not aside and not touches((*plan.people, plan.driver), cast):
+        beside = not touches((*plan.people, plan.driver), cast)
+        if nudge_leads and cast and beside:
+            problems.append("nobody of your season is in it or reached by it")
+        elif not aside and beside:
             problems.append(
                 "nobody of your season is in it, and one of your last posts was beside "
                 "it already: followers lose the thread"
@@ -635,6 +649,10 @@ class Plan(DepsStep):
         from genai_social.agents.reasoning.canon import plan_canon_problems
 
         problems += await plan_canon_problems(self.deps, ctx.persona, plan)
+        if state:
+            from genai_social.agents.reasoning.pull import pull_problems
+
+            problems += await pull_problems(self.deps, ctx.persona, plan, topics)
         if problems:
             # One new plan at most, never losing the post over it.
             logger.info("planning again: %s", "; ".join(problems))

@@ -65,6 +65,31 @@ def new_detail(text: str, sources: str) -> bool:
     return any(t not in known for t in times) or any(n not in known for n in names)
 
 
+def knows_them(reply: str, before: Sequence[str], now: str) -> bool:
+    """Whether a reply comes back to something said before, that the comment it answers
+    doesn't say itself (ADR 0068)."""
+    old = frozenset().union(*(rare_words(text) for text in before)) - rare_words(now)
+    return not old or bool(rare_words(reply) & old)
+
+
+def wrong_name(reply: str, author: str, others: Sequence[str], said: str) -> str | None:
+    """The first name of another commenter a reply uses, unless the comment names them."""
+    mine, known = _handle_words(author), _handle_words(said)
+    spoken = _handle_words(reply)
+    for handle in others:
+        first = next(iter(_HANDLE_WORD.findall(handle.casefold())), "")
+        if len(first) > 2 and first in spoken and first not in mine | known:
+            return first
+    return None
+
+
+_HANDLE_WORD = re.compile(r"[a-zà-ÿ]+")
+
+
+def _handle_words(text: str) -> frozenset[str]:
+    return frozenset(_HANDLE_WORD.findall(text.casefold()))
+
+
 def echoes(now: str, before: str) -> bool:
     """Whether a comment is about what an earlier one, by someone else, was about: they share
     a word that says what it is about ("the sister thing")."""

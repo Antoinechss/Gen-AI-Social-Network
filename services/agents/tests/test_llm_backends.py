@@ -197,21 +197,21 @@ def with_limit(limit: float) -> Persona:
 
 
 @pytest.mark.parametrize(
-    ("tier", "model", "effort"),
+    ("tier", "model", "effort", "most"),
     [
-        ("frontier", "claude-sonnet-5-5", "medium"),
-        ("mid", "claude-haiku-5-5", "medium"),
-        ("cheap", "claude-haiku-5-5", "low"),
+        ("frontier", "claude-sonnet-5-5", "medium", 8000),
+        ("mid", "claude-haiku-5-5", "medium", 12000),
+        ("cheap", "claude-haiku-5-5", "low", 8000),
     ],
 )
 def test_request_uses_the_tiers_model_and_native_structured_outputs(
-    tier: LLMTier, model: str, effort: str
+    tier: LLMTier, model: str, effort: str, most: int
 ) -> None:
     backend = Backend(message(plan().model_dump(mode="json")))
     assert backend.generate(PostPlan, tier, step="DraftText") == plan()
 
     [body] = backend.bodies
-    assert (body["model"], body["max_tokens"]) == (model, 8000)
+    assert (body["model"], body["max_tokens"]) == (model, most)
     assert body["output_config"]["effort"] == effort
     schema_format = body.get("output_format") or body["output_config"]["format"]
     assert schema_format["type"] == "json_schema"

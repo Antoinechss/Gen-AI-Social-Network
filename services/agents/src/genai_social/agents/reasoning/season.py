@@ -29,6 +29,8 @@ from genai_social.agents.schemas.persona import Persona
 logger = logging.getLogger(__name__)
 
 SEASON_STEP = "season"
+OTHERS_NAMES = 60
+"""The most names of other genials' people a season is told to avoid."""
 SEASON_RULES = (
     "Write the next season of your life: the story the coming posts tell, that followers "
     "come back for.\n"
@@ -40,7 +42,11 @@ SEASON_RULES = (
     "your good name. Never an object or a plan.\n"
     "- Someone in it doesn't know something that would change everything between you, and "
     "followers do.\n"
-    "- cast: two to four people with first names, not the first ones that come to mind. Each wants something for themselves, "
+    "- second: something else you want at the same time, from other people, in another part "
+    "of your life. The turns go back and forth between the two, each makes the other "
+    "harder, and they only meet at the end.\n"
+    "- cast: three to five people with first names, not the first ones that come to mind. "
+    "They don't all know each other. Each wants something for themselves, "
     "which helps you at one time and hurts you at another, and each has a real flaw. Not "
     "all of them are nice. No new relative: your family is what your character file says.\n"
     "- turns: three to five events, in order. Each one happens because of the one before, "
@@ -49,7 +55,8 @@ SEASON_RULES = (
     "two in a row are never the same sort. At least one comes from a bad decision of "
     "yours, and at least one is something no follower would guess. Each one can be shown "
     "in a single scene, and they happen in different places. Each one is about another "
-    "person, place or thing: one at most is about topic. The last one settles the "
+    "person, place or thing: one at most is about topic, and two at most are about the "
+    "same person, the one in your way included. The last one settles the "
     "goal, won or lost, and has a price.\n"
     "- The scale is real life: nobody dies, and nothing could only happen in a film.\n"
     "- The goal is never to prepare, finish or keep one thing: every post would be about "
@@ -95,7 +102,7 @@ def season_prompt(
             else ""
         )
         + (
-            "Names of other genials, which nobody in your cast can have: "
+            "Names already taken around you, which nobody new in your cast can have: "
             f"{json.dumps(list(taken), ensure_ascii=False)}\n"
             if taken
             else ""
@@ -104,13 +111,38 @@ def season_prompt(
     )
 
 
+async def _others_cast(
+    deps: PipelineDeps, persona: Persona, state: StoryState
+) -> tuple[str, ...]:
+    """First names in the other genials' stories: the same few came back in every one.
+    Only asked for, never a reason to refuse a season. Never fails the season."""
+    if deps.story is None:
+        return ()
+    mine = {p.name.split()[0].casefold() for p in state.cast if p.name.split()}
+    names: dict[str, str] = {}
+    try:
+        for other in await deps.personas.all():
+            if other.core.id == persona.core.id:
+                continue
+            version = await deps.story.story_state(other.core.id)
+            for person in version.state.cast if version else ():
+                first = person.name.split()[0] if person.name.split() else ""
+                if first and first.casefold() not in mine:
+                    names.setdefault(first.casefold(), first)
+    except Exception:
+        logger.warning("season written without the others' names", exc_info=True)
+    return tuple(names.values())[:OTHERS_NAMES]
+
+
 async def write_season(
     deps: PipelineDeps, persona: Persona, state: StoryState, today: date
 ) -> StoryState:
     """The story with the season the genial wrote. One that only repeats its character
     file, or that has one tone, is written again once."""
     taken = (await look_around(deps, persona, deps.clock())).names
-    prompt = season_prompt(persona, state, today, taken)
+    prompt = season_prompt(
+        persona, state, today, (*taken, *await _others_cast(deps, persona, state))
+    )
 
     async def write(extra: str = "") -> SeasonDraft:
         return await deps.llm.generate(

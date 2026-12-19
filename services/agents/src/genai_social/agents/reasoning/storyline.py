@@ -71,6 +71,8 @@ VAGUE = (
 TURNS_ON_TOPIC = 1
 """Turns of a season that may be about its own subject: one post in 3 is a turn, so more
 would make it a third of the feed (ADR 0067)."""
+TURNS_ON_PERSON = 2
+"""Turns of a season that may be about the same person (ADR 0068)."""
 MIN_STAKES_WORDS = 6
 COPIED = 0.7
 """Word overlap from which a season's goal is a goal of the character file said again."""
@@ -160,6 +162,15 @@ def season_problems(
             f"{len(same)} turns are about {draft.topic!r}: each turn is about another "
             f"person, place or thing, and {TURNS_ON_TOPIC} at most is about that"
         )
+    who = [t.who for t in draft.turns if t.who.strip()]
+    if led := {a for a in who if sum(same_person(a, b) for b in who) > TURNS_ON_PERSON}:
+        problems.append(
+            f"{len([a for a in who if a in led])} turns are about "
+            f"{', '.join(sorted(led))}: {TURNS_ON_PERSON} at most are about the same "
+            "person"
+        )
+    if not draft.second.strip():
+        problems.append("only one thing goes on in it: second is empty")
     return problems
 
 
@@ -205,6 +216,7 @@ def open_season(state: StoryState, draft: SeasonDraft, today: date) -> StoryStat
                 premise=draft.goal,
                 obstacle=draft.obstacle,
                 stakes=draft.stakes,
+                second=draft.second,
                 topic=draft.topic,
                 format_line=draft.format_line,
                 turns=_turns(draft.turns),
@@ -476,6 +488,7 @@ def story_view(state: StoryState) -> dict[str, Any]:
             "goal": arc.premise,
             "in_the_way": arc.obstacle,
             "what_you_lose": arc.stakes,
+            "also_going_on": arc.second,
             "format": arc.format_line,
             "happened": [t.told for t in arc.turns if t.told],
             "next_turn_not_happened_yet": turn.what if turn else "",

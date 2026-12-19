@@ -192,7 +192,7 @@ class PostDraft(BaseModel):
                 f"narration has {words} words, but speech may fill at most "
                 f"{limits.speech_share_max:.0%} of a video (music runs under it, and the "
                 f"last shot has no speech): at most {most} words in {duration:g} seconds. "
-                "Shorten it"
+                f"Write it again in about {most * 3 // 4} words: cut a whole sentence"
             )
         if problems := script_problems(self.narration, max_words=most, linked=False):
             raise ValueError(

@@ -170,7 +170,9 @@ def test_a_different_kind_costs_no_second_plan() -> None:
 
 def test_a_nudge_still_decides_the_event_of_its_post() -> None:
     calls, prompt, _ = planned(
-        after("funny", "proud", "funny"), "get a parrot", first=moment("funny")
+        after("funny", "proud", "funny"),
+        "get a parrot",
+        first=moment("funny", people=("Marta",)),
     )
     assert calls == 1 and "get a parrot" in prompt
 

@@ -46,7 +46,7 @@ max_output_tokens = 8000
 [models.agents-mid]
 model = "anthropic/claude-haiku-5-5"
 effort = "medium"
-max_output_tokens = 8000
+max_output_tokens = 12000  # the plan thinks at high effort: 8000 cut one off (ADR 0068)
 
 [models.agents-cheap]
 model = "anthropic/claude-haiku-5-5"
