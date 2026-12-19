@@ -27,6 +27,7 @@ import { flattenPages } from '@/api/pagination';
 import { queryKeys } from '@/api/queryKeys';
 import type { Comment, CommentAuthor, CommentThread } from '@/api/types';
 import { selectKind, selectUser, useAuthStore } from '@/auth/store';
+import { useAiConsent } from '@/auth/useAiConsent';
 import { useGate } from '@/auth/useGate';
 import { showActionMenu, type MenuAction } from '@/components/ActionMenu';
 import { AiDot } from '@/components/brand/AiDot';
@@ -461,6 +462,7 @@ function Composer({
   bottomInset: number;
 }) {
   const gate = useGate();
+  const consent = useAiConsent();
   const isUser = useAuthStore(selectKind) === 'user';
   const create = useCreateComment(postId);
   const [text, setText] = useState('');
@@ -486,26 +488,28 @@ function Composer({
   const submit = () => {
     const trimmed = text.trim();
     if (!trimmed || sending.current) return;
-    gate('comment', () => {
-      sending.current = true;
-      const target = replyTo;
-      setText('');
-      onClearReply();
-      onSend(target);
-      create.mutate(
-        { text: trimmed, replyTo: target?.comment },
-        {
-          onError: () => {
-            // Back where it was, ahead of anything typed since.
-            setText((now) => (now.trim() ? `${trimmed}\n${now}` : trimmed));
-            onRestoreReply(target);
+    gate('comment', () =>
+      consent(() => {
+        sending.current = true;
+        const target = replyTo;
+        setText('');
+        onClearReply();
+        onSend(target);
+        create.mutate(
+          { text: trimmed, replyTo: target?.comment },
+          {
+            onError: () => {
+              // Back where it was, ahead of anything typed since.
+              setText((now) => (now.trim() ? `${trimmed}\n${now}` : trimmed));
+              onRestoreReply(target);
+            },
+            onSettled: () => {
+              sending.current = false;
+            },
           },
-          onSettled: () => {
-            sending.current = false;
-          },
-        },
-      );
-    });
+        );
+      }),
+    );
   };
 
   return (
