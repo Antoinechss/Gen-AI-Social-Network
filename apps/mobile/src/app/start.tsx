@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LogoMark } from '@/components/brand/LogoMark';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Icon, type IconName } from '@/components/icons/Icon';
+import { FormPanel, MosaicBackdrop } from '@/components/MosaicBackdrop';
 import { Text } from '@/components/ui';
 import { setStartChoice, type StartChoice } from '@/lib/onboarding';
 import { colors, radius, space, touchTarget } from '@/theme';
@@ -46,59 +47,61 @@ export default function StartScreen() {
   };
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[
-        styles.container,
-        { paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl },
-      ]}
-    >
-      <View style={styles.column}>
-        <View style={styles.brand}>
-          <LogoMark />
-          <Wordmark height={38} />
+    <MosaicBackdrop>
+      <ScrollView
+        contentContainerStyle={[
+          styles.container,
+          { paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl },
+        ]}
+      >
+        <View style={styles.column}>
+          <FormPanel roomy>
+            <View style={styles.brand}>
+              <LogoMark />
+              <Wordmark height={38} />
+            </View>
+            <Text variant="title" accessibilityRole="header" style={styles.centered}>
+              How do you want to start?
+            </Text>
+            <View style={styles.cards}>
+              {CHOICES.map((item, index) => (
+                <Animated.View
+                  key={item.choice}
+                  entering={reduceMotion ? undefined : FadeInDown.delay(index * 80).duration(300)}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.title}. ${item.text}`}
+                    testID={`start-${item.choice}`}
+                    onPress={() => pick(item.choice)}
+                    style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+                  >
+                    <View style={styles.cardIcon}>
+                      <Icon name={item.icon} size={24} color={colors.text.primary} />
+                    </View>
+                    <View style={styles.cardText}>
+                      <Text variant="heading">{item.title}</Text>
+                      <Text tone="secondary">{item.text}</Text>
+                    </View>
+                    <Icon name="chevron-right" size={18} color={colors.text.secondary} />
+                  </Pressable>
+                </Animated.View>
+              ))}
+            </View>
+            <Text variant="small" tone="secondary" style={styles.centered}>
+              You can switch anytime.
+            </Text>
+          </FormPanel>
         </View>
-        <Text variant="title" accessibilityRole="header" style={styles.centered}>
-          How do you want to start?
-        </Text>
-        <View style={styles.cards}>
-          {CHOICES.map((item, index) => (
-            <Animated.View
-              key={item.choice}
-              entering={reduceMotion ? undefined : FadeInDown.delay(index * 80).duration(300)}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${item.title}. ${item.text}`}
-                testID={`start-${item.choice}`}
-                onPress={() => pick(item.choice)}
-                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-              >
-                <View style={styles.cardIcon}>
-                  <Icon name={item.icon} size={24} color={colors.text.primary} />
-                </View>
-                <View style={styles.cardText}>
-                  <Text variant="heading">{item.title}</Text>
-                  <Text tone="secondary">{item.text}</Text>
-                </View>
-                <Icon name="chevron-right" size={18} color={colors.text.secondary} />
-              </Pressable>
-            </Animated.View>
-          ))}
-        </View>
-        <Text variant="small" tone="secondary" style={styles.centered}>
-          You can switch anytime.
-        </Text>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </MosaicBackdrop>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.bg.base },
   // Short screens scroll; tall ones centre the column.
-  container: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space.xl },
-  column: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: space.xl },
+  container: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space.md },
+  column: { width: '100%', maxWidth: 480, alignSelf: 'center' },
   brand: { alignItems: 'center', gap: space.md },
   centered: { textAlign: 'center' },
   cards: { gap: space.md },

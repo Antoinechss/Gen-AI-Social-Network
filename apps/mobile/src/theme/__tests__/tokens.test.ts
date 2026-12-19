@@ -81,6 +81,17 @@ describe('tokens', () => {
 });
 
 describe('contrast (WCAG AA, >= 4.5:1)', () => {
+  it('keeps every form text on its panel over the darkest picture of the mosaic', () => {
+    const layer = (value: string, under: [number, number, number]) => {
+      const [r, g, b, alpha] = value.match(/[\d.]+/g)!.map(Number);
+      return composite([r!, g!, b!], alpha!, under);
+    };
+    const behind = layer(colors.bg.panel, layer(colors.bg.veil, parseHex('#000000')));
+    for (const text of [colors.text.primary, colors.text.secondary, colors.text.danger]) {
+      expect(contrastRatio(parseHex(text), behind)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('computes known ratios', () => {
     expect(contrastRatio(WHITE, BLACK)).toBeCloseTo(21, 5);
     expect(contrastRatio(WHITE, WHITE)).toBeCloseTo(1, 5);

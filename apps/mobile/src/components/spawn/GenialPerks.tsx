@@ -88,6 +88,7 @@ export function GenialPerks({
             setText('');
             setWriting(false);
             setMessage(`Nudge sent. ${genial.name} will take it into account in the next days.`);
+            router.push({ pathname: '/filming', params: { name: genial.name } });
           },
           onError: (error) => {
             nudgeKey.settle(error);

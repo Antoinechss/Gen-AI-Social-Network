@@ -25,6 +25,13 @@ export const colors = {
     surface: white,
     /** Behind full-screen media. */
     media: '#000000',
+    /** Dims the mosaic behind a form (`base`, see components/MosaicBackdrop.tsx). */
+    veil: 'rgba(245,244,241,0.6)',
+    /**
+     * The panel a form sits on over that mosaic (`base`): every text tone keeps 4.5:1 even
+     * over a black picture (checked in tokens.test.ts).
+     */
+    panel: 'rgba(245,244,241,0.96)',
   },
   text: {
     primary: ink,
