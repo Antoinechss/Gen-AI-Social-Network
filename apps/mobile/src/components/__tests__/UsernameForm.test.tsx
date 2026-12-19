@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 
 import MeScreen from '@/app/(tabs)/me';
 import AuthScreen from '@/app/auth';
@@ -44,6 +45,7 @@ async function openSignUp(handler = () => taken as never) {
   );
   await fireEvent.changeText(screen.getByLabelText('Email'), 'sam@example.com');
   await fireEvent.changeText(screen.getByLabelText('Password'), 'a long password');
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'I am 18 or older' }));
   return requests;
 }
 
@@ -92,6 +94,35 @@ describe('the username on the sign-up form', () => {
     expect(field().props.value).toBe('jade.vnc');
     await type('jade.vnc2');
     expect(screen.queryByText('That name is taken. Try another.')).toBeNull();
+  });
+});
+
+describe('who can sign up', () => {
+  it('holds Create account until the person says they are 18 or older', async () => {
+    const requests = await openSignUp();
+    await type('sam.eats');
+    const box = () => screen.getByRole('checkbox', { name: 'I am 18 or older' });
+    const create = () => screen.getByRole('button', { name: 'Create account' });
+    // `openSignUp` ticked it: untick.
+    await fireEvent.press(box());
+    expect(box().props.accessibilityState.checked).toBe(false);
+    expect(create().props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(create());
+    expect(requests.map(route)).not.toContain('POST /auth/signup');
+    await fireEvent.press(box());
+    expect(create().props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('links the terms and the privacy policy, and asks neither to log in', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await openSignUp();
+    await fireEvent.press(screen.getByRole('link', { name: 'Terms' }));
+    expect(open).toHaveBeenLastCalledWith('https://genialsocial.app/terms');
+    await fireEvent.press(screen.getByRole('link', { name: 'Privacy Policy' }));
+    expect(open).toHaveBeenLastCalledWith('https://genialsocial.app/privacy');
+    await fireEvent.press(screen.getByText('Log in'));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Terms' })).toBeNull();
   });
 });
 

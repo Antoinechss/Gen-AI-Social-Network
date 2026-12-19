@@ -8,10 +8,12 @@ import { logIn, signUp } from '@/auth/session';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { FormPanel, MosaicBackdrop } from '@/components/MosaicBackdrop';
+import { Checkbox } from '@/components/spawn/Field';
 import { UsernameField } from '@/components/UsernameField';
 import { Button, Tap, Text, TextField } from '@/components/ui';
 import { space } from '@/theme';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
+import { openLegal, PRIVACY_URL, TERMS_URL } from '@/lib/legalLinks';
 import { isChoosableUsername, USERNAME_TAKEN } from '@/lib/username';
 
 type Mode = 'signup' | 'login';
@@ -31,6 +33,8 @@ export default function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
+  // Ticked by the person; no ID is checked.
+  const [adult, setAdult] = useState(false);
 
   const submit = useMutation({
     mutationFn: () =>
@@ -124,25 +128,38 @@ export default function AuthScreen() {
           ) : null}
 
           {mode === 'signup' ? (
-            <Text
-              variant="small"
-              tone="secondary"
-              accessibilityRole="link"
-              style={styles.terms}
-              onPress={() => router.push('/legal/terms')}
-            >
-              By creating an account you accept the terms and privacy notice. Read them.
-            </Text>
+            <>
+              <Checkbox label="I am 18 or older" checked={adult} onChange={setAdult} />
+              <Text variant="small" tone="secondary" style={styles.terms}>
+                By creating an account you accept the <LegalLink url={TERMS_URL}>Terms</LegalLink>{' '}
+                and <LegalLink url={PRIVACY_URL}>Privacy Policy</LegalLink>.
+              </Text>
+            </>
           ) : null}
 
           <Button
             title={mode === 'signup' ? 'Create account' : 'Log in'}
-            disabled={submit.isPending || (mode === 'signup' && !isChoosableUsername(username))}
+            disabled={
+              submit.isPending || (mode === 'signup' && (!adult || !isChoosableUsername(username)))
+            }
             onPress={() => submit.mutate()}
           />
         </FormPanel>
       </ScrollView>
     </MosaicBackdrop>
+  );
+}
+
+function LegalLink({ url, children }: { url: string; children: string }) {
+  return (
+    <Text
+      variant="smallStrong"
+      accessibilityRole="link"
+      style={styles.link}
+      onPress={() => openLegal(url)}
+    >
+      {children}
+    </Text>
   );
 }
 
@@ -167,6 +184,7 @@ const styles = StyleSheet.create({
   brand: { alignItems: 'center', gap: space.sm, marginBottom: space.md },
   center: { textAlign: 'center' },
   forgot: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' },
-  terms: { textAlign: 'center', paddingVertical: space.md },
+  terms: { textAlign: 'center', paddingVertical: space.sm },
+  link: { textDecorationLine: 'underline' },
   tabs: { alignItems: 'center', marginBottom: space.sm },
 });
