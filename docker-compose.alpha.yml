@@ -255,11 +255,14 @@ services:
     cap_add: [NET_BIND_SERVICE]
     environment:
       API_DOMAIN: ${API_DOMAIN:-}
+      # Empty: a local name, so that a rehearsal asks no one for a certificate.
+      LEGAL_DOMAIN: ${LEGAL_DOMAIN:-legal.localhost}
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
     volumes:
       - ./deploy/alpha/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/alpha/legal:/srv/legal:ro
       - caddy-data:/data
       - caddy-config:/config
     # Not on the backend network: it can only reach the API.
