@@ -197,6 +197,15 @@ describe('My account, Account', () => {
   });
 });
 
+describe('My account’s email row', () => {
+  it('shows the address and whether it is confirmed', async () => {
+    await open(<MeScreen />, (req) =>
+      route(req) === 'GET /me' ? { body: me({ email: 'sam@example.com' }) } : { body: {} },
+    );
+    expect(await screen.findByText('sam@example.com\nConfirmed')).toBeTruthy();
+  });
+});
+
 describe('Manage email and password', () => {
   const openPage = (over: Record<string, unknown> = {}) =>
     open(<ManageAccountScreen />, () => ({ body: me(over) }));
@@ -208,6 +217,20 @@ describe('Manage email and password', () => {
     expect(screen.getByLabelText('New email')).toBeTruthy();
     expect(screen.getByLabelText('Current password')).toBeTruthy();
     expect(screen.queryByText(/Waiting for the code/)).toBeNull();
+  });
+
+  it('shows the address the server sends, over the one this phone kept', async () => {
+    await saveKnownEmail(SAM, 'old@example.com');
+    await openPage({ email: 'sam@example.com' });
+    expect(await screen.findByText('sam@example.com')).toBeTruthy();
+    expect(screen.queryByText('old@example.com')).toBeNull();
+  });
+
+  it('shows no address for an account that has none', async () => {
+    await saveKnownEmail(SAM, 'old@example.com');
+    await openPage({ email: null });
+    expect(await screen.findByText('Confirmed')).toBeTruthy();
+    expect(screen.queryByText('old@example.com')).toBeNull();
   });
 
   it('keeps the wait for a code, and the way back to typing it', async () => {
