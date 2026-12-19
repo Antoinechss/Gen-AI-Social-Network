@@ -240,6 +240,9 @@ class Arc(BaseModel):
     premise: str = Field(description="What the arc is about.")
     stakes: str = Field(description="What's at stake.")
     obstacle: str = Field(default="", description="Who or what stands in the way.")
+    second: str = Field(
+        default="", description="The other thing going on beside the goal."
+    )
     topic: str = Field(
         default="", description="The concrete subject it could shrink to."
     )
@@ -415,7 +418,7 @@ class StoryState(BaseModel):
 
 MIN_TURNS = 3
 MAX_TURNS = 5
-MAX_CAST = 6
+MAX_CAST = 8
 """The most people a story keeps track of."""
 MAX_QUESTIONS = 3
 MAX_SITUATION = 5
@@ -429,6 +432,9 @@ class TurnDraft(BaseModel):
         description="One concrete event, in one sentence: who does what, and where.",
     )
     event: EventType = Field(description="What sort of event it is. Never quiet.")
+    who: str = Field(
+        default="", description="First name of the person it is mostly about."
+    )
 
 
 class CastDraft(BaseModel):
@@ -456,6 +462,10 @@ class SeasonDraft(BaseModel):
     stakes: str = Field(
         min_length=1, description="What you lose if you fail, in one sentence."
     )
+    second: str = Field(
+        default="",
+        description="The other thing going on: what you want there, and from whom.",
+    )
     topic: str = Field(
         min_length=1,
         description="The concrete subject the season could shrink to, in one to three "
@@ -467,7 +477,7 @@ class SeasonDraft(BaseModel):
         "words. Else empty.",
     )
     cast: tuple[CastDraft, ...] = Field(
-        min_length=2, max_length=4, description="Two to four people."
+        min_length=2, max_length=5, description="Three to five people."
     )
     turns: tuple[TurnDraft, ...] = Field(
         min_length=MIN_TURNS, max_length=MAX_TURNS, description="The turns, in order."

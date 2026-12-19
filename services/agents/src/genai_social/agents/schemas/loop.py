@@ -20,7 +20,7 @@ from pydantic import (
 
 from genai_social.agents.schemas.archetypes import ReferenceImage
 from genai_social.agents.schemas.persona import Persona, Ratio
-from genai_social.agents.schemas.shared import VoiceProfile
+from genai_social.agents.schemas.shared import DifferenceKind, VoiceProfile
 
 MediaType = Literal["image", "video"]
 MomentKind = Literal["good", "tender", "boring", "proud", "difficult", "funny"]
@@ -324,6 +324,24 @@ class PostPlan(BaseModel):
                 "feel like doing now?"
             )
         return self
+
+
+class PlanPull(BaseModel):
+    """A plan, read as a follower would (ADR 0068)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    different: str = Field(
+        default="", description="What is different after it, or empty if nothing."
+    )
+    next_question: str = Field(
+        default="", description="What you need to know next, or empty."
+    )
+    score: int = Field(ge=1, le=5, description="How much you want the next one.")
+    missing: str = Field(
+        default="",
+        description="Below 4: what it lacks, in one sentence, without a solution.",
+    )
 
 
 # --- Generate ---
@@ -658,6 +676,9 @@ class Contradiction(BaseModel):
         description="The canon fact it contradicts, quoted from the backstory, home, a past "
         "life event or an earlier post. Empty if there is none: then it is not a contradiction."
     )
+    kind: DifferenceKind = Field(
+        default="identity", description="Which sort of difference it is."
+    )
 
 
 class ContinuityVerdict(BaseModel):
@@ -676,8 +697,13 @@ class ContinuityVerdict(BaseModel):
 
     @property
     def blocking(self) -> tuple[Contradiction, ...]:
-        """Only what names the canon fact it conflicts with."""
-        return tuple(c for c in self.contradictions if c.conflicts_with.strip())
+        """Only what names the canon fact it conflicts with, and can't just have changed
+        (ADR 0067)."""
+        return tuple(
+            c
+            for c in self.contradictions
+            if c.conflicts_with.strip() and c.kind in ("identity", "past")
+        )
 
 
 class Verdict(BaseModel):

@@ -21,6 +21,7 @@ from genai_social.agents.reasoning.context import (
     StepName,
     need,
 )
+from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.reasoning.overuse import look_without
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.raw_look import image_spec
@@ -386,7 +387,9 @@ class DraftText(DepsStep):
             (
                 ""
                 if ctx.persona.core.content_mode == "knowledge"
-                else "Tell it as the moment it is, with what people say and do. Leave open "
+                else "Tell it as the moment it is, with what people say and do. Someone who "
+                "never saw you knows in a few words who each person is to you and what "
+                "hangs on it for you. Leave open "
                 "what the plan leaves open, without announcing it or asking followers "
                 "about it. Never end on a lesson, a wish or a resolution."
             ),
@@ -419,29 +422,39 @@ class DraftText(DepsStep):
                 "Your previous version, to fix (JSON):\n" + ctx.draft.model_dump_json()
             )
         parts.append(_feedback(ctx))
-        draft = await self.deps.llm.generate(
-            persona=ctx.persona,
-            step=self.name,
-            # What is said out loud is what a video is judged on: a better model writes it.
-            tier="frontier" if spoken_video else "mid",
-            system=persona_system_prompt(ctx.persona),
-            prompt="\n".join(part for part in parts if part),
-            output_type=PostDraft,
-            validation_context={RULES_KEY: rules},
-        )
-        if problem := _character_problem(ctx.persona, plan, draft):
-            # Once more, and kept whatever comes: a post is never lost over this.
-            logger.info("drafting again: %s", problem)
-            parts.append(f"Your last version was refused: {problem} Write it again.")
-            draft = await self.deps.llm.generate(
+
+        async def write() -> PostDraft:
+            return await self.deps.llm.generate(
                 persona=ctx.persona,
                 step=self.name,
+                # What is said out loud is what a video is judged on: a better model
+                # writes it.
                 tier="frontier" if spoken_video else "mid",
                 system=persona_system_prompt(ctx.persona),
                 prompt="\n".join(part for part in parts if part),
                 output_type=PostDraft,
                 validation_context={RULES_KEY: rules},
             )
+
+        try:
+            draft = await write()
+        except OutputValidationError as exc:
+            if not spoken_video:
+                raise
+            # A whole post was lost over one word too many (ADR 0068): started afresh,
+            # shorter.
+            logger.warning("the narration broke a rule three times: %s", exc)
+            most = limits.max_spoken_words(limits.default_duration_s)
+            parts.append(
+                f"The narration is 2 or 3 complete sentences, {most // 2} to "
+                f"{most * 3 // 4} words in all."
+            )
+            draft = await write()
+        if problem := _character_problem(ctx.persona, plan, draft):
+            # Once more, and kept whatever comes: a post is never lost over this.
+            logger.info("drafting again: %s", problem)
+            parts.append(f"Your last version was refused: {problem} Write it again.")
+            draft = await write()
         if plan.format == "video" and draft.duration_s is None:
             draft = draft.model_copy(update={"duration_s": limits.default_duration_s})
         return ctx.model_copy(update={"draft": draft})

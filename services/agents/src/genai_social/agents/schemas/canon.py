@@ -5,14 +5,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from genai_social.agents.schemas.memory import MAX_FACT_CHARS, CanonKind
+from genai_social.agents.schemas.shared import DifferenceKind
 
 MAX_EXTRACTED_FACTS = 5
 """Per published post: canon is what matters later, not every detail."""
-
-
-DifferenceKind = Literal["identity", "past", "change", "habit", "new", "none"]
-"""How a text differs from a fact. Only the first two are contradictions (ADR 0067): a life
-where things happen changes, and people do what they never did."""
 
 
 class Contradiction(BaseModel):

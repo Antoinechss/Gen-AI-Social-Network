@@ -525,3 +525,11 @@ def test_no_step_whose_content_may_be_sent_is_given_a_comment(
         if c.step in CONTENT_STEPS and (comment in c.prompt or remembered in c.prompt)
     }
     assert not leaked
+
+
+def test_a_narration_that_stays_too_long_is_started_afresh_not_lost() -> None:
+    long = PostDraft(caption="c", narration=f"{MOST_WORDS} word")
+    short = PostDraft(caption="c", narration=SPOKEN_LINE)
+    fakes = setup(EMBODIED, long, long, long, short)
+    assert run(EMBODIED, fakes).status == "submitted"
+    assert "20 to 30 words in all" in fakes.llm.prompts(PostDraft)[3]

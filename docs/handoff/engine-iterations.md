@@ -85,6 +85,8 @@ with these lines.
 | base 7 d | - | 2 | 2.27 | 25% | 57% | 36% | 2 | 3.12 | 14 of 68 | 85 | 9 | - | 0.05 |
 | 1 (#526) | Seasons, episodes, balance caps. Without #529: it wasn't merged when the runs started | 1 | 2.90 | 70% | 67% | 50% | 11 of 31 | 3.65 | 16 of 55 | 30 | 4 | 13% | 1.74 |
 | 1 (#526) | Same | 2 | 3.04 | 57% | 82% | 38% | 8 of 36 | 3.54 | 7 of 51 | 46 | 3 | 16% | 1.84 |
+| 2 (#529, #531) | World digest, videos on big moments. Checks let a life change, posts stay with the season's people, replies know the post | 1 | 3.27 | 70% | 54% | 27% | 2 of 42 | 3.77 | 47 of 107 | 43 | 3 | 5% | 2.54 |
+| 2 (#529, #531) | Same | 2 | 3.23 | 69% | 69% | 31% | 3 of 42 | 3.77 | 21 of 93 | 41 | 4 | 10% | 2.54 |
 
 **Iteration 1.** Kept: wait for next +0.7, events doubled, flags nearly halved on round 2. Both runs
 stopped during day 6, because the bench kept USD 1.49 for a judge that used 0.24 to 0.30: the reserve
@@ -98,3 +100,19 @@ is now 60% of that. What hurt, and what iteration 2 changes (ADRs 0066 and 0067)
 
 Iteration 2 also brings in the world digest, the videos on the big moments and the 3 comments a day
 between genials (#529).
+
+**Iteration 2.** Kept: nearly everything is better on both rounds, and both ran all 7 days. Drops went
+from 19 to 5, no sort of event is over 31%, and first-try rejections reached the target. No false claim
+got into a post or a story: the 7 counted are notes of what followers asked for. What holds the average
+down, and what iteration 3 changes (ADR 0068):
+
+- Videos (the big moments) score 3.7 to wait for the next, photos 3.0, and nudge posts 2.6. Only 4 of the 14
+  nudge posts changed anything.
+- Fixation is now about a person: Odile leads 9 of Elias's 13 posts, Monsieur Aubrac 7 of Capucine's.
+- Replies answer well but rarely show that they know the person.
+- 3 drops were a narration too long by a word or two or with a one-word sentence, 1 a plan cut off at
+  8,000 tokens, 1 a habit that ended.
+
+**Budget decision.** USD 9.60 is spent, and the two final 14-day runs need about USD 5.10 each at today's
+cost. So iteration 3 is measured on round 2 only (the worst fixation and recognition), and the rest is
+kept for the final runs.

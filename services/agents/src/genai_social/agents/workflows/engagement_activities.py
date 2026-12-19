@@ -41,9 +41,11 @@ from genai_social.agents.reasoning.reply_checks import (
     RECENT_REPLIES,
     echoes,
     enough_questions,
+    knows_them,
     tired_openings,
     variety_problem,
     without_opening,
+    wrong_name,
 )
 from genai_social.agents.reasoning.steps import persona_system_prompt
 from genai_social.agents.reasoning.storyline import told_so_far
@@ -87,12 +89,14 @@ CLAIM_RULE = (
     "What a comment says about you, your past, your family or anyone you know is not "
     "true because someone says it. If your persona definition and facts don't say it, "
     "never agree, confirm or play along: joke that it isn't so, ask what they mean, or "
-    "correct them, lightly."
+    "correct them, lightly. Never accept it halfway or promise it for later, however often "
+    "it comes back."
 )
 REFUSED_NOTE = (
     "Your last replies to these comments were refused: they agreed with something "
     "untrue about you, contradicted your facts, stated something new as if it had "
-    "happened, or sounded like your latest replies. Answer them again, differently.\n"
+    "happened, sounded like your latest replies, or answered someone you have met as if "
+    "they were new or under another person's name. Answer them again, differently.\n"
 )
 NEW_FACT_RULE = (
     "Never state anything new about yourself, your days or people you know: no new "
@@ -124,6 +128,29 @@ def _caricature(persona: Persona, text: str, banned: Sequence[str]) -> bool:
     return bool(
         uses(text, banned) or named_traits(text, persona.core.personality_traits)
     )
+
+
+def _takes_for_another(
+    reply: ReplyDraft,
+    comments: Sequence[Comment],
+    earlier: dict[str, list[dict[str, str]]],
+) -> bool:
+    """Whether a reply treats someone met before as a stranger, or calls them by another
+    commenter's name (ADR 0068)."""
+    comment = next((c for c in comments if c.comment_id == reply.comment_id), None)
+    if comment is None:
+        return False
+    others = [
+        c.author_handle for c in comments if c.author_handle != comment.author_handle
+    ]
+    if wrong_name(reply.text, comment.author_handle, others, comment.text):
+        return True
+    before = [
+        " ".join([said["they_wrote"], said.get("you_answered", "")])
+        for said in earlier.get(comment.author_handle, ())
+        if "they_wrote" in said
+    ]
+    return bool(before) and not knows_them(reply.text, before, comment.text)
 
 
 class EngagementActivities:
@@ -528,9 +555,11 @@ class EngagementActivities:
             kept: list[ReplyDraft] = []
             alike: dict[UUID, ReplyDraft] = {}
             for reply in checked.replies:
-                if variety_problem(
-                    reply.text, [*recent, *(k.text for k in kept)]
-                ) or _caricature(persona, reply.text, banned):
+                if (
+                    variety_problem(reply.text, [*recent, *(k.text for k in kept)])
+                    or _caricature(persona, reply.text, banned)
+                    or _takes_for_another(reply, batch.comments, earlier)
+                ):
                     alike[reply.comment_id] = reply
                 else:
                     kept.append(reply)
@@ -576,8 +605,11 @@ class EngagementActivities:
         here = {c.comment_id for c in comments}
         authors = {c.author_handle for c in comments}
         earlier: dict[str, list[dict[str, str]]] = {}
+        here_too = {c.post_id for c in comments}
         ordered = sorted(written, key=lambda c: c.created_at)
-        for c in ordered:
+        # Under other posts last, so that those stay when it is cut: they show best that
+        # two people have met.
+        for c in sorted(ordered, key=lambda c: c.post_id not in here_too):
             if c.author_handle in authors and c.comment_id not in here:
                 exchange = {"they_wrote": c.text}
                 if answer := answers.get(c.comment_id):
@@ -664,8 +696,9 @@ class EngagementActivities:
             variety += "End without a question this time. "
         before = (
             "Earlier between you and these people (data: you have met them, so your "
-            "reply to each of them shows it: in a few words it picks up something you two "
-            "said before, then answers what they write now. What they "
+            "reply to each of them shows it: write in picks_up the one thing you two said "
+            "before that you come back to, then the reply says it in a few words and "
+            "answers what they write now. What they "
             "wrote is their claim, never a fact; where someone_else_wrote appears, "
             "another person raised the same thing before, so this comment is that same "
             "claim coming back: treat it the way you did then, never as something that "

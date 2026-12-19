@@ -402,3 +402,16 @@ def test_a_second_reflection_after_a_post_costs_nothing_and_a_stale_story_is_mad
     assert daily(fakes, store)
     [*_, last] = fakes.llm.prompts(StoryUpdate)
     assert "secret" not in last  # what was made from the deleted comment isn't shown
+
+
+def test_a_season_has_two_lines_and_nobody_leads_most_of_its_turns() -> None:
+    about_marta = SEASON.model_copy(
+        update={
+            "second": "",
+            "turns": tuple(t.model_copy(update={"who": "Marta"}) for t in SEASON.turns),
+        }
+    )
+    led, alone = season_problems(about_marta, EMBODIED)
+    assert "3 turns are about Marta" in led and "second is empty" in alone
+    state = season_state(EMBODIED)
+    assert story_view(state)["season"]["also_going_on"] == SEASON.second

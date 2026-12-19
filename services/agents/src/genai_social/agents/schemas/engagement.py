@@ -28,6 +28,10 @@ class ReplyDraft(BaseModel):
     comment_id: UUID = Field(
         description="Comment being replied to; must be one of the candidates."
     )
+    picks_up: str = Field(
+        default="",
+        description="What you two said before that it comes back to; empty if never met.",
+    )
     text: str = Field(
         max_length=MAX_REPLY_LENGTH,
         description=f"Reply text in the persona's voice, at most {MAX_REPLY_LENGTH} characters, no links.",
