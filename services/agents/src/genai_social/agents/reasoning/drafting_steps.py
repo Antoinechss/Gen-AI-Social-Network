@@ -320,7 +320,7 @@ def _already_spoken(ctx: PipelineContext) -> bool:
 
 
 VISUAL_AIM_PERCENT = 70
-POST_AIM_BELOW = 10
+POST_AIM_BELOW = 16
 """A post's narration aims this many words under its limit: drafts overshot a closer aim."""
 LENGTH_AIM = 0.75
 """A character limit is stated with an aim this far under it: models overshoot an aim a little,
@@ -338,7 +338,7 @@ CHARS_PER_WORD = 6
 def _script_brief(limits: VideoLimits) -> str:
     """How the narration is written (agents/script.py): one monologue, then split by code."""
     return "The narration is " + SCRIPT_BRIEF.format(
-        sentences="2 to 4",
+        sentences="2 or 3",
         words=limits.max_spoken_words(limits.default_duration_s),
         aim=limits.max_spoken_words(limits.default_duration_s) - POST_AIM_BELOW,
         rate=limits.spoken_words_per_second,

@@ -13,6 +13,7 @@ from genai_social.agents.reasoning.reply_checks import (
     running_words,
     wrong_name,
 )
+from genai_social.agents.reasoning.steps import instead_order
 from genai_social.agents.reasoning.storyline import published
 from genai_social.agents.schemas.drafting import PostDraft
 from genai_social.agents.schemas.loop import (
@@ -86,6 +87,13 @@ def test_what_the_reader_names_is_what_is_counted_turns_included() -> None:
     # The turn waits: the third plan no longer has it, nor a word of why.
     assert "plays the next turn" not in prompts[2]
     assert "waits" in prompts[2] and "the lease" in prompts[2]
+
+
+def test_what_replaces_a_refused_plan_is_one_detour_at_most() -> None:
+    free = instead_order(["the lease"], ["learn to surf"])
+    assert "or beside it" in free and "learn to surf" in free
+    kept = instead_order(["the lease"], ["learn to surf"], ["Marta"])
+    assert "beside" not in kept and "Marta" in kept and "surf" not in kept
 
 
 def test_a_weekly_dinner_is_one_thing_however_it_is_told() -> None:
