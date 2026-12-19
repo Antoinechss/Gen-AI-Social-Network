@@ -41,6 +41,7 @@ EXPECTED_TABLES = {
     ("agent", "post_run_reasons"),
     ("platform", "event_days"),
     ("platform", "view_days"),
+    ("platform", "vision_uses"),
     ("agent", "media_voices"),
     ("agent", "canon_facts"),
     ("agent", "memory_events"),

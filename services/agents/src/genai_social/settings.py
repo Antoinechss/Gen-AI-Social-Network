@@ -238,6 +238,10 @@ class Settings(BaseSettings):
     types: past it, texts publish unjudged and are judged later. Haiku on a short text
     costs a fraction of a cent, so this bounds a day's moderation at a few euros."""
 
+    vision_daily_calls: int = Field(default=50, gt=0)
+    """GENAI_VISION_DAILY_CALLS: the most voice notes transcribed a day (UTC), whoever sends
+    them (ADR 0063). Past it, the feature answers that it isn't available."""
+
     admin_token: SecretStr | None = None
     """GENAI_ADMIN_TOKEN: the single token of the admin review tool, which refuses
     to start without it."""

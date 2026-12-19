@@ -187,3 +187,14 @@ model = "fal-ai/minimax-music/v2.6"
 effective_from = 2026-12-14
 requests = 0.15
 
+
+# fal-ai/whisper is billed per compute second on an A100, and neither its page nor
+# https://fal.ai/pricing gives that rate (both read 2026-12-19). This is therefore NOT fal's
+# price but a ceiling per voice note of at most 30 s: 8 compute seconds at the listed H100
+# rate (USD 0.00125 a second, a dearer GPU). The budgets count it, so they over-count.
+# To replace with the real figure from the fal dashboard (a new entry, never an edit).
+[[prices]]
+provider = "fal"
+model = "fal-ai/whisper"
+effective_from = 2026-12-19
+requests = 0.01

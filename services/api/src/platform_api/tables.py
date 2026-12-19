@@ -671,6 +671,17 @@ class SpawnAttemptRow(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class VisionUseRow(Base):
+    """One voice note sent to be transcribed (ADR 0063), for the 5 a day. Nothing of the
+    note: only who and when, swept after a day."""
+
+    __tablename__ = "vision_uses"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    created_at: Mapped[datetime] = _created_at()
+
+
 class SpawnTicketEventRow(Base):
     """The ticket's history (simulated: nothing is charged)."""
 

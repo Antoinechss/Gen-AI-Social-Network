@@ -68,6 +68,7 @@ if TYPE_CHECKING:  # real backends (LiteLLM, Langfuse) are imported only when en
     from genai_social.moderation.judge import Judge
     from genai_social.music.service import MusicService
     from genai_social.spawn.cartoon_media import CartoonKit
+    from genai_social.vision.assistant import VisionAssistant
 
 logger = logging.getLogger(__name__)
 
@@ -425,6 +426,56 @@ async def open_judge(settings: Settings | None = None) -> AsyncIterator["Judge"]
         assert isinstance(llm, LiteLLMClient)  # the fake backend returned above
         yield HaikuJudge(
             llm, PostgresCostLedger(sessions), settings.moderation_daily_calls
+        )
+    finally:
+        await _flush(tracer)
+        await engine.dispose()
+
+
+@asynccontextmanager
+async def open_vision(
+    settings: Settings | None = None,
+) -> AsyncIterator["VisionAssistant | None"]:
+    """ "Express your vision" (ADR 0063): fal's Whisper, then Claude Haiku, every call through
+    PaidCalls. With the fake LLM backend, a fake answer; without a fal key, None."""
+    from genai_social.fakes.vision import FakeVisionAssistant
+
+    settings = settings or get_settings()
+    if settings.llm_backend == "fake":
+        yield FakeVisionAssistant()
+        return
+    if settings.fal_key is None:
+        logger.warning("voice notes are off: FAL_KEY is not set")
+        yield None
+        return
+    from genai_social.llm.client import LiteLLMClient
+    from genai_social.media.http import HttpsClient
+    from genai_social.spawn.config import load_spawn_config
+    from genai_social.vision.assistant import HaikuVisionAssistant
+    from genai_social.vision.config import load_vision_config
+    from genai_social.vision.transcribe import FalWhisper
+
+    engine = create_engine(settings.database_url)
+    sessions = create_sessions(engine)
+    tracer = build_tracer(settings)
+    try:
+        calls = build_paid_calls(
+            settings, sessions, PostgresPersonaRepository(sessions), tracer
+        )
+        llm = build_llm(settings, calls)
+        assert isinstance(llm, LiteLLMClient)  # the fake backend returned above
+        transcriber = FalWhisper(
+            calls,
+            HttpsClient(),
+            settings.fal_key,
+            load_vision_config().transcription.model,
+        )
+        yield HaikuVisionAssistant(
+            transcriber,
+            llm,
+            PostgresCostLedger(sessions),
+            settings.vision_daily_calls,
+            load_spawn_config().form,
         )
     finally:
         await _flush(tracer)

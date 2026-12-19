@@ -102,6 +102,15 @@ class Settings(BaseSettings):
     moderation_token: SecretStr | None = None
     """The server's bearer token (its GENAI_MODERATION_TOKEN). Never printed or logged."""
 
+    vision_backend: Literal["off", "remote"] = "off"
+    """API_VISION_BACKEND: "Express your vision" (ADR 0063). "remote" sends voice notes to
+    the moderation server (API_MODERATION_URL and API_MODERATION_TOKEN), which transcribes
+    them and suggests the form's fields: paid calls. "off" answers
+    `503 vision_unavailable`."""
+
+    vision_timeout_s: float = Field(default=45.0, gt=0, le=90)
+    """API_VISION_TIMEOUT_S: how long a voice note may take."""
+
     moderation_timeout_s: float = Field(default=2.0, gt=0, le=10)
     """Past this, the judge counts as down and comments publish unjudged."""
 
@@ -194,6 +203,13 @@ class Settings(BaseSettings):
 
     def check(self) -> None:
         """Raise InvalidConfiguration if the API can't run with these settings."""
+        if self.vision_backend == "remote" and not (
+            self.moderation_url and self.moderation_token
+        ):
+            raise InvalidConfiguration(
+                "API_VISION_BACKEND=remote needs API_MODERATION_URL and "
+                "API_MODERATION_TOKEN"
+            )
         if self.moderation_backend == "remote" and not (
             self.moderation_url and self.moderation_token
         ):

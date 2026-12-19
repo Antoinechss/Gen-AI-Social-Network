@@ -74,3 +74,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0060: Confirmed emails and account recovery](0060-confirmed-emails-and-account-recovery.md) | Accepted, amends 0048 |
 | [0061: The admin dashboard: users, the app and the engine](0061-admin-dashboard.md) | Accepted |
 | [0062: Usernames with dots and underscores](0062-usernames-with-dots-and-underscores.md) | Accepted |
+| [0063: "Express your vision": a voice note fills the spawn form](0063-express-your-vision.md) | Accepted, amends 0061 |

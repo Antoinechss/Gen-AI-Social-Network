@@ -1,11 +1,15 @@
-"""The moderation server: services/api sends it a text, it answers a verdict.
+"""The moderation server: services/api sends it a text, it answers a verdict. It is the one
+service the API can ask for a paid model call, so it also takes the voice notes of "Express
+your vision" (`POST /v1/vision`, ADR 0063).
 
     GENAI_MODERATION_TOKEN=... uv run python -m genai_social.moderation
 
-One endpoint, `POST /v1/judge`, behind a bearer token that only services/api has. It is on
+Behind a bearer token that only services/api has, and on
 the internal network only (docker-compose.alpha.yml publishes no port for it). If the judge
 can't answer (budget, provider, anything) it answers 503 and nothing else: the API then
-fails open for a comment or a username, and closed for a spawn form. Nothing here logs or returns the text it was sent.
+fails open for a comment or a username, and closed for a spawn form. Nothing here logs or returns
+the text it was sent. A voice note is held in memory for its request only, never written, and
+neither it nor what was heard is logged. `422` means nothing could be heard in it.
 """
 
 import hmac
@@ -19,6 +23,8 @@ from pydantic import SecretStr
 
 from genai_social.moderation.judge import Judge
 from genai_social.moderation.schema import JudgeRequest, SpawnVerdict, Verdict
+from genai_social.vision.assistant import NoSpeech, VisionAssistant
+from genai_social.vision.schema import AUDIO_TYPES, MAX_AUDIO_BYTES, VisionAnswer
 
 logger = logging.getLogger(__name__)
 
@@ -27,20 +33,24 @@ MAX_BODY_BYTES = 16_384
 before it is read."""
 
 
-def create_app(token: SecretStr, judge: Judge | None = None) -> FastAPI:
-    """With no `judge`, the real one (Claude Haiku through PaidCalls) is opened for the
-    life of the server."""
+def create_app(
+    token: SecretStr,
+    judge: Judge | None = None,
+    vision: VisionAssistant | None = None,
+) -> FastAPI:
+    """With no `judge`, the real judge and voice-note assistant (through PaidCalls) are
+    opened for the life of the server. With one, `vision` is used as given."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if judge is not None:
-            app.state.judge = judge
+            app.state.judge, app.state.vision = judge, vision
             yield
             return
-        from genai_social.container import open_judge
+        from genai_social.container import open_judge, open_vision
 
-        async with open_judge() as opened:
-            app.state.judge = opened
+        async with open_judge() as opened, open_vision() as assistant:
+            app.state.judge, app.state.vision = opened, assistant
             yield
 
     app = FastAPI(
@@ -67,7 +77,8 @@ def create_app(token: SecretStr, judge: Judge | None = None) -> FastAPI:
     ) -> Response:
         """Before anything is parsed, and before the token is checked."""
         length = request.headers.get("content-length", "")
-        if length.isdigit() and int(length) > MAX_BODY_BYTES:
+        most = MAX_AUDIO_BYTES if request.url.path == "/v1/vision" else MAX_BODY_BYTES
+        if length.isdigit() and int(length) > most:
             return Response(status_code=413)
         return await call_next(request)
 
@@ -80,6 +91,28 @@ def create_app(token: SecretStr, judge: Judge | None = None) -> FastAPI:
         except Exception as exc:  # noqa: BLE001 - the API fails open on any failure
             # The class only: a provider's message can quote the request.
             logger.warning("moderation unavailable: %s", type(exc).__name__)
+            raise HTTPException(503) from None
+
+    @app.post("/v1/vision", dependencies=[Depends(authorised)])
+    async def listen(request: Request) -> VisionAnswer:
+        kind = request.headers.get("content-type", "")
+        if kind not in AUDIO_TYPES:
+            raise HTTPException(415)
+        audio = bytearray()
+        async for chunk in request.stream():
+            audio += chunk
+            if len(audio) > MAX_AUDIO_BYTES:  # sent without a length
+                raise HTTPException(413)
+        assistant: VisionAssistant | None = request.app.state.vision
+        if assistant is None:
+            raise HTTPException(503)
+        try:
+            return await assistant.listen(bytes(audio), kind)
+        except NoSpeech:
+            raise HTTPException(422) from None
+        except Exception as exc:  # noqa: BLE001 - the API answers that it isn't available
+            # The class only: a provider's message can quote the request.
+            logger.warning("voice notes unavailable: %s", type(exc).__name__)
             raise HTTPException(503) from None
 
     return app

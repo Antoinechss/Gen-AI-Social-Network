@@ -218,6 +218,52 @@ def spawns_paused() -> Problem:
     )
 
 
+def audio_too_large() -> Problem:
+    return Problem(
+        413,
+        "audio_too_large",
+        "Voice note too large",
+        "A voice note can be at most 2 MB.",
+    )
+
+
+def unsupported_media_type() -> Problem:
+    return Problem(
+        415,
+        "unsupported_media_type",
+        "Unsupported audio type",
+        "Send an .m4a or .aac recording.",
+    )
+
+
+def audio_invalid() -> Problem:
+    return Problem(
+        422,
+        "audio_invalid",
+        "Voice note can't be used",
+        "Record between 10 and 30 seconds.",
+    )
+
+
+def audio_no_speech() -> Problem:
+    return Problem(
+        422,
+        "audio_no_speech",
+        "Nothing was heard",
+        "We could not hear any words. Try again somewhere quieter.",
+    )
+
+
+def vision_unavailable() -> Problem:
+    return Problem(
+        503,
+        "vision_unavailable",
+        "Voice notes unavailable",
+        "We could not listen to your note. Fill in the form, or try again later.",
+        headers={"Retry-After": "60"},
+    )
+
+
 def moderation_unavailable() -> Problem:
     """The judge didn't answer: the form was not judged, which is not a refusal."""
     return Problem(

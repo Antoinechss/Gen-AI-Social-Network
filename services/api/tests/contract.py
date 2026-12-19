@@ -17,9 +17,16 @@ EMAIL_DOMAIN = "private-mail.test"
 
 METHODS = ("get", "post", "put", "patch", "delete")
 
+
+@schemathesis.serializer("audio/mp4", "audio/aac")
+def _audio(context: object, value: object) -> bytes:
+    """A voice note's body (ADR 0063), for the generated requests: whatever bytes."""
+    return value if isinstance(value, bytes) else str(value).encode()
+
+
 schema = schemathesis.openapi.from_path(SPEC)
 paths: dict[str, dict[str, Any]] = schema.raw_schema["paths"]
-NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {("POST", "/spawn/vision")}
+NOT_IMPLEMENTED_YET: set[tuple[str, str]] = set()
 """In the contract (contract-first, ADR 0010) and not served yet: the API PR for it
 removes the entry. Every test over the operations leaves these out."""
 OPERATIONS = [
@@ -90,6 +97,7 @@ class ContractClient:
         *,
         status: int = 200,
         json: Any = None,
+        content: bytes | None = None,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
     ) -> Any:
@@ -100,6 +108,7 @@ class ContractClient:
             PREFIX + path,
             headers=sent | (headers or {}),
             json=json,
+            content=content,
             params=params,
         )
         check_response(method, find_path(method, path), response)
