@@ -18,8 +18,9 @@ credit ([engine-iterations.md](../handoff/engine-iterations.md)).
 1. **Credit.** Look at the Anthropic and fal balances. Without Anthropic credit, posts, replies,
    moderation and voice notes all fail.
 2. **The release** (Mac): `git fetch && git rev-parse origin/main`. Its `publish` job must have
-   passed, and it must contain the engine and voice notes:
-   `git merge-base --is-ancestor 5925ea6 <sha> && echo contains it`.
+   passed, and it must contain this commit, which has the engine, voice notes and the proxy's
+   upload limit for them:
+   `git merge-base --is-ancestor bdd7b79 <sha> && echo contains it`.
 3. **Where you are** (server). Write down the current release: it is the way back.
 
    ```sh
@@ -126,6 +127,12 @@ print('llm', s.llm_backend, '; fal key', s.fal_key is not None, '; anthropic key
 
 It must say `llm litellm ; fal key True ; anthropic key True`.
 
+The proxy takes a voice note up to 2.5 MB, and 1 MB of anything else:
+
+```sh
+./compose.sh exec caddy grep -A2 '^\s*request_body' /etc/caddy/Caddyfile   # 2.5MB (voice), then 1MB
+```
+
 From your computer:
 
 ```sh
@@ -169,6 +176,7 @@ It used 1 of that account's 5 notes a day.
 | "not available" (`503 vision_unavailable`) | `logs moderation`: it says the fal status or the model's error class. `401`, `403` or `404` from fal: the key, its balance or its model list. No line there: `logs api` says what it got (`moderation` not running, or a token that doesn't match) |
 | `503 spawns_paused` | the switch on the Spawns page, `API_SPAWNS_PAUSED` |
 | `403` | the account: spawner code, genials left, confirmed email |
+| `413` | the note is too large: the API takes 2 MB, the proxy 2.5 MB (step 5) |
 
 ### 7.2 A test post: say "go" first
 
