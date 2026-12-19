@@ -30,7 +30,7 @@ describe('StartScreen', () => {
     await render(<StartScreen />);
     expect(
       screen.getByRole('button', {
-        name: 'Spawn my genial. Create your own character and watch it live its life.',
+        name: 'Spawn a genial. Create your own character and watch it live its life.',
       }),
     ).toBeTruthy();
     expect(
@@ -41,7 +41,7 @@ describe('StartScreen', () => {
   });
 
   it.each([
-    ['Spawn my genial', 'spawn'],
+    ['Spawn a genial', 'spawn'],
     ['Just watch', 'watch'],
   ] as const)('keeps "%s" on the phone and goes on to the notice', async (title, choice) => {
     await render(<StartScreen />);

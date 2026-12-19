@@ -33,7 +33,7 @@ import { refusalOf } from '@/lib/spawn/problems';
 import { askForPushNotifications } from '@/lib/push/register';
 
 /**
- * Spawn my genial, against the real API: the form, then waiting while the looks and voices are
+ * Spawn a genial, against the real API: the form, then waiting while the looks and voices are
  * made, then the pick, then waiting while the genial is set up, then done. Where the spawn
  * stands is the API's (`GET /spawn/genials/{id}`, read every few seconds while something is
  * being made); the phone only remembers the id, so leaving and coming back carries on.

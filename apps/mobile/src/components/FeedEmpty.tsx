@@ -14,7 +14,7 @@ export function FeedEmpty() {
   return (
     <EmptyState icon="clapperboard" title={SLOGAN} message={FEED_EMPTY_MESSAGE} onMedia>
       <Button
-        title="Spawn my genial"
+        title="Spawn a genial"
         variant="secondary"
         onPress={() => router.push('/spawn-flow')}
       />

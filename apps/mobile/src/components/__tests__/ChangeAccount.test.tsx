@@ -2,9 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { router } from 'expo-router';
 
 import MeScreen from '@/app/(tabs)/me';
-import ChangeEmailScreen from '@/app/change-email';
-import ChangePasswordScreen from '@/app/change-password';
 import ConfirmEmailScreen from '@/app/confirm-email';
+import ManageAccountScreen from '@/app/manage-account';
+import { ChangeEmailForm } from '@/components/account/ChangeEmailForm';
+import { ChangePasswordForm } from '@/components/account/ChangePasswordForm';
+import { logIn } from '@/auth/session';
+import { loadKnownEmail, saveKnownEmail } from '@/lib/knownEmail';
 import { useAuthStore } from '@/auth/store';
 import { loadSession } from '@/auth/tokenStorage';
 import { clearPendingEmail, loadPendingEmail, savePendingEmail } from '@/lib/pendingEmail';
@@ -58,7 +61,7 @@ describe('Change password', () => {
   }
 
   it('holds the button until the new password is a good, different one', async () => {
-    await open(<ChangePasswordScreen />, () => ({ status: 204 }));
+    await open(<ChangePasswordForm />, () => ({ status: 204 }));
     expect(press().props.accessibilityState.disabled).toBe(true);
     await fill('old password 1', 'short');
     expect(press().props.accessibilityState.disabled).toBe(true);
@@ -69,7 +72,7 @@ describe('Change password', () => {
   });
 
   it('keeps the new session the answer brings, because the old tokens are dead', async () => {
-    const requests = await open(<ChangePasswordScreen />, () => ({
+    const requests = await open(<ChangePasswordForm />, () => ({
       body: {
         kind: 'user',
         tokens: {
@@ -97,7 +100,7 @@ describe('Change password', () => {
   });
 
   it('says the current password is wrong, under its field', async () => {
-    await open(<ChangePasswordScreen />, () => problem(403, 'wrong_password'));
+    await open(<ChangePasswordForm />, () => problem(403, 'wrong_password'));
     await fill('wrong one 12', 'a brand new one');
     await fireEvent.press(press());
     await waitFor(() => expect(screen.getByText('That password isn’t right.')).toBeTruthy());
@@ -108,7 +111,7 @@ describe('Change password', () => {
   });
 
   it('says to wait when it is asked to', async () => {
-    await open(<ChangePasswordScreen />, () => ({
+    await open(<ChangePasswordForm />, () => ({
       ...problem(429, 'rate_limited'),
       headers: { 'Retry-After': '20' },
     }));
@@ -126,14 +129,14 @@ describe('Change email', () => {
 
   it('says the old address gets a warning, sends the code to the new one, and goes to the code screen', async () => {
     resetAuth(userSession);
-    const requests = await open(<ChangeEmailScreen />, () => ({ status: 204 }));
+    const requests = await open(<ChangeEmailForm />, () => ({ status: 204 }));
     expect(screen.getByText(/Your old address gets a warning from us/)).toBeTruthy();
     await fill(' new@example.com ', 'my password 1');
     await fireEvent.press(screen.getByRole('button', { name: 'Send code' }));
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith({
         pathname: '/confirm-email',
-        params: { email: 'new@example.com', fresh: '1' },
+        params: { email: 'new@example.com', fresh: '1', change: '1' },
       }),
     );
     expect(requests.find((r) => route(r) === 'POST /me/email')?.body).toEqual({
@@ -145,7 +148,7 @@ describe('Change email', () => {
   });
 
   it('says the password is wrong, and does not keep the address', async () => {
-    await open(<ChangeEmailScreen />, () => problem(403, 'wrong_password'));
+    await open(<ChangeEmailForm />, () => problem(403, 'wrong_password'));
     await fill('new@example.com', 'nope nope nope');
     await fireEvent.press(screen.getByRole('button', { name: 'Send code' }));
     await waitFor(() => expect(screen.getByText('That password isn’t right.')).toBeTruthy());
@@ -159,19 +162,18 @@ describe('My account, Account', () => {
     return open(<MeScreen />, () => ({ body: me(over) }));
   }
 
-  it('has Change email and Change password for an account with a password', async () => {
+  it('has one row for the email and the password', async () => {
     await openMe();
-    await fireEvent.press(await screen.findByText('Change email'));
-    expect(router.push).toHaveBeenLastCalledWith('/change-email');
-    await fireEvent.press(screen.getByText('Change password'));
-    expect(router.push).toHaveBeenLastCalledWith('/change-password');
-  });
-
-  it('hides both for an account that has no password (Apple)', async () => {
-    await openMe({ has_password: false });
-    await screen.findByText('Email');
+    await fireEvent.press(await screen.findByText('Manage email and password'));
+    expect(router.push).toHaveBeenLastCalledWith('/manage-account');
     expect(screen.queryByText('Change email')).toBeNull();
     expect(screen.queryByText('Change password')).toBeNull();
+  });
+
+  it('leaves the password out of the row for an account that has none (Apple)', async () => {
+    await openMe({ has_password: false });
+    expect(await screen.findByText('Manage email')).toBeTruthy();
+    expect(screen.queryByText('Manage email and password')).toBeNull();
   });
 
   it('says what a pending change of address waits for, with Resend', async () => {
@@ -181,7 +183,7 @@ describe('My account, Account', () => {
     await fireEvent.press(screen.getByText('Resend'));
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: '/confirm-email',
-      params: { email: 'new@example.com' },
+      params: { email: 'new@example.com', change: '1' },
     });
   });
 
@@ -195,10 +197,74 @@ describe('My account, Account', () => {
   });
 });
 
-describe('confirming the new address', () => {
-  it('clears what was waited for', async () => {
+describe('Manage email and password', () => {
+  const openPage = (over: Record<string, unknown> = {}) =>
+    open(<ManageAccountScreen />, () => ({ body: me(over) }));
+
+  it('shows the address this phone knows, both forms', async () => {
+    await saveKnownEmail(SAM, 'sam@example.com');
+    await openPage();
+    expect(await screen.findByText('sam@example.com')).toBeTruthy();
+    expect(screen.getByLabelText('New email')).toBeTruthy();
+    expect(screen.getByLabelText('Current password')).toBeTruthy();
+    expect(screen.queryByText(/Waiting for the code/)).toBeNull();
+  });
+
+  it('keeps the wait for a code, and the way back to typing it', async () => {
     await savePendingEmail(SAM, 'new@example.com');
-    mockParams = { email: 'new@example.com' };
+    await openPage();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Enter the code' }));
+    expect(screen.getByText('Waiting for the code we sent to new@example.com')).toBeTruthy();
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: '/confirm-email',
+      params: { email: 'new@example.com', change: '1' },
+    });
+  });
+
+  it('has no password part, and no forms, for an account without one', async () => {
+    await openPage({ has_password: false });
+    expect(await screen.findByRole('header', { name: 'Email' })).toBeTruthy();
+    expect(screen.queryByRole('header', { name: 'Password' })).toBeNull();
+    expect(screen.queryByLabelText('New email')).toBeNull();
+    expect(screen.queryByLabelText('Current password')).toBeNull();
+  });
+
+  it('remembers the address typed to log in', async () => {
+    await open(<></>, () => ({
+      body: {
+        kind: 'user',
+        tokens: {
+          token_type: 'Bearer',
+          access_token: 'a',
+          access_token_expires_in: 3600,
+          refresh_token: 'r',
+          refresh_token_expires_in: 7776000,
+        },
+        user: { id: SAM, username: 'sam_eats', created_at: '2026-11-02T09:14:00Z' },
+      },
+    }));
+    await act(
+      async () =>
+        void (await logIn({ method: 'email', email: 'sam@example.com', password: 'a password 1' })),
+    );
+    await expect(loadKnownEmail(SAM)).resolves.toBe('sam@example.com');
+  });
+});
+
+describe('confirming the new address', () => {
+  it('stays open for a confirmed account, so the code can be typed', async () => {
+    await savePendingEmail(SAM, 'new@example.com');
+    mockParams = { email: 'new@example.com', change: '1' };
+    const requests = await open(<ConfirmEmailScreen />, () => ({ body: me() }));
+    await waitFor(() => expect(requests.some((r) => route(r) === 'GET /me')).toBe(true));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 50))));
+    expect(router.back).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Code')).toBeTruthy();
+  });
+
+  it('clears what was waited for, and remembers the new address', async () => {
+    await savePendingEmail(SAM, 'new@example.com');
+    mockParams = { email: 'new@example.com', change: '1' };
     await open(<ConfirmEmailScreen />, (req) =>
       route(req) === 'POST /me/email/confirm'
         ? { body: me({ email_confirmed: true }) }
@@ -207,5 +273,6 @@ describe('confirming the new address', () => {
     await fireEvent.changeText(screen.getByLabelText('Code'), '123456');
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     await expect(loadPendingEmail(SAM)).resolves.toBeNull();
+    await expect(loadKnownEmail(SAM)).resolves.toBe('new@example.com');
   });
 });

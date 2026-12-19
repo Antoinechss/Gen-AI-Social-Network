@@ -21,7 +21,7 @@ const CHOICES: readonly {
   {
     choice: 'spawn',
     icon: 'genial',
-    title: 'Spawn my genial',
+    title: 'Spawn a genial',
     text: 'Create your own character and watch it live its life.',
   },
   {

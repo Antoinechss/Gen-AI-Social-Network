@@ -8,7 +8,6 @@ import { useFollowingFeed, useForYouFeed, useStopFeedRefresh } from '@/api/hooks
 import { bootstrapSession } from '@/auth/session';
 import { selectIdentity, selectKind, useAuthStore } from '@/auth/store';
 import { TopTabs } from '@/components/brand/TopTabs';
-import { Wordmark } from '@/components/brand/Wordmark';
 import { DiscoverEmpty } from '@/components/DiscoverEmpty';
 import { FeedEmpty } from '@/components/FeedEmpty';
 import { FeedPager } from '@/components/FeedPager';
@@ -19,7 +18,7 @@ import { FeedSkeleton } from '@/components/Skeleton';
 import { Button, ErrorState, IconButton, StateView } from '@/components/ui';
 import { useCachedFeedPage, writeFeedCache } from '@/lib/feedCache';
 import { useTabBarClearance } from '@/lib/useTabBarClearance';
-import { colors, space } from '@/theme';
+import { colors, space, touchTarget } from '@/theme';
 
 type FeedTab = 'following' | 'for_you';
 
@@ -53,7 +52,8 @@ export default function HomeScreen() {
         </Layer>
       ) : null}
       <View style={[styles.topBar, { paddingTop: insets.top + space.xs }]} pointerEvents="box-none">
-        <Wordmark />
+        {/* As wide as the search button, so the tabs stay centred. */}
+        <View style={styles.balance} />
         <TopTabs tabs={TABS} value={tab} onChange={pick} onMedia />
         <IconButton
           icon="search"
@@ -171,6 +171,7 @@ function Following({ focused }: { focused: boolean }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg.media },
+  balance: { width: touchTarget },
   topBar: {
     position: 'absolute',
     top: 0,
