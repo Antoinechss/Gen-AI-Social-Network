@@ -130,7 +130,7 @@ def test_a_draft_that_keeps_contradicting_canon_is_never_generated() -> None:
 @pytest.mark.parametrize("kind", ["change", "habit", "new", "none"])
 def test_a_life_that_moves_on_is_no_contradiction(kind: str) -> None:
     """The season's own turns were refused: a match moved, someone changed their mind
-    (ADR 0066)."""
+    (ADR 0067)."""
     moved = Contradiction.model_validate(
         {"fact": "Plays on Thursdays.", "claim": "plays on Friday", "kind": kind}
     )

@@ -11,7 +11,7 @@ MAX_EXTRACTED_FACTS = 5
 
 
 DifferenceKind = Literal["identity", "past", "change", "habit", "new", "none"]
-"""How a text differs from a fact. Only the first two are contradictions (ADR 0066): a life
+"""How a text differs from a fact. Only the first two are contradictions (ADR 0067): a life
 where things happen changes, and people do what they never did."""
 
 

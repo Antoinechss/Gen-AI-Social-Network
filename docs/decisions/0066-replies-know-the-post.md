@@ -1,4 +1,4 @@
-# 0065. Replies know the post
+# 0066. Replies know the post
 
 Status: accepted (2026-12-19). Amends 0053.
 

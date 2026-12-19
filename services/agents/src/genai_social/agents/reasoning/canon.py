@@ -255,8 +255,9 @@ def _character_line(person: Relationship) -> str:
 
 
 class SideCharacterCheck(DepsStep):
-    """A side character the draft or the visuals name keeps the same name, look and
-    tie to the genial, and may change its mind (ADR 0066): else that part is made again, before any media is paid for."""
+    """A side character the draft or the visuals name keeps the same name, look and tie
+    to the genial, and may change its mind (ADR 0067): else that part is made again,
+    before any media is paid for."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         story, pid = self.deps.story, ctx.persona.core.id

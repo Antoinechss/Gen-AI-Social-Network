@@ -1,4 +1,4 @@
-# 0066. A life that changes is no contradiction
+# 0067. A life that changes is no contradiction
 
 Status: accepted (2026-12-19). Amends 0019, 0032 and 0063.
 

@@ -651,7 +651,7 @@ class Plan(DepsStep):
                 bool(looked),
             )
             if not nudge_leads and not turn and (led := leads(plan, rest, topic)):
-                # What already fills the feed gets a third try (ADR 0066), then is kept.
+                # What already fills the feed gets a third try (ADR 0067), then is kept.
                 plan = await self._generate(
                     ctx,
                     f"{prompt}\nYour last two plans were refused: the last one is still "

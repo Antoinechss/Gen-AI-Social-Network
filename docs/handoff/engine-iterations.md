@@ -88,7 +88,7 @@ with these lines.
 
 **Iteration 1.** Kept: wait for next +0.7, events doubled, flags nearly halved on round 2. Both runs
 stopped during day 6, because the bench kept USD 1.49 for a judge that used 0.24 to 0.30: the reserve
-is now 60% of that. What hurt, and what iteration 2 changes (ADRs 0065 and 0066):
+is now 60% of that. What hurt, and what iteration 2 changes (ADRs 0066 and 0067):
 
 - 19 posts dropped. The canon and side character checks refused the season's own turns, and 3 posts
   failed because "Mrs." was read as a sentence.

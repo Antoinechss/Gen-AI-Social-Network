@@ -38,6 +38,7 @@ LIMITS = {
     "email_confirm": 10,
     "password_change": 5,
     "nudge": 10,  # each text is judged: a paid call
+    "vision": 5,  # each voice note is transcribed: a paid call
     "spawn_action": 30,  # try again, pick: cheap, but each moves the pipeline
 }
 

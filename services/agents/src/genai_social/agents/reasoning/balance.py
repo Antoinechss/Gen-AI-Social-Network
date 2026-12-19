@@ -23,7 +23,7 @@ EVENT_MOST = 3
 """Posts out of 8 with the same sort of event: no tone becomes a tic, drama included."""
 ASIDE_EVERY = 5
 """At most one post in this many has nobody of the season in it: followers took each of them
-for the end of the story (ADR 0066)."""
+for the end of the story (ADR 0067)."""
 QUIET_EVERY = 6
 """At most one post in this many changes nothing."""
 ALIKE = 0.6

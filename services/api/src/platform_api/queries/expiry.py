@@ -8,7 +8,13 @@ from sqlalchemy import delete, func, select
 
 from platform_api.context import Services
 from platform_api.queries import accounts, retention
-from platform_api.tables import EmailCodeRow, EmailEventRow, UserCredentialsRow, UserRow
+from platform_api.tables import (
+    EmailCodeRow,
+    EmailEventRow,
+    UserCredentialsRow,
+    UserRow,
+    VisionUseRow,
+)
 
 logger = logging.getLogger("platform_api.expiry")
 BATCH = 100
@@ -50,6 +56,11 @@ async def sweep(services: Services) -> int:
                 await session.commit()
                 erased += 1
     async with services.sessions() as session:
+        await session.execute(
+            delete(VisionUseRow).where(
+                VisionUseRow.created_at < func.now() - timedelta(days=1)
+            )
+        )
         await session.execute(
             delete(EmailCodeRow).where(
                 EmailCodeRow.expires_at < func.now() - timedelta(days=1)

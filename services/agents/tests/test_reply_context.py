@@ -1,5 +1,5 @@
 """What a genial knows when it answers comments: its own post and what its story has told,
-never what comes next (ADR 0065). Offline."""
+never what comes next (ADR 0066). Offline."""
 
 import asyncio
 from dataclasses import replace

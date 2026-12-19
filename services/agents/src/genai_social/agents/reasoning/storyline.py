@@ -70,7 +70,7 @@ VAGUE = (
 """Stakes that say nothing: they must name what is lost."""
 TURNS_ON_TOPIC = 1
 """Turns of a season that may be about its own subject: one post in 3 is a turn, so more
-would make it a third of the feed (ADR 0066)."""
+would make it a third of the feed (ADR 0067)."""
 MIN_STAKES_WORDS = 6
 COPIED = 0.7
 """Word overlap from which a season's goal is a goal of the character file said again."""

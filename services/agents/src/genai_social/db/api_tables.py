@@ -468,6 +468,18 @@ class ViewDayRow(Base):
     completed: Mapped[int] = mapped_column(Integer)
 
 
+class VisionUseRow(Base):
+    """One voice note sent to be transcribed ("Express your vision", ADR 0065), for the 5 a
+    day. Nothing of the note: only who and when. The API's sweep deletes it after a day."""
+
+    __tablename__ = "vision_uses"
+    __table_args__ = (Index(None, "user_id", "created_at"), SCHEMA)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    created_at: Mapped[datetime] = created_at_column()
+
+
 # --- Moderation ---
 
 

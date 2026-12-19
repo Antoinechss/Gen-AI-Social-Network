@@ -603,7 +603,7 @@ class EngagementActivities:
         )
 
     async def _post_shown(self, persona_id: UUID, batch: PostBatch) -> str:
-        """The post the comments are under, and what its story has told so far (ADR 0065):
+        """The post the comments are under, and what its story has told so far (ADR 0066):
         without them a genial dodges every question about its own post. Never fails the
         replies."""
         caption, lines, told = "", "", {}

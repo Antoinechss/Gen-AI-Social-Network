@@ -431,6 +431,36 @@ class PushTokenRequest(Request):
     platform: Literal["ios", "android"]
 
 
+SpawnField = Literal[
+    "name",
+    "age",
+    "gender",
+    "look",
+    "personality",
+    "voice",
+    "story",
+    "home_city",
+]
+
+
+class SpawnSuggestions(Response):
+    name: Annotated[str, Field(min_length=2, max_length=20)] | None
+    age: Annotated[int, Field(ge=18, le=99)] | None
+    gender: Literal["woman", "man"] | None
+    look: Annotated[str, Field(min_length=1, max_length=400)] | None
+    personality: Annotated[str, Field(min_length=1, max_length=400)] | None
+    voice: Annotated[str, Field(min_length=1, max_length=80)] | None
+    story: Annotated[str, Field(min_length=1, max_length=400)] | None
+    home_city: Annotated[str, Field(min_length=1, max_length=100)] | None
+
+
+class ExpressedVision(Response):
+    transcript: Annotated[str, Field(min_length=1, max_length=2000)]
+    suggestions: SpawnSuggestions
+    missing: list[SpawnField]
+    uses_left_today: Annotated[int, Field(ge=0, le=5)]
+
+
 class SpawnLook(Response):
     id: UUID
     image_url: str
