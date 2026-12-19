@@ -205,7 +205,7 @@ def _story_link(state: StoryState, persona: Persona) -> str | None:
     """The video is the first starter idea (packing to leave). Only if that's still next
     does publishing it take it off the outline."""
     ideas = persona.core.starter_post_ideas
-    if state.main_arc is None or not state.outline or not ideas:
+    if not state.outline or not ideas:
         return None
     return MAIN_ARC if state.outline[0].idea == str(ideas[0]) else None
 
@@ -223,7 +223,11 @@ def build_context(
             "voice": voice.model_dump(),
         }
     )
-    plan = golden.plan.model_copy(update={"story_link": story_link})
+    ideas = persona.core.starter_post_ideas
+    idea = str(ideas[0]) if story_link and ideas else ""
+    plan = golden.plan.model_copy(
+        update={"story_link": story_link, "outline_idea": idea}
+    )
     return PipelineContext(
         persona=persona,
         plan=plan,
@@ -270,7 +274,7 @@ async def prepare(
         if version is None:
             version = await deps.story.save_story_state(
                 persona.core.id,
-                seed_state(persona, today),
+                seed_state(persona),
                 "import",
                 "the first state, for the first video episode",
                 (),

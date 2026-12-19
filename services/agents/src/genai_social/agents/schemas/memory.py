@@ -16,12 +16,15 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    ValidationInfo,
     field_validator,
-    model_validator,
 )
 
-from genai_social.agents.schemas.loop import MomentEnding, MomentKind
+from genai_social.agents.schemas.loop import (
+    EventType,
+    MomentEnding,
+    MomentKind,
+    PostSource,
+)
 from genai_social.agents.schemas.persona import Ratio
 
 MAX_FACT_CHARS = 400
@@ -212,13 +215,41 @@ class AudienceSignal(NewSignal):
 ArcStage = Literal["setup", "build", "turn", "resolution"]
 
 
+class Turn(BaseModel):
+    """One event that changes the season. It has happened once a published post played it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    what: str = Field(min_length=1, description="What happens, in one sentence.")
+    event: EventType = Field(description="What sort of event it is.")
+    told: str | None = Field(
+        default=None, description="What the post that played it changed."
+    )
+    played_on: date | None = Field(
+        default=None, description="The day that post was published."
+    )
+
+
 class Arc(BaseModel):
+    """The genial's season: a goal, what stands in the way and the turns that lead to its
+    end (ADR 0063). One with no turns is from before seasons: it is replaced."""
+
     model_config = ConfigDict(frozen=True)
 
     title: str = Field(min_length=1, description="Short title.")
     premise: str = Field(description="What the arc is about.")
     stakes: str = Field(description="What's at stake.")
-    target_days: int = Field(ge=1, le=30, description="How long it should last.")
+    obstacle: str = Field(default="", description="Who or what stands in the way.")
+    topic: str = Field(
+        default="", description="The concrete subject it could shrink to."
+    )
+    format_line: str = Field(
+        default="", description="The fixed format of the account's posts, if any."
+    )
+    turns: tuple[Turn, ...] = Field(default=(), description="Its turns, in order.")
+    target_days: int = Field(
+        default=14, ge=1, le=30, description="No longer used: turns move the season."
+    )
     stage: ArcStage = Field(description="Where it is in its lifecycle.")
     started_on: date = Field(description="The day it opened.")
 
@@ -250,19 +281,34 @@ class ClosedArc(BaseModel):
     closed_on: date = Field(description="The day it closed.")
 
 
-class FollowUp(BaseModel):
-    """Something a nudge brought into the story: it comes back in a later post until it has
-    an ending. Code opens, brings back and closes it; no model writes this list."""
+class CastMember(BaseModel):
+    """Someone who comes back in the genial's life, with a life of their own."""
 
     model_config = ConfigDict(frozen=True)
 
-    title: str = Field(
-        min_length=1, description="What the post that brought it was about."
+    name: str = Field(min_length=1, description="Their first name.")
+    link: str = Field(default="", description="Who they are to you, in a few words.")
+    want: str = Field(default="", description="What they want, for themselves.")
+    flaw: str = Field(default="", description="What is wrong with them.")
+    state: str = Field(
+        default="", description="Where things stand between you now, in one sentence."
     )
-    note: str = Field(default="", description="The angle of that post.")
-    opened_on: date = Field(description="The day it was first published.")
-    last_on: date = Field(description="The day of the latest post about it.")
-    returns: int = Field(default=0, ge=0, description="Later posts about it so far.")
+    posts_since: int = Field(
+        default=0, ge=0, description="Set by code: published posts without them."
+    )
+
+
+class OpenQuestion(BaseModel):
+    """What a published post left open."""
+
+    model_config = ConfigDict(frozen=True)
+
+    question: str = Field(
+        min_length=1, description="The question, as followers ask it."
+    )
+    posts_since: int = Field(
+        default=0, ge=0, description="Published posts since it was opened."
+    )
 
 
 class PostNote(BaseModel):
@@ -276,6 +322,15 @@ class PostNote(BaseModel):
     place: str = Field(default="", description="Where it was.")
     people: tuple[str, ...] = Field(default=(), description="Who was in it.")
     ending: MomentEnding | None = Field(default=None, description="How it ended.")
+    event: EventType | None = Field(default=None, description="The sort of event.")
+    driver: str = Field(default="", description="The one concrete thing it was about.")
+    source: PostSource | None = Field(default=None, description="What it came from.")
+    on_topic: bool = Field(
+        default=False, description="Whether it was about the season's own subject."
+    )
+    changed_situation: bool = Field(
+        default=False, description="Whether it changed the genial's situation."
+    )
 
 
 LOOKED_BACK = 8
@@ -298,11 +353,23 @@ class StoryState(BaseModel):
         max_length=OUTLINE_LENGTH,
         description=f"Ideas for the next posts, at most {OUTLINE_LENGTH}.",
     )
-    follow_ups: tuple[FollowUp, ...] = Field(
-        default=(), description="What nudges brought in and hasn't ended."
+    cast: tuple[CastMember, ...] = Field(
+        default=(), description="The people who come back in the story."
     )
-    since_main: int = Field(
-        default=0, ge=0, description="Published posts since one served the main arc."
+    open_questions: tuple[OpenQuestion, ...] = Field(
+        default=(), description="What published posts left open, oldest first."
+    )
+    situation: tuple[str, ...] = Field(
+        default=(),
+        description="What published posts changed in where the genial lives, what it does "
+        "or who shares its life, newest last. Newer than its character file.",
+    )
+    since_turn: int = Field(
+        default=0, ge=0, description="Published posts since a turn was played."
+    )
+    bent: bool = Field(
+        default=False,
+        description="The situation changed: what is left of the season is written again.",
     )
     recent_features: tuple[tuple[str, ...], ...] = Field(
         default=(),
@@ -346,25 +413,85 @@ class StoryState(BaseModel):
         return {k: v for k, v in value.items()}
 
 
-ARC_MIN_DAYS = 7
-ARC_MAX_DAYS = 14
-"""An arc lasts one to two weeks (the spec)."""
+MIN_TURNS = 3
+MAX_TURNS = 5
+MAX_CAST = 6
+"""The most people a story keeps track of."""
+MAX_QUESTIONS = 3
+MAX_SITUATION = 5
 
 
-SPECIFIC_ARCS_KEY = "specific_arcs"
-"""Validation context of StoryUpdate: arcs must have a specific title and stakes."""
+class TurnDraft(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    what: str = Field(
+        min_length=1,
+        description="One concrete event, in one sentence: who does what, and where.",
+    )
+    event: EventType = Field(description="What sort of event it is. Never quiet.")
 
 
-class ArcDraft(BaseModel):
-    """A new main arc, as the model proposes it."""
+class CastDraft(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(min_length=1, description="A first name.")
+    link: str = Field(min_length=1, description="Who they are to you, in a few words.")
+    want: str = Field(min_length=1, description="What they want, for themselves.")
+    flaw: str = Field(min_length=1, description="What is wrong with them.")
+
+
+class SeasonDraft(BaseModel):
+    """A season, as the genial writes it (ADR 0063)."""
 
     model_config = ConfigDict(frozen=True)
 
     title: str = Field(min_length=1, max_length=80, description="Short title.")
-    premise: str = Field(min_length=1, description="What the arc is about.")
-    stakes: str = Field(min_length=1, description="What is at stake.")
-    target_days: int = Field(
-        ge=ARC_MIN_DAYS, le=ARC_MAX_DAYS, description="How many days it should last."
+    goal: str = Field(
+        min_length=1, description="What you want now, concretely, in one sentence."
+    )
+    obstacle: str = Field(
+        min_length=1,
+        description="Who or what stands in the way, and why, in one sentence.",
+    )
+    stakes: str = Field(
+        min_length=1, description="What you lose if you fail, in one sentence."
+    )
+    topic: str = Field(
+        min_length=1,
+        description="The concrete subject the season could shrink to, in one to three "
+        "words.",
+    )
+    format_line: str = Field(
+        default="",
+        description="Only if your account has a fixed format: that format, in a few "
+        "words. Else empty.",
+    )
+    cast: tuple[CastDraft, ...] = Field(
+        min_length=2, max_length=4, description="Two to four people."
+    )
+    turns: tuple[TurnDraft, ...] = Field(
+        min_length=MIN_TURNS, max_length=MAX_TURNS, description="The turns, in order."
+    )
+    episodes: tuple[str, ...] = Field(
+        min_length=2,
+        max_length=OUTLINE_LENGTH,
+        description="The posts that lead to the first turn, one plain sentence each: "
+        "each one a small event, at a different place or with different people.",
+    )
+
+
+class CastUpdate(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(min_length=1, description="Their first name.")
+    link: str = Field(default="", description="Who they are to you, in a few words.")
+    want: str = Field(default="", description="What they want, for themselves.")
+    flaw: str = Field(default="", description="What is wrong with them.")
+    state: str = Field(
+        default="", description="Where things stand between you now, in one sentence."
+    )
+    left: bool = Field(
+        default=False, description="True if they are out of your life now."
     )
 
 
@@ -396,32 +523,26 @@ class StoryUpdate(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    arc_summary: str | None = Field(
-        default=None, description="If the main arc closes today: what happened in it."
+    cast: tuple[CastUpdate, ...] = Field(
+        default=(),
+        max_length=MAX_CAST,
+        description="The people who come back in your life, as they are now.",
     )
-    arc_ending: str | None = Field(
-        default=None, description="If the main arc closes today: how it ended."
-    )
-    new_arc: ArcDraft | None = Field(
-        default=None, description="A new main arc, only if there is none."
-    )
-    arc_rewrite: ArcDraft | None = Field(
-        default=None,
-        description="Only if you are asked to: the current main arc with a specific "
-        "title and concrete stakes. Its target_days are ignored.",
+    next_turns: tuple[TurnDraft, ...] = Field(
+        default=(),
+        max_length=MAX_TURNS,
+        description="Only if what happened makes a turn still to come impossible or weak: "
+        "every turn still to come, written again, in order. Else empty.",
     )
     side_threads: tuple[Thread, ...] = Field(
         default=(),
         max_length=MAX_SIDE_THREADS,
-        description=f"Two or three open side threads, at most {MAX_SIDE_THREADS}.",
+        description=f"Small things that go on beside the season, at most {MAX_SIDE_THREADS}.",
     )
     outline: tuple[OutlineItem, ...] = Field(
         min_length=1,
         max_length=OUTLINE_LENGTH,
         description=f"The next posts, at most {OUTLINE_LENGTH}: item 1 is posted next.",
-    )
-    goal_progress: dict[str, str] = Field(
-        default_factory=dict, description="How far each goal has come, in a phrase."
     )
     # No length limits here: a status that fails the checks is left out, never a reason
     # to make the story again.
@@ -439,18 +560,6 @@ class StoryUpdate(BaseModel):
         description="One line of at most 90 characters on what you're up to, saying "
         "only what your latest published post shows. Null without such a post.",
     )
-
-    @model_validator(mode="after")
-    def _specific_arcs(self, info: ValidationInfo) -> "StoryUpdate":
-        """Only when the step asks (validation context): recorded updates always decode."""
-        if not (info.context or {}).get(SPECIFIC_ARCS_KEY):
-            return self
-        from genai_social.agents.reasoning.storyline import vague_problem
-
-        for arc in (self.new_arc, self.arc_rewrite):
-            if arc is not None and (problem := vague_problem(arc.title, arc.stakes)):
-                raise ValueError(problem)
-        return self
 
 
 class StoryVersion(BaseModel):

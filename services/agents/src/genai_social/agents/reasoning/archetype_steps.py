@@ -16,7 +16,6 @@ from genai_social.agents.reasoning.steps import (
     persona_system_prompt,
     record_failure,
 )
-from genai_social.agents.reasoning.storyline import FOLLOW_UP
 from genai_social.agents.schemas.loop import (
     ContinuityVerdict,
     GenerationSpec,
@@ -146,8 +145,8 @@ class TopicDedup(DepsStep):
         plan = need(ctx.plan, "plan")
         if self.deps.nudge_mode == "always" and ctx.nudges:
             return ctx  # the owner asked for it, even if it was covered (ADR 0050)
-        if (plan.story_link or "").startswith(FOLLOW_UP):
-            return ctx  # it comes back to it on purpose (ADR 0053)
+        if plan.plays_turn or plan.answers:
+            return ctx  # it comes back to something on purpose (ADR 0063)
         matches = await self.deps.memory.similar_topics(
             ctx.persona.core.id,
             plan.topic,

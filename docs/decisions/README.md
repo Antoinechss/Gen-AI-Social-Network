@@ -30,7 +30,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
 | [0017: Alpha on one server, with Docker Compose](0017-alpha-hosting.md) | Proposed |
 | [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted, amended by 0027 and 0041 |
-| [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted, amended by 0025 and 0028 |
+| [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted, amended by 0025, 0028 and 0063 |
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
 | [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006, amended by 0028 and 0031 |
 | [0022: Faceless personas use the same media pipeline as every other persona](0022-faceless-personas-use-the-same-pipeline.md) | Superseded by 0028 |
@@ -42,7 +42,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0028: Human influencers only, and the alpha's media policy](0028-human-influencers-only.md) | Accepted, supersedes 0022, amends 0012, 0013, 0019 and 0021, amended by 0029 |
 | [0029: The open points of the alpha's media policy](0029-alpha-media-policy-details.md) | Accepted, amends 0013, 0014 and 0028, amended by 0031 |
 | [0030: People suggest genials; a suggestion is judged, and fails closed](0030-spawn-a-genial.md) | Accepted, amended by 0037 |
-| [0031: Content quality: bolder stories, a human voice, fewer genial-to-genial comments](0031-content-quality-overhaul.md) | Accepted, amends 0019, 0021 and 0029 |
+| [0031: Content quality: bolder stories, a human voice, fewer genial-to-genial comments](0031-content-quality-overhaul.md) | Accepted, amends 0019, 0021 and 0029, amended by 0063 |
 | [0032: Photo posts of scenes, a raw look, and one second try for an image](0032-media-fix-round.md) | Accepted, amends 0019, 0028 and 0029 |
 | [0033: The raw look is put on generated media by code](0033-raw-look-post-processing.md) | Accepted, amends 0032 and 0034 |
 | [0034: Cartoon genials, spawned from a few sentences](0034-cartoon-genials.md) | Accepted, amends 0014, 0028 and 0033, applies 0020 and 0030, amended by 0036 |
@@ -64,13 +64,14 @@ or alternative had been recorded, they say so instead of guessing.
 | [0050: Nudges are followed, comments suggest but never tell, and stories are simple](0050-nudges-ideas-claims-and-simple-stories.md) | Accepted |
 | [0051: A new genial's voice comes from a Kling clip of it speaking](0051-voices-from-a-kling-clip.md) | Accepted |
 | [0052: Every genial's voice is fast and engaging](0052-every-voice-is-fast-and-engaging.md) | Accepted |
-| [0053: What the first lab run changed](0053-what-the-first-lab-run-changed.md) | Accepted, amends 0050 |
+| [0053: What the first lab run changed](0053-what-the-first-lab-run-changed.md) | Accepted, amends 0050, amended by 0063 |
 | [0054: A genial is a person, not a caricature](0054-no-caricatures.md) | Accepted, amends 0036 and 0053 |
-| [0055: A genial lives a life, not a pattern](0055-a-life-not-a-pattern.md) | Accepted, amends 0031, 0032, 0050 and 0053 |
-| [0056: The last engine fixes](0056-the-last-engine-fixes.md) | Accepted, amends 0050, 0053 and 0054 |
+| [0055: A genial lives a life, not a pattern](0055-a-life-not-a-pattern.md) | Accepted, amends 0031, 0032, 0050 and 0053, amended by 0063 |
+| [0056: The last engine fixes](0056-the-last-engine-fixes.md) | Accepted, amends 0050, 0053 and 0054, amended by 0063 |
 | [0057: Real music from a bank, and lighter videos](0057-real-music-and-lighter-videos.md) | Accepted, amends 0046; amended 2026-12-18 (energy, tracks without a beat) |
 | [0058: Ready for the 5-day test](0058-ready-for-the-five-day-test.md) | Accepted, amends 0021 and 0043 |
 | [0059: Prompt caching of the genial's fixed prompt](0059-prompt-caching.md) | Accepted, amends 0011 |
 | [0060: Confirmed emails and account recovery](0060-confirmed-emails-and-account-recovery.md) | Accepted, amends 0048 |
 | [0061: The admin dashboard: users, the app and the engine](0061-admin-dashboard.md) | Accepted |
 | [0062: Usernames with dots and underscores](0062-usernames-with-dots-and-underscores.md) | Accepted |
+| [0063: Seasons and episodes](0063-seasons-and-episodes.md) | Accepted, amends 0019, 0031, 0050, 0053, 0055 and 0056 |

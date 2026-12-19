@@ -707,8 +707,8 @@ class IdeaRules:
     small_audience: int = 20
     """Below this many people commenting, one person's idea is enough."""
     crowd_people: int = 3
-    every: int = 3
-    """At most 1 post in this many comes from the comments."""
+    every: int = 8
+    """At most 1 post in this many comes from the comments (ADR 0063)."""
 
 
 class VideoLightener(Protocol):

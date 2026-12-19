@@ -12,9 +12,7 @@ from genai_social.agents.reasoning.reply_checks import echoes
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import (
     AudienceSignal,
-    FollowUp,
     NewSignal,
-    StoryState,
 )
 from genai_social.entitlements import Standing, due, lost_post_retry
 from tests.helpers import human_comment, plan
@@ -110,54 +108,6 @@ def test_a_caption_is_in_the_first_person_and_says_nothing_twice() -> None:
         "j",
     )
     assert any("twice" in p for p in twice)
-
-
-# --- 4. An idea several people raised is posted within 2 days ---
-
-
-def with_follow_up(crowd: bool):  # type: ignore[no-untyped-def]
-    fakes, store = with_idea()
-    comments = [
-        human_comment("adopt the cat").model_copy(
-            update={"created_at": NOW - timedelta(hours=1), "author_handle": name}
-        )
-        for name in ("maya", "priya", "leo")
-    ]
-    fakes.platform.comments.extend(comments)
-    asyncio.run(
-        store.add_signal(
-            PID,
-            NewSignal(
-                day=NOW.date(),
-                theme="the courtyard cat",
-                text="adopt the courtyard cat",
-                comment_ids=tuple(c.comment_id for c in comments[: 3 if crowd else 1]),
-            ),
-        )
-    )
-    yesterday = NOW.date() - timedelta(days=1)
-    state = StoryState(
-        follow_ups=(
-            FollowUp(title="the parrot", opened_on=yesterday, last_on=yesterday),
-        )
-    )
-    asyncio.run(store.save_story_state(PID, state, "reflection", "seed", ()))
-    return fakes
-
-
-def test_the_idea_three_people_asked_for_comes_before_the_parrot() -> None:
-    fakes = with_follow_up(crowd=True)
-    run(fakes)
-    prompt = fakes.llm.prompts(PostPlan)[0]
-    assert "courtyard cat" in prompt and "this post takes it up" in prompt
-    assert "still going on" not in prompt
-
-
-def test_one_persons_idea_still_waits_for_what_a_nudge_brought_in() -> None:
-    fakes = with_follow_up(crowd=False)
-    run(fakes)
-    prompt = fakes.llm.prompts(PostPlan)[0]
-    assert "still going on" in prompt and "this post takes it up" not in prompt
 
 
 # --- 5. A nudge can't add a family or a past ---

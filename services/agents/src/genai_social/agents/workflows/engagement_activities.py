@@ -255,6 +255,7 @@ class EngagementActivities:
                     parts += [state.main_arc.title, state.main_arc.premise]
                 parts += [f"{t.title} {t.note}" for t in state.side_threads]
                 parts += [i.idea for i in state.outline]
+                parts += [p.name for p in state.cast]
             places: dict[str, tuple[str, str] | None] = {}
             mine = None
             if self._deps.places is not None:
