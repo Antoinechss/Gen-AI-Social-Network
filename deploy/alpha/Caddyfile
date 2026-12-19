@@ -15,7 +15,15 @@
 		X-Content-Type-Options nosniff
 		-Server
 	}
-	request_body {
+	# 1 MB for everything but a voice note, which the contract allows up to 2 MB (ADR 0065): the
+	# API then refuses a larger one in its own words. Caddy's MB is 1,000,000 bytes. The two
+	# matchers exclude each other: with both applied, the smaller limit would win.
+	@voice path /v0/spawn/vision
+	request_body @voice {
+		max_size 2.5MB
+	}
+	@not_voice not path /v0/spawn/vision
+	request_body @not_voice {
 		max_size 1MB
 	}
 	# The contract's operations, the placeholder images posts may link to, and a spawn's candidate
