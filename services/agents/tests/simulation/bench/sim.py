@@ -22,6 +22,7 @@ from temporalio.testing import WorkflowEnvironment
 from genai_social.agents.reasoning import llm_output
 from genai_social.agents.reasoning.context import NudgeHint
 from genai_social.agents.reasoning.ports import LLMClient, LLMTier, MediaImage
+from genai_social.agents.reasoning.season import IDEAS_STEP, PICK_STEP
 from genai_social.agents.schemas.loop import Comment
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.models import PostStatus
@@ -501,7 +502,10 @@ class BenchSimulation(Simulation):
             record
             for n, record in enumerate(story.trace)
             if record.persona_id == pid
-            and record.output.get("result") == "failed"
+            and (
+                record.output.get("result") == "failed"
+                or record.step in (IDEAS_STEP, PICK_STEP)  # which season, and why
+            )
             and self._new(("check", n))
         ]
         versions = story.stories.get(pid, [])

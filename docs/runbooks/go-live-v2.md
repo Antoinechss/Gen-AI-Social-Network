@@ -31,6 +31,16 @@ credit ([engine-iterations.md](../handoff/engine-iterations.md)).
    df -h /
    cd ~
    ```
+4. **DNS for the legal pages** (Cloudflare, `genialsocial.app`, DNS, Add record). Add this one
+   record and change no other: the `MX` and `TXT` records there carry the domain's email.
+
+   | Type | Name | IPv4 address | Proxy status | TTL |
+   |---|---|---|---|---|
+   | `A` | `@` | the same address as the `api` record | **DNS only** (grey cloud) | Auto |
+
+   No `AAAA` record. Check from the Mac: `dig +short @1.1.1.1 genialsocial.app` prints what
+   `dig +short @1.1.1.1 api.genialsocial.app` prints. Add it before the deploy, so that the
+   proxy gets its certificate at once.
 
 ## 2. Back up
 
@@ -63,6 +73,7 @@ grep -E '^[A-Z0-9_]+=' /opt/genial/.env | cut -d= -f1 | sort | uniq -d   # writt
 | `GENAI_VISION_DAILY_CALLS` | **New, optional.** Leave it empty for the default of 50 notes a day |
 | `FAL_KEY` | Already set. If the key is limited to some models on fal's site, **add `fal-ai/whisper`** to them |
 | `GENAI_IDEA_EVERY` | Leave it empty: the new default is for the new engine. Remove a value set earlier |
+| `LEGAL_DOMAIN` | **New.** `genialsocial.app`: the terms and privacy pages (step 1's DNS record). Without it they are not public |
 
 The new engine needs no new setting: deploying turns it on.
 
@@ -133,6 +144,16 @@ The proxy takes a voice note up to 2.5 MB, and 1 MB of anything else:
 ```sh
 ./compose.sh exec caddy grep -A2 '^\s*request_body' /etc/caddy/Caddyfile   # 2.5MB (voice), then 1MB
 ```
+
+The terms and privacy pages (placeholder text until the final one is in
+[deploy/alpha/legal](../../deploy/alpha/legal)):
+
+```sh
+for page in terms privacy; do curl -s -o /dev/null -w "$page %{http_code}\n" https://genialsocial.app/$page; done   # both 200
+```
+
+If it fails on the certificate, check the DNS record, then
+`./compose.sh logs --since 10m caddy` on the server.
 
 From your computer:
 
@@ -231,6 +252,8 @@ cd ~
 - `.env` can stay as it is: the old release ignores the new settings. The app hides the voice
   button by itself.
 - Posts published by the new engine stay.
+- The old release has no legal pages: the app's Terms and Privacy links stop working. The DNS
+  record can stay.
 
 **Restore the backup only for a failed migration or damaged data.** Everything written since is
 lost (accounts, comments, spawns, Sparks). Set `GENAI_SCHEDULES_ENABLED` off first, then

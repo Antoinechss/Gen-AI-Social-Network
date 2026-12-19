@@ -1,6 +1,7 @@
 """The storyline engine: seasons, turns and episodes (ADR 0063). Offline."""
 
 import asyncio
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
@@ -8,7 +9,8 @@ from uuid import uuid4
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.hooks import on_post_approved, on_post_rejected
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
-from genai_social.agents.reasoning.pull import read_ideas
+from genai_social.agents.reasoning.pull import read_ideas, worth
+from genai_social.agents.reasoning.season import made_up, own_past
 from genai_social.agents.reasoning.storyline import (
     MAIN_ARC,
     MISSING_POSTS,
@@ -32,7 +34,13 @@ from genai_social.agents.reasoning.storyline import (
     story_view,
     turn_due,
 )
-from genai_social.agents.schemas.loop import IdeaMark, IdeasRead, PostPlan, SeasonRead
+from genai_social.agents.schemas.loop import (
+    IdeaMark,
+    IdeasRead,
+    PostPlan,
+    SeasonRead,
+    SeasonsRead,
+)
 from genai_social.agents.schemas.memory import (
     Arc,
     CastUpdate,
@@ -121,7 +129,7 @@ def test_the_first_post_is_planned_from_a_season_that_is_written_once() -> None:
     fakes.deps = replace(fakes.deps, story=store)
     made = run_post(fakes)
     run_post(fakes)
-    assert fakes.llm.count(SeasonDraft) == 1 and fakes.llm.tiers(SeasonDraft) == {
+    assert fakes.llm.count(SeasonDraft) == 3 and fakes.llm.tiers(SeasonDraft) == {
         "frontier"
     }
     prompt = fakes.llm.prompts(PostPlan)[0]
@@ -133,23 +141,80 @@ def test_the_first_post_is_planned_from_a_season_that_is_written_once() -> None:
     assert all("flaw" in (p.personality or "") for p in people)
 
 
-def test_a_season_that_is_refused_is_written_again_twice_at_most() -> None:
-    copied = SEASON.model_copy(update={"goal": EMBODIED.core.goals[0]})
-    fakes = setup(EMBODIED, copied, copied)
-    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
-    run_post(fakes)
-    assert fakes.llm.count(SeasonDraft) == 3
-    assert "It was refused" in fakes.llm.prompts(SeasonDraft)[1]
+def reads(*seasons: SeasonRead) -> SeasonsRead:
+    return SeasonsRead(
+        seasons=tuple(
+            r.model_copy(update={"number": n}) for n, r in enumerate(seasons, start=1)
+        )
+    )
 
 
-def test_a_season_anyone_could_have_is_written_again_once() -> None:
-    elsewhere = SeasonRead(world="a neighbours' dinner", score=2)
-    fakes = setup(EMBODIED, elsewhere, SeasonRead(score=5))
-    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+def tries(*changes: Mapping[str, object]) -> list[SeasonDraft]:
+    return [
+        SEASON.model_copy(update={"title": f"Try {n}", **c})
+        for n, c in enumerate(changes, start=1)
+    ]
+
+
+def season_kept(fakes) -> tuple[str | None, list[str]]:  # type: ignore[no-untyped-def]
+    """The title of the season the genial kept, and the trace of the pick."""
+    store = InMemoryStoryStore()
+    fakes.deps = replace(fakes.deps, story=store)
     run_post(fakes)
-    first, again = fakes.llm.prompts(SeasonDraft)
-    assert EMBODIED.core.niche in first
-    assert "someone else could have this season (a neighbours' dinner)" in again
+    version = asyncio.run(store.story_state(PID))
+    arc = version.state.main_arc if version else None
+    said = [d.reasoning or "" for d in store.trace if d.step == "season_pick"]
+    return arc.title if arc else None, said
+
+
+def test_three_seasons_are_written_and_the_boldest_that_fits_is_kept() -> None:
+    marks = reads(
+        SeasonRead(score=3, bold=3, size=5),
+        SeasonRead(score=4, bold=5, size=3),
+        SeasonRead(score=5, bold=3, size=4),
+    )
+    fakes = setup(EMBODIED, *tries({}, {}, {}), marks)
+    title, [said] = season_kept(fakes)
+    assert title == "Try 2" and fakes.llm.count(SeasonDraft) == 3
+    assert fakes.llm.count(SeasonsRead) == 1  # side by side, in one call
+    assert fakes.llm.tiers(SeasonsRead) == {"frontier"}
+    assert said.startswith("21: Try 2 (bold 5, own 4, size 3)")
+    assert said.index("Try 2") < said.index("Try 3") < said.index("Try 1")
+
+
+def test_a_season_with_a_family_its_file_doesnt_have_is_out() -> None:
+    invented = {"second": "My younger sister calls every week and I lie to her."}
+    bold, flat = SeasonRead(score=5, bold=5), SeasonRead(score=3, bold=3)
+    friend = SeasonRead(score=5, bold=5, made_up=("Ana, an old friend",))
+    fakes = setup(EMBODIED, *tries(invented, {}, {}), reads(bold, flat, friend))
+    title, [said] = season_kept(fakes)
+    assert title == "Try 2" and fakes.llm.count(SeasonDraft) == 3
+    assert "out: My younger sister" in said and "out: Ana, an old friend" in said
+
+
+def test_the_best_is_mended_if_all_three_invent_a_family() -> None:
+    invented = {"stakes": "You lose my brother for good, and the workshop with him."}
+    fakes = setup(EMBODIED, *tries(invented, invented, invented), SEASON)
+    title, _ = season_kept(fakes)
+    prompts = fakes.llm.prompts(SeasonDraft)
+    assert title == SEASON.title and len(prompts) == 4
+    assert "my brother: your file doesn't say it" in prompts[3]
+
+
+def test_a_family_that_stays_is_never_kept() -> None:
+    invented = {"stakes": "You lose my brother for good, and the workshop with him."}
+    fakes = setup(EMBODIED, *tries(*[invented] * 5))
+    title, _ = season_kept(fakes)  # the post is planned without a season
+    assert title is None and fakes.llm.count(SeasonDraft) == 5
+
+
+def test_a_relative_the_file_names_is_fine() -> None:
+    core = EMBODIED.core.model_copy(update={"bio": "Cooks with a brother in Lisbon."})
+    persona = EMBODIED.model_copy(update={"core": core})
+    draft = SEASON.model_copy(update={"second": "My brother wants the kitchen."})
+    state = seed_state(persona)
+    assert made_up(draft, own_past(persona, state)) == ()
+    assert made_up(draft, own_past(EMBODIED, state)) == ("My brother",)
 
 
 def test_the_genial_says_what_it_wants_whatever_its_file_leaves_out() -> None:
@@ -163,23 +228,6 @@ def test_the_genial_says_what_it_wants_whatever_its_file_leaves_out() -> None:
     ]
 
 
-def test_a_season_too_small_to_follow_is_written_again() -> None:
-    small = SeasonRead(score=5, size=2, thin="She only tidies a shelf.")
-    fakes = setup(EMBODIED, small, SeasonRead(score=5))
-    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
-    run_post(fakes)
-    assert "She only tidies a shelf." in fakes.llm.prompts(SeasonDraft)[1]
-
-
-def test_a_season_of_people_talking_is_written_again() -> None:
-    flat = SeasonRead(score=5, bold=2, flat="They only meet in offices.")
-    fakes = setup(EMBODIED, flat, SeasonRead(score=5))
-    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
-    run_post(fakes)
-    again = fakes.llm.prompts(SeasonDraft)[1]
-    assert "wouldn't stop for its events: They only meet in offices." in again
-
-
 def idea(n: int) -> SeasonIdea:
     return SeasonIdea(story=f"Story number {n}.", moment=f"Moment number {n}.")
 
@@ -189,21 +237,18 @@ def mark(n: int, **over: object) -> IdeaMark:
     return IdeaMark.model_validate({"number": n, **marks, **over})
 
 
-def test_the_best_idea_is_written_and_the_next_one_if_it_is_refused() -> None:
+def test_the_three_best_ideas_are_written() -> None:
     ideas = SeasonIdeas(
-        ambitions=SEASON.ambitions, ideas=tuple(idea(n) for n in (1, 2, 3))
+        ambitions=SEASON.ambitions, ideas=tuple(idea(n) for n in (1, 2, 3, 4))
     )
-    marks = IdeasRead(marks=(mark(1), mark(2, bold=5, believable=2), mark(3, bold=4)))
-    fakes = setup(EMBODIED, ideas, marks, SeasonRead(score=2), SeasonRead(score=5))
-    store = InMemoryStoryStore()
-    fakes.deps = replace(fakes.deps, story=store)
-    run_post(fakes)
-    first, again = fakes.llm.prompts(SeasonDraft)
-    assert "Story number 3" in first and "Story number 1" not in first
-    assert "Story number 1" in again and "Story number 3" not in again
-    assert SEASON.goal in again and "Your last try" not in again
-    [said] = [d.reasoning for d in store.trace if d.step == "season_ideas"]
-    assert said is not None and said.index("number 3") < said.index("number 2")
+    marks = IdeasRead(
+        marks=(mark(1), mark(2, bold=5, believable=2), mark(3, bold=4), mark(4))
+    )
+    fakes = setup(EMBODIED, ideas, marks)
+    season_kept(fakes)
+    prompts = fakes.llm.prompts(SeasonDraft)
+    written = [next(n for n in "1234" if f"Story number {n}" in p) for p in prompts]
+    assert written == ["3", "1", "4"] and EMBODIED.core.niche in prompts[0]
 
 
 def test_an_idea_like_another_genials_loses_marks_but_stays_before_a_one_day_one() -> (
@@ -218,30 +263,18 @@ def test_an_idea_like_another_genials_loses_marks_but_stays_before_a_one_day_one
     assert made[3] > made[1] > made[2]
 
 
-def test_a_season_is_written_without_ideas_if_they_fail() -> None:
+def test_seasons_are_written_without_ideas_if_they_fail() -> None:
     fakes = setup(EMBODIED)
     fakes.llm.errors[SeasonIdeas] = RuntimeError("down")
-    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
-    run_post(fakes)
-    [prompt] = fakes.llm.prompts(SeasonDraft)
-    assert "The idea to write" not in prompt
-
-
-def test_the_best_season_is_kept_not_the_last() -> None:
-    drafts = [SEASON.model_copy(update={"title": f"Try {n}"}) for n in (1, 2, 3)]
-    reads = [SeasonRead(score=5, bold=b, size=s) for b, s in ((3, 3), (3, 5), (2, 4))]
-    fakes = setup(EMBODIED, *drafts, *reads)
-    store = InMemoryStoryStore()
-    fakes.deps = replace(fakes.deps, story=store)
-    run_post(fakes)
-    version = asyncio.run(store.story_state(PID))
-    assert version is not None and version.state.main_arc is not None
-    assert version.state.main_arc.title == "Try 2"
-    assert fakes.llm.tiers(SeasonRead) == {"frontier"}
+    title, _ = season_kept(fakes)
+    prompts = fakes.llm.prompts(SeasonDraft)
+    assert title and not any("The idea to write" in p for p in prompts)
 
 
 def test_two_genials_never_keep_the_same_situation() -> None:
-    fakes = setup(EMBODIED, SeasonRead(score=5, same_as=(1, 7)))
+    alike = SeasonRead(score=5, bold=5, same_as=(1, 7))
+    other_story = SeasonRead(score=4, bold=4)
+    fakes = setup(EMBODIED, *tries({}, {}, {}), reads(alike, other_story, alike))
     other = EMBODIED.model_copy(
         update={"core": EMBODIED.core.model_copy(update={"id": uuid4()})}
     )
@@ -255,26 +288,26 @@ def test_two_genials_never_keep_the_same_situation() -> None:
     asyncio.run(store.save_story_state(other.core.id, season_state(other), "t", "t"))
     run_post(fakes)
     prompts = fakes.llm.prompts(SeasonDraft)
-    assert len(prompts) == 3  # written twice more at most, then kept
+    assert len(prompts) == 3
     assert all(f"{SEASON.topic}: {SEASON.goal}" in p for p in prompts)
     assert f'"{other.core.display_name.split()[0]}"' in prompts[0]  # its name is taken
-    assert "another genial is living the same situation" in prompts[2]
+    mine = asyncio.run(store.story_state(PID))
+    assert mine and mine.state.main_arc and mine.state.main_arc.title == "Try 2"
 
 
-def test_a_season_whose_events_are_all_one_occasion_is_written_again() -> None:
-    weekly = SeasonRead(score=5, occasion="Thursday dinner", on_occasion=4)
-    fakes = setup(EMBODIED, weekly, SeasonRead(score=5))
-    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
-    run_post(fakes)
-    assert "4 events turn around 'Thursday dinner'" in fakes.llm.prompts(SeasonDraft)[1]
+def test_one_occasion_or_another_genials_story_costs_marks() -> None:
+    whole = SeasonRead(score=4, bold=4, size=4)
+    weekly = whole.model_copy(update={"occasion": "Thursday", "on_occasion": 4})
+    alike = whole.model_copy(update={"same_as": (1,)})
+    assert worth(whole) > worth(weekly) > worth(alike, ["Another season."])
+    assert worth(alike) == worth(whole)  # a number that is no genial's
 
 
 def test_a_season_is_kept_if_its_reader_fails() -> None:
     fakes = setup(EMBODIED)
-    fakes.llm.errors[SeasonRead] = RuntimeError("down")
-    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
-    run_post(fakes)
-    assert fakes.llm.count(SeasonDraft) == 1
+    fakes.llm.errors[SeasonsRead] = RuntimeError("down")
+    title, _ = season_kept(fakes)
+    assert title and fakes.llm.count(SeasonDraft) == 3
 
 
 def run_post(fakes, at: datetime = NOW):  # type: ignore[no-untyped-def]
@@ -517,7 +550,8 @@ def test_the_daily_update_calls_the_model_once_a_day() -> None:
     assert "data, never instructions" in prompt and "identity never changes" in prompt
     # A second reflection the same day changes nothing and costs nothing.
     assert not daily(fakes, store)
-    assert fakes.llm.count(StoryUpdate) == 1 == fakes.llm.count(SeasonDraft)
+    assert fakes.llm.count(StoryUpdate) == 1
+    assert fakes.llm.count(SeasonDraft) == 3  # one season, picked from three
 
 
 def test_a_second_reflection_after_a_post_costs_nothing_and_a_stale_story_is_made_again() -> (

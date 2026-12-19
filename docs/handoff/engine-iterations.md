@@ -227,3 +227,24 @@ boldness 3.3. Elias is worse, so iteration 5 still waits:
 
 An idea must now last for weeks, be made of the genial's work, and start from another sort of thing than the others.
 Being like another genial's season costs marks instead of everything.
+
+**Ideas that last for weeks** (#557). Elias and Ozan alone first (USD 0.22): Elias 3.4 and 4 (he bolts a map kiosk he
+built to a pillar in a Brooklyn station, without permission), Ozan 3.6 and 4. Then all seven again (USD 0.80):
+Malo 4.2 and 4, Salomé 3.8 and 4, Noor 3.8 and 4, Ozan 3.4 and 4, Capucine 3.2 and 3, Yanis 3.2 and 3, Elias 2.6 and
+2 (he repairs a crossing signal in his street). Mean 3.5, boldness 3.4.
+
+- The one-day contests are gone. Nobody shares a core situation, by the judge's count.
+- Elias is not reliably stronger. Over six draws his mean was 2.6, 3.6, 3.6, 2.0, 3.4 and 2.6, and his boldness 3, 3,
+  2, 3, 4 and 2. The changes to the step move the cliché, they don't raise the level.
+- The average of the seven is where it was at the second comparison (3.4 and 3.7).
+- A guess, not tested: Elias's niche ("product engineering and building things well") names no product and no
+  people, while a vet, a robot builder or an architect starts with both. Noor's form is shorter than his and does
+  better.
+
+The changes to the season step stop here. Iteration 5 was to start once Elias's season is clearly stronger, and it
+isn't: the owner decides. Spent so far: about USD 16.95 of 35.
+
+**The owner's decision** (ADR 0071, amended): no pinned season, as Elias's swing would hit real users too. Each new
+season is now picked from three, by the season judge, on boldness and fit. A season never gives its genial a family
+or a past that isn't in its file: on the earlier draws that check finds Elias's younger sister, Salomé's brother and
+late father, and Yanis's sister, and nothing else. Then iteration 5, then the finals.
