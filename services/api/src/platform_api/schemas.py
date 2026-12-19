@@ -149,6 +149,7 @@ class PublicUser(Response):
 class Me(PublicUser):
     """The signed-in user: the public profile and what they may do (contract 0.22.0)."""
 
+    email: str | None
     is_spawner: bool
     spawns_left: int
     email_confirmed: bool
@@ -338,6 +339,28 @@ class GenialAllowance(Response):
 class Sparks(Response):
     balance: Annotated[int, Field(ge=0)]
     purchases_enabled: bool
+
+
+NudgeState = Literal["sent", "taken", "filming", "posted", "dropped"]
+
+
+class Nudge(Response):
+    """One push an owner gave a genial, and where it has got to (contract 0.30.0)."""
+
+    id: UUID
+    text: str
+    state: NudgeState
+    post_id: UUID | None
+    created_at: Timestamp
+
+
+class NudgeList(Response):
+    items: list[Nudge]
+
+
+class NudgeSent(Sparks):
+    nudge: Nudge | None = None
+    """Left out (not null) when a retried key sent no nudge."""
 
 
 class ExtraPost(Response):

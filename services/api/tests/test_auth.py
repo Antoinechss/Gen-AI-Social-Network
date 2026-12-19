@@ -88,6 +88,7 @@ def test_signing_up_hashes_the_password_and_hides_the_email(
     assert set(session["user"]) == {"id", "username", "created_at"}
     assert api.get("/me", access(session)) == {
         **session["user"],
+        "email": EMAIL,  # theirs, on /me only
         "is_spawner": False,
         "spawns_left": 0,
         "email_confirmed": False,

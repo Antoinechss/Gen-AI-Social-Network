@@ -98,7 +98,18 @@ class BenchNudges:
             nudge.offered += 1
         return [n.hint for n in found[:limit]]
 
-    async def mark_used(self, ids: Sequence[UUID], now: datetime) -> None:
+    async def take(self, persona_id: UUID, run_key: str, ids: Sequence[UUID]) -> None:
+        pass
+
+    async def filming(self, persona_id: UUID, run_key: str) -> None:
+        pass
+
+    async def release(self, run_key: str) -> None:
+        pass
+
+    async def mark_used(
+        self, ids: Sequence[UUID], now: datetime, post_id: UUID | None = None
+    ) -> None:
         for nudge in self.nudges:
             if nudge.hint.id in ids and nudge.used_at is None:
                 nudge.used_at = now

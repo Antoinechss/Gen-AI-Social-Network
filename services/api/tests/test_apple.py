@@ -227,6 +227,7 @@ def test_signing_up_and_in_with_apple(
     token = session["tokens"]["access_token"]
     me = api.get("/me", token)
     # No password, and the address Apple verified counts as confirmed.
+    assert me["email"] == "sam@privaterelay.example"
     assert (me["email_confirmed"], me["has_password"], me["confirmation_prompt"]) == (
         True,
         False,

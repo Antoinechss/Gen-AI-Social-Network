@@ -828,7 +828,7 @@ class SparksLedgerRow(Base):
 
 
 class GenialNudgeRow(Base):
-    """A nudge an owner paid for. The agents read it."""
+    """A nudge an owner paid for. The agents read it, and write how far it has got."""
 
     __tablename__ = "genial_nudges"
 
@@ -838,3 +838,6 @@ class GenialNudgeRow(Base):
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stage: Mapped[str | None] = mapped_column(String(8))
+    run_key: Mapped[str | None] = mapped_column(Text)
+    post_id: Mapped[UUID | None]
