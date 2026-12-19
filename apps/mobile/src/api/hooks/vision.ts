@@ -1,30 +1,39 @@
 import { useMutation } from '@tanstack/react-query';
+import { File } from 'expo-file-system';
 
-import type { VisionResult } from '@/lib/spawn/vision';
+import { visionResultOf } from '@/lib/spawn/vision';
 
-/** How long the mock "listens". */
-export const VISION_MOCK_MS = 1800;
+import { api } from '../api';
+import { unwrap } from '../errors';
+import { withTimeout } from '../timeout';
 
-export const VISION_MOCK: VisionResult = {
-  name: 'Mochi',
-  age: 24,
-  gender: 'woman',
-  look: 'A round face, a short blue bob, a yellow raincoat and red boots',
-  personality: 'Curious, warm and a bit clumsy; asks everyone about their day',
-  voice: 'Bright and quick, with a little laugh',
-  story: 'Just moved to the city to open a tiny tea stall by the river',
-  city: 'Tokyo, Japan',
-};
+/** Listening takes a while (up to about 30 seconds): longer than other calls get. */
+export const VISION_TIMEOUT_MS = 60_000;
 
 /**
- * A MOCK: nothing is uploaded, and the answer is always the same. The real call goes here once
- * the contract has the endpoint; the screen needs no other change.
+ * `POST /spawn/vision`: the recording's bytes are the body. Never sent again by itself: each
+ * note counts against the day's five, whatever comes back.
  */
 export function useHearVision() {
   return useMutation({
-    mutationFn: (_recording: { uri: string }) =>
-      new Promise<VisionResult>((resolve) =>
-        setTimeout(() => resolve(VISION_MOCK), VISION_MOCK_MS),
-      ),
+    mutationFn: async ({ uri }: { uri: string }) => {
+      const audio = await new File(uri).arrayBuffer();
+      const answer = await withTimeout(VISION_TIMEOUT_MS, (signal) =>
+        unwrap(
+          api.POST('/spawn/vision', {
+            // The contract types a binary body as a string; the bytes go as they are.
+            body: audio as unknown as string,
+            bodySerializer: (body) => body,
+            headers: { 'Content-Type': 'audio/mp4' },
+            signal,
+          }),
+        ),
+      );
+      return {
+        transcript: answer.transcript,
+        heard: visionResultOf(answer.suggestions),
+        usesLeft: answer.uses_left_today,
+      };
+    },
   });
 }

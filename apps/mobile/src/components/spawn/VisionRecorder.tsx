@@ -9,7 +9,7 @@ import {
 import { File } from 'expo-file-system';
 
 import { useHearVision } from '@/api/hooks/vision';
-import { useGate } from '@/auth/useGate';
+import { handleGatedError, useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
 import { Button, Tap, Text } from '@/components/ui';
 import {
@@ -17,6 +17,8 @@ import {
   levelOf,
   MAX_RECORDING_MS,
   MIN_RECORDING_MS,
+  usesLeftText,
+  visionRefusalOf,
   type VisionResult,
 } from '@/lib/spawn/vision';
 import { colors, radius, space, touchTarget } from '@/theme';
@@ -29,9 +31,8 @@ const PROBLEMS = {
   denied:
     'Genials can’t use your microphone. You can allow it in Settings, or just write the fields below.',
   mic: 'The microphone didn’t start. Try again, or write the fields below.',
-  short: 'That was too short. Try again.',
+  short: 'A bit longer: at least 10 seconds.',
   nothing: 'We didn’t catch anything. Try again, or write the fields below.',
-  upload: 'We couldn’t send that. Try again, or write the fields below.',
 } as const;
 
 const HINT = 'Their name, age, look, personality, voice, story and city.';
@@ -52,24 +53,29 @@ function discard(uri: string | null) {
 type Phase = 'idle' | 'starting' | 'recording' | 'recorded' | 'listening';
 
 /**
- * The big button above the form: record up to 30 seconds, then have the fields filled in.
+ * The big button above the form: record 10 to 30 seconds, then have the fields filled in.
  * Nothing leaves the phone before "Use it".
  */
 export function VisionRecorder({
   onHeard,
   marked,
   onKeepAll,
+  onNotSpawner,
 }: {
   onHeard: (heard: VisionResult) => void;
   /** How many fields are still waiting to be kept or changed. */
   marked: number;
   onKeepAll: () => void;
+  /** The server says this account can't spawn a genial (any more). */
+  onNotSpawner?: () => void;
 }) {
   const gate = useGate();
   const recorder = useAudioRecorder(OPTIONS);
   const hear = useHearVision();
   const [phase, setPhase] = useState<Phase>('idle');
-  const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // What the server heard in the last note, and how many notes are left today.
+  const [said, setSaid] = useState<{ transcript: string; usesLeft: number } | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [levels, setLevels] = useState<number[]>([]);
   const uri = useRef<string | null>(null);
@@ -100,7 +106,7 @@ export function VisionRecorder({
       if (!alive.current) return;
       if (!permission.granted) {
         setPhase('idle');
-        setProblem('denied');
+        setProblem(PROBLEMS.denied);
         return;
       }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -119,7 +125,7 @@ export function VisionRecorder({
       void playbackOnly();
       if (!alive.current) return;
       setPhase('idle');
-      setProblem('mic');
+      setProblem(PROBLEMS.mic);
     }
   };
 
@@ -145,7 +151,7 @@ export function VisionRecorder({
       discard(uri.current);
       uri.current = null;
       setPhase('idle');
-      setProblem(length < MIN_RECORDING_MS ? 'short' : 'mic');
+      setProblem(length < MIN_RECORDING_MS ? PROBLEMS.short : PROBLEMS.mic);
       return;
     }
     setPhase('recorded');
@@ -178,20 +184,30 @@ export function VisionRecorder({
   const send = () => {
     if (!uri.current) return;
     setProblem(null);
+    setSaid(null);
     setPhase('listening');
     hear.mutate(
       { uri: uri.current },
       {
-        onSuccess: (heard) => {
+        onSuccess: ({ transcript, heard, usesLeft }) => {
           discard(uri.current);
           uri.current = null;
           setPhase('idle');
-          if (Object.values(heard).every((value) => !value)) setProblem('nothing');
+          setSaid({ transcript, usesLeft });
+          if (Object.values(heard).every((value) => !value)) setProblem(PROBLEMS.nothing);
           else onHeard(heard);
         },
-        onError: () => {
-          setPhase('recorded');
-          setProblem('upload');
+        onError: (error) => {
+          const refusal = visionRefusalOf(error);
+          // Signed out, muted or banned: said the same way as everywhere else.
+          if (!refusal.message) handleGatedError('spawn')(error);
+          if (refusal.drop) {
+            discard(uri.current);
+            uri.current = null;
+          }
+          setPhase(refusal.drop ? 'idle' : 'recorded');
+          setProblem(refusal.message || null);
+          if (refusal.notSpawner) onNotSpawner?.();
         },
       },
     );
@@ -206,7 +222,7 @@ export function VisionRecorder({
 
   const problemText = problem ? (
     <Text accessibilityRole="alert" accessibilityLiveRegion="polite">
-      {PROBLEMS[problem]}
+      {problem}
     </Text>
   ) : null;
 
@@ -216,7 +232,7 @@ export function VisionRecorder({
         <Tap
           accessibilityRole="button"
           accessibilityLabel="Express your vision"
-          accessibilityHint="Records up to 30 seconds, then fills in the fields below"
+          accessibilityHint="Records 10 to 30 seconds, then fills in the fields below"
           disabled={phase === 'starting'}
           onPress={() => gate('spawn', () => void start())}
           style={styles.hero}
@@ -228,11 +244,24 @@ export function VisionRecorder({
           <Text variant="small" tone="onInk">
             {phase === 'starting'
               ? 'Starting the microphone…'
-              : 'Say it out loud, up to 30 seconds'}
+              : 'Say it out loud, 10 to 30 seconds'}
           </Text>
         </Tap>
         {problemText}
-        {problem === 'denied' ? (
+        {said && usesLeftText(said.usesLeft) ? (
+          <Text variant="small" tone="secondary">
+            {usesLeftText(said.usesLeft)}
+          </Text>
+        ) : null}
+        {said?.transcript ? (
+          <View style={styles.said}>
+            <Text variant="small" tone="secondary">
+              We heard
+            </Text>
+            <Text>“{said.transcript}”</Text>
+          </View>
+        ) : null}
+        {problem === PROBLEMS.denied ? (
           <Button
             title="Open Settings"
             variant="secondary"
@@ -266,6 +295,9 @@ export function VisionRecorder({
             {clock(elapsed)} / {clock(MAX_RECORDING_MS)}
           </Text>
           <Waveform levels={levels} />
+          <Text variant="label">
+            {elapsed < MIN_RECORDING_MS ? 'At least 10 seconds' : 'Stop when you’re done'}
+          </Text>
           <Text variant="small" tone="secondary" style={styles.centered}>
             {HINT}
           </Text>
@@ -348,6 +380,12 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   cancel: { minHeight: touchTarget, justifyContent: 'center', paddingHorizontal: space.lg },
   listening: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  said: {
+    gap: space.xs,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.bg.surface,
+  },
   marked: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   markedText: { flex: 1 },
   centered: { textAlign: 'center' },

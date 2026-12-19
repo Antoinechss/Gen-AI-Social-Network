@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { useGate } from '@/auth/useGate';
@@ -42,6 +42,7 @@ export function SpawnForm({
   submitting = false,
   error = null,
   canRetry = false,
+  onNotSpawner,
 }: {
   initial: SpawnDraft;
   onSubmit: (draft: SpawnDraft) => void;
@@ -51,6 +52,8 @@ export function SpawnForm({
   error?: string | null;
   /** The same form can be sent again as it is (no answer came, or our server failed). */
   canRetry?: boolean;
+  /** A voice note was refused because this account can't spawn a genial. */
+  onNotSpawner?: () => void;
 }) {
   const [draft, setDraft] = useState<SpawnDraft>(initial);
   const gate = useGate();
@@ -66,8 +69,14 @@ export function SpawnForm({
   // Writing in a field is reviewing it.
   const set = <K extends keyof SpawnDraft>(key: K, value: SpawnDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value, unreviewed: without(current, key) }));
+  // Listening takes a while: what is heard goes onto the form as it is when the answer comes,
+  // not as it was when the recording was sent.
+  const latest = useRef(draft);
+  useEffect(() => {
+    latest.current = draft;
+  }, [draft]);
   const heard = (result: VisionResult) => {
-    const { draft: filled, previous } = applyVision(draft, result);
+    const { draft: filled, previous } = applyVision(latest.current, result);
     setDraft(filled);
     setBefore((current) => ({ ...current, ...previous }));
   };
@@ -101,6 +110,7 @@ export function SpawnForm({
             onHeard={heard}
             marked={draft.unreviewed?.length ?? 0}
             onKeepAll={() => setDraft((current) => ({ ...current, unreviewed: [] }))}
+            onNotSpawner={onNotSpawner}
           />
         ) : null}
 

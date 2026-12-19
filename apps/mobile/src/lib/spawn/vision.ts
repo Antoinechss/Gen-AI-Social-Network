@@ -3,14 +3,17 @@
  * source of truth: what the voice fills is marked until the person keeps or changes it, and
  * the form can't be sent before that.
  */
+import { ApiError } from '@/api/errors';
+import type { components } from '@/api/schema';
 import { API_TARGET, type ApiTarget } from '@/lib/env';
 
-import { searchCities } from './cities';
+import { fold, searchCities } from './cities';
 import { LIMITS, type GenderChoice, type SpawnDraft } from './draft';
+import { refusalOf } from './problems';
 
 export const MAX_RECORDING_MS = 30_000;
-/** Shorter than this is a slip of the finger, not a description. */
-export const MIN_RECORDING_MS = 2_000;
+/** The server refuses anything shorter. */
+export const MIN_RECORDING_MS = 10_000;
 
 /** The fields a description can fill, in the form's order. Never the confirmation. */
 export const VISION_FIELDS = [
@@ -25,10 +28,7 @@ export const VISION_FIELDS = [
 ] as const;
 export type VisionField = (typeof VISION_FIELDS)[number];
 
-/**
- * What was heard: only what was said. A stand-in until the contract has the endpoint, whose
- * generated type replaces this one.
- */
+/** What was heard, in the form's own names: only what was said. */
 export interface VisionResult {
   name?: string;
   age?: number;
@@ -40,12 +40,41 @@ export interface VisionResult {
   city?: string;
 }
 
+/** The server's suggestions as `VisionResult`: a `null` is a field that wasn't said. */
+export function visionResultOf(
+  suggestions: components['schemas']['SpawnSuggestions'],
+): VisionResult {
+  return {
+    name: suggestions.name ?? undefined,
+    age: suggestions.age ?? undefined,
+    gender: suggestions.gender ?? undefined,
+    look: suggestions.look ?? undefined,
+    personality: suggestions.personality ?? undefined,
+    voice: suggestions.voice ?? undefined,
+    story: suggestions.story ?? undefined,
+    city: suggestions.home_city ?? undefined,
+  };
+}
+
 /**
- * Only against the mock: there is no endpoint yet, and a build that talks to the real server
- * must not fill a tester's form with made-up values.
+ * Only against the mock for now. A server with the feature off answers `503`, and the app has
+ * no way to ask beforehand (`GET /config` doesn't say), so a build on the real server hides
+ * the button until it can.
  */
 export function visionAvailable(target: ApiTarget = API_TARGET): boolean {
   return target === 'prism';
+}
+
+/**
+ * The city of the form's list for what was said ("Tokyo, Japan", or just "Tokyo": then the
+ * largest of that name), if there is one. The server takes no other.
+ */
+function cityOf(said: string | undefined): string | undefined {
+  if (!said) return undefined;
+  const typed = fold(said);
+  return searchCities(said).find(
+    (label) => fold(label) === typed || fold(label.split(',')[0]!) === typed,
+  );
 }
 
 /**
@@ -54,9 +83,8 @@ export function visionAvailable(target: ApiTarget = API_TARGET): boolean {
  */
 export function applyVision(draft: SpawnDraft, heard: VisionResult) {
   const text = (value: string | undefined, max: number) => value?.trim().slice(0, max);
-  // A city the form's own search doesn't know by that name is left out: the server would
-  // refuse it, and the person picks one themselves.
-  const city = heard.city && searchCities(heard.city).includes(heard.city) ? heard.city : undefined;
+  // A city the form's list doesn't have is left out, and the person picks one themselves.
+  const city = cityOf(heard.city);
   const values: Partial<SpawnDraft> = {
     name: text(heard.name, LIMITS.nameMax),
     age: heard.age === undefined ? undefined : String(Math.trunc(heard.age)),
@@ -82,6 +110,58 @@ export function applyVision(draft: SpawnDraft, heard: VisionResult) {
   }
   next.unreviewed = VISION_FIELDS.filter((field) => marked.has(field));
   return { draft: next, previous, filled };
+}
+
+/** What the person is told when a voice note is refused or lost. */
+export interface VisionRefusal {
+  message: string;
+  /** This recording is no use any more: back to the button. Otherwise it can be sent again. */
+  drop: boolean;
+  /** Not a spawner, or no genial left: the screen changes, as when the form is sent. */
+  notSpawner?: boolean;
+}
+
+export function visionRefusalOf(error: unknown): VisionRefusal {
+  const again = { message: 'That didn’t go through. Try again.', drop: false };
+  if (!(error instanceof ApiError)) return again;
+  switch (error.code) {
+    case 'spawner_code_required':
+    case 'spawn_limit_reached':
+      return { message: refusalOf(error).message, drop: true, notSpawner: true };
+    case 'sign_in_required':
+    case 'muted':
+    case 'account_banned':
+      return { message: '', drop: false };
+    case 'email_not_confirmed':
+      return { message: 'Confirm your email, then try again.', drop: false };
+    case 'audio_too_large':
+    case 'unsupported_media_type':
+      return { message: 'That didn’t work. Try again.', drop: false };
+    case 'audio_invalid':
+      return { message: 'Record between 10 and 30 seconds.', drop: true };
+    case 'audio_no_speech':
+      return { message: 'We couldn’t hear any words. Try somewhere quieter.', drop: true };
+    case 'rate_limited':
+      return {
+        message: 'That’s today’s voice notes used. Fill in the form, or try tomorrow.',
+        drop: true,
+      };
+    case 'vision_unavailable':
+    case 'spawns_paused':
+      return {
+        message: 'We can’t listen right now. Fill in the form, or try later.',
+        drop: false,
+      };
+    default:
+      return again;
+  }
+}
+
+/** Said near the button when the day's voice notes run low. */
+export function usesLeftText(left: number): string | null {
+  if (left > 2) return null;
+  if (left <= 0) return 'No voice notes left today.';
+  return left === 1 ? '1 voice note left today.' : `${left} voice notes left today.`;
 }
 
 /** "0:07" */
