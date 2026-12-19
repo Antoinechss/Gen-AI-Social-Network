@@ -117,6 +117,9 @@ class Verdict(_Model):
     knows_regulars: tuple[bool, ...] = ()
     wait_next: int | None = Field(default=None, ge=1, le=5)
     """Would they wait a week, or pay, for the next one? None before storyline v2."""
+    cold: int | None = Field(default=None, ge=1, le=5)
+    """How well a stranger who sees only this post gets it. None before ADR 0069."""
+    cold_why: str = ""
     something_changes: bool | None = None
     open_loop: bool | None = None
 
@@ -126,9 +129,12 @@ class SeasonPost(_Model):
 
     post_id: str
     about: str
-    """The one concrete thing it could not exist without."""
+    """The concrete situation, detail, place or input at its centre, never only a person
+    (ADR 0069; before it, a person too)."""
     event: str
     follows: bool
+    detour: bool = False
+    """A small moment beside the main storyline, or an answer to followers."""
 
 
 class SeasonCharacter(_Model):
@@ -141,6 +147,10 @@ class SeasonVerdict(_Model):
     """The judge's view of one genial's whole feed (judge.py)."""
 
     genial: str
+    main_arc: str = ""
+    """The main storyline in one line; empty before ADR 0069, or if there is none."""
+    own: int | None = Field(default=None, ge=1, le=5)
+    """Whether that storyline could only be this genial's."""
     continuity: int = Field(ge=1, le=5)
     arcs: int = Field(ge=0)
     twists: int = Field(ge=0)

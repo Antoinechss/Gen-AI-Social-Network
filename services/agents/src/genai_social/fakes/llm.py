@@ -50,6 +50,7 @@ from genai_social.agents.schemas.engagement import (
     SignalDraft,
 )
 from genai_social.agents.schemas.loop import (
+    ColdRead,
     ContinuityVerdict,
     CritiqueResult,
     CritiqueScores,
@@ -58,6 +59,7 @@ from genai_social.agents.schemas.loop import (
     GenerationSpec,
     MomentEnding,
     MomentKind,
+    PlanPull,
     PostPlan,
     Reflection,
     ResearchNotes,
@@ -307,6 +309,8 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     ),
     Verdict: lambda _: Verdict(passed=True),
     ContinuityVerdict: lambda _: ContinuityVerdict(),
+    PlanPull: lambda _: PlanPull(different="A canned change.", score=4),
+    ColdRead: lambda _: ColdRead(what="A canned scene.", score=4),
     CanonVerdict: lambda _: CanonVerdict(),
     PlanCanonVerdict: lambda _: PlanCanonVerdict(),
     SideCharacterVerdict: lambda _: SideCharacterVerdict(),

@@ -84,8 +84,11 @@ person would wait a week or pay for the next one, if something changes and if a 
 left open. One more call per genial reads the whole feed: what each post is about, the type
 of its event (setback, win, comedy, romance, surprise, conflict), storylines, twists, and the
 side characters with a want and a flaw. Code counts from it the **fixation index** (the
-largest share of posts about one concrete thing, the worst genial's) and flags a type of event
-that makes more than 40% of a genial's events.
+largest share of posts about one situation, detail, place or input, never a person, the worst
+genial's) and flags a type of event that makes more than 40% of a genial's events. It also says the
+main story in one line and how much it is this genial's own. Up to 3 small moments beside the story
+in 7 days are left out of the events. Another call per post sees only that post, as a stranger does
+(ADR 0069).
 
 Judge a saved run again after a change to the judge, or only its first days to compare it with
 a shorter run. The first folder is never changed:
