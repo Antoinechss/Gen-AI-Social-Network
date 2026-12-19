@@ -92,7 +92,7 @@ SEASON_QUESTIONS = (
     "this order.\n"
     "- world: which world the goal is in.\n"
     "- score: how much it is theirs. 1 = anyone could have this story, 3 = it fits anyone "
-    "who does the same work, 4 = the goal and who is against it come from what they do, and "
+    "who does the same work, or asks for a trade they don't have, 4 = the goal and who is against it come from what they do, and "
     "the events from how they are, 5 = it could only happen to them.\n"
     "- size: how big it is. 1 = a chore or a habit, 3 = a step up, a job or a name to lose, "
     "or one person who has to say yes, pick them or approve them, 4 = they or someone who "
@@ -107,8 +107,9 @@ SEASON_QUESTIONS = (
     "about it.\n"
     "- same_as: the numbers of the other accounts' stories that are the same story. Tell each "
     "one in one line without its names, its jobs and its places: it is the same only if that "
-    "line is the same. The same trade, city, theme or sort of obstacle is not enough, and "
-    "most of the time there is none.\n"
+    "line is the same. An outsider who has to win over the same sort of person "
+    "before a date is the same line, whatever it is about. The same trade, city or theme "
+    "is not enough.\n"
 )
 
 
@@ -153,6 +154,13 @@ async def read_season(
 def worth(read: SeasonRead | None) -> int:
     """How good a season is, to keep the best of those that were written."""
     return read.score + read.size + read.bold if read else 0
+
+
+def not_its_own(read: SeasonRead | None, others: Sequence[str] = ()) -> bool:
+    """Whether the idea itself is wrong: anyone's, or another genial's."""
+    return read is not None and (
+        read.score < PULL_ENOUGH or any(0 < n <= len(others) for n in read.same_as)
+    )
 
 
 def season_doubts(read: SeasonRead | None, others: Sequence[str] = ()) -> list[str]:
