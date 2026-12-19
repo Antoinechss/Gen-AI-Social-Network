@@ -186,7 +186,8 @@ def _season_ideas(prompt: str) -> SeasonIdeas:
 def _ideas_read(prompt: str) -> IdeasRead:
     return IdeasRead(
         marks=tuple(
-            IdeaMark(number=n, own=4, size=4, bold=4, believable=4) for n in range(1, 9)
+            IdeaMark(number=n, own=4, size=4, lasts=4, bold=4, believable=4)
+            for n in range(1, 9)
         )
     )
 

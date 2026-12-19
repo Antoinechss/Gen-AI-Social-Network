@@ -413,6 +413,7 @@ class IdeaMark(BaseModel):
     number: int = Field(description="The number of the idea.")
     own: int = Field(ge=1, le=5, description="How much it is theirs.")
     size: int = Field(ge=1, le=5, description="How much they can win or lose.")
+    lasts: int = Field(ge=1, le=5, description="How long it can be followed.")
     bold: int = Field(ge=1, le=5, description="How bold it is to look at.")
     believable: int = Field(ge=1, le=5, description="Would this person really do it?")
     same_as: tuple[int, ...] = Field(

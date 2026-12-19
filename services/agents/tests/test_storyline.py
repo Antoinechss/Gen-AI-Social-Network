@@ -8,6 +8,7 @@ from uuid import uuid4
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.hooks import on_post_approved, on_post_rejected
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
+from genai_social.agents.reasoning.pull import read_ideas
 from genai_social.agents.reasoning.storyline import (
     MAIN_ARC,
     MISSING_POSTS,
@@ -184,7 +185,7 @@ def idea(n: int) -> SeasonIdea:
 
 
 def mark(n: int, **over: object) -> IdeaMark:
-    marks = {"own": 4, "size": 4, "bold": 3, "believable": 4}
+    marks = {"own": 4, "size": 4, "lasts": 4, "bold": 3, "believable": 4}
     return IdeaMark.model_validate({"number": n, **marks, **over})
 
 
@@ -203,6 +204,18 @@ def test_the_best_idea_is_written_and_the_next_one_if_it_is_refused() -> None:
     assert SEASON.goal in again and "Your last try" not in again
     [said] = [d.reasoning for d in store.trace if d.step == "season_ideas"]
     assert said is not None and said.index("number 3") < said.index("number 2")
+
+
+def test_an_idea_like_another_genials_loses_marks_but_stays_before_a_one_day_one() -> (
+    None
+):
+    ideas = tuple(idea(n) for n in (1, 2, 3))
+    read = IdeasRead(
+        marks=(mark(1, same_as=(1,)), mark(2, bold=5, lasts=1), mark(3, same_as=(9,)))
+    )
+    fakes = setup(EMBODIED, read)
+    made = asyncio.run(read_ideas(fakes.deps, EMBODIED, ideas, ["Another season."]))
+    assert made[3] > made[1] > made[2]
 
 
 def test_a_season_is_written_without_ideas_if_they_fail() -> None:

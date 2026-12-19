@@ -30,8 +30,9 @@ ambitions written in the character file. A thin file gave a thin season.
 7. **Ideas come before the season.** The first idea is the same for everyone: in the third comparison four
    genials of seven won over a stubborn old person before a date. The step first finds eight ideas
    (`SeasonIdeas`), one at most about helping or saving someone. An independent reader marks them
-   (`IdeasRead`: own, size, bold counted twice, believable), since whoever has an idea judges it badly. The
-   best one is written. A season refused because anyone could live it, or because another genial does, starts
+   (`IdeasRead`: own and bold counted twice, size, lasts, believable), since whoever has an idea judges it badly. The
+   best one is written. An idea lasts for weeks (one day, contest or bet is an event, not a season) and is made
+   of the genial's work. One like another genial's loses marks, it isn't thrown out. A season refused because anyone could live it, or because another genial does, starts
    again from the next idea instead of being mended. Without ideas (the call failed) it is written directly.
 8. **The bench has a genial with a form of about ten words a field** (`noor`), and `bench seasons` writes
    and compares the seasons alone, for cents.

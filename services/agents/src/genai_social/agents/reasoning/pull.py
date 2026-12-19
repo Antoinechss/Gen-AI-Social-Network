@@ -14,6 +14,7 @@ from genai_social.agents.reasoning.storyline import TURNS_ON_TOPIC
 from genai_social.agents.schemas.drafting import PostDraft
 from genai_social.agents.schemas.loop import (
     ColdRead,
+    IdeaMark,
     IdeasRead,
     PlanPull,
     PostPlan,
@@ -27,7 +28,13 @@ logger = logging.getLogger(__name__)
 PULL_ENOUGH = 4
 """Out of 5, what a plan needs, and what a stranger has to give a post."""
 BELIEVED = 3
-"""Out of 5: an idea for a season less believable than this comes last."""
+"""Out of 5: an idea for a season less believable than this, or that ends sooner, comes
+last."""
+ALIKE = 6
+"""What an idea loses for being like another genial's season: not all, or a reader who
+sees likeness everywhere leaves only the worst one."""
+WORST = 35
+"""The most an idea can be worth."""
 EARLIER_SHOWN = 5
 READER = (
     "You follow many accounts and have little time. You read what one of them is about to "
@@ -125,16 +132,18 @@ IDEAS_QUESTIONS = (
     "These are ideas for the story an account will tell for two weeks, with who the person "
     "is. You pick the one to make. Mark every idea against the others, with the whole scale: "
     "most ideas are a 2 or a 3.\n"
-    "- own: 1 = anyone could have it, 3 = anyone who does the same work, 5 = only someone "
-    "with this work and this character.\n"
+    "- own: 1 = anyone could have it, whatever their work, 3 = anyone who does the same "
+    "work, 5 = only someone with this work and this character.\n"
+    "- lasts: 1 = all of it is one day, one contest or one occasion, 3 = it repeats the same "
+    "scene, 5 = weeks of different scenes, each one changing what comes next.\n"
     "- size: 1 = a chore, 3 = a step up at work, 5 = they can win or lose what matters most "
     "to them, and you have to know how it ends.\n"
     "- bold: 1 = people talk, work or wait, 3 = one scene worth a stop, 5 = it starts "
     "something big in front of others, and its moment stops a stranger with the sound off.\n"
     "- believable: 1 = a film, or a trade they don't have, 5 = this person would really do "
     "it.\n"
-    "- same_as: the numbers of the other accounts' stories it is like, told in one line "
-    "without names, jobs and places.\n"
+    "- same_as: the numbers of the other accounts' stories with the same goal, the same "
+    "sort of person against them and the same trouble: all three. Most ideas have none.\n"
 )
 
 
@@ -168,12 +177,14 @@ async def read_ideas(
     except Exception:
         logger.warning("ideas for a season not read", exc_info=True)
         return {}
-    return {
-        m.number: 0
-        if m.believable < BELIEVED or any(0 < n <= len(others) for n in m.same_as)
-        else m.own + m.size + 2 * m.bold + m.believable
-        for m in read.marks
-    }
+
+    def mark(m: IdeaMark) -> int:
+        good = 2 * m.own + 2 * m.bold + m.size + m.lasts + m.believable
+        good -= ALIKE if any(0 < n <= len(others) for n in m.same_as) else 0
+        # What nobody believes, or can't be followed, comes after all the others.
+        return good if min(m.believable, m.lasts) >= BELIEVED else good - WORST
+
+    return {m.number: mark(m) for m in read.marks}
 
 
 async def read_season(
