@@ -315,19 +315,33 @@ SUBORDINATORS = frozenset(
 
 _SENTENCE = re.compile(r"[^.!?]+[.!?]+(?:[\"')\]]+)?|[^.!?]+$")
 _WORD = re.compile(r"[A-Za-z][A-Za-z']*")
-_INNER_DOT = re.compile(r"\b(?:Mrs|Mr|Ms|Dr|St|Prof)\.(?=\s)|(?<=\d)\.(?=\d)")
-"""A dot that ends no sentence: a title ("Mrs. Alvarez") or a number ("7.30")."""
+_INNER_DOT = re.compile(
+    r"\b(?:Mrs|Mr|Ms|Dr|St|Prof|vs)\.(?=\s)|(?<=\d)\.(?=\d)|(?<=\b[A-Za-z])\.(?=[A-Za-z]\b)"
+)
+"""A dot that ends no sentence: a title ("Mrs. Alvarez"), a number ("7.30") or the inside of
+an abbreviation ("6 a.m.")."""
 _HELD = "\u2024"
+_ABBREVIATION_END = re.compile(rf"\b[A-Za-z]{_HELD}[A-Za-z]\.$")
+_OPENING_WORDS = 3
+"""'At 6 a.m. Odile knocked.': an abbreviation this early ends no sentence."""
 
 
 def sentences(text: str) -> list[str]:
     """The sentences of a text, each with its end mark, spaces tidied."""
     held = _INNER_DOT.sub(lambda m: m.group().replace(".", _HELD), text)
-    return [
-        " ".join(s.split()).replace(_HELD, ".")
-        for s in _SENTENCE.findall(held)
-        if s.strip()
-    ]
+    found: list[str] = []
+    for part in _SENTENCE.findall(held):
+        sentence = " ".join(part.split())
+        if not sentence:
+            continue
+        before = found[-1] if found else ""
+        if _ABBREVIATION_END.search(before) and (
+            sentence[0].islower() or len(before.split()) <= _OPENING_WORDS
+        ):
+            found[-1] = f"{before} {sentence}"
+        else:
+            found.append(sentence)
+    return [s.replace(_HELD, ".") for s in found]
 
 
 def _words(sentence: str) -> list[str]:
