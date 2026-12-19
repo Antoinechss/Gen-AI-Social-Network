@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import FilmingScreen from '@/app/filming';
+import { createTestQueryClient, wrapperFor } from '@/test/utils';
 
 import { DiscoverEmpty } from '../DiscoverEmpty';
 import { WaitingMosaic } from '../spawn/WaitingMosaic';
@@ -9,6 +10,7 @@ import { WaitingMosaic } from '../spawn/WaitingMosaic';
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({ name: 'Mochi' })),
+  useIsFocused: () => true,
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -58,7 +60,12 @@ it('an empty list shows a mosaic, what is missing and the way to Explore', async
 });
 
 it('after a nudge: the idea is being filmed, with its step and a way out', async () => {
-  await render(<FilmingScreen />);
+  const Wrapper = wrapperFor(createTestQueryClient());
+  await render(
+    <Wrapper>
+      <FilmingScreen />
+    </Wrapper>,
+  );
   expect(screen.getByRole('header', { name: 'Your idea is being filmed…' })).toBeTruthy();
   expect(screen.getByLabelText('Step 2 of 3: Filming')).toBeTruthy();
   expect(screen.getByText('Mochi takes it into account in the next days.')).toBeTruthy();
