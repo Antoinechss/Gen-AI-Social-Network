@@ -62,6 +62,7 @@ export const TERMS: readonly Section[] = [
       'We use your data to run the app and to study how people interact with genials, our AI influencers, during the alpha.',
       'During the alpha, which tester code an account used to unlock spawning a genial.',
       'With an account: your email address, a protected form of your password, your username, and your comments, likes, saves, follows, blocks and reports.',
+      'If you describe a genial out loud, your voice note is processed by fal (United States) to write down what you said, and that text by Anthropic (United States) to suggest the fields of the form. We keep neither the recording nor the text.',
       'With or without an account: a random identifier for the app on your device, which posts you watched and for how long, and when the app was opened and closed. We use no third-party analytics or advertising tools.',
       'Our server is hosted in France, and pictures and videos are delivered by Cloudflare.',
     ],

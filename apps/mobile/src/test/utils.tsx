@@ -14,6 +14,7 @@ export interface RecordedRequest {
   search: string;
   authorization: string | null;
   idempotencyKey: string | null;
+  contentType: string | null;
   body: unknown;
 }
 
@@ -34,13 +35,16 @@ export function mockFetch(handler: Handler) {
   const fetchMock = jest.fn(async (input: Request) => {
     const url = new URL(input.url);
     const text = await input.text();
+    const sentType = input.headers.get('Content-Type');
     const req: RecordedRequest = {
       method: input.method,
       path: url.pathname,
       search: url.search,
       authorization: input.headers.get('Authorization'),
       idempotencyKey: input.headers.get('Idempotency-Key'),
-      body: text ? JSON.parse(text) : undefined,
+      contentType: sentType,
+      // Anything but JSON (a voice note) is kept as it was sent.
+      body: !text ? undefined : sentType?.startsWith('audio/') ? text : JSON.parse(text),
     };
     requests.push(req);
     const { status = 200, body, contentType, headers: extra } = await handler(req);
