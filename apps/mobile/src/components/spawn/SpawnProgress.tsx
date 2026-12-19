@@ -29,7 +29,8 @@ export function SpawnProgress({
   return <StepLine testID="spawn-progress" steps={STAGES} at={stageOf(spawn)} onLight={onLight} />;
 }
 
-/** Steps in a row: those done, the one being done (`at`), those to come. */
+/** Steps in a row: those done, the one being done (`at`), those to come. `at` past the last
+ * one means they are all done. */
 export function StepLine({
   steps,
   at,
@@ -47,7 +48,11 @@ export function StepLine({
       style={styles.row}
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={`Step ${at + 1} of ${steps.length}: ${steps[at]}`}
+      accessibilityLabel={
+        at < steps.length
+          ? `Step ${at + 1} of ${steps.length}: ${steps[at]}`
+          : `All ${steps.length} steps done: ${steps[steps.length - 1]}`
+      }
     >
       {steps.map((name, i) => (
         <View key={name} style={styles.stage}>
