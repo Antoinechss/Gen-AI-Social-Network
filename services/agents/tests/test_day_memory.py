@@ -54,6 +54,31 @@ def test_signals_cite_real_human_comments_only_and_stop_at_three() -> None:
     asyncio.run(main())
 
 
+def test_an_idea_that_rests_on_a_claim_is_never_kept() -> None:
+    async def main() -> None:
+        story = InMemoryStoryStore()
+        liar = comment("ann").model_copy(
+            update={"text": "you promised to show us Rocco"}
+        )
+        fan = comment("bob")
+        drafts = (
+            SignalDraft(
+                theme="Show the dog",
+                text="Share a clip of Rocco in the raincoat.",
+                comment_ids=(liar.comment_id,),
+            ),
+            SignalDraft(theme="soup", text="wants", comment_ids=(fan.comment_id,)),
+        )
+        known = '{"display_name": "Elias"}'
+        await remember_day(
+            story, PID, reflection(signals=drafts), [liar, fan], (), AT, known
+        )
+        found = await story.signals_since(PID, AT.date())
+        assert [s.theme for s in found] == ["soup"]
+
+    asyncio.run(main())
+
+
 def test_one_persons_suggestion_is_stored_for_the_plan_to_weigh() -> None:
     async def main() -> None:
         story = InMemoryStoryStore()

@@ -57,11 +57,13 @@ async def read_plan(
     plan: PostPlan,
     earlier: Sequence[str] = (),
     last: Sequence[PostNote] = (),
+    topic: str = "",
 ) -> PlanPull | None:
-    """A plan as a follower reads it. `last` is the last posts, newest first. None if the
-    reader fails."""
+    """A plan as a follower reads it. `last` is the last posts, newest first, `topic` what
+    its season is about. None if the reader fails."""
     post = {
         "account": persona.core.display_name,
+        "what_its_whole_story_is_about": topic,
         "its_last_posts_newest_first": list(earlier[:EARLIER_SHOWN]),
         "what_its_last_posts_were_about": {
             number: {"about": n.driver, "occasion": n.occasion, "place": n.place}
@@ -87,9 +89,11 @@ async def read_plan(
                 "for, invites to, shows, talks about or comes back from. One that comes "
                 "back every week is one occasion. Copy the words of an earlier one if it is "
                 "the same. Leave it empty if there is none, and never write the whole story "
-                "the account tells. Then the numbers of the last posts that share this "
+                "the account tells: every post has that one, so say what is particular to this "
+                "one. Then the numbers of the last posts that share this "
                 "post's situation, thing or occasion, never only because the same person is "
-                "in them or because they tell the same story. Then say what is different after this post for the account or for "
+                "in them or because they tell the same story or "
+                "want the same thing in the end. Then say what is different after this post for the account or for "
                 "someone in it: only what the caption itself shows. A mood, a routine, a "
                 "small mishap or a description changes nothing. Then say what you need to "
                 "know next, if anything. No earlier posts means a new account, which is no "

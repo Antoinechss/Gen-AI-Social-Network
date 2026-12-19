@@ -77,7 +77,7 @@ def test_a_nudge_can_be_a_small_moment_beside_the_season() -> None:
 def test_what_the_reader_names_is_what_is_counted_turns_included() -> None:
     again = PlanPull(about="the lease", different="It is signed.", score=5)
     state = season_state(OTHER_CHARACTER)
-    for n in range(2):
+    for n in range(3):  # a big moment has one more than the others
         post = plan(f"p{n}").model_copy(update={"about": "lease", "place": f"p{n}"})
         state = published(state, post, date(2026, 12, 2))
     prompts = plans(again, people=("Marta",), state=state)
@@ -100,9 +100,27 @@ def test_a_weekly_dinner_is_one_thing_however_it_is_told() -> None:
     assert "Thursday dinner" in resting(told)
 
 
+def test_the_seasons_own_goal_is_not_a_repeated_situation() -> None:
+    """Iteration 5: Elias's lantern tunnel stopped after three posts, each new event refused
+    for being about the tunnel."""
+    topic = "lantern tunnel"
+    told = [
+        PostNote(driver="lantern tunnel power box", occasion="lantern tunnel"),
+        PostNote(driver="lantern sketch silk", occasion="lantern tunnel"),
+        PostNote(driver="lantern tunnel pitch", occasion="festival pitch"),
+    ]
+    assert not had_its_share(["test arch in the wind", topic], (), told, topic)
+    assert resting(told, topic) == ()
+    # The same side of it again still counts.
+    again = [*told, PostNote(driver="power box key")]
+    assert had_its_share(["the power box", topic], (), again, topic)
+    # And the whole story has a limit too.
+    assert had_its_share(["test arch", topic], (), [*told, told[0]], topic)
+
+
 def test_the_cap_says_what_it_refused_and_what_came_instead() -> None:
     state = season_state(OTHER_CHARACTER)
-    for n in range(2):
+    for n in range(3):
         post = plan(f"p{n}").model_copy(
             update={"occasion": "Thursday dinner", "about": f"a{n}", "place": f"p{n}"}
         )

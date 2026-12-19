@@ -13,7 +13,11 @@ from uuid import UUID
 
 from genai_social.agents.reasoning.context import PipelineContext, Rewind, need
 from genai_social.agents.reasoning.kin import accepted_kin
-from genai_social.agents.reasoning.planning_context import candidate_names
+from genai_social.agents.reasoning.planning_context import (
+    candidate_names,
+    people_named,
+    who_they_are,
+)
 from genai_social.agents.reasoning.ports import PipelineDeps, StoryStore
 from genai_social.agents.reasoning.reply_checks import new_detail
 from genai_social.agents.reasoning.steps import (
@@ -71,6 +75,15 @@ KINDS_RULE = (
     "habit (someone isn't like they usually are), new (no fact speaks of it), none (both "
     "can be true)."
 )
+
+
+EITHER_RULE = (
+    "Two lines may describe the same person differently, as they were written at different "
+    "times: what fits one of them, or both together, is no contradiction. A line that says "
+    "less than the draft is none either."
+)
+"""Bettina was a seamstress in the season and a shop worker in a fact drawn from a post: one
+check refused each, and two posts were lost (ADR 0072)."""
 
 
 async def relevant_canon(
@@ -138,6 +151,7 @@ class CanonCheck(DepsStep):
             return ctx
         if not facts:
             return ctx
+        people = who_they_are(await people_named(story, pid, words))
         verdict = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
@@ -146,9 +160,9 @@ class CanonCheck(DepsStep):
             prompt=(
                 "Does this draft contradict an established fact about you: a name, a "
                 "place, a job or a past event? Something new that no fact rules out "
-                f"is not a contradiction. {KINDS_RULE} {DATA_RULE}\n"
+                f"is not a contradiction. {EITHER_RULE} {KINDS_RULE} {DATA_RULE}\n"
                 f"{_changes(need(ctx.plan, 'plan'))}"
-                f"Facts:\n{_numbered([f.text for f in facts])}\n{words}"
+                f"Facts:\n{_numbered([*people, *(f.text for f in facts)])}\n{words}"
             ),
             output_type=CanonVerdict,
         )
@@ -214,6 +228,7 @@ async def plan_canon_problems(
         facts = await relevant_canon(story, pid, text)
         if not facts:
             return []
+        people = who_they_are(await people_named(story, pid, text))
         verdict = await deps.llm.generate(
             persona=persona,
             step="PlanCanonCheck",
@@ -223,9 +238,10 @@ async def plan_canon_problems(
                 "Does this planned post contradict an established fact about you: a "
                 "name, a place, a job, something you own or a past event (for "
                 "example, borrowing something you own)? Something new that no fact "
-                f"rules out is not a contradiction. {KINDS_RULE} {DATA_RULE}\n"
+                f"rules out is not a contradiction. {EITHER_RULE} {KINDS_RULE} "
+                f"{DATA_RULE}\n"
                 f"{_changes(plan)}"
-                f"Facts:\n{_numbered([f.text for f in facts])}\n{text}"
+                f"Facts:\n{_numbered([*people, *(f.text for f in facts)])}\n{text}"
             ),
             output_type=PlanCanonVerdict,
         )
@@ -275,6 +291,16 @@ class SideCharacterCheck(DepsStep):
         known = [p for p in people if p.kind == "side_character"]
         if not known:
             return ctx
+        try:
+            facts = await story.canon_about(pid, tuple(p.key for p in known))
+        except Exception:
+            logger.warning("side characters checked without canon", exc_info=True)
+            facts = ()
+        told = (
+            f"Facts about them from earlier posts:\n{_numbered([f.text for f in facts])}\n"
+            if facts
+            else ""
+        )
         verdict = await self.deps.llm.generate(
             persona=ctx.persona,
             step=self.name,
@@ -284,10 +310,10 @@ class SideCharacterCheck(DepsStep):
                 "These recurring side characters must stay the same people: name, look "
                 "and who they are to you. What they want, do and feel changes as the "
                 "story goes. List what the draft or the visuals change about one of "
-                f"them, with `where` the change is. {KINDS_RULE} {DATA_RULE}\n"
+                f"them, with `where` the change is. {EITHER_RULE} {KINDS_RULE} {DATA_RULE}\n"
                 f"{_changes(need(ctx.plan, 'plan'))}"
                 f"Side characters:\n{_numbered([_character_line(p) for p in known])}\n"
-                f"{words}\nVisuals: {spec.prompt}"
+                f"{told}{words}\nVisuals: {spec.prompt}"
             ),
             output_type=SideCharacterVerdict,
         )
@@ -433,6 +459,19 @@ async def extract_canon(
     if any(r.inputs.get("post_id") == str(post_id) for r in done):
         return 0
     mine = await story.canon_from_post(pid, post_id)  # from an attempt that failed
+    people = who_they_are(
+        await people_named(
+            story,
+            pid,
+            f"{request.plan.topic}\n{request.caption}\n{narration or ''}",
+        )
+    )
+    known_people = (
+        "Who these people are is already known, so give no fact that says it again or in "
+        f"other words (data): {json.dumps(people, ensure_ascii=False)}\n"
+        if people
+        else ""
+    )
     extraction = await deps.llm.generate(
         persona=persona,
         step="CanonExtraction",
@@ -447,7 +486,7 @@ async def extract_canon(
             "are in the middle of): only what would still be true in a month. Only what "
             "this post shows happening: nothing it says happened before it, or is still "
             "to come. "
-            f"{DATA_RULE}\n"
+            f"{DATA_RULE}\n{known_people}"
             f"Topic: {request.plan.topic}\nCaption: {request.caption}\n"
             f"Narration: {narration or '(none)'}"
         ),

@@ -12,6 +12,7 @@ import json
 import logging
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -61,6 +62,26 @@ def candidate_names(text: str) -> tuple[str, ...]:
         for start in range(len(words) - size + 1):
             found[" ".join(words[start : start + size])] = None
     return tuple(found)
+
+
+async def people_named(
+    store: StoryStore | None, persona_id: UUID, text: str
+) -> tuple[Relationship, ...]:
+    """The people of the genial's story a text names. Empty if they can't be read."""
+    if store is None:
+        return ()
+    try:
+        found = await store.relationships_among(persona_id, candidate_names(text))
+    except Exception:
+        logger.warning("the people of the story can't be read", exc_info=True)
+        return ()
+    return tuple(p for p in found if p.kind == "side_character")
+
+
+def who_they_are(people: Sequence[Relationship]) -> list[str]:
+    """One line each: the words of the season, the same for who writes a post and for who
+    checks it (ADR 0072)."""
+    return [f"{p.key}: {p.summary}" for p in people if p.summary]
 
 
 @dataclass(frozen=True)

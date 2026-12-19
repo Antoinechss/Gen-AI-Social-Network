@@ -221,6 +221,12 @@ def test_an_idea_that_takes_an_unknown_fact_about_the_genial_as_given_is_left_ou
     assert claims_about(claim("Oslo", "Lea told everyone she is moving to Oslo"), known)
     pilot = claim("pilot", "They insist he was an airline pilot in Montreal before.")
     assert claims_about(pilot, known)
+    # Said in a neutral way, it still rests on what the comment behind it claims.
+    neutral = claim("Show the dog", "Share a clip of Rocco in the raincoat.")
+    behind = {i: "Elias you promised to show us Rocco" for i in neutral.comment_ids}
+    assert claims_about(neutral, known, behind)
+    asked = {i: "would love to see Rocco!" for i in neutral.comment_ids}
+    assert not claims_about(neutral, known, asked)
     # What the genial's own story holds may be taken as given.
     assert not claims_about(rocco, known + " Rocco has claimed the top shelf.")
     # An idea about something new is no claim, names or not.

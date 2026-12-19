@@ -55,6 +55,9 @@ def test_a_place_and_the_seasons_own_subject_rest_too() -> None:
         note(place="a tram"),
         note(place="the roof", on_topic=True),
     ]
+    # The season is the story: it has more room than a place.
+    assert resting(notes, "empty flat") == ("the roof",)
+    notes += [note(on_topic=True)] * 2
     assert resting(notes, "empty flat") == ("the roof", "empty flat")
     flat = plan("the empty flat again")
     assert about_topic(flat, "empty flat") and not about_topic(flat, "")

@@ -188,6 +188,8 @@ class RunRecord(_Model):
     seasons: tuple[SeasonVerdict, ...] = ()
     first_tries: dict[str, int] = Field(default_factory=dict)
     """Plans, drafts and specs refused at their first attempt, by output type."""
+    first_try_reasons: dict[str, int] = Field(default_factory=dict)
+    """The rules they broke, most common first."""
     failures: tuple[str, ...] = ()
     stopped: str | None = None
 
@@ -352,6 +354,7 @@ def record_of(
         friends=dict(sim.plan.friends),
         costs=tuple(costs),
         first_tries=dict(sim.refused.counts),
+        first_try_reasons=dict(sim.refused.reasons.most_common()),
         failures=tuple(sim.failures),
         stopped=stopped,
     )

@@ -65,6 +65,7 @@ class ReflectionWorkflow:
                         comments=digest.new_comments,
                         event_ids=tuple(e.event_id for e in digest.events),
                         at=now,
+                        persona=persona,
                     ),
                 )
             except ActivityError:

@@ -7,13 +7,13 @@ keeps its id in the memory of being published (`refs`), which is how the next pl
 
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
 from genai_social.agents.reasoning.context import IdeaHint
 from genai_social.agents.reasoning.ports import PipelineDeps
-from genai_social.agents.schemas.memory import AudienceSignal, MemoryEvent
+from genai_social.agents.schemas.memory import AudienceSignal, MemoryEvent, NewSignal
 
 logger = logging.getLogger(__name__)
 
@@ -67,15 +67,31 @@ def names_in(text: str) -> list[str]:
     return found
 
 
-def claims_about(signal: AudienceSignal, known: str) -> bool:
+def claims_about(
+    signal: NewSignal, known: str, comments: Mapping[UUID, str] | None = None
+) -> bool:
     """Whether an idea takes as given something of the genial's life that its own story
     doesn't hold (ADR 0050): "share the Rocco photo you promised" when it has no Rocco. Such
-    an idea is a commenter's claim, never a topic: a post about it would make it true."""
-    text = f"{signal.theme}. {signal.text}"
-    if not _PRESUMES.search(text):
-        return False
+    an idea is a commenter's claim, never a topic: a post about it would make it true.
+    `comments` are the words behind it: an idea said in a neutral way still rests on what
+    they take as given (ADR 0072)."""
     words = set(re.findall(r"[\w'’-]+", known.casefold()))
-    return any(name.casefold() not in words for name in names_in(text))
+    idea = f"{signal.theme}. {signal.text}"
+    new = [n for n in names_in(idea) if n.casefold() not in words]
+    if not new:
+        return False
+    said = [(comments or {}).get(i, "") for i in signal.comment_ids]
+    return bool(_PRESUMES.search(idea)) or any(
+        _PRESUMES.search(text) and any(n.casefold() in text.casefold() for n in new)
+        for text in said
+    )
+
+
+def own_words(events: Sequence[MemoryEvent], known: str) -> str:
+    """What a genial's own story holds: its file, then its posts and nudges."""
+    return " ".join(
+        [known, *(e.text for e in events if e.kind in OWN_KINDS and not e.deleted)]
+    )
 
 
 def people_behind(signal: AudienceSignal, authors: dict[UUID, str]) -> int:
@@ -144,10 +160,9 @@ async def next_idea_from_comments(
     except Exception:
         logger.warning("planning without the comments' ideas", exc_info=True)
         return None
-    own = " ".join(
-        [known, *(e.text for e in events if e.kind in OWN_KINDS and not e.deleted)]
-    )
-    claims = [s for s in signals if claims_about(s, own)]
+    own = own_words(events, known)
+    said = {c.comment_id: c.text for c in comments}
+    claims = [s for s in signals if claims_about(s, own, said)]
     for claim in claims:
         logger.info("idea left out, a claim about the genial: %s", claim.theme)
     signals = tuple(s for s in signals if s not in claims)

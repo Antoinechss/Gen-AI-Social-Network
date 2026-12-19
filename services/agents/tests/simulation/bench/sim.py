@@ -6,6 +6,7 @@ with fake media. Days can be run all at once (`run_days`) or one by one in play 
 (`opened` then `advance`)."""
 
 import logging
+import re
 from collections import Counter
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -116,6 +117,9 @@ class BenchNudges:
                 nudge.used_at = now
 
 
+REASON_CHARS = 160
+
+
 class FirstTries(logging.Handler):
     """Counts the plans, drafts and specs refused at their first attempt, from what the
     output check logs (reasoning/llm_output.py)."""
@@ -125,6 +129,7 @@ class FirstTries(logging.Handler):
     def __init__(self) -> None:
         super().__init__()
         self.counts: Counter[str] = Counter()
+        self.reasons: Counter[str] = Counter()
 
     def emit(self, record: logging.LogRecord) -> None:
         args = record.args
@@ -132,6 +137,9 @@ class FirstTries(logging.Handler):
             name = str(args[0])
             if name.startswith(self.COUNTED):
                 self.counts[name] += 1
+                # The rule only, with its numbers left out, so that equal ones add up.
+                rule = re.sub(r"\d+", "N", str(args[4])) if len(args) > 4 else ""
+                self.reasons[f"{name}: {rule[:REASON_CHARS]}"] += 1
 
 
 class BenchCosts(FakeCosts):
