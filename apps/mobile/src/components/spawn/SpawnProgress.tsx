@@ -26,16 +26,30 @@ export function SpawnProgress({
   /** Drawn in ink on a light surface; in white over a picture otherwise. */
   onLight?: boolean;
 }) {
-  const at = stageOf(spawn);
+  return <StepLine testID="spawn-progress" steps={STAGES} at={stageOf(spawn)} onLight={onLight} />;
+}
+
+/** Steps in a row: those done, the one being done (`at`), those to come. */
+export function StepLine({
+  steps,
+  at,
+  onLight = false,
+  testID,
+}: {
+  steps: readonly string[];
+  at: number;
+  onLight?: boolean;
+  testID?: string;
+}) {
   return (
     <View
-      testID="spawn-progress"
+      testID={testID}
       style={styles.row}
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={`Step ${at + 1} of ${STAGES.length}: ${STAGES[at]}`}
+      accessibilityLabel={`Step ${at + 1} of ${steps.length}: ${steps[at]}`}
     >
-      {STAGES.map((name, i) => (
+      {steps.map((name, i) => (
         <View key={name} style={styles.stage}>
           <Bar state={i < at ? 'done' : i === at ? 'now' : 'next'} onLight={onLight} />
           <Text

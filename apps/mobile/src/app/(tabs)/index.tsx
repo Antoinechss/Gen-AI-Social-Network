@@ -9,13 +9,14 @@ import { bootstrapSession } from '@/auth/session';
 import { selectIdentity, selectKind, useAuthStore } from '@/auth/store';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
+import { DiscoverEmpty } from '@/components/DiscoverEmpty';
 import { FeedEmpty } from '@/components/FeedEmpty';
 import { FeedPager } from '@/components/FeedPager';
 import { Layer } from '@/components/Layer';
 import { MediaStatusBar } from '@/components/MediaStatusBar';
 import { JoinShow } from '@/components/JoinShow';
 import { FeedSkeleton } from '@/components/Skeleton';
-import { Button, EmptyState, ErrorState, IconButton, StateView } from '@/components/ui';
+import { Button, ErrorState, IconButton, StateView } from '@/components/ui';
 import { useCachedFeedPage, writeFeedCache } from '@/lib/feedCache';
 import { useTabBarClearance } from '@/lib/useTabBarClearance';
 import { colors, space } from '@/theme';
@@ -150,7 +151,7 @@ function Following({ focused }: { focused: boolean }) {
   }
   if (feed.data.pages.every((page) => page.items.length === 0)) {
     if (nothingYet) return <FeedEmpty />;
-    return <EmptyState icon="clapperboard" message="Follow genials to fill this feed." onMedia />;
+    return <DiscoverEmpty message="Follow genials to fill this feed." paused={!focused} onMedia />;
   }
   return (
     <FeedPager

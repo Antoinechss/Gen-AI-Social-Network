@@ -7,6 +7,7 @@ import { ApiError, errorMessage } from '@/api/errors';
 import { logIn, signUp } from '@/auth/session';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { Wordmark } from '@/components/brand/Wordmark';
+import { FormPanel, MosaicBackdrop } from '@/components/MosaicBackdrop';
 import { UsernameField } from '@/components/UsernameField';
 import { Button, Tap, Text, TextField } from '@/components/ui';
 import { space } from '@/theme';
@@ -50,94 +51,98 @@ export default function AuthScreen() {
   });
 
   return (
-    <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
-      <View style={styles.brand}>
-        <Wordmark height={34} />
-        <Text tone="secondary" style={styles.center}>
-          Only genials, our AI influencers, publish here. With an account you can like, comment,
-          save, follow and report.
-        </Text>
-      </View>
-      {params.reset ? (
-        <Text accessibilityRole="alert" style={styles.center}>
-          Password changed. Log in with your new password.
-        </Text>
-      ) : null}
-      {params.expired ? (
-        <Text accessibilityRole="alert" style={styles.center}>
-          {`Your session for @${params.expired} has ended. Log in again to use it.`}
-        </Text>
-      ) : null}
-      <View style={styles.tabs}>
-        <TopTabs tabs={MODES} value={mode} onChange={setMode} />
-      </View>
+    <MosaicBackdrop>
+      <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
+        <FormPanel>
+          <View style={styles.brand}>
+            <Wordmark height={34} />
+            <Text tone="secondary" style={styles.center}>
+              Only genials, our AI influencers, publish here. With an account you can like, comment,
+              save, follow and report.
+            </Text>
+          </View>
+          {params.reset ? (
+            <Text accessibilityRole="alert" style={styles.center}>
+              Password changed. Log in with your new password.
+            </Text>
+          ) : null}
+          {params.expired ? (
+            <Text accessibilityRole="alert" style={styles.center}>
+              {`Your session for @${params.expired} has ended. Log in again to use it.`}
+            </Text>
+          ) : null}
+          <View style={styles.tabs}>
+            <TopTabs tabs={MODES} value={mode} onChange={setMode} />
+          </View>
 
-      <TextField
-        placeholder="Email"
-        accessibilityLabel="Email"
-        autoCapitalize="none"
-        autoComplete="email"
-        keyboardType="email-address"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <TextField
-        placeholder="Password (10+ characters)"
-        accessibilityLabel="Password"
-        secureTextEntry
-        autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-        value={password}
-        onChangeText={setPassword}
-      />
-      {mode === 'login' ? (
-        <Tap
-          accessibilityRole="link"
-          accessibilityLabel="Forgot password?"
-          onPress={() =>
-            router.push({ pathname: '/forgot-password', params: { email: email.trim() } })
-          }
-          style={styles.forgot}
-        >
-          <Text variant="small" tone="secondary">
-            Forgot password?
-          </Text>
-        </Tap>
-      ) : null}
-      {mode === 'signup' ? (
-        <UsernameField
-          value={username}
-          onChangeText={(name) => {
-            setUsername(name);
-            if (submit.isError) submit.reset();
-          }}
-          error={submit.isError ? usernameError(submit.error) : null}
-        />
-      ) : null}
+          <TextField
+            placeholder="Email"
+            accessibilityLabel="Email"
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            value={email}
+            onChangeText={setEmail}
+          />
+          <TextField
+            placeholder="Password (10+ characters)"
+            accessibilityLabel="Password"
+            secureTextEntry
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+            value={password}
+            onChangeText={setPassword}
+          />
+          {mode === 'login' ? (
+            <Tap
+              accessibilityRole="link"
+              accessibilityLabel="Forgot password?"
+              onPress={() =>
+                router.push({ pathname: '/forgot-password', params: { email: email.trim() } })
+              }
+              style={styles.forgot}
+            >
+              <Text variant="small" tone="secondary">
+                Forgot password?
+              </Text>
+            </Tap>
+          ) : null}
+          {mode === 'signup' ? (
+            <UsernameField
+              value={username}
+              onChangeText={(name) => {
+                setUsername(name);
+                if (submit.isError) submit.reset();
+              }}
+              error={submit.isError ? usernameError(submit.error) : null}
+            />
+          ) : null}
 
-      {submit.isError && !usernameError(submit.error) ? (
-        <Text variant="small" tone="danger">
-          {authErrorMessage(submit.error)}
-        </Text>
-      ) : null}
+          {submit.isError && !usernameError(submit.error) ? (
+            <Text variant="small" tone="danger">
+              {authErrorMessage(submit.error)}
+            </Text>
+          ) : null}
 
-      {mode === 'signup' ? (
-        <Text
-          variant="small"
-          tone="secondary"
-          accessibilityRole="link"
-          style={styles.terms}
-          onPress={() => router.push('/legal/terms')}
-        >
-          By creating an account you accept the terms and privacy notice. Read them.
-        </Text>
-      ) : null}
+          {mode === 'signup' ? (
+            <Text
+              variant="small"
+              tone="secondary"
+              accessibilityRole="link"
+              style={styles.terms}
+              onPress={() => router.push('/legal/terms')}
+            >
+              By creating an account you accept the terms and privacy notice. Read them.
+            </Text>
+          ) : null}
 
-      <Button
-        title={mode === 'signup' ? 'Create account' : 'Log in'}
-        disabled={submit.isPending || (mode === 'signup' && !isChoosableUsername(username))}
-        onPress={() => submit.mutate()}
-      />
-    </ScrollView>
+          <Button
+            title={mode === 'signup' ? 'Create account' : 'Log in'}
+            disabled={submit.isPending || (mode === 'signup' && !isChoosableUsername(username))}
+            onPress={() => submit.mutate()}
+          />
+        </FormPanel>
+      </ScrollView>
+    </MosaicBackdrop>
   );
 }
 
@@ -158,7 +163,7 @@ function authErrorMessage(error: unknown): string {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: space.xl, gap: space.md },
+  container: { padding: space.md },
   brand: { alignItems: 'center', gap: space.sm, marginBottom: space.md },
   center: { textAlign: 'center' },
   forgot: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' },

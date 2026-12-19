@@ -11,9 +11,16 @@ const FADE_MS = 700;
 
 /**
  * Blocks of pictures, one of them changing every few seconds with a soft cross-fade. Under
- * Reduce Motion it changes at once, and less often.
+ * Reduce Motion it changes at once, and less often. `slow` halves the pace, for a mosaic that
+ * is only a backdrop; `paused` holds it still while nobody can see it.
  */
-export function WaitingMosaic() {
+export function WaitingMosaic({
+  slow = false,
+  paused = false,
+}: {
+  slow?: boolean;
+  paused?: boolean;
+}) {
   const reduceMotion = usePrefersReducedMotion();
   const count = WAITING_PICTURES.length;
   const [shown, setShown] = useState(() => firstPictures(count));
@@ -21,14 +28,18 @@ export function WaitingMosaic() {
 
   // Each change sets up the next one.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const swap = nextSwap(shown, count, last.current);
-      if (!swap) return;
-      last.current = swap.tile;
-      setShown(shown.map((picture, i) => (i === swap.tile ? swap.picture : picture)));
-    }, swapDelay(reduceMotion));
+    if (paused) return;
+    const timer = setTimeout(
+      () => {
+        const swap = nextSwap(shown, count, last.current);
+        if (!swap) return;
+        last.current = swap.tile;
+        setShown(shown.map((picture, i) => (i === swap.tile ? swap.picture : picture)));
+      },
+      swapDelay(reduceMotion) * (slow ? 2 : 1),
+    );
     return () => clearTimeout(timer);
-  }, [shown, count, reduceMotion]);
+  }, [shown, count, reduceMotion, slow, paused]);
 
   return (
     <View
