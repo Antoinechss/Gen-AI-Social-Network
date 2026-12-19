@@ -228,6 +228,13 @@ class FeedAnswer(BaseModel):
         description="Does that storyline come from who this account is in its bio? 1 = "
         "any account could have it, 3 = a link, 5 = only this one could.",
     )
+    boldness: int = Field(
+        ge=1,
+        le=5,
+        description="Would a stranger stop for its moments? 1 = people talk in rooms, 3 = "
+        "one or two such moments, 5 = most are big, visual and surprising. One that nobody "
+        "would believe of this person counts against it.",
+    )
     posts: tuple[FeedPost, ...] = Field(description="Every post of the feed, in order.")
     returning: tuple[FeedReturning, ...] = Field(
         description="Each concrete thing at the centre of two posts or more: a situation, "
@@ -304,6 +311,7 @@ async def judge_season(
         genial=genial.handle,
         main_arc=answer.main_arc.strip(),
         own=answer.own,
+        boldness=answer.boldness,
         continuity=answer.continuity,
         arcs=answer.arcs,
         twists=answer.twists,

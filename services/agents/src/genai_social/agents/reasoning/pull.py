@@ -122,7 +122,11 @@ async def season_problem(
                 "step up, or one person who has to say yes, pick them or approve them, 4 = "
                 "strangers would talk about it, and their place, their name, their living or "
                 "someone they need is at risk, and the events change their life, 5 = you "
-                "have to know how it ends. Then the one occasion most events turn around, if any (one that "
+                "have to know how it ends. Then how bold its events are to look at: 1 = "
+                "people talking, working or waiting, 3 = one scene worth a stop, 4 = most "
+                "events are big, surprising and seen by others, 5 = each one would stop a "
+                "stranger with the sound off. Something nobody would believe of this "
+                "person is 2 at most. Then the one occasion most events turn around, if any (one that "
                 "comes back every week is one occasion), and how many events prepare it, "
                 "happen at it or are about it. Then the numbers of the other accounts' "
                 "stories with the same core situation: the same sort of goal, occasion or "
@@ -144,6 +148,9 @@ async def season_problem(
     if read.size < PULL_ENOUGH:
         why = " ".join(read.thin.split()) or "little can be won or lost"
         problems.append(f"it is too small to follow for two weeks: {why}")
+    if read.bold < PULL_ENOUGH:
+        why = " ".join(read.flat.split()) or "people mostly talk"
+        problems.append(f"a stranger wouldn't stop for its events: {why}")
     if read.occasion.strip() and read.on_occasion > TURNS_ON_TOPIC:
         problems.append(
             f"{read.on_occasion} events turn around {read.occasion!r}: "

@@ -157,6 +157,7 @@ class SeasonVerdict(_Model):
     main_arc: str = ""
     """The main storyline in one line; empty before ADR 0069, or if there is none."""
     own: int | None = Field(default=None, ge=1, le=5)
+    boldness: int | None = Field(default=None, ge=1, le=5)
     """Whether that storyline could only be this genial's."""
     continuity: int = Field(ge=1, le=5)
     arcs: int = Field(ge=0)

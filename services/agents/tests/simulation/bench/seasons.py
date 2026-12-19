@@ -56,6 +56,13 @@ class Richness(BaseModel):
     turns: int = Field(
         ge=1, le=5, description="The events: 1 = expected, 5 = each changes everything."
     )
+    boldness: int = Field(
+        ge=1,
+        le=5,
+        description="Would a stranger stop for its moments with the sound off? 1 = people "
+        "talk in rooms, 3 = one such moment, 5 = most are big, visual and surprising. One "
+        "that nobody would believe of this person counts against it.",
+    )
     same_as: tuple[int, ...] = Field(
         description="Numbers of the plans with the same core situation."
     )
@@ -145,13 +152,14 @@ def lines(
 ) -> list[str]:
     """The seasons as text (Markdown), the scores first."""
     out = [
-        "| Genial | Ambition | Stakes | Own | People | Turns | Mean |",
-        "|---|---|---|---|---|---|---|",
+        "| Genial | Boldness | Ambition | Stakes | Own | People | Turns | Mean, without boldness |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for handle, r in rich.items():
         marks = (r.ambition, r.stakes, r.own, r.people, r.turns)
         cells = " | ".join(map(str, marks))
-        out.append(f"| {handle} | {cells} | {sum(marks) / len(marks):.1f} |")
+        mean = sum(marks) / len(marks)
+        out.append(f"| {handle} | {r.boldness} | {cells} | {mean:.1f} |")
     for persona in personas:
         handle = persona.core.handle
         if handle not in made:

@@ -168,6 +168,15 @@ def test_a_season_too_small_to_follow_is_written_again() -> None:
     assert "She only tidies a shelf." in fakes.llm.prompts(SeasonDraft)[1]
 
 
+def test_a_season_of_people_talking_is_written_again() -> None:
+    flat = SeasonRead(score=5, bold=2, flat="They only meet in offices.")
+    fakes = setup(EMBODIED, flat, SeasonRead(score=5))
+    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+    run_post(fakes)
+    again = fakes.llm.prompts(SeasonDraft)[1]
+    assert "wouldn't stop for its events: They only meet in offices." in again
+
+
 def test_two_genials_never_keep_the_same_situation() -> None:
     fakes = setup(EMBODIED, SeasonRead(score=5, same_as=(1, 7)))
     other = EMBODIED.model_copy(
