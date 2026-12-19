@@ -24,3 +24,12 @@ export function useSharingEnabled(): boolean {
   const config = useQuery({ ...options, enabled: false });
   return config.data?.sharing_enabled === true;
 }
+
+/**
+ * Whether this server takes voice notes for the spawn form. False until it says so (an older
+ * server says nothing). Unlike sharing it asks again when the form opens and the last answer
+ * is old, so turning the feature on needs no restart of the app.
+ */
+export function useVisionEnabled(): boolean {
+  return useQuery(options).data?.vision_enabled === true;
+}

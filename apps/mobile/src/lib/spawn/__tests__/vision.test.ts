@@ -1,10 +1,5 @@
 import { EMPTY_DRAFT } from '../draft';
-import { applyVision, clock, levelOf, usesLeftText, visionAvailable } from '../vision';
-
-it('is offered only against the mock, never to a build on the real server', () => {
-  expect(visionAvailable('prism')).toBe(true);
-  expect(visionAvailable('api')).toBe(false);
-});
+import { applyVision, clock, levelOf, usesLeftText } from '../vision';
 
 it('fills only what was heard, and marks only what changed', () => {
   const draft = { ...EMPTY_DRAFT, name: 'Mochi', look: 'A cat' };

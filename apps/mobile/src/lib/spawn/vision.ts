@@ -5,7 +5,6 @@
  */
 import { ApiError } from '@/api/errors';
 import type { components } from '@/api/schema';
-import { API_TARGET, type ApiTarget } from '@/lib/env';
 
 import { fold, searchCities } from './cities';
 import { LIMITS, type GenderChoice, type SpawnDraft } from './draft';
@@ -54,15 +53,6 @@ export function visionResultOf(
     story: suggestions.story ?? undefined,
     city: suggestions.home_city ?? undefined,
   };
-}
-
-/**
- * Only against the mock for now. A server with the feature off answers `503`, and the app has
- * no way to ask beforehand (`GET /config` doesn't say), so a build on the real server hides
- * the button until it can.
- */
-export function visionAvailable(target: ApiTarget = API_TARGET): boolean {
-  return target === 'prism';
 }
 
 /**
