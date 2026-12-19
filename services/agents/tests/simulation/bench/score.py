@@ -11,12 +11,22 @@ from pathlib import Path
 from typing import Literal
 
 from genai_social.agents.reasoning.repetition import _of
-from tests.simulation.bench.record import PostRecord, RunRecord, load_record
+from tests.simulation.bench.record import (
+    PostRecord,
+    RunRecord,
+    SeasonVerdict,
+    load_record,
+)
 
 Better = Literal["higher", "lower"] | None
 REPEATED_SHARE = 0.25
 """A word or expression is repeated when it is in this share of a genial's posts (and in
 3 at least)."""
+
+
+DOMINANT = 0.4
+"""A season where more of its events than this are of one type is flagged: drama, or
+comedy, has become a tic (docs/plans/storyline-v2.md)."""
 
 
 @dataclass(frozen=True)
@@ -135,6 +145,123 @@ def story_progress(record: RunRecord, genial: str) -> tuple[int, str]:
     return steps, "; ".join(moves[:6]) + (f"; {closed} arc(s) closed" if closed else "")
 
 
+def fixation(season: SeasonVerdict) -> tuple[float, str]:
+    """The largest share of the feed about one concrete thing, and which."""
+    if not season.posts:
+        return 0.0, ""
+    about, count = Counter(p.about for p in season.posts).most_common(1)[0]
+    return count / len(season.posts), about
+
+
+def top_event(season: SeasonVerdict) -> tuple[float, str]:
+    """The share of the season's events that are of its most common type, and which."""
+    events = [p.event for p in season.posts if p.event != "nothing"]
+    if not events:
+        return 0.0, ""
+    event, count = Counter(events).most_common(1)[0]
+    return count / len(events), event
+
+
+def _share(values: Sequence[bool | None]) -> float | None:
+    known = [v for v in values if v is not None]
+    return sum(known) / len(known) if known else None
+
+
+def _percent(value: float | None) -> str:
+    return "" if value is None else f"{value:.0%}"
+
+
+def story_metrics(
+    record: RunRecord, handles: Sequence[str], ids: set[str | None]
+) -> list[Metric]:
+    """The judge's view of the story (storyline v2). Over several genials, the fixation
+    and the dominant type are the worst one's: an average would hide it."""
+    verdicts = [v for v in record.verdicts if v.post_id in ids]
+    seasons = [s for s in record.seasons if s.genial in handles]
+    events = _share([v.something_changes for v in verdicts])
+    loops = _share([v.open_loop for v in verdicts])
+    follows = _share([p.follows for s in seasons for p in s.posts])
+    fixed = {s.genial: fixation(s) for s in seasons}
+    types = {s.genial: top_event(s) for s in seasons}
+    arcs = sum(s.arcs for s in seasons)
+    full = [
+        f"@{s.genial}: {c.name}"
+        for s in seasons
+        for c in s.characters
+        if c.want and c.flaw
+    ]
+    worst = max((share for share, _ in fixed.values()), default=None)
+    top = max((share for share, _ in types.values()), default=None)
+    return [
+        Metric(
+            "wait_next",
+            "Would wait a week, or pay, for the next (judge, 1-5)",
+            _mean([v.wait_next for v in verdicts if v.wait_next is not None]),
+            "higher",
+        ),
+        Metric(
+            "events",
+            "Posts where something changes",
+            events,
+            "higher",
+            _percent(events),
+        ),
+        Metric(
+            "open_loops",
+            "Posts that leave a question",
+            loops,
+            "higher",
+            _percent(loops),
+        ),
+        Metric(
+            "fixation",
+            "Fixation index (worst genial)",
+            worst,
+            "lower",
+            _percent(worst),
+            ", ".join(f"@{g}: {what} {s:.0%}" for g, (s, what) in fixed.items()),
+        ),
+        Metric(
+            "event_type",
+            "Share of the most common type of event (worst genial)",
+            top,
+            "lower",
+            _percent(top),
+            ", ".join(
+                f"@{g}: {what} {s:.0%}" + (" (dominates)" if s > DOMINANT else "")
+                for g, (s, what) in types.items()
+            ),
+        ),
+        Metric(
+            "continuity",
+            "The feed is one story (judge, 1-5)",
+            _mean([s.continuity for s in seasons]),
+            "higher",
+        ),
+        Metric(
+            "follows",
+            "Posts that follow from an earlier one",
+            follows,
+            "higher",
+            _percent(follows),
+        ),
+        Metric(
+            "twists",
+            "Twists per storyline",
+            sum(s.twists for s in seasons) / arcs if arcs else None,
+            "higher",
+            detail=f"{arcs} storylines" if seasons else "",
+        ),
+        Metric(
+            "characters",
+            "Side characters with a want and a flaw",
+            len(full) if seasons else None,
+            "higher",
+            detail=", ".join(full),
+        ),
+    ]
+
+
 def card(record: RunRecord, genial: str | None) -> Card:
     handles = [genial] if genial else [g.handle for g in record.genials]
     posts = [p for h in handles for p in published(record, h)]
@@ -180,13 +307,29 @@ def card(record: RunRecord, genial: str | None) -> Card:
     engine_usd = sum(c.usd for c in record.costs if c.category == "engine")
     genial_days = max(1, len(handles) * record.days_run)
     share = engine_usd * len(handles) / max(1, len(record.genials))
+    tries = sum(record.first_tries.values())
+    refused = (
+        tries / (3 * len(planned))
+        if record.first_tries and planned and not genial
+        else None
+    )
     metrics = (
+        *story_metrics(record, handles, ids),
         Metric(
             "posts",
             "Posts published",
             len(posts),
             "higher",
             f"{len(posts)} of {len(planned)}",
+        ),
+        Metric("dropped", "Posts dropped", len(planned) - len(posts), "lower"),
+        Metric(
+            "first_tries",
+            "Plans, drafts and specs refused at the first try",
+            refused,
+            "lower",
+            _percent(refused),
+            ", ".join(f"{k} {n}" for k, n in sorted(record.first_tries.items())),
         ),
         Metric(
             "kinds",
@@ -305,7 +448,8 @@ def previous(record: RunRecord, runs: Path) -> RunRecord | None:
         other = load_record(path)
         if other.real == record.real and other.started_at < record.started_at:
             found.append(other)
-    return max(found, key=lambda r: r.started_at) if found else None
+    # The same run judged again (`judge`) has the same start: the one with the newer view.
+    return max(found, key=lambda r: (r.started_at, bool(r.seasons))) if found else None
 
 
 def change(now: Metric, before: Metric | None) -> str:

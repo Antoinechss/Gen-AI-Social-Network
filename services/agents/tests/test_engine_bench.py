@@ -357,3 +357,120 @@ def test_a_real_runs_cache_report_reads_the_ledger_as_it_is_written() -> None:
     )  # fmt: skip
     report = billed(ledger)
     assert "1,000 tokens read" in report and "saved" in report
+
+
+# --- The story measures (docs/plans/storyline-v2.md) ---
+
+
+def _season(genial: str, posts: list[tuple[str, str]]):  # type: ignore[no-untyped-def]
+    from tests.simulation.bench.record import SeasonPost, SeasonVerdict
+
+    return SeasonVerdict(
+        genial=genial,
+        continuity=3,
+        arcs=1,
+        twists=1,
+        why="",
+        posts=tuple(
+            SeasonPost(post_id=str(n), about=about, event=event, follows=True)
+            for n, (about, event) in enumerate(posts)
+        ),
+    )
+
+
+def test_the_fixation_index_is_the_largest_share_about_one_thing() -> None:
+    from tests.simulation.bench.score import fixation, top_event
+
+    made = _season(
+        "ozan",
+        [
+            ("dinner", "win"),
+            ("dinner", "win"),
+            ("kite", "nothing"),
+            ("bill", "setback"),
+        ],
+    )
+    assert fixation(made) == (0.5, "dinner")
+    share, what = top_event(made)  # a post where nothing happens has no type
+    assert what == "win" and share == pytest.approx(2 / 3)
+
+
+def test_a_type_that_dominates_is_flagged_for_the_worst_genial(run: RunRecord) -> None:
+    from tests.simulation.bench.score import card
+
+    flat = _season("capucine", [("a", "win"), ("b", "comedy"), ("c", "setback")])
+    tic = _season("malo", [("a", "setback"), ("b", "setback"), ("c", "win")])
+    made = card(run.model_copy(update={"seasons": (flat, tic)}), None)
+    metric = made.get("event_type")
+    assert metric is not None and metric.value == pytest.approx(2 / 3)
+    assert metric.detail.count("(dominates)") == 1 and "@malo" in metric.detail
+
+
+def test_a_canned_run_has_a_season_verdict_per_genial_with_every_post(
+    run: RunRecord,
+) -> None:
+    assert {s.genial for s in run.seasons} == {"capucine", "malo"}
+    for season in run.seasons:
+        mine = [p for p in run.posts if p.genial == season.genial and p.post_id]
+        assert [p.post_id for p in season.posts] == [p.post_id for p in mine]
+    assert all(v.wait_next == 3 for v in run.verdicts)
+
+
+def test_a_feed_answer_must_hold_every_post() -> None:
+    from pydantic import ValidationError
+
+    from tests.simulation.bench.judge import POSTS_KEY, FeedAnswer
+
+    answer = {
+        "posts": [], "characters": [], "arcs": 0, "twists": 0, "continuity": 1, "why": "",
+    }  # fmt: skip
+    FeedAnswer.model_validate(answer, context={POSTS_KEY: 0})
+    with pytest.raises(ValidationError, match="every post"):
+        FeedAnswer.model_validate(answer, context={POSTS_KEY: 2})
+
+
+def test_judging_again_keeps_the_first_run_and_its_first_days(
+    run: RunRecord, tmp_path
+) -> None:  # type: ignore[no-untyped-def]
+    from tests.simulation.bench.__main__ import judge_again
+    from tests.simulation.bench.judge import first_days
+
+    folder = tmp_path / f"a-{run.key()}"
+    saved = run.save(folder).read_text()
+    lines = asyncio.run(judge_again(folder, 1, None, tmp_path))
+    assert lines[0].startswith("Dry run") and (folder / "run.json").read_text() == saved
+    short = first_days(run, 1)
+    assert short.days_run == 1 and {p.day for p in short.posts} == {0}
+    assert {v.post_id for v in short.verdicts} == {
+        p.post_id for p in short.posts if p.post_id
+    }
+    assert short.seasons == () and short.key() != run.key()
+
+
+def test_the_bench_holds_the_daily_limit_on_comments_between_genials(
+    run: RunRecord,
+) -> None:
+    from genai_social.agents.reasoning.banter import MAX_AGENT_COMMENTS_PER_DAY
+
+    by_genial = {c.comment_id: c for c in run.comments if c.by_genial}
+    made = Counter(
+        (c.author, c.day)
+        for c in by_genial.values()
+        if c.genial != c.author or (c.parent_id and c.parent_id in by_genial)
+    )
+    assert made and max(made.values()) <= MAX_AGENT_COMMENTS_PER_DAY
+
+
+def test_first_tries_count_plans_drafts_and_specs_only() -> None:
+    import logging
+
+    from tests.simulation.bench.sim import FirstTries
+
+    tries = FirstTries()
+    logger = logging.getLogger("test.first_tries")
+    logger.addHandler(tries)
+    for name, attempt in (
+        ("PostPlan", 1), ("PostPlan", 2), ("Carousel3", 1), ("ReplyBatch", 1),
+    ):  # fmt: skip
+        logger.warning("%s was invalid on attempt %d of %d%s", name, attempt, 3, "")
+    assert dict(tries.counts) == {"PostPlan": 1, "Carousel3": 1}

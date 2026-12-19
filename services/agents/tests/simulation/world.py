@@ -165,7 +165,7 @@ class SimPlatform:
                     post_id=post.post_id,
                     owner_id=post.persona_id,
                     owner_handle=self.handles[post.persona_id],
-                    caption=post.request.plan.topic,
+                    caption=post.request.caption,
                     comments=tuple(
                         sorted(
                             (c for c in self.comments if c.post_id == post.post_id),

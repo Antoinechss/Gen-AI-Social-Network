@@ -15,7 +15,14 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.llm.prices import Units, load_price_book
 from tests.simulation.bench.caching import Prompted
 from tests.simulation.bench.crowd_llm import CROWD_STEP, CrowdLine
-from tests.simulation.bench.judge import JUDGE_STEP, JudgeAnswer
+from tests.simulation.bench.judge import (
+    JUDGE_STEP,
+    POSTS_KEY,
+    SEASON_STEP,
+    FeedAnswer,
+    FeedPost,
+    JudgeAnswer,
+)
 from tests.simulation.bench.record import CostLine
 from tests.simulation.lab_llm import (
     CHARS_PER_TOKEN,
@@ -33,7 +40,7 @@ CHARACTER_STEP = "SpawnExpand"
 def category(step: str) -> str:
     if step == CROWD_STEP:
         return "crowd"
-    if step == JUDGE_STEP:
+    if step in (JUDGE_STEP, SEASON_STEP):
         return "judge"
     if step == CHARACTER_STEP:
         return "characters"
@@ -50,7 +57,13 @@ class BenchRecordingLLM(RecordingLLM):
         self.prompted: list[Prompted] = []
         self.answers: dict[type[BaseModel], BaseModel] = {
             JudgeAnswer: JudgeAnswer(
-                want_next=3, same_person=5, why="A canned verdict.", knows_returning=()
+                want_next=3,
+                same_person=5,
+                wait_next=3,
+                something_changes=False,
+                open_loop=False,
+                why="A canned verdict.",
+                knows_returning=(),
             )
         }
 
@@ -108,6 +121,21 @@ class BenchRecordingLLM(RecordingLLM):
             return output_type.model_validate(
                 {"text": f"A comment from the crowd ({n})."}
             )
+        if output_type is FeedAnswer:
+            self.recorded.append(Call(step, tier, profile, len(system) + len(prompt)))
+            count = int(str((validation_context or {}).get(POSTS_KEY, 0)))
+            feed = FeedAnswer(
+                posts=tuple(
+                    FeedPost(number=n, about=f"thing {n}", event="other", follows=False)
+                    for n in range(1, count + 1)
+                ),
+                characters=(),
+                arcs=0,
+                twists=0,
+                continuity=1,
+                why="A canned verdict.",
+            )
+            return output_type.model_validate(feed.model_dump())
         canned = self.answers.get(output_type)
         if canned is not None:
             self.recorded.append(Call(step, tier, profile, len(system) + len(prompt)))
