@@ -6,8 +6,9 @@ bundled (restart Metro with `npm start -- --clear` if a new file doesn't appear)
 
 - Blocks are square, wide (2:1) or tall (1:2) and crop from the centre, so keep the subject in
   the middle.
-- About 600 to 800 px on the long side and under 150 KB each: testers download them with every
-  update.
+- Under 150 KB each, since testers download them: 800x800 (square), 640x960 (portrait) or
+  1280 px wide (wide), as WebP.
 - 12 or more avoids showing the same picture twice at once.
-
-The `placeholder-*.png` files are stand-ins: delete them when the real set is in.
+- Named `<theme>-<nn>-<format>.webp`, for people; the app doesn't read the names.
+- Nothing with readable text, a logo, a look-alike of a real person, a face that reads as a
+  child, the same face twice, or broken hands or paws.
