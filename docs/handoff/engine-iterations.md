@@ -167,3 +167,14 @@ A first start of iteration 5 was stopped after two minutes to take these in (USD
 The season step now works out its own ambitions (work, people, city) before the season. The bench has a
 seventh genial, Noor, with about ten words a field. It is checked with `bench seasons`, then joins the
 finals.
+
+**The seven first seasons compared** (`bench seasons`, USD 0.46; means out of 5 from the judge): Salomé 4.2,
+Noor 3.6, Yanis 3.4, Ozan 3.4, Malo 3.2, Capucine 2.8, Elias 2.8. Noor's, from ten words a field, is the
+second best: a young vet fights to save an old man's dog while her boss hides his own mistake. No two share
+a Thursday dinner any more. But most goals are "get one person to say yes", which the judge calls generic
+for Elias and Capucine, and Elias had a colleague named Noor. The goal must now be bigger than one person's
+yes, and the other genials' names are taken. The owner raised the loop's budget to USD 35.
+
+The owner then added **boldness**: big, visual, surprising moments a stranger would stop for, believable for
+each genial. Ozan's false licence and Salomé's robot have the right tone; Elias's redesign and Capucine's job
+are too office-like. It is in the season rules and its reader, and scored by itself in the bench.

@@ -50,7 +50,7 @@ def test_the_seasons_are_written_and_compared_without_any_day() -> None:
         text = Path(out[-1]).read_text()
     assert "Nothing was paid" in out[0]
     assert "## yanis" in text and f"## {SHORT_FORM}" in text
-    assert f"| {SHORT_FORM} | 3 | 3 | 3 | 3 | 3 | 3.0 |" in text
+    assert f"| {SHORT_FORM} | 3 | 3 | 3 | 3 | 3 | 3 | 3.0 |" in text
 
 
 def test_the_same_seed_gives_the_same_crowd_and_another_does_not() -> None:
@@ -445,7 +445,7 @@ def test_a_feed_answer_must_hold_every_post() -> None:
 
     answer = {
         "posts": [], "characters": [], "arcs": 0, "twists": 0, "continuity": 1, "why": "",
-        "main_arc": "", "own": 1, "returning": [],
+        "main_arc": "", "own": 1, "boldness": 1, "returning": [],
     }  # fmt: skip
     FeedAnswer.model_validate(answer, context={POSTS_KEY: 0})
     with pytest.raises(ValidationError, match="every post"):
@@ -519,7 +519,7 @@ def test_what_a_post_is_about_is_never_only_a_person() -> None:
         post = {"number": 1, "about": about, "event": "win", "follows": False}
         odile = {"name": "Odile", "want": "", "flaw": ""}
         return {
-            "main_arc": "", "own": 1, "returning": [], "posts": [post | {"detour": False}],
+            "main_arc": "", "own": 1, "boldness": 1, "returning": [], "posts": [post | {"detour": False}],
             "characters": [odile], "arcs": 1, "twists": 0, "continuity": 1, "why": "",
         }  # fmt: skip
 

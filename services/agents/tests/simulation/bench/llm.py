@@ -136,6 +136,7 @@ class BenchRecordingLLM(RecordingLLM):
             feed = FeedAnswer(
                 main_arc="",
                 own=1,
+                boldness=1,
                 posts=tuple(
                     FeedPost(
                         number=n,
@@ -165,6 +166,7 @@ class BenchRecordingLLM(RecordingLLM):
                     own=3,
                     people=3,
                     turns=3,
+                    boldness=3,
                     same_as=(),
                     why="A canned verdict.",
                 )

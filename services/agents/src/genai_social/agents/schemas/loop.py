@@ -387,6 +387,12 @@ class SeasonRead(BaseModel):
     thin: str = Field(
         default="", description="Below 4: what makes it small, in one sentence."
     )
+    bold: int = Field(
+        default=5, ge=1, le=5, description="How bold its events are to look at."
+    )
+    flat: str = Field(
+        default="", description="Below 4: what makes them flat, in one sentence."
+    )
     occasion: str = Field(
         default="", description="The occasion most events turn around, or empty."
     )

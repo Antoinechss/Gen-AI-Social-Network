@@ -198,6 +198,7 @@ def story_metrics(
     events = _share([v.something_changes for v in verdicts if v.post_id not in beside])
     strange = [v.cold for v in verdicts if v.cold is not None]
     own = [s.own for s in seasons if s.own is not None]
+    bold = [s.boldness for s in seasons if s.boldness is not None]
     loops = _share([v.open_loop for v in verdicts])
     follows = _share([p.follows for s in seasons for p in s.posts])
     fixed = {s.genial: fixation(s) for s in seasons}
@@ -243,6 +244,15 @@ def story_metrics(
                 f"@{s.genial} ({s.own}/5): {s.main_arc or 'none'}"
                 for s in seasons
                 if s.own is not None
+            ),
+        ),
+        Metric(
+            "boldness",
+            "Moments a stranger would stop for (judge, 1-5)",
+            _mean(bold),
+            "higher",
+            detail=", ".join(
+                f"@{s.genial} {s.boldness}" for s in seasons if s.boldness is not None
             ),
         ),
         Metric(
