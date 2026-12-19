@@ -136,6 +136,15 @@ def test_a_canned_run_records_posts_people_nudges_and_verdicts(run: RunRecord) -
     assert run.claims and run.key() == "seed7-2d-capucine-malo"
 
 
+def test_a_run_says_which_season_was_picked(run: RunRecord) -> None:
+    picked = {
+        day.genial
+        for day in run.day_records
+        if any(c.startswith("season_pick: ") for c in day.checks)
+    }
+    assert picked == {"capucine", "malo"}
+
+
 def test_a_record_reads_back(run: RunRecord, tmp_path) -> None:  # type: ignore[no-untyped-def]
     run.save(tmp_path)
     assert load_record(tmp_path) == run
