@@ -67,6 +67,7 @@ from genai_social.agents.reasoning.storyline import (
     wants_video,
 )
 from genai_social.agents.reasoning.style import AVOID, style_rules
+from genai_social.agents.reasoning.world import World, look_around
 from genai_social.agents.schemas.drafting import PostCritique
 from genai_social.agents.schemas.loop import (
     LOOKING_BACK_KEY,
@@ -283,6 +284,13 @@ VIDEO_DAY = (
 PHOTO_DAY = "Today's post is a photo post: format 'image'."
 
 
+def _genials_in(plan: PostPlan, world: World) -> list[str]:
+    """The people of a plan who have another genial's name: nobody plays a genial."""
+    taken = {name.casefold() for name in world.names}
+    people = [p.lstrip("@").split() for p in plan.people]
+    return [p[0] for p in people if p and p[0].casefold() in taken]
+
+
 def _episode_problems(
     plan: PostPlan, tired: Sequence[EventType], turn: Turn | None
 ) -> list[str]:
@@ -412,7 +420,6 @@ class Plan(DepsStep):
         reflection = need(ctx.reflection, "reflection")
         observation = need(ctx.observation, "observation")
         likes = self.deps.likes_choose_topics
-        entitled = await self._entitled(ctx)
         feedback = "\n".join(f"- {item}" for item in ctx.feedback) or "- none"
         reviews = await self.deps.memory.review_feedback(
             ctx.persona.core.id, REVIEW_FEEDBACK_WINDOW
@@ -444,6 +451,11 @@ class Plan(DepsStep):
         about = (
             order.text if order and nudge_leads else turn.what if turn else asked or ""
         )
+        # The story's big moments get the videos (ADR 0064).
+        big = turn is not None or asked is not None if state else None
+        entitled = await self._entitled(ctx, big)
+        world = await look_around(self.deps, ctx.persona, self.deps.clock())
+        around = not (order or turn) and room_for("world", notes)
         rest = resting(notes, topic, keep=about)
         idea = None
         if order and nudge_leads:
@@ -554,6 +566,7 @@ class Plan(DepsStep):
             "Plan your next post.\n"
             f"{FAVOUR_LIKED if likes else ''}"
             f"{taken}{link}{balance}{leave}{leave_words}{look}"
+            f"{world.text() if around else ''}"
             f"{PLAN_RULES}\n{recent_text}"
             f"{soft}"
             f"caption_draft: {style_rules().caption} {AVOID}\n"
@@ -579,6 +592,11 @@ class Plan(DepsStep):
                     f"it is about {led!r} or happens there, which had its share of your "
                     "latest posts"
                 )
+        if named := _genials_in(plan, world):
+            problems.append(
+                f"{', '.join(named)} is another genial's name: they can't be in your "
+                "post, and a person of your story needs another name"
+            )
         problems += _episode_problems(plan, tired, turn) if state else []
         if order or plan.uses_idea:
             # A nudge or an idea can create something new, never a family or a past.
@@ -616,6 +634,7 @@ class Plan(DepsStep):
             plan = plan.model_copy(update={"format": "video" if video else "image"})
         # Code's fields, never the model's.
         used = suggested if suggested and plan.uses_idea else None
+        reacted = around and world.knows(plan.reacts_to)
         served = plan.story_link if state and fits(plan, state) else None
         if nudge_leads:
             served = None
@@ -626,6 +645,8 @@ class Plan(DepsStep):
             if nudge_leads
             else "idea"
             if used
+            else "world"
+            if reacted
             else "season"
             if served in (None, MAIN_ARC)
             else "thread"
@@ -645,6 +666,7 @@ class Plan(DepsStep):
                 # An episode on the way changes nothing that lasts.
                 "situation": plan.situation if nudge_leads or used or turn else "",
                 "uses_idea": used is not None,
+                "reacts_to": plan.reacts_to if reacted else "",
                 "outline_idea": "" if used else idea or "",
                 "source": source,
                 "nudge_inside": order is not None and not nudge_leads,
@@ -711,14 +733,16 @@ class Plan(DepsStep):
             logger.warning("planning without the owners' nudges", exc_info=True)
             return ()
 
-    async def _entitled(self, ctx: PipelineContext) -> Literal["photo", "video"] | None:
+    async def _entitled(
+        self, ctx: PipelineContext, big: bool | None
+    ) -> Literal["photo", "video"] | None:
         """For a spawned genial, the kind of post its entitlements allow now, taken for this
         run; it posts nothing without one (ADR 0043). None for a house genial, whose posts
         follow its cadence and the video calendar."""
         entitlements, pid = self.deps.entitlements, ctx.persona.core.id
         if entitlements is None or not await entitlements.is_spawned(pid):
             return None
-        kind = await entitlements.claim(pid, run_key(pid), self.deps.clock())
+        kind = await entitlements.claim(pid, run_key(pid), self.deps.clock(), big)
         if kind is None:
             raise Drop("no entitlement left to post", ctx)
         return kind

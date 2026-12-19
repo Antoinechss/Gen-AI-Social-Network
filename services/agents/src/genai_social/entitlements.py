@@ -110,17 +110,21 @@ def week_of(valid_from: datetime, now: datetime) -> tuple[datetime, datetime]:
     return start, start + WEEK
 
 
-def choose(lines: Sequence[Line]) -> Line | None:
+def choose(lines: Sequence[Line], big: bool | None = None) -> Line | None:
     """The line the next post is taken from. A Sparks credit first (it was paid for to be
-    posted soon); then a video if the week's videos left are at least as many as its photos
-    (so the videos are not all left for the end), else a photo."""
+    posted soon). Then a big moment of the story gets a video if one is left this week, and
+    any other post only once more videos than photos are left, so that the videos are not all
+    left for the end (ADR 0064). Without a story (`big` is None), a video as soon as as many
+    are left."""
     open_lines = [line for line in lines if line.left > 0]
     credits = [line for line in open_lines if not line.weekly]
     if credits:
         return min(credits, key=lambda line: (line.kind != "video", str(line.id)))
     weekly = [line for line in open_lines if line.weekly]
     left = {k: sum(line.left for line in weekly if line.kind == k) for k in KINDS}
-    first: Kind = "video" if left["video"] >= left["photo"] else "photo"
+    spare = left["video"] - left["photo"]
+    video = spare > 0 if big is False else big or spare >= 0
+    first: Kind = "video" if video else "photo"
     for kind in (first, "photo" if first == "video" else "video"):
         of_kind = [line for line in weekly if line.kind == kind]
         if of_kind:

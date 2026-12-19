@@ -5,6 +5,7 @@ of that time comes from it."""
 
 import json
 import logging
+from collections.abc import Sequence
 from datetime import date
 
 from genai_social.agents.reasoning.own_life import LIFE_LINE
@@ -16,6 +17,7 @@ from genai_social.agents.reasoning.storyline import (
     season_problems,
     story_view,
 )
+from genai_social.agents.reasoning.world import look_around
 from genai_social.agents.schemas.memory import (
     NewRelationship,
     SeasonDraft,
@@ -52,7 +54,9 @@ SEASON_RULES = (
 )
 
 
-def season_prompt(persona: Persona, state: StoryState, today: date) -> str:
+def season_prompt(
+    persona: Persona, state: StoryState, today: date, taken: Sequence[str] = ()
+) -> str:
     story = json.dumps(story_view(state), ensure_ascii=False)
     goals = json.dumps(list(persona.core.goals), ensure_ascii=False)
     if state.bent:
@@ -83,6 +87,12 @@ def season_prompt(persona: Persona, state: StoryState, today: date) -> str:
             if ideas != "[]"
             else ""
         )
+        + (
+            "Names of other genials, which nobody in your cast can have: "
+            f"{json.dumps(list(taken), ensure_ascii=False)}\n"
+            if taken
+            else ""
+        )
         + f"Your story so far (JSON): {story}"
     )
 
@@ -92,7 +102,8 @@ async def write_season(
 ) -> StoryState:
     """The story with the season the genial wrote. One that only repeats its character
     file, or that has one tone, is written again once."""
-    prompt = season_prompt(persona, state, today)
+    taken = (await look_around(deps, persona, deps.clock())).names
+    prompt = season_prompt(persona, state, today, taken)
 
     async def write(extra: str = "") -> SeasonDraft:
         return await deps.llm.generate(
@@ -105,7 +116,7 @@ async def write_season(
         )
 
     draft = await write()
-    if problems := season_problems(draft, persona):
+    if problems := season_problems(draft, persona, taken):
         reason = "; ".join(problems)
         await record_failure(
             deps, persona.core.id, SEASON_STEP, reason, model="frontier"

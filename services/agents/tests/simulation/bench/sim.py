@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
@@ -37,6 +38,26 @@ POST_HOURS = (9, 13)
 FORMATS = ("photo", "video")
 ENGAGEMENT_HOURS = (11, 15, 19)
 POST_WAIT_S = 900.0
+
+
+class DayEntitlements(LabEntitlements):
+    """A photo and a video a day, as on the biggest plan. A big moment of the story gets the
+    day's video, whichever slot it is in (ADR 0064); else the photo goes first."""
+
+    def __init__(self, formats: Sequence[str]) -> None:
+        super().__init__(formats)
+        self.days: dict[tuple[UUID, date], list[str]] = {}
+        self.last: dict[UUID, str] = {}
+
+    def kind(
+        self, persona_id: UUID, run_key: str, now: datetime, big: bool | None
+    ) -> Literal["photo", "video"]:
+        left = self.days.setdefault((persona_id, now.date()), list(self.formats))
+        if not left:
+            return "photo"
+        wanted = left.pop(left.index("video") if big and "video" in left else 0)
+        self.last[persona_id] = wanted
+        return "video" if wanted == "video" else "photo"
 
 
 @dataclass
@@ -189,6 +210,7 @@ class BenchSimulation(Simulation):
         self.human: list[Written] = []
         self.refused = FirstTries()
         costs = BenchCosts()
+        self.formats = DayEntitlements(FORMATS)
         self.failures: list[str] = []
         self.days_by: dict[str, list[Day]] = {p.core.handle: [] for p in personas}
         self.day_count = 0
@@ -206,7 +228,7 @@ class BenchSimulation(Simulation):
             llm=CountedLLM(llm, costs, clock),
             costs=costs,
             nudges=self.nudges,
-            entitlements=LabEntitlements(FORMATS).port,
+            entitlements=self.formats.port,
             clock=clock,
             post_wait_s=POST_WAIT_S,
         )
@@ -278,7 +300,7 @@ class BenchSimulation(Simulation):
                 day,
                 POST_HOURS[slot],
                 slot,
-                FORMATS[slot],
+                self.formats.last.get(persona.core.id, FORMATS[slot]),
                 status.outcome,
                 status.reason,
                 post,

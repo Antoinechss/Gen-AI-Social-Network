@@ -126,9 +126,15 @@ def stage_of(turns: Sequence[Turn]) -> ArcStage:
     return "resolution" if left == 0 else "turn" if left == 1 else "build"
 
 
-def season_problems(draft: SeasonDraft, persona: Persona) -> list[str]:
-    """Why a season should be written again, once."""
+def season_problems(
+    draft: SeasonDraft, persona: Persona, taken: Sequence[str] = ()
+) -> list[str]:
+    """Why a season should be written again, once. `taken` is other genials' names."""
     problems: list[str] = []
+    if both := [
+        c.name for c in draft.cast if any(same_person(c.name, t) for t in taken)
+    ]:
+        problems.append(f"{', '.join(both)} is another genial's name: choose another")
     if any(overlap(draft.goal, goal) >= COPIED for goal in persona.core.goals):
         problems.append(
             "the goal only says again a goal of your character file: that is your "

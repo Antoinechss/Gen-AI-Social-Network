@@ -68,3 +68,7 @@ share of the most common type of event.
   judge decides them again from the post alone, so the two can differ.
 - A turn of the season may also change the genial's situation, and doesn't restart the season: it was
   planned. Only a change from outside does.
+- A genial's plan sees the others' posts except when a nudge or a turn leads the post: those already
+  have their event.
+- The bench still gives each genial one photo and one video a day, but a turn now takes the day's
+  video even in the 9:00 slot.
