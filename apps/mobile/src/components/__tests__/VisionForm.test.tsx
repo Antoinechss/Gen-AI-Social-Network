@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import { VISION_TIMEOUT_MS } from '@/api/hooks/vision';
+import { queryKeys } from '@/api/queryKeys';
 import { SAVE_DELAY_MS, SpawnForm } from '@/components/spawn/SpawnForm';
 import { EMPTY_DRAFT, type SpawnDraft } from '@/lib/spawn/draft';
 import { loadDraft } from '@/lib/spawn/draftStore';
@@ -81,7 +82,11 @@ const press = async (name: string) => {
 };
 
 async function open(initial: SpawnDraft = EMPTY_DRAFT) {
-  const Wrapper = wrapperFor(createTestQueryClient());
+  const client = createTestQueryClient();
+  // The account is already read (no consent field: the phone's copy counts), so the microphone
+  // starts at the press: a response read under fake timers would never finish.
+  client.setQueryData(queryKeys.me, {});
+  const Wrapper = wrapperFor(client);
   await render(
     <Wrapper>
       <SpawnForm initial={initial} onSubmit={submitted} onNotSpawner={notSpawner} />

@@ -2,8 +2,8 @@ import * as SecureStore from 'expo-secure-store';
 
 /**
  * The person's agreement that AI providers read what they write or say (comment, nudge, spawn,
- * voice note). Asked once per account, before the first of those, and kept on this phone with
- * its date: the API has nowhere to store it yet.
+ * voice note). Asked before the first of those. The account keeps it (`Me.ai_consent`); this
+ * phone's copy stands in for a server too old to say, and is never sent up by itself.
  */
 export const AI_CONSENT_TEXT =
   'Genials uses AI providers (Anthropic, fal) to turn what you write or say into your genials’ content.';
@@ -21,6 +21,11 @@ export function hasAiConsent(owner: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Withdrawn, here or on another device: the phone's copy goes. */
+export function clearAiConsent(owner: string): void {
+  void SecureStore.deleteItemAsync(keyFor(owner))?.catch(() => undefined);
 }
 
 /** The action the sheet is asking about: one at a time, gone once the sheet is. */

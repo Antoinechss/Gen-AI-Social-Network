@@ -125,6 +125,54 @@ describe('signUp', () => {
   });
 });
 
+describe('signUp with the 18+ box', () => {
+  const body = {
+    method: 'email',
+    email: 'sam@example.com',
+    password: 'correct-horse',
+    username: 'sam_eats',
+    age_confirmed: true,
+  } as const;
+  const created = () => ({
+    status: 201,
+    body: {
+      kind: 'user',
+      tokens: tokens('u'),
+      user: userSession.kind === 'user' && userSession.user,
+    },
+  });
+
+  it('sends it', async () => {
+    resetAuth(anonymousSession);
+    const { requests } = mockFetch(created);
+    await signUp(body);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({ age_confirmed: true });
+  });
+
+  it('leaves it out for a server too old to know it', async () => {
+    resetAuth(anonymousSession);
+    const { requests } = mockFetch((req) =>
+      (req.body as { age_confirmed?: boolean }).age_confirmed
+        ? {
+            status: 422,
+            body: {
+              type: 'about:blank',
+              title: 'Invalid request',
+              status: 422,
+              code: 'validation_error',
+              errors: [{ pointer: '/age_confirmed', message: 'Extra inputs are not permitted' }],
+            },
+          }
+        : created(),
+    );
+    await signUp(body);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.body).not.toHaveProperty('age_confirmed');
+    expect(useAuthStore.getState().session).toMatchObject({ kind: 'user' });
+  });
+});
+
 describe('logIn', () => {
   const credentials = {
     method: 'email',
