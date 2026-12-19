@@ -178,3 +178,15 @@ yes, and the other genials' names are taken. The owner raised the loop's budget 
 The owner then added **boldness**: big, visual, surprising moments a stranger would stop for, believable for
 each genial. Ozan's false licence and Salomé's robot have the right tone; Elias's redesign and Capucine's job
 are too office-like. It is in the season rules and its reader, and scored by itself in the bench.
+
+**The seven seasons again, with boldness** (USD 0.50; mean without boldness, then boldness): Capucine 4.0 and 4,
+Salomé 4.0 and 4, Noor 3.6 and 5, Malo 3.4 and 4, Yanis 3.2 and 3, Ozan 2.6 and 3, Elias 2.6 and 3. The events
+are far more visual, but Elias is not stronger, so iteration 5 waits:
+
+- He was sent back for living "the same situation" as a cliff house: the small model compares badly, and
+  the last version was kept even when an earlier one was better.
+- Yanis, Ozan, Elias and Noor all gather a crowd on one night, and it cheers.
+- His stakes are a job. The story doesn't depend on who he is.
+
+The better model now reads the seasons, the best of three is kept, the genial's character has to cause the
+turns, and one crowd at most.

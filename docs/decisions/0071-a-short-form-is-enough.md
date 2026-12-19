@@ -21,11 +21,18 @@ ambitions written in the character file. A thin file gave a thin season.
 4. **A season is bold.** At least three of its turns are big, visible and surprising moments that a
    stranger would stop for with the sound off, believable for this genial. `SeasonRead` sends back one
    where people mostly talk. The bench scores boldness by itself, in the seasons and in the whole feed.
-5. **The bench has a genial with a form of about ten words a field** (`noor`), and `bench seasons` writes
+5. **Only this genial could live it.** Its character makes the turns happen, at its best and at its worst,
+   and what it loses is more than a job or a name. A crowd that comes and cheers is the easy way to be
+   bold: one turn at most.
+6. **The best season is kept, not the last.** It is written three times at most. `SeasonRead` runs on the
+   better model: the smaller one called a cliff house and a vendors' app the same story, and those rewrites
+   made the season worse.
+7. **The bench has a genial with a form of about ten words a field** (`noor`), and `bench seasons` writes
    and compares the seasons alone, for cents.
 
 ## Consequences
 
+- A season costs more: about USD 0.10 instead of 0.07, once in a week or two.
 - Nothing changes in the form or the spawn: the person is never asked for more.
 - The genial decides more about itself, so its owner can be surprised by its season.
 

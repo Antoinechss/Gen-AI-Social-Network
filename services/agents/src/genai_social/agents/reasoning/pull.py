@@ -87,18 +87,48 @@ async def read_plan(
         return None
 
 
-async def season_problem(
+SEASON_QUESTIONS = (
+    "This is the story an account will tell for two weeks, with who the person is. Answer in "
+    "this order.\n"
+    "- world: which world the goal is in.\n"
+    "- score: how much it is theirs. 1 = anyone could have this story, 3 = it fits anyone "
+    "who does the same work, 4 = the goal and who is against it come from what they do, and "
+    "the events from how they are, 5 = it could only happen to them.\n"
+    "- size: how big it is. 1 = a chore or a habit, 3 = a step up, a job or a name to lose, "
+    "or one person who has to say yes, pick them or approve them, 4 = they or someone who "
+    "counts on them lose something for good, and a stranger feels it, 5 = you have to know "
+    "how it ends.\n"
+    "- bold: its events to look at. 1 = people talking, working or waiting, 3 = one scene "
+    "worth a stop, 4 = most are big and surprising, 5 = each one would stop a stranger with "
+    "the sound off. A crowd that comes and cheers is no surprise, and something nobody would "
+    "believe of this person is 2 at most.\n"
+    "- occasion: the one occasion most events turn around, if any (one that comes back every "
+    "week is one occasion), and on_occasion: how many events prepare it, happen at it or are "
+    "about it.\n"
+    "- same_as: the numbers of the other accounts' stories that are the same story. Tell each "
+    "one in one line without its names, its jobs and its places: it is the same only if that "
+    "line is the same. The same trade, city, theme or sort of obstacle is not enough, and "
+    "most of the time there is none.\n"
+)
+
+
+async def read_season(
     deps: PipelineDeps,
     persona: Persona,
     draft: SeasonDraft,
     others: Sequence[str] = (),
-) -> str | None:
-    """Why the season isn't this genial's own: a product engineer whose only ambitions were
-    private got a season about a neighbours' dinner, twice, while another genial had one
-    about his dinners. `others` is what the other genials' seasons are about. None if it is
-    its own, or if the reader fails."""
+) -> SeasonRead | None:
+    """A new season as an editor reads it. `others` is what the other genials' seasons are
+    about. A season is written once in a week or two and every post comes from it: the better
+    model reads it, as the smaller one found the same story in a cliff house and an app.
+    None if the reader fails."""
+    core = persona.core
     season = {
-        "what_they_do": persona.core.niche,
+        "person": {
+            "does": core.niche,
+            "bio": core.bio,
+            "character": list(core.personality_traits),
+        },
         "goal": draft.goal,
         "obstacle": draft.obstacle,
         "stakes": draft.stakes,
@@ -107,43 +137,34 @@ async def season_problem(
         "stories_of_other_accounts": dict(enumerate(others, start=1)),
     }
     try:
-        read = await deps.llm.generate(
+        return await deps.llm.generate(
             persona=persona,
             step="SeasonRead",
-            tier="mid",
+            tier="frontier",
             system=STRANGER,
-            prompt=(
-                "This is the story an account will tell for two weeks, with what the person "
-                "does. Say which world the goal is in. Then the score: 1 = anyone could "
-                "have this goal, whatever they do, 3 = what they do is only where it "
-                "happens, or is named in passing, 4 = the goal, who is against it and most "
-                "events come from what they do, 5 = nobody who does something else could "
-                "have it. Then how big it is for this person: 1 = a chore or a habit, 3 = a "
-                "step up, or one person who has to say yes, pick them or approve them, 4 = "
-                "strangers would talk about it, and their place, their name, their living or "
-                "someone they need is at risk, and the events change their life, 5 = you "
-                "have to know how it ends. Then how bold its events are to look at: 1 = "
-                "people talking, working or waiting, 3 = one scene worth a stop, 4 = most "
-                "events are big, surprising and seen by others, 5 = each one would stop a "
-                "stranger with the sound off. Something nobody would believe of this "
-                "person is 2 at most. Then the one occasion most events turn around, if any (one that "
-                "comes back every week is one occasion), and how many events prepare it, "
-                "happen at it or are about it. Then the numbers of the other accounts' "
-                "stories with the same core situation: the same sort of goal, occasion or "
-                "trouble, even with other people, in another city or for another reason. "
-                "The same trade alone, or a theme such as trust or money, is not enough.\n"
-                f"{json.dumps(season, ensure_ascii=False)}"
-            ),
+            prompt=f"{SEASON_QUESTIONS}{json.dumps(season, ensure_ascii=False)}",
             output_type=SeasonRead,
         )
     except Exception:
         logger.warning("season not read", exc_info=True)
         return None
+
+
+def worth(read: SeasonRead | None) -> int:
+    """How good a season is, to keep the best of those that were written."""
+    return read.score + read.size + read.bold if read else 0
+
+
+def season_doubts(read: SeasonRead | None, others: Sequence[str] = ()) -> list[str]:
+    """Why a season should be written again: it isn't this genial's own (a product engineer
+    got a neighbours' dinner, twice), it is small or flat, or another genial is living it."""
+    if read is None:
+        return []
     problems: list[str] = []
     if read.score < PULL_ENOUGH:
         problems.append(
-            f"the goal is in another world than what you do ({read.world or 'unclear'}): "
-            "someone who does something else could have this season"
+            f"someone else could have this season ({read.world or 'unclear'}): it has to "
+            "come from what you do and how you are"
         )
     if read.size < PULL_ENOUGH:
         why = " ".join(read.thin.split()) or "little can be won or lost"
@@ -161,7 +182,7 @@ async def season_problem(
             f"another genial is living the same situation ({'; '.join(same)}): have "
             "another sort of goal, occasion and trouble, not the same with other people"
         )
-    return "; ".join(problems) or None
+    return problems
 
 
 def pull_problem(read: PlanPull | None) -> str | None:

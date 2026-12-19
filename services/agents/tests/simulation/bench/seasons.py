@@ -64,7 +64,8 @@ class Richness(BaseModel):
         "that nobody would believe of this person counts against it.",
     )
     same_as: tuple[int, ...] = Field(
-        description="Numbers of the plans with the same core situation."
+        description="Numbers of the plans that are the same story: told in one line "
+        "without names, jobs and places, it is the same line."
     )
     why: str = Field(max_length=400, description="One or two plain sentences.")
 
@@ -126,7 +127,13 @@ async def compare(
     plans = [
         {
             "number": number,
-            "person": {"name": p.core.display_name, "does": p.core.niche},
+            "person": {
+                "name": p.core.display_name,
+                "does": p.core.niche,
+                "bio": p.core.bio,
+                "character": list(p.core.personality_traits),
+                "city": p.core.location.city if p.core.location else "",
+            },
             "plan": season_view(made[p.core.handle]),
         }
         for number, p in enumerate(personas, start=1)

@@ -10,7 +10,7 @@ from datetime import date
 
 from genai_social.agents.reasoning.own_life import LIFE_LINE
 from genai_social.agents.reasoning.ports import PipelineDeps, StoryStore
-from genai_social.agents.reasoning.pull import season_problem
+from genai_social.agents.reasoning.pull import read_season, season_doubts, worth
 from genai_social.agents.reasoning.steps import persona_system_prompt, record_failure
 from genai_social.agents.reasoning.storyline import (
     SIMPLE_STORY,
@@ -30,6 +30,8 @@ from genai_social.agents.schemas.persona import Persona
 logger = logging.getLogger(__name__)
 
 SEASON_STEP = "season"
+MAX_SEASONS = 3
+"""Times a season is written at most."""
 OTHERS_SEASONS = 30
 """The most seasons of other genials a season is compared with, the newest first."""
 OTHERS_NAMES = 60
@@ -51,15 +53,19 @@ SEASON_RULES = (
     "those go in second. Someone who knows your "
     "character file recognises you in it at once, and nobody else could have this season. "
     "It is the biggest thing someone in your situation could really do, start, save, break "
-    "or bring to light in these weeks, not the next step up: people who have never met you "
-    "would talk about it. One person's yes, a job title, a vote or an approval is a step on "
+    "or bring to light in these weeks, not the next step up: a stranger would retell it to "
+    "a friend. One person's yes, a job title, a vote or an approval is a step on "
     "the way, never the goal. You could fail at it within weeks, and someone can prevent it. Never repeat the "
     "file's words, nor its goals: this is what happens to you because of them. Anyone "
     "understands it, without knowing your trade: it is about people.\n"
     "- obstacle: a person from that world who wants something else, with reasons that make "
     "sense to them.\n"
-    "- stakes: what losing costs you in your real days: your place in that world, a "
-    "person, your money, your good name. Never an object or a plan.\n"
+    "- stakes: what losing takes for good, from you and from someone who counts on you. A "
+    "stranger feels it. Your job, your money or your good name alone is not enough. Never "
+    "an object or a plan.\n"
+    "- Your character makes it happen: what is best in you gets you into it, and what is "
+    "worst in you makes it go wrong. With someone else in your place, in the same job, "
+    "these turns would not happen. It shows in what you do, and is never named.\n"
     "- Someone in it doesn't know something that would change everything between you, and "
     "followers do.\n"
     "- second: what goes on in your private life meanwhile, with someone close to you. It "
@@ -84,7 +90,8 @@ SEASON_RULES = (
     "react with their whole body, and you risked something to get there. Follow what "
     "someone like you would dare on their boldest day, and what could really go wrong. A "
     "talk, a meeting, a message or a decision behind a desk is never the moment itself: "
-    "show where it leads.\n"
+    "show where it leads. Bold isn't many people: a crowd that comes, watches or cheers is "
+    "the easy way, and one turn at most has it.\n"
     "- The scale is real life: nobody dies, and nothing could only happen in a film.\n"
     "- The goal is never to prepare, finish or keep one thing: every post would be about "
     "that thing. It is something between you and people.\n"
@@ -191,8 +198,8 @@ async def write_season(
     deps: PipelineDeps, persona: Persona, state: StoryState, today: date
 ) -> StoryState:
     """The story with the season the genial wrote. One that only repeats its character
-    file, that has one tone, that isn't about what it does, or that another genial is living
-    is written again, once more if a reader still finds it so, then kept."""
+    file, that has one tone, that isn't its own, or that another genial is living is written
+    again, at most twice. Then the best of them is kept, not the last: a rewrite can be worse."""
     taken = (await look_around(deps, persona, deps.clock())).names
     names, others = await _others_seasons(deps, persona, state)
     prompt = season_prompt(persona, state, today, (*taken, *names), others)
@@ -207,24 +214,27 @@ async def write_season(
             output_type=SeasonDraft,
         )
 
-    async def again(draft: SeasonDraft, problems: Sequence[str]) -> SeasonDraft:
+    async def judged(draft: SeasonDraft) -> tuple[list[str], int]:
+        """What is wrong with it, and how good it is."""
+        read = await read_season(deps, persona, draft, others)
+        problems = season_problems(draft, persona, taken)
+        return problems + season_doubts(read, others), worth(read)
+
+    tries: list[tuple[int, int, SeasonDraft]] = []
+    extra = ""
+    for left in range(MAX_SEASONS - 1, -1, -1):
+        draft = await write(extra)
+        problems, good = await judged(draft)
+        tries.append((-len(problems), good, draft))
+        if not problems or not left:
+            break
         reason = "; ".join(problems)
         await record_failure(
             deps, persona.core.id, SEASON_STEP, reason, model="frontier"
         )
-        return await write(
-            f"\nYour last try (JSON): {draft.model_dump_json()}\nIt was refused: {reason}"
-        )
-
-    draft = await write()
-    problems = season_problems(draft, persona, taken)
-    if doubt := await season_problem(deps, persona, draft, others):
-        problems.append(doubt)
-    if problems:
-        draft = await again(draft, problems)
-        if doubt := await season_problem(deps, persona, draft, others):
-            draft = await again(draft, [doubt])
-    return open_season(state, draft, today)
+        extra = f"\nYour last try (JSON): {draft.model_dump_json()}\nIt was refused: {reason}"
+    best = max(tries, key=lambda t: (t[1] + 2 * t[0], t[1]))[2]
+    return open_season(state, best, today)
 
 
 async def open_and_save(
