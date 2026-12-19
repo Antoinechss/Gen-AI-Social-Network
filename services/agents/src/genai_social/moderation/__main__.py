@@ -11,6 +11,8 @@ def main() -> None:
     logging.basicConfig(
         level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s"
     )
+    # Voice notes also log how long each model took.
+    logging.getLogger("genai_social.vision").setLevel(logging.INFO)
     uvicorn.run(
         "genai_social.moderation.server:create_configured_app",
         factory=True,

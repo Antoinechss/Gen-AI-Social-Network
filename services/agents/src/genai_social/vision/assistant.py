@@ -4,6 +4,7 @@ then code that keeps only what the form can take."""
 import json
 import logging
 import re
+import time
 from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
@@ -158,12 +159,14 @@ class HaikuVisionAssistant:
             raise BudgetExceeded(
                 f"voice notes: {today} today, the limit is {self._max_calls}"
             )
+        started = time.monotonic()
         try:
             heard = (await self._transcriber.transcribe(audio, content_type)).strip()
         except (BudgetExceeded, TransientError, StepFailed) as exc:
             # The transcriber's errors are safe to log: see its module.
             logger.warning("voice notes: transcription failed: %s", exc)
             raise
+        transcribed = time.monotonic()
         if len(re.findall(r"\w+", heard)) < MIN_WORDS:
             raise NoSpeech
         transcript = heard[:MAX_TRANSCRIPT]
@@ -185,6 +188,12 @@ class HaikuVisionAssistant:
                 "voice notes: the fields weren't written: %s", _model_reason(exc)
             )
             raise
+        # Times only, never a word of the note.
+        logger.info(
+            "voice notes: Whisper took %.1f s, Haiku %.1f s",
+            transcribed - started,
+            time.monotonic() - transcribed,
+        )
         return VisionAnswer(
             transcript=transcript, suggestions=suggestions(fields, self._limits)
         )

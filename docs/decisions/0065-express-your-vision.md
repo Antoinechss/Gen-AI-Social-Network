@@ -40,9 +40,11 @@ who couldn't use the answer can spend money. 5 notes an account in 24 hours, cou
 comes back. Over everyone, `GENAI_VISION_DAILY_CALLS` (50) a day, and every call counts in the
 agents' global daily budget (`GENAI_DAILY_BUDGET_EUR`), not in the spawn pool: there is no spawn yet.
 
-**Price.** Anthropic's is in `prices.toml`. fal gives no rate for Whisper's A100 compute seconds, so
-`prices.toml` counts USD 0.01 a note: a ceiling (8 s at fal's listed H100 rate), not fal's price. It
-over-counts until the owner reads the real figure in the fal dashboard.
+**Price.** Anthropic's is in `prices.toml`. fal gives no rate for Whisper's A100 compute seconds. The
+first real note (20 s, 2026-12-19) showed USD 0.00 in the fal dashboard, under half a cent once
+rounded, and cost USD 0.0002 of Claude. From 2026-12-20 `prices.toml` counts USD 0.003 a note for
+Whisper, the owner's figure (0.01 before). That note took 10.6 s: Whisper 7.3 s, Haiku 3.2 s. The
+moderation server logs the split for every note.
 
 **Off until turned on.** `API_VISION_BACKEND=off` (the default) answers `503 vision_unavailable`.
 On needs the moderation service, `FAL_KEY` and `ANTHROPIC_API_KEY`.
