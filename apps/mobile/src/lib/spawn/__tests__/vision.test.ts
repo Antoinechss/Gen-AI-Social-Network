@@ -1,5 +1,5 @@
 import { EMPTY_DRAFT } from '../draft';
-import { applyVision, clock, levelOf, visionAvailable } from '../vision';
+import { applyVision, clock, levelOf, usesLeftText, visionAvailable } from '../vision';
 
 it('is offered only against the mock, never to a build on the real server', () => {
   expect(visionAvailable('prism')).toBe(true);
@@ -22,9 +22,22 @@ it('remembers what was typed across two recordings', () => {
 });
 
 it('leaves out a city the form does not know, and cuts long text to the field', () => {
-  const { draft } = applyVision(EMPTY_DRAFT, { city: 'Atlantis', voice: 'a'.repeat(200) });
+  const { draft } = applyVision(EMPTY_DRAFT, { city: 'Nowhereville', voice: 'a'.repeat(200) });
   expect(draft.city).toBeNull();
   expect(draft.voice).toHaveLength(80);
+});
+
+it('finds the list’s city for what was said', () => {
+  const city = (said: string) => applyVision(EMPTY_DRAFT, { city: said }).draft.city;
+  expect(city('Tokyo, Japan')).toBe('Tokyo, Japan');
+  expect(city('tokyo')).toBe('Tokyo, Japan');
+  expect(city('Tok')).toBeNull();
+});
+
+it('speaks of the day’s notes only when two or fewer are left', () => {
+  expect(usesLeftText(3)).toBeNull();
+  expect(usesLeftText(2)).toBe('2 voice notes left today.');
+  expect(usesLeftText(0)).toBe('No voice notes left today.');
 });
 
 it('writes the clock and the meter', () => {
