@@ -68,6 +68,11 @@ class RemoteListener:
             )
         except urllib.error.HTTPError as error:
             silent = error.code == 422
+            if not silent:  # the service's own log says why
+                logger.warning(
+                    "voice notes unavailable: the moderation service answered %d",
+                    error.code,
+                )
         except Exception as error:  # noqa: BLE001 - whatever went wrong, unavailable
             logger.warning("voice notes unavailable: %s", type(error).__name__)
         raise NoSpeech if silent else ListenerDown

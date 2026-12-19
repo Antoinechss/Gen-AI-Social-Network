@@ -192,9 +192,17 @@ requests = 0.15
 # https://fal.ai/pricing gives that rate (both read 2026-12-19). This is therefore NOT fal's
 # price but a ceiling per voice note of at most 30 s: 8 compute seconds at the listed H100
 # rate (USD 0.00125 a second, a dearer GPU). The budgets count it, so they over-count.
-# To replace with the real figure from the fal dashboard (a new entry, never an edit).
+# Replaced a day later by the entry below.
 [[prices]]
 provider = "fal"
 model = "fal-ai/whisper"
 effective_from = 2026-12-19
 requests = 0.01
+
+# The fal dashboard showed USD 0.00 for the first real note (20 s): under half a cent,
+# rounded. USD 0.003 a call is the owner's figure for it (2026-12-19).
+[[prices]]
+provider = "fal"
+model = "fal-ai/whisper"
+effective_from = 2026-12-20
+requests = 0.003

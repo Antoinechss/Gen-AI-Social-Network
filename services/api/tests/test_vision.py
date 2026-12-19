@@ -170,12 +170,19 @@ def test_the_client_sends_the_audio_with_the_token(server: str) -> None:
     ],
 )
 def test_the_client_tells_silence_from_a_failure(
-    server: str, status: int, body: bytes, error: type[Exception]
+    server: str,
+    status: int,
+    body: bytes,
+    error: type[Exception],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     Server.status, Server.body = status, body
     listener = RemoteListener(server, SecretStr("t" * 40), 10)
     with pytest.raises(error):
         asyncio.run(listener.listen(b"sound", "audio/mp4"))
+    # A failure is never silent; hearing nothing is not one.
+    assert ("voice notes unavailable" in caplog.text) == (error is ListenerDown)
+    assert "t" * 40 not in caplog.text
 
 
 # --- The endpoint ---
