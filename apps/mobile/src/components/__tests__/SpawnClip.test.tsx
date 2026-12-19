@@ -199,10 +199,10 @@ describe('waiting for the clip', () => {
     expect(screen.getByText('Setting everything up…')).toBeTruthy();
   });
 
-  it('has two steps before the pick: the voice comes later', async () => {
+  it('shows the looks as the stage being made before the pick', async () => {
     fakeClipApi(pickingLook({ status: 'creating', step: 'drawing_looks', looks: [] }));
     await open();
-    expect(screen.getByLabelText('Step 2 of 2')).toBeTruthy();
+    expect(screen.getByLabelText('Step 1 of 4: Looks')).toBeTruthy();
   });
 
   it('forgets the copy once the spawn is over', async () => {

@@ -96,6 +96,7 @@ export function GlassSurface({
   visible = true,
   pressed = false,
   strength = 'clear',
+  dark = false,
   style,
   children,
 }: {
@@ -104,6 +105,8 @@ export function GlassSurface({
   pressed?: boolean;
   /** `regular` is the frosted glass of a panel with words on it (dark over the globe); `clear` is for buttons. */
   strength?: 'clear' | 'regular';
+  /** Keeps the system's glass dark whatever is behind it, for white words over bright pictures. */
+  dark?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
 }) {
@@ -126,6 +129,7 @@ export function GlassSurface({
         testID="glass-surface"
         glassEffectStyle={visible ? strength : 'none'}
         isInteractive
+        colorScheme={dark ? 'dark' : undefined}
         style={[styles.surface, shape, style]}
       >
         {edge}
