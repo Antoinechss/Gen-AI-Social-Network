@@ -436,7 +436,7 @@ async def open_judge(settings: Settings | None = None) -> AsyncIterator["Judge"]
 async def open_vision(
     settings: Settings | None = None,
 ) -> AsyncIterator["VisionAssistant | None"]:
-    """ "Express your vision" (ADR 0063): fal's Whisper, then Claude Haiku, every call through
+    """ "Express your vision" (ADR 0065): fal's Whisper, then Claude Haiku, every call through
     PaidCalls. With the fake LLM backend, a fake answer; without a fal key, None."""
     from genai_social.fakes.vision import FakeVisionAssistant
 

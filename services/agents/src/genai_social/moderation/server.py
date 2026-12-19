@@ -1,6 +1,6 @@
 """The moderation server: services/api sends it a text, it answers a verdict. It is the one
 service the API can ask for a paid model call, so it also takes the voice notes of "Express
-your vision" (`POST /v1/vision`, ADR 0063).
+your vision" (`POST /v1/vision`, ADR 0065).
 
     GENAI_MODERATION_TOKEN=... uv run python -m genai_social.moderation
 

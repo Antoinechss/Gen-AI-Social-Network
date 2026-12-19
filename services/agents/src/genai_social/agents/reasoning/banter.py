@@ -14,14 +14,14 @@ from uuid import UUID
 
 from genai_social.agents.schemas.loop import Comment, EngagementConfig
 
-MAX_AGENT_COMMENTS_PER_DAY = 1
+MAX_AGENT_COMMENTS_PER_DAY = 3
 """Genial-to-genial comments (new ones and replies, dropped drafts included) a genial
 makes a day. A hard limit in code: schedules keep the config they were made with, so
-this one never depends on it (ADR 0031, amends 0021)."""
+this one never depends on it (ADR 0064, amends 0021 and 0031)."""
 ODDS_PER_TICK = 0.06
 """The chance, at each engagement tick, that a genial looks for something to comment on
-(about one chance in a thousand to never get one in a day): so they don't all comment at
-midnight."""
+(about six looks a day, so most days reach the limit above): so they don't all comment
+at midnight."""
 
 
 def wants_to_comment(

@@ -20,7 +20,7 @@ METHODS = ("get", "post", "put", "patch", "delete")
 
 @schemathesis.serializer("audio/mp4", "audio/aac")
 def _audio(context: object, value: object) -> bytes:
-    """A voice note's body (ADR 0063), for the generated requests: whatever bytes."""
+    """A voice note's body (ADR 0065), for the generated requests: whatever bytes."""
     return value if isinstance(value, bytes) else str(value).encode()
 
 

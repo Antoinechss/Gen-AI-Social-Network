@@ -134,4 +134,11 @@ describe('contrast (WCAG AA, >= 4.5:1)', () => {
     const worstCase = composite(BLACK, alpha, WHITE);
     expect(contrastRatio(hex(colors.text.onMedia), worstCase)).toBeGreaterThanOrEqual(AA);
   });
+
+  it('keeps the words on a highlighted field readable', () => {
+    const bg = hex(colors.highlight.bg);
+    for (const text of [colors.text.primary, colors.text.secondary]) {
+      expect(contrastRatio(hex(text), bg)).toBeGreaterThanOrEqual(AA);
+    }
+  });
 });

@@ -30,7 +30,9 @@ class FakeEntitlements:
     async def is_spawned(self, persona_id: UUID) -> bool:
         return self.spawned
 
-    async def claim(self, persona_id: UUID, run_key: str, now: datetime) -> Kind | None:
+    async def claim(
+        self, persona_id: UUID, run_key: str, now: datetime, big: bool | None = None
+    ) -> Kind | None:
         if run_key in self.claims:
             return self.claims[run_key]
         if self.give is None:

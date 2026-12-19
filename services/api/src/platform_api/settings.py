@@ -103,7 +103,7 @@ class Settings(BaseSettings):
     """The server's bearer token (its GENAI_MODERATION_TOKEN). Never printed or logged."""
 
     vision_backend: Literal["off", "remote"] = "off"
-    """API_VISION_BACKEND: "Express your vision" (ADR 0063). "remote" sends voice notes to
+    """API_VISION_BACKEND: "Express your vision" (ADR 0065). "remote" sends voice notes to
     the moderation server (API_MODERATION_URL and API_MODERATION_TOKEN), which transcribes
     them and suggests the form's fields: paid calls. "off" answers
     `503 vision_unavailable`."""

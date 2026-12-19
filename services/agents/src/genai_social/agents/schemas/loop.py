@@ -164,6 +164,20 @@ class Reflection(BaseModel):
 # --- Plan ---
 
 
+EventType = Literal[
+    "setback", "win", "comedy", "romance", "surprise", "conflict", "quiet"
+]
+"""What sort of event a post or a turn of the season is (docs/plans/storyline-v2.md)."""
+PostSource = Literal["season", "thread", "nudge", "idea", "world"]
+"""What a post came from. Set by code."""
+
+
+CODE_FIELDS = frozenset(
+    ["source", "nudge_inside", "outline_idea", "uses_idea", "looking_back"]
+)
+"""What the steps after the plan never need to read in it."""
+
+
 class PostPlan(BaseModel):
     """What the next post will be about and how it will be framed."""
 
@@ -226,15 +240,63 @@ class PostPlan(BaseModel):
     ending: MomentEnding | None = Field(
         default=None, description="How the moment ends."
     )
-
+    event: EventType | None = Field(
+        default=None,
+        description="What sort of event it is; quiet if nothing changes.",
+    )
+    change: str = Field(
+        default="",
+        description="What is different in your life after it, in one sentence. Empty if quiet.",
+    )
+    driver: str = Field(
+        default="",
+        description="The one concrete person, place, object or occasion it is about, 1-3 words.",
+    )
+    open_question: str = Field(
+        default="",
+        description="The concrete question it leaves open, as a follower asks it, or empty.",
+    )
+    answers: str = Field(
+        default="",
+        description="The open question of your story it answers, copied exactly, or empty.",
+    )
+    plays_turn: bool = Field(
+        default=False,
+        description="True if the next turn of your season happens in it.",
+    )
+    situation: str = Field(
+        default="",
+        description="Only if your home, work or household changes: the new fact, one sentence.",
+    )
+    uses_idea: bool = Field(
+        default=False,
+        description="True if it takes up the suggestion you were given.",
+    )
+    reacts_to: str = Field(
+        default="",
+        description="Handle of the genial whose post it reacts to, or empty.",
+    )
     features: tuple[str, ...] = Field(
         default=(),
         description="Other people, animals and props it shows, as short names.",
     )
+    source: PostSource | None = Field(
+        default=None, description="Set by code: what the post came from."
+    )
+    nudge_inside: bool = Field(
+        default=False,
+        description="Set by code: the nudge appears in it, it doesn't lead it.",
+    )
+    outline_idea: str = Field(
+        default="", description="Set by code: the planned idea it was made from."
+    )
+    now: tuple[str, ...] = Field(
+        default=(),
+        description="Set by code: what changed since your character file. It wins over it.",
+    )
     leave_out: tuple[str, ...] = Field(
         default=(), description="Set by code: what this post must not show."
     )
-
     avoid: tuple[str, ...] = Field(
         default=(), description="Set by code: words and expressions not to use."
     )

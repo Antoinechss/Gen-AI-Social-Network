@@ -194,7 +194,7 @@ class Settings(BaseSettings):
     days, one person's idea can become a post (ADR 0050)."""
     idea_crowd_people: int = Field(default=3, ge=1)
     """GENAI_IDEA_CROWD_PEOPLE: how many people an idea needs once the audience isn't small."""
-    idea_every: int = Field(default=3, ge=1)
+    idea_every: int = Field(default=8, ge=1)
     """GENAI_IDEA_EVERY: at most 1 post in this many comes from comments."""
     weekly_media_budget_eur: Decimal = Field(default=Decimal(45), gt=0)
     """GENAI_WEEKLY_MEDIA_BUDGET_EUR: cap on images and videos per week (from Monday,
@@ -240,7 +240,7 @@ class Settings(BaseSettings):
 
     vision_daily_calls: int = Field(default=50, gt=0)
     """GENAI_VISION_DAILY_CALLS: the most voice notes transcribed a day (UTC), whoever sends
-    them (ADR 0063). Past it, the feature answers that it isn't available."""
+    them (ADR 0065). Past it, the feature answers that it isn't available."""
 
     admin_token: SecretStr | None = None
     """GENAI_ADMIN_TOKEN: the single token of the admin review tool, which refuses

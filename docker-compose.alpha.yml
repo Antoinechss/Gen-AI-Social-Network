@@ -299,7 +299,7 @@ services:
       API_MODERATION_BACKEND: ${API_MODERATION_BACKEND:-off}
       API_MODERATION_URL: http://moderation:8001
       API_MODERATION_TOKEN: ${MODERATION_TOKEN:-}
-      # "Express your vision" (ADR 0063): off, or remote (the moderation service, which needs
+      # "Express your vision" (ADR 0065): off, or remote (the moderation service, which needs
       # FAL_KEY and ANTHROPIC_API_KEY; paid calls).
       API_VISION_BACKEND: ${API_VISION_BACKEND:-off}
       # A spawn's candidate looks and voices, read from the private bucket with a key
@@ -358,7 +358,7 @@ services:
 
   # Claude Haiku with our written policy, through the cost ledger. Only the API can ask it
   # (a token, on the backend network: no port is published). It also turns the voice notes of
-  # "Express your vision" into form suggestions (ADR 0063), so it gets the model and fal keys.
+  # "Express your vision" into form suggestions (ADR 0065), so it gets the model and fal keys.
   # Its own profile, off by default: it refuses to start without MODERATION_TOKEN. To turn
   # moderation on, set MODERATION_TOKEN and API_MODERATION_BACKEND=remote, and add
   # `moderation` to COMPOSE_PROFILES.
@@ -371,7 +371,7 @@ services:
       GENAI_MODERATION_TOKEN: ${MODERATION_TOKEN:-}
       GENAI_MODERATION_HOST: 0.0.0.0
       GENAI_MODERATION_DAILY_CALLS: ${GENAI_MODERATION_DAILY_CALLS:-}
-      # Voice notes (ADR 0063): transcribed with fal's Whisper, at most this many a day.
+      # Voice notes (ADR 0065): transcribed with fal's Whisper, at most this many a day.
       GENAI_VISION_DAILY_CALLS: ${GENAI_VISION_DAILY_CALLS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       FAL_KEY: ${FAL_KEY:-}

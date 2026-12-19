@@ -469,7 +469,7 @@ class ViewDayRow(Base):
 
 
 class VisionUseRow(Base):
-    """One voice note sent to be transcribed ("Express your vision", ADR 0063), for the 5 a
+    """One voice note sent to be transcribed ("Express your vision", ADR 0065), for the 5 a
     day. Nothing of the note: only who and when. The API's sweep deletes it after a day."""
 
     __tablename__ = "vision_uses"

@@ -22,7 +22,6 @@ from genai_social.agents.reasoning.storyline import (
     apply_life_review,
     life_review_due,
     published,
-    seed_state,
 )
 from genai_social.agents.schemas.loop import LOOKING_BACK_KEY, PostPlan
 from genai_social.agents.schemas.memory import (
@@ -36,7 +35,7 @@ from genai_social.agents.schemas.memory import (
 from genai_social.agents.workflows.models import UpdateStoryInput
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 from genai_social.fakes.story import InMemoryStoryStore
-from tests.helpers import OTHER_CHARACTER, plan, setup
+from tests.helpers import OTHER_CHARACTER, plan, season_state, setup
 from tests.test_nudges_in_planning import FakeNudges
 
 DAY = date(2026, 12, 2)
@@ -91,9 +90,9 @@ def test_an_ending_that_came_twice_is_noticed_the_third_time() -> None:
 
 
 def test_published_posts_are_kept_for_the_view_eight_at_most() -> None:
-    state = seed_state(OTHER_CHARACTER, DAY)
+    state = season_state(OTHER_CHARACTER)
     for n in range(10):
-        state = published(state, moment("funny", people=(f"p{n}",)), DAY, nudged=False)
+        state = published(state, moment("funny", people=(f"p{n}",)), DAY)
     assert len(state.recent_posts) == 8
     assert state.recent_posts[-1].people == ("p9",)
 
@@ -121,11 +120,13 @@ def planned(state: StoryState, *nudges: str, first: PostPlan) -> tuple[int, str,
 
 
 def after(*kinds: str) -> StoryState:
-    state = seed_state(OTHER_CHARACTER, DAY)
+    state = season_state(OTHER_CHARACTER)
     endings = ("success", "warmth", "setback", "open")
     for n, kind in enumerate(kinds):
-        post = moment(kind, endings[n % len(endings)])
-        state = published(state, post, DAY, nudged=False)
+        event = ("win", "comedy", "romance", "setback")[n % 4]
+        place = ("a tram", "the roof", "a market", "some beach")[n % 4]
+        post = moment(kind, endings[n % len(endings)], event=event, place=place)
+        state = published(state, post, DAY)
     return state
 
 
@@ -142,14 +143,14 @@ def test_the_plan_sees_its_last_posts_and_nothing_pushes_a_kind_of_moment() -> N
         "cliffhanger",
         "Be fun",
         "Favour",
-        "earned",
+        " earned",
         "randomness",
     ):
         assert push not in prompt
 
 
 def test_a_new_genial_has_nothing_to_look_back_at() -> None:
-    _, prompt, _ = planned(seed_state(OTHER_CHARACTER, DAY), first=moment("good"))
+    _, prompt, _ = planned(season_state(OTHER_CHARACTER), first=moment("good"))
     assert LOOK_BACK not in prompt and "How your last posts were" not in prompt
 
 
@@ -178,7 +179,7 @@ def test_a_nudge_still_decides_the_event_of_its_post() -> None:
 
 
 def test_a_week_after_the_last_look_it_is_due() -> None:
-    state = seed_state(OTHER_CHARACTER, DAY)
+    state = season_state(OTHER_CHARACTER)
     assert not life_review_due(state, DAY)  # never looked: it starts counting
     looked = state.model_copy(update={"life_review_on": DAY})
     assert not life_review_due(looked, DAY + timedelta(days=LIFE_REVIEW_DAYS - 1))
@@ -188,7 +189,7 @@ def test_a_week_after_the_last_look_it_is_due() -> None:
 def test_its_answers_become_threads_it_may_close_old_ones_and_the_story_holds_three() -> (
     None
 ):
-    state = seed_state(OTHER_CHARACTER, DAY).model_copy(
+    state = season_state(OTHER_CHARACTER).model_copy(
         update={
             "side_threads": (
                 Thread(title="The leaky tap"),

@@ -672,7 +672,7 @@ class SpawnAttemptRow(Base):
 
 
 class VisionUseRow(Base):
-    """One voice note sent to be transcribed (ADR 0063), for the 5 a day. Nothing of the
+    """One voice note sent to be transcribed (ADR 0065), for the 5 a day. Nothing of the
     note: only who and when, swept after a day."""
 
     __tablename__ = "vision_uses"

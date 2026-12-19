@@ -1,7 +1,7 @@
 # "Express your vision": the screen to build
 
 Written 2026-12-19 by the Platform session (services/api, contracts, admin) for the session that
-owns `apps/mobile`. Decision: [ADR 0063](../decisions/0063-express-your-vision.md). Contract 0.28.0
+owns `apps/mobile`. Decision: [ADR 0065](../decisions/0065-express-your-vision.md). Contract 0.28.0
 is merged and the types are regenerated; the API is merged too. **Nothing in the app is done yet.**
 
 ## What it is

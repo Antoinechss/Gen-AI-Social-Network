@@ -101,3 +101,24 @@ class ExtractionConflicts(BaseModel):
     conflicts: tuple[FactConflict, ...] = Field(
         default=(), description="Only facts that can't both be true; empty if none."
     )
+
+
+class FactNow(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    number: int = Field(ge=1, description="The old fact's number.")
+    now: str = Field(
+        min_length=1,
+        max_length=MAX_FACT_CHARS,
+        description="The fact as it is now, in one sentence.",
+    )
+
+
+class FactsNow(BaseModel):
+    """The facts a change of situation made untrue (ADR 0063)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    changed: tuple[FactNow, ...] = Field(
+        default=(), description="Only facts no longer true; empty if all still are."
+    )

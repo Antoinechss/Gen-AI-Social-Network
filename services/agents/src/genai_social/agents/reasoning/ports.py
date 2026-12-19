@@ -322,10 +322,11 @@ class Entitlements(Protocol):
     async def is_spawned(self, persona_id: UUID) -> bool: ...
 
     async def claim(
-        self, persona_id: UUID, run_key: str, now: datetime
+        self, persona_id: UUID, run_key: str, now: datetime, big: bool | None = None
     ) -> Literal["photo", "video"] | None:
         """Take one post from the genial's entitlements for this run (the same run asking
-        again gets the same claim); None if it has none left."""
+        again gets the same claim); None if it has none left. `big`: whether the post is
+        one of the story's big moments, which get the videos; None if there is no story."""
         ...
 
     async def holds(self, run_key: str) -> bool:
@@ -707,8 +708,8 @@ class IdeaRules:
     small_audience: int = 20
     """Below this many people commenting, one person's idea is enough."""
     crowd_people: int = 3
-    every: int = 3
-    """At most 1 post in this many comes from the comments."""
+    every: int = 8
+    """At most 1 post in this many comes from the comments (ADR 0063)."""
 
 
 class VideoLightener(Protocol):

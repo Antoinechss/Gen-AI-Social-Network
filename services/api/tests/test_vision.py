@@ -1,4 +1,4 @@
-""" "Express your vision" (ADR 0063): who may send a voice note, how many, what comes back, and
+""" "Express your vision" (ADR 0065): who may send a voice note, how many, what comes back, and
 that nothing of it is kept. The listener is a fake: nothing paid."""
 
 import asyncio

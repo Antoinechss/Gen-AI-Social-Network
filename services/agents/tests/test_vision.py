@@ -1,4 +1,4 @@
-""" "Express your vision" (ADR 0063), with a fake transcriber and a fake model: nothing paid."""
+""" "Express your vision" (ADR 0065), with a fake transcriber and a fake model: nothing paid."""
 
 import asyncio
 import base64

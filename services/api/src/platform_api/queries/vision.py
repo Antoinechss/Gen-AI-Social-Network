@@ -1,4 +1,4 @@
-"""Who may send a voice note, and how many (ADR 0063): whoever may send a spawn form, 5 a
+"""Who may send a voice note, and how many (ADR 0065): whoever may send a spawn form, 5 a
 day. What is kept is that a note was sent, by whom and when, for a day: no audio, no text."""
 
 from datetime import UTC, datetime, timedelta

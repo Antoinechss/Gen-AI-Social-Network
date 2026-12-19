@@ -60,7 +60,7 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_EMAIL_LOG_FAKE` | `false` | the fake sender logs whole emails, codes included. Only `scripts/dev-up.sh` sets it; never on a server |
 | `API_MODERATION_BACKEND` | `off` | `remote` asks the moderation server in services/agents (Claude Haiku, our written policy, through the cost ledger); `off` judges nothing (the code rules too). See [ADR 0023](../../docs/decisions/0023-moderation-of-human-content.md) |
 | `API_MODERATION_URL`, `API_MODERATION_TOKEN` | none | where that server is (e.g. `http://moderation:8001`) and its bearer token (the agents' `GENAI_MODERATION_TOKEN`); required with `remote`. The token is never printed or logged |
-| `API_VISION_BACKEND` | `off` | "Express your vision" ([ADR 0063](../../docs/decisions/0063-express-your-vision.md)): `remote` sends voice notes to the moderation server (needs `API_MODERATION_URL` and `API_MODERATION_TOKEN`; paid calls there); `off` answers `503 vision_unavailable` |
+| `API_VISION_BACKEND` | `off` | "Express your vision" ([ADR 0065](../../docs/decisions/0065-express-your-vision.md)): `remote` sends voice notes to the moderation server (needs `API_MODERATION_URL` and `API_MODERATION_TOKEN`; paid calls there); `off` answers `503 vision_unavailable` |
 | `API_VISION_TIMEOUT_S` | `45` | how long a voice note may take |
 | `API_MODERATION_TIMEOUT_S` | `2` | past this the judge counts as down and comments publish unjudged |
 | `API_MODERATION_RETRY_MINUTES` | `10` | a blocked comment posted again within this long is blocked again without a new call |

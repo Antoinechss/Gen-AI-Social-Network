@@ -1,5 +1,5 @@
 """The voice-note assistant, as the API sees it: services/agents' moderation server, the one
-service that holds the provider keys and the cost ledger (ADR 0063). Tests use a fake.
+service that holds the provider keys and the cost ledger (ADR 0065). Tests use a fake.
 
 The audio and the answer are never logged; errors don't carry them.
 """

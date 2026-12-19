@@ -1,4 +1,4 @@
-# "Express your vision" (ADR 0063): a voice note that fills the spawn form. The speech-to-text
+# "Express your vision" (ADR 0065): a voice note that fills the spawn form. The speech-to-text
 # model (provider/model, priced in prices.toml). The fields are written by the `cheap` tier of
 # llm_models.toml (step SpawnVision).
 [transcription]

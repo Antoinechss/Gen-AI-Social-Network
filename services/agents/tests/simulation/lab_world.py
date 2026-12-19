@@ -52,15 +52,21 @@ class LabEntitlements:
 
     def __init__(self, formats: Sequence[str]) -> None:
         self.formats = tuple(formats)
-        self.held: set[str] = set()
+        self.held: dict[str, Literal["photo", "video"]] = {}
 
     async def is_spawned(self, persona_id: UUID) -> bool:
         return True
 
     async def claim(
-        self, persona_id: UUID, run_key: str, now: datetime
+        self, persona_id: UUID, run_key: str, now: datetime, big: bool | None = None
     ) -> Literal["photo", "video"] | None:
-        self.held.add(run_key)
+        if run_key not in self.held:
+            self.held[run_key] = self.kind(persona_id, run_key, now, big)
+        return self.held[run_key]
+
+    def kind(
+        self, persona_id: UUID, run_key: str, now: datetime, big: bool | None
+    ) -> Literal["photo", "video"]:
         slot = int(run_key.split("/", 1)[0].rsplit("-", 1)[1])
         return cast(Literal["photo", "video"], self.formats[slot])
 
@@ -68,7 +74,7 @@ class LabEntitlements:
         return run_key in self.held
 
     async def release(self, run_key: str, now: datetime) -> bool:
-        self.held.discard(run_key)
+        self.held.pop(run_key, None)
         return True
 
     @property
