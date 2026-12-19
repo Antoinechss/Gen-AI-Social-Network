@@ -32,6 +32,7 @@ let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
   useLocalSearchParams: () => mockParams,
+  useIsFocused: () => true,
 }));
 
 const USER = userSession.kind === 'user' ? userSession.user.id : '';
@@ -52,6 +53,8 @@ class Server {
   genials: ApiMyGenial[] = [];
   handled: RecordedRequest[] = [];
   refuse: ReturnType<typeof problem> | null = null;
+  /** The nudge the server holds: sent along with the Sparks, and listed. */
+  nudge: Record<string, unknown> | null = null;
 
   add(handle: string, overrides: Partial<ApiMyGenial> = {}) {
     this.genials.push({
@@ -99,6 +102,9 @@ class Server {
     const genial = this.genials.find((g) => g.handle === handle);
     if (!genial) return problem(404, 'not_found');
     if (this.refuse) return this.refuse;
+    if (what === 'nudges' && req.method === 'GET') {
+      return { body: { items: this.nudge ? [this.nudge] : [] } };
+    }
     if (what === 'plan') {
       const plan = body?.plan as 'alive' | 'star';
       genial.allowance = {
@@ -116,7 +122,7 @@ class Server {
       return { body: { balance: this.balance, allowance: genial.allowance } };
     }
     this.balance -= 5;
-    return { body: this.sparks() };
+    return { body: { ...this.sparks(), ...(this.nudge ? { nudge: this.nudge } : {}) } };
   };
 
   count(path: string) {
@@ -505,6 +511,23 @@ describe('My genials', () => {
     });
     expect(await screen.findByText('5 Sparks')).toBeTruthy();
     expect(screen.queryByLabelText('Nudge')).toBeNull();
+  });
+
+  it('leads from a sent nudge to where it has got to, and keeps it in sight', async () => {
+    server.balance = 10;
+    server.nudge = { id: 'n-1', text: 'Meets an old friend.', state: 'sent', post_id: null };
+    await open(shown());
+    await fireEvent.press(screen.getByRole('button', { name: 'Nudge, 5 Sparks' }));
+    await fireEvent.changeText(screen.getByLabelText('Nudge'), 'Meets an old friend.');
+    await fireEvent.press(screen.getByRole('button', { name: /^Send for 5 Sparks/ }));
+    const there = {
+      pathname: '/filming',
+      params: { name: 'Mochi', handle: 'mochi_tea', nudgeId: 'n-1' },
+    };
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(there));
+    jest.mocked(router.push).mockClear();
+    await fireEvent.press(await screen.findByText('Your idea is waiting'));
+    expect(router.push).toHaveBeenCalledWith(there);
   });
 
   it('keeps a nudge that was refused, with the reason', async () => {

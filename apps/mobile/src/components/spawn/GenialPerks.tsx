@@ -2,17 +2,18 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
-import { useNudge, useOrderExtra, useSparks } from '@/api/hooks/plans';
+import { useNudge, useNudges, useOrderExtra, useSparks } from '@/api/hooks/plans';
 import { ApiError, errorMessage } from '@/api/errors';
 import type { GenialAllowance } from '@/api/types';
 import { Icon } from '@/components/icons/Icon';
-import { Button, Text, TextField } from '@/components/ui';
+import { Button, ListRow, Text, TextField } from '@/components/ui';
 import { useAiConsent } from '@/auth/useAiConsent';
 import { useGate } from '@/auth/useGate';
 import { useAttemptKey } from '@/lib/attemptKey';
+import { NUDGE_WAITING } from '@/lib/nudges';
 import { DEMO_NOTE, PLANS, SPARK_COSTS } from '@/lib/plans';
 import type { MyGenial } from '@/lib/spawn/myGenials';
-import { colors, space } from '@/theme';
+import { colors, radius, space } from '@/theme';
 
 const COST = Object.fromEntries(SPARK_COSTS.map((c) => [c.what, c.sparks])) as Record<
   'Nudge' | 'Photo' | 'Video',
@@ -78,6 +79,15 @@ export function GenialPerks({
       );
     });
 
+  // The latest nudge stays in sight until its post is out: it can take days.
+  const latest = useNudges(genial.live ? genial.id : '').data?.items?.[0];
+  const waiting = latest && latest.state !== 'posted' ? latest : null;
+  const openNudge = (nudgeId?: string) =>
+    router.push({
+      pathname: '/filming',
+      params: { name: genial.name, ...(nudgeId ? { handle: genial.id, nudgeId } : {}) },
+    });
+
   const sendNudge = () =>
     gate('buy', () =>
       consent(() => {
@@ -86,12 +96,12 @@ export function GenialPerks({
         nudge.mutate(
           { text: text.trim(), key: nudgeKey.key() },
           {
-            onSuccess: () => {
+            onSuccess: ({ nudge: sent }) => {
               nudgeKey.settle();
               setText('');
               setWriting(false);
               setMessage(`Nudge sent. ${genial.name} will take it into account in the next days.`);
-              router.push({ pathname: '/filming', params: { name: genial.name } });
+              openNudge(sent?.id);
             },
             onError: (error) => {
               nudgeKey.settle(error);
@@ -150,6 +160,16 @@ export function GenialPerks({
 
       {genial.live ? (
         <>
+          {waiting ? (
+            <View style={styles.waiting}>
+              <ListRow
+                title={NUDGE_WAITING[waiting.state]}
+                subtitle={waiting.text}
+                left={<Icon name="spark" size={20} color={colors.text.primary} />}
+                onPress={() => openNudge(waiting.id)}
+              />
+            </View>
+          ) : null}
           {writing ? (
             <View style={styles.section}>
               <TextField
@@ -226,6 +246,12 @@ export function GenialPerks({
 
 const styles = StyleSheet.create({
   section: { gap: space.sm },
+  waiting: {
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
   sparks: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   extras: { flexDirection: 'row', gap: space.sm },
   extra: { flex: 1 },
