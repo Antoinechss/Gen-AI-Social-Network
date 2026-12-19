@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { DynamicColorIOS, Platform } from 'react-native';
 import { NativeTabs } from 'expo-router/native-tabs';
 
 import { useMyGenials, useOwnedGenials } from '@/lib/spawn/myGenials';
@@ -37,6 +38,17 @@ const TABS = [
 ] as const;
 
 /**
+ * The glass bar of iOS 26 turns dark over dark content (a black feed, a night video), and a
+ * fixed ink icon vanishes on it. A colour per appearance follows the glass; the rest of the app
+ * stays light (`userInterfaceStyle`), and older bars and Android keep the light one.
+ */
+const followsBar = (light: string, dark: string) =>
+  Platform.OS === 'ios' ? DynamicColorIOS({ light, dark }) : light;
+
+const SELECTED = followsBar(colors.text.primary, colors.text.onMedia);
+const IDLE = followsBar(colors.text.secondary, colors.text.onMediaMuted);
+
+/**
  * The system's own tab bar (liquid glass on iOS 26, the platform's own on older iPhones and
  * Android), with our icons, icons only. On iOS 26 it floats over the feed and shrinks as the
  * feed scrolls down. The My genials tab is only there for who spawned a genial.
@@ -47,8 +59,8 @@ export default function TabsLayout() {
   const owns = useOwnedGenials().length > 0;
   return (
     <NativeTabs
-      tintColor={colors.text.primary}
-      iconColor={{ default: colors.text.secondary, selected: colors.text.primary }}
+      tintColor={SELECTED}
+      iconColor={{ default: IDLE, selected: SELECTED }}
       minimizeBehavior="onScrollDown"
     >
       {TABS.map(({ name, label }) => (
