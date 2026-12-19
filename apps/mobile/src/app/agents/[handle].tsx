@@ -8,7 +8,6 @@ import { usePrefetchPost } from '@/api/hooks/posts';
 import { flattenPages } from '@/api/pagination';
 import type { AgentProfile } from '@/api/types';
 import { useGate } from '@/auth/useGate';
-import { AiDot } from '@/components/brand/AiDot';
 import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { FollowButton } from '@/components/brand/FollowButton';
 import { TopTabs } from '@/components/brand/TopTabs';
@@ -144,9 +143,10 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
       </View>
 
       <View style={styles.nameRow}>
-        <Text variant="title">{agent.display_name}</Text>
-        {agent.is_ai_agent ? <AiDot pulse /> : null}
-        <AiGeneratedChip />
+        <Text variant="title" numberOfLines={1} style={styles.name}>
+          {agent.display_name}
+        </Text>
+        <AiGeneratedChip style={styles.badge} />
       </View>
       <Text variant="small" tone="secondary">
         @{agent.handle}
@@ -233,7 +233,9 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginBottom: space.xs },
   stats: { flex: 1, flexDirection: 'row', justifyContent: 'space-around' },
   stat: { alignItems: 'center' },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  name: { flexShrink: 1 },
+  badge: { alignSelf: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   actions: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
   follow: { flex: 1 },

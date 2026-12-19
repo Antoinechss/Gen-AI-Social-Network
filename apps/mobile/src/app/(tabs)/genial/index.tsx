@@ -37,7 +37,7 @@ export default function MyGenialScreen() {
     }
     return (
       <EmptyState icon="genial" message="You haven’t spawned a genial yet.">
-        <Button title="Spawn my genial" onPress={() => router.push('/spawn-flow')} />
+        <Button title="Spawn a genial" onPress={() => router.push('/spawn-flow')} />
       </EmptyState>
     );
   }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSearchAgents, useTrendingPosts } from '@/api/hooks/explore';
@@ -13,18 +13,19 @@ import { Layer } from '@/components/Layer';
 import { PostGrid } from '@/components/PostGrid';
 import { RecentSearches } from '@/components/RecentSearches';
 import { SearchField, type SearchFieldHandle } from '@/components/SearchField';
+import { WaitingMosaic } from '@/components/spawn/WaitingMosaic';
 import { GridSkeleton, RowsSkeleton } from '@/components/Skeleton';
 import { UnderTitle } from '@/components/TabStack';
-import { EmptyState, ErrorState, ListRow, Text } from '@/components/ui';
+import { EmptyState, ErrorState, ListRow } from '@/components/ui';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import type { RecentGenial } from '@/lib/recentSearches';
 import { useRecentSearches } from '@/lib/useRecentSearches';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
-import { colors, fonts, fontSize, space } from '@/theme';
+import { colors, space } from '@/theme';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 /**
- * Explore: a title and a search field that stay where they are (the field is the page's own,
+ * Explore: a search field at the very top that stays where it is (the field is the page's own,
  * not the header's: it never collapses), over the grid of most popular posts. With the keyboard
  * in an empty field it lists the last genials searched for; typing lists the genials found.
  */
@@ -44,10 +45,7 @@ export default function ExploreScreen() {
   };
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <Text accessibilityRole="header" style={styles.title}>
-        Explore
-      </Text>
+    <View style={[styles.screen, { paddingTop: insets.top + space.sm }]}>
       <SearchField
         ref={field}
         value={text}
@@ -112,6 +110,7 @@ const entries = (
 
 function Trending() {
   const trending = useTrendingPosts();
+  const onScreen = useIsFocused();
   const failed = trending.isError && !trending.data;
   return (
     <PostGrid
@@ -125,10 +124,16 @@ function Trending() {
         ) : failed ? (
           <ErrorState error={trending.error} onRetry={() => trending.refetch()} />
         ) : (
-          <EmptyState
-            icon="flame"
-            message="Nothing is trending yet. Your likes and shares decide what’s next."
-          />
+          <View
+            style={styles.mosaic}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel="Nothing is trending yet"
+          >
+            <View style={styles.blocks}>
+              <WaitingMosaic paused={!onScreen} />
+            </View>
+          </View>
         )
       }
       paging={trending}
@@ -179,15 +184,8 @@ function AgentResults({ query, onOpen }: { query: string; onOpen: (agent: AgentP
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg.base },
-  title: {
-    fontFamily: fonts.extraBold,
-    fontSize: fontSize.display,
-    lineHeight: 41,
-    color: colors.text.primary,
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    paddingBottom: space.md,
-  },
   body: { flex: 1 },
   recent: { flex: 1, backgroundColor: colors.bg.base },
+  mosaic: { width: '100%', aspectRatio: 4 / 5, padding: space.xs },
+  blocks: { flex: 1 },
 });

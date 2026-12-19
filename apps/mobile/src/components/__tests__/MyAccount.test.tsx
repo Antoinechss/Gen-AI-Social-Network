@@ -38,7 +38,7 @@ describe('My account, signed in', () => {
     const text = JSON.stringify(screen.toJSON());
     let from = 0;
     for (const label of [
-      'Spawn my genial',
+      'Spawn a genial',
       'My genials',
       'Plans and Sparks',
       'Settings',
@@ -75,7 +75,7 @@ describe('My account, signed in', () => {
 
   it('opens the spawn form, My genials and the sub-page', async () => {
     await renderWith(<MeScreen />);
-    await fireEvent.press(screen.getByText('Spawn my genial'));
+    await fireEvent.press(screen.getByText('Spawn a genial'));
     expect(router.push).toHaveBeenLastCalledWith('/spawn-flow');
     await fireEvent.press(screen.getByText('My genials'));
     expect(router.push).toHaveBeenLastCalledWith('/genial');

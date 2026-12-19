@@ -55,7 +55,7 @@ describe('Turntable', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Side, open full screen' }));
 
     expect(screen.getByTestId('turntable-viewer')).toBeTruthy();
-    expect(screen.getByText('Side, 2 of 2')).toBeTruthy();
+    expect(screen.queryByText(/ of 2$/)).toBeNull();
     expect(screen.getByTestId('zoom-image-Front')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByTestId('turntable-viewer')).toBeNull();
@@ -134,7 +134,8 @@ describe("Turntable, one carousel of the genial's pictures", () => {
   it('opens the viewer on the picture that was tapped, each page there with its own picture too', async () => {
     await render(<Turntable genial={{ angles: angles(100), avatar: '' }} width={400} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Side, open full screen' }));
-    expect(screen.getByText('Side, 3 of 4')).toBeTruthy();
+    // No "3 of 4" over the picture.
+    expect(screen.queryByText(/ of 4$/)).toBeNull();
     for (const [name, file] of NAMES) {
       const [source] = sources(`zoom-image-${name}`);
       expect(source?.uri).toBe(link(100, file));
@@ -166,7 +167,6 @@ describe("Turntable, one carousel of the genial's pictures", () => {
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Back, open full screen' }));
     await view.rerender(<Turntable genial={{ angles: angles(700), avatar: '' }} width={400} />);
-    expect(screen.getByText('Back, 4 of 4')).toBeTruthy();
     expect(sources('zoom-image-Back')[0]?.uri).toBe(link(700, 'dddd'));
   });
 

@@ -17,6 +17,6 @@ it('shows the slogan, one line and a way to spawn, and nothing else', async () =
 
 it('opens the spawn flow from the button', async () => {
   await render(<FeedEmpty />);
-  await fireEvent.press(screen.getByRole('button', { name: 'Spawn my genial' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Spawn a genial' }));
   expect(router.push).toHaveBeenCalledWith('/spawn-flow');
 });

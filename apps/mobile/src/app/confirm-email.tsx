@@ -9,7 +9,8 @@ import { CODE_LENGTH, CodeBoxes } from '@/components/CodeBoxes';
 import { Button, Tap, Text } from '@/components/ui';
 import { accountErrorMessage } from '@/lib/emailCopy';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
-import { clearPendingEmail } from '@/lib/pendingEmail';
+import { saveKnownEmail } from '@/lib/knownEmail';
+import { clearPendingEmail, loadPendingEmail } from '@/lib/pendingEmail';
 import { useCountdown } from '@/lib/useCountdown';
 import { space } from '@/theme';
 
@@ -23,7 +24,12 @@ const RESEND_AFTER_S = 60;
  * Later closes it.
  */
 export default function ConfirmEmailScreen() {
-  const { email, fresh } = useLocalSearchParams<{ email?: string; fresh?: string }>();
+  const { email, fresh, change } = useLocalSearchParams<{
+    email?: string;
+    fresh?: string;
+    /** The code is for a new address: the account may well be confirmed already. */
+    change?: string;
+  }>();
   const me = useMe();
   const owner = useAuthStore(selectUser)?.id;
   const confirm = useConfirmEmail();
@@ -33,7 +39,7 @@ export default function ConfirmEmailScreen() {
   const [resent, setResent] = useState(false);
   const tried = useRef('');
 
-  const done = me.data?.email_confirmed === true;
+  const done = change !== '1' && me.data?.email_confirmed === true;
   useEffect(() => {
     if (done) router.back();
   }, [done]);
@@ -44,13 +50,17 @@ export default function ConfirmEmailScreen() {
     confirm.mutate(digits, {
       onSuccess: async () => {
         // A change of address that was waiting on this code is done.
-        if (owner) await clearPendingEmail(owner);
+        if (owner) {
+          const address = await loadPendingEmail(owner);
+          if (address) await saveKnownEmail(owner, address);
+          await clearPendingEmail(owner);
+        }
         router.back();
       },
     });
   }
 
-  function change(digits: string) {
+  function type(digits: string) {
     setCode(digits);
     setResent(false);
     if (confirm.isError) confirm.reset();
@@ -90,7 +100,7 @@ export default function ConfirmEmailScreen() {
 
       <CodeBoxes
         value={code}
-        onChangeText={change}
+        onChangeText={type}
         editable={!confirm.isPending}
         invalid={confirm.isError}
         autoFocus

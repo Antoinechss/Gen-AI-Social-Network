@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { ApiError } from '@/api/errors';
 import { useChangePassword } from '@/api/hooks/account';
 import { Button, Text, TextField } from '@/components/ui';
 import { accountErrorMessage, WRONG_PASSWORD } from '@/lib/emailCopy';
-import { FORM_KEYBOARD } from '@/lib/keyboard';
 import { isChoosablePassword, PASSWORD_RULE } from '@/lib/password';
 import { space } from '@/theme';
 
@@ -20,7 +19,7 @@ function fieldError(error: unknown, field: string): string | null {
  * Change password: the current one, and a new one. The answer is a new session for this phone
  * (kept by the hook); every other device of the account is signed out.
  */
-export default function ChangePasswordScreen() {
+export function ChangePasswordForm() {
   const change = useChangePassword();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -31,15 +30,8 @@ export default function ChangePasswordScreen() {
   const general = change.isError && !wrong && !newError ? accountErrorMessage(change.error) : null;
 
   return (
-    <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
-      <View style={styles.head}>
-        <Text variant="title" accessibilityRole="header" style={styles.center}>
-          Change password
-        </Text>
-        <Text tone="secondary" style={styles.center}>
-          You stay signed in here. Your other devices are signed out.
-        </Text>
-      </View>
+    <View style={styles.form}>
+      <Text tone="secondary">You stay signed in here. Your other devices are signed out.</Text>
       <View style={styles.field}>
         <TextField
           placeholder="Current password"
@@ -52,7 +44,6 @@ export default function ChangePasswordScreen() {
             setCurrent(text);
             if (change.isError) change.reset();
           }}
-          autoFocus
         />
         {wrong ? (
           <Text variant="small" tone="danger" accessibilityRole="alert">
@@ -89,13 +80,11 @@ export default function ChangePasswordScreen() {
           )
         }
       />
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: space.xl, gap: space.lg },
-  head: { gap: space.sm, marginTop: space.lg },
-  center: { textAlign: 'center' },
+  form: { gap: space.md },
   field: { gap: space.xs },
 });

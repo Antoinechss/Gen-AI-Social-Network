@@ -10,6 +10,7 @@ import { createTestQueryClient, mockFetch, resetAuth, userSession, wrapperFor } 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
   useLocalSearchParams: () => ({}),
+  useIsFocused: () => true,
 }));
 
 beforeEach(() => {
@@ -44,6 +45,8 @@ it('is one tap from My genials', async () => {
   await render(<MyGenialPage genial={mockGenial('a', 0)} width={375} />, {
     wrapper: wrapperFor(createTestQueryClient()),
   });
-  await fireEvent.press(screen.getByRole('button', { name: /Marketplace/ }));
+  await fireEvent.press(
+    screen.getByRole('button', { name: /Sell your genial on the marketplace/ }),
+  );
   expect(router.push).toHaveBeenCalledWith('/marketplace');
 });

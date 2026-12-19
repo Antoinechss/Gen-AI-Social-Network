@@ -6,6 +6,7 @@ import { ApiError, unwrap } from '@/api/errors';
 import type { LoginRequest, PublicUser, SignupRequest, TokenPair } from '@/api/types';
 import { API_URL } from '@/lib/env';
 import { clearToken, loadToken } from '@/lib/push/tokenStore';
+import { clearKnownEmail, saveKnownEmail } from '@/lib/knownEmail';
 import { clearPendingEmail } from '@/lib/pendingEmail';
 import { clearRecent } from '@/lib/recentSearches';
 
@@ -156,6 +157,7 @@ export async function signUp(body: SignupRequest): Promise<StoredSession> {
   const data = await withAnonymousToken((headers) =>
     unwrap(authApi.POST('/auth/signup', { body, headers })),
   );
+  if ('email' in body && body.email) await saveKnownEmail(data.user.id, body.email);
   return applySession(userSession(data.tokens, data.user));
 }
 
@@ -163,6 +165,7 @@ export async function logIn(body: LoginRequest): Promise<StoredSession> {
   const data = await withAnonymousToken((headers) =>
     unwrap(authApi.POST('/auth/login', { body, headers })),
   );
+  if ('email' in body && body.email) await saveKnownEmail(data.user.id, body.email);
   return applySession(userSession(data.tokens, data.user));
 }
 
@@ -275,6 +278,7 @@ export async function signOut({
     // What this account searched for goes with it.
     await clearRecent(session.user.id);
     await clearPendingEmail(session.user.id);
+    await clearKnownEmail(session.user.id);
   }
   await tokenStorage.clearSession();
   useAuthStore.getState().setSession(null);
@@ -296,6 +300,7 @@ export async function signOutAll(): Promise<void> {
   for (const account of await tokenStorage.loadAccounts()) {
     await clearRecent(account.id);
     await clearPendingEmail(account.id);
+    await clearKnownEmail(account.id);
   }
   await tokenStorage.clearAccounts();
   await tokenStorage.clearSession();

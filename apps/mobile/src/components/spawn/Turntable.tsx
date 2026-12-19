@@ -105,7 +105,6 @@ export function Turntable({
             private: face.private,
           }))}
           start={Math.max(0, viewing)}
-          title={(index, total) => `${drawn[index]?.label ?? 'Angle'}, ${index + 1} of ${total}`}
           onIndexChange={follow}
           onClose={() => setViewing(null)}
         />

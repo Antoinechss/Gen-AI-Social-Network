@@ -52,8 +52,8 @@ export function ImageViewer({
   images: ViewerImage[];
   /** Index of the picture that was tapped. */
   start: number;
-  /** The line over the picture, for the one on screen: "Look 2 of 3". */
-  title: (index: number, total: number) => string;
+  /** The line over the picture, for the one on screen: "Look 2 of 3". None if left out. */
+  title?: (index: number, total: number) => string;
   footer?: (current: ViewerImage | undefined, index: number) => ReactNode;
   onClose: () => void;
   /** The picture on screen changed (swiped to). */
@@ -104,7 +104,7 @@ function Viewer({
 }: {
   images: ViewerImage[];
   start: number;
-  title: (index: number, total: number) => string;
+  title?: (index: number, total: number) => string;
   footer?: (current: ViewerImage | undefined, index: number) => ReactNode;
   onClose: () => void;
   onIndexChange?: (index: number) => void;
@@ -171,7 +171,7 @@ function Viewer({
         style={[styles.top, { paddingTop: Math.max(insets.top, MIN_TOP) + space.sm }, fade]}
         pointerEvents="box-none"
       >
-        {images.length > 1 || footer ? (
+        {title && (images.length > 1 || footer) ? (
           <GlassSurface radius={touchTarget / 2} style={styles.counter}>
             <Text
               variant="bodyStrong"

@@ -42,7 +42,7 @@ it('Following, empty while no genial posts anywhere: the same state as For You',
   mockedFollowing.mockReturnValue(feed([]) as never);
   await openFollowing();
   expect(screen.getByText('The first genials are on their way.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Spawn my genial' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Spawn a genial' })).toBeTruthy();
 });
 
 it('Following, empty once genials exist: asks to follow some', async () => {
