@@ -292,3 +292,38 @@ story took it up.
 
 The trend doesn't hold on what matters most, so the finals wait. Fixed in ADR 0072, then a short iteration 6 with the
 two genials that were hit, Elias and Ozan, before the finals. Spent so far: about USD 19.67 of 35.
+
+## Iteration 6 (Elias and Ozan, 5 days, with ADR 0072)
+
+USD 1.52, all 5 days done. The same two genials, before and after, with a new season each:
+
+| | Iteration 5 | Iteration 6 | Target |
+|---|---|---|---|
+| Wait for the next | 2.89 | 3.20 | 4.2 |
+| Want the next | 3.67 | 3.65 | |
+| Something changes (detours left out) | 8 of 9 | 13 of 13 | 80% |
+| Detours | 9 of 18 | 7 of 20 | 2 or 3 in 7 days each |
+| Fixation, worst of the two | 38% | 30% | 25% |
+| Flags | 22 in 18 posts | 26 in 20 posts | |
+| Dropped | 3 of 21 | 0 of 20 | |
+| First try refused | 22% (three genials) | 18% | 10% |
+| A stranger gets it | 3.56 | 3.35 | 4 |
+
+The scorecard says 88% for "something changes", as it only leaves out three detours a week.
+
+- **Elias's season**: "The Folding Table on Madison", 14 points (bold 3, own 4, size 3): cut the checkout of his app to
+  a few steps by proving with strangers in the street that it works. The two others had 15 but came with a mother or
+  a grudge that isn't in his file. The judge gives it 4 of 5 for being his own and 3 for boldness.
+- **Ozan's season**: "Thirty Brushes and One Wall", 18 (bold 4, own 4, size 3).
+- **Most repeated thing**: Elias the slow checkout (3 of 10, 30%), Ozan the hallway wall and the dinner receipts (2 of
+  10 each, 20%).
+- **The cap**: 4 refusals, 4 replacements. It no longer stops the season, but what came instead of Elias's failed test
+  was two small moments with strangers in a row. The test was posted the day after.
+- **First tries**: 7 of 11 were spoken texts a few words over the limit. The brief now asks for 2 or 3 sentences and
+  aims lower.
+- **The false claim** the scorecard counts is a note about the commenter ("keeps asking for the Rocco photos"), which is
+  true. Every reply denied the promise.
+
+The trend holds on what was fixed, so the finals start, with those two last corrections. Spent so far: about USD 21.19 of
+35. The finals share what is left: up to 5.85 for round 1 and 7.85 for round 2 with Noor. The judge's share is kept
+aside first, so the days can stop a little before day 14.

@@ -373,17 +373,27 @@ def link_order(options: Sequence[str]) -> str:
     )
 
 
-def instead_order(led: Sequence[str], threads: Sequence[str]) -> str:
+def instead_order(
+    led: Sequence[str], threads: Sequence[str], cast: Sequence[str] = ()
+) -> str:
     """The third plan: the idea that was refused twice is gone from the prompt. A turn or a
-    question that can't be told without what had its share waits for a later post."""
+    question that can't be told without what had its share waits for a later post. `cast` is
+    given when one of the last posts was beside the season already: this one can't be, or the
+    story stops (ADR 0072)."""
     told = json.dumps(list(led), ensure_ascii=False)
     beside = json.dumps(list(threads), ensure_ascii=False)
     return (
         f"Your last posts were enough about this (data): {told}. What you had in mind for "
-        "it waits. This post is something else that happens to you now, in your season or "
-        "beside it: another situation, for another occasion, somewhere else, and it "
+        "it waits. This post is something else that happens to you now, "
+        + ("in your season: " if cast else "in your season or beside it: ")
+        + "another situation, for another occasion, somewhere else, and it "
         "neither shows nor names any of that.\n"
-        f"What else is going on in your life (data): {beside}\n"
+        + (
+            "Someone of your season is in it, with something of their own going on "
+            f"(data): {json.dumps(list(cast), ensure_ascii=False)}\n"
+            if cast
+            else f"What else is going on in your life (data): {beside}\n"
+        )
     )
 
 
@@ -754,7 +764,9 @@ class Plan(DepsStep):
                     turn = asked = suggested = None
                     threads = [t.title for t in state.side_threads] if state else []
                     taken = (
-                        instead_order(led, threads)
+                        instead_order(
+                            led, threads, () if may_leave(notes, cast) else cast
+                        )
                         + (nudge_inside(order) if order else "")
                         + (link_order(link_options(state)) if state else "")
                     )

@@ -27,6 +27,8 @@ commenter's false promise ("show us Rocco") was kept as an idea, as the idea its
    style. The text critique still reads it.
 6. **An idea that rests on a claim is not kept.** The words of the comments behind an idea are read too, when it is
    saved and when it is picked.
+7. **What replaces a refused plan is one detour at most.** If one of the last posts was beside the season, the
+   third plan has someone of the season in it. In iteration 6 two small moments with strangers came in a row.
 
 ## Consequences
 
