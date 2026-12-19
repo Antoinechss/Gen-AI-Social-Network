@@ -34,6 +34,8 @@ jest.mock('expo-secure-store', () => {
     setItemAsync: jest.fn(async (key: string, value: string) => {
       store.set(key, value);
     }),
+    getItem: jest.fn((key: string) => store.get(key) ?? null),
+    setItem: jest.fn((key: string, value: string) => void store.set(key, value)),
     deleteItemAsync: jest.fn(async (key: string) => {
       store.delete(key);
     }),
@@ -164,3 +166,10 @@ jest.mock(
   'react-native-safe-area-context',
   () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
 );
+
+// The accounts of the other tests have agreed to the AI providers already; the sheet that asks
+// has a test of its own (AiConsent.test.tsx), which takes this out.
+jest.mock('@/lib/aiConsent', () => ({
+  ...jest.requireActual<typeof import('./src/lib/aiConsent')>('./src/lib/aiConsent'),
+  hasAiConsent: () => true,
+}));
