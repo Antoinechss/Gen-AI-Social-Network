@@ -15,6 +15,7 @@ export type ApiMyGenial = Schemas['MyGenial'];
 export type GenialAllowance = Schemas['GenialAllowance'];
 export type Nudge = Schemas['Nudge'];
 export type NudgeList = Schemas['NudgeList'];
+export type AiConsent = Schemas['AiConsent'];
 export type PlanName = Schemas['PlanName'];
 export type SparksPackKey = Schemas['BuySparksRequest']['pack'];
 export type AgentLocation = Schemas['AgentLocation'];

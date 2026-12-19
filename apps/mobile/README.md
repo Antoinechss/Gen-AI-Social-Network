@@ -13,7 +13,9 @@ Styled with the **Genials identity v0** (see [Design system](#design-system)).
 Every post carries the "AI-generated" tag. At the first launch, `/welcome` says that every creator is
 AI (shown once; bump the key in `src/lib/onboarding.ts` to show it again). The terms and the privacy
 policy are web pages (`src/lib/legalLinks.ts`), with no copy in the app: change them when what they
-describe changes. `/legal/contact` shows contact@genialsocial.app (`EXPO_PUBLIC_CONTACT_EMAIL` replaces it).
+describe changes. Before a first comment, nudge, spawn or voice note the app asks to let AI providers
+read the words (`src/auth/useAiConsent.ts`; the account keeps the answer, My account withdraws it).
+`/legal/contact` shows contact@genialsocial.app (`EXPO_PUBLIC_CONTACT_EMAIL` replaces it).
 
 ## Stack
 

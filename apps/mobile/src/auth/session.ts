@@ -153,10 +153,21 @@ async function withAnonymousToken<T>(
   }
 }
 
+/** A server older than contract 0.31.0 refuses the 18+ field, as any field it doesn't know. */
+const refusesAge = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status === 422 &&
+  error.problem?.errors?.some((e) => e.pointer?.endsWith('/age_confirmed')) === true;
+
 export async function signUp(body: SignupRequest): Promise<StoredSession> {
-  const data = await withAnonymousToken((headers) =>
-    unwrap(authApi.POST('/auth/signup', { body, headers })),
-  );
+  const send = (sent: SignupRequest) =>
+    withAnonymousToken((headers) => unwrap(authApi.POST('/auth/signup', { body: sent, headers })));
+  const data = await send(body).catch((error: unknown) => {
+    if (!body.age_confirmed || !refusesAge(error)) throw error;
+    const older = { ...body };
+    delete older.age_confirmed;
+    return send(older);
+  });
   if ('email' in body && body.email) await saveKnownEmail(data.user.id, body.email);
   return applySession(userSession(data.tokens, data.user));
 }

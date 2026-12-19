@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 import { router } from 'expo-router';
 
 import MeScreen from '@/app/(tabs)/me';
@@ -203,6 +204,36 @@ describe('My account’s email row', () => {
       route(req) === 'GET /me' ? { body: me({ email: 'sam@example.com' }) } : { body: {} },
     );
     expect(await screen.findByText('sam@example.com\nConfirmed')).toBeTruthy();
+  });
+});
+
+describe('My account’s AI consent row', () => {
+  const AGREED = { version: 1, agreed_at: '2026-12-19T09:14:00Z' };
+
+  it('says when it was given, and withdraws it after a confirmation', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    let consent: typeof AGREED | null = AGREED;
+    const requests = await open(<MeScreen />, (req) => {
+      if (route(req) === 'DELETE /me/ai-consent') {
+        consent = null;
+        return { status: 204 };
+      }
+      return route(req) === 'GET /me' ? { body: me({ ai_consent: consent }) } : { body: {} };
+    });
+    expect(await screen.findByText('Agreed on 19 Dec 2026')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Withdraw'));
+    expect(requests.map(route)).not.toContain('DELETE /me/ai-consent');
+    await act(async () => alert.mock.calls[0]?.[2]?.[1]?.onPress?.());
+    expect(await screen.findByText(/^Not given\./)).toBeTruthy();
+    expect(requests.map(route)).toContain('DELETE /me/ai-consent');
+    expect(screen.queryByText('Withdraw')).toBeNull();
+    alert.mockRestore();
+  });
+
+  it('is not there on a server that keeps no consents', async () => {
+    await open(<MeScreen />, () => ({ body: me() }));
+    expect(await screen.findByText('Manage email and password')).toBeTruthy();
+    expect(screen.queryByText('AI consent')).toBeNull();
   });
 });
 

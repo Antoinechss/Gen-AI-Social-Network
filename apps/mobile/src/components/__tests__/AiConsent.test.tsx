@@ -22,6 +22,7 @@ import {
   createTestQueryClient,
   makePost,
   mockFetch,
+  problem,
   resetAuth,
   route,
   userSession,
@@ -44,13 +45,24 @@ const USER = userSession.kind === 'user' ? userSession.user.id : '';
 
 /** Every request that would hand the person's words to the server. */
 let sent: string[];
+/** `Me.ai_consent` as the server has it; `undefined` is an older server. */
+let onAccount: { version: number; agreed_at: string } | null | undefined;
+/** What `PUT /me/ai-consent` answers instead of saving. */
+let refuse: ReturnType<typeof problem> | null;
+const AGREED = { version: AI_CONSENT_VERSION, agreed_at: '2026-12-19T09:14:00Z' };
 
 beforeEach(() => {
   jest.clearAllMocks();
   dropHeld();
   resetAuth(userSession);
   sent = [];
+  onAccount = undefined;
+  refuse = null;
   mockFetch((req) => {
+    if (route(req) === 'PUT /me/ai-consent') {
+      sent.push(route(req));
+      return refuse ?? { body: AGREED };
+    }
     if (req.method === 'POST') sent.push(route(req));
     if (route(req).endsWith('/comments')) return { body: { items: [], next_cursor: null } };
     if (route(req) === 'GET /me') {
@@ -61,6 +73,7 @@ beforeEach(() => {
           created_at: '2026-11-02T09:14:00Z',
           is_spawner: true,
           spawns_left: 1,
+          ...(onAccount === undefined ? {} : { ai_consent: onAccount }),
         },
       };
     }
@@ -87,6 +100,7 @@ const agree = () =>
   act(async () => {
     agreeAiConsent()?.();
   });
+const asksForIt = () => waitFor(asked);
 
 describe('the sheet', () => {
   it('says who reads the words, and offers to agree or not now', async () => {
@@ -104,8 +118,9 @@ describe('the sheet', () => {
     holdForConsent(USER, run);
     await mount(<AiConsentScreen />);
     await fireEvent.press(screen.getByRole('button', { name: 'Agree' }));
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    expect(sent).toEqual(['PUT /me/ai-consent']);
     expect(router.back).toHaveBeenCalled();
-    expect(run).toHaveBeenCalledTimes(1);
     const kept = JSON.parse(store.__store.get(`ai.consent.${USER}`) ?? '{}') as {
       version: number;
       agreed_at: string;
@@ -114,6 +129,28 @@ describe('the sheet', () => {
     expect(Date.parse(kept.agreed_at)).not.toBeNaN();
     expect(hasAiConsent(USER)).toBe(true);
     expect(hasAiConsent('someone-else')).toBe(false);
+  });
+
+  it('runs nothing when the account can’t be told, and says so', async () => {
+    refuse = problem(429, 'rate_limited');
+    const run = jest.fn();
+    holdForConsent(USER, run);
+    await mount(<AiConsentScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Agree' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(run).not.toHaveBeenCalled();
+    expect(router.back).not.toHaveBeenCalled();
+    expect(hasAiConsent(USER)).toBe(false);
+  });
+
+  it('leaves an older server’s consent on the phone', async () => {
+    refuse = problem(404, 'not_found');
+    const run = jest.fn();
+    holdForConsent(USER, run);
+    await mount(<AiConsentScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Agree' }));
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    expect(hasAiConsent(USER)).toBe(true);
   });
 
   it.each(['Not now', 'a swipe'])('drops the action and records nothing on %s', async (how) => {
@@ -144,7 +181,7 @@ describe('before the first comment', () => {
     await fireEvent.changeText(input(), 'Hello there');
     await fireEvent.press(screen.getByLabelText('Send'));
     await fireEvent.press(screen.getByLabelText('Send'));
-    asked();
+    await asksForIt();
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(sent).toEqual([]);
     expect(input().props.value).toBe('Hello there');
@@ -174,7 +211,7 @@ describe('before the first nudge', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Nudge, 5 Sparks' }));
     await fireEvent.changeText(screen.getByLabelText('Nudge'), 'Meets an old friend.');
     await fireEvent.press(screen.getByRole('button', { name: /^Send for 5 Sparks/ }));
-    asked();
+    await asksForIt();
     expect(sent).toEqual([]);
 
     await agree();
@@ -186,7 +223,7 @@ describe('before the first voice note', () => {
   it('asks before the microphone is touched', async () => {
     await mount(<VisionRecorder onHeard={jest.fn()} marked={0} onKeepAll={jest.fn()} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Express your vision' }));
-    asked();
+    await asksForIt();
     expect(audio.__recorder.record).not.toHaveBeenCalled();
 
     await agree();
@@ -216,5 +253,30 @@ describe('before the first spawn', () => {
 
     await agree();
     await waitFor(() => expect(sent).toEqual(['POST /spawn/genials']));
+  });
+});
+
+describe('an account that keeps the answer', () => {
+  const comment = async () => {
+    await mount(<CommentsSheet />);
+    await fireEvent.changeText(screen.getByPlaceholderText('Add a comment…'), 'Hello there');
+    await fireEvent.press(screen.getByLabelText('Send'));
+  };
+  const posted = () => expect(sent).toEqual([`POST /posts/${POST_ID}/comments`]);
+
+  it('is not asked again on a new phone', async () => {
+    onAccount = AGREED;
+    await comment();
+    await waitFor(posted);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('is asked again after a withdrawal elsewhere, whatever this phone kept', async () => {
+    onAccount = null;
+    store.__store.set(`ai.consent.${USER}`, JSON.stringify(AGREED));
+    await comment();
+    await asksForIt();
+    expect(sent).toEqual([]);
+    expect(hasAiConsent(USER)).toBe(false);
   });
 });

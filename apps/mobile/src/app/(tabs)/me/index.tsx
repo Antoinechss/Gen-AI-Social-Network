@@ -3,7 +3,8 @@ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 
 import { ApiError, errorMessage } from '@/api/errors';
-import { useMe, useUpdateUsername } from '@/api/hooks/me';
+import { useMe, useUpdateUsername, useWithdrawAiConsent } from '@/api/hooks/me';
+import type { AiConsent } from '@/api/types';
 import { signOut, signOutAll } from '@/auth/session';
 import { selectAccounts, selectUser, useAuthStore } from '@/auth/store';
 import type { IconName } from '@/components/icons/Icon';
@@ -116,6 +117,7 @@ function SignedInMe() {
           address={me.data.email}
           confirmed={me.data.email_confirmed}
           hasPassword={me.data.has_password}
+          consent={me.data.ai_consent}
         />
       ) : null}
       <Group title="Settings" rows={SETTINGS} />
@@ -146,10 +148,12 @@ function AccountGroup({
   address,
   confirmed,
   hasPassword,
+  consent,
 }: {
   address: string | null | undefined;
   confirmed: boolean;
   hasPassword: boolean;
+  consent: AiConsent | null | undefined;
 }) {
   const pending = usePendingEmail();
   const state = confirmed ? 'Confirmed' : 'Not confirmed yet';
@@ -184,8 +188,37 @@ function AccountGroup({
           left={<Icon name="user" size={20} color={colors.text.primary} />}
           onPress={() => router.push('/manage-account')}
         />
+        {/* A server that doesn't keep consents has nothing to withdraw. */}
+        {consent !== undefined ? <AiConsentRow consent={consent} /> : null}
       </View>
     </View>
+  );
+}
+
+/** What was agreed about AI providers, and the way to take it back. */
+function AiConsentRow({ consent }: { consent: AiConsent | null }) {
+  const withdraw = useWithdrawAiConsent();
+  const ask = () =>
+    Alert.alert(
+      'Withdraw your AI consent?',
+      'We’ll ask again before your next comment, nudge, spawn or voice note. What you already sent isn’t deleted.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Withdraw', style: 'destructive', onPress: () => withdraw.mutate() },
+      ],
+    );
+  return (
+    <ListRow
+      title="AI consent"
+      subtitle={
+        consent
+          ? `Agreed on ${new Date(consent.agreed_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
+          : 'Not given. We ask before you first write or speak to a genial.'
+      }
+      left={<Icon name="flag" size={20} color={colors.text.primary} />}
+      right={consent ? <Text variant="bodyStrong">Withdraw</Text> : undefined}
+      onPress={consent && !withdraw.isPending ? ask : undefined}
+    />
   );
 }
 

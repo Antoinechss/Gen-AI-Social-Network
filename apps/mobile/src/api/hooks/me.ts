@@ -1,15 +1,17 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { signOut, updateStoredUser } from '@/auth/session';
-import { selectKind, useAuthStore } from '@/auth/store';
+import { selectKind, selectUser, useAuthStore } from '@/auth/store';
 import { handleGatedError } from '@/auth/useGate';
+import { AI_CONSENT_VERSION, clearAiConsent } from '@/lib/aiConsent';
 import { notifyError } from '@/lib/notify';
 
 import { api } from '../api';
-import { unwrap } from '../errors';
+import { ApiError, unwrap } from '../errors';
 import { cursorPagination } from '../pagination';
 import { queryKeys } from '../queryKeys';
-import type { Me } from '../types';
+import { SPAWN_TIMEOUT_MS, withTimeout } from '../timeout';
+import type { AiConsent, Me } from '../types';
 
 const useIsUser = () => useAuthStore(selectKind) === 'user';
 
@@ -46,6 +48,50 @@ export function useRedeemSpawnerCode() {
     onSuccess: (me) => {
       queryClient.setQueryData(queryKeys.me, me);
     },
+  });
+}
+
+/** Keeps the account's answer where the app reads it, without asking for it again. */
+function useSetAiConsent() {
+  const queryClient = useQueryClient();
+  return (consent: AiConsent | null) =>
+    queryClient.setQueryData(queryKeys.me, (me: Me | undefined) =>
+      me ? { ...me, ai_consent: consent } : undefined,
+    );
+}
+
+/** `PUT /me/ai-consent`. A server that doesn't know it yet (404) leaves the phone to keep it. */
+export function useGiveAiConsent() {
+  const set = useSetAiConsent();
+  return useMutation({
+    mutationFn: async () => {
+      try {
+        return await withTimeout(SPAWN_TIMEOUT_MS, (signal) =>
+          unwrap(api.PUT('/me/ai-consent', { body: { version: AI_CONSENT_VERSION }, signal })),
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    onSuccess: (consent) => {
+      if (consent) set(consent);
+    },
+  });
+}
+
+/** `DELETE /me/ai-consent`: the app asks again before the next words go to an AI provider. */
+export function useWithdrawAiConsent() {
+  const set = useSetAiConsent();
+  const owner = useAuthStore(selectUser)?.id;
+  return useMutation({
+    mutationFn: () =>
+      withTimeout(SPAWN_TIMEOUT_MS, (signal) => unwrap(api.DELETE('/me/ai-consent', { signal }))),
+    onSuccess: () => {
+      if (owner) clearAiConsent(owner);
+      set(null);
+    },
+    onError: (error) => notifyError(error, 'Could not withdraw'),
   });
 }
 

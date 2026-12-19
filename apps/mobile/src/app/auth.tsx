@@ -44,6 +44,7 @@ export default function AuthScreen() {
             email: email.trim(),
             password,
             username,
+            age_confirmed: true,
           })
         : logIn({ method: 'email', email: email.trim(), password }),
     onSuccess: () => {
