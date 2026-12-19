@@ -425,3 +425,9 @@ def test_a_plan_is_checked_for_a_silent_shot_and_for_speech_when_there_is_no_scr
         IntroPlanDraft.model_validate(
             draft((True, False, False), (5, 5, 4)).model_dump(), context=with_words
         )
+
+
+def test_a_title_or_a_number_ends_no_sentence() -> None:
+    text = "Mrs. Alvarez told me the bus left at 7.30 and Mr. Kowalski laughed."
+    assert sentences(text) == [text]
+    assert len(sentences("I went to St. Ouen. Nobody was there!")) == 2

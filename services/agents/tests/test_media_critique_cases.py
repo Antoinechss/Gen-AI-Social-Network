@@ -78,7 +78,7 @@ def test_output_caps_are_for_real_steps_and_never_raise_a_models_cap() -> None:
         "SpawnVoiceLine",
     }
     assert set(models.step_max_output_tokens) - outside <= set(get_args(StepName))
-    higher = models.model_copy(update={"step_max_output_tokens": {"Plan": 99_999}})
-    assert higher.spec_for("default", "mid", "Plan") == models.spec_for(
+    higher = models.model_copy(update={"step_max_output_tokens": {"DraftText": 99_999}})
+    assert higher.spec_for("default", "mid", "DraftText") == models.spec_for(
         "default", "mid"
     )

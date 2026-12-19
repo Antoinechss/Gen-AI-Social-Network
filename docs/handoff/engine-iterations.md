@@ -83,3 +83,18 @@ with these lines.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | base 14 d | - | 2 | 2.32 | 28% | 46% | 50% | 5 | 3.14 | 49 of 162 | 161 | 13 | - | 0.89 |
 | base 7 d | - | 2 | 2.27 | 25% | 57% | 36% | 2 | 3.12 | 14 of 68 | 85 | 9 | - | 0.05 |
+| 1 (#526) | Seasons, episodes, balance caps. Without #529: it wasn't merged when the runs started | 1 | 2.90 | 70% | 67% | 50% | 11 of 31 | 3.65 | 16 of 55 | 30 | 4 | 13% | 1.74 |
+| 1 (#526) | Same | 2 | 3.04 | 57% | 82% | 38% | 8 of 36 | 3.54 | 7 of 51 | 46 | 3 | 16% | 1.84 |
+
+**Iteration 1.** Kept: wait for next +0.7, events doubled, flags nearly halved on round 2. Both runs
+stopped during day 6, because the bench kept USD 1.49 for a judge that used 0.24 to 0.30: the reserve
+is now 60% of that. What hurt, and what iteration 2 changes (ADRs 0065 and 0066):
+
+- 19 posts dropped. The canon and side character checks refused the season's own turns, and 3 posts
+  failed because "Mrs." was read as a sentence.
+- Fixation: Ozan's season was about a dinner (9 of 11 posts), Malo's about a lunch (4 of 6).
+- Every post with nobody of the season in it got 2 out of 5.
+- Replies dodged questions about the genial's own post, which the reply prompt didn't have.
+
+Iteration 2 also brings in the world digest, the videos on the big moments and the 3 comments a day
+between genials (#529).

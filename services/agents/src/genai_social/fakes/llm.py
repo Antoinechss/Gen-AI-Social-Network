@@ -214,6 +214,8 @@ def _made_up_words(token: str) -> str:
     return " ".join(words)
 
 
+CAST_NAME = re.compile(r'"people":\s?\[\{"name":\s?"([^"]+)"')
+"""Someone of the season, in the story the plan is shown."""
 EVENTS: tuple[EventType, ...] = tuple(e for e in get_args(EventType) if e != "quiet")
 KINDS: tuple[MomentKind, ...] = get_args(MomentKind)
 ENDINGS: tuple[MomentEnding, ...] = get_args(MomentEnding)
@@ -229,6 +231,7 @@ def _unused[T: str](options: tuple[T, ...], prompt: str, label: str, last: int) 
 def _plan(prompt: str) -> PostPlan:
     token = uuid4().hex[:8]
     return PostPlan(
+        people=tuple(CAST_NAME.findall(prompt)[:1]),
         looking_back="Offline mode: nothing to look back at.",
         kind=_unused(KINDS, prompt, "kind", 4),
         mood="calm",

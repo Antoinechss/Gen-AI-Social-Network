@@ -68,6 +68,9 @@ VAGUE = (
     "it comes to a close",
 )
 """Stakes that say nothing: they must name what is lost."""
+TURNS_ON_TOPIC = 1
+"""Turns of a season that may be about its own subject: one post in 3 is a turn, so more
+would make it a third of the feed (ADR 0066)."""
 MIN_STAKES_WORDS = 6
 COPIED = 0.7
 """Word overlap from which a season's goal is a goal of the character file said again."""
@@ -150,6 +153,13 @@ def season_problems(
         problems.append("two turns in a row are the same sort of event: mix them")
     if len(set(events)) < min(3, len(events)):
         problems.append("the turns are nearly all the same sort of event: mix them")
+    subject = words(draft.topic)
+    same = [t for t in draft.turns if subject and subject & words(t.what)]
+    if len(same) > TURNS_ON_TOPIC:
+        problems.append(
+            f"{len(same)} turns are about {draft.topic!r}: each turn is about another "
+            f"person, place or thing, and {TURNS_ON_TOPIC} at most is about that"
+        )
     return problems
 
 

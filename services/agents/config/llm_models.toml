@@ -20,6 +20,11 @@ SpawnVoiceLine = 400
 # The look check (ADR 0040): a picture in, a short list of problems out.
 SpawnLookCheck = 1500
 
+# Steps that think more or less than their tier. The plan decides what happens in a post, and
+# a wrong one costs two or three drafts on the frontier model (ADR 0066).
+[step_effort]
+Plan = "high"
+
 [profiles.default]
 frontier = "agents-frontier"
 mid = "agents-mid"

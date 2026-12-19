@@ -21,6 +21,9 @@ OUTSIDE_MOST = 3
 """Posts out of 8 that come from outside the genial's own story, all inputs together."""
 EVENT_MOST = 3
 """Posts out of 8 with the same sort of event: no tone becomes a tic, drama included."""
+ASIDE_EVERY = 5
+"""At most one post in this many has nobody of the season in it: followers took each of them
+for the end of the story (ADR 0066)."""
 QUIET_EVERY = 6
 """At most one post in this many changes nothing."""
 ALIKE = 0.6
@@ -46,7 +49,7 @@ def about_topic(plan: PostPlan, topic: str) -> bool:
     wanted = words(topic)
     if not wanted:
         return False
-    said = words(f"{plan.topic} {plan.driver} {plan.change}")
+    said = words(f"{plan.topic} {plan.driver} {plan.change} {plan.caption_draft}")
     return len(wanted & said) / len(wanted) >= ON_TOPIC
 
 
@@ -96,6 +99,18 @@ def leads(plan: PostPlan, rest: Sequence[str], topic: str = "") -> list[str]:
         or alike(name, plan.place)
         or (name == topic and about_topic(plan, topic))
     ]
+
+
+def touches(people: Sequence[str], cast: Sequence[str]) -> bool:
+    """Whether someone of the season is among these people."""
+    return any(alike(p, c) for p in people for c in cast)
+
+
+def may_leave(notes: Sequence[PostNote], cast: Sequence[str]) -> bool:
+    """Whether the next post may be beside the season: none of the last ones was."""
+    return all(
+        touches((*n.people, n.driver), cast) for n in notes[-(ASIDE_EVERY - 1) :]
+    )
 
 
 def tired_events(notes: Sequence[PostNote]) -> tuple[EventType, ...]:

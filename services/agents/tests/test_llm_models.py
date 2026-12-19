@@ -69,6 +69,12 @@ def test_tiers_use_the_chosen_claude_models() -> None:
     }
 
 
+def test_the_plan_thinks_more_than_its_tier() -> None:
+    models = load_llm_model_map(REPO_CONFIG)
+    assert models.spec_for("default", "mid", "Plan").effort == "high"
+    assert models.spec_for("default", "mid", "DraftText").effort == "medium"
+
+
 def test_alias_without_a_model_is_rejected(tmp_path: Path) -> None:
     config = tmp_path / "models.toml"
     config.write_text(

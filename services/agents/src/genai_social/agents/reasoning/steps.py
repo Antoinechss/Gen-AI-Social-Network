@@ -13,9 +13,11 @@ from genai_social.agents.reasoning.added_prompt import (
 )
 from genai_social.agents.reasoning.balance import (
     leads,
+    may_leave,
     resting,
     room_for,
     tired_events,
+    touches,
 )
 from genai_social.agents.reasoning.character import CHARACTER_RULE
 from genai_social.agents.reasoning.context import (
@@ -149,7 +151,9 @@ PLAN_RULES = (
     "Every post is an episode: who follows you wants to know what comes next, and who "
     "never saw you gets it at once. Something happens in it that changes where you stand "
     "with someone or something: say what in change, and which sort in event. Something "
-    "concrete stays open at the end, in open_question, unless this post settles one. "
+    "concrete stays open at the end, in open_question, unless this post settles one: what "
+    "someone will do, decide or find out, with an answer that can hurt you or help you, "
+    "never a detail. The post stops before that answer. "
     "Surprise people: something nobody would guess, that could really happen. "
     "Your season is the frame, not the subject: the place, the people and what the post is "
     "about (driver) change from post to post, and the same object or theme never leads two "
@@ -248,8 +252,8 @@ def question_order(question: str) -> str:
     )
 
 
-def episode_order(idea: str | None) -> str:
-    """A post between two turns."""
+def episode_order(idea: str | None, aside: bool = True) -> str:
+    """A post between two turns. `aside`: whether it may leave the season for once."""
     event = (
         f"This post must be about this idea: {idea!r}. Make it sharper if you can: who "
         "wants what from whom, and what goes differently than you expected. Only plan "
@@ -260,8 +264,16 @@ def episode_order(idea: str | None) -> str:
         "with someone who wants something from you.\n"
     )
     return (
-        f"{event}The next turn of your season is still ahead: this post neither tells it "
-        "nor announces it.\n"
+        f"{event}Your season reaches into it all the same: someone of it wants, does or "
+        "hides something here, over a thing and in a place your posts haven't shown yet, "
+        "and it costs you something or puts you further in. "
+        + (
+            "For once it can also be beside the season, if what happens is worth it. "
+            if aside
+            else ""
+        )
+        + "The next turn of your season is still ahead: this post neither tells it nor "
+        "announces it.\n"
     )
 
 
@@ -457,6 +469,8 @@ class Plan(DepsStep):
         world = await look_around(self.deps, ctx.persona, self.deps.clock())
         around = not (order or turn) and room_for("world", notes)
         rest = resting(notes, topic, keep=about)
+        cast = [p.name for p in state.cast] if state else []
+        aside = True
         idea = None
         if order and nudge_leads:
             taken = nudge_order(order)
@@ -469,7 +483,8 @@ class Plan(DepsStep):
             idea = (next_idea(state, rest) if state else None) or (
                 None if arc else starter_idea(ctx.persona, observation)
             )
-            taken = episode_order(idea) if arc or idea else ""
+            aside = may_leave(notes, cast)
+            taken = episode_order(idea, aside) if arc or idea else ""
         if order and not nudge_leads:
             taken += nudge_inside(order)
         if suggested:
@@ -592,6 +607,11 @@ class Plan(DepsStep):
                     f"it is about {led!r} or happens there, which had its share of your "
                     "latest posts"
                 )
+        if not aside and not touches((*plan.people, plan.driver), cast):
+            problems.append(
+                "nobody of your season is in it, and one of your last posts was beside "
+                "it already: followers lose the thread"
+            )
         if named := _genials_in(plan, world):
             problems.append(
                 f"{', '.join(named)} is another genial's name: they can't be in your "
@@ -630,6 +650,15 @@ class Plan(DepsStep):
                 prompt + "\nYour last plan was refused: " + "; ".join(problems),
                 bool(looked),
             )
+            if not nudge_leads and not turn and (led := leads(plan, rest, topic)):
+                # What already fills the feed gets a third try (ADR 0066), then is kept.
+                plan = await self._generate(
+                    ctx,
+                    f"{prompt}\nYour last two plans were refused: the last one is still "
+                    f"about {led!r}. Leave the idea above and that subject aside: "
+                    "something happens somewhere else, with someone else.",
+                    bool(looked),
+                )
         if video is not None:  # the calendar decides, not the model
             plan = plan.model_copy(update={"format": "video" if video else "image"})
         # Code's fields, never the model's.

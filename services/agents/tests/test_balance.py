@@ -7,9 +7,11 @@ from datetime import UTC, date, datetime
 from genai_social.agents.reasoning.balance import (
     about_topic,
     leads,
+    may_leave,
     resting,
     room_for,
     tired_events,
+    touches,
 )
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.hooks import on_post_approved
@@ -76,6 +78,14 @@ def test_no_sort_of_event_becomes_a_tic_and_quiet_posts_stay_rare() -> None:
     assert tired_events([note(event="quiet"), *[note(event=None)] * 5]) == ()
 
 
+def test_one_post_in_five_at_most_leaves_the_season() -> None:
+    cast = ("Marta", "Rui")
+    inside, beside = note(people=("Marta Alves",)), note(people=("a tourist",))
+    assert may_leave([], cast) and may_leave([beside, *[inside] * 4], cast)
+    assert not may_leave([inside, beside, inside], cast)
+    assert touches(("marta",), cast) and not touches(("Mia",), cast)
+
+
 # --- In the Plan step ---
 
 
@@ -121,7 +131,7 @@ def test_a_detail_from_a_nudge_opens_nothing_to_come_back_to() -> None:
     assert ctx.plan.open_question == ""
 
 
-def test_a_post_about_what_had_its_share_is_asked_again_once() -> None:
+def test_a_post_about_what_had_its_share_is_asked_again_twice_then_kept() -> None:
     state = season_state(OTHER_CHARACTER, DAY)
     market = {"driver": "the market", "place": "a tram", "event": "comedy"}
     for n in range(2):
@@ -130,9 +140,11 @@ def test_a_post_about_what_had_its_share_is_asked_again_once() -> None:
         )
     state = state.model_copy(update={"since_turn": 0})
     again = plan("stalls").model_copy(update={"driver": "market", "place": "a bridge"})
-    _, fakes, _ = planned(state, first=again)
-    first, second = fakes.llm.prompts(PostPlan)
+    ctx, fakes, _ = planned(state, first=again)
+    first, second, third = fakes.llm.prompts(PostPlan)
     assert '"the market"' in first and "had its share" in second
+    assert "Leave the idea above" in third
+    assert ctx.plan.driver == "market"  # a post is never lost over balance
 
 
 # --- Facts expire ---
