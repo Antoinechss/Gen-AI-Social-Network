@@ -15,6 +15,7 @@ from temporalio.worker import Worker
 
 from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.ports import (
+    CostTagger,
     Entitlements,
     LLMClient,
     Nudges,
@@ -68,6 +69,7 @@ class Simulation:
         entitlements: Entitlements | None = None,
         clock: SimClock | None = None,
         post_wait_s: float = 30,
+        costs: CostTagger | None = None,
     ) -> None:
         """The keyword arguments are the lab's (tests/simulation/lab.py): another LLM,
         scripted nudges and entitlements, and longer waits for a real model."""
@@ -91,7 +93,7 @@ class Simulation:
             memory=self.memories.port,
             platform=self.platform,
             personas=FakePersonas(*personas),
-            costs=FakeCosts(),
+            costs=costs or FakeCosts(),
             pages=CannedPages(),
             video_limits=load_video_limits(),
             public_media=NoPublicMedia(),

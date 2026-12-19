@@ -13,6 +13,7 @@ from tests.simulation.bench.record import (
     GenialRecord,
     PostRecord,
     RunRecord,
+    SeasonPost,
     StoryView,
     Verdict,
 )
@@ -184,6 +185,19 @@ def _feed(record: RunRecord, genial: GenialRecord) -> list[str]:
             f"(watching {_e(', '.join(claim.watch))}).</p>"
         )
     verdicts = {v.post_id: v for v in record.verdicts}
+    season = next((s for s in record.seasons if s.genial == genial.handle), None)
+    about = {p.post_id: p for p in season.posts} if season else {}
+    if season is not None:
+        people = "; ".join(
+            f"{c.name} (wants: {c.want or 'not shown'}; flaw: {c.flaw or 'not shown'})"
+            for c in season.characters
+        )
+        out.append(
+            f"<div class='verdict'>The whole feed: one story {season.continuity}/5, "
+            f"{season.arcs} storylines, {season.twists} twists"
+            f"<div class='detail'>{_e(season.why)}</div>"
+            f"<div class='detail'>{_e(people)}</div></div>"
+        )
     days = {d.day: d for d in record.day_records if d.genial == genial.handle}
     previous: StoryView | None = None
     for day in range(record.days_run):
@@ -196,7 +210,9 @@ def _feed(record: RunRecord, genial: GenialRecord) -> list[str]:
                 )
         for post in record.posts:
             if post.genial == genial.handle and post.day == day:
-                out += _post(record, genial, post, verdicts.get(post.post_id or ""))
+                found_post = about.get(post.post_id or "")
+                verdict = verdicts.get(post.post_id or "")
+                out += _post(record, genial, post, verdict, found_post)
         if (found := days.get(day)) is not None:
             out += _day(found, previous, claim.watch if claim else ())
             previous = found.story or previous
@@ -204,7 +220,11 @@ def _feed(record: RunRecord, genial: GenialRecord) -> list[str]:
 
 
 def _post(
-    record: RunRecord, genial: GenialRecord, post: PostRecord, verdict: Verdict | None
+    record: RunRecord,
+    genial: GenialRecord,
+    post: PostRecord,
+    verdict: Verdict | None,
+    about: SeasonPost | None = None,
 ) -> list[str]:
     head = (
         f"<header><div class='avatar small'>{_initial(genial.name)}</div>"
@@ -255,9 +275,18 @@ def _post(
     ]
     if verdict is not None:
         flags = f" · flags: {_e(', '.join(verdict.flags))}" if verdict.flags else ""
+        more = ""
+        if verdict.wait_next is not None:
+            more = (
+                f", would wait a week for it {verdict.wait_next}/5"
+                f"{' · something changes' if verdict.something_changes else ''}"
+                f"{' · leaves a question' if verdict.open_loop else ''}"
+            )
+        if about is not None:
+            more += f" · about: {_e(about.about)} ({_e(about.event)})"
         out.append(
             f"<div class='verdict'>Judge: want the next one {verdict.want_next}/5, same "
-            f"person {verdict.same_person}/5{flags}<div class='detail'>{_e(verdict.why)}"
+            f"person {verdict.same_person}/5{more}{flags}<div class='detail'>{_e(verdict.why)}"
             "</div></div>"
         )
     out += _comments([c for c in record.comments if c.post_id == post.post_id])

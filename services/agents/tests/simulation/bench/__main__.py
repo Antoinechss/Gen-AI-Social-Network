@@ -7,6 +7,10 @@
   play GENIAL [--with a,b] [--crowd] [--fake-characters] [--max-usd USD]
       Play mode: comment and nudge as anyone, move on a day or a week, read what
       happened. Without --max-usd it plays on the canned model (free).
+  judge FOLDER [--days N] [--max-usd USD]
+      Judge a saved run again with today's judge, into a new folder (the first one is
+      never changed). --days keeps its first N days, to compare with a shorter run.
+      A post that already has a full verdict is not judged twice.
   page FOLDER
       Write a saved run's page again (after a change to the page or the scorecard).
   run [--round N | --genials a,b,c] [--days N] [--seed N] [--fake-characters]
@@ -221,7 +225,9 @@ async def real_run(
     if judge:
         from tests.simulation.bench.judge import judge_reserve
 
-        reserve = judge_reserve(len(personas) * days * len(POST_HOURS), sim.clock)
+        reserve = judge_reserve(
+            len(personas) * days * len(POST_HOURS), sim.clock, len(personas)
+        )
     days_cap = max_usd - reserve
     if days_cap <= 0:
         raise SystemExit(
@@ -262,6 +268,40 @@ async def real_run(
     except Exception as error:  # noqa: BLE001
         say(f"prompt cache: not measured ({type(error).__name__}: {error})")
     return record
+
+
+async def judge_again(
+    folder: Path, days: int | None, max_usd: Decimal | None, out: Path
+) -> list[str]:
+    """Judge a saved run with today's judge. The old folder is read, never written."""
+    from tests.simulation.bench.judge import first_days, judge_run
+
+    record = load_record(folder)
+    if days is not None:
+        record = first_days(record, days)
+    # A verdict from an older judge lacks the new measures: that post is judged again.
+    record = record.model_copy(
+        update={
+            "verdicts": tuple(v for v in record.verdicts if v.wait_next is not None),
+            "seasons": (),
+        }
+    )
+    if max_usd is None:
+        canned = BenchRecordingLLM()
+        await judge_run(record, canned)
+        costs = estimated(canned.recorded, SimClock())
+        return ["Dry run. Nothing was paid.", *_cost_lines(costs)]
+    from genai_social.settings import get_settings
+
+    key = get_settings().anthropic_api_key
+    if key is None:
+        raise RuntimeError("set ANTHROPIC_API_KEY (the environment or .env)")
+    ledger = LabLedger(LabGate(max_usd, out=say))
+    record = await judge_run(record, real_llm([], key, ledger), out=say)
+    made = out / f"{record.started_at:%Y%m%d-%H%M%S}-rejudged-{record.key()}"
+    record.save(made)
+    say(f"spent USD {ledger.total:.3f} of the cap of USD {max_usd}")
+    return [*write_outputs(record, made, out), str(made / "page.html")]
 
 
 PLAY_DAYS = 60
@@ -376,6 +416,11 @@ def main(argv: list[str] | None = None) -> int:
     play.add_argument("--seed", type=int, default=DEFAULT_SEED)
     play.add_argument("--fake-characters", action="store_true")
     play.add_argument("--max-usd", type=Decimal)
+    judge = commands.add_parser("judge", help="judge a saved run again")
+    judge.add_argument("folder", type=Path)
+    judge.add_argument("--days", type=int)
+    judge.add_argument("--max-usd", type=Decimal)
+    judge.add_argument("--out", type=Path, default=RUNS)
     page = commands.add_parser("page", help="write a saved run's page again")
     page.add_argument("folder", type=Path)
     args = parser.parse_args(argv)
@@ -396,6 +441,14 @@ def main(argv: list[str] | None = None) -> int:
                 seed=args.seed,
                 crowd=args.crowd,
                 max_usd=args.max_usd,
+            )
+        )
+        return 0
+
+    if args.command == "judge":
+        print(
+            "\n".join(
+                asyncio.run(judge_again(args.folder, args.days, args.max_usd, args.out))
             )
         )
         return 0
