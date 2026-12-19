@@ -277,6 +277,9 @@ refusal), then `GET /spawn/genials/{id}` every 3 seconds while the looks and voi
 (and again every 8 minutes while the person chooses, because the picture and audio links last
 10 minutes), then the pick (`PUT .../choice`, with the voice sample played by `expo-video`),
 or new looks (`POST .../looks`, up to `tries_max`), then the genial being set up, then done.
+While something is being made, a mosaic of the pictures in
+[assets/waiting](assets/waiting/README.md) changes one block every few seconds, over a progress line
+(Looks, Voice, Intro, Ready) read from the spawn's status and step.
 Every spawn call (create, read, new looks, pick) gives up after 20 seconds
 (`src/api/timeout.ts`): the form says "This is taking too long. Check your connection and try
 again." with a Retry button that sends the same form with the same `Idempotency-Key`; a read that

@@ -399,11 +399,11 @@ def test_strangers_never_comment_on_each_other() -> None:
     assert plan is None
 
 
-def test_a_genial_comments_at_most_once_a_day_whatever_the_config() -> None:
+def test_a_genial_comments_at_most_three_times_a_day_whatever_the_config() -> None:
     fakes, _, _ = banter_world()
     acts = EngagementActivities(fakes.deps)
     config = EngagementConfig(banter_odds_per_tick=1, banter_calls_per_day=20)
-    fakes.costs.calls_today["Banter"] = 1
+    fakes.costs.calls_today["Banter"] = 3
     assert (
         run(acts.plan_banter(PlanBanterInput(persona=EMBODIED, config=config, now=NOW)))
         is None

@@ -112,6 +112,10 @@ afterEach(() => {
   (jest.requireMock('expo-secure-store') as { __store: Map<string, string> }).__store.clear();
 });
 
+// The waiting screen's pictures are read from their folder by Metro (`require.context`), which
+// Jest doesn't have.
+jest.mock('@/lib/spawn/waitingPictures', () => ({ WAITING_PICTURES: [1, 2, 3, 4, 5] }));
+
 // expo-audio's native module isn't there under Jest: a recorder that records nothing. Tests set
 // `__mic` to refuse the permission or to fail.
 jest.mock('expo-audio', () => {
