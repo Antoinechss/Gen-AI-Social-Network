@@ -50,7 +50,10 @@ SEASON_RULES = (
     "your free time, your home, your friends or your rest, unless they are what you do: "
     "those go in second. Someone who knows your "
     "character file recognises you in it at once, and nobody else could have this season. "
-    "You could fail at it within weeks, and someone can prevent it. Never repeat the "
+    "It is the biggest thing someone in your situation could really do, start, save, break "
+    "or bring to light in these weeks, not the next step up: people who have never met you "
+    "would talk about it. One person's yes, a job title, a vote or an approval is a step on "
+    "the way, never the goal. You could fail at it within weeks, and someone can prevent it. Never repeat the "
     "file's words, nor its goals: this is what happens to you because of them. Anyone "
     "understands it, without knowing your trade: it is about people.\n"
     "- obstacle: a person from that world who wants something else, with reasons that make "
@@ -146,9 +149,9 @@ def season_prompt(
 async def _others_seasons(
     deps: PipelineDeps, persona: Persona, state: StoryState
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """First names in the other genials' stories (the same few came back in every one: only
-    asked for, never a reason to refuse), and what their seasons are about. Never fails the
-    season."""
+    """First names of the other genials and of the people in their stories (the same few
+    came back in every one: only asked for, never a reason to refuse), and what their
+    seasons are about. Never fails the season."""
     if deps.story is None:
         return (), ()
     mine = {p.name.split()[0].casefold() for p in state.cast if p.name.split()}
@@ -158,6 +161,8 @@ async def _others_seasons(
         for other in await deps.personas.all():
             if other.core.id == persona.core.id:
                 continue
+            if own := other.core.display_name.split()[:1]:
+                names.setdefault(own[0].casefold(), own[0])  # posted yet or not
             version = await deps.story.story_state(other.core.id)
             if version is None:
                 continue

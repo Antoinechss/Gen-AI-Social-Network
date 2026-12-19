@@ -185,6 +185,7 @@ def test_two_genials_never_keep_the_same_situation() -> None:
     prompts = fakes.llm.prompts(SeasonDraft)
     assert len(prompts) == 3  # written twice more at most, then kept
     assert all(f"{SEASON.topic}: {SEASON.goal}" in p for p in prompts)
+    assert f'"{other.core.display_name.split()[0]}"' in prompts[0]  # its name is taken
     assert "another genial is living the same situation" in prompts[2]
 
 

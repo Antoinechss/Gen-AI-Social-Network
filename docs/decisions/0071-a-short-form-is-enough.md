@@ -16,7 +16,8 @@ ambitions written in the character file. A thin file gave a thin season.
 2. **The biggest one, in what the genial does, is the season's goal.** The two others pull at it: private
    life and the city go on beside it as side threads.
 3. **A season too small is sent back.** The reader of seasons (`SeasonRead`) also says how much can be won
-   or lost.
+   or lost. One person's yes (a job, a vote, an approval) is a step on the way, never the goal: in the
+   first seven seasons written with these rules, most goals had that shape.
 4. **The bench has a genial with a form of about ten words a field** (`noor`), and `bench seasons` writes
    and compares the seasons alone, for cents.
 
