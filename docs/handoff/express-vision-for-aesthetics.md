@@ -1,20 +1,23 @@
-# "Express your vision": the screen to build
+# "Express your vision": connecting the app to the server
 
 Written 2026-12-19 by the Platform session (services/api, contracts, admin) for the session that
 owns `apps/mobile`. Decision: [ADR 0065](../decisions/0065-express-your-vision.md). Contract 0.28.0
-is merged and the types are regenerated; the API is merged too. **Nothing in the app is done yet.**
+is merged and the types are regenerated; the API is merged too. The screen is built (#527) against
+a mock; what is left is the real call.
 
-## What it is
+## What is left
 
-On the spawn form, one button: the person says who they imagine, and the fields fill themselves.
-They read, edit and send the form as today. Nothing is created by the voice note.
+1. In `api/hooks/vision.ts`, replace the mock with the call below, and drop the Prism-only gate
+   (`visionAvailable`).
+2. **Turn every `null` into `undefined`** when mapping `suggestions` to `VisionResult`, and
+   `home_city` into `city`. `applyVision` tests `heard.age === undefined`, so a `null` age would
+   fill the field with "0".
+3. **The server refuses notes under 10 seconds.** Raise `MIN_RECORDING_MS` from 2,000 to 10,000
+   and say so: "A bit longer: at least 10 seconds."
+4. Give each error its own words (table below); today there is one.
+5. Add to the privacy text (last section), and check a real recording on a phone.
 
-## One thing to ask the owner first
-
-Recording needs a package the app doesn't have, **`expo-audio`** (SDK 58), and a microphone line in
-`app.json` (`NSMicrophoneUsageDescription`, Android `RECORD_AUDIO`; the config plugin sets both). A
-new dependency needs the owner's go. Check that it works in Expo Go, which the testers use. Sending
-the file needs nothing new (`expo-file-system` is there).
+`RecordingPresets.HIGH_QUALITY` is fine as it is: `.m4a` (AAC), about 500 KB for 30 seconds.
 
 ## The call
 
@@ -39,27 +42,12 @@ The `200` body:
 
 ## Filling the form
 
-- **Only fill empty fields.** Never overwrite something typed: if a field already has text and a
-  suggestion, keep the typed one (or ask once, for all of them).
-- `home_city` is what the person said ("Tokyo, Japan"). Run it through `searchCities`: if the first
-  match's label is the same text, pick it; otherwise put the text in the city search box so they
-  choose. The form only ever sends a city from the list.
-- `gender` selects the button; `age` is a number.
+Keep what #527 does (each value marked until kept or undone). Note:
+
+- `home_city` is what the person said ("Tokyo, Japan"), not necessarily a city of the list. Your
+  `searchCities` check is right: the form only ever sends a city from the list.
 - Suggestions already respect the form's limits (name 20, voice 80, look, personality and story
   400). They are English, whatever language was spoken.
-- Point at what is left to fill (`missing`), quietly.
-- Never fill the confirmation checkbox. Saving the draft works as today.
-
-## Recording
-
-- A short line before the first time: "Say who they are: name, age, look, character, how they
-  talk, where they live, how their story starts." And: "We don't keep the recording."
-- Record, a visible 30 s countdown, stop by hand or at 30 s. Under 10 s, don't send: say "A bit
-  longer: at least 10 seconds."
-- Ask for the microphone when the button is tapped, not before. If refused, say how to allow it in
-  Settings; the form works without.
-- **Delete the file from the phone** once the answer (or the error) has come back.
-- Cancel must be possible while recording and while waiting.
 
 ## Answers to handle
 
