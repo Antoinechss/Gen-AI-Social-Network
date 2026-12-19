@@ -187,7 +187,7 @@ def test_the_next_post_starts_from_the_change_and_knows_what_is_true_now() -> No
         DAY,
     )
     ctx, fakes, store = planned(state)
-    [prompt] = fakes.llm.prompts(SeasonDraft)
+    prompt, *_ = fakes.llm.prompts(SeasonDraft)
     assert "changed your situation" in prompt and "I live in Porto now." in prompt
     assert ctx.plan.now == ("I live in Porto now.",)
     version = asyncio.run(store.story_state(PID))

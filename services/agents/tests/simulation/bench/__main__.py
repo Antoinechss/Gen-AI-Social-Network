@@ -334,8 +334,11 @@ async def seasons_only(
     def refused() -> dict[str, list[str]]:
         found: dict[str, list[str]] = {}
         for d in sim.story.trace:
-            if d.step in ("season", "season_ideas"):
-                kind = "sent back" if d.step == "season" else "ideas, the best first"
+            if kind := {
+                "season": "sent back",
+                "season_ideas": "ideas, the best first",
+                "season_pick": "the three it wrote, the one kept first",
+            }.get(d.step):
                 found.setdefault(by_id[d.persona_id], []).append(
                     f"{kind}: {d.reasoning or ''}"
                 )

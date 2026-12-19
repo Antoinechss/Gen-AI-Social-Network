@@ -15,25 +15,28 @@ ambitions written in the character file. A thin file gave a thin season.
    (`SeasonDraft.ambitions`). The file is a start, never a limit. They add no past and no relative.
 2. **The biggest one, in what the genial does, is the season's goal.** The two others pull at it: private
    life and the city go on beside it as side threads.
-3. **A season too small is sent back.** The reader of seasons (`SeasonRead`) also says how much can be won
+3. **A season too small loses.** The reader of seasons (`SeasonRead`) also says how much can be won
    or lost. One person's yes (a job, a vote, an approval) is a step on the way, never the goal: in the
    first seven seasons written with these rules, most goals had that shape.
 4. **A season is bold.** At least three of its turns are big, visible and surprising moments that a
-   stranger would stop for with the sound off, believable for this genial. `SeasonRead` sends back one
-   where people mostly talk. The bench scores boldness by itself, in the seasons and in the whole feed.
+   stranger would stop for with the sound off, believable for this genial. One where people
+   mostly talk loses to the two others. The bench scores boldness by itself, in the seasons and in the whole feed.
 5. **Only this genial could live it.** Its character makes the turns happen, at its best and at its worst,
    and what it loses is more than a job or a name. A crowd that comes and cheers is the easy way to be
    bold: one turn at most.
-6. **The best season is kept, not the last.** It is written three times at most. `SeasonRead` runs on the
-   better model: the smaller one called a cliff house and a vendors' app the same story, and those rewrites
-   made the season worse.
+6. **The genial writes three seasons and one is kept.** One try was a lottery: over six draws Elias went from
+   2.0 to 3.6 out of 5. The three are written from its three best ideas, then read side by side
+   (`SeasonsRead`, on the better model) and the strongest on boldness and on being the genial's own is kept. The
+   two others are dropped. The pick and the marks are in the decision trace (`season_pick`).
+   **A season never gives its genial a family or a past that its file or its posts don't say**: that candidate is
+   out. If all three do, the strongest is mended, twice at most, and none is kept as long as a relative stays.
 7. **Ideas come before the season.** The first idea is the same for everyone: in the third comparison four
    genials of seven won over a stubborn old person before a date. The step first finds eight ideas
    (`SeasonIdeas`), one at most about helping or saving someone. An independent reader marks them
    (`IdeasRead`: own and bold counted twice, size, lasts, believable), since whoever has an idea judges it badly. The
-   best one is written. An idea lasts for weeks (one day, contest or bet is an event, not a season) and is made
-   of the genial's work. One like another genial's loses marks, it isn't thrown out. A season refused because anyone could live it, or because another genial does, starts
-   again from the next idea instead of being mended. Without ideas (the call failed) it is written directly.
+   three best ones are written. An idea lasts for weeks (one day, contest or bet is an event, not a season) and is made
+   of the genial's work. One like another genial's loses marks, it isn't thrown out.
+   Without ideas (the call failed) it is written directly.
 8. **The bench has a genial with a form of about ten words a field** (`noor`), and `bench seasons` writes
    and compares the seasons alone, for cents.
 

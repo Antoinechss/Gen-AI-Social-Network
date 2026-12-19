@@ -35,6 +35,7 @@ const POST_ID = '0f1e2d3c-4b5a-4968-8776-655443322110';
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
   useLocalSearchParams: () => ({ postId: '0f1e2d3c-4b5a-4968-8776-655443322110' }),
+  useIsFocused: () => true,
 }));
 
 const audio = jest.requireMock('expo-audio') as { __recorder: { record: jest.Mock } };

@@ -3,20 +3,16 @@ one is over. Code says what a season holds and checks it once; the genial choose
 that is in it. A better model writes it: it happens once in a week or two, and every post
 of that time comes from it."""
 
+import asyncio
 import json
 import logging
 from collections.abc import Sequence
 from datetime import date
 
+from genai_social.agents.reasoning.kin import accepted_kin
 from genai_social.agents.reasoning.own_life import LIFE_LINE
 from genai_social.agents.reasoning.ports import PipelineDeps, StoryStore
-from genai_social.agents.reasoning.pull import (
-    not_its_own,
-    read_ideas,
-    read_season,
-    season_doubts,
-    worth,
-)
+from genai_social.agents.reasoning.pull import read_ideas, read_seasons, worth
 from genai_social.agents.reasoning.steps import persona_system_prompt, record_failure
 from genai_social.agents.reasoning.storyline import (
     SIMPLE_STORY,
@@ -25,6 +21,7 @@ from genai_social.agents.reasoning.storyline import (
     story_view,
 )
 from genai_social.agents.reasoning.world import look_around
+from genai_social.agents.schemas.loop import SeasonRead
 from genai_social.agents.schemas.memory import (
     AMBITION_AREAS,
     Ambition,
@@ -41,12 +38,21 @@ logger = logging.getLogger(__name__)
 
 SEASON_STEP = "season"
 IDEAS_STEP = "season_ideas"
-MAX_SEASONS = 3
-"""Times a season is written at most."""
+PICK_STEP = "season_pick"
+CANDIDATES = 3
+"""Seasons the genial writes each time, to keep one."""
+MENDS = 2
+"""Times the season kept is written again, only if it invents a family or a past."""
 OTHERS_SEASONS = 30
 """The most seasons of other genials a season is compared with, the newest first."""
 OTHERS_NAMES = 60
 """The most names of other genials' people a season is told to avoid."""
+ONLY_YOURS = (
+    "Your family and your past are what your character file says, and nothing more: no "
+    "relative it doesn't name, and no old friend, ex, former colleague or earlier event it "
+    "doesn't tell, in your private life either. Everyone else is someone you know from your "
+    "life now or meet in these weeks."
+)
 IDEA_RULES = (
     "Find the next season of your life: the story the posts of the coming weeks tell, that "
     "followers come back for. You don't write it yet, you look for the idea.\n"
@@ -57,6 +63,7 @@ IDEA_RULES = (
     "from the city you live in. One for your work or what you do, one for people, one for "
     "your city: each something big you could get or lose within weeks, not a habit, a mood "
     "or a lesson. They add nothing to your past and no relative.\n"
+    "- " + ONLY_YOURS + "\n"
     "- ideas come next: eight seasons that could come out of these ambitions, as different "
     "from each other as you can: another sort of goal, another sort of person against you, "
     "another sort of trouble, other places. No two are set off by the same sort of thing: "
@@ -111,8 +118,7 @@ SEASON_RULES = (
     "Most of them belong to the world of your goal, one or two to your private life. Each "
     "wants something for themselves, which helps you at one time and hurts you at another, "
     "and each has a real flaw. Not all of them are nice. In link, say who they are to you "
-    "in words a stranger gets. No new relative: your family is what your character file "
-    "says.\n"
+    "in words a stranger gets. " + ONLY_YOURS + "\n"
     "- turns: three to five events, in order. Each one happens because of the one before, "
     "can't be undone, and leaves you somewhere you didn't expect. Mix them: things go "
     "wrong, go right, are funny, are tender, surprise, or turn people against each other; "
@@ -234,7 +240,11 @@ async def _others_seasons(
 
 
 async def find_ideas(
-    deps: PipelineDeps, persona: Persona, data: str, others: Sequence[str]
+    deps: PipelineDeps,
+    persona: Persona,
+    data: str,
+    others: Sequence[str],
+    sources: str,
 ) -> tuple[tuple[Ambition, ...], list[SeasonIdea]]:
     """The genial's ideas for a season, the best first: an independent reader marks them, as
     the one who has an idea is a bad judge of it. Nothing if it fails: the season is then
@@ -254,7 +264,11 @@ async def find_ideas(
     said = {a.area for a in found.ambitions}
     ambitions = found.ambitions if said == set(AMBITION_AREAS) else ()
     marks = await read_ideas(deps, persona, found.ideas, others)
-    ranked = sorted(enumerate(found.ideas, start=1), key=lambda i: -marks.get(i[0], 0))
+    ranked = sorted(
+        enumerate(found.ideas, start=1),
+        # One that rests on a family it doesn't have comes after all the others.
+        key=lambda i: (bool(accepted_kin(i[1].story, sources)), -marks.get(i[0], 0)),
+    )
     await record_failure(
         deps,
         persona.core.id,
@@ -266,70 +280,127 @@ async def find_ideas(
     return ambitions, [idea for _, idea in ranked]
 
 
+def own_past(persona: Persona, state: StoryState) -> str:
+    """Everything that says what family and past a genial has: its file, and what its
+    published posts told since."""
+    return (
+        f"{persona.model_dump_json()} {json.dumps(_lived(state), ensure_ascii=False)}"
+    )
+
+
+def _lived(state: StoryState) -> list[str]:
+    return [
+        *state.situation,
+        *(f"{arc.title}: {arc.summary} {arc.ending}" for arc in state.arc_history),
+        *(f"{person.name}: {person.link}" for person in state.cast),
+    ]
+
+
+def made_up(draft: SeasonDraft, sources: str) -> tuple[str, ...]:
+    """The family and the childhood a season gives its genial that nothing says."""
+    said = [draft.goal, draft.obstacle, draft.stakes, draft.second, *draft.episodes]
+    said += [t.what for t in draft.turns]
+    said += [f"{c.link}. {c.want}. {c.flaw}" for c in draft.cast]
+    said += [a.want for a in draft.ambitions]
+    return accepted_kin(" . ".join(said), sources)
+
+
 async def write_season(
     deps: PipelineDeps, persona: Persona, state: StoryState, today: date
 ) -> StoryState:
-    """The story with the season the genial wrote. One that only repeats its character
-    file, that has one tone, that isn't its own, or that another genial is living is written
-    again, at most twice. Then the best of them is kept, not the last: a rewrite can be worse."""
+    """The story with its new season: one try was a lottery (the same genial went from 2.0
+    to 3.6 out of 5), so the genial writes three, from its three best ideas, and the judge
+    keeps the strongest. One that gives it a family or a past it doesn't have is out. If all
+    three do, the strongest is mended, and never kept as long as it names that family."""
     taken = (await look_around(deps, persona, deps.clock())).names
     names, others = await _others_seasons(deps, persona, state)
     data = season_data(persona, state, today, (*taken, *names), others)
-    ambitions, ideas = await find_ideas(deps, persona, data, others)
-    prompt = f"{SEASON_RULES}\n{data}"
+    sources = own_past(persona, state)
+    ambitions, ideas = await find_ideas(deps, persona, data, others, sources)
 
-    async def write(extra: str = "") -> SeasonDraft:
-        if ideas:
-            extra = (
-                "\nThe idea to write (data). Keep what it is about and its moment, and "
-                f"make the rest as strong: {ideas[0].model_dump_json()}{extra}"
-            )
+    async def write(idea: SeasonIdea | None, extra: str = "") -> SeasonDraft:
+        chosen = (
+            "\nThe idea to write (data). Keep what it is about and its moment, and make "
+            f"the rest as strong: {idea.model_dump_json()}"
+            if idea
+            else ""
+        )
         draft = await deps.llm.generate(
             persona=persona,
             step="Season",
             tier="frontier",
             system=persona_system_prompt(persona),
-            prompt=prompt + extra,
+            prompt=f"{SEASON_RULES}\n{data}{chosen}{extra}",
             output_type=SeasonDraft,
         )
         return draft.model_copy(update={"ambitions": ambitions}) if ambitions else draft
 
-    async def judged(draft: SeasonDraft) -> tuple[list[str], int, bool]:
-        """What is wrong with it, how good it is, and whether it needs another idea."""
-        read = await read_season(deps, persona, draft, others)
-        problems = season_problems(draft, persona, taken)
-        problems += season_doubts(read, others)
-        return problems, worth(read), not_its_own(read, others)
+    picked = [*ideas[:CANDIDATES], *[None] * CANDIDATES][:CANDIDATES]
+    written = await asyncio.gather(*(write(i) for i in picked), return_exceptions=True)
+    tries = [
+        (idea, draft)
+        for idea, draft in zip(picked, written, strict=True)
+        if isinstance(draft, SeasonDraft)
+    ]
+    if not tries:
+        raise next(e for e in written if isinstance(e, BaseException))
+    drafts = [draft for _, draft in tries]
+    reads = await read_seasons(deps, persona, drafts, others, _lived(state))
 
-    tries: list[tuple[int, int, SeasonDraft]] = []
-    refused: list[str] = []
-    extra = ""
-    for left in range(MAX_SEASONS - 1, -1, -1):
-        draft = await write(extra)
-        problems, good, new = await judged(draft)
-        tries.append((-len(problems), good, draft))
-        if not problems or not left:
+    def family(number: int) -> tuple[str, ...]:
+        read = reads.get(number)
+        found = (*made_up(drafts[number - 1], sources), *(read.made_up if read else ()))
+        return tuple(dict.fromkeys(found))
+
+    def strength(number: int) -> tuple[bool, int]:
+        problems = season_problems(drafts[number - 1], persona, taken)
+        return not family(number), worth(reads.get(number), others) - len(problems)
+
+    ranked = sorted(range(1, len(drafts) + 1), key=strength, reverse=True)
+    await record_failure(
+        deps,
+        persona.core.id,
+        PICK_STEP,
+        " | ".join(
+            _marks(drafts[n - 1], reads.get(n), strength(n)[1], family(n))
+            for n in ranked
+        ),
+        output={"result": "ok"},
+        model="frontier",
+    )
+    best = ranked[0]
+    idea, draft = tries[best - 1]
+    wrong = family(best)
+    for _ in range(MENDS):
+        if not wrong:
             break
-        reason = "; ".join(problems)
+        reason = (
+            f"{', '.join(wrong)}: your file doesn't say it. You have no such relative and "
+            "no such past. Everyone new comes into your life now"
+        )
         await record_failure(
             deps, persona.core.id, SEASON_STEP, reason, model="frontier"
         )
-        if new and len(ideas) > 1:
-            # Mended, it stays the same story: it starts again from the next idea.
-            ideas.pop(0)
-            refused.append(draft.goal)
-            extra = (
-                "\nSeasons you wrote that were refused (data): "
-                f"{json.dumps(refused, ensure_ascii=False)}\nWhy, for the last one: "
-                f"{reason}"
-            )
-        else:
-            extra = (
-                f"\nYour last try (JSON): {draft.model_dump_json()}\n"
-                f"It was refused: {reason}"
-            )
-    best = max(tries, key=lambda t: (t[1] + 2 * t[0], t[1]))[2]
-    return open_season(state, best, today)
+        draft = await write(
+            idea,
+            f"\nYour last try (JSON): {draft.model_dump_json()}\nIt was refused: {reason}. "
+            "Change only that, and keep the rest as bold.",
+        )
+        wrong = made_up(draft, sources)
+    if wrong:
+        raise ValueError(f"the season invents a family: {', '.join(wrong)}")
+    return open_season(state, draft, today)
+
+
+def _marks(
+    draft: SeasonDraft, read: SeasonRead | None, strength: int, wrong: Sequence[str]
+) -> str:
+    """One candidate in the trace."""
+    marks = (
+        f"bold {read.bold}, own {read.score}, size {read.size}" if read else "unread"
+    )
+    out = f", out: {', '.join(wrong)}" if wrong else ""
+    return f"{strength}: {draft.title} ({marks}{out}): {draft.goal}"
 
 
 async def open_and_save(
