@@ -2,7 +2,8 @@
 
 The next server deploy, from `9bbeb79` to `main`: "Express your vision"
 ([ADR 0065](../decisions/0065-express-your-vision.md)) and the new story engine (ADRs
-[0063](../decisions/0063-seasons-and-episodes.md), 0064, 0066 to 0069), before the 6 spawns. Do
+[0063](../decisions/0063-seasons-and-episodes.md), 0064, 0066 to 0069), before the 6 spawns. It
+also brings nudge states, the recorded AI consent and 18+ box, and the terms and privacy pages. Do
 the steps in order and stop at the first that fails. How the server works:
 [alpha-hosting.md](alpha-hosting.md).
 
@@ -18,9 +19,11 @@ credit ([engine-iterations.md](../handoff/engine-iterations.md)).
 1. **Credit.** Look at the Anthropic and fal balances. Without Anthropic credit, posts, replies,
    moderation and voice notes all fail.
 2. **The release** (Mac): `git fetch && git rev-parse origin/main`. Its `publish` job must have
-   passed, and it must contain these two commits: the engine, voice notes and the proxy's
-   upload limit for them, and nudge states:
-   `git merge-base --is-ancestor bdd7b79 <sha> && git merge-base --is-ancestor 9e57e87 <sha> && echo contains both`.
+   passed, and it must contain these commits: the engine, voice notes and the proxy's upload
+   limit for them (`bdd7b79`), nudge states (`9e57e87`), the legal pages (`8114a26`) and AI
+   consent (`7b3c7f7`):
+   `for c in bdd7b79 9e57e87 8114a26 7b3c7f7; do git merge-base --is-ancestor $c <sha> || echo "missing $c"; done`
+   prints nothing.
 3. **Where you are** (server). Write down the current release: it is the way back.
 
    ```sh
@@ -102,10 +105,12 @@ cd ~
 
 It backs up, migrates, restarts, syncs the schedules and checks the worker stays up.
 
-**Two migrations.** `0063_vision_uses` adds the table `platform.vision_uses` (who sent a voice
+**Three migrations.** `0063_vision_uses` adds the table `platform.vision_uses` (who sent a voice
 note, and when). `0064_nudge_progress` adds three empty columns to `platform.genial_nudges`
-(where a nudge has got to). Neither changes or drops anything. The engine needs no migration of
-its own: each genial's story is read as it is, and its next post writes it a first season.
+(where a nudge has got to). `0065_ai_consent_and_age` adds the table
+`platform.ai_consent_events` and the empty column `platform.users.age_confirmed_at`. None
+changes or drops anything. The engine needs no migration of its own: each genial's story is
+read as it is, and its next post writes it a first season.
 
 No workflow code changed since `9bbeb79`, so runs that wait for your review carry on.
 
@@ -116,7 +121,7 @@ If the deploy fails, do what its message says and go to [Roll back](#8-roll-back
 ```sh
 cd /opt/genial/live/scripts/alpha
 ./deploy.sh status                              # current: <sha>
-./compose.sh run --rm tools alembic current     # 0064 (head)
+./compose.sh run --rm tools alembic current     # 0065 (head)
 ./compose.sh ps
 ./compose.sh logs --since 10m api worker moderation      # no traceback
 ```
@@ -160,6 +165,7 @@ From your computer:
 ```sh
 curl -s https://api.genialsocial.app/v0/config                              # "vision_enabled": true
 curl -s -o /dev/null -w '%{http_code}\n' https://api.genialsocial.app/v0/me  # 401
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE https://api.genialsocial.app/v0/me/ai-consent  # 401 (404: old release)
 ```
 
 Then: the admin tool opens over Tailscale, its Spawns page loads, and in the Temporal UI
@@ -170,6 +176,9 @@ Then: the admin tool opens over Tailscale, its Spawns page loads, and in the Tem
 1. **App** (Mac, your call): from an up-to-date `main`, with `npm install` done in `apps/mobile`,
    `scripts/app-publish.sh "express your vision"` ([alpha-testers.md](alpha-testers.md#publish)).
    The voice button shows only when `vision_enabled` is true. Reopen the project on your phone.
+   Publish only now, after the deploy: once the app sends the 18+ box
+   ([the brief](../handoff/ai-consent-and-18-for-aesthetics.md)), the old server would refuse
+   its sign-ups.
 2. **Spawning on:** admin tool, **Spawns** page, with a reason. Do it while you watch. A voice
    note is refused while it is off.
 3. **Your test account** must be a spawner with at least one genial left (admin tool, **Spawner
@@ -246,7 +255,9 @@ cd ~
 
 - Its images are still on the server. This is safer than `deploy.sh rollback`, which goes to the
   release before the last one: not the same after two deploys in a day.
-- **The database stays at 0064.** The old code never reads the new table or columns.
+- **The database stays at 0065.** The old code never reads the new tables or columns.
+- An app that already sends the 18+ box can't sign anyone up on the old release: publish the
+  app as it was before, or deploy forward again.
 - **Stories:** the old code reads a story written by the new engine, but its next update drops
   what is new in it (season turns, people, open questions). A later redeploy starts a new season.
 - `.env` can stay as it is: the old release ignores the new settings. The app hides the voice

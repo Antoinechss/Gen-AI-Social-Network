@@ -15,6 +15,7 @@ MAX_TRACKED = 10_000
 """Finished windows are dropped once this many are tracked."""
 
 LIMITS = {
+    "ai_consent": 10,
     # By client IP address (before anyone is signed in):
     "anonymous": 30,
     "signup": 10,

@@ -59,6 +59,7 @@ everything the dashboard reads about a person:
 | Daily totals | `event_days`, `view_days` | what an anonymous device's deleted events and views add up to, per day: events of each kind and how many devices; views of each post, their watch time and how many were watched to the end. No device id, nothing about a person | kept |
 | Actions | `reactions`, `comments`, `follows`, `saves`, `comment_likes`, `share_links`, `genial_nudges`, `reports`, `sparks_ledger` | what, on what, when | until the account is erased (a share link outlives it, unlinked) |
 | Voice notes ("Express your vision", [0065](0065-express-your-vision.md)) | `vision_uses` | that a note was sent: the account and the time. **The audio is never stored**: it is transcribed (fal, told to keep no copy) and dropped; the transcript goes once to Anthropic for the suggestions and is kept nowhere. The dashboard doesn't show this | a day |
+| Age and AI consent | `users.age_confirmed_at`, `ai_consent_events` | when the person said at sign-up that they are 18 or older; each time they agreed that AI providers read what they write or say, or withdrew it: the version of the question and the time | until the account is erased |
 | Sign-ups | `users.created_at` | derived | derived |
 
 Derived, never stored: last seen, sessions, time spent, active people, return rates.

@@ -106,6 +106,7 @@ EXPECTED_TABLES = {
     ("platform", "reports"),
     ("platform", "blocks"),
     ("platform", "reserved_handles"),
+    ("platform", "ai_consent_events"),
 }
 
 

@@ -17,6 +17,7 @@ from pydantic import (
     Discriminator,
     Field,
     SecretStr,
+    StrictBool,
     StrictFloat,
     StrictInt,
     StringConstraints,
@@ -146,6 +147,17 @@ class PublicUser(Response):
     created_at: Timestamp
 
 
+class AiConsent(Response):
+    """The consent in force (contract 0.31.0)."""
+
+    version: int
+    agreed_at: Timestamp
+
+
+class AiConsentRequest(Request):
+    version: Annotated[StrictInt, Field(ge=1, le=1000)]
+
+
 class Me(PublicUser):
     """The signed-in user: the public profile and what they may do (contract 0.22.0)."""
 
@@ -155,6 +167,7 @@ class Me(PublicUser):
     email_confirmed: bool
     confirmation_prompt: bool
     has_password: bool
+    ai_consent: AiConsent | None
 
 
 class RedeemSpawnerCodeRequest(Request):
@@ -182,8 +195,19 @@ class EmailLogin(Request):
     password: Password
 
 
+def _ticked(value: bool) -> bool:
+    if not value:
+        raise ValueError("You must be 18 or older.")
+    return value
+
+
+AgeConfirmed = Annotated[StrictBool, AfterValidator(_ticked)]
+"""The sign-up form's 18+ box (contract 0.31.0): `true`, or left out by older apps."""
+
+
 class EmailSignup(EmailLogin):
     username: Username
+    age_confirmed: Omittable[AgeConfirmed] = None
 
 
 class OAuthLogin(Request):
@@ -195,6 +219,7 @@ class OAuthLogin(Request):
 
 class OAuthSignup(OAuthLogin):
     username: Username
+    age_confirmed: Omittable[AgeConfirmed] = None
 
 
 class AppConfig(Response):
