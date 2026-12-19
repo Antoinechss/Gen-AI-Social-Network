@@ -6,15 +6,16 @@ import { selectUser, useAuthStore } from '@/auth/store';
 import { DevResetOnboarding } from '@/components/DevResetOnboarding';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Button, ListRow, Text } from '@/components/ui';
+import { LEGAL_LINKS, openLegal } from '@/lib/legalLinks';
 import { colors, radius, space } from '@/theme';
 
-const ROWS: { label: string; href: Href; icon: IconName }[] = [
-  { label: 'Terms and privacy', href: '/legal/terms', icon: 'flag' },
+const ROWS: ({ label: string; icon: IconName } & ({ href: Href } | { url: string }))[] = [
+  ...LEGAL_LINKS.map((link) => ({ ...link, icon: 'flag' as const })),
   { label: 'Licences', href: '/legal/licences', icon: 'flag' },
   { label: 'Contact', href: '/legal/contact', icon: 'user' },
 ];
 
-/** About and legal: the terms, privacy, licences, contact, account deletion and, in
+/** About and legal: the terms and privacy pages (on the web), licences, contact, account deletion and, in
  * development builds only, the dev buttons. */
 export default function AboutScreen() {
   const signedIn = useAuthStore(selectUser) !== null;
@@ -30,7 +31,7 @@ export default function AboutScreen() {
             key={row.label}
             title={row.label}
             left={<Icon name={row.icon} size={20} color={colors.text.primary} />}
-            onPress={() => router.push(row.href)}
+            onPress={() => ('url' in row ? openLegal(row.url) : router.push(row.href))}
           />
         ))}
       </View>

@@ -9,12 +9,13 @@ import { selectAccounts, selectUser, useAuthStore } from '@/auth/store';
 import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
 import { JoinShow } from '@/components/JoinShow';
+import { LegalLinks } from '@/components/LegalLinks';
 import { UnderTitle } from '@/components/TabStack';
 import { ConfirmReminder } from '@/components/ConfirmReminder';
 import { UsernameField } from '@/components/UsernameField';
 import { Avatar, Button, ListRow, Tap, Text } from '@/components/ui';
 import { usePendingEmail } from '@/lib/usePendingEmail';
-import { openLegal, PRIVACY_URL, TERMS_URL } from '@/lib/legalLinks';
+import { LEGAL_LINKS, openLegal } from '@/lib/legalLinks';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { isChoosableUsername, USERNAME_TAKEN } from '@/lib/username';
 import { colors, radius, space } from '@/theme';
@@ -35,21 +36,7 @@ function AnonymousMe() {
           variant="secondary"
           onPress={() => router.push('/me/about')}
         />
-        <View style={styles.legal}>
-          {LEGAL.map((row) => (
-            <Tap
-              key={row.label}
-              accessibilityRole="link"
-              accessibilityLabel={row.label}
-              onPress={() => openLegal(row.url)}
-              style={styles.legalLink}
-            >
-              <Text variant="small" tone="secondary">
-                {row.label}
-              </Text>
-            </Tap>
-          ))}
-        </View>
+        <LegalLinks />
       </JoinShow>
     </UnderTitle>
   );
@@ -58,10 +45,7 @@ function AnonymousMe() {
 /** A row leads to a screen of the app (`href`) or to a web page (`url`). */
 type Row = { label: string; icon: IconName } & ({ href: Href } | { url: string });
 
-const LEGAL = [
-  { label: 'Terms', url: TERMS_URL, icon: 'flag' },
-  { label: 'Privacy Policy', url: PRIVACY_URL, icon: 'flag' },
-] as const satisfies readonly Row[];
+const LEGAL: Row[] = LEGAL_LINKS.map((link) => ({ ...link, icon: 'flag' }));
 
 /** Top to bottom: you, plans, settings, then the legal pages and About and legal. */
 const YOU: Row[] = [
@@ -273,8 +257,6 @@ function changeError(error: unknown): string {
 
 const styles = StyleSheet.create({
   container: { padding: space.lg, gap: space.lg },
-  legal: { flexDirection: 'row', gap: space.xl },
-  legalLink: { minHeight: 44, justifyContent: 'center' },
   profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   profileText: { flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
