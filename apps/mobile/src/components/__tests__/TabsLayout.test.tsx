@@ -1,8 +1,9 @@
-import { Platform } from 'react-native';
+import { DynamicColorIOS, Platform } from 'react-native';
 import { render, renderHook, screen } from '@testing-library/react-native';
 
 import TabsLayout from '@/app/(tabs)/_layout';
 import { useTabBarClearance } from '@/lib/useTabBarClearance';
+import { colors } from '@/theme';
 
 let tabsProps: Record<string, unknown> = {};
 jest.mock('expo-router/native-tabs', () => {
@@ -64,6 +65,14 @@ describe('the tab bar', () => {
       'My account',
     ]);
     expect(labels.every((label) => label.props.accessibilityState.disabled)).toBe(true);
+  });
+
+  it('turns its icons light when the glass turns dark over a black screen', async () => {
+    await render(<TabsLayout />);
+    const selected = DynamicColorIOS({ light: colors.text.primary, dark: colors.text.onMedia });
+    const idle = DynamicColorIOS({ light: colors.text.secondary, dark: colors.text.onMediaMuted });
+    expect(tabsProps.tintColor).toEqual(selected);
+    expect(tabsProps.iconColor).toEqual({ default: idle, selected });
   });
 
   it('shrinks on scroll down where iOS 26 does it', async () => {
