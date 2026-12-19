@@ -8,4 +8,7 @@ router = APIRouter()
 
 @router.get("/config", dependencies=[Depends(limit_by_ip("config"))])
 async def get_config(services: ServicesDep) -> schemas.AppConfig:
-    return schemas.AppConfig(sharing_enabled=services.settings.sharing_enabled)
+    return schemas.AppConfig(
+        sharing_enabled=services.settings.sharing_enabled,
+        vision_enabled=services.settings.vision_backend == "remote",
+    )

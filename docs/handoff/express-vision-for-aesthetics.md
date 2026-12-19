@@ -64,7 +64,8 @@ Keep what #527 does (each value marked until kept or undone). Note:
 A note that was sent counts as one of the 5 even if the answer failed: don't resend by yourself.
 
 `503 vision_unavailable` is what the server answers until the owner turns the feature on
-(`API_VISION_BACKEND=remote`), so hiding the button on the first such answer of a session is fine.
+(`API_VISION_BACKEND=remote`). Show the button only when `GET /config` says
+`vision_enabled: true` (contract 0.29.0); treat an absent field as `false`.
 
 ## Also for the privacy screen
 

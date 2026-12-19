@@ -197,9 +197,10 @@ class OAuthSignup(OAuthLogin):
 
 
 class AppConfig(Response):
-    """Switches the app follows (contract 0.20.0)."""
+    """Switches the app follows (contract 0.20.0; `vision_enabled` since 0.29.0)."""
 
     sharing_enabled: bool
+    vision_enabled: bool
 
 
 def _method(value: Any) -> str | None:
