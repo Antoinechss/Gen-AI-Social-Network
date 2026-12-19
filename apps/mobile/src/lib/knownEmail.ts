@@ -1,8 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 
 /**
- * The account's address as this phone last saw it typed (sign-up, log-in, a confirmed change):
- * the server never returns one. One per account (`owner` is the user's id), removed when that
+ * The account's address as this phone last saw it typed (sign-up, log-in, a confirmed change),
+ * for a server too old to send `Me.email`. One per account (`owner` is the user's id), removed when that
  * account signs out. A change made on another phone isn't seen here.
  */
 const keyFor = (owner: string) => `known.email.${owner}`;
