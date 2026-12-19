@@ -26,6 +26,12 @@ from tests.simulation.bench.judge import (
     JudgeAnswer,
 )
 from tests.simulation.bench.record import CostLine
+from tests.simulation.bench.seasons import (
+    COUNT_KEY,
+    RICHNESS_STEP,
+    Richness,
+    RichnessAnswer,
+)
 from tests.simulation.lab_llm import (
     CHARS_PER_TOKEN,
     OUTPUT_TOKENS,
@@ -42,7 +48,7 @@ CHARACTER_STEP = "SpawnExpand"
 def category(step: str) -> str:
     if step == CROWD_STEP:
         return "crowd"
-    if step in (JUDGE_STEP, COLD_STEP, SEASON_STEP):
+    if step in (JUDGE_STEP, COLD_STEP, SEASON_STEP, RICHNESS_STEP):
         return "judge"
     if step == CHARACTER_STEP:
         return "characters"
@@ -148,6 +154,25 @@ class BenchRecordingLLM(RecordingLLM):
                 why="A canned verdict.",
             )
             return output_type.model_validate(feed.model_dump())
+        if output_type is RichnessAnswer:
+            self.recorded.append(Call(step, tier, profile, len(system) + len(prompt)))
+            count = int(str((validation_context or {}).get(COUNT_KEY, 0)))
+            plans = tuple(
+                Richness(
+                    number=n,
+                    ambition=3,
+                    stakes=3,
+                    own=3,
+                    people=3,
+                    turns=3,
+                    same_as=(),
+                    why="A canned verdict.",
+                )
+                for n in range(1, count + 1)
+            )
+            return output_type.model_validate(
+                {"plans": [p.model_dump() for p in plans]}
+            )
         canned = self.answers.get(output_type)
         if canned is not None:
             self.recorded.append(Call(step, tier, profile, len(system) + len(prompt)))

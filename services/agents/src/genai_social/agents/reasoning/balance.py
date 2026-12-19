@@ -61,9 +61,9 @@ def _window(notes: Sequence[PostNote]) -> Sequence[PostNote]:
 
 def room_for(source: PostSource, notes: Sequence[PostNote]) -> bool:
     """Whether the next post may come from this outside input."""
-    window = _window(notes)
-    outside = sum(n.source in OUTSIDE for n in window)
-    mine = sum(n.source == source for n in window)
+    last = _window(notes)
+    outside = sum(n.source in OUTSIDE for n in last)
+    mine = sum(n.source == source for n in last)
     return outside < OUTSIDE_MOST and mine < MOST_FROM.get(source, LOOKED_BACK)
 
 
@@ -73,9 +73,30 @@ def only_a_person(name: str, people: Sequence[str]) -> bool:
     return bool(said) and any(said <= words(p) for p in people)
 
 
-def had_its_share(about: str, notes: Sequence[PostNote]) -> bool:
+def window(notes: Sequence[PostNote]) -> tuple[PostNote, ...]:
+    """The last posts the next one is counted with, newest first: a reader's numbers start
+    at 1 in this order."""
+    return tuple(reversed(_window(notes)))
+
+
+def sharing(
+    names: Sequence[str], same_as: Sequence[int], notes: Sequence[PostNote]
+) -> int:
+    """How many of the last posts share what a plan is about: by the reader's numbers, or by
+    name. Equal names alone missed a weekly dinner told as its invitations, its tables and
+    its bowls (iteration 4)."""
+    return sum(
+        number in same_as
+        or any(alike(a, b) for a in names for b in (note.driver, note.occasion))
+        for number, note in enumerate(window(notes), start=1)
+    )
+
+
+def had_its_share(
+    names: Sequence[str], same_as: Sequence[int], notes: Sequence[PostNote]
+) -> bool:
     """Whether what a post is about already led enough of the last ones."""
-    return sum(alike(about, n.driver) for n in _window(notes)) >= LED_MOST
+    return sharing(names, same_as, notes) >= LED_MOST
 
 
 def resting(
@@ -83,24 +104,26 @@ def resting(
 ) -> tuple[str, ...]:
     """What has had its share of the last posts. `keep` is what the next post must be
     about: nothing it names rests."""
-    window = _window(notes)
+    last = _window(notes)
     kept = words(keep)
-    people = [p for n in window for p in n.people]
+    people = [p for n in last for p in n.people]
     found: list[str] = []
-    for name in [x for n in window for x in (n.driver, n.place) if x.strip()]:
+    for name in [x for n in last for x in (n.occasion, n.driver, n.place) if x.strip()]:
         if (
             any(alike(name, f) for f in found)
             or words(name) & kept
             or only_a_person(name, people)
         ):
             continue
-        led = sum(alike(name, n.driver) or alike(name, n.place) for n in window)
+        led = sum(
+            any(alike(name, x) for x in (n.driver, n.place, n.occasion)) for n in last
+        )
         if led >= LED_MOST:
             found.append(name)
     if (
         topic.strip()
         and not words(topic) & kept
-        and sum(n.on_topic for n in window) >= LED_MOST
+        and sum(n.on_topic for n in last) >= LED_MOST
         and not any(alike(topic, f) for f in found)
     ):
         found.append(topic)
@@ -134,13 +157,13 @@ def may_leave(notes: Sequence[PostNote], cast: Sequence[str]) -> bool:
 
 def tired_events(notes: Sequence[PostNote]) -> tuple[EventType, ...]:
     """The sorts of event the next post should not be."""
-    window = _window(notes)
+    last = _window(notes)
     kinds: list[EventType] = []
-    for note in window:
+    for note in last:
         event = note.event
         if not event or event == "quiet" or event in kinds:
             continue
-        if sum(n.event == event for n in window) >= EVENT_MOST:
+        if sum(n.event == event for n in last) >= EVENT_MOST:
             kinds.append(event)
     if any(n.event == "quiet" for n in notes[-(QUIET_EVERY - 1) :]):
         kinds.append("quiet")

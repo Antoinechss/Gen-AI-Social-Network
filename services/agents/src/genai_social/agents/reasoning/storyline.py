@@ -19,6 +19,7 @@ from genai_social.agents.reasoning.own_life import make_note
 from genai_social.agents.reasoning.repetition import POSTS_COUNTED
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import (
+    AMBITION_AREAS,
     LOOKED_BACK,
     MAX_CAST,
     MAX_QUESTIONS,
@@ -160,6 +161,12 @@ def season_problems(
             f"{len(same)} turns are about {draft.topic!r}: each turn is about another "
             f"person, place or thing, and {TURNS_ON_TOPIC} at most is about that"
         )
+    if none := [
+        a for a in AMBITION_AREAS if a not in {x.area for x in draft.ambitions}
+    ]:
+        problems.append(
+            f"no ambition for {' and '.join(none)}: your file doesn't have to say it, you do"
+        )
     if not draft.second.strip():
         problems.append("nothing goes on in your private life: second is empty")
     return problems
@@ -215,9 +222,11 @@ def open_season(state: StoryState, draft: SeasonDraft, today: date) -> StoryStat
             ),
             "outline": tuple(OutlineItem(idea=e) for e in draft.episodes),
             "cast": merge_cast(state.cast, people),
-            # Private life goes on beside the season, in no turn of it (ADR 0069).
+            # Private life goes on beside the season, in no turn of it (ADR 0069), and so
+            # does what the genial wants from its city (ADR 0071).
             "side_threads": (
                 *state.side_threads,
+                *(Thread(title=a.want) for a in draft.ambitions if a.area == "city"),
                 *([Thread(title=draft.second.strip())] if draft.second.strip() else []),
             )[-MAX_SIDE_THREADS:],
             "since_turn": 0,
