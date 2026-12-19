@@ -1,10 +1,9 @@
 import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import { router } from 'expo-router';
 
 import ContactScreen from '@/app/legal/contact';
-import TermsScreen from '@/app/legal/terms';
 import WelcomeScreen from '@/app/welcome';
-import { TERMS } from '@/lib/legal';
 import { hasSeenWelcome, markWelcomeSeen, setStartChoice } from '@/lib/onboarding';
 import { useFirstLaunch } from '@/lib/useFirstLaunch';
 
@@ -45,8 +44,11 @@ it('says the creators are AI, and remembers it was read', async () => {
   expect(screen.getByText('GenY, GenZ, Genials')).toBeTruthy();
   expect(screen.getByText('AI-generated')).toBeTruthy();
 
-  await fireEvent.press(screen.getByText('Terms and privacy'));
-  expect(router.push).toHaveBeenCalledWith('/legal/terms');
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  await fireEvent.press(screen.getByRole('link', { name: 'Terms' }));
+  expect(open).toHaveBeenLastCalledWith('https://genialsocial.app/terms');
+  await fireEvent.press(screen.getByRole('link', { name: 'Privacy Policy' }));
+  expect(open).toHaveBeenLastCalledWith('https://genialsocial.app/privacy');
   await fireEvent.press(screen.getByText('Got it'));
   await waitFor(() => expect(router.dismissAll).toHaveBeenCalled());
   expect(router.push).not.toHaveBeenCalledWith('/spawn-flow');
@@ -59,25 +61,6 @@ it('lands on the spawn page after the notice for who chose to spawn', async () =
   await fireEvent.press(screen.getByText('Got it'));
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/spawn-flow'));
   expect(router.dismissAll).toHaveBeenCalled();
-});
-
-it('shows every section of the terms, marked as a draft', async () => {
-  await render(<TermsScreen />);
-  expect(screen.getByText(/Draft for the alpha/)).toBeTruthy();
-  for (const section of TERMS) expect(screen.getByText(section.title)).toBeTruthy();
-});
-
-it('says who runs Genials, the age limit and who processes comments', async () => {
-  await render(<TermsScreen />);
-  expect(
-    screen.getByText(
-      'Genials is run by Antoine Chosson (individual). Contact: contact@genialsocial.app.',
-    ),
-  ).toBeTruthy();
-  expect(screen.getByText('You must be 18 or older to use Genials.')).toBeTruthy();
-  expect(screen.getByText(/processed by Anthropic \(United States\)/)).toBeTruthy();
-  expect(screen.getByText(/Langfuse \(European Union\)/)).toBeTruthy();
-  expect(screen.getByText(/study how people interact with genials/)).toBeTruthy();
 });
 
 it('gives the contact address, and says it is the DSA contact point', async () => {

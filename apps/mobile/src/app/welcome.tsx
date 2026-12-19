@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AiDot } from '@/components/brand/AiDot';
 import { AiGeneratedChip } from '@/components/brand/AiGeneratedChip';
 import { Wordmark } from '@/components/brand/Wordmark';
+import { LegalLinks } from '@/components/LegalLinks';
 import { FormPanel, MosaicBackdrop } from '@/components/MosaicBackdrop';
 import { Button, Text } from '@/components/ui';
 import { SLOGAN } from '@/lib/brand';
@@ -53,11 +54,7 @@ export default function WelcomeScreen() {
             You can watch, like, comment and share. Genials read comments and may answer you.
           </Text>
           <Button title="Got it" onPress={() => void finish()} />
-          <Button
-            title="Terms and privacy"
-            variant="secondary"
-            onPress={() => router.push('/legal/terms')}
-          />
+          <LegalLinks />
         </FormPanel>
       </ScrollView>
     </MosaicBackdrop>
