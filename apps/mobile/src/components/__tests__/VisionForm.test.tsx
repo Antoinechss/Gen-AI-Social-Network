@@ -47,11 +47,15 @@ const HEARD = {
 
 type Reply = Parameters<typeof mockFetch>[0];
 /** The server's answer to the next note; `slow` holds it back until the test lets it go. */
-const server: { reply: Awaited<ReturnType<Reply>>; slow: Promise<void> | null } = {
-  reply: HEARD,
-  slow: null,
-};
+const server: {
+  reply: Awaited<ReturnType<Reply>>;
+  slow: Promise<void> | null;
+  /** What `GET /config` says. */
+  config: Record<string, boolean>;
+} = { reply: HEARD, slow: null, config: {} };
 let requests: ReturnType<typeof mockFetch>['requests'];
+/** The voice notes that were sent. */
+const sent = () => requests.filter((request) => request.path === '/spawn/vision');
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -61,7 +65,9 @@ beforeEach(() => {
   audio.__mic.fail = false;
   server.reply = HEARD;
   server.slow = null;
-  ({ requests } = mockFetch(async () => {
+  server.config = { sharing_enabled: false, vision_enabled: true };
+  ({ requests } = mockFetch(async (request) => {
+    if (request.path === '/config') return { body: server.config };
     await server.slow;
     return server.reply;
   }));
@@ -99,6 +105,16 @@ async function speak() {
 
 const value = (label: string) => screen.getByLabelText(label).props.value;
 
+it.each([
+  ['says the feature is off', { sharing_enabled: false, vision_enabled: false }],
+  ['says nothing about it (an older server)', { sharing_enabled: false }],
+])('has no button when the server %s', async (_, config) => {
+  server.config = config;
+  await open();
+  expect(screen.queryByRole('button', { name: 'Express your vision' })).toBeNull();
+  expect(screen.getByLabelText('Name')).toBeTruthy();
+});
+
 it('records with a running clock and a waveform, and sends nothing before "Use it"', async () => {
   await open();
   await press('Express your vision');
@@ -111,7 +127,7 @@ it('records with a running clock and a waveform, and sends nothing before "Use i
   await press('Stop');
   expect(screen.getByText('Your recording: 0:12')).toBeTruthy();
   await wait(5000);
-  expect(requests).toHaveLength(0);
+  expect(sent()).toHaveLength(0);
   expect(value('Name')).toBe('');
   expect(audio.__recorder.stop).toHaveBeenCalledTimes(1);
   // The speaker is given back to videos.
@@ -144,7 +160,7 @@ it('says so when the recording is under 10 seconds, and sends nothing', async ()
   await record(9000);
   expect(screen.getByRole('alert')).toHaveTextContent('A bit longer: at least 10 seconds.');
   expect(screen.queryByRole('button', { name: 'Use it' })).toBeNull();
-  expect(requests).toHaveLength(0);
+  expect(sent()).toHaveLength(0);
 });
 
 it('sends the recording itself, listens, then fills and highlights each field', async () => {
@@ -156,8 +172,8 @@ it('sends the recording itself, listens, then fills and highlights each field', 
   expect(screen.getByText('Listening…')).toBeTruthy();
   answer();
   await wait(50);
-  expect(requests).toHaveLength(1);
-  expect(requests[0]).toMatchObject({
+  expect(sent()).toHaveLength(1);
+  expect(sent()[0]).toMatchObject({
     method: 'POST',
     path: '/spawn/vision',
     authorization: 'Bearer user-access',
@@ -238,7 +254,7 @@ it.each([
   await speak();
   expect(screen.getByRole('alert')).toHaveTextContent(message);
   await wait(60_000);
-  expect(requests).toHaveLength(1);
+  expect(sent()).toHaveLength(1);
   server.reply = HEARD;
   await press('Use it');
   await wait(50);

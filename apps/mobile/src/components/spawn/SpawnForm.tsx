@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
+import { useVisionEnabled } from '@/api/hooks/config';
 import { useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
 import { Button, Tap, Text, TextField } from '@/components/ui';
@@ -16,12 +17,7 @@ import { euro, SPAWN_TICKET } from '@/lib/plans';
 import { saveDraft } from '@/lib/spawn/draftStore';
 import { pickExamples } from '@/lib/spawn/examples';
 import { loadCities, searchCities } from '@/lib/spawn/cities';
-import {
-  applyVision,
-  visionAvailable,
-  type VisionField,
-  type VisionResult,
-} from '@/lib/spawn/vision';
+import { applyVision, type VisionField, type VisionResult } from '@/lib/spawn/vision';
 import { colors, radius, space, touchTarget } from '@/theme';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
 
@@ -57,6 +53,7 @@ export function SpawnForm({
 }) {
   const [draft, setDraft] = useState<SpawnDraft>(initial);
   const gate = useGate();
+  const visionOn = useVisionEnabled();
   // Keep what was typed on the phone, a moment after the typing stops.
   useEffect(() => {
     const timer = setTimeout(() => void saveDraft(draft).catch(() => undefined), SAVE_DELAY_MS);
@@ -105,7 +102,7 @@ export function SpawnForm({
           Unleash your creative self
         </Text>
 
-        {visionAvailable() ? (
+        {visionOn ? (
           <VisionRecorder
             onHeard={heard}
             marked={draft.unreviewed?.length ?? 0}
