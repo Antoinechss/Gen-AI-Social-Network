@@ -1,6 +1,6 @@
-# The only thing the internet reaches: the public API, over HTTPS, with certificates
-# Caddy gets and renews itself. The admin tool and the Temporal UI aren't here: they're
-# only reachable over Tailscale.
+# The only things the internet reaches: the public API and the two legal pages, over HTTPS,
+# with certificates Caddy gets and renews itself. The admin tool and the Temporal UI aren't
+# here: they're only reachable over Tailscale.
 {
 	admin off
 	# The firewall only opens TCP 443: no HTTP/3, which clients would try over UDP first.
@@ -32,6 +32,26 @@
 	@api path /v0/* /placeholder-media/* /media/spawn/*
 	handle @api {
 		reverse_proxy api:8000
+	}
+	handle {
+		respond 404
+	}
+}
+
+# The terms and the privacy policy the app links to: two static files (legal/), nothing
+# else, and no script may run on them.
+{$LEGAL_DOMAIN:legal.localhost} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+		-Server
+	}
+	root * /srv/legal
+	@page path /terms /privacy
+	handle @page {
+		rewrite * {path}.html
+		file_server
 	}
 	handle {
 		respond 404

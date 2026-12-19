@@ -133,6 +133,21 @@ class Caddyfile(unittest.TestCase):
         self.assertGreater(2.5 * 1000 * 1000, 2 * 1024 * 1024)
 
 
+class LegalPages(unittest.TestCase):
+    def test_the_two_pages_the_app_links_to_are_plain_static_files(self) -> None:
+        links = (ROOT / "apps" / "mobile" / "src" / "lib" / "legalLinks.ts").read_text()
+        pages = re.findall(r"'https://genialsocial\.app/(\w+)'", links)
+        self.assertEqual(sorted(pages), ["privacy", "terms"])
+        caddyfile = (ROOT / "deploy" / "alpha" / "Caddyfile").read_text()
+        self.assertIn("@page path /terms /privacy\n", caddyfile)
+        compose = (ROOT / "docker-compose.alpha.yml").read_text()
+        self.assertIn("./deploy/alpha/legal:/srv/legal:ro", compose)
+        for page in pages:
+            html = (ROOT / "deploy" / "alpha" / "legal" / f"{page}.html").read_text()
+            self.assertNotRegex(html.lower(), r"<script|<iframe|<form| on\w+=")
+            self.assertIn("background: #fff; color: #000;", html, page)
+
+
 @unittest.skipUnless(HAS_COMPOSE, "Docker Compose isn't available")
 class Compose(unittest.TestCase):
     def test_by_default_only_caddy_is_reachable_from_the_internet(self) -> None:
