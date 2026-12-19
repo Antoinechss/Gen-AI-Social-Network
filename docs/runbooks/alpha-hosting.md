@@ -25,7 +25,7 @@ Budget: $10 to $20 a month. Check each price before you buy.
 | What | Notes |
 |---|---|
 | A server in the EU | A VPS from `<provider>`, of at least `<size>`, x86 (amd64: the images are built for nothing else), Ubuntu 24.04, with your SSH key. If the provider first gives you only the `root` user: step 1 logs in as `root`, then makes the deploy user and turns root off |
-| The domain `genialsocial.app`, on Cloudflare | for `api.genialsocial.app` and `media.genialsocial.app` |
+| The domain `genialsocial.app`, on Cloudflare | for `api.genialsocial.app`, `media.genialsocial.app` and the legal pages on the root |
 | Cloudflare R2, with a location hint | three buckets, made: `genial-media-private`, `genial-media-public` and `genial-backups` ([media.md](media.md#cloudflare-r2)). The S3 endpoint is the normal one, `https://<account id>.r2.cloudflarestorage.com` (see [R2: jurisdiction or location hint](#r2-jurisdiction-or-location-hint)) |
 | A Tailscale account | the free plan is enough for the alpha |
 | A GitHub deploy key | read-only, for the server's clone (step 3) |
@@ -79,9 +79,14 @@ If your provider has a firewall of its own, allow only TCP 22, 80 and 443 there 
 |---|---|---|---|
 | `api.genialsocial.app` | A (and AAAA if the server has IPv6) | the server's address | **DNS only** |
 | `media.genialsocial.app` | created by R2 when you connect the domain to `genial-media-public` | | proxied |
+| `genialsocial.app` (`@`) | A (and AAAA if the server has IPv6) | the server's address | **DNS only** |
 
 `api` must be "DNS only": Caddy gets its own certificate, and rate limits need testers'
 real addresses.
+
+The root serves two static pages the app links to, `/terms` and `/privacy`
+([deploy/alpha/legal](../../deploy/alpha/legal), `LEGAL_DOMAIN`). To change their text, edit the
+files, merge, and deploy. The domain's `MX` and `TXT` records (email) stay as they are.
 
 ## First deploy
 
