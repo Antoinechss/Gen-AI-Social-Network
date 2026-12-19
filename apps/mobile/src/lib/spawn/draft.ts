@@ -1,4 +1,6 @@
 /** What the spawn form collects, and the rules it is checked against. */
+import type { VisionField } from './vision';
+
 export const GENDERS = ['woman', 'man'] as const;
 export type GenderChoice = (typeof GENDERS)[number];
 
@@ -16,6 +18,8 @@ export interface SpawnDraft {
   /** "Show my name on the genial": the spawn request's `show_credit`. */
   showCredit: boolean;
   confirmed: boolean;
+  /** Fields the voice filled that the person hasn't kept or changed yet. */
+  unreviewed?: VisionField[];
 }
 
 export const LIMITS = {
@@ -80,6 +84,7 @@ export function firstProblem(draft: SpawnDraft): string | null {
   if (draft.story.trim() === '') return 'Write how the story starts';
   if (draft.story.length > LIMITS.textMax) return `Story: up to ${LIMITS.textMax} characters`;
   if (!draft.city) return 'Choose a home city';
+  if (draft.unreviewed?.length) return 'Keep or change the highlighted fields';
   if (!draft.confirmed) return 'Confirm the character is original';
   return null;
 }

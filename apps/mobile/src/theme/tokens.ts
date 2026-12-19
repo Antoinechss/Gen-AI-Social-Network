@@ -41,6 +41,11 @@ export const colors = {
   border: '#E6E4DF',
   /** The search field's fill: a light grey wash on the page, as the system's search bar. */
   fieldFill: '#ECEBE9',
+  /** A field the voice filled in, until the person keeps or changes it. */
+  highlight: {
+    bg: '#F0E9FE',
+    edge: '#7B2FF7',
+  },
   chip: {
     bg: '#EAE8E3',
     text: ink,

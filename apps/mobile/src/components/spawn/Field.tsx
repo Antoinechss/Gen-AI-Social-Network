@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icons/Icon';
-import { Text } from '@/components/ui';
+import { Tap, Text } from '@/components/ui';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 /** A labelled block of the form, with optional helper text under it. */
@@ -10,16 +10,22 @@ export function Field({
   label,
   hint,
   counter,
+  fresh,
   children,
 }: {
   label: string;
   hint?: string;
   /** For instance "12/400". */
   counter?: string;
+  /** The voice filled this in: highlighted until it is kept, changed or put back. */
+  fresh?: { onKeep: () => void; onUndo?: () => void };
   children: ReactNode;
 }) {
   return (
-    <View style={styles.field}>
+    <View
+      style={[styles.field, fresh && styles.fresh]}
+      testID={fresh ? `fresh-${label}` : undefined}
+    >
       <Text variant="bodyStrong" accessibilityRole="header">
         {label}
       </Text>
@@ -40,6 +46,31 @@ export function Field({
               {counter}
             </Text>
           ) : null}
+        </View>
+      ) : null}
+      {fresh ? (
+        <View style={styles.review}>
+          <Text variant="small" style={styles.hint}>
+            From your recording
+          </Text>
+          {fresh.onUndo ? (
+            <Tap
+              accessibilityRole="button"
+              accessibilityLabel={`Undo ${label}`}
+              onPress={fresh.onUndo}
+              style={styles.action}
+            >
+              <Text variant="label">Undo</Text>
+            </Tap>
+          ) : null}
+          <Tap
+            accessibilityRole="button"
+            accessibilityLabel={`Keep ${label}`}
+            onPress={fresh.onKeep}
+            style={styles.action}
+          >
+            <Text variant="smallStrong">Keep</Text>
+          </Tap>
         </View>
       ) : null}
     </View>
@@ -73,6 +104,21 @@ export function Checkbox({
 
 const styles = StyleSheet.create({
   field: { gap: space.sm },
+  fresh: {
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderColor: colors.highlight.edge,
+    backgroundColor: colors.highlight.bg,
+  },
+  review: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  action: {
+    minHeight: touchTarget,
+    minWidth: touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.sm,
+  },
   under: { flexDirection: 'row', gap: space.md, justifyContent: 'space-between' },
   hint: { flex: 1 },
   pressed: { opacity: 0.6 },

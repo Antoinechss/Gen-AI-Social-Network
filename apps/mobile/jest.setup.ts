@@ -116,6 +116,29 @@ afterEach(() => {
 // Jest doesn't have.
 jest.mock('@/lib/spawn/waitingPictures', () => ({ WAITING_PICTURES: [1, 2, 3, 4, 5] }));
 
+// expo-audio's native module isn't there under Jest: a recorder that records nothing. Tests set
+// `__mic` to refuse the permission or to fail.
+jest.mock('expo-audio', () => {
+  const mic = { granted: true, fail: false, metering: -20 as number | undefined };
+  const recorder = {
+    uri: 'file:///cache/vision.m4a' as string | null,
+    prepareToRecordAsync: jest.fn(async () => {
+      if (mic.fail) throw new Error('No microphone');
+    }),
+    record: jest.fn(),
+    stop: jest.fn(async () => undefined),
+    getStatus: jest.fn(() => ({ metering: mic.metering })),
+  };
+  return {
+    RecordingPresets: { HIGH_QUALITY: {} },
+    requestRecordingPermissionsAsync: jest.fn(async () => ({ granted: mic.granted })),
+    setAudioModeAsync: jest.fn(async () => undefined),
+    useAudioRecorder: () => recorder,
+    __mic: mic,
+    __recorder: recorder,
+  };
+});
+
 // The native glass and blur views aren't in Jest: plain views that keep their props. Glass is
 // reported as available so the buttons' own glass path is the one under test.
 jest.mock('expo-glass-effect', () => {
