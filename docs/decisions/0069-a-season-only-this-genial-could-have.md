@@ -42,6 +42,7 @@ The bench's judge follows the same definitions, so its fixation and event scores
 runs judged before this ADR. `judge` scores a saved run again.
 
 - Fixation: the largest share of posts about one situation, detail, place or input. Never a person.
+  The judge groups the posts: counting equal labels failed, as it gave each post its own.
 - Events: the share of posts where something changes, without up to 3 detours in 7 days per genial.
 - A stranger gets the post by itself: the judge sees that post and nothing else. Target: 4 of 5.
 - The main story comes from who the genial is: 1 to 5, with that story in one line.

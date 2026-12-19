@@ -137,6 +137,13 @@ class SeasonPost(_Model):
     """A small moment beside the main storyline, or an answer to followers."""
 
 
+class SeasonReturning(_Model):
+    """A situation, object, place or occasion at the centre of several posts."""
+
+    what: str
+    post_ids: tuple[str, ...] = ()
+
+
 class SeasonCharacter(_Model):
     name: str
     want: str = ""
@@ -156,6 +163,8 @@ class SeasonVerdict(_Model):
     twists: int = Field(ge=0)
     why: str
     posts: tuple[SeasonPost, ...] = ()
+    returning: tuple[SeasonReturning, ...] | None = None
+    """None for a run judged before the judge grouped them: then the labels are counted."""
     characters: tuple[SeasonCharacter, ...] = ()
 
 

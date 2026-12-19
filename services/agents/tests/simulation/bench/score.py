@@ -149,6 +149,11 @@ def fixation(season: SeasonVerdict) -> tuple[float, str]:
     """The largest share of the feed about one concrete thing, and which."""
     if not season.posts:
         return 0.0, ""
+    if season.returning is not None:
+        if not season.returning:
+            return 1 / len(season.posts), "nothing twice"
+        top = max(season.returning, key=lambda r: len(r.post_ids))
+        return len(top.post_ids) / len(season.posts), top.what
     about, count = Counter(p.about for p in season.posts).most_common(1)[0]
     return count / len(season.posts), about
 

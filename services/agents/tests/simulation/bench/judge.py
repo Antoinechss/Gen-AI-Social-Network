@@ -21,6 +21,7 @@ from tests.simulation.bench.record import (
     RunRecord,
     SeasonCharacter,
     SeasonPost,
+    SeasonReturning,
     SeasonVerdict,
     Verdict,
 )
@@ -67,10 +68,10 @@ COLD_SYSTEM = (
 class ColdAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
     what_happens: str = Field(
-        max_length=300, description="Who is there and what happens, as you got it."
+        max_length=800, description="Who is there and what happens, as you got it."
     )
     lost: str = Field(
-        max_length=300,
+        max_length=800,
         description="What you can't place: a name without who they are, a reference to "
         "something you haven't seen. Empty if nothing.",
     )
@@ -197,6 +198,16 @@ class FeedPost(BaseModel):
     )
 
 
+class FeedReturning(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    what: str = Field(
+        description="The thing, in one to four words. Never only a person."
+    )
+    posts: tuple[int, ...] = Field(
+        description="The numbers of all the posts it is at the centre of."
+    )
+
+
 class FeedCharacter(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(description="Someone else who comes back in the feed.")
@@ -207,7 +218,7 @@ class FeedCharacter(BaseModel):
 class FeedAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
     main_arc: str = Field(
-        max_length=200,
+        max_length=500,
         description="The main storyline in one plain line: who wants what, and what "
         "stands in the way. Empty if there is none.",
     )
@@ -218,6 +229,13 @@ class FeedAnswer(BaseModel):
         "any account could have it, 3 = a link, 5 = only this one could.",
     )
     posts: tuple[FeedPost, ...] = Field(description="Every post of the feed, in order.")
+    returning: tuple[FeedReturning, ...] = Field(
+        description="Each concrete thing at the centre of two posts or more: a situation, "
+        "an object, a detail, a place, an occasion or something a follower asked for. In "
+        "its wide sense: planning a party, holding it and what it broke are one party. A "
+        "person is none, and neither is the main storyline as a whole: the same situation "
+        "or object coming back in it is one."
+    )
     characters: tuple[FeedCharacter, ...] = Field(
         description="The other people who appear in two posts or more."
     )
@@ -245,12 +263,14 @@ class FeedAnswer(BaseModel):
         ):
             raise ValueError(f"posts must hold every post, numbered 1 to {wanted}")
         people = {c.name.casefold().strip() for c in self.characters}
-        if alone := sorted(
-            {p.about for p in self.posts if p.about.casefold() in people}
-        ):
+        named = [*(p.about for p in self.posts), *(r.what for r in self.returning)]
+        if alone := sorted({n for n in named if n.casefold().strip() in people}):
             raise ValueError(
-                f"about is only a person in {alone}: say what is going on with them"
+                f"{alone} is only a person: say what is going on with them"
             )
+        there = {p.number for p in self.posts}
+        if any(not set(r.posts) <= there for r in self.returning):
+            raise ValueError("returning holds a number that is no post of the feed")
         return self
 
 
@@ -297,6 +317,15 @@ async def judge_season(
                 detour=found.detour,
             )
             for post, found in zip(posts, answer.posts, strict=False)
+        ),
+        returning=tuple(
+            SeasonReturning(
+                what=" ".join(r.what.split()),
+                post_ids=tuple(
+                    posts[n - 1].post_id or "" for n in sorted(set(r.posts))
+                ),
+            )
+            for r in answer.returning
         ),
         characters=tuple(
             SeasonCharacter(name=c.name, want=c.want.strip(), flaw=c.flaw.strip())

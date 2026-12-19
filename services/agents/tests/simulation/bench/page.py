@@ -14,6 +14,7 @@ from tests.simulation.bench.record import (
     PostRecord,
     RunRecord,
     SeasonPost,
+    SeasonVerdict,
     StoryView,
     Verdict,
 )
@@ -198,6 +199,7 @@ def _feed(record: RunRecord, genial: GenialRecord) -> list[str]:
             f"<div class='detail'>The main story: {_e(season.main_arc or 'none')}"
             f"{f' (its own: {season.own}/5)' if season.own else ''}</div>"
             f"<div class='detail'>{_e(season.why)}</div>"
+            f"<div class='detail'>Comes back: {_e(_returning(season))}</div>"
             f"<div class='detail'>{_e(people)}</div></div>"
         )
     days = {d.day: d for d in record.day_records if d.genial == genial.handle}
@@ -298,6 +300,16 @@ def _post(
     out += _comments([c for c in record.comments if c.post_id == post.post_id])
     out.append("</article>")
     return out
+
+
+def _returning(season: SeasonVerdict) -> str:
+    """What is at the centre of several posts, the most often first."""
+    things = sorted(season.returning or (), key=lambda r: -len(r.post_ids))
+    total = len(season.posts)
+    return (
+        ", ".join(f"{r.what} ({len(r.post_ids)} of {total})" for r in things)
+        or "nothing"
+    )
 
 
 def _comments(comments: Sequence[CommentRecord]) -> list[str]:
