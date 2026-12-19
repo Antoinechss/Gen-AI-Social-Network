@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from platform_api.app import create_app
 from platform_api.settings import Settings
@@ -142,7 +143,7 @@ def test_no_share_links_when_sharing_is_off(settings: Settings, world: World) ->
     off = settings.model_copy(update={"sharing_enabled": False})
     with TestClient(create_app(off)) as client:
         api = ContractClient(client)
-        assert api.get("/config") == {"sharing_enabled": False}
+        assert api.get("/config") == {"sharing_enabled": False, "vision_enabled": False}
         for url in (f"/posts/{post}/share", "/agents/nova_chef/share"):
             problem = api.post(url, device, json={}, status=403)
             assert problem["code"] == "sharing_disabled"
@@ -154,7 +155,20 @@ def test_no_share_links_when_sharing_is_off(settings: Settings, world: World) ->
 
 
 def test_config_says_sharing_is_on(api: ContractClient) -> None:
-    assert api.get("/config") == {"sharing_enabled": True}
+    assert api.get("/config") == {"sharing_enabled": True, "vision_enabled": False}
+
+
+def test_config_says_voice_notes_are_on(settings: Settings) -> None:
+    """Only with API_VISION_BACKEND=remote does the app offer "Express your vision"."""
+    on = settings.model_copy(
+        update={
+            "vision_backend": "remote",
+            "moderation_url": "http://moderation.invalid",
+            "moderation_token": SecretStr("t" * 40),
+        }
+    )
+    with TestClient(create_app(on)) as client:
+        assert ContractClient(client).get("/config")["vision_enabled"] is True
 
 
 # --- Views ---
