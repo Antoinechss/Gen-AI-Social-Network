@@ -215,3 +215,15 @@ Elias 3.6 and 2, Capucine 3.4 and 3, Yanis 3.4 and 3, Salomé 3.4 and 3, Ozan 2.
 
 Ideas now come first, in their own call: eight of them, one at most about saving someone, marked by another
 reader who counts boldness twice. Only the best is written (ADR 0071, amended).
+
+**The seven seasons a fifth time, from the best of eight ideas** (USD 0.85; same two numbers): Malo 4.2 and 4, Noor
+4.0 and 4, Yanis 3.4 and 3, Capucine 3.2 and 3, Salomé 3.2 and 3, Ozan 2.8 and 3, Elias 2.0 and 3. Mean 3.3,
+boldness 3.3. Elias is worse, so iteration 5 still waits:
+
+- The ideas had to be done in the open against an equal who wants you to lose, so six of seven became a contest, a
+  bet or a one-day stunt. All their events turn around one occasion, which the season rules refuse.
+- The reader gave zero to any idea that looked like another genial's. Nearly all of Elias's went, and the one
+  left was a walk across Manhattan, which has nothing to do with his work.
+
+An idea must now last for weeks, be made of the genial's work, and start from another sort of thing than the others.
+Being like another genial's season costs marks instead of everything.
