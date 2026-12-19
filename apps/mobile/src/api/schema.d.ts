@@ -36,7 +36,8 @@ export interface paths {
      * What this server lets the app offer
      * @description Switches the app follows, for everyone, signed in or not. Needs no token. `sharing_enabled`
      *     is `false` while share links have no public address (the closed alpha): the app hides
-     *     Share, and the share endpoints answer `403` with code `sharing_disabled`.
+     *     Share, and the share endpoints answer `403` with code `sharing_disabled`. `vision_enabled`
+     *     is `true` when the server takes voice notes for the spawn form (`POST /spawn/vision`).
      */
     get: operations['getConfig'];
     put?: never;
@@ -1688,6 +1689,12 @@ export interface components {
     AppConfig: {
       /** @description Whether the app may offer Share. `false` means the share endpoints refuse (`403` `sharing_disabled`). */
       sharing_enabled: boolean;
+      /**
+       * @description Whether the app may offer "Express your vision". `false`, or absent (an older server),
+       *     means `POST /spawn/vision` answers `503` `vision_unavailable`. `true` is no promise:
+       *     a call can still fail, or spawning be paused.
+       */
+      vision_enabled?: boolean;
     };
     /** @description Sign up with email and password. */
     EmailSignup: {
@@ -3055,7 +3062,8 @@ export interface operations {
         content: {
           /**
            * @example {
-           *       "sharing_enabled": true
+           *       "sharing_enabled": true,
+           *       "vision_enabled": true
            *     }
            */
           'application/json': components['schemas']['AppConfig'];
