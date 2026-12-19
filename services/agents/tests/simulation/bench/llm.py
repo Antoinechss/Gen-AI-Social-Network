@@ -140,6 +140,7 @@ class BenchRecordingLLM(RecordingLLM):
                     )
                     for n in range(1, count + 1)
                 ),
+                returning=(),
                 characters=(),
                 arcs=0,
                 twists=0,

@@ -121,5 +121,13 @@ kept for the final runs.
 inputs, never a person. The main arc grows from who the genial is, and private life is a side thread. 2 or
 3 detours in 7 days are fine, as photos, and don't count against events. Every post works for a stranger
 (new score, target 4 of 5). Recognition comes second. The budget is USD 30 instead of 25, so that both
-final runs last 14 days. Iteration 3 was already running: it has none of this. Iteration 4 has all of it
+final runs last 14 days. Iteration 3 was already running: it has none of this, and the owner stopped it on day 5. Iteration 4 has all of it
 (ADR 0069), and the saved runs are judged again before they are compared.
+
+**Iteration 3** (#532, round 2) was stopped by the owner during day 5, before the judge: 29 posts published,
+1 dropped, about USD 1.81. It has no scores. Saved as `.lab/bench/runs/20261219-114609-unsaved`.
+
+**Iteration 2, round 2, scored again** with the judge of ADR 0069 (USD 0.26): a stranger gets the post 3.38
+of 5, the main story belongs to the genial 3 of 5 (Salomé 2, Elias 3, Ozan 4), events 81% without the
+detours, 9 detours. Its fixation, 8%, means nothing: the judge gave nearly every post its own label. The
+judge now groups the posts that share a situation or an object, and fixation counts the groups.

@@ -423,7 +423,7 @@ def test_a_feed_answer_must_hold_every_post() -> None:
 
     answer = {
         "posts": [], "characters": [], "arcs": 0, "twists": 0, "continuity": 1, "why": "",
-        "main_arc": "", "own": 1,
+        "main_arc": "", "own": 1, "returning": [],
     }  # fmt: skip
     FeedAnswer.model_validate(answer, context={POSTS_KEY: 0})
     with pytest.raises(ValidationError, match="every post"):
@@ -497,10 +497,21 @@ def test_what_a_post_is_about_is_never_only_a_person() -> None:
         post = {"number": 1, "about": about, "event": "win", "follows": False}
         odile = {"name": "Odile", "want": "", "flaw": ""}
         return {
-            "main_arc": "", "own": 1, "posts": [post | {"detour": False}],
+            "main_arc": "", "own": 1, "returning": [], "posts": [post | {"detour": False}],
             "characters": [odile], "arcs": 1, "twists": 0, "continuity": 1, "why": "",
         }  # fmt: skip
 
     FeedAnswer.model_validate(answer("odile's lease"), context={POSTS_KEY: 1})
     with pytest.raises(ValidationError, match="only a person"):
         FeedAnswer.model_validate(answer("Odile"), context={POSTS_KEY: 1})
+
+
+def test_fixation_counts_what_the_judge_grouped_not_its_labels() -> None:
+    from tests.simulation.bench.record import SeasonReturning
+    from tests.simulation.bench.score import fixation
+
+    labels = _season("salome", [(f"label {n}", "win") for n in range(4)])
+    letters = SeasonReturning(what="ramon's letters", post_ids=("0", "1", "3"))
+    grouped = labels.model_copy(update={"returning": (letters,)})
+    assert fixation(grouped) == (0.75, "ramon's letters")
+    assert fixation(labels.model_copy(update={"returning": ()}))[0] == 0.25
