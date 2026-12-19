@@ -431,3 +431,29 @@ def test_a_title_or_a_number_ends_no_sentence() -> None:
     text = "Mrs. Alvarez told me the bus left at 7.30 and Mr. Kowalski laughed."
     assert sentences(text) == [text]
     assert len(sentences("I went to St. Ouen. Nobody was there!")) == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "She rang at 6 a.m. and said, an hour, and don't stop. I said yes.",
+            ["She rang at 6 a.m. and said, an hour, and don't stop.", "I said yes."],
+        ),
+        ("At 6 a.m. Odile knocked. I hid.", ["At 6 a.m. Odile knocked.", "I hid."]),
+        (
+            "We were still there at 2 p.m. Then Odile left.",
+            ["We were still there at 2 p.m.", "Then Odile left."],
+        ),
+        (
+            "It sold in the U.S. first. I cried.",
+            ["It sold in the U.S. first.", "I cried."],
+        ),
+        ("It went to plan B. So I left.", ["It went to plan B.", "So I left."]),
+    ],
+)
+def test_an_abbreviation_does_not_end_a_sentence(
+    text: str, expected: list[str]
+) -> None:
+    # a post was dropped for "m.", read as a sentence, on all three tries
+    assert sentences(text) == expected
