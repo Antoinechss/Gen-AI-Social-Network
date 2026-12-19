@@ -357,7 +357,7 @@ def test_reflection_writes_summaries_signals_and_chapters(
         assert 1 <= len(mine.signals) <= 3 * report.days, handle
 
 
-def test_arcs_open_and_close_within_7_to_14_days_and_the_outline_is_rewritten_daily(
+def test_seasons_turn_on_published_posts_and_a_genial_is_never_without_one(
     run: tuple[Simulation, SimReport, float],
 ) -> None:
     simulation, _, _ = run
@@ -365,19 +365,23 @@ def test_arcs_open_and_close_within_7_to_14_days_and_the_outline_is_rewritten_da
         versions = simulation.story.stories[p.core.id]
         states = [v.state for v in versions]
         closed = states[-1].arc_history
-        assert closed, p.core.handle  # arcs close within the 14 days
-        opened = {s.main_arc.title: s.main_arc for s in states if s.main_arc}
-        for done in closed:
-            started = opened[done.title].started_on
-            assert 7 <= (done.closed_on - started).days <= 14
-        assert all(7 <= a.target_days <= 14 for a in opened.values())
+        assert closed, p.core.handle  # seasons close within the 14 days
+        assert len({c.title for c in closed}) == len(closed)
+        # Only a published post plays a turn, at the latest every third one.
+        for before, after in itertools.pairwise(versions):
+            played = [
+                sum(t.played_on is not None for t in v.state.main_arc.turns)
+                if v.state.main_arc
+                else 0
+                for v in (before, after)
+            ]
+            assert played[1] <= played[0] or after.by == "post_published"
+        assert all(s.since_turn <= 3 for s in states), p.core.handle
         # The outline is rewritten every day: a version a day, by the reflection.
         days = {v.created_at.date() for v in versions if v.by == "reflection"}
         assert len(days) >= 13
         assert all(len(s.outline) <= 3 and len(s.side_threads) <= 3 for s in states)
-        # A new arc opens the day after one closes, never the same day.
-        for old, new in itertools.pairwise(closed):
-            assert (opened[new.title].started_on - old.closed_on).days == 1
+        assert all(len(s.open_questions) <= 3 for s in states)
 
 
 def test_agents_comment_on_each_other_within_the_caps_and_both_sides_remember(

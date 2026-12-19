@@ -16,10 +16,10 @@ from genai_social.agents.reasoning.overuse import (
     shown_in,
 )
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
-from genai_social.agents.reasoning.storyline import published, seed_state
+from genai_social.agents.reasoning.storyline import published
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.fakes.story import InMemoryStoryStore
-from tests.helpers import OTHER_CHARACTER, plan, setup
+from tests.helpers import OTHER_CHARACTER, plan, season_state, setup
 
 NOW = datetime(2026, 12, 2, 9, tzinfo=UTC)
 
@@ -104,11 +104,9 @@ def test_published_posts_are_counted_and_the_next_plan_leaves_the_overused_out()
     fakes = setup(OTHER_CHARACTER)
     store = InMemoryStoryStore()
     pid = OTHER_CHARACTER.core.id
-    state = seed_state(OTHER_CHARACTER, date(2026, 12, 2))
+    state = season_state(OTHER_CHARACTER)
     for _ in range(MOST):
-        state = published(
-            state, plan("x"), date(2026, 12, 2), nudged=False, shown=("a red kettle",)
-        )
+        state = published(state, plan("x"), date(2026, 12, 2), shown=("a red kettle",))
     asyncio.run(store.save_story_state(pid, state, "reflection", "seed", ()))
     deps = replace(fakes.deps, story=store, clock=lambda: NOW + timedelta(days=1))
     steps = build_pipeline(OTHER_CHARACTER, deps)
@@ -130,13 +128,12 @@ def test_the_plan_never_leaves_out_what_the_look_cant_lose() -> None:
     persona = OTHER_CHARACTER.model_copy(update={"module": module})
     fakes = setup(persona)
     store = InMemoryStoryStore()
-    state = seed_state(persona, date(2026, 12, 2))
+    state = season_state(persona)
     for _ in range(MOST):
         state = published(
             state,
             plan("x"),
             date(2026, 12, 2),
-            nudged=False,
             shown=("apron", "a red kettle"),
         )
     asyncio.run(

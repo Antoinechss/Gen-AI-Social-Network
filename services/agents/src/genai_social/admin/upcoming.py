@@ -23,6 +23,8 @@ from genai_social.agents.reasoning.storyline import (
     VIDEOS_PER_DAY,
     VIDEOS_PER_WEEK,
     next_idea,
+    next_turn,
+    turn_due,
     wants_video,
 )
 from genai_social.agents.schemas.memory import StoryState
@@ -245,9 +247,14 @@ class ComingUp:
 
 
 def _idea(genial: Planning) -> tuple[str | None, str]:
-    """As Plan chooses: outline item 1, else the nth starter idea."""
-    if genial.story is not None and (idea := next_idea(genial.story)):
-        return idea, "story outline"
+    """As Plan chooses: the season's next turn when it is due, else outline item 1, else
+    the nth starter idea."""
+    if genial.story is not None:
+        turn = next_turn(genial.story)
+        if turn and turn_due(genial.story):
+            return turn.what, "next turn of its season"
+        if idea := next_idea(genial.story):
+            return idea, "story outline"
     done = genial.submitted_posts
     stale = "the story is being remade; " if genial.story_stale else ""
     if done < len(genial.starter_ideas):

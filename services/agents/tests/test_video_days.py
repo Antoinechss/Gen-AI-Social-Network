@@ -9,17 +9,20 @@ from uuid import uuid4
 
 import pytest
 
-from genai_social.agents.reasoning.storyline import (
-    apply_update,
-    seed_state,
-    wants_video,
-)
+from genai_social.agents.reasoning.storyline import wants_video
 from genai_social.agents.schemas.loop import PostPlan
 from genai_social.fakes.video_days import InMemoryVideoDays
 from genai_social.llm.prices import Units
-from tests.helpers import DRAFT, EMBODIED, OTHER_CHARACTER, plan, run, setup
+from tests.helpers import (
+    DRAFT,
+    EMBODIED,
+    OTHER_CHARACTER,
+    plan,
+    run,
+    season_state,
+    setup,
+)
 from tests.test_metering import Media
-from tests.test_storyline import update
 
 MONDAY = date(2026, 11, 30)
 
@@ -29,9 +32,9 @@ def day(n: int) -> date:
 
 
 def test_the_story_asks_for_video_on_key_beats_and_by_midweek_anyway() -> None:
-    state = seed_state(EMBODIED, MONDAY)  # an arc that opens on Monday: a key beat
-    assert wants_video(state, MONDAY, ())
-    quiet = apply_update(state, update(), day(3))  # building: no beat
+    quiet = season_state(EMBODIED, MONDAY)
+    state = quiet.model_copy(update={"since_turn": 2})  # the next post plays a turn
+    assert wants_video(state, MONDAY, ()) and not wants_video(quiet, MONDAY, ())
     assert not wants_video(None, day(1), ())
     assert wants_video(None, day(2), ())  # the first one by Wednesday
     assert not wants_video(quiet, day(3), (day(2),))  # not two days running
