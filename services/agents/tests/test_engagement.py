@@ -132,7 +132,7 @@ def test_tick_cap_publishes_at_most_max_replies_per_tick() -> None:
     assert len(fakes.platform.published_replies) == 5
     assert len(fakes.memory.replies) == 5
     assert [d.reason for d in result.dropped] == ["over the reply budget"] * 3
-    assert fakes.llm.tiers(ReplyBatch) == {"cheap"}
+    assert fakes.llm.tiers(ReplyBatch) == {"mid"}
     assert "at most 5" in fakes.llm.prompts(ReplyBatch)[0]
 
 

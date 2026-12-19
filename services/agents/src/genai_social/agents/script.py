@@ -315,11 +315,19 @@ SUBORDINATORS = frozenset(
 
 _SENTENCE = re.compile(r"[^.!?]+[.!?]+(?:[\"')\]]+)?|[^.!?]+$")
 _WORD = re.compile(r"[A-Za-z][A-Za-z']*")
+_INNER_DOT = re.compile(r"\b(?:Mrs|Mr|Ms|Dr|St|Prof)\.(?=\s)|(?<=\d)\.(?=\d)")
+"""A dot that ends no sentence: a title ("Mrs. Alvarez") or a number ("7.30")."""
+_HELD = "\u2024"
 
 
 def sentences(text: str) -> list[str]:
     """The sentences of a text, each with its end mark, spaces tidied."""
-    return [" ".join(s.split()) for s in _SENTENCE.findall(text) if s.strip()]
+    held = _INNER_DOT.sub(lambda m: m.group().replace(".", _HELD), text)
+    return [
+        " ".join(s.split()).replace(_HELD, ".")
+        for s in _SENTENCE.findall(held)
+        if s.strip()
+    ]
 
 
 def _words(sentence: str) -> list[str]:

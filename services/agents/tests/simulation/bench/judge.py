@@ -331,6 +331,9 @@ async def judge_post(llm: ClientFor, record: RunRecord, post: PostRecord) -> Ver
 RESERVE_CHARS = 16_000
 """The prompt size the judge's reserve assumes for every post: over twice the largest
 judge prompt of a canned 14-day run, since real comments are longer."""
+RESERVED = Decimal("0.6")
+"""The share of that estimate kept: a real run of 20 posts used a quarter of it, and the
+rest stopped its days too early. The cap itself still holds."""
 
 
 SEASON_CHARS = 60_000
@@ -344,7 +347,8 @@ def judge_reserve(posts: int, clock: SimClock, genials: int = 0) -> Decimal:
 
     calls = [Call(JUDGE_STEP, JUDGE_TIER, "default", RESERVE_CHARS)] * posts
     calls += [Call(SEASON_STEP, JUDGE_TIER, "default", SEASON_CHARS)] * genials
-    return Decimal(str(sum(line.usd for line in estimated(calls, clock))))
+    full = Decimal(str(sum(line.usd for line in estimated(calls, clock))))
+    return full * RESERVED
 
 
 async def judge_run(

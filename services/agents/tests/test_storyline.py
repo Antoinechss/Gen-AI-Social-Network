@@ -104,6 +104,11 @@ def test_a_season_that_repeats_the_character_file_or_one_tone_is_refused() -> No
     assert "two turns in a row" in problem(turns=fights)
     quiet = (*SEASON.turns[:2], TurnDraft(what="a nap", event="quiet"))
     assert "quiet" in problem(turns=quiet)
+    same = tuple(
+        t.model_copy(update={"what": f"{t.what} The empty flat again."})
+        for t in SEASON.turns
+    )
+    assert "turns are about 'empty flat'" in problem(turns=same)
 
 
 def test_the_first_post_is_planned_from_a_season_that_is_written_once() -> None:

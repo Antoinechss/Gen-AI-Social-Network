@@ -77,3 +77,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0063: Seasons and episodes](0063-seasons-and-episodes.md) | Accepted, amends 0019, 0031, 0050, 0053, 0055 and 0056, amended by 0064 |
 | [0064: Genials see each other, and videos go to the big moments](0064-genials-see-each-other.md) | Accepted, amends 0021, 0031, 0043 and 0063 |
 | [0065: "Express your vision": a voice note fills the spawn form](0065-express-your-vision.md) | Accepted, amends 0061 |
+| [0066: Replies know the post](0066-replies-know-the-post.md) | Accepted, amends 0053 |
+| [0067: A life that changes is no contradiction](0067-a-life-that-changes-is-no-contradiction.md) | Accepted, amends 0019, 0032 and 0063 |

@@ -68,6 +68,9 @@ VAGUE = (
     "it comes to a close",
 )
 """Stakes that say nothing: they must name what is lost."""
+TURNS_ON_TOPIC = 1
+"""Turns of a season that may be about its own subject: one post in 3 is a turn, so more
+would make it a third of the feed (ADR 0067)."""
 MIN_STAKES_WORDS = 6
 COPIED = 0.7
 """Word overlap from which a season's goal is a goal of the character file said again."""
@@ -150,6 +153,13 @@ def season_problems(
         problems.append("two turns in a row are the same sort of event: mix them")
     if len(set(events)) < min(3, len(events)):
         problems.append("the turns are nearly all the same sort of event: mix them")
+    subject = words(draft.topic)
+    same = [t for t in draft.turns if subject and subject & words(t.what)]
+    if len(same) > TURNS_ON_TOPIC:
+        problems.append(
+            f"{len(same)} turns are about {draft.topic!r}: each turn is about another "
+            f"person, place or thing, and {TURNS_ON_TOPIC} at most is about that"
+        )
     return problems
 
 
@@ -431,6 +441,25 @@ def fits(plan: PostPlan, state: StoryState) -> bool:
 
 
 # --- What the genial reads of its story ---
+
+
+def told_so_far(state: StoryState) -> dict[str, Any]:
+    """What followers already know of the story: for the replies, which never give away what
+    comes next, nor who hasn't appeared yet, nor what is thought of someone."""
+    arc = state.main_arc
+    happened = [t.told for t in arc.turns if t.told] if arc else []
+    posts = " ".join([*state.recent_lines, *happened, *state.situation]).casefold()
+    met = [p for p in state.cast if p.name.split()[0].casefold() in posts]
+    told: dict[str, Any] = {
+        "happened": happened,
+        "your_goal": arc.premise if arc and happened else "",
+        "your_life_now": list(state.situation),
+        "people": [
+            {k: v for k, v in (("name", p.name), ("link", p.link)) if v} for p in met
+        ],
+        "still_open": [q.question for q in state.open_questions],
+    }
+    return {k: v for k, v in told.items() if v}
 
 
 def story_view(state: StoryState) -> dict[str, Any]:

@@ -21,6 +21,9 @@ SERVICE_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG_PATH = SERVICE_ROOT / "config" / "llm_models.toml"
 
 
+Effort = Literal["low", "medium", "high"]
+
+
 class TierModels(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -34,7 +37,7 @@ class ModelSpec(BaseModel):
 
     model: str
     """LiteLLM model string, e.g. anthropic/claude-sonnet-5-5."""
-    effort: Literal["low", "medium", "high"]
+    effort: Effort
     max_output_tokens: int = Field(gt=0)
     """Includes thinking. Also what the budget reserves for output before a call."""
 
@@ -46,6 +49,8 @@ class LLMModelMap(BaseModel):
     models: dict[str, ModelSpec]
     step_max_output_tokens: dict[str, PositiveInt] = {}
     """Lower output caps for some steps. They never raise a model's own cap."""
+    step_effort: dict[str, Effort] = {}
+    """Steps that think more or less than their tier's model does."""
 
     @model_validator(mode="after")
     def _check_aliases(self) -> Self:
@@ -60,7 +65,10 @@ class LLMModelMap(BaseModel):
         spec = self.models[self.model_for(profile, tier)]
         cap = self.step_max_output_tokens.get(step or "", spec.max_output_tokens)
         return spec.model_copy(
-            update={"max_output_tokens": min(cap, spec.max_output_tokens)}
+            update={
+                "max_output_tokens": min(cap, spec.max_output_tokens),
+                "effort": self.step_effort.get(step or "", spec.effort),
+            }
         )
 
     def model_for(self, profile: str, tier: LLMTier) -> str:

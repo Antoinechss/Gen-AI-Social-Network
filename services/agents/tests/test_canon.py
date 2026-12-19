@@ -127,6 +127,40 @@ def test_a_draft_that_keeps_contradicting_canon_is_never_generated() -> None:
     assert fakes.media.specs == []
 
 
+@pytest.mark.parametrize("kind", ["change", "habit", "new", "none"])
+def test_a_life_that_moves_on_is_no_contradiction(kind: str) -> None:
+    """The season's own turns were refused: a match moved, someone changed their mind
+    (ADR 0067)."""
+    moved = Contradiction.model_validate(
+        {"fact": "Plays on Thursdays.", "claim": "plays on Friday", "kind": kind}
+    )
+    fakes, store = with_canon(
+        PlanCanonVerdict(contradictions=(moved,)),
+        CanonVerdict(contradictions=(moved,)),
+        SideCharacterVerdict(contradictions=(moved,)),
+    )
+    asyncio.run(
+        store.save_relationship(
+            PID, NewRelationship(kind="side_character", key="Bo", look="tall"), "test"
+        )
+    )
+    result = run(EMBODIED, fakes)
+    assert (result.status, result.context.retries) == ("submitted", 0)
+    assert fakes.llm.count(PostPlan) == 1
+    assert traced(store, "canon_check") == []
+    assert "Life moves on" in fakes.llm.prompts(CanonVerdict)[0]
+
+
+def test_a_past_told_differently_is_still_refused() -> None:
+    past = CanonVerdict(
+        contradictions=(
+            Contradiction(fact="Sold the boat.", claim="never had one", kind="past"),
+        )
+    )
+    fakes, _ = with_canon(past)
+    assert run(EMBODIED, fakes).status == "dropped"
+
+
 def test_nothing_to_compare_with_costs_no_call() -> None:
     fakes = setup(EMBODIED)
     fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())

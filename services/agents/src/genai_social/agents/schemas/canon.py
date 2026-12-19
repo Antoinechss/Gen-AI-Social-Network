@@ -10,6 +10,11 @@ MAX_EXTRACTED_FACTS = 5
 """Per published post: canon is what matters later, not every detail."""
 
 
+DifferenceKind = Literal["identity", "past", "change", "habit", "new", "none"]
+"""How a text differs from a fact. Only the first two are contradictions (ADR 0067): a life
+where things happen changes, and people do what they never did."""
+
+
 class Contradiction(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -17,6 +22,9 @@ class Contradiction(BaseModel):
     claim: str = Field(min_length=1, description="What contradicts it.")
     where: Literal["words", "visuals"] = Field(
         default="words", description="In the caption or narration, or in the visuals."
+    )
+    kind: DifferenceKind = Field(
+        default="identity", description="Which sort of difference it is."
     )
 
 
@@ -28,6 +36,11 @@ class CanonVerdict(BaseModel):
     contradictions: tuple[Contradiction, ...] = Field(
         default=(), description="Only real contradictions; empty if there are none."
     )
+
+    @property
+    def real(self) -> tuple[Contradiction, ...]:
+        """The differences that can't both be true, whatever else was listed."""
+        return tuple(c for c in self.contradictions if c.kind in ("identity", "past"))
 
 
 class PlanCanonVerdict(CanonVerdict):

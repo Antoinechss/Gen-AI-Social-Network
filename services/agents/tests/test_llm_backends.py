@@ -208,7 +208,7 @@ def test_request_uses_the_tiers_model_and_native_structured_outputs(
     tier: LLMTier, model: str, effort: str
 ) -> None:
     backend = Backend(message(plan().model_dump(mode="json")))
-    assert backend.generate(PostPlan, tier) == plan()
+    assert backend.generate(PostPlan, tier, step="DraftText") == plan()
 
     [body] = backend.bodies
     assert (body["model"], body["max_tokens"]) == (model, 8000)

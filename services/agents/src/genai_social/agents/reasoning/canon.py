@@ -62,6 +62,17 @@ RECENT_POSTS_SHOWN = 8
 """Latest post topics a reply may speak of."""
 
 
+KINDS_RULE = (
+    "Life moves on, and the facts say how things stood before this post. Give each "
+    "difference its kind: identity (another name, job, home, family tie or look for the "
+    "same person, place or thing), past (something that already happened is told "
+    "differently, or as if it never had), change (it was so, and it is different now: a "
+    "date or a place moved, a thing broke, someone made up their mind or finally did it), "
+    "habit (someone isn't like they usually are), new (no fact speaks of it), none (both "
+    "can be true)."
+)
+
+
 async def relevant_canon(
     story: StoryStore, persona_id: UUID, text: str
 ) -> tuple[CanonFact, ...]:
@@ -135,15 +146,15 @@ class CanonCheck(DepsStep):
             prompt=(
                 "Does this draft contradict an established fact about you: a name, a "
                 "place, a job or a past event? Something new that no fact rules out "
-                f"is not a contradiction. {DATA_RULE}\n"
+                f"is not a contradiction. {KINDS_RULE} {DATA_RULE}\n"
                 f"{_changes(need(ctx.plan, 'plan'))}"
                 f"Facts:\n{_numbered([f.text for f in facts])}\n{words}"
             ),
             output_type=CanonVerdict,
         )
-        if not verdict.contradictions:
+        if not verdict.real:
             return ctx
-        reason = _reason("canon check", verdict.contradictions)
+        reason = _reason("canon check", verdict.real)
         await record_failure(
             self.deps,
             pid,
@@ -212,7 +223,7 @@ async def plan_canon_problems(
                 "Does this planned post contradict an established fact about you: a "
                 "name, a place, a job, something you own or a past event (for "
                 "example, borrowing something you own)? Something new that no fact "
-                f"rules out is not a contradiction. {DATA_RULE}\n"
+                f"rules out is not a contradiction. {KINDS_RULE} {DATA_RULE}\n"
                 f"{_changes(plan)}"
                 f"Facts:\n{_numbered([f.text for f in facts])}\n{text}"
             ),
@@ -221,9 +232,9 @@ async def plan_canon_problems(
     except Exception:
         logger.warning("plan not checked against canon", exc_info=True)
         return []
-    if not verdict.contradictions:
+    if not verdict.real:
         return []
-    reason = _reason("canon check", verdict.contradictions)
+    reason = _reason("canon check", verdict.real)
     await record_failure(
         deps, pid, "canon_check", reason, inputs={"phase": "plan"}, model="mid"
     )
@@ -244,8 +255,9 @@ def _character_line(person: Relationship) -> str:
 
 
 class SideCharacterCheck(DepsStep):
-    """A side character the draft or the visuals name keeps the same name, look and
-    traits: else that part is made again, before any media is paid for."""
+    """A side character the draft or the visuals name keeps the same name, look and tie
+    to the genial, and may change its mind (ADR 0067): else that part is made again,
+    before any media is paid for."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         story, pid = self.deps.story, ctx.persona.core.id
@@ -269,17 +281,19 @@ class SideCharacterCheck(DepsStep):
             tier="frontier",
             system=persona_system_prompt(ctx.persona),
             prompt=(
-                "These recurring side characters must stay the same: name, look and "
-                "traits. List what the draft or the visuals change about one of them, "
-                f"with `where` the change is. {DATA_RULE}\n"
+                "These recurring side characters must stay the same people: name, look "
+                "and who they are to you. What they want, do and feel changes as the "
+                "story goes. List what the draft or the visuals change about one of "
+                f"them, with `where` the change is. {KINDS_RULE} {DATA_RULE}\n"
+                f"{_changes(need(ctx.plan, 'plan'))}"
                 f"Side characters:\n{_numbered([_character_line(p) for p in known])}\n"
                 f"{words}\nVisuals: {spec.prompt}"
             ),
             output_type=SideCharacterVerdict,
         )
-        if not verdict.contradictions:
+        if not verdict.real:
             return ctx
-        reason = _reason("side character check", verdict.contradictions)
+        reason = _reason("side character check", verdict.real)
         await record_failure(
             self.deps,
             pid,
@@ -288,7 +302,7 @@ class SideCharacterCheck(DepsStep):
             inputs={"people": [str(p.relationship_id) for p in known]},
             model="frontier",
         )
-        in_words = any(c.where == "words" for c in verdict.contradictions)
+        in_words = any(c.where == "words" for c in verdict.real)
         raise Rewind("DraftText" if in_words else "WriteSpec", reason, ctx)
 
 
@@ -299,10 +313,12 @@ async def check_replies(
     comments: Sequence[Comment] = (),
     earlier: Mapping[str, Sequence[Mapping[str, str]]] | None = None,
     known: str = "",
+    post: str = "",
 ) -> ReplyBatch:
     """The batch without the replies that contradict canon, or that agree with something
     their comment claims about the genial (ADR 0050). One cheap call, whether or not
-    there is canon yet: a claim needs no fact against it to be untrue."""
+    there is canon yet: a claim needs no fact against it to be untrue. `post` is the post
+    they are under and what its story told: a reply may say what it says."""
     pid = persona.core.id
     if not batch.replies:
         return batch
@@ -352,6 +368,7 @@ async def check_replies(
             f"{DATA_RULE}\n"
             f"Facts:\n{_numbered([f.text for f in facts]) or '(none yet)'}\n"
             f"Your latest posts (data):\n{_numbered(list(topics)) or '(none yet)'}\n"
+            f"{post}"
             f"Comments and replies (JSON): {json.dumps(pairs, ensure_ascii=False)}"
         ),
         output_type=ReplyCanonVerdict,
@@ -367,13 +384,14 @@ async def check_replies(
         [
             persona.model_dump_json(),
             known,
+            post,
             *(f.text for f in facts),
             *topics,
             json.dumps(pairs and [p["comment"] for p in pairs], ensure_ascii=False),
             json.dumps([p["earlier"] for p in pairs], ensure_ascii=False),
         ]
     )
-    own = "\n".join([persona.model_dump_json(), known, *(f.text for f in facts)])
+    own = "\n".join([persona.model_dump_json(), known, post, *(f.text for f in facts)])
     for number, reply in enumerate(batch.replies, start=1):
         if new_detail(reply.text, sources):
             wrong.setdefault(number, "a reply stated a new time or name")
