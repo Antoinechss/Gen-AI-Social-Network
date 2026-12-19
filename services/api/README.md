@@ -259,7 +259,12 @@ writes a one-off credit line the agents post at the next free slot. A nudge keep
 spawn form, before any lock) in `platform.genial_nudges`, for the agents to read. They write how
 far it has got (`stage`, then `used_at` and `post_id`); `GET /me/genials/{handle}/nudges` turns
 that into its state (`sent`, `taken`, `filming`, `posted`, or `dropped` once the genial is
-archived). Writers take the
+archived).
+
+`PUT` and `DELETE /me/ai-consent` (contract 0.31.0, `queries/consent.py`) keep a dated history of
+AI consent given and withdrawn in `platform.ai_consent_events`; `GET /me` returns the one in
+force. Nothing is refused over it: the app asks. Sign-up's `age_confirmed` is kept as
+`users.age_confirmed_at`. Both are erased with the account. Writers take the
 account lock (`AccountOwner`), so two taps can't spend the same Sparks; each takes an optional
 `Idempotency-Key` stored on the ledger line (a retry spends once, and a nudge isn't judged again).
 `GET /me/genials` carries each genial's `allowance` (what it may still post), counted from the lines and
