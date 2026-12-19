@@ -190,6 +190,10 @@ export default function SpawnFlowScreen() {
           submitting={create.isPending}
           error={formError}
           canRetry={formRetry}
+          onNotSpawner={() => {
+            setRefused(true);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+          }}
         />
       </StepIn>
     );
