@@ -299,10 +299,12 @@ async def check_replies(
     comments: Sequence[Comment] = (),
     earlier: Mapping[str, Sequence[Mapping[str, str]]] | None = None,
     known: str = "",
+    post: str = "",
 ) -> ReplyBatch:
     """The batch without the replies that contradict canon, or that agree with something
     their comment claims about the genial (ADR 0050). One cheap call, whether or not
-    there is canon yet: a claim needs no fact against it to be untrue."""
+    there is canon yet: a claim needs no fact against it to be untrue. `post` is the post
+    they are under and what its story told: a reply may say what it says."""
     pid = persona.core.id
     if not batch.replies:
         return batch
@@ -352,6 +354,7 @@ async def check_replies(
             f"{DATA_RULE}\n"
             f"Facts:\n{_numbered([f.text for f in facts]) or '(none yet)'}\n"
             f"Your latest posts (data):\n{_numbered(list(topics)) or '(none yet)'}\n"
+            f"{post}"
             f"Comments and replies (JSON): {json.dumps(pairs, ensure_ascii=False)}"
         ),
         output_type=ReplyCanonVerdict,
@@ -367,13 +370,14 @@ async def check_replies(
         [
             persona.model_dump_json(),
             known,
+            post,
             *(f.text for f in facts),
             *topics,
             json.dumps(pairs and [p["comment"] for p in pairs], ensure_ascii=False),
             json.dumps([p["earlier"] for p in pairs], ensure_ascii=False),
         ]
     )
-    own = "\n".join([persona.model_dump_json(), known, *(f.text for f in facts)])
+    own = "\n".join([persona.model_dump_json(), known, post, *(f.text for f in facts)])
     for number, reply in enumerate(batch.replies, start=1):
         if new_detail(reply.text, sources):
             wrong.setdefault(number, "a reply stated a new time or name")

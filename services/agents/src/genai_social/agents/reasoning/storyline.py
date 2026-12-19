@@ -427,6 +427,25 @@ def fits(plan: PostPlan, state: StoryState) -> bool:
 # --- What the genial reads of its story ---
 
 
+def told_so_far(state: StoryState) -> dict[str, Any]:
+    """What followers already know of the story: for the replies, which never give away what
+    comes next, nor who hasn't appeared yet, nor what is thought of someone."""
+    arc = state.main_arc
+    happened = [t.told for t in arc.turns if t.told] if arc else []
+    posts = " ".join([*state.recent_lines, *happened, *state.situation]).casefold()
+    met = [p for p in state.cast if p.name.split()[0].casefold() in posts]
+    told: dict[str, Any] = {
+        "happened": happened,
+        "your_goal": arc.premise if arc and happened else "",
+        "your_life_now": list(state.situation),
+        "people": [
+            {k: v for k, v in (("name", p.name), ("link", p.link)) if v} for p in met
+        ],
+        "still_open": [q.question for q in state.open_questions],
+    }
+    return {k: v for k, v in told.items() if v}
+
+
 def story_view(state: StoryState) -> dict[str, Any]:
     """The story as the genial reads it: what happened, what comes next, and nothing that
     only code counts. Turns after the next one stay out: they haven't happened."""
