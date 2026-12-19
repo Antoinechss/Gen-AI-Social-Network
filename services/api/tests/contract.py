@@ -1,5 +1,6 @@
 """A test client that checks every response against the contract."""
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,14 @@ SPEC = (
 )
 PREFIX = "/v0"
 EMAIL_DOMAIN = "private-mail.test"
-"""Tests only use emails at this domain, which no response may contain."""
+"""Tests only use emails at this domain, which no response may contain, but for the
+caller's own in `OWN_EMAIL`."""
+OWN_EMAIL = {
+    ("GET", "/me"),
+    ("POST", "/me/spawner-code"),
+    ("POST", "/me/email/confirm"),
+}
+"""Answer `Me`, whose `email` is the caller's own address."""
 
 METHODS = ("get", "post", "put", "patch", "delete")
 
@@ -26,9 +34,7 @@ def _audio(context: object, value: object) -> bytes:
 
 schema = schemathesis.openapi.from_path(SPEC)
 paths: dict[str, dict[str, Any]] = schema.raw_schema["paths"]
-NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {
-    ("GET", "/me/genials/{handle}/nudges"),
-}
+NOT_IMPLEMENTED_YET: set[tuple[str, str]] = set()
 """In the contract (contract-first, ADR 0010) and not served yet: the API PR for it
 removes the entry. Every test over the operations leaves these out."""
 OPERATIONS = [
@@ -83,7 +89,12 @@ def check_response(method: str, path: str, response: httpx.Response) -> None:
         assert header in response.headers, f"{name}: {status} needs {header}"
 
     schema[path][method].validate_response(response)
-    leaked = EMAIL_DOMAIN in response.text
+    text = response.text
+    if (method, path) in OWN_EMAIL and response.status_code == 200:
+        body = response.json()
+        body.pop("email", None)
+        text = json.dumps(body)
+    leaked = EMAIL_DOMAIN in text
     assert not leaked, f"{name} returned an email address"
 
 

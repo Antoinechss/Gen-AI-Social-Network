@@ -7,6 +7,8 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
+from temporalio.testing import ActivityEnvironment
+
 from genai_social.agents.reasoning.context import (
     MAX_RETRIES,
     NudgeHint,
@@ -19,6 +21,8 @@ from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.reasoning.steps import MAX_NUDGES, nudge_hints
 from genai_social.agents.schemas.drafting import TextCritique
 from genai_social.agents.schemas.loop import PostPlan
+from genai_social.agents.workflows.cost_activities import CostActivities
+from genai_social.agents.workflows.models import TagOutcomeInput
 from tests.fakes import FakeDeps
 from tests.helpers import OTHER_CHARACTER, setup, text_critique
 
@@ -29,6 +33,10 @@ class FakeNudges:
     def __init__(self, *texts: str, fail: bool = False) -> None:
         self.items = [NudgeHint(id=uuid4(), text=t) for t in texts]
         self.used: list[UUID] = []
+        self.progress: list[tuple[str, tuple[UUID, ...]]] = []
+        """What the run said of them: `take` with the ids, then `filming`."""
+        self.posts: list[UUID | None] = []
+        self.released: list[str] = []
         self.asked = 0
         self.fail = fail
 
@@ -38,10 +46,26 @@ class FakeNudges:
             raise RuntimeError("the database is down")
         return [n for n in self.items if n.id not in self.used][:limit]
 
-    async def mark_used(self, ids: Sequence[UUID], now: datetime) -> None:
+    async def take(self, persona_id: UUID, run_key: str, ids: Sequence[UUID]) -> None:
+        if self.fail:
+            raise RuntimeError("the database is down")
+        self.progress.append(("take", tuple(ids)))
+
+    async def filming(self, persona_id: UUID, run_key: str) -> None:
+        if self.fail:
+            raise RuntimeError("the database is down")
+        self.progress.append(("filming", ()))
+
+    async def release(self, run_key: str) -> None:
+        self.released.append(run_key)
+
+    async def mark_used(
+        self, ids: Sequence[UUID], now: datetime, post_id: UUID | None = None
+    ) -> None:
         if self.fail:
             raise RuntimeError("the database is down")
         self.used.extend(ids)
+        self.posts.append(post_id)
 
 
 def deps_with(
@@ -166,9 +190,34 @@ def test_a_failure_to_mark_used_does_not_fail_the_published_post() -> None:
     nudges = FakeNudges(HINT)
     result = run_with(fakes, nudges)
 
-    async def failing(ids: Sequence[UUID], now: datetime) -> None:
+    async def failing(
+        ids: Sequence[UUID], now: datetime, post_id: UUID | None = None
+    ) -> None:
         raise RuntimeError("the database is down")
 
     nudges.mark_used = failing  # type: ignore[method-assign]
     review(fakes, nudges, result, "approved")
     assert fakes.platform.published_posts
+
+
+def test_the_run_says_when_it_takes_and_films_a_nudge_and_which_post_used_it() -> None:
+    fakes = setup(OTHER_CHARACTER)
+    nudges = FakeNudges(HINT)
+    result = run_with(fakes, nudges)
+    assert nudges.progress == [("take", (nudges.items[0].id,)), ("filming", ())]
+
+    review(fakes, nudges, result, "approved")
+    assert nudges.posts == [result.context.publish_request.request_id]
+
+
+def test_a_run_that_ends_gives_back_the_nudges_it_held() -> None:
+    nudges = FakeNudges(HINT)
+    deps = deps_with(setup(OTHER_CHARACTER), nudges)
+    environment = ActivityEnvironment()
+    asyncio.run(
+        environment.run(
+            CostActivities(deps).tag_outcome, TagOutcomeInput(outcome="dropped")
+        )
+    )
+    info = environment.info
+    assert nudges.released == [f"{info.workflow_id}/{info.workflow_run_id}"]
