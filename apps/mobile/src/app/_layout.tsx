@@ -171,6 +171,17 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: colors.bg.surface },
             }}
           />
+          <Stack.Screen
+            name="ai-consent"
+            options={{
+              headerShown: false,
+              presentation: 'formSheet',
+              sheetAllowedDetents: 'fitToContents',
+              sheetCornerRadius: radius.lg,
+              sheetGrabberVisible: false,
+              contentStyle: { backgroundColor: colors.bg.surface },
+            }}
+          />
           <Stack.Screen name="forgot-password" options={{ title: '' }} />
           <Stack.Screen name="manage-account" options={{ title: 'Email and password' }} />
           <Stack.Screen
