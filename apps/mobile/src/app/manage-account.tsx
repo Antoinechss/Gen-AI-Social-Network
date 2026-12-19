@@ -16,10 +16,10 @@ import { space } from '@/theme';
 export default function ManageAccountScreen() {
   const me = useMe();
   const pending = usePendingEmail();
-  const [address, setAddress] = useState<string | null>(null);
+  const [known, setKnown] = useState<string | null>(null);
   const owner = me.data?.id;
   useEffect(() => {
-    if (owner) void loadKnownEmail(owner).then(setAddress);
+    if (owner) void loadKnownEmail(owner).then(setKnown);
   }, [owner]);
 
   if (!me.data) {
@@ -31,6 +31,8 @@ export default function ManageAccountScreen() {
   }
   const { email_confirmed: confirmed, has_password: hasPassword } = me.data;
   const state = confirmed ? 'Confirmed' : 'Not confirmed yet';
+  // `null` is an account with no address; absent, a server that doesn't send it yet.
+  const address = me.data.email === undefined ? known : me.data.email;
 
   return (
     <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>

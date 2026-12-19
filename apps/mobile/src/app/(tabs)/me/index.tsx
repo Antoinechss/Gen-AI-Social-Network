@@ -9,12 +9,13 @@ import { selectAccounts, selectUser, useAuthStore } from '@/auth/store';
 import type { IconName } from '@/components/icons/Icon';
 import { Icon } from '@/components/icons/Icon';
 import { JoinShow } from '@/components/JoinShow';
+import { LegalLinks } from '@/components/LegalLinks';
 import { UnderTitle } from '@/components/TabStack';
 import { ConfirmReminder } from '@/components/ConfirmReminder';
 import { UsernameField } from '@/components/UsernameField';
 import { Avatar, Button, ListRow, Tap, Text } from '@/components/ui';
 import { usePendingEmail } from '@/lib/usePendingEmail';
-import { openLegal, PRIVACY_URL, TERMS_URL } from '@/lib/legalLinks';
+import { LEGAL_LINKS, openLegal } from '@/lib/legalLinks';
 import { useRetapScrollToTop } from '@/lib/useRetapScrollToTop';
 import { isChoosableUsername, USERNAME_TAKEN } from '@/lib/username';
 import { colors, radius, space } from '@/theme';
@@ -35,21 +36,7 @@ function AnonymousMe() {
           variant="secondary"
           onPress={() => router.push('/me/about')}
         />
-        <View style={styles.legal}>
-          {LEGAL.map((row) => (
-            <Tap
-              key={row.label}
-              accessibilityRole="link"
-              accessibilityLabel={row.label}
-              onPress={() => openLegal(row.url)}
-              style={styles.legalLink}
-            >
-              <Text variant="small" tone="secondary">
-                {row.label}
-              </Text>
-            </Tap>
-          ))}
-        </View>
+        <LegalLinks />
       </JoinShow>
     </UnderTitle>
   );
@@ -58,10 +45,7 @@ function AnonymousMe() {
 /** A row leads to a screen of the app (`href`) or to a web page (`url`). */
 type Row = { label: string; icon: IconName } & ({ href: Href } | { url: string });
 
-const LEGAL = [
-  { label: 'Terms', url: TERMS_URL, icon: 'flag' },
-  { label: 'Privacy Policy', url: PRIVACY_URL, icon: 'flag' },
-] as const satisfies readonly Row[];
+const LEGAL: Row[] = LEGAL_LINKS.map((link) => ({ ...link, icon: 'flag' }));
 
 /** Top to bottom: you, plans, settings, then the legal pages and About and legal. */
 const YOU: Row[] = [
@@ -128,7 +112,11 @@ function SignedInMe() {
       <Group rows={YOU} />
       <Group rows={PLANS} />
       {me.data ? (
-        <AccountGroup email={me.data.email_confirmed} hasPassword={me.data.has_password} />
+        <AccountGroup
+          address={me.data.email}
+          confirmed={me.data.email_confirmed}
+          hasPassword={me.data.has_password}
+        />
       ) : null}
       <Group title="Settings" rows={SETTINGS} />
       <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
@@ -154,8 +142,17 @@ function SignedInMe() {
 }
 
 /** Email (confirmed, or waiting on a code), and what changes it, then the password. */
-function AccountGroup({ email, hasPassword }: { email: boolean; hasPassword: boolean }) {
+function AccountGroup({
+  address,
+  confirmed,
+  hasPassword,
+}: {
+  address: string | null | undefined;
+  confirmed: boolean;
+  hasPassword: boolean;
+}) {
   const pending = usePendingEmail();
+  const state = confirmed ? 'Confirmed' : 'Not confirmed yet';
   return (
     <View style={styles.group}>
       <Text variant="label" tone="secondary" accessibilityRole="header">
@@ -175,10 +172,10 @@ function AccountGroup({ email, hasPassword }: { email: boolean; hasPassword: boo
         ) : (
           <ListRow
             title="Email"
-            subtitle={email ? 'Confirmed' : 'Not confirmed yet'}
+            subtitle={address ? `${address}\n${state}` : state}
             left={<Icon name="info" size={20} color={colors.text.primary} />}
-            right={email ? undefined : <Text variant="bodyStrong">Confirm now</Text>}
-            onPress={email ? undefined : () => router.push('/confirm-email')}
+            right={confirmed ? undefined : <Text variant="bodyStrong">Confirm now</Text>}
+            onPress={confirmed ? undefined : () => router.push('/confirm-email')}
           />
         )}
         {/* An Apple account has no password: that part is left out, here and on the page. */}
@@ -260,8 +257,6 @@ function changeError(error: unknown): string {
 
 const styles = StyleSheet.create({
   container: { padding: space.lg, gap: space.lg },
-  legal: { flexDirection: 'row', gap: space.xl },
-  legalLink: { minHeight: 44, justifyContent: 'center' },
   profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   profileText: { flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

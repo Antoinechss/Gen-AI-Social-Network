@@ -83,7 +83,6 @@ describe('My account, signed in', () => {
   it('keeps the legal pages, account deletion and dev buttons out of the page', async () => {
     await renderWith(<MeScreen />);
     for (const label of [
-      'Terms and privacy',
       'Licences',
       'Contact',
       'Delete account',
@@ -112,7 +111,7 @@ describe('My account, signed in', () => {
 describe('About and legal', () => {
   it('has the terms, licences, contact and account deletion, and the dev buttons in dev', async () => {
     await renderWith(<AboutScreen />);
-    for (const label of ['Terms and privacy', 'Licences', 'Contact', 'Delete account']) {
+    for (const label of ['Terms', 'Privacy Policy', 'Licences', 'Contact', 'Delete account']) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     expect(screen.getByText('Reset onboarding (dev)')).toBeTruthy();
@@ -131,7 +130,7 @@ describe('About and legal', () => {
     resetAuth(null);
     await renderWith(<AboutScreen />);
     expect(screen.queryByText('Delete account')).toBeNull();
-    expect(screen.getByText('Terms and privacy')).toBeTruthy();
+    expect(screen.getByText('Privacy Policy')).toBeTruthy();
   });
 });
 

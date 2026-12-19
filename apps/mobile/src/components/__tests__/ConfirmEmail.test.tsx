@@ -68,6 +68,20 @@ beforeEach(() => {
 });
 
 describe('Check your email', () => {
+  it('names the account’s address when none was passed', async () => {
+    mockMe = me({ email: 'sam@example.com' });
+    await open(() => ({ body: {} }));
+    expect(await screen.findByText(/We sent a code to sam@example\.com\./)).toBeTruthy();
+  });
+
+  it('does not name the old address for a code sent to a new one', async () => {
+    mockMe = me({ email: 'sam@example.com', email_confirmed: true });
+    mockParams = { change: '1' };
+    await open(() => ({ body: {} }));
+    expect(screen.getByText(/We sent a code to your email\./)).toBeTruthy();
+    expect(screen.queryByText(/sam@example/)).toBeNull();
+  });
+
   it('says where the code went: the address that was typed, or “your email” after a reinstall', async () => {
     mockParams = { email: 'sam@example.com' };
     await open(() => ({ status: 204 }));

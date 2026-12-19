@@ -86,7 +86,9 @@ export default function ConfirmEmailScreen() {
     });
   }
 
-  const sentTo = email ? `We sent a code to ${email}.` : 'We sent a code to your email.';
+  // A change of address sends its code to the new one, which only `email` names.
+  const to = email || (change === '1' ? null : me.data?.email);
+  const sentTo = to ? `We sent a code to ${to}.` : 'We sent a code to your email.';
   return (
     <ScrollView contentContainerStyle={styles.container} {...FORM_KEYBOARD}>
       <View style={styles.head}>
