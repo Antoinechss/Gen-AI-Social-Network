@@ -130,12 +130,12 @@ def test_the_first_post_is_planned_from_a_season_that_is_written_once() -> None:
     assert all("flaw" in (p.personality or "") for p in people)
 
 
-def test_a_season_that_is_refused_is_written_again_once() -> None:
+def test_a_season_that_is_refused_is_written_again_twice_at_most() -> None:
     copied = SEASON.model_copy(update={"goal": EMBODIED.core.goals[0]})
     fakes = setup(EMBODIED, copied, copied)
     fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
     run_post(fakes)
-    assert fakes.llm.count(SeasonDraft) == 2
+    assert fakes.llm.count(SeasonDraft) == 3
     assert "It was refused" in fakes.llm.prompts(SeasonDraft)[1]
 
 
@@ -146,7 +146,7 @@ def test_a_season_anyone_could_have_is_written_again_once() -> None:
     run_post(fakes)
     first, again = fakes.llm.prompts(SeasonDraft)
     assert EMBODIED.core.niche in first
-    assert "another world than what you do (a neighbours' dinner)" in again
+    assert "someone else could have this season (a neighbours' dinner)" in again
 
 
 def test_the_genial_says_what_it_wants_whatever_its_file_leaves_out() -> None:
@@ -175,6 +175,19 @@ def test_a_season_of_people_talking_is_written_again() -> None:
     run_post(fakes)
     again = fakes.llm.prompts(SeasonDraft)[1]
     assert "wouldn't stop for its events: They only meet in offices." in again
+
+
+def test_the_best_season_is_kept_not_the_last() -> None:
+    drafts = [SEASON.model_copy(update={"title": f"Try {n}"}) for n in (1, 2, 3)]
+    reads = [SeasonRead(score=5, bold=b, size=s) for b, s in ((3, 3), (3, 5), (2, 4))]
+    fakes = setup(EMBODIED, *drafts, *reads)
+    store = InMemoryStoryStore()
+    fakes.deps = replace(fakes.deps, story=store)
+    run_post(fakes)
+    version = asyncio.run(store.story_state(PID))
+    assert version is not None and version.state.main_arc is not None
+    assert version.state.main_arc.title == "Try 2"
+    assert fakes.llm.tiers(SeasonRead) == {"frontier"}
 
 
 def test_two_genials_never_keep_the_same_situation() -> None:
