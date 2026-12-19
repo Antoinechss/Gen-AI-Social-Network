@@ -226,7 +226,9 @@ export function VisionRecorder({
             Express your vision
           </Text>
           <Text variant="small" tone="onInk">
-            Say it out loud, up to 30 seconds
+            {phase === 'starting'
+              ? 'Starting the microphone…'
+              : 'Say it out loud, up to 30 seconds'}
           </Text>
         </Tap>
         {problemText}
@@ -259,7 +261,6 @@ export function VisionRecorder({
           </Text>
           <Text
             variant="title"
-            style={styles.clock}
             accessibilityLabel={`${clock(elapsed)} of ${clock(MAX_RECORDING_MS)}`}
           >
             {clock(elapsed)} / {clock(MAX_RECORDING_MS)}
@@ -341,7 +342,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     backgroundColor: colors.bg.surface,
   },
-  clock: { fontVariant: ['tabular-nums'] },
   wave: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 3 },
   bar: { width: 4, borderRadius: 2, backgroundColor: colors.ink },
   row: { alignSelf: 'stretch', flexDirection: 'row', gap: space.sm },
