@@ -62,9 +62,10 @@ export interface paths {
      * @description Sign up with an email and password, or with an OAuth provider's ID token,
      *     plus a username. If an anonymous token is sent, that device's history
      *     (views, share links) is attached to the new account. The email or OAuth
-     *     identity is stored privately and never returned. A username that moderation
-     *     refuses (hateful, harassing or abusive names) is a `422` on `/username` with a short
-     *     reason.
+     *     identity is stored privately and returned to nobody but its owner (`GET /me`). A
+     *     username that moderation refuses (hateful, harassing or abusive names) is a `422`
+     *     on `/username` with a short reason. `age_confirmed` records that the person said
+     *     they are 18 or older, with the date.
      *
      *     Sign-up is open to everyone: it needs no code.
      *
@@ -329,6 +330,36 @@ export interface paths {
      */
     post: operations['confirmEmail'];
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/ai-consent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Agree that AI providers read what you write or say
+     * @description Records that you agreed, to this version of the app's question, with the date. The
+     *     same version again changes nothing and keeps the first date. `GET /me` returns the
+     *     consent in force. The history is kept with its dates and erased with the account.
+     *     The server does not refuse anything to an account that has not agreed: the app
+     *     asks. A signed-in user only.
+     */
+    put: operations['giveAiConsent'];
+    post?: never;
+    /**
+     * Withdraw your AI consent
+     * @description Records that you withdrew it, with the date: `GET /me` returns `null` until you
+     *     agree again. Nothing to withdraw is also a `204`. A signed-in user only; a banned
+     *     account may withdraw too.
+     */
+    delete: operations['withdrawAiConsent'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1713,6 +1744,11 @@ export interface components {
       email: components['schemas']['Email'];
       password: components['schemas']['EmailPassword'];
       username: components['schemas']['ChosenUsername'];
+      /**
+       * @description The person ticked that they are 18 or older. Kept with the date. Left out by apps older than 0.31.0, and then nothing is recorded; `false` is a `422`.
+       * @constant
+       */
+      age_confirmed?: true;
     };
     /** @description Sign up with an OAuth provider. */
     OAuthSignup: {
@@ -1725,6 +1761,11 @@ export interface components {
       id_token: components['schemas']['IdToken'];
       nonce?: components['schemas']['OAuthNonce'];
       username: components['schemas']['ChosenUsername'];
+      /**
+       * @description The person ticked that they are 18 or older. Kept with the date. Left out by apps older than 0.31.0, and then nothing is recorded; `false` is a `422`.
+       * @constant
+       */
+      age_confirmed?: true;
     };
     /** @description Sign-up by email or OAuth, told apart by `method`. */
     SignupRequest: components['schemas']['EmailSignup'] | components['schemas']['OAuthSignup'];
@@ -1822,8 +1863,21 @@ export interface components {
       email_confirmed: boolean;
       /** @description `true` for an account that existed before confirmation did and is still unconfirmed: the app shows a banner (a reminder, nothing is refused) and a code was emailed at sign-in. Always `false` once confirmed, and for newer accounts. */
       confirmation_prompt: boolean;
+      /** @description The AI consent in force (`PUT /me/ai-consent`); `null` when never given or withdrawn. Absent from a server older than 0.31.0. */
+      ai_consent?: components['schemas']['AiConsent'] | null;
       /** @description Whether the account has a password (`false` for an account that only signs in with Apple), so whether Change password makes sense. */
       has_password: boolean;
+    };
+    /** @description An agreement that AI providers read what a person writes or says. */
+    AiConsent: {
+      /** @description The version of the question agreed to (the app numbers it). */
+      version: number;
+      agreed_at: components['schemas']['Timestamp'];
+    };
+    /** @description The version of the question the person agreed to. */
+    AiConsentRequest: {
+      /** @description The app's `AI_CONSENT_VERSION`. */
+      version: number;
     };
     /** @description A tester code to redeem. */
     RedeemSpawnerCodeRequest: {
@@ -3541,6 +3595,56 @@ export interface operations {
       403: components['responses']['Forbidden'];
       422: components['responses']['InvalidCode'];
       429: components['responses']['TooManyAttempts'];
+    };
+  };
+  giveAiConsent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The version agreed to. */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AiConsentRequest'];
+      };
+    };
+    responses: {
+      /** @description The consent now in force. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AiConsent'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      422: components['responses']['UnprocessableEntity'];
+      429: components['responses']['TooManyRequests'];
+    };
+  };
+  withdrawAiConsent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No consent is in force. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthorized'];
+      403: components['responses']['Forbidden'];
+      429: components['responses']['TooManyRequests'];
     };
   };
   redeemSpawnerCode: {
