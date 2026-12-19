@@ -1,5 +1,6 @@
 """PostgresNudges: the nudges owners paid for (`platform.genial_nudges`, written by the API).
-The agents only read them and set `used_at`."""
+The agents read them and say where each has got to: `stage` while a post run holds one,
+`used_at` and `post_id` once its post is published."""
 
 from collections.abc import Sequence
 from datetime import datetime
@@ -29,12 +30,62 @@ class PostgresNudges:
             )
             return [NudgeHint(id=row.id, text=row.text) for row in rows]
 
-    async def mark_used(self, ids: Sequence[UUID], now: datetime) -> None:
+    async def take(self, persona_id: UUID, run_key: str, ids: Sequence[UUID]) -> None:
+        held = (
+            GenialNudgeRow.persona_id == persona_id,
+            GenialNudgeRow.used_at.is_(None),
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(GenialNudgeRow)
+                .where(
+                    *held,
+                    GenialNudgeRow.run_key == run_key,
+                    GenialNudgeRow.id.not_in(ids),
+                )
+                .values(stage=None, run_key=None)
+            )
+            await session.execute(  # one this run already films stays filming
+                update(GenialNudgeRow)
+                .where(
+                    *held,
+                    GenialNudgeRow.id.in_(ids),
+                    GenialNudgeRow.run_key.is_distinct_from(run_key),
+                )
+                .values(stage="taken", run_key=run_key)
+            )
+
+    async def filming(self, persona_id: UUID, run_key: str) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(GenialNudgeRow)
+                .where(
+                    GenialNudgeRow.persona_id == persona_id,
+                    GenialNudgeRow.run_key == run_key,
+                    GenialNudgeRow.used_at.is_(None),
+                )
+                .values(stage="filming")
+            )
+
+    async def release(self, run_key: str) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(GenialNudgeRow)
+                .where(
+                    GenialNudgeRow.run_key == run_key,
+                    GenialNudgeRow.used_at.is_(None),
+                )
+                .values(stage=None, run_key=None)
+            )
+
+    async def mark_used(
+        self, ids: Sequence[UUID], now: datetime, post_id: UUID | None = None
+    ) -> None:
         if not ids:
             return
         async with self._sessions.begin() as session:
             await session.execute(
                 update(GenialNudgeRow)
                 .where(GenialNudgeRow.id.in_(ids), GenialNudgeRow.used_at.is_(None))
-                .values(used_at=now)
+                .values(used_at=now, post_id=post_id, stage=None, run_key=None)
             )

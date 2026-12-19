@@ -9,7 +9,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -73,14 +73,23 @@ async def me(session: AsyncSession, user_id: UUID) -> schemas.Me:
     user = public_user(await session.get_one(UserRow, user_id))
     credentials = await session.get(UserCredentialsRow, user_id)
     # An account made with Apple has no password: its address is the one Apple verified.
-    with_apple = bool(
-        await session.scalar(select(exists().where(UserIdentityRow.user_id == user_id)))
-    )
+    identity = (
+        await session.execute(
+            select(UserIdentityRow.email)
+            .where(UserIdentityRow.user_id == user_id)
+            .limit(1)
+        )
+    ).one_or_none()
+    with_apple = identity is not None
     confirmed = with_apple or (
         credentials is not None and credentials.email_confirmed_at is not None
     )
     return schemas.Me(
         **user.model_dump(),
+        # Their own, and only ever to them.
+        email=credentials.email
+        if credentials
+        else (identity.email if identity else None),
         is_spawner=is_spawner,
         spawns_left=left,
         email_confirmed=confirmed,

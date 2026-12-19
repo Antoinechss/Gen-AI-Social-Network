@@ -149,7 +149,7 @@ async def _nudges_used(
     if store is None or not request.nudge_ids:
         return
     try:
-        await store.mark_used(list(request.nudge_ids), at)
+        await store.mark_used(list(request.nudge_ids), at, request.request_id)
     except Exception:
         logger.warning("could not mark the nudges used", exc_info=True)
 

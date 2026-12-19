@@ -18,7 +18,7 @@ from platform_api.moderation.verdict import Verdict
 from platform_api.queries.plans import COSTS, PACKS, PLANS
 from platform_api.settings import Settings
 from tests.contract import ContractClient
-from tests.world import Account, World
+from tests.world import Account, Agent, World
 
 pytestmark = pytest.mark.integration
 
@@ -503,6 +503,11 @@ def nudge(
     )
 
 
+def paid(answer: Any) -> Any:
+    """A nudge's answer without the nudge: the Sparks."""
+    return {k: v for k, v in answer.items() if k != "nudge"}
+
+
 def test_a_nudge_costs_five_and_is_kept(
     api: ContractClient, world: World, judge: FakeClassifier
 ) -> None:
@@ -510,7 +515,7 @@ def test_a_nudge_costs_five_and_is_kept(
     persona = genial(world, sam)
     buy(api, sam, "sparks-10")
 
-    assert nudge(api, sam, "  Meets an old friend at the market. ") == {
+    assert paid(nudge(api, sam, "  Meets an old friend at the market. ")) == {
         "balance": 5,
         "purchases_enabled": True,
     }
@@ -567,8 +572,14 @@ def test_a_nudge_retry_neither_judges_nor_spends_again(
     genial(world, sam)
     buy(api, sam, "sparks-10")
     key = {"Idempotency-Key": str(uuid4())}
-    assert nudge(api, sam, headers=key) == {"balance": 5, "purchases_enabled": True}
-    assert nudge(api, sam, headers=key) == {"balance": 5, "purchases_enabled": True}
+    assert paid(nudge(api, sam, headers=key)) == {
+        "balance": 5,
+        "purchases_enabled": True,
+    }
+    assert paid(nudge(api, sam, headers=key)) == {
+        "balance": 5,
+        "purchases_enabled": True,
+    }
     assert len(judge.calls) == 1 and world.count("genial_nudges") == 1
 
 
@@ -580,7 +591,7 @@ def test_a_nudge_is_between_one_and_two_hundred_characters(
     buy(api, sam, "sparks-10")
     nudge(api, sam, "", status=422)
     nudge(api, sam, "x" * 201, status=422)
-    assert nudge(api, sam, "x" * 200) == {"balance": 5, "purchases_enabled": True}
+    assert paid(nudge(api, sam, "x" * 200)) == {"balance": 5, "purchases_enabled": True}
 
 
 def test_a_nudge_for_a_genial_that_is_not_yours_is_a_404(
@@ -658,7 +669,7 @@ def test_sparks_the_team_granted_can_still_be_spent(
     }
     got = order(api, sam, "photo")
     assert got["balance"] == 45 and got["allowance"]["extra_photos"] == 1
-    assert nudge(api, sam) == {"balance": 40, "purchases_enabled": False}
+    assert paid(nudge(api, sam)) == {"balance": 40, "purchases_enabled": False}
     assert lines(world, persona) == [
         ("photo", None, 1, "sparks", "photo for 5 Sparks", True)
     ]
@@ -686,3 +697,81 @@ def test_a_plan_the_team_granted_shows_in_the_allowance(
         4,
         1,
     )
+
+
+def followed(api: ContractClient, owner: Account) -> Any:
+    return api.get("/me/genials/mochi_tea/nudges", owner.token)["items"]
+
+
+def test_a_nudge_has_an_id_and_is_followed_to_its_post(
+    api: ContractClient, world: World
+) -> None:
+    sam = world.user("sam")
+    persona = genial(world, sam)
+    buy(api, sam, "sparks-10")
+    key = {"Idempotency-Key": str(uuid4())}
+
+    sent = nudge(api, sam, "Meets an old friend.", headers=key)["nudge"]
+    assert (sent["state"], sent["post_id"], sent["text"]) == (
+        "sent",
+        None,
+        "Meets an old friend.",
+    )
+    assert nudge(api, sam, headers=key)["nudge"] == sent  # a retry finds it
+    assert followed(api, sam) == [sent]
+
+    for stage in ("taken", "filming"):  # what the agents write while a run holds it
+        world.sql(
+            "UPDATE platform.genial_nudges SET stage = %s, run_key = 'run' RETURNING 1",
+            stage,
+        )
+        assert followed(api, sam)[0]["state"] == stage
+
+    post = world.post(Agent(persona, "mochi_tea"))
+    world.sql(
+        "UPDATE platform.genial_nudges SET used_at = now(), post_id = %s, stage = NULL "
+        "RETURNING 1",
+        post,
+    )
+    [posted] = followed(api, sam)
+    assert (posted["state"], posted["post_id"]) == ("posted", str(post))
+
+    world.sql(
+        "UPDATE platform.posts SET status = 'rejected', published_at = NULL RETURNING 1"
+    )
+    [gone] = followed(api, sam)
+    assert (gone["state"], gone["post_id"]) == ("posted", None)
+
+
+def test_an_archived_genials_waiting_nudge_is_dropped(
+    api: ContractClient, world: World
+) -> None:
+    sam = world.user("sam")
+    persona = genial(world, sam)
+    buy(api, sam, "sparks-10")
+    first = nudge(api, sam, "One.")["nudge"]["id"]
+    second = nudge(api, sam, "Two.")["nudge"]["id"]
+    world.sql(
+        "UPDATE platform.genial_nudges SET used_at = now() WHERE id = %s RETURNING 1",
+        first,
+    )
+    world.sql(
+        "UPDATE agent.personas SET archived_at = now(), archived_by = 'owner', "
+        "archived_reason = 'a test' WHERE id = %s RETURNING 1",
+        persona,
+    )
+    assert [(n["id"], n["state"]) for n in followed(api, sam)] == [
+        (second, "dropped"),
+        (first, "posted"),
+    ]
+
+
+def test_only_the_owner_reads_a_genials_nudges(
+    api: ContractClient, world: World
+) -> None:
+    sam, ana = world.user("sam"), world.user("ana")
+    genial(world, sam)
+    path = "/me/genials/mochi_tea/nudges"
+    assert followed(api, sam) == []
+    assert api.get(path, ana.token, status=404)["code"] == "not_found"
+    assert api.get(path, world.device(), status=403)["code"] == "sign_in_required"

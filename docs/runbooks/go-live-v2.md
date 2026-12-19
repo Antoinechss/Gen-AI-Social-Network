@@ -18,9 +18,9 @@ credit ([engine-iterations.md](../handoff/engine-iterations.md)).
 1. **Credit.** Look at the Anthropic and fal balances. Without Anthropic credit, posts, replies,
    moderation and voice notes all fail.
 2. **The release** (Mac): `git fetch && git rev-parse origin/main`. Its `publish` job must have
-   passed, and it must contain this commit, which has the engine, voice notes and the proxy's
-   upload limit for them:
-   `git merge-base --is-ancestor bdd7b79 <sha> && echo contains it`.
+   passed, and it must contain these two commits: the engine, voice notes and the proxy's
+   upload limit for them, and nudge states:
+   `git merge-base --is-ancestor bdd7b79 <sha> && git merge-base --is-ancestor 9e57e87 <sha> && echo contains both`.
 3. **Where you are** (server). Write down the current release: it is the way back.
 
    ```sh
@@ -91,9 +91,10 @@ cd ~
 
 It backs up, migrates, restarts, syncs the schedules and checks the worker stays up.
 
-**One migration: `0063_vision_uses`.** It adds the table `platform.vision_uses` (who sent a voice
-note, and when). It changes and drops nothing. The engine needs no migration: each genial's
-story is read as it is, and its next post writes it a first season.
+**Two migrations.** `0063_vision_uses` adds the table `platform.vision_uses` (who sent a voice
+note, and when). `0064_nudge_progress` adds three empty columns to `platform.genial_nudges`
+(where a nudge has got to). Neither changes or drops anything. The engine needs no migration of
+its own: each genial's story is read as it is, and its next post writes it a first season.
 
 No workflow code changed since `9bbeb79`, so runs that wait for your review carry on.
 
@@ -104,7 +105,7 @@ If the deploy fails, do what its message says and go to [Roll back](#8-roll-back
 ```sh
 cd /opt/genial/live/scripts/alpha
 ./deploy.sh status                              # current: <sha>
-./compose.sh run --rm tools alembic current     # 0063 (head)
+./compose.sh run --rm tools alembic current     # 0064 (head)
 ./compose.sh ps
 ./compose.sh logs --since 10m api worker moderation      # no traceback
 ```
@@ -224,7 +225,7 @@ cd ~
 
 - Its images are still on the server. This is safer than `deploy.sh rollback`, which goes to the
   release before the last one: not the same after two deploys in a day.
-- **The database stays at 0063.** The old code never reads the new table.
+- **The database stays at 0064.** The old code never reads the new table or columns.
 - **Stories:** the old code reads a story written by the new engine, but its next update drops
   what is new in it (season turns, people, open questions). A later redeploy starts a new season.
 - `.env` can stay as it is: the old release ignores the new settings. The app hides the voice

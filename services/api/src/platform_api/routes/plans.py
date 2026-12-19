@@ -48,9 +48,14 @@ async def order_extra_post(
     return await plans.order_extra_post(ctx, handle, body, idempotency_key)
 
 
-@router.post("/genials/{handle}/nudges")
+@router.get("/genials/{handle}/nudges")
+async def list_my_nudges(handle: str, ctx: UserReader) -> schemas.NudgeList:
+    return await plans.my_nudges(ctx, handle)
+
+
+@router.post("/genials/{handle}/nudges", response_model_exclude_unset=True)
 async def nudge_genial(
     handle: str, judged: JudgedNudgeDep, ctx: AccountOwner
-) -> schemas.Sparks:
+) -> schemas.NudgeSent:
     """The text was judged before this request took a lock (see the dependency)."""
     return await plans.nudge(ctx, handle, judged.request, judged.key)

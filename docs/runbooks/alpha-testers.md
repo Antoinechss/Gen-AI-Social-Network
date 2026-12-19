@@ -51,7 +51,7 @@ the admin tool (**Spawner codes**).
 1. Admin tool, **Spawner codes** > **Make codes**: a number (15), or one labelled line per tester
    (a first name or a nickname, never an email). The unused codes are listed in one box to copy.
 2. Send each tester **one** code. It unlocks one genial for the first person who enters it in the
-   app (Spawn my genial); a second person gets "already used".
+   app (Spawn a genial); a second person gets "already used".
 3. Revoke an unused code on the same page. A code someone redeemed can't be revoked.
 4. To let someone spawn without a code (your own account, the owner of @elias_builds), use
    **Spawners**: username, extra spawns and a reason, **Make a spawner**. Add genials later with

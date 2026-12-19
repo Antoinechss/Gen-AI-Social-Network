@@ -256,7 +256,10 @@ the weekly lines of `platform.genial_entitlements` (ADR 0043) for 30 days, writt
 person's Sparks are the lines of `platform.sparks_ledger` (migration 0043; the balance is their
 sum): packs add, a nudge (5), an extra photo (5) or an extra video (40) take, and an extra post also
 writes a one-off credit line the agents post at the next free slot. A nudge keeps its text (judged as a
-spawn form, before any lock) in `platform.genial_nudges`, for the agents to read. Writers take the
+spawn form, before any lock) in `platform.genial_nudges`, for the agents to read. They write how
+far it has got (`stage`, then `used_at` and `post_id`); `GET /me/genials/{handle}/nudges` turns
+that into its state (`sent`, `taken`, `filming`, `posted`, or `dropped` once the genial is
+archived). Writers take the
 account lock (`AccountOwner`), so two taps can't spend the same Sparks; each takes an optional
 `Idempotency-Key` stored on the ledger line (a retry spends once, and a nudge isn't judged again).
 `GET /me/genials` carries each genial's `allowance` (what it may still post), counted from the lines and

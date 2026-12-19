@@ -271,10 +271,15 @@ class SparksLedgerRow(Base):
 
 class GenialNudgeRow(Base):
     """A nudge an owner paid Sparks for: a short moderated text for the genial to take into
-    account. Written by the API; the agents read it (`used_at` is theirs)."""
+    account. Written by the API; the agents read it (`used_at`, `stage`, `run_key` and
+    `post_id` are theirs)."""
 
     __tablename__ = "genial_nudges"
-    __table_args__ = (Index(None, "persona_id", "created_at"), SCHEMA)
+    __table_args__ = (
+        CheckConstraint("stage IN ('taken', 'filming')", name="stage"),
+        Index(None, "persona_id", "created_at"),
+        SCHEMA,
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     persona_id: Mapped[UUID] = persona_id_column()
@@ -282,6 +287,11 @@ class GenialNudgeRow(Base):
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stage: Mapped[str | None] = mapped_column(String(8))
+    """`taken` or `filming` while a post run holds it."""
+    run_key: Mapped[str | None] = mapped_column(Text)
+    post_id: Mapped[UUID | None]
+    """The post that followed it, once published."""
 
 
 # --- Interactions ---

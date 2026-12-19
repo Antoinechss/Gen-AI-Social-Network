@@ -19,6 +19,7 @@ def test_reading_and_changing_the_username(api: ContractClient, world: World) ->
     world.comment(post, user)
 
     me = api.get("/me", user.token)
+    assert me["email"] is None  # no address: a seeded account
     assert (me["id"], me["username"]) == (str(user.id), "sam_eats")
 
     updated = api.patch("/me", user.token, json={"username": "sam_cooks"})

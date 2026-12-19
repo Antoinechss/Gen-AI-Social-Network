@@ -310,8 +310,22 @@ class Nudges(Protocol):
         """The genial's nudges that no post has used yet, oldest first."""
         ...
 
-    async def mark_used(self, ids: Sequence[UUID], now: datetime) -> None:
-        """Mark them used. A nudge already used keeps its first time."""
+    async def take(self, persona_id: UUID, run_key: str, ids: Sequence[UUID]) -> None:
+        """This post run is written around these; any other it held waits again."""
+        ...
+
+    async def filming(self, persona_id: UUID, run_key: str) -> None:
+        """The media of the run's post is being made."""
+        ...
+
+    async def release(self, run_key: str) -> None:
+        """The run ended: what it held and did not post waits again."""
+        ...
+
+    async def mark_used(
+        self, ids: Sequence[UUID], now: datetime, post_id: UUID | None = None
+    ) -> None:
+        """Mark them used by the post. A nudge already used keeps its first time."""
         ...
 
 

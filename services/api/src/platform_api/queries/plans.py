@@ -11,7 +11,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,8 +29,10 @@ from platform_api.tables import (
     GenialEntitlementRow,
     GenialNudgeRow,
     PersonaRow,
+    PostRow,
     SparksLedgerRow,
     UserRow,
+    live_post,
 )
 
 Kind = Literal["photo", "video"]
@@ -347,21 +349,97 @@ async def order_extra_post(
 
 async def nudge(
     ctx: UserContext, handle: str, body: schemas.NudgeRequest, key: UUID | None
-) -> schemas.Sparks:
+) -> schemas.NudgeSent:
     """The text was judged before this request took a lock (the route's dependency)."""
     ctx.limit("sparks")
     persona_id = await _spend(ctx, "nudge", handle, key)
+    # Named after the key, so that a retry finds the nudge it sent.
+    nudge_id = uuid5(ctx.me, str(key)) if key else uuid4()
     if persona_id is not None:
         ctx.session.add(
             GenialNudgeRow(
-                id=uuid4(),
+                id=nudge_id,
                 persona_id=persona_id,
                 user_id=ctx.me,
                 text=body.text.strip(),
             )
         )
         await ctx.session.flush()
-    return await get_sparks(ctx)
+    sparks = schemas.NudgeSent(**(await get_sparks(ctx)).model_dump())
+    row = await ctx.session.get(GenialNudgeRow, nudge_id)
+    if row is None:  # a key that sent no nudge: the field is left out
+        return sparks
+    archived = await ctx.session.scalar(
+        select(PersonaRow.archived_at).where(PersonaRow.id == row.persona_id)
+    )
+    [sent] = await _shown_nudges(ctx.session, [row], archived is not None)
+    return sparks.model_copy(update={"nudge": sent})
+
+
+RECENT_NUDGES = 20
+
+
+async def my_nudges(ctx: UserContext, handle: str) -> schemas.NudgeList:
+    """The caller's last nudges to a genial of theirs, archived or not."""
+    persona = (
+        await ctx.session.execute(
+            select(PersonaRow.id, PersonaRow.archived_at).where(
+                PersonaRow.handle == handle, PersonaRow.owner_user_id == ctx.me
+            )
+        )
+    ).one_or_none()
+    if persona is None:
+        raise not_found("No genial of yours with this handle.")
+    rows = (
+        await ctx.session.scalars(
+            select(GenialNudgeRow)
+            .where(
+                GenialNudgeRow.persona_id == persona.id,
+                GenialNudgeRow.user_id == ctx.me,
+            )
+            .order_by(GenialNudgeRow.created_at.desc(), GenialNudgeRow.id)
+            .limit(RECENT_NUDGES)
+        )
+    ).all()
+    return schemas.NudgeList(
+        items=await _shown_nudges(ctx.session, rows, persona.archived_at is not None)
+    )
+
+
+def _nudge_state(row: GenialNudgeRow, archived: bool) -> schemas.NudgeState:
+    """Published is published; an archived genial posts no more; else where the post run
+    holding it has got."""
+    if row.used_at is not None:
+        return "posted"
+    if archived:
+        return "dropped"
+    if row.stage is None:
+        return "sent"
+    return "taken" if row.stage == "taken" else "filming"
+
+
+async def _shown_nudges(
+    session: AsyncSession, rows: Sequence[GenialNudgeRow], archived: bool
+) -> list[schemas.Nudge]:
+    """`post_id` only of a post people can open."""
+    posted = [row.post_id for row in rows if row.post_id is not None]
+    live: set[UUID] = set()
+    if posted:
+        live = set(
+            await session.scalars(
+                select(PostRow.id).where(PostRow.id.in_(posted), live_post())
+            )
+        )
+    return [
+        schemas.Nudge(
+            id=row.id,
+            text=row.text,
+            state=_nudge_state(row, archived),
+            post_id=row.post_id if row.post_id in live else None,
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
 
 
 async def can_spend(

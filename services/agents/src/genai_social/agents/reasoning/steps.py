@@ -826,6 +826,7 @@ class Plan(DepsStep):
             "text_critique": None,
             "canon_redrafted": False,
         }
+        await self._take(ctx, nudges)
         kept = {"plan": plan, "nudges": nudges, "idea": used}
         return ctx.model_copy(update=kept | stale)
 
@@ -892,6 +893,17 @@ class Plan(DepsStep):
             dropped,
             known=persona.model_dump_json(),
         )
+
+    async def _take(self, ctx: PipelineContext, nudges: tuple[NudgeHint, ...]) -> None:
+        """Says which nudges this post follows, for their owner to see. It never fails
+        the plan."""
+        store, pid = self.deps.nudges, ctx.persona.core.id
+        if store is None:
+            return
+        try:
+            await store.take(pid, run_key(pid), [n.id for n in nudges])
+        except Exception:
+            logger.warning("could not mark the nudges taken", exc_info=True)
 
     async def _nudges(self, ctx: PipelineContext) -> tuple[NudgeHint, ...]:
         """The nudges the owners paid for, not used yet. Reading never marks them used and
@@ -1087,6 +1099,11 @@ class Generate(DepsStep):
         ):
             raise Drop("the post's entitlement is gone", ctx)
         check_spec_for_persona(spec, ctx.persona)
+        if self.deps.nudges is not None and ctx.nudges:
+            try:
+                await self.deps.nudges.filming(pid, run_key(pid))
+            except Exception:
+                logger.warning("could not mark the nudges filming", exc_info=True)
         images = [(spec.prompt, spec.alt_text, spec.shows_person)] + [
             (s.prompt, s.alt_text, s.shows_person) for s in spec.more_slides
         ]
