@@ -111,6 +111,27 @@ class Caddyfile(unittest.TestCase):
             self.assertIn(f"{found[1]}/*", listed[1].split(), constant)
         self.assertIn("/v0/*", listed[1].split())
 
+    def test_only_the_voice_note_route_takes_more_than_1mb(self) -> None:
+        """A voice note may be 2 MB (the API's own limit): a smaller cap here would cut it off
+        before the API sees it. Every other route keeps 1 MB."""
+        caddyfile = (ROOT / "deploy" / "alpha" / "Caddyfile").read_text()
+        matchers = dict(re.findall(r"^\t(@\w+) ((?:not )?path \S+)$", caddyfile, re.M))
+        limits = {
+            matchers[name]: size
+            for name, size in re.findall(
+                r"^\trequest_body (@\w+) \{\n\t\tmax_size (\S+)\n", caddyfile, re.M
+            )
+        }
+        self.assertEqual(
+            limits,
+            {"path /v0/spawn/vision": "2.5MB", "not path /v0/spawn/vision": "1MB"},
+        )
+        self.assertEqual(caddyfile.count("max_size"), 2)
+        api = ROOT / "services" / "api" / "src" / "platform_api"
+        service = (api / "vision" / "service.py").read_text()
+        self.assertIn("MAX_BYTES = 2 * 1024 * 1024\n", service)
+        self.assertGreater(2.5 * 1000 * 1000, 2 * 1024 * 1024)
+
 
 @unittest.skipUnless(HAS_COMPOSE, "Docker Compose isn't available")
 class Compose(unittest.TestCase):
