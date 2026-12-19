@@ -12,6 +12,7 @@ from genai_social.agents.reasoning.added_prompt import (
     without_identity,
 )
 from genai_social.agents.reasoning.balance import (
+    BIG_MOST,
     LED_MOST,
     had_its_share,
     leads,
@@ -345,15 +346,20 @@ def _episode_problems(
 
 
 def _told_enough(
-    read: PlanPull | None, plan: PostPlan, notes: Sequence[PostNote]
+    read: PlanPull | None,
+    plan: PostPlan,
+    notes: Sequence[PostNote],
+    topic: str = "",
+    most: int = LED_MOST,
 ) -> str | None:
     """What the reader says a plan is about, if enough of the last posts were: the thing
-    itself or the occasion it belongs to, never just a person."""
+    itself or the occasion it belongs to, never just a person. `topic` is the season's own
+    subject, which has more room (ADR 0072)."""
     if read is None:
         return None
     said = [n.strip() for n in (read.occasion, read.about) if n.strip()]
     names = [n for n in said if not only_a_person(n, plan.people)]
-    if not names or not had_its_share(names, read.same_as, notes):
+    if not names or not had_its_share(names, read.same_as, notes, topic, most):
         return None
     return names[0]
 
@@ -701,15 +707,16 @@ class Plan(DepsStep):
 
         problems += await plan_canon_problems(self.deps, ctx.persona, plan)
         last = window(notes)
+        most = BIG_MOST if turn or asked else LED_MOST
         read = (
-            await read_plan(self.deps, ctx.persona, plan, topics, last)
+            await read_plan(self.deps, ctx.persona, plan, topics, last, topic)
             if state
             else None
         )
         detour = nudge_leads or (aside and beside)
         if not detour and (weak := pull_problem(read)):
             problems.append(weak)
-        if not nudge_leads and (again := _told_enough(read, plan, notes)):
+        if not nudge_leads and (again := _told_enough(read, plan, notes, topic, most)):
             capped.append(([again], plan.topic))
             problems.append(
                 f"it is about {again!r} once more, which had its share of your latest "
@@ -731,9 +738,11 @@ class Plan(DepsStep):
                 bool(looked),
             )
             if state:
-                read = await read_plan(self.deps, ctx.persona, plan, topics, last)
+                read = await read_plan(
+                    self.deps, ctx.persona, plan, topics, last, topic
+                )
             led = leads(plan, rest, topic)
-            again = _told_enough(read, plan, notes)
+            again = _told_enough(read, plan, notes, topic, most)
             if not nudge_leads and (led or again):
                 # What already fills the feed gets a third try, the big moments too
                 # (ADR 0067, 0069), and a post is never lost over it.
@@ -763,14 +772,16 @@ class Plan(DepsStep):
                         )
                     )
                 plan = await self._generate(ctx, third, bool(looked))
-                read = await read_plan(self.deps, ctx.persona, plan, topics, last)
+                read = await read_plan(
+                    self.deps, ctx.persona, plan, topics, last, topic
+                )
                 led = leads(plan, rest, topic)
-                if again := _told_enough(read, plan, notes):
+                if again := _told_enough(read, plan, notes, topic):
                     led = [*led, again]
                 if led:
                     capped.append((led, plan.topic))
         if capped:
-            await self._log_cap(ctx, capped, plan, read, notes)
+            await self._log_cap(ctx, capped, plan, read, notes, most)
         if video is not None:  # the calendar decides, not the model
             plan = plan.model_copy(update={"format": "video" if video else "image"})
         # Code's fields, never the model's.
@@ -837,6 +848,7 @@ class Plan(DepsStep):
         plan: PostPlan,
         read: PlanPull | None,
         notes: Sequence[PostNote],
+        most: int = LED_MOST,
     ) -> None:
         """Each time the cap refused a plan: what was over, and what took its place."""
         over = ", then ".join(
@@ -849,7 +861,7 @@ class Plan(DepsStep):
             if kept
             else f"replaced by {plan.topic!r}, about {about or 'unknown'!r}"
         )
-        text = f"over {LED_MOST} of the last {len(window(notes)) + 1}: {over}; {end}"
+        text = f"over {most} of the last {len(window(notes)) + 1}: {over}; {end}"
         logger.info("balance cap: %s", text)
         await record_failure(
             self.deps,

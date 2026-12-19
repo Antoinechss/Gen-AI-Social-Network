@@ -355,6 +355,8 @@ class RememberDayInput(BaseModel):
     comments: tuple[Comment, ...]
     event_ids: tuple[UUID, ...] = ()
     at: AwareDatetime
+    persona: Persona | None = None
+    """None in runs recorded before it was sent."""
 
 
 class UpdateStoryInput(BaseModel):

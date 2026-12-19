@@ -302,6 +302,7 @@ class ReflectionActivities:
             request.comments,
             request.event_ids,
             request.at,
+            request.persona.model_dump_json() if request.persona else "",
         )
 
     @activity.defn(name="reflection_update_story")

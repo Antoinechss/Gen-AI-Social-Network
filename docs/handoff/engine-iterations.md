@@ -248,3 +248,47 @@ isn't: the owner decides. Spent so far: about USD 16.95 of 35.
 season is now picked from three, by the season judge, on boldness and fit. A season never gives its genial a family
 or a past that isn't in its file: on the earlier draws that check finds Elias's younger sister, Salomé's brother and
 late father, and Yanis's sister, and nothing else. Then iteration 5, then the finals.
+
+## Iteration 5 (round 2, 7 days asked, no pinned season)
+
+It stopped during the sixth day, at the money kept for the judge: 32 posts planned instead of 42. USD 2.72.
+
+| | Iteration 2, round 2 | Iteration 5 | Target |
+|---|---|---|---|
+| Wait for the next | 3.23 | 3.11 | 4.2 |
+| Want the next | 3.77 | 3.79 | |
+| Something changes (detours left out) | 81% | 65% | 80% |
+| Fixation, worst genial | 69% (old definition) | 38% | 25% |
+| Recognised | 21 of 93 | 26 of 59 | 70% |
+| Flags | 41 | 31 | 37 in 7 days |
+| Dropped | 3 of 42 | 4 of 32 | 1 in 7 days |
+| First try refused | 10% | 22% | 10% |
+| False claims | | 2 | 0 |
+| A stranger gets it | 3.38 | 3.43 | 4 |
+| Comes from who the genial is | 3.0 | 3.67 | |
+| Boldness of the feed | | 2.67 | |
+
+**The seasons picked**, each from three, with the season judge's marks:
+
+- Elias: "Forty Feet of Light", 14 points (bold 4, own 3, size 3): win a festival commission and light a forty-foot
+  lantern tunnel in a Lower East Side park. The two others: a soapbox derby (13), puzzle boxes (12).
+- Salomé: "The Picnic Duel", 17 (bold 4, own 4, size 4). Ozan: "The Long Table Goes Walking", 16 (bold 4, own 4,
+  size 3). All three of Ozan's had people or a past that aren't in his file, and the kept one was mended. The family in
+  his posts is in his file (a nephew, a sister); Cem, a "longtime regular" that isn't, came back in three posts.
+
+**Most repeated thing, by genial**: Elias the lantern tunnel (3 of 8, 38%), Ozan the loft dinners (3 of 10, 30%; by hand
+5 of 10 mention the dinners), Salomé the duel and the picnic table (3 of 10 each, 30%).
+
+**The cap**: 10 refusals, 6 for Ozan, 4 for Elias, none for Salomé. 8 were replaced by something else, 2 were kept as
+no other plan got away from it. It works, and it hit the wrong thing: it counted the season's own goal as a repeated
+situation. Elias's test arch was refused on three days and never posted; a dog, a haircut and a bookbinding class
+came instead. Salomé, whom it never touched, waits 3.5; Ozan and Elias 2.9.
+
+**The drops**: two over Bettina (seamstress in the season, shop worker in a fact drawn from a post: no text could please
+both checks), one over "round one" told as if it was still to come, one over a list of three words in a caption.
+
+**The false claims** are Elias's two: "show us Rocco" was kept among the ideas from the comments. No post, reply or
+story took it up.
+
+The trend doesn't hold on what matters most, so the finals wait. Fixed in ADR 0072, then a short iteration 6 with the
+two genials that were hit, Elias and Ozan, before the finals. Spent so far: about USD 19.67 of 35.

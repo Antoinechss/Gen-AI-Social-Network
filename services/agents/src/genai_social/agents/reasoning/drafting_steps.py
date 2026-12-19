@@ -7,6 +7,7 @@ and nothing before Generate costs any media.
 import hashlib
 import json
 import logging
+from dataclasses import replace
 from typing import cast
 
 from genai_social.agents.media_limits import VideoLimits
@@ -23,6 +24,7 @@ from genai_social.agents.reasoning.context import (
 )
 from genai_social.agents.reasoning.llm_output import OutputValidationError
 from genai_social.agents.reasoning.overuse import look_without
+from genai_social.agents.reasoning.planning_context import people_named, who_they_are
 from genai_social.agents.reasoning.ports import LLMClient, MediaImage
 from genai_social.agents.reasoning.pull import stranger_problem
 from genai_social.agents.reasoning.raw_look import image_spec
@@ -373,6 +375,13 @@ class DraftText(DepsStep):
             style=style,
         )
         spoken_video = rules.has_voice and plan.format == "video"
+        people = who_they_are(
+            await people_named(
+                self.deps.story,
+                ctx.persona.core.id,
+                f"{plan.topic}\n{plan.caption_draft}\n{', '.join(plan.people)}",
+            )
+        )
         parts = [
             "Write the final caption and narration of this post.",
             (
@@ -399,6 +408,12 @@ class DraftText(DepsStep):
             _script_brief(limits) if spoken_video else "",
             f"Plan (JSON):\n{_plan_json(plan)}",
             (
+                "Who the people in it are. Say it in your own words and never change it "
+                f"(data): {json.dumps(people, ensure_ascii=False)}"
+                if people
+                else ""
+            ),
+            (
                 "Don't use these words or expressions: you've said them too often "
                 f"lately (data): {json.dumps(plan.avoid, ensure_ascii=False)}"
                 if plan.avoid
@@ -424,7 +439,7 @@ class DraftText(DepsStep):
             )
         parts.append(_feedback(ctx))
 
-        async def write() -> PostDraft:
+        async def write(rules: DraftRules = rules) -> PostDraft:
             return await self.deps.llm.generate(
                 persona=ctx.persona,
                 step=self.name,
@@ -440,17 +455,17 @@ class DraftText(DepsStep):
         try:
             draft = await write()
         except OutputValidationError as exc:
-            if not spoken_video:
-                raise
             # A whole post was lost over one word too many (ADR 0068): started afresh,
-            # shorter.
-            logger.warning("the narration broke a rule three times: %s", exc)
-            most = limits.max_spoken_words(limits.default_duration_s)
-            parts.append(
-                f"The narration is 2 or 3 complete sentences, {most // 2} to "
-                f"{most * 3 // 4} words in all."
-            )
-            draft = await write()
+            # shorter, and without the rules of style, which the text critique still
+            # reads for (ADR 0072).
+            logger.warning("the draft broke a rule three times: %s", exc)
+            if spoken_video:
+                most = limits.max_spoken_words(limits.default_duration_s)
+                parts.append(
+                    f"The narration is 2 or 3 complete sentences, {most // 2} to "
+                    f"{most * 3 // 4} words in all."
+                )
+            draft = await write(replace(rules, style=None))
         problem = _character_problem(ctx.persona, plan, draft)
         if ctx.persona.core.content_mode != "knowledge":
             lost = await stranger_problem(self.deps, ctx.persona, draft)
@@ -459,7 +474,10 @@ class DraftText(DepsStep):
             # Once more, and kept whatever comes: a post is never lost over this.
             logger.info("drafting again: %s", problem)
             parts.append(f"Your last version was refused: {problem} Write it again.")
-            draft = await write()
+            try:
+                draft = await write()
+            except OutputValidationError as exc:
+                logger.warning("the version before is kept: %s", exc)
         if plan.format == "video" and draft.duration_s is None:
             draft = draft.model_copy(update={"duration_s": limits.default_duration_s})
         return ctx.model_copy(update={"draft": draft})

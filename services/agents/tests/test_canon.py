@@ -13,6 +13,7 @@ from genai_social.agents.reasoning.canon import (
     CONFLICT_STEP,
     extract_canon,
 )
+from genai_social.agents.reasoning.style import style_rules
 from genai_social.agents.schemas.canon import (
     CanonExtraction,
     CanonVerdict,
@@ -194,6 +195,54 @@ def test_a_side_characters_look_is_kept_and_only_the_visuals_are_made_again() ->
     assert (fakes.llm.count(PostDraft), fakes.llm.count(VisualSpec)) == (1, 2)
     assert "look: red beard" in fakes.llm.prompts(SideCharacterVerdict)[0]
     assert len(traced(store, "side_character_check")) == 1
+
+
+def test_who_someone_is_reads_the_same_for_the_writer_and_both_checks() -> None:
+    """Iteration 5: the season said seamstress, a fact drawn from a post said shop worker, and
+    each check refused what the other asked for."""
+    draft = PostDraft(
+        caption="Bettina cut the silk before I asked.",
+        narration="I asked Bettina to wait. She cut the silk anyway.",
+        duration_s=25,
+    )
+    fakes, store = with_canon(draft)
+    asyncio.run(
+        store.save_relationship(
+            PID,
+            NewRelationship(
+                kind="side_character",
+                key="Bettina",
+                summary="a seamstress from the corner shop",
+            ),
+            "test",
+        )
+    )
+    fact = NewCanonFact(
+        kind="job", text="Bettina works at the corner shop.", entities=("Bettina",)
+    )
+    asyncio.run(store.add_canon(PID, fact, "test"))
+    first = plan("Bettina cuts the silk")
+    fakes.llm.responses[PostPlan] = [first]
+
+    assert run(EMBODIED, fakes).status == "submitted"
+
+    known = "Bettina: a seamstress from the corner shop"
+    for kind in (PostDraft, CanonVerdict, PlanCanonVerdict):
+        assert known in fakes.llm.prompts(kind)[0]
+    [check] = fakes.llm.prompts(SideCharacterVerdict)
+    assert fact.text in check and known in check
+
+
+def test_a_style_rule_alone_never_costs_a_post() -> None:
+    again = PostDraft(
+        caption="It was warm, weird, and wonderful.",
+        narration="I took the wrong tram. I laughed.",
+        duration_s=25,
+    )
+    assert style_rules().caption_problems(again.caption)
+    fakes, _ = with_canon(again)
+    result = run(EMBODIED, fakes)
+    assert result.status == "submitted"
 
 
 def test_a_character_does_not_repeat_a_recent_topic() -> None:

@@ -10,6 +10,11 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
+from genai_social.agents.reasoning.ideas import (
+    HISTORY_DAYS,
+    claims_about,
+    own_words,
+)
 from genai_social.agents.reasoning.ports import StoryStore
 from genai_social.agents.schemas.engagement import MAX_SIGNALS, DailyReflection
 from genai_social.agents.schemas.loop import Comment
@@ -29,8 +34,11 @@ async def remember_day(
     comments: Sequence[Comment],
     event_ids: Sequence[UUID],
     at: datetime,
+    known: str = "",
 ) -> None:
-    """Idempotent: running it twice for the same day adds nothing the second time."""
+    """Idempotent: running it twice for the same day adds nothing the second time. `known`
+    is the genial's own file: an idea that rests on something about it that neither the
+    file nor its posts say is a claim, and is not kept (ADR 0072)."""
     human = {c.comment_id: c for c in comments if not c.author_is_agent}
     day = at.date()
     used: set[UUID] = set()
@@ -38,16 +46,23 @@ async def remember_day(
     # Signals: one to three per day, each with the comments behind it.
     existing = await story.signals_since(persona_id, day)
     taken = [s for s in existing if s.day == day]
+    own = said = None
+    if known and reflection.signals:
+        events = await story.events_since(
+            persona_id, at - timedelta(days=HISTORY_DAYS), include_archived=True
+        )
+        own = own_words(events, known)
+        said = {i: c.text for i, c in human.items()}
     for draft in reflection.signals:
         if len(taken) >= MAX_SIGNALS:
             break
         ids = tuple(i for i in dict.fromkeys(draft.comment_ids) if i in human)
         if not ids or any(set(ids) <= set(s.comment_ids) for s in taken):
             continue
-        made = await story.add_signal(
-            persona_id,
-            NewSignal(day=day, theme=draft.theme, text=draft.text, comment_ids=ids),
-        )
+        signal = NewSignal(day=day, theme=draft.theme, text=draft.text, comment_ids=ids)
+        if own is not None and claims_about(signal, own, said):
+            continue
+        made = await story.add_signal(persona_id, signal)
         taken.append(made)
         used.update(ids)
 
