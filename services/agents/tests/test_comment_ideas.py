@@ -1,5 +1,5 @@
 """An idea in the comments can become a post (ADR 0050): code picks it, the most people
-first, one person while the audience is small, and at most 1 post in 3. Offline."""
+first, one person while the audience is small, and at most 1 post in 8. Offline."""
 
 import asyncio
 from collections.abc import Sequence
@@ -23,7 +23,7 @@ from genai_social.agents.schemas.loop import PostPlan
 from genai_social.agents.schemas.memory import AudienceSignal, MemoryEvent, NewSignal
 from genai_social.fakes.story import InMemoryStoryStore
 from tests.fakes import FakeDeps
-from tests.helpers import OTHER_CHARACTER, human_comment, setup, text_critique
+from tests.helpers import OTHER_CHARACTER, human_comment, plan, setup, text_critique
 
 PID = OTHER_CHARACTER.core.id
 NOW = datetime(2026, 12, 2, 12, tzinfo=UTC)
@@ -98,19 +98,21 @@ def test_an_idea_whose_comments_are_gone_is_nobodys() -> None:
     assert pick([signal("gone", [uuid4()])], [], {}) is None
 
 
-def test_at_most_one_post_in_three_comes_from_the_comments() -> None:
+def test_at_most_one_post_in_eight_comes_from_the_comments() -> None:
     a = uuid4()
     ideas, authors = [signal("dinner", [a])], {a: "ann"}
     used = uuid4()
     assert pick(ideas, [post(1, used), post(2)], authors) is None
-    assert pick(ideas, [post(1), post(2, used)], authors) is None
-    assert pick(ideas, [post(1), post(2), post(3, used)], authors) == "dinner"
+    seven = [post(n) for n in range(1, 8)]
+    assert pick(ideas, [*seven[:6], post(7, used)], authors) is None
+    assert pick(ideas, [*seven, post(8, used)], authors) == "dinner"
 
 
 def test_an_idea_already_posted_is_not_taken_again() -> None:
     a = uuid4()
     one = signal("dinner", [a])
-    assert pick([one], [post(1), post(2), post(3, one.signal_id)], {a: "ann"}) is None
+    again = pick([one], [*map(post, range(1, 8)), post(8, one.signal_id)], {a: "ann"})
+    assert again is None
 
 
 def with_idea(
@@ -144,13 +146,13 @@ def run(fakes: FakeDeps):  # type: ignore[no-untyped-def]
     return asyncio.run(run_pipeline(steps, PipelineContext(persona=OTHER_CHARACTER)))
 
 
-def test_one_persons_idea_becomes_the_post_and_counts_once_published() -> None:
-    fakes, store = with_idea()
+def test_an_idea_the_plan_takes_up_becomes_the_post_and_counts_once_published() -> None:
+    fakes, store = with_idea(plan().model_copy(update={"uses_idea": True}))
     result = run(fakes)
     assert result.status == "submitted"
     [prompt] = fakes.llm.prompts(PostPlan)
     assert "neighbours: cook a dinner for your neighbours" in prompt
-    assert "this post takes it up" in prompt and "only a claim" in prompt
+    assert "Take it up only if" in prompt and "only a claim" in prompt
     request = result.context.publish_request
     assert request is not None and result.context.idea is not None
     assert request.idea_id == result.context.idea.id
@@ -160,7 +162,17 @@ def test_one_persons_idea_becomes_the_post_and_counts_once_published() -> None:
     assert published.refs == (request.request_id, request.idea_id)
     again = run(fakes)  # the next plan doesn't take another idea yet
     assert again.context.idea is None
-    assert "this post takes it up" not in fakes.llm.prompts(PostPlan)[-1]
+    assert "Take it up only if" not in fakes.llm.prompts(PostPlan)[-1]
+
+
+def test_the_plan_may_leave_an_idea_which_then_stays_open() -> None:
+    fakes, _ = with_idea()
+    result = run(fakes)
+    request = result.context.publish_request
+    assert result.context.idea is None and request is not None
+    assert request.idea_id is None
+    run(fakes)
+    assert "Take it up only if" in fakes.llm.prompts(PostPlan)[-1]
 
 
 def test_a_nudge_comes_before_an_idea() -> None:

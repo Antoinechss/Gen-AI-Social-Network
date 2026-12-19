@@ -20,6 +20,7 @@ from genai_social.agents.schemas.canon import (
     CanonVerdict,
     ExtractedFact,
     ExtractionConflicts,
+    FactsNow,
     PlanCanonVerdict,
     ReplyCanonVerdict,
     SideCharacterVerdict,
@@ -52,6 +53,7 @@ from genai_social.agents.schemas.loop import (
     ContinuityVerdict,
     CritiqueResult,
     CritiqueScores,
+    EventType,
     Fact,
     GenerationSpec,
     MomentEnding,
@@ -62,12 +64,14 @@ from genai_social.agents.schemas.loop import (
     Verdict,
 )
 from genai_social.agents.schemas.memory import (
-    ArcDraft,
+    CastDraft,
     ChapterDraft,
     LifeReview,
     OutlineItem,
+    SeasonDraft,
     StoryUpdate,
     Thread,
+    TurnDraft,
 )
 from genai_social.agents.schemas.persona import Persona
 from genai_social.fakes.web import CANNED_QUOTE
@@ -141,29 +145,33 @@ DAY = re.compile(r"It is (\d{4}-\d{2}-\d{2})")
 def _story_update(prompt: str) -> StoryUpdate:
     day = DAY.search(prompt)
     tag = day.group(1) if day else "today"
-    wants_arc = "new_arc" in prompt and "Leave new_arc empty." not in prompt
     return StoryUpdate(
-        arc_summary="Offline arc: it went as planned."
-        if "closes today" in prompt
-        else None,
-        arc_ending="It ended as the offline LLM wrote it."
-        if "closes today" in prompt
-        else None,
-        new_arc=(
-            ArcDraft(
-                title=f"Offline arc {tag}",
-                premise="A canned premise.",
-                stakes="The offline persona loses its canned deadline unless this works.",
-                target_days=7,
-            )
-            if wants_arc
-            else None
-        ),
         side_threads=(Thread(title="a running joke", note="offline"),),
         outline=tuple(
             OutlineItem(idea=f"offline idea {i} of {tag}") for i in (1, 2, 3)
         ),
-        goal_progress={},
+    )
+
+
+def _season(prompt: str) -> SeasonDraft:
+    """Three turns of different sorts, in words no other season shares."""
+    tag = _made_up_words(uuid4().hex[:8])
+    return SeasonDraft(
+        title=f"Offline season {tag}",
+        goal=f"Win the canned {tag} before the offline month ends.",
+        obstacle="Robin wants it too.",
+        stakes="The offline genial loses the canned deadline and Robin's trust.",
+        topic=tag,
+        cast=(
+            CastDraft(name="Robin", link="a neighbour", want="the same", flaw="lies"),
+            CastDraft(name="Sam", link="a friend", want="peace", flaw="late"),
+        ),
+        turns=(
+            TurnDraft(what=f"Robin takes the {tag}.", event="conflict"),
+            TurnDraft(what=f"Sam finds another {tag}.", event="surprise"),
+            TurnDraft(what=f"The {tag} is won.", event="win"),
+        ),
+        episodes=(f"Robin calls about {tag}", f"Sam is late for {tag}"),
     )
 
 
@@ -206,6 +214,7 @@ def _made_up_words(token: str) -> str:
     return " ".join(words)
 
 
+EVENTS: tuple[EventType, ...] = tuple(e for e in get_args(EventType) if e != "quiet")
 KINDS: tuple[MomentKind, ...] = get_args(MomentKind)
 ENDINGS: tuple[MomentEnding, ...] = get_args(MomentEnding)
 
@@ -223,7 +232,11 @@ def _plan(prompt: str) -> PostPlan:
         looking_back="Offline mode: nothing to look back at.",
         kind=_unused(KINDS, prompt, "kind", 4),
         mood="calm",
-        place="home",
+        place=_made_up_words(uuid4().hex[:8]),
+        event=_unused(EVENTS, prompt, "event", 4),
+        change=f"Something canned changed {token}.",
+        driver=_made_up_words(uuid4().hex[:8]),
+        open_question=f"What comes after {_made_up_words(uuid4().hex[:8])}?",
         ending=_unused(ENDINGS, prompt, "ended", 2),
         format="image",
         topic=_made_up_words(token),
@@ -331,6 +344,8 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     ReplyBatch: _replies,
     DailyReflection: lambda prompt: _daily_reflection(prompt),
     AudienceNotes: lambda prompt: _audience(prompt),
+    SeasonDraft: _season,
+    FactsNow: lambda _: FactsNow(),
     StoryUpdate: lambda prompt: _story_update(prompt),
     LifeReview: lambda prompt: LifeReview(
         missing="offline: nothing", to_try="offline: nothing"

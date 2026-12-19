@@ -56,8 +56,13 @@
   {% if m.story and m.story.stale %}{{ state("close", "Stale") }}{% endif %}</h2>
   {% if m.story %}
     {% set s = m.story.state %}
-    {% if s.get("main_arc") %}<p><strong>{{ s.main_arc.title }}</strong> ({{ s.main_arc.stage }}): {{ s.main_arc.premise }}</p>{% else %}<p class="muted">No main arc.</p>{% endif %}
-    {% if s.get("outline") %}<ol>{% for item in s.outline %}<li>{{ item.idea }}</li>{% endfor %}</ol>{% endif %}
+    {% if s.get("main_arc") %}<p><strong>{{ s.main_arc.title }}</strong> ({{ s.main_arc.stage }}): {{ s.main_arc.premise }}</p>
+      {% if s.main_arc.get("obstacle") %}<p class="muted">In the way: {{ s.main_arc.obstacle }} To lose: {{ s.main_arc.stakes }}</p>{% endif %}
+      {% if s.main_arc.get("turns") %}<ol>{% for t in s.main_arc.turns %}<li>{{ t.what }} <span class="muted">({{ t.event }}{% if t.played_on %}, played on {{ t.played_on }}{% endif %})</span></li>{% endfor %}</ol>{% endif %}
+    {% else %}<p class="muted">No season yet: the next post writes one.</p>{% endif %}
+    {% if s.get("cast") %}<p class="muted">People: {% for p in s.cast %}{{ p.name }} ({{ p.link }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% if s.get("open_questions") %}<p class="muted">Open: {% for q in s.open_questions %}{{ q.question }}{% if not loop.last %} {% endif %}{% endfor %}</p>{% endif %}
+    {% if s.get("outline") %}<p class="muted">Next posts:</p><ol>{% for item in s.outline %}<li>{{ item.idea }}</li>{% endfor %}</ol>{% endif %}
     {% if s.get("side_threads") %}<p class="muted">Side threads: {% for t in s.side_threads %}{{ t.title }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   {% else %}<p class="muted">No story yet.</p>{% endif %}
   <details {% if failed == "story" %}open{% endif %}><summary>Rewrite the story</summary>

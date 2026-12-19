@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -19,10 +19,12 @@ from genai_social.agents.reasoning.pipeline import (
     run_pipeline,
 )
 from genai_social.agents.reasoning.ports import MediaImage
+from genai_social.agents.reasoning.storyline import open_season, seed_state
 from genai_social.agents.schemas.canon import (
     CanonExtraction,
     CanonVerdict,
     ExtractionConflicts,
+    FactsNow,
     PlanCanonVerdict,
     ReplyCanonVerdict,
     SideCharacterVerdict,
@@ -58,6 +60,12 @@ from genai_social.agents.schemas.loop import (
     Reflection,
     ResearchNotes,
     Verdict,
+)
+from genai_social.agents.schemas.memory import (
+    CastDraft,
+    SeasonDraft,
+    StoryState,
+    TurnDraft,
 )
 from genai_social.agents.schemas.persona import Cadence, Persona
 from genai_social.agents.workflows.schedules import schedule_ids
@@ -102,7 +110,34 @@ def plan(topic: str = "meal prep") -> PostPlan:
         mood="calm",
         place="the kitchen",
         ending="calm",
+        event="surprise",
+        change="Lunch is ready before anyone asked.",
+        open_question="Who eats the fifth box?",
     )
+
+
+SEASON = SeasonDraft(
+    title="The empty flat",
+    goal="Get the keys of the empty flat upstairs before Marta does.",
+    obstacle="Marta wants it for her brother and knows the owner.",
+    stakes="You lose the only place you can afford near the school.",
+    topic="empty flat",
+    cast=(
+        CastDraft(name="Marta", link="a neighbour", want="the flat", flaw="gossips"),
+        CastDraft(name="Rui", link="the owner", want="no trouble", flaw="lies"),
+    ),
+    turns=(
+        TurnDraft(what="Marta tells everyone you can't pay.", event="conflict"),
+        TurnDraft(what="Rui gives you the wrong keys.", event="comedy"),
+        TurnDraft(what="You sign for half of it.", event="win"),
+    ),
+    episodes=("Rui asks for a favour on the stairs", "Marta borrows your ladder"),
+)
+
+
+def season_state(persona: Persona, day: date = date(2026, 12, 2)) -> StoryState:
+    """A story whose first season has just been written."""
+    return open_season(seed_state(persona), SEASON, day)
 
 
 def spec(**overrides: Any) -> GenerationSpec:
@@ -234,6 +269,8 @@ NEW_STEP_ANSWERS = (
     ContinuityVerdict(),
     CanonVerdict(),
     PlanCanonVerdict(),
+    FactsNow(),
+    SEASON,
     SideCharacterVerdict(),
     ReplyCanonVerdict(),
     CanonExtraction(),

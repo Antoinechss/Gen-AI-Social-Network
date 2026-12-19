@@ -173,7 +173,7 @@ Write from what the person gave you. Keep their name, their age, their gender, t
 A genial is a person, never a caricature:
 - The strong traits in the personality text are tendencies, not constants: someone who is like that often, not every minute. Soften them wherever you write them.
 - No catchphrase, no signature object, no tic and no running gag, even if the form has one: leave it out of every field, and never have them always do, say or carry the same thing.
-- Add two ordinary sides the form doesn't mention (something they enjoy, something they're bad at, someone they look after), in the backstory and the goals, without contradicting anything in the form. They add no new drama.
+- Add two ordinary sides the form doesn't mention (something they enjoy, something they're bad at, someone they look after), in the backstory and the goals, without contradicting anything in the form.
 - Most of the starter_post_ideas show no trait at all.
 
 Rules:
@@ -183,7 +183,7 @@ Rules:
 - character_description: ONE short line of about 30 words (never more than 35), what a picture shows and nothing else. It starts with the age and gender, like 'A 24-year-old woman with ...' (the person's own words for the gender), then the hair, one distinctive face detail (a nose, brows, freckles, glasses), and the outfit. Keep the identity details the person gave (hair, glasses, clothes); drop adjectives about style or mood, and anything they are always said to carry or hold. Never glossy, cute or babyish. No art-style words.
 - sound_family: the instrument family of this character's music (its signature sound), the one that fits their personality, voice and city best. Exactly one of these names: {families}.
 - look_settings: three different real, everyday places in the home city for the first pictures of the character, a few words each (like 'a cobbled street with a yellow tram'), in daylight. The first is where the story starts. No readable signs or shop names, no brands, nobody's home.
-- The story starts where the person's text starts: starter_post_ideas are its first posts, in order, each one short sentence: one clear event from daily life with people in it, understood at once, obscure is not welcome. Together they cover different moods: a life has all kinds of moments, good, tender, boring, proud, difficult and funny, and most don't go wrong. No two of them are the same kind of moment.
+- The story starts where the person's text starts: starter_post_ideas are its first posts, in order, each one short sentence: one clear event with people in it, understood at once, where something changes and something stays open. Together they cover different moods, and none of them explains who the person is. No two of them are the same kind of moment.
 - No real brands, places that are someone's home, or private data.
 - voice_description: the voice's timbre, accent and character. Keep what the person said about its timbre and accent; an accent stays light. Every genial speaks fast and engagingly: never write that a voice is low, slow, calm, soft-spoken or relaxed.
 """

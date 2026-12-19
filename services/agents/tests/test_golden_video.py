@@ -158,7 +158,7 @@ def test_the_import_reaches_review_and_approval_makes_it_her_first_episode(
     assert story is not None
     version = asyncio.run(story.story_state(LIVIA.core.id))
     assert version is not None
-    first = seed_state(LIVIA, TODAY)
+    first = seed_state(LIVIA)
     assert version.state.outline == first.outline[1:]  # episode 1 is told
     # Claiming today would make her next post of the day a new, paid video.
     assert fakes.deps.video_days is not None
@@ -176,7 +176,7 @@ def test_a_rejected_import_does_not_move_the_story(tmp_path: Path) -> None:
     assert story is not None
     version = asyncio.run(story.story_state(LIVIA.core.id))
     assert version is not None
-    assert version.state.outline == seed_state(LIVIA, TODAY).outline
+    assert version.state.outline == seed_state(LIVIA).outline
 
 
 def test_a_critique_that_asks_for_another_idea_leaves_it_to_the_admin(

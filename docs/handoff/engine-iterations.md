@@ -62,3 +62,9 @@ share of the most common type of event.
 - Until these PRs the bench ignored the daily limit on comments between genials (round 2 had 1.5 a
   day per genial instead of 1). It now counts them, so replies between genials are fewer than in round 2
   until the limit is raised to 3.
+- The plan's PRs 2 and 3 (seasons and episodes; inputs, facts and caps) are one PR: both rewrite the
+  same Plan step.
+- What a post is about, its place and its sort of event are what the genial says in its plan. The
+  judge decides them again from the post alone, so the two can differ.
+- A turn of the season may also change the genial's situation, and doesn't restart the season: it was
+  planned. Only a change from outside does.

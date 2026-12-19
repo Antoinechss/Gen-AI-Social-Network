@@ -1,13 +1,9 @@
-from datetime import date
-
 from genai_social.agents.reasoning.novelty import overlap, plan_problems
 from genai_social.agents.reasoning.storyline import (
-    arc_is_vague,
     drop_published,
-    vague_problem,
 )
 from genai_social.agents.schemas.loop import PostPlan
-from genai_social.agents.schemas.memory import Arc, OutlineItem
+from genai_social.agents.schemas.memory import OutlineItem
 
 
 def plan(topic: str, hook: str = "x", beat: str = "action") -> PostPlan:
@@ -32,27 +28,6 @@ def test_same_object_two_posts_in_a_row_is_refused() -> None:
 
 def test_only_the_last_post_counts_for_the_theme() -> None:
     assert not plan_problems(plan("red daypack"), ["a", "red daypack"][::-1][1:])
-
-
-def test_vague_arcs() -> None:
-    assert vague_problem("Marcus goal", "Whether it works out.")
-    assert vague_problem("Cinema", "He might lose it.")
-    assert (
-        vague_problem(
-            "The accidental cinema",
-            "Marcus owns a cinema he cannot afford and the bank wants answers by Friday.",
-        )
-        is None
-    )
-    arc = Arc(
-        title="Working towards: x",
-        premise="p",
-        stakes="Whether it works out.",
-        target_days=10,
-        stage="setup",
-        started_on=date(2026, 12, 1),
-    )
-    assert arc_is_vague(arc) and not arc_is_vague(None)
 
 
 def test_published_beats_leave_the_outline_but_never_all_of_it() -> None:

@@ -13,6 +13,7 @@ from uuid import UUID
 from genai_social.agents.reasoning.archetype_steps import LogLifeEvent
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.ports import PipelineDeps
+from genai_social.agents.reasoning.situation import replace_facts
 from genai_social.agents.reasoning.storyline import published
 from genai_social.agents.schemas.loop import PostPlan, PublishRequest
 from genai_social.agents.schemas.memory import NewEvent
@@ -69,13 +70,11 @@ async def _advance_story(
     reason: str,
     *,
     today: date,
-    nudged: bool,
     shown: tuple[str, ...],
     said: str,
 ) -> None:
-    """A post is canon once published: what it served leaves the story, and what a nudge
-    brought in stays to be come back to. Pending and rejected posts never move it. Never
-    fails the hook."""
+    """A post is canon once published: the turn it played, what it answered, opened and
+    changed move the story. Pending and rejected posts never do. Never fails the hook."""
     if deps.story is None:
         return
     try:
@@ -87,7 +86,6 @@ async def _advance_story(
                     version.state,
                     plan,
                     today,
-                    nudged=nudged,
                     shown=shown,
                     said=said,
                 ),
@@ -134,11 +132,10 @@ async def on_post_approved(
         plan,
         f"published a post about {plan.topic}",
         today=(at or deps.clock()).date(),
-        # In `soft` mode the plan may have ignored it: nothing came into the story.
-        nudged=bool(request.nudge_ids) and deps.nudge_mode == "always",
         shown=request.shown,
         said=request.said,
     )
+    await replace_facts(deps, persona, request)
     ctx = PipelineContext(persona=persona, plan=request.plan, publish_request=request)
     await LogLifeEvent(deps).run(ctx)
 
