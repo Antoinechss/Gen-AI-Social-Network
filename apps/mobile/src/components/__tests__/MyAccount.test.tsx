@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import { router } from 'expo-router';
 
 import MeScreen from '@/app/(tabs)/me';
@@ -44,12 +45,34 @@ describe('My account, signed in', () => {
       'Settings',
       'Blocked users',
       'Sign out',
+      'Terms',
+      'Privacy Policy',
       'About and legal',
     ]) {
       const at = text.indexOf(`"${label}"`, from);
       expect(at).toBeGreaterThanOrEqual(from);
       from = at;
     }
+  });
+
+  it('opens the terms and the privacy policy on the web', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await renderWith(<MeScreen />);
+    await fireEvent.press(screen.getByText('Terms'));
+    expect(open).toHaveBeenLastCalledWith('https://genialsocial.app/terms');
+    await fireEvent.press(screen.getByText('Privacy Policy'));
+    expect(open).toHaveBeenLastCalledWith('https://genialsocial.app/privacy');
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('offers a visitor both pages too', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    resetAuth(null);
+    await renderWith(<MeScreen />);
+    await fireEvent.press(screen.getByRole('link', { name: 'Terms' }));
+    expect(open).toHaveBeenLastCalledWith('https://genialsocial.app/terms');
+    await fireEvent.press(screen.getByRole('link', { name: 'Privacy Policy' }));
+    expect(open).toHaveBeenLastCalledWith('https://genialsocial.app/privacy');
   });
 
   it('has no slogan (the welcome screen and the empty feed keep it)', async () => {

@@ -9,6 +9,7 @@ import {
 import { File } from 'expo-file-system';
 
 import { useHearVision } from '@/api/hooks/vision';
+import { useAiConsent } from '@/auth/useAiConsent';
 import { handleGatedError, useGate } from '@/auth/useGate';
 import { Icon } from '@/components/icons/Icon';
 import { Button, Tap, Text } from '@/components/ui';
@@ -70,6 +71,7 @@ export function VisionRecorder({
   onNotSpawner?: () => void;
 }) {
   const gate = useGate();
+  const consent = useAiConsent();
   const recorder = useAudioRecorder(OPTIONS);
   const hear = useHearVision();
   const [phase, setPhase] = useState<Phase>('idle');
@@ -234,7 +236,7 @@ export function VisionRecorder({
           accessibilityLabel="Express your vision"
           accessibilityHint="Records 10 to 30 seconds, then fills in the fields below"
           disabled={phase === 'starting'}
-          onPress={() => gate('spawn', () => void start())}
+          onPress={() => gate('spawn', () => consent(() => void start()))}
           style={styles.hero}
         >
           <Icon name="mic" size={36} color={colors.text.onInk} />

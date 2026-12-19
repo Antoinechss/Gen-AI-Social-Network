@@ -7,6 +7,7 @@ import { ApiError, errorMessage } from '@/api/errors';
 import type { GenialAllowance } from '@/api/types';
 import { Icon } from '@/components/icons/Icon';
 import { Button, Text, TextField } from '@/components/ui';
+import { useAiConsent } from '@/auth/useAiConsent';
 import { useGate } from '@/auth/useGate';
 import { useAttemptKey } from '@/lib/attemptKey';
 import { DEMO_NOTE, PLANS, SPARK_COSTS } from '@/lib/plans';
@@ -39,6 +40,7 @@ export function GenialPerks({
   allowance: GenialAllowance;
 }) {
   const gate = useGate();
+  const consent = useAiConsent();
   const sparks = useSparks();
   const balance = sparks.data?.balance;
   const granted = sparks.data?.purchases_enabled === false;
@@ -77,26 +79,28 @@ export function GenialPerks({
     });
 
   const sendNudge = () =>
-    gate('buy', () => {
-      setMessage(null);
-      setNeedMore(false);
-      nudge.mutate(
-        { text: text.trim(), key: nudgeKey.key() },
-        {
-          onSuccess: () => {
-            nudgeKey.settle();
-            setText('');
-            setWriting(false);
-            setMessage(`Nudge sent. ${genial.name} will take it into account in the next days.`);
-            router.push({ pathname: '/filming', params: { name: genial.name } });
+    gate('buy', () =>
+      consent(() => {
+        setMessage(null);
+        setNeedMore(false);
+        nudge.mutate(
+          { text: text.trim(), key: nudgeKey.key() },
+          {
+            onSuccess: () => {
+              nudgeKey.settle();
+              setText('');
+              setWriting(false);
+              setMessage(`Nudge sent. ${genial.name} will take it into account in the next days.`);
+              router.push({ pathname: '/filming', params: { name: genial.name } });
+            },
+            onError: (error) => {
+              nudgeKey.settle(error);
+              fail(error);
+            },
           },
-          onError: (error) => {
-            nudgeKey.settle(error);
-            fail(error);
-          },
-        },
-      );
-    });
+        );
+      }),
+    );
 
   const plan = allowance.plan;
   const planName = PLANS.find((p) => p.key === plan?.name)?.name;
