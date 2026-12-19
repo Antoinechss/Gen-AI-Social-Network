@@ -272,6 +272,10 @@ class PostPlan(BaseModel):
         default=False,
         description="True if it takes up the suggestion you were given.",
     )
+    reacts_to: str = Field(
+        default="",
+        description="Handle of the genial whose post it reacts to, or empty.",
+    )
     features: tuple[str, ...] = Field(
         default=(),
         description="Other people, animals and props it shows, as short names.",

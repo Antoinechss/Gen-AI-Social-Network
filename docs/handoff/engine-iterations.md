@@ -68,3 +68,18 @@ share of the most common type of event.
   judge decides them again from the post alone, so the two can differ.
 - A turn of the season may also change the genial's situation, and doesn't restart the season: it was
   planned. Only a change from outside does.
+- A genial's plan sees the others' posts except when a nudge or a turn leads the post: those already
+  have their event.
+- The bench still gives each genial one photo and one video a day, but a turn now takes the day's
+  video even in the 9:00 slot.
+
+### Runs (7 days unless said otherwise, both rounds, seed 1)
+
+Baseline: round 2's saved run, scored again with the new judge (USD 0.93 for both lines). The judge is
+stricter than the first time: "want next" went from 3.46 to 3.14 on the same posts, so only compare
+with these lines.
+
+| # | Changed | Round | Wait for next | Event | Fixation | Top event | Dropped | Want next | Recognised | Flags | False claims | First try | USD |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base 14 d | - | 2 | 2.32 | 28% | 46% | 50% | 5 | 3.14 | 49 of 162 | 161 | 13 | - | 0.89 |
+| base 7 d | - | 2 | 2.27 | 25% | 57% | 36% | 2 | 3.12 | 14 of 68 | 85 | 9 | - | 0.05 |

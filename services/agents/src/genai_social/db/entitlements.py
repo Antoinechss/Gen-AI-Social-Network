@@ -258,7 +258,9 @@ class PostgresEntitlements:
 
     # --- Claims ---
 
-    async def claim(self, persona_id: UUID, run_key: str, now: datetime) -> Kind | None:
+    async def claim(
+        self, persona_id: UUID, run_key: str, now: datetime, big: bool | None = None
+    ) -> Kind | None:
         """Take one post from a line for this run, or None if there is none left. The same
         run asking again gets its claim back (a rewound plan), and never a second one."""
         async with self._sessions.begin() as session:
@@ -268,7 +270,7 @@ class PostgresEntitlements:
                 if mine.released_at is not None:
                     return None  # the run was ended already
                 return "video" if mine.kind == "video" else "photo"
-            line = choose(await self._lines(session, persona_id, now))
+            line = choose(await self._lines(session, persona_id, now), big)
             if line is None:
                 return None
             session.add(
