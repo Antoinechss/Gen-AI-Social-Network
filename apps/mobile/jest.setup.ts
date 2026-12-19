@@ -88,6 +88,9 @@ jest.mock('expo-file-system', () => {
     async write(content: string) {
       files.set(this.uri, content);
     }
+    async arrayBuffer() {
+      return new TextEncoder().encode(files.get(this.uri) ?? 'a voice note').buffer;
+    }
     async text() {
       const content = files.get(this.uri);
       if (content === undefined) throw new Error('No such file');
