@@ -485,7 +485,7 @@ def test_likes_do_not_choose_topics_so_nothing_is_asked_about_them() -> None:
     run(OTHER_CHARACTER, fakes)
     assert fakes.llm.count(Reflection) == 0
     [prompt] = fakes.llm.prompts(PostPlan)
-    for gone in ("like ratio", "Quality signals", "Trending", "Favour", "earned"):
+    for gone in ("like ratio", "Quality signals", "Trending", "Favour", " earned"):
         assert gone not in prompt
 
 

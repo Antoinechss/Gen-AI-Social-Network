@@ -18,6 +18,7 @@ from typing import Any
 from uuid import UUID
 
 from genai_social.agents.reasoning.ports import StoryStore
+from genai_social.agents.reasoning.storyline import story_view
 from genai_social.agents.schemas.memory import (
     CanonFact,
     ChapterSummary,
@@ -85,14 +86,10 @@ class _Piece:
 
 
 def _story_line(version: StoryVersion | None) -> str:
+    """What code counts and compares is never what the genial reads as its story."""
     if version is None:
         return "none yet"
-    state = version.state.model_dump(
-        mode="json",
-        exclude_defaults=True,
-        # What code counts and compares, never what the genial reads as its story.
-        exclude={"recent_features", "recent_lines", "recent_posts", "since_main"},
-    )
+    state = story_view(version.state)
     suffix = " (stale: made from something since deleted)" if version.stale else ""
     return json.dumps(state, ensure_ascii=False, separators=(",", ":")) + suffix
 

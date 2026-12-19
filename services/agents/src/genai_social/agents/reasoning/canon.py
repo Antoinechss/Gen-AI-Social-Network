@@ -88,6 +88,23 @@ def _words(ctx: PipelineContext) -> str:
     )
 
 
+def _changes(plan: PostPlan) -> str:
+    """What this post changes on purpose, and what has changed since the character file was
+    written: neither is a contradiction (ADR 0063)."""
+    lines = []
+    if plan.now:
+        lines.append(
+            "True now, whatever your character file or an older fact says: "
+            + json.dumps(list(plan.now), ensure_ascii=False)
+        )
+    if plan.situation.strip():
+        lines.append(
+            "This post changes your situation on purpose, which is no contradiction: "
+            + json.dumps(plan.situation, ensure_ascii=False)
+        )
+    return "".join(f"{line}\n" for line in lines)
+
+
 def _reason(label: str, found: Sequence[Contradiction]) -> str:
     return f"{label} failed: " + "; ".join(
         f"{c.claim!r} contradicts {c.fact!r}" for c in found
@@ -119,6 +136,7 @@ class CanonCheck(DepsStep):
                 "Does this draft contradict an established fact about you: a name, a "
                 "place, a job or a past event? Something new that no fact rules out "
                 f"is not a contradiction. {DATA_RULE}\n"
+                f"{_changes(need(ctx.plan, 'plan'))}"
                 f"Facts:\n{_numbered([f.text for f in facts])}\n{words}"
             ),
             output_type=CanonVerdict,
@@ -195,6 +213,7 @@ async def plan_canon_problems(
                 "name, a place, a job, something you own or a past event (for "
                 "example, borrowing something you own)? Something new that no fact "
                 f"rules out is not a contradiction. {DATA_RULE}\n"
+                f"{_changes(plan)}"
                 f"Facts:\n{_numbered([f.text for f in facts])}\n{text}"
             ),
             output_type=PlanCanonVerdict,

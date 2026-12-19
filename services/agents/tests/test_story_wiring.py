@@ -96,7 +96,7 @@ def test_plan_records_what_it_used_and_why() -> None:
     [record] = asyncio.run(store.decisions(OTHER_CHARACTER.core.id, step="Plan"))
     assert record.kind == "step" and record.model == "mid"
     assert record.inputs["canon"] == [str(fact.fact_id)]
-    assert record.inputs["story_version"] is None and record.inputs["tokens"] > 0
+    assert record.inputs["story_version"] == 1 and record.inputs["tokens"] > 0
     assert record.output["topic"] == plan().topic
     assert record.reasoning == plan().rationale
 

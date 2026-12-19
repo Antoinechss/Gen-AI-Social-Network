@@ -22,9 +22,6 @@ AUDIENCE_DAYS = 7
 IDEA_DAYS = 3
 """An idea older than this is let go."""
 HISTORY_DAYS = 21
-CROWD = 2
-"""An idea this many people raised comes before everything but the owner's nudge: a post
-about it within 2 days (ADR 0056)."""
 _CRAVING = re.compile(
     r"catch\s?-?phrase|tag\s?-?line|trade\s?-?mark|signature|\btics?\b|\bmotto\b|"
     r"\b(?:say|shout|yell|scream|chant)\w*\b.{0,30}\bagain\b|\bwhere\b.{0,30}\b(?:is|are|went|gone)\b|what happened to\b",

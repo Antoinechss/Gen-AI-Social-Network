@@ -3,7 +3,7 @@ reader on a local Temporal dev server."""
 
 import asyncio
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -114,7 +114,7 @@ def test_the_first_runs_of_a_day_get_its_two_videos() -> None:
 
 
 def test_the_idea_is_the_one_plan_would_take() -> None:
-    seed = seed_state(OTHER_CHARACTER, date(2026, 12, 1))
+    seed = seed_state(OTHER_CHARACTER)
     state = seed.model_copy(update={"outline": (OutlineItem(idea="the night tram"),)})
     line = one(genial(story=state), run())
     assert (line.idea, line.idea_source) == ("the night tram", "story outline")

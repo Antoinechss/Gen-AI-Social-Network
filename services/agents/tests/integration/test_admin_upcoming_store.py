@@ -31,7 +31,7 @@ def read(db: str) -> tuple[dict[str, Planning], set[VideoDay]]:
 
 
 def test_it_reads_each_genials_story_posts_pause_and_video_days(db: str) -> None:
-    first = seed_state(OTHER_CHARACTER, NOW.date())
+    first = seed_state(OTHER_CHARACTER)
     latest = first.model_copy(update={"outline": first.outline[1:]})
 
     async def setup(sessions: Sessions) -> None:
