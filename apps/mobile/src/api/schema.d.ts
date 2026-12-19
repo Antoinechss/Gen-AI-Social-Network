@@ -825,6 +825,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/spawn/vision': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say it, and get the spawn form filled in
+     * @description "Express your vision": the person records a voice note describing the genial they
+     *     imagine, and gets back what was heard and a suggested value for each field of the
+     *     spawn form. Nothing is created: the person reads and edits the suggestions, then sends
+     *     the form with `POST /spawn/genials`, where it is judged as usual.
+     *
+     *     The body is the audio file itself (not a multipart form): `audio/mp4` for an `.m4a`
+     *     file (`audio/m4a` and `audio/x-m4a` are accepted too) or `audio/aac`, at most 2 MB
+     *     (2,097,152 bytes), lasting 10 to 30 seconds.
+     *
+     *     The audio is never stored: it is transcribed and dropped, and the transcription
+     *     service is told to keep no copy. The transcript and the suggestions are not stored
+     *     either; they exist only in this answer.
+     *
+     *     Who may use it: whoever may send a spawn form. That is an account, not muted or banned,
+     *     with a confirmed email if it must have one, that has redeemed a tester code and still
+     *     has a genial to spawn. At most 5 voice notes a day for one account (a rolling 24
+     *     hours), counted when the note is sent to be transcribed, whatever comes back.
+     *
+     *     A suggestion is `null` when the note didn't say it (or said it in a way the form can't
+     *     take, such as an age under 18, a link or a phone number); those field names are in
+     *     `missing`. Suggestions are in English, within the same length limits as the form.
+     */
+    post: operations['expressVision'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/spawn/genials/{spawn_id}': {
     parameters: {
       query?: never;
@@ -1949,6 +1989,41 @@ export interface components {
        * @enum {string}
        */
       platform: 'ios' | 'android';
+    };
+    /** @description What a voice note said, and what it suggests for the spawn form. Stored nowhere. */
+    ExpressedVision: {
+      /** @description What was heard, as said (any language). */
+      transcript: string;
+      /** @description A suggested value per field of the spawn form, `null` where there is none. */
+      suggestions: components['schemas']['SpawnSuggestions'];
+      /** @description The fields whose suggestion is `null`, in the form's order. */
+      missing: (
+        'name' | 'age' | 'gender' | 'look' | 'personality' | 'voice' | 'story' | 'home_city'
+      )[];
+      /** @description How many more voice notes this account may send in the next 24 hours. */
+      uses_left_today: number;
+    };
+    /** @description Suggested values for the spawn form's fields. The person reviews them before sending the form. */
+    SpawnSuggestions: {
+      /** @description The genial's name. */
+      name: string | null;
+      /** @description Their age in years, 18 or older. */
+      age: number | null;
+      /**
+       * @description Their gender, as the form takes it.
+       * @enum {string|null}
+       */
+      gender: 'woman' | 'man' | null;
+      /** @description What they look like. */
+      look: string | null;
+      /** @description Who they are. */
+      personality: string | null;
+      /** @description How they talk, in one line. */
+      voice: string | null;
+      /** @description How their story starts. */
+      story: string | null;
+      /** @description The city as the note named it; match it with the app's city search before using it. */
+      home_city: string | null;
     };
     /** @description One candidate look for the genial. */
     SpawnLook: {
@@ -4269,6 +4344,86 @@ export interface operations {
           /**
            * @description Seconds to wait before retrying.
            * @example 300
+           */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  expressVision: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The voice note's bytes. */
+    requestBody: {
+      content: {
+        /** @example (the bytes of an .m4a file) */
+        'audio/mp4': string;
+        /** @example (the bytes of an .aac file) */
+        'audio/aac': string;
+      };
+    };
+    responses: {
+      /** @description What was heard, and what it suggests for the form. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExpressedVision'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      /** @description Not allowed to use it (the same accounts that can't send a spawn form). */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description The file is larger than 2 MB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description The body isn't one of the accepted audio types. */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description The note can't be used. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      429: components['responses']['TooManyRequests'];
+      /** @description Not available right now; the form can still be filled in by hand. */
+      503: {
+        headers: {
+          /**
+           * @description Seconds to wait before retrying.
+           * @example 60
            */
           'Retry-After'?: number;
           [name: string]: unknown;
