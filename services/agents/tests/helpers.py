@@ -62,6 +62,7 @@ from genai_social.agents.schemas.loop import (
     Verdict,
 )
 from genai_social.agents.schemas.memory import (
+    Ambition,
     CastDraft,
     SeasonDraft,
     StoryState,
@@ -117,6 +118,11 @@ def plan(topic: str = "meal prep") -> PostPlan:
 
 
 SEASON = SeasonDraft(
+    ambitions=(
+        Ambition(area="work", want="Run the kitchen upstairs.", cost="The lease."),
+        Ambition(area="people", want="Ines back at your table.", cost="Your friend."),
+        Ambition(area="city", want="Be known on your street.", cost="Your place."),
+    ),
     title="The empty flat",
     goal="Get the keys of the empty flat upstairs before Marta does.",
     obstacle="Marta wants it for her brother and knows the owner.",

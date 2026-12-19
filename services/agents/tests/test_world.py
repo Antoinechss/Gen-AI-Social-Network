@@ -86,6 +86,16 @@ def test_it_sees_the_last_caption_of_each_and_never_a_comment_or_itself() -> Non
     assert seen.names == (OTHER.display_name.split()[0],)
 
 
+def test_a_plan_sees_what_the_others_posts_are_about_never_their_plans() -> None:
+    fakes, store = world()
+    dinner = plan().model_copy(update={"occasion": "Thursday dinner"})
+    state = published(season_state(PIA), dinner, NOW.date())
+    asyncio.run(store.save_story_state(PIA.core.id, state, "t", "t"))
+    text = asyncio.run(look_around(fakes.deps, OTHER_CHARACTER, NOW)).taken()
+    assert "Thursday dinner" in text and OTHER.display_name in text
+    assert SEASON.goal not in text and SEASON.topic not in text
+
+
 def test_a_platform_that_fails_never_costs_the_plan() -> None:
     fakes, _ = world()
 

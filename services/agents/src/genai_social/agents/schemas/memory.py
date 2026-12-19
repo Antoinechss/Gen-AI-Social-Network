@@ -324,6 +324,7 @@ class PostNote(BaseModel):
     ending: MomentEnding | None = Field(default=None, description="How it ended.")
     event: EventType | None = Field(default=None, description="The sort of event.")
     driver: str = Field(default="", description="The one concrete thing it was about.")
+    occasion: str = Field(default="", description="The wider event it belonged to.")
     source: PostSource | None = Field(default=None, description="What it came from.")
     on_topic: bool = Field(
         default=False, description="Whether it was about the season's own subject."
@@ -440,11 +441,35 @@ class CastDraft(BaseModel):
     flaw: str = Field(min_length=1, description="What is wrong with them.")
 
 
+AmbitionArea = Literal["work", "people", "city"]
+AMBITION_AREAS: tuple[AmbitionArea, ...] = ("work", "people", "city")
+
+
+class Ambition(BaseModel):
+    """What a genial wants in one part of its life, whatever its file leaves out."""
+
+    model_config = ConfigDict(frozen=True)
+
+    area: AmbitionArea = Field(description="Which part of your life.")
+    want: str = Field(
+        min_length=1,
+        description="What you want there, big and concrete, in one sentence.",
+    )
+    cost: str = Field(
+        min_length=1, description="What it costs you not to get it, in a few words."
+    )
+
+
 class SeasonDraft(BaseModel):
     """A season, as the genial writes it (ADR 0063)."""
 
     model_config = ConfigDict(frozen=True)
 
+    ambitions: tuple[Ambition, ...] = Field(
+        default=(),
+        max_length=len(AMBITION_AREAS),
+        description="First: one for work, one for people, one for your city.",
+    )
     title: str = Field(min_length=1, max_length=80, description="Short title.")
     goal: str = Field(
         min_length=1, description="What you want now, concretely, in one sentence."

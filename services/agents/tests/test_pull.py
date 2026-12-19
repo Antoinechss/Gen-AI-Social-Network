@@ -4,7 +4,7 @@ import asyncio
 from dataclasses import replace
 from datetime import date
 
-from genai_social.agents.reasoning.balance import may_leave, resting
+from genai_social.agents.reasoning.balance import had_its_share, may_leave, resting
 from genai_social.agents.reasoning.context import PipelineContext
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
 from genai_social.agents.reasoning.pull import pull_problem, read_plan, stranger_problem
@@ -83,7 +83,44 @@ def test_what_the_reader_names_is_what_is_counted_turns_included() -> None:
     prompts = plans(again, people=("Marta",), state=state)
     assert "plays the next turn" in prompts[0]
     assert len(prompts) == 3 and "'the lease' once more" in prompts[1]
-    assert "through something else" in prompts[2]
+    # The turn waits: the third plan no longer has it, nor a word of why.
+    assert "plays the next turn" not in prompts[2]
+    assert "waits" in prompts[2] and "the lease" in prompts[2]
+
+
+def test_a_weekly_dinner_is_one_thing_however_it_is_told() -> None:
+    told = [
+        PostNote(driver="folded invitations", occasion="Thursday dinner"),
+        PostNote(driver="two small tables", occasion="Thursday dinner"),
+        PostNote(driver="a pigeon"),
+    ]
+    assert had_its_share(["enamel bowls", "Thursday dinner"], (), told)
+    assert not had_its_share(["enamel bowls"], (), told)
+    assert had_its_share(["enamel bowls"], (2, 3), told)  # the reader's own count
+    assert "Thursday dinner" in resting(told)
+
+
+def test_the_cap_says_what_it_refused_and_what_came_instead() -> None:
+    state = season_state(OTHER_CHARACTER)
+    for n in range(2):
+        post = plan(f"p{n}").model_copy(
+            update={"occasion": "Thursday dinner", "about": f"a{n}", "place": f"p{n}"}
+        )
+        state = published(state, post, date(2026, 12, 2))
+    fakes = setup(
+        OTHER_CHARACTER,
+        plan("soup for the dinner"),
+        plan("a lost key"),
+        PlanPull(about="soup", occasion="Thursday dinner", different="x", score=5),
+        PlanPull(about="a key", different="x", score=5),
+    )
+    store = InMemoryStoryStore()
+    asyncio.run(store.save_story_state(OTHER_CHARACTER.core.id, state, "t", "t"))
+    steps = build_pipeline(OTHER_CHARACTER, replace(fakes.deps, story=store))
+    asyncio.run(run_pipeline(steps, PipelineContext(persona=OTHER_CHARACTER)))
+    [said] = [d.reasoning or "" for d in store.trace if d.step == "balance_cap"]
+    assert "Thursday dinner ('soup for the dinner')" in said
+    assert "replaced by 'a lost key', about 'a key'" in said
 
 
 def test_people_may_come_back_but_not_the_same_situation() -> None:
