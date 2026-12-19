@@ -2,12 +2,18 @@
 then code that keeps only what the form can take."""
 
 import json
+import logging
 import re
 from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
-from genai_social.agents.reasoning.ports import BudgetExceeded, LLMTier
+from genai_social.agents.reasoning.context import StepFailed
+from genai_social.agents.reasoning.ports import (
+    BudgetExceeded,
+    LLMTier,
+    TransientError,
+)
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
 from genai_social.spawn.config import FormLimits
 from genai_social.spawn.form import (
@@ -21,6 +27,8 @@ from genai_social.spawn.form import (
 from genai_social.vision.schema import Suggestions, VisionAnswer, VisionFields
 from genai_social.vision.transcribe import STEP as TRANSCRIPTION_STEP
 from genai_social.vision.transcribe import Transcriber
+
+logger = logging.getLogger(__name__)
 
 STEP = "SpawnVision"
 """The name in the cost ledger, and the cap on its output in config/llm_models.toml."""
@@ -84,6 +92,13 @@ def prompt_for(transcript: str) -> str:
     )
 
 
+def _model_reason(exc: Exception) -> str:
+    """The model and the error's class, never the provider's words: they can quote what
+    was said."""
+    parts = str(exc).split(": ")
+    return ": ".join(parts[:2]) if "/" in parts[0] else type(exc).__name__
+
+
 def _text(value: str, most: int, *, one_line: bool = False) -> str | None:
     """The value as the form takes it: trimmed, cut at a word if too long; None if
     empty, or if it carries what a form may not (spawn/form.py's checks)."""
@@ -137,22 +152,39 @@ class HaikuVisionAssistant:
             None, TRANSCRIPTION_STEP, datetime.now(UTC)
         )
         if today >= self._max_calls:
+            logger.warning(
+                "voice notes: %d sent today, the limit is %d", today, self._max_calls
+            )
             raise BudgetExceeded(
                 f"voice notes: {today} today, the limit is {self._max_calls}"
             )
-        heard = (await self._transcriber.transcribe(audio, content_type)).strip()
+        try:
+            heard = (await self._transcriber.transcribe(audio, content_type)).strip()
+        except (BudgetExceeded, TransientError, StepFailed) as exc:
+            # The transcriber's errors are safe to log: see its module.
+            logger.warning("voice notes: transcription failed: %s", exc)
+            raise
         if len(re.findall(r"\w+", heard)) < MIN_WORDS:
             raise NoSpeech
         transcript = heard[:MAX_TRANSCRIPT]
-        fields = await self._llm.generate_for(
-            persona_id=None,
-            profile="default",
-            step=STEP,
-            tier="cheap",
-            system=SYSTEM,
-            prompt=prompt_for(transcript),
-            output_type=VisionFields,
-        )
+        try:
+            fields = await self._llm.generate_for(
+                persona_id=None,
+                profile="default",
+                step=STEP,
+                tier="cheap",
+                system=SYSTEM,
+                prompt=prompt_for(transcript),
+                output_type=VisionFields,
+            )
+        except BudgetExceeded as exc:
+            logger.warning("voice notes: the fields weren't written: %s", exc)
+            raise
+        except Exception as exc:
+            logger.warning(
+                "voice notes: the fields weren't written: %s", _model_reason(exc)
+            )
+            raise
         return VisionAnswer(
             transcript=transcript, suggestions=suggestions(fields, self._limits)
         )

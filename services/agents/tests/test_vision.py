@@ -257,6 +257,35 @@ def test_a_failed_transcription_counts_what_may_have_been_billed(
     assert ledger.total == Decimal(cost)
 
 
+@pytest.mark.parametrize(
+    ("answer", "says"),
+    [
+        (
+            Answer(403, b'{"detail": "User is locked.\\nReason: Exhausted balance."}'),
+            "HTTP 403 (User is locked. Reason: Exhausted balance.)",
+        ),
+        (Answer(401, b'{"detail": "No key not-a-real-key"}'), "No key [redacted]"),
+        (Answer(404, b""), "HTTP 404"),
+        (
+            Answer(422, b'{"detail": [{"type": "bad_audio", "msg": "secret words"}]}'),
+            "HTTP 422 (bad_audio)",
+        ),
+        (NotSent("fal.run: gaierror"), "no answer (fal.run: gaierror)"),
+    ],
+)
+def test_a_refused_transcription_says_why_in_the_log(
+    answer: Answer | Exception, says: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    client, *_ = whisper(answer)
+    listener = HaikuVisionAssistant(
+        client, FakeModel(VisionFields()), Counter(), 5, LIMITS
+    )
+    with pytest.raises((StepFailed, TransientError)):
+        asyncio.run(listener.listen(b"sound", "audio/mp4"))
+    assert says in caplog.text
+    assert "secret words" not in caplog.text and "not-a-real-key" not in caplog.text
+
+
 # --- The server ---
 
 
