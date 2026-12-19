@@ -324,6 +324,7 @@ class PostNote(BaseModel):
     ending: MomentEnding | None = Field(default=None, description="How it ended.")
     event: EventType | None = Field(default=None, description="The sort of event.")
     driver: str = Field(default="", description="The one concrete thing it was about.")
+    occasion: str = Field(default="", description="The wider event it belonged to.")
     source: PostSource | None = Field(default=None, description="What it came from.")
     on_topic: bool = Field(
         default=False, description="Whether it was about the season's own subject."

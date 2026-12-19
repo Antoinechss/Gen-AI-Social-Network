@@ -286,6 +286,9 @@ class PostPlan(BaseModel):
     about: str = Field(
         default="", description="Set by code: what a reader says it is about."
     )
+    occasion: str = Field(
+        default="", description="Set by code: the wider event it belongs to."
+    )
     nudge_inside: bool = Field(
         default=False,
         description="Set by code: the nudge appears in it, it doesn't lead it.",
@@ -338,6 +341,14 @@ class PlanPull(BaseModel):
         default="",
         description="The situation, detail or thing at its centre, 1-4 words, never only a person.",
     )
+    occasion: str = Field(
+        default="",
+        description="The event or plan it prepares, shows or talks about, or empty.",
+    )
+    same_as: tuple[int, ...] = Field(
+        default=(),
+        description="Numbers of the last posts that share its situation, thing or occasion.",
+    )
     different: str = Field(
         default="", description="What is different after it, or empty if nothing."
     )
@@ -370,6 +381,16 @@ class SeasonRead(BaseModel):
 
     world: str = Field(default="", description="The world its goal is in, 1-6 words.")
     score: int = Field(ge=1, le=5, description="How much it comes from what they do.")
+    occasion: str = Field(
+        default="", description="The occasion most events turn around, or empty."
+    )
+    on_occasion: int = Field(
+        default=0, ge=0, description="How many events turn around that occasion."
+    )
+    same_as: tuple[int, ...] = Field(
+        default=(),
+        description="Numbers of the other stories with the same core situation.",
+    )
 
 
 # --- Generate ---

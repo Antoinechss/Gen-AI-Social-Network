@@ -30,6 +30,8 @@ from genai_social.agents.schemas.persona import Persona
 logger = logging.getLogger(__name__)
 
 SEASON_STEP = "season"
+OTHERS_SEASONS = 30
+"""The most seasons of other genials a season is compared with, the newest first."""
 OTHERS_NAMES = 60
 """The most names of other genials' people a season is told to avoid."""
 SEASON_RULES = (
@@ -77,7 +79,11 @@ SEASON_RULES = (
 
 
 def season_prompt(
-    persona: Persona, state: StoryState, today: date, taken: Sequence[str] = ()
+    persona: Persona,
+    state: StoryState,
+    today: date,
+    taken: Sequence[str] = (),
+    others: Sequence[str] = (),
 ) -> str:
     story = json.dumps(story_view(state), ensure_ascii=False)
     goals = json.dumps(list(persona.core.goals), ensure_ascii=False)
@@ -118,42 +124,59 @@ def season_prompt(
             if taken
             else ""
         )
+        + (
+            "What the seasons of other genials are about. Yours has another core "
+            "situation: another sort of goal, occasion and trouble, not the same one with "
+            f"other people: {json.dumps(list(others), ensure_ascii=False)}\n"
+            if others
+            else ""
+        )
         + f"Your story so far (JSON): {story}"
     )
 
 
-async def _others_cast(
+async def _others_seasons(
     deps: PipelineDeps, persona: Persona, state: StoryState
-) -> tuple[str, ...]:
-    """First names in the other genials' stories: the same few came back in every one.
-    Only asked for, never a reason to refuse a season. Never fails the season."""
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """First names in the other genials' stories (the same few came back in every one: only
+    asked for, never a reason to refuse), and what their seasons are about. Never fails the
+    season."""
     if deps.story is None:
-        return ()
+        return (), ()
     mine = {p.name.split()[0].casefold() for p in state.cast if p.name.split()}
     names: dict[str, str] = {}
+    seasons: list[tuple[date, str]] = []
     try:
         for other in await deps.personas.all():
             if other.core.id == persona.core.id:
                 continue
             version = await deps.story.story_state(other.core.id)
-            for person in version.state.cast if version else ():
+            if version is None:
+                continue
+            for person in version.state.cast:
                 first = person.name.split()[0] if person.name.split() else ""
                 if first and first.casefold() not in mine:
                     names.setdefault(first.casefold(), first)
+            if (arc := version.state.main_arc) and arc.turns:
+                about = f"{arc.topic}: {arc.premise}"
+                seasons.append((arc.started_on or date.min, about))
     except Exception:
-        logger.warning("season written without the others' names", exc_info=True)
-    return tuple(names.values())[:OTHERS_NAMES]
+        logger.warning("season written without the others'", exc_info=True)
+    seasons.sort(key=lambda s: s[0], reverse=True)
+    return tuple(names.values())[:OTHERS_NAMES], tuple(a for _, a in seasons)[
+        :OTHERS_SEASONS
+    ]
 
 
 async def write_season(
     deps: PipelineDeps, persona: Persona, state: StoryState, today: date
 ) -> StoryState:
     """The story with the season the genial wrote. One that only repeats its character
-    file, that has one tone, or that isn't about what it does is written again once."""
+    file, that has one tone, that isn't about what it does, or that another genial is living
+    is written again, once more if a reader still finds it so, then kept."""
     taken = (await look_around(deps, persona, deps.clock())).names
-    prompt = season_prompt(
-        persona, state, today, (*taken, *await _others_cast(deps, persona, state))
-    )
+    names, others = await _others_seasons(deps, persona, state)
+    prompt = season_prompt(persona, state, today, (*taken, *names), others)
 
     async def write(extra: str = "") -> SeasonDraft:
         return await deps.llm.generate(
@@ -165,18 +188,23 @@ async def write_season(
             output_type=SeasonDraft,
         )
 
-    draft = await write()
-    problems = season_problems(draft, persona, taken)
-    if elsewhere := await season_problem(deps, persona, draft):
-        problems.append(elsewhere)
-    if problems:
+    async def again(draft: SeasonDraft, problems: Sequence[str]) -> SeasonDraft:
         reason = "; ".join(problems)
         await record_failure(
             deps, persona.core.id, SEASON_STEP, reason, model="frontier"
         )
-        draft = await write(
+        return await write(
             f"\nYour last try (JSON): {draft.model_dump_json()}\nIt was refused: {reason}"
         )
+
+    draft = await write()
+    problems = season_problems(draft, persona, taken)
+    if doubt := await season_problem(deps, persona, draft, others):
+        problems.append(doubt)
+    if problems:
+        draft = await again(draft, problems)
+        if doubt := await season_problem(deps, persona, draft, others):
+            draft = await again(draft, [doubt])
     return open_season(state, draft, today)
 
 

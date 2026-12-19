@@ -12,13 +12,16 @@ from genai_social.agents.reasoning.added_prompt import (
     without_identity,
 )
 from genai_social.agents.reasoning.balance import (
+    LED_MOST,
     had_its_share,
     leads,
     may_leave,
+    only_a_person,
     resting,
     room_for,
     tired_events,
     touches,
+    window,
 )
 from genai_social.agents.reasoning.character import CHARACTER_RULE
 from genai_social.agents.reasoning.context import (
@@ -341,10 +344,41 @@ def _episode_problems(
     return problems
 
 
-def _told_enough(read: PlanPull | None, notes: Sequence[PostNote]) -> str | None:
-    """What the reader says a plan is about, if enough of the last posts were."""
-    about = read.about.strip() if read else ""
-    return about if about and had_its_share(about, notes) else None
+def _told_enough(
+    read: PlanPull | None, plan: PostPlan, notes: Sequence[PostNote]
+) -> str | None:
+    """What the reader says a plan is about, if enough of the last posts were: the thing
+    itself or the occasion it belongs to, never just a person."""
+    if read is None:
+        return None
+    said = [n.strip() for n in (read.occasion, read.about) if n.strip()]
+    names = [n for n in said if not only_a_person(n, plan.people)]
+    if not names or not had_its_share(names, read.same_as, notes):
+        return None
+    return names[0]
+
+
+def link_order(options: Sequence[str]) -> str:
+    return (
+        f"Set story_link to exactly one of: {options!r}: what the post serves in your "
+        "story.\n"
+        if options
+        else ""
+    )
+
+
+def instead_order(led: Sequence[str], threads: Sequence[str]) -> str:
+    """The third plan: the idea that was refused twice is gone from the prompt. A turn or a
+    question that can't be told without what had its share waits for a later post."""
+    told = json.dumps(list(led), ensure_ascii=False)
+    beside = json.dumps(list(threads), ensure_ascii=False)
+    return (
+        f"Your last posts were enough about this (data): {told}. What you had in mind for "
+        "it waits. This post is something else that happens to you now, in your season or "
+        "beside it: another situation, for another occasion, somewhere else, and it "
+        "neither shows nor names any of that.\n"
+        f"What else is going on in your life (data): {beside}\n"
+    )
 
 
 def _image_alts(ctx: PipelineContext) -> tuple[str, ...]:
@@ -515,12 +549,7 @@ class Plan(DepsStep):
             taken += idea_offer(suggested)
         memory = await self._memory(ctx, about or idea)
         options = link_options(state) if state and not about else []
-        link = (
-            f"Set story_link to exactly one of: {options!r}: what the post serves in "
-            "your story.\n"
-            if options
-            else ""
-        )
+        link = link_order(options)
         tired = () if turn or nudge_leads else tired_events(notes)
         balance = (
             (
@@ -606,11 +635,13 @@ class Plan(DepsStep):
             if likes
             else ""
         )
+        lead = f"{taken}{link}"
         prompt = (
             "Plan your next post.\n"
             f"{FAVOUR_LIKED if likes else ''}"
-            f"{taken}{link}{balance}{leave}{leave_words}{look}"
+            f"{lead}{balance}{leave}{leave_words}{look}"
             f"{world.text() if around else ''}"
+            f"{'' if nudge_leads else world.taken()}"
             f"{PLAN_RULES}\n{recent_text}"
             f"{soft}"
             f"caption_draft: {style_rules().caption} {AVOID}\n"
@@ -629,9 +660,13 @@ class Plan(DepsStep):
         plan = await self._generate(ctx, prompt, bool(looked))
         # A turn and an answer come back to something on purpose.
         problems = plan_problems(plan, [] if turn or asked else topics)
+        capped: list[
+            tuple[list[str], str]
+        ] = []  # what was over its share, in which plan
         if not nudge_leads:  # a nudge decides the event of its post (ADR 0055)
             problems += repeated(plan, notes)
             if led := leads(plan, rest, topic):
+                capped.append((led, plan.topic))
                 problems.append(
                     f"it is about {led!r} or happens there, which had its share of your "
                     "latest posts"
@@ -665,18 +700,20 @@ class Plan(DepsStep):
         from genai_social.agents.reasoning.canon import plan_canon_problems
 
         problems += await plan_canon_problems(self.deps, ctx.persona, plan)
-        subjects = [n.driver for n in notes]
+        last = window(notes)
         read = (
-            await read_plan(self.deps, ctx.persona, plan, topics, subjects)
+            await read_plan(self.deps, ctx.persona, plan, topics, last)
             if state
             else None
         )
         detour = nudge_leads or (aside and beside)
         if not detour and (weak := pull_problem(read)):
             problems.append(weak)
-        if not nudge_leads and (again := _told_enough(read, notes)):
+        if not nudge_leads and (again := _told_enough(read, plan, notes)):
+            capped.append(([again], plan.topic))
             problems.append(
-                f"it is about {again!r} once more, which had its share of your latest posts"
+                f"it is about {again!r} once more, which had its share of your latest "
+                "posts: something else happens, not another side of it"
             )
         if problems:
             # One new plan at most, never losing the post over it.
@@ -694,27 +731,46 @@ class Plan(DepsStep):
                 bool(looked),
             )
             if state:
-                read = await read_plan(self.deps, ctx.persona, plan, topics, subjects)
+                read = await read_plan(self.deps, ctx.persona, plan, topics, last)
             led = leads(plan, rest, topic)
-            if again := _told_enough(read, notes):
-                led = [*led, again]
-            if not nudge_leads and led:
+            again = _told_enough(read, plan, notes)
+            if not nudge_leads and (led or again):
                 # What already fills the feed gets a third try, the big moments too
                 # (ADR 0067, 0069), and a post is never lost over it.
-                plan = await self._generate(
-                    ctx,
-                    f"{prompt}\nYour last two plans were refused: the last one is still "
-                    f"about {led!r}. "
-                    + (
-                        "What has to happen happens through something else, in another "
-                        "place."
-                        if about
-                        else "Leave the idea above and that subject aside: something else "
-                        "happens, somewhere else."
-                    ),
-                    bool(looked),
-                )
-                read = await read_plan(self.deps, ctx.persona, plan, topics, subjects)
+                led = [*led, again] if again else led
+                capped.append((led, plan.topic))
+                if again:
+                    # The same situation twice: the idea that led to it is gone from the
+                    # prompt, and a big moment waits (ADR 0070).
+                    turn = asked = suggested = None
+                    threads = [t.title for t in state.side_threads] if state else []
+                    taken = (
+                        instead_order(led, threads)
+                        + (nudge_inside(order) if order else "")
+                        + (link_order(link_options(state)) if state else "")
+                    )
+                    third = prompt.replace(lead, taken, 1)
+                else:
+                    third = (
+                        f"{prompt}\nYour last two plans were refused: the last one is "
+                        f"still about {led!r}. "
+                        + (
+                            "What has to happen happens through something else, in "
+                            "another place."
+                            if about
+                            else "Leave the idea above and that subject aside: something "
+                            "else happens, somewhere else."
+                        )
+                    )
+                plan = await self._generate(ctx, third, bool(looked))
+                read = await read_plan(self.deps, ctx.persona, plan, topics, last)
+                led = leads(plan, rest, topic)
+                if again := _told_enough(read, plan, notes):
+                    led = [*led, again]
+                if led:
+                    capped.append((led, plan.topic))
+        if capped:
+            await self._log_cap(ctx, capped, plan, read, notes)
         if video is not None:  # the calendar decides, not the model
             plan = plan.model_copy(update={"format": "video" if video else "image"})
         # Code's fields, never the model's.
@@ -755,6 +811,7 @@ class Plan(DepsStep):
                 "outline_idea": "" if used else idea or "",
                 "source": source,
                 "about": read.about.strip() if read else "",
+                "occasion": read.occasion.strip() if read else "",
                 "nudge_inside": order is not None and not nudge_leads,
                 "now": state.situation if state else (),
                 "leave_out": left,
@@ -771,6 +828,36 @@ class Plan(DepsStep):
         }
         kept = {"plan": plan, "nudges": nudges, "idea": used}
         return ctx.model_copy(update=kept | stale)
+
+    async def _log_cap(
+        self,
+        ctx: PipelineContext,
+        capped: Sequence[tuple[list[str], str]],
+        plan: PostPlan,
+        read: PlanPull | None,
+        notes: Sequence[PostNote],
+    ) -> None:
+        """Each time the cap refused a plan: what was over, and what took its place."""
+        over = ", then ".join(
+            f"{', '.join(dict.fromkeys(names))} ({topic!r})" for names, topic in capped
+        )
+        kept = capped[-1][1] == plan.topic
+        about = (read.occasion.strip() or read.about.strip()) if read else ""
+        end = (
+            "no other plan got away from it: kept"
+            if kept
+            else f"replaced by {plan.topic!r}, about {about or 'unknown'!r}"
+        )
+        text = f"over {LED_MOST} of the last {len(window(notes)) + 1}: {over}; {end}"
+        logger.info("balance cap: %s", text)
+        await record_failure(
+            self.deps,
+            ctx.persona.core.id,
+            "balance_cap",
+            text,
+            output={"over": [n for names, _ in capped for n in names], "kept": kept},
+            model="mid",
+        )
 
     async def _order(
         self, ctx: PipelineContext, nudges: tuple[NudgeHint, ...]
