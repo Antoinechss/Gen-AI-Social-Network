@@ -14,6 +14,7 @@ import {
 import { ApiError, describeError } from '@/api/errors';
 import { queryKeys } from '@/api/queryKeys';
 import { selectUser, useAuthStore } from '@/auth/store';
+import { useAiConsent } from '@/auth/useAiConsent';
 import { ClipScreen } from '@/components/spawn/ClipScreen';
 import { ClipWaiting } from '@/components/spawn/ClipWaiting';
 import { PickLook } from '@/components/spawn/PickLook';
@@ -84,6 +85,7 @@ export default function SpawnFlowScreen() {
   const me = useMe();
   const spawn = useSpawn(spawnId ?? null);
   const create = useCreateSpawn();
+  const consent = useAiConsent();
   const retry = useRetryLooks(spawnId ?? '');
   const retryVoices = useRetryVoices(spawnId ?? '');
   const choose = useChooseSpawn(spawnId ?? '');
@@ -112,37 +114,38 @@ export default function SpawnFlowScreen() {
     if (ownerId) void saveActiveSpawn(ownerId, id).catch(() => undefined);
   };
 
-  const submit = (draft: SpawnDraft) => {
-    setFormError(null);
-    setFormRetry(false);
-    create.mutate(
-      { draft, key: key.current },
-      {
-        onSuccess: (made) => {
-          follow(made.id);
-          // The first moment they would want to know when it is ready.
-          void askForPushNotifications().catch(() => undefined);
+  const submit = (draft: SpawnDraft) =>
+    consent(() => {
+      setFormError(null);
+      setFormRetry(false);
+      create.mutate(
+        { draft, key: key.current },
+        {
+          onSuccess: (made) => {
+            follow(made.id);
+            // The first moment they would want to know when it is ready.
+            void askForPushNotifications().catch(() => undefined);
+          },
+          onError: (error) => {
+            const refusal = refusalOf(error);
+            if (refusal.activeSpawnId) {
+              follow(refusal.activeSpawnId);
+              return;
+            }
+            // Not a spawner (or no genial left) after all: what `GET /me` says changes the screen.
+            if (refusal.needsCode || refusal.limitReached) {
+              setRefused(true);
+              void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+              return;
+            }
+            setFormError(refusal.message);
+            setFormRetry(refusal.retryable);
+            // A refused form is another attempt once it is changed; a lost connection isn't.
+            if (!refusal.retryable) key.current = uuidv4();
+          },
         },
-        onError: (error) => {
-          const refusal = refusalOf(error);
-          if (refusal.activeSpawnId) {
-            follow(refusal.activeSpawnId);
-            return;
-          }
-          // Not a spawner (or no genial left) after all: what `GET /me` says changes the screen.
-          if (refusal.needsCode || refusal.limitReached) {
-            setRefused(true);
-            void queryClient.invalidateQueries({ queryKey: queryKeys.me });
-            return;
-          }
-          setFormError(refusal.message);
-          setFormRetry(refusal.retryable);
-          // A refused form is another attempt once it is changed; a lost connection isn't.
-          if (!refusal.retryable) key.current = uuidv4();
-        },
-      },
-    );
-  };
+      );
+    });
 
   const startAgain = () => {
     key.current = uuidv4();
