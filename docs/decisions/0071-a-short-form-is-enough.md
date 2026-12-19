@@ -27,16 +27,18 @@ ambitions written in the character file. A thin file gave a thin season.
 6. **The best season is kept, not the last.** It is written three times at most. `SeasonRead` runs on the
    better model: the smaller one called a cliff house and a vendors' app the same story, and those rewrites
    made the season worse.
-7. **Five ideas before one.** The first idea is the same for everyone: in the third comparison four genials of
-   seven won over a stubborn old person before a date. The step writes five different seasons in one line each
-   (`SeasonDraft.options`), then picks. It wins or loses by its own trade. A season refused because anyone could
-   live it, or because another genial does, starts again from a new idea instead of being mended.
+7. **Ideas come before the season.** The first idea is the same for everyone: in the third comparison four
+   genials of seven won over a stubborn old person before a date. The step first finds eight ideas
+   (`SeasonIdeas`), one at most about helping or saving someone. An independent reader marks them
+   (`IdeasRead`: own, size, bold counted twice, believable), since whoever has an idea judges it badly. The
+   best one is written. A season refused because anyone could live it, or because another genial does, starts
+   again from the next idea instead of being mended. Without ideas (the call failed) it is written directly.
 8. **The bench has a genial with a form of about ten words a field** (`noor`), and `bench seasons` writes
    and compares the seasons alone, for cents.
 
 ## Consequences
 
-- A season costs more: about USD 0.10 instead of 0.07, once in a week or two.
+- A season costs more: about USD 0.13 instead of 0.07, once in a week or two.
 - Nothing changes in the form or the spawn: the person is never asked for more.
 - The genial decides more about itself, so its owner can be surprised by its season.
 

@@ -2,8 +2,8 @@
 it names what a plan is really about, which is what the balance counts, and whether it would
 wait for the next post. The other has never seen the genial and reads only the words of the
 post. Each can send a text back once; a post is never lost over them, and they say what is
-missing, never what to do instead. A third reads each new season once: whether its goal is in
-the world of what the genial does."""
+missing, never what to do instead. A third, on the better model, marks the ideas for a
+season and reads the season made from one."""
 
 import json
 import logging
@@ -12,14 +12,22 @@ from collections.abc import Sequence
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.reasoning.storyline import TURNS_ON_TOPIC
 from genai_social.agents.schemas.drafting import PostDraft
-from genai_social.agents.schemas.loop import ColdRead, PlanPull, PostPlan, SeasonRead
-from genai_social.agents.schemas.memory import PostNote, SeasonDraft
+from genai_social.agents.schemas.loop import (
+    ColdRead,
+    IdeasRead,
+    PlanPull,
+    PostPlan,
+    SeasonRead,
+)
+from genai_social.agents.schemas.memory import PostNote, SeasonDraft, SeasonIdea
 from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
 
 PULL_ENOUGH = 4
 """Out of 5, what a plan needs, and what a stranger has to give a post."""
+BELIEVED = 3
+"""Out of 5: an idea for a season less believable than this comes last."""
 EARLIER_SHOWN = 5
 READER = (
     "You follow many accounts and have little time. You read what one of them is about to "
@@ -95,8 +103,8 @@ SEASON_QUESTIONS = (
     "who does the same work, or asks for a trade they don't have, 4 = the goal and who is against it come from what they do, and "
     "the events from how they are, 5 = it could only happen to them.\n"
     "- size: how big it is. 1 = a chore or a habit, 3 = a step up, a job or a name to lose, "
-    "or one person who has to say yes, pick them or approve them, 4 = they or someone who "
-    "counts on them lose something for good, and a stranger feels it, 5 = you have to know "
+    "or one person who has to say yes, pick them or approve them, 4 = what they have wanted "
+    "for years, someone, or who they are to others can be lost for good, 5 = you have to know "
     "how it ends.\n"
     "- bold: its events to look at. 1 = people talking, working or waiting, 3 = one scene "
     "worth a stop, 4 = most are big and surprising, 5 = each one would stop a stranger with "
@@ -111,6 +119,61 @@ SEASON_QUESTIONS = (
     "before a date is the same line, whatever it is about. The same trade, city or theme "
     "is not enough.\n"
 )
+
+
+IDEAS_QUESTIONS = (
+    "These are ideas for the story an account will tell for two weeks, with who the person "
+    "is. You pick the one to make. Mark every idea against the others, with the whole scale: "
+    "most ideas are a 2 or a 3.\n"
+    "- own: 1 = anyone could have it, 3 = anyone who does the same work, 5 = only someone "
+    "with this work and this character.\n"
+    "- size: 1 = a chore, 3 = a step up at work, 5 = they can win or lose what matters most "
+    "to them, and you have to know how it ends.\n"
+    "- bold: 1 = people talk, work or wait, 3 = one scene worth a stop, 5 = it starts "
+    "something big in front of others, and its moment stops a stranger with the sound off.\n"
+    "- believable: 1 = a film, or a trade they don't have, 5 = this person would really do "
+    "it.\n"
+    "- same_as: the numbers of the other accounts' stories it is like, told in one line "
+    "without names, jobs and places.\n"
+)
+
+
+async def read_ideas(
+    deps: PipelineDeps,
+    persona: Persona,
+    ideas: Sequence[SeasonIdea],
+    others: Sequence[str] = (),
+) -> dict[int, int]:
+    """What each idea for a season is worth, by its number from 1. Empty if the reader
+    fails."""
+    core = persona.core
+    data = {
+        "person": {
+            "does": core.niche,
+            "bio": core.bio,
+            "character": list(core.personality_traits),
+        },
+        "ideas": {n: i.model_dump() for n, i in enumerate(ideas, start=1)},
+        "stories_of_other_accounts": dict(enumerate(others, start=1)),
+    }
+    try:
+        read = await deps.llm.generate(
+            persona=persona,
+            step="IdeasRead",
+            tier="frontier",
+            system=STRANGER,
+            prompt=f"{IDEAS_QUESTIONS}{json.dumps(data, ensure_ascii=False)}",
+            output_type=IdeasRead,
+        )
+    except Exception:
+        logger.warning("ideas for a season not read", exc_info=True)
+        return {}
+    return {
+        m.number: 0
+        if m.believable < BELIEVED or any(0 < n <= len(others) for n in m.same_as)
+        else m.own + m.size + 2 * m.bold + m.believable
+        for m in read.marks
+    }
 
 
 async def read_season(

@@ -203,3 +203,15 @@ iteration 5 still waits:
 
 The step now writes five different ideas before it picks one, wins or loses by the genial's own trade, and starts
 from a new idea when the idea itself was refused (ADR 0071, amended).
+
+**The seven seasons a fourth time, with five ideas** (USD 0.66; same two numbers): Noor 4.0 and 4, Malo 3.8 and 4,
+Elias 3.6 and 2, Capucine 3.4 and 3, Yanis 3.4 and 3, Salomé 3.4 and 3, Ozan 2.6 and 3. The mean falls from 3.7 to
+3.5 and boldness from 3.9 to 3.1. Iteration 5 still waits:
+
+- Elias's season is his own now (a payment screen he designed ruined a woman), but it happens in an office.
+- The writer picked its own idea and took a safe one. A season refused for its idea lost what was good in it.
+- Most goals are still about saving an old person's stall, kitchen or street. The stakes rule pushed there.
+- One comparison is one draw per genial: a point up or down for one of them means little.
+
+Ideas now come first, in their own call: eight of them, one at most about saving someone, marked by another
+reader who counts boldness twice. Only the best is written (ADR 0071, amended).

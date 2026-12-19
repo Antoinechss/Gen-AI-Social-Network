@@ -405,6 +405,29 @@ class SeasonRead(BaseModel):
     )
 
 
+class IdeaMark(BaseModel):
+    """One idea for a season, read by an editor."""
+
+    model_config = ConfigDict(frozen=True)
+
+    number: int = Field(description="The number of the idea.")
+    own: int = Field(ge=1, le=5, description="How much it is theirs.")
+    size: int = Field(ge=1, le=5, description="How much they can win or lose.")
+    bold: int = Field(ge=1, le=5, description="How bold it is to look at.")
+    believable: int = Field(ge=1, le=5, description="Would this person really do it?")
+    same_as: tuple[int, ...] = Field(
+        default=(), description="Numbers of the other accounts' stories like it."
+    )
+
+
+class IdeasRead(BaseModel):
+    """The ideas for a season, read together before one is written (ADR 0071)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    marks: tuple[IdeaMark, ...] = Field(description="Every idea, in order.")
+
+
 # --- Generate ---
 
 
