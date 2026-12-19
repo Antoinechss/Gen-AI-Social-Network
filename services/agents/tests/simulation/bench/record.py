@@ -115,6 +115,38 @@ class Verdict(_Model):
     why: str
     flags: tuple[str, ...] = ()
     knows_regulars: tuple[bool, ...] = ()
+    wait_next: int | None = Field(default=None, ge=1, le=5)
+    """Would they wait a week, or pay, for the next one? None before storyline v2."""
+    something_changes: bool | None = None
+    open_loop: bool | None = None
+
+
+class SeasonPost(_Model):
+    """What one post was about, for someone who read the whole feed."""
+
+    post_id: str
+    about: str
+    """The one concrete thing it could not exist without."""
+    event: str
+    follows: bool
+
+
+class SeasonCharacter(_Model):
+    name: str
+    want: str = ""
+    flaw: str = ""
+
+
+class SeasonVerdict(_Model):
+    """The judge's view of one genial's whole feed (judge.py)."""
+
+    genial: str
+    continuity: int = Field(ge=1, le=5)
+    arcs: int = Field(ge=0)
+    twists: int = Field(ge=0)
+    why: str
+    posts: tuple[SeasonPost, ...] = ()
+    characters: tuple[SeasonCharacter, ...] = ()
 
 
 class RunRecord(_Model):
@@ -133,6 +165,9 @@ class RunRecord(_Model):
     friends: dict[str, str] = Field(default_factory=dict)
     costs: tuple[CostLine, ...] = ()
     verdicts: tuple[Verdict, ...] = ()
+    seasons: tuple[SeasonVerdict, ...] = ()
+    first_tries: dict[str, int] = Field(default_factory=dict)
+    """Plans, drafts and specs refused at their first attempt, by output type."""
     failures: tuple[str, ...] = ()
     stopped: str | None = None
 
@@ -296,6 +331,7 @@ def record_of(
         },
         friends=dict(sim.plan.friends),
         costs=tuple(costs),
+        first_tries=dict(sim.refused.counts),
         failures=tuple(sim.failures),
         stopped=stopped,
     )

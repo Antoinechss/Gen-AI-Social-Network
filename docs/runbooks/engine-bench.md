@@ -79,6 +79,22 @@ earlier posts, the post, its comments and replies. It rates "would you want the 
 and "same person?", flags, and says if a reply knows a returning person. It never decides
 anything: nothing in the engine reads it.
 
+For the story ([storyline-v2.md](../plans/storyline-v2.md)) it also says, per post, if a
+person would wait a week or pay for the next one, if something changes and if a question is
+left open. One more call per genial reads the whole feed: what each post is about, the type
+of its event (setback, win, comedy, romance, surprise, conflict), storylines, twists, and the
+side characters with a want and a flaw. Code counts from it the **fixation index** (the
+largest share of posts about one concrete thing, the worst genial's) and flags a type of event
+that makes more than 40% of a genial's events.
+
+Judge a saved run again after a change to the judge, or only its first days to compare it with
+a shorter run. The first folder is never changed:
+
+```sh
+uv run python -m tests.simulation.bench judge FOLDER [--days 7]               # dry run
+uv run python -m tests.simulation.bench judge FOLDER [--days 7] --max-usd 1   # paid
+```
+
 ## 5. Play mode
 
 ```sh

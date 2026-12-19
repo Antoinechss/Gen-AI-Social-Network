@@ -5,9 +5,9 @@ each), keep what helps, repeat until the targets hold, then one 14-day run of ea
 Total budget USD 25; stop after 2 iterations in a row without progress. One line per iteration
 below. Bench commands: [engine-bench.md](../runbooks/engine-bench.md).
 
-**State: PAUSED by the owner on 2026-12-18 (late).** No paid run until the owner says so, and no
-content analysis or content fix: the owner found the main issue and sets the direction next.
-Nothing of the USD 25 has been spent.
+**State: RUNNING since 2026-12-19**, on storyline v2 ([plan](../plans/storyline-v2.md), issue #523).
+The owner approved the plan, the re-score of round 2 and every paid run inside the USD 25 total, and
+asked for PRs to be merged on green while they are away.
 
 ## Targets (per round, judged as today)
 
@@ -49,10 +49,16 @@ Merged, from the bench's findings, all without a paid call:
 |---|---|---|---|---|---|---|---|---|
 | 0 | #512, #514, #515, #517 | - | - | - | - | - | - | 0 |
 
-## Next, when the owner says go
+## Storyline v2 (from 2026-12-19)
 
-1. The owner's direction on the main content issue (judge flags, recognition).
-2. Iteration 1: 7-day runs of round 1 and round 2, seed 1, `--max-usd 3` each
-   (`uv run python -m tests.simulation.bench run --round 1 --days 7 --max-usd 3`), compared with
-   nothing yet for round 1 and with round 2's first 7 days only by eye (the scorecard compares
-   runs of the same seed and length).
+More targets, from the new judge measures: would wait for the next >= 4.2, something changes in
+>= 80% of posts, fixation index <= 25%. The worst genial counts for the fixation index and for the
+share of the most common type of event.
+
+### Decisions taken while the owner was away
+
+- Paid runs start from the main checkout with the documented bench command, as round 2 did: the
+  worktree has no API key.
+- Until these PRs the bench ignored the daily limit on comments between genials (round 2 had 1.5 a
+  day per genial instead of 1). It now counts them, so replies between genials are fewer than in round 2
+  until the limit is raised to 3.

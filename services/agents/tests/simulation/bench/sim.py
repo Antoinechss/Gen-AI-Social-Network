@@ -5,21 +5,26 @@ It runs the real posting, reply and reflection workflows (tests/simulation/runne
 with fake media. Days can be run all at once (`run_days`) or one by one in play mode
 (`opened` then `advance`)."""
 
-from collections.abc import AsyncIterator, Callable, Sequence
+import logging
+from collections import Counter
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel
 from temporalio.client import WorkflowFailureError
 from temporalio.contrib.pydantic import pydantic_data_converter
 from temporalio.testing import WorkflowEnvironment
 
+from genai_social.agents.reasoning import llm_output
 from genai_social.agents.reasoning.context import NudgeHint
-from genai_social.agents.reasoning.ports import LLMClient
+from genai_social.agents.reasoning.ports import LLMClient, LLMTier, MediaImage
 from genai_social.agents.schemas.loop import Comment
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.models import PostStatus
+from tests.fakes import FakeCosts
 from tests.simulation.bench.crowd import CrowdPlan, Planned, commenter
 from tests.simulation.bench.crowd_llm import ClientFor, PostView, write_line
 from tests.simulation.lab_run import Day, _why
@@ -78,6 +83,68 @@ class BenchNudges:
                 nudge.used_at = now
 
 
+class FirstTries(logging.Handler):
+    """Counts the plans, drafts and specs refused at their first attempt, from what the
+    output check logs (reasoning/llm_output.py)."""
+
+    COUNTED = ("PostPlan", "PostDraft", "VisualSpec", "PhotoSpec", "Carousel")
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.counts: Counter[str] = Counter()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        args = record.args
+        if isinstance(args, tuple) and len(args) > 2 and args[1] == 1:
+            name = str(args[0])
+            if name.startswith(self.COUNTED):
+                self.counts[name] += 1
+
+
+class BenchCosts(FakeCosts):
+    """Counts a genial's calls by step and day, as the ledger does: the daily limit on
+    comments between genials reads it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.by_day: Counter[tuple[UUID, str, date]] = Counter()
+
+    async def calls_on_day(self, persona_id: UUID, step: str, at: datetime) -> int:
+        return self.by_day[(persona_id, step, at.date())]
+
+
+class CountedLLM:
+    """The run's LLM, telling `costs` about each genial's calls."""
+
+    def __init__(self, llm: LLMClient, costs: BenchCosts, clock: SimClock) -> None:
+        self._llm, self._costs, self._clock = llm, costs, clock
+
+    async def generate[T: BaseModel](
+        self,
+        *,
+        persona: Persona,
+        step: str,
+        tier: LLMTier,
+        system: str,
+        prompt: str,
+        output_type: type[T],
+        validation_context: Mapping[str, object] | None = None,
+        images: Sequence[MediaImage] = (),
+    ) -> T:
+        key = (persona.core.id, step, self._clock.now.date())
+        self._costs.by_day[key] += 1
+        return await self._llm.generate(
+            persona=persona,
+            step=step,
+            tier=tier,
+            system=system,
+            prompt=prompt,
+            output_type=output_type,
+            validation_context=validation_context,
+            images=images,
+        )
+
+
 @dataclass
 class PostRun:
     genial: str
@@ -120,6 +187,8 @@ class BenchSimulation(Simulation):
         self.nudges = BenchNudges(clock, {p.core.id: p.core.handle for p in personas})
         self.posts_log: list[PostRun] = []
         self.human: list[Written] = []
+        self.refused = FirstTries()
+        costs = BenchCosts()
         self.failures: list[str] = []
         self.days_by: dict[str, list[Day]] = {p.core.handle: [] for p in personas}
         self.day_count = 0
@@ -134,7 +203,8 @@ class BenchSimulation(Simulation):
                 post_hours=POST_HOURS,
             ),
             progress,
-            llm=llm,
+            llm=CountedLLM(llm, costs, clock),
+            costs=costs,
             nudges=self.nudges,
             entitlements=LabEntitlements(FORMATS).port,
             clock=clock,
@@ -149,6 +219,16 @@ class BenchSimulation(Simulation):
         self.env = await WorkflowEnvironment.start_time_skipping(
             data_converter=pydantic_data_converter
         )
+        checks = logging.getLogger(llm_output.__name__)
+        checks.addHandler(self.refused)
+        try:
+            async with self._world():
+                yield self
+        finally:
+            checks.removeHandler(self.refused)
+
+    @asynccontextmanager
+    async def _world(self) -> AsyncIterator[None]:
         async with self.env:
             self.client = self.env.client
             now = await self.env.get_current_time()
@@ -158,7 +238,7 @@ class BenchSimulation(Simulation):
             # See Simulation.run: automatic skipping jumps years ahead.
             with self.env.auto_time_skipping_disabled():
                 async with self.worker():
-                    yield self
+                    yield
 
     async def advance(self, days: int = 1) -> None:
         for _ in range(days):
