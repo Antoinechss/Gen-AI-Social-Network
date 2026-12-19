@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   cancelAnimation,
   Easing,
@@ -17,6 +17,7 @@ import { colors, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
 import { FramedLook } from './FramedLook';
+import { SpawnProgress } from './SpawnProgress';
 import { Stage } from './Stage';
 
 /** How far and how slowly the look comes closer while they wait. */
@@ -46,7 +47,6 @@ export function ClipWaiting({
   return (
     <Stage media={<Look uri={lookUri} name={spawn.name} />}>
       <View accessibilityLiveRegion="polite" style={styles.text}>
-        <ActivityIndicator color={colors.text.onMedia} />
         <Text variant="title" tone="onMedia" style={styles.centered} accessibilityRole="header">
           {setting ? `Setting up ${spawn.name}…` : `Giving ${spawn.name} a voice…`}
         </Text>
@@ -55,6 +55,7 @@ export function ClipWaiting({
             {step}
           </Text>
         ) : null}
+        <SpawnProgress spawn={spawn} />
         <Text variant="small" tone="onMediaMuted" style={styles.centered}>
           You can leave and come back.
         </Text>
