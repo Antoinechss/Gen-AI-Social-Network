@@ -10,9 +10,10 @@ import logging
 from collections.abc import Sequence
 
 from genai_social.agents.reasoning.ports import PipelineDeps
+from genai_social.agents.reasoning.storyline import TURNS_ON_TOPIC
 from genai_social.agents.schemas.drafting import PostDraft
 from genai_social.agents.schemas.loop import ColdRead, PlanPull, PostPlan, SeasonRead
-from genai_social.agents.schemas.memory import SeasonDraft
+from genai_social.agents.schemas.memory import PostNote, SeasonDraft
 from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
@@ -37,14 +38,17 @@ async def read_plan(
     persona: Persona,
     plan: PostPlan,
     earlier: Sequence[str] = (),
-    subjects: Sequence[str] = (),
+    last: Sequence[PostNote] = (),
 ) -> PlanPull | None:
-    """A plan as a follower reads it. `subjects` is what the last posts were about. None if
-    the reader fails."""
+    """A plan as a follower reads it. `last` is the last posts, newest first. None if the
+    reader fails."""
     post = {
         "account": persona.core.display_name,
         "its_last_posts_newest_first": list(earlier[:EARLIER_SHOWN]),
-        "what_its_last_posts_were_about": list(dict.fromkeys(s for s in subjects if s)),
+        "what_its_last_posts_were_about": {
+            number: {"about": n.driver, "occasion": n.occasion, "place": n.place}
+            for number, n in enumerate(last, start=1)
+        },
         "this_post": {
             "caption": plan.caption_draft,
             "what_happens": plan.topic,
@@ -61,7 +65,13 @@ async def read_plan(
                 "First name what is at the centre of this post: a situation, a detail, an "
                 "object, a place or an occasion, never only a person. If it is one of those "
                 "its last posts were about, seen from another side too, copy that one "
-                "exactly. Then say what is different after this post for the account or for "
+                "exactly. Then the occasion: the event or plan this post prepares, shops "
+                "for, invites to, shows, talks about or comes back from. One that comes "
+                "back every week is one occasion. Copy the words of an earlier one if it is "
+                "the same. Leave it empty if there is none, and never write the whole story "
+                "the account tells. Then the numbers of the last posts that share this "
+                "post's situation, thing or occasion, never only because the same person is "
+                "in them or because they tell the same story. Then say what is different after this post for the account or for "
                 "someone in it: only what the caption itself shows. A mood, a routine, a "
                 "small mishap or a description changes nothing. Then say what you need to "
                 "know next, if anything. No earlier posts means a new account, which is no "
@@ -78,11 +88,15 @@ async def read_plan(
 
 
 async def season_problem(
-    deps: PipelineDeps, persona: Persona, draft: SeasonDraft
+    deps: PipelineDeps,
+    persona: Persona,
+    draft: SeasonDraft,
+    others: Sequence[str] = (),
 ) -> str | None:
     """Why the season isn't this genial's own: a product engineer whose only ambitions were
-    private got a season about a neighbours' dinner, twice. None if it is, or if the reader
-    fails."""
+    private got a season about a neighbours' dinner, twice, while another genial had one
+    about his dinners. `others` is what the other genials' seasons are about. None if it is
+    its own, or if the reader fails."""
     season = {
         "what_they_do": persona.core.niche,
         "goal": draft.goal,
@@ -90,6 +104,7 @@ async def season_problem(
         "stakes": draft.stakes,
         "events": [t.what for t in draft.turns],
         "people": [c.link for c in draft.cast],
+        "stories_of_other_accounts": dict(enumerate(others, start=1)),
     }
     try:
         read = await deps.llm.generate(
@@ -103,7 +118,15 @@ async def season_problem(
                 "have this goal, whatever they do, 3 = what they do is only where it "
                 "happens, or is named in passing, 4 = the goal, who is against it and most "
                 "events come from what they do, 5 = nobody who does something else could "
-                "have it.\n"
+                "have it. Then how big it is for this person: 1 = a chore or a habit, 3 = it "
+                "would be nice to have, 4 = their place, their name, their living or "
+                "someone they need is at risk, and the events change their life, 5 = you "
+                "have to know how it ends. Then the one occasion most events turn around, if any (one that "
+                "comes back every week is one occasion), and how many events prepare it, "
+                "happen at it or are about it. Then the numbers of the other accounts' "
+                "stories with the same core situation: the same sort of goal, occasion or "
+                "trouble, even with other people, in another city or for another reason. "
+                "The same trade alone, or a theme such as trust or money, is not enough.\n"
                 f"{json.dumps(season, ensure_ascii=False)}"
             ),
             output_type=SeasonRead,
@@ -111,12 +134,26 @@ async def season_problem(
     except Exception:
         logger.warning("season not read", exc_info=True)
         return None
-    if read.score >= PULL_ENOUGH:
-        return None
-    return (
-        f"the goal is in another world than what you do ({read.world or 'unclear'}): "
-        "someone who does something else could have this season"
-    )
+    problems: list[str] = []
+    if read.score < PULL_ENOUGH:
+        problems.append(
+            f"the goal is in another world than what you do ({read.world or 'unclear'}): "
+            "someone who does something else could have this season"
+        )
+    if read.size < PULL_ENOUGH:
+        why = " ".join(read.thin.split()) or "little can be won or lost"
+        problems.append(f"it is too small to follow for two weeks: {why}")
+    if read.occasion.strip() and read.on_occasion > TURNS_ON_TOPIC:
+        problems.append(
+            f"{read.on_occasion} events turn around {read.occasion!r}: "
+            f"{TURNS_ON_TOPIC} at most, the others are about something else"
+        )
+    if same := [others[n - 1] for n in read.same_as if 0 < n <= len(others)]:
+        problems.append(
+            f"another genial is living the same situation ({'; '.join(same)}): have "
+            "another sort of goal, occasion and trouble, not the same with other people"
+        )
+    return "; ".join(problems) or None
 
 
 def pull_problem(read: PlanPull | None) -> str | None:

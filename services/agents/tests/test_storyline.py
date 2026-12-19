@@ -23,6 +23,7 @@ from genai_social.agents.reasoning.storyline import (
     next_idea,
     next_turn,
     not_yet_happened,
+    open_season,
     published,
     season_problems,
     seed_state,
@@ -140,12 +141,59 @@ def test_a_season_that_is_refused_is_written_again_once() -> None:
 
 def test_a_season_anyone_could_have_is_written_again_once() -> None:
     elsewhere = SeasonRead(world="a neighbours' dinner", score=2)
-    fakes = setup(EMBODIED, elsewhere)
+    fakes = setup(EMBODIED, elsewhere, SeasonRead(score=5))
     fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
     run_post(fakes)
     first, again = fakes.llm.prompts(SeasonDraft)
     assert EMBODIED.core.niche in first
     assert "another world than what you do (a neighbours' dinner)" in again
+
+
+def test_the_genial_says_what_it_wants_whatever_its_file_leaves_out() -> None:
+    silent = SEASON.model_copy(update={"ambitions": SEASON.ambitions[:1]})
+    [problem] = season_problems(silent, EMBODIED)
+    assert "no ambition for people and city" in problem
+    state = open_season(seed_state(EMBODIED), SEASON, NOW.date())
+    assert [t.title for t in state.side_threads] == [
+        "Be known on your street.",
+        SEASON.second,
+    ]
+
+
+def test_a_season_too_small_to_follow_is_written_again() -> None:
+    small = SeasonRead(score=5, size=2, thin="She only tidies a shelf.")
+    fakes = setup(EMBODIED, small, SeasonRead(score=5))
+    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+    run_post(fakes)
+    assert "She only tidies a shelf." in fakes.llm.prompts(SeasonDraft)[1]
+
+
+def test_two_genials_never_keep_the_same_situation() -> None:
+    fakes = setup(EMBODIED, SeasonRead(score=5, same_as=(1, 7)))
+    other = EMBODIED.model_copy(
+        update={"core": EMBODIED.core.model_copy(update={"id": uuid4()})}
+    )
+
+    async def everyone() -> tuple[Persona, ...]:
+        return (EMBODIED, other)
+
+    store = InMemoryStoryStore()
+    fakes.deps.personas.all = everyone  # type: ignore[method-assign]
+    fakes.deps = replace(fakes.deps, story=store)
+    asyncio.run(store.save_story_state(other.core.id, season_state(other), "t", "t"))
+    run_post(fakes)
+    prompts = fakes.llm.prompts(SeasonDraft)
+    assert len(prompts) == 3  # written twice more at most, then kept
+    assert all(f"{SEASON.topic}: {SEASON.goal}" in p for p in prompts)
+    assert "another genial is living the same situation" in prompts[2]
+
+
+def test_a_season_whose_events_are_all_one_occasion_is_written_again() -> None:
+    weekly = SeasonRead(score=5, occasion="Thursday dinner", on_occasion=4)
+    fakes = setup(EMBODIED, weekly, SeasonRead(score=5))
+    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+    run_post(fakes)
+    assert "4 events turn around 'Thursday dinner'" in fakes.llm.prompts(SeasonDraft)[1]
 
 
 def test_a_season_is_kept_if_its_reader_fails() -> None:
@@ -427,5 +475,5 @@ def test_private_life_goes_on_beside_the_season_as_a_thread() -> None:
     [problem] = season_problems(alone, EMBODIED)
     assert "private life" in problem
     state = season_state(EMBODIED)
-    assert [t.title for t in state.side_threads] == [SEASON.second]
+    assert state.side_threads[-1].title == SEASON.second
     assert f"thread: {SEASON.second}" in link_options(state)

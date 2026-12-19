@@ -152,3 +152,18 @@ Read by hand:
   seat, Henrik's coffee.
 
 Decision: the season's goal is in the genial's niche, checked once by a cheap reader (ADR 0069, amended).
+
+**The owner's two priorities for iteration 5** (ADR 0070), with the season fix of #543:
+
+- Fixation: by hand, Elias's Thursday dinner led 5 of 6 posts in iteration 4 and Ozan's Thursday dinners 4
+  of 6. The cap fired but counted each side of a dinner as another thing. It now counts occasions, and
+  each refusal is in the trace (`balance_cap`).
+- Elias and Ozan had the same core situation. Seasons are now compared, and plans see what the others'
+  posts are about.
+
+A first start of iteration 5 was stopped after two minutes to take these in (USD 0.03).
+
+**The owner's third point for iteration 5** (ADR 0071): a short form must be enough for an ambitious season.
+The season step now works out its own ambitions (work, people, city) before the season. The bench has a
+seventh genial, Noor, with about ten words a field. It is checked with `bench seasons`, then joins the
+finals.

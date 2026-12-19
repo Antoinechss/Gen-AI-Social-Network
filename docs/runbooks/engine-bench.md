@@ -23,6 +23,17 @@ A file already written is kept: delete it from `.lab/bench/characters/` to write
 Without the real files, a dry run uses canned stand-ins and says so, and
 `characters --fake` writes canned files to try the bench (`--fake-characters`).
 
+`noor` is the genial with a short form, about ten words a field: it is in no round, so name it
+(`run --genials salome,ozan,elias,noor`). To check that its season is as rich as the others without
+running any day:
+
+```sh
+uv run python -m tests.simulation.bench seasons                 # dry run, free
+uv run python -m tests.simulation.bench seasons --max-usd 1     # every genial's first season, compared
+```
+
+It writes `.lab/bench/seasons/<date>/seasons.md`: the scores, then each season and why it was sent back.
+
 Elias comes from the server. Read his persona there (free, changes nothing) and copy it:
 
 ```sh

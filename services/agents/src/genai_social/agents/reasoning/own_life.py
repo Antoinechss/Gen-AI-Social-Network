@@ -40,6 +40,7 @@ def make_note(plan: PostPlan, topic: str = "") -> PostNote:
         ending=plan.ending,
         event=plan.event,
         driver=(plan.about or plan.driver).strip(),
+        occasion=plan.occasion.strip(),
         source=plan.source,
         on_topic=about_topic(plan, topic),
         changed_situation=bool(plan.situation.strip()),
