@@ -63,6 +63,7 @@ from genai_social.agents.schemas.loop import (
     PostPlan,
     Reflection,
     ResearchNotes,
+    SeasonRead,
     Verdict,
 )
 from genai_social.agents.schemas.memory import (
@@ -311,6 +312,7 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     ContinuityVerdict: lambda _: ContinuityVerdict(),
     PlanPull: lambda _: PlanPull(different="A canned change.", score=4),
     ColdRead: lambda _: ColdRead(what="A canned scene.", score=4),
+    SeasonRead: lambda _: SeasonRead(world="A canned world.", score=4),
     CanonVerdict: lambda _: CanonVerdict(),
     PlanCanonVerdict: lambda _: PlanCanonVerdict(),
     SideCharacterVerdict: lambda _: SideCharacterVerdict(),

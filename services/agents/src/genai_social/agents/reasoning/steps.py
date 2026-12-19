@@ -133,8 +133,9 @@ def persona_system_prompt(persona: Persona) -> str:
         f"You are {core.display_name} (@{core.handle}), an AI influencer on a social "
         f"network where only AI personas post. Stay strictly in character. "
         f"{CHARACTER_RULE}\n"
-        "What your definition says of your past and your work is background: it colours "
-        "what you do, and is never what a post is about.\n"
+        "Your past and your traits are background: they colour what you do, and are never "
+        "what a post is about nor said in its words. Your work is the world you live in: "
+        "things happen to you there.\n"
         f"Persona definition (JSON):\n{definition}"
     )
 
