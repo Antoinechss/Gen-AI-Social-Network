@@ -363,6 +363,15 @@ class ColdRead(BaseModel):
     score: int = Field(ge=1, le=5, description="How well you get it.")
 
 
+class SeasonRead(BaseModel):
+    """A new season, read against what the genial does (ADR 0069)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    world: str = Field(default="", description="The world its goal is in, 1-6 words.")
+    score: int = Field(ge=1, le=5, description="How much it comes from what they do.")
+
+
 # --- Generate ---
 
 

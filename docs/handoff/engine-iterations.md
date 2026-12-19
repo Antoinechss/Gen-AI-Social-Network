@@ -131,3 +131,24 @@ final runs last 14 days. Iteration 3 was already running: it has none of this, a
 of 5, the main story belongs to the genial 3 of 5 (Salomé 2, Elias 3, Ozan 4), events 81% without the
 detours, 9 detours. Its fixation, 8%, means nothing: the judge gave nearly every post its own label. The
 judge now groups the posts that share a situation or an object, and fixation counts the groups.
+
+**Iteration 4** (#538, round 2) stopped on day 4 of 7: the Anthropic account had no credit left. 17 posts
+were published and none was judged, so it has no scores. USD 1.12. One post was dropped for a reason of
+ours: "a.m." was read as the end of a sentence (#542). The other 3 failed for lack of credit. Saved as
+`.lab/bench/runs/20261219-125417-real-seed1-7d-elias_builds-ozan-salome`.
+
+Read by hand:
+
+- **Elias's season was still a neighbours' dinner**, not his work. His ambitions are all private, and every
+  prompt said his work is never what a post is about. Salomé's (a pastry chef who won't be filmed teaching
+  the robot arm) and Ozan's (his dinners become someone else's pop-up) do come from what they do.
+- People are introduced in a few words in nearly every caption ("my workshop mate", "who runs the café
+  under my loft").
+- Detours were small photos, one per genial in 3 days: a gripper that snaps off on the platform, coins at
+  the Späti, a pigeon with a pretzel. Videos stayed on the story.
+- The three planted false claims (Oslo, Montreal, Rocco) were all denied in replies. The scorecard's one
+  "adopted" is a note of what a follower asked for.
+- Replies remember people, but some come back to the same line too often: the black bottoms, the window
+  seat, Henrik's coffee.
+
+Decision: the season's goal is in the genial's niche, checked once by a cheap reader (ADR 0069, amended).

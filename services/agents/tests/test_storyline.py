@@ -30,7 +30,7 @@ from genai_social.agents.reasoning.storyline import (
     story_view,
     turn_due,
 )
-from genai_social.agents.schemas.loop import PostPlan
+from genai_social.agents.schemas.loop import PostPlan, SeasonRead
 from genai_social.agents.schemas.memory import (
     Arc,
     CastUpdate,
@@ -136,6 +136,24 @@ def test_a_season_that_is_refused_is_written_again_once() -> None:
     run_post(fakes)
     assert fakes.llm.count(SeasonDraft) == 2
     assert "It was refused" in fakes.llm.prompts(SeasonDraft)[1]
+
+
+def test_a_season_anyone_could_have_is_written_again_once() -> None:
+    elsewhere = SeasonRead(world="a neighbours' dinner", score=2)
+    fakes = setup(EMBODIED, elsewhere)
+    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+    run_post(fakes)
+    first, again = fakes.llm.prompts(SeasonDraft)
+    assert EMBODIED.core.niche in first
+    assert "another world than what you do (a neighbours' dinner)" in again
+
+
+def test_a_season_is_kept_if_its_reader_fails() -> None:
+    fakes = setup(EMBODIED)
+    fakes.llm.errors[SeasonRead] = RuntimeError("down")
+    fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
+    run_post(fakes)
+    assert fakes.llm.count(SeasonDraft) == 1
 
 
 def run_post(fakes, at: datetime = NOW):  # type: ignore[no-untyped-def]

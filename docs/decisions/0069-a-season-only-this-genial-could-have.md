@@ -49,5 +49,13 @@ runs judged before this ADR. `judge` scores a saved run again.
 
 ## Alternatives
 
-- **The season's world chosen by code from the character file**: refused. The genial writes its own life.
+- **The season itself chosen by code from the character file**: refused. The genial writes its own life.
 - **A fixed place for the context in each caption**: refused. It would become a tic.
+
+## Amendment, 2026-12-19: the world is what the genial does
+
+Iteration 4 still gave Elias, a product engineer, a season about a neighbours' dinner: his three
+ambitions are private, and the season grew out of them. The season now gets the genial's `niche` as the
+world its goal is in, and private ambitions feed the side thread. A cheap reader (`SeasonRead`) reads
+each new season once and sends it back, once, if someone who does something else could have it. The
+system prompt no longer says that a genial's work is never what a post is about.

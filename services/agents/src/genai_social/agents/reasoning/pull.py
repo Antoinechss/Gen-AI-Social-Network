@@ -1,8 +1,9 @@
-"""Two cheap readers, before anything is paid for (ADR 0068, 0069). One follows the genial:
+"""Cheap readers, before anything is paid for (ADR 0068, 0069). One follows the genial:
 it names what a plan is really about, which is what the balance counts, and whether it would
 wait for the next post. The other has never seen the genial and reads only the words of the
 post. Each can send a text back once; a post is never lost over them, and they say what is
-missing, never what to do instead."""
+missing, never what to do instead. A third reads each new season once: whether its goal is in
+the world of what the genial does."""
 
 import json
 import logging
@@ -10,7 +11,8 @@ from collections.abc import Sequence
 
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.schemas.drafting import PostDraft
-from genai_social.agents.schemas.loop import ColdRead, PlanPull, PostPlan
+from genai_social.agents.schemas.loop import ColdRead, PlanPull, PostPlan, SeasonRead
+from genai_social.agents.schemas.memory import SeasonDraft
 from genai_social.agents.schemas.persona import Persona
 
 logger = logging.getLogger(__name__)
@@ -62,7 +64,8 @@ async def read_plan(
                 "exactly. Then say what is different after this post for the account or for "
                 "someone in it: only what the caption itself shows. A mood, a routine, a "
                 "small mishap or a description changes nothing. Then say what you need to "
-                "know next, if anything. Then the score: 1 = you would never come back for "
+                "know next, if anything. No earlier posts means a new account, which is no "
+                "fault of this one. Then the score: 1 = you would never come back for "
                 "it, 3 = you would read the next one if it was in front of you, 4 = you "
                 "would wait a week for it, 5 = you need to know now.\n"
                 f"{json.dumps(post, ensure_ascii=False)}"
@@ -72,6 +75,48 @@ async def read_plan(
     except Exception:
         logger.warning("plan not read as a follower", exc_info=True)
         return None
+
+
+async def season_problem(
+    deps: PipelineDeps, persona: Persona, draft: SeasonDraft
+) -> str | None:
+    """Why the season isn't this genial's own: a product engineer whose only ambitions were
+    private got a season about a neighbours' dinner, twice. None if it is, or if the reader
+    fails."""
+    season = {
+        "what_they_do": persona.core.niche,
+        "goal": draft.goal,
+        "obstacle": draft.obstacle,
+        "stakes": draft.stakes,
+        "events": [t.what for t in draft.turns],
+        "people": [c.link for c in draft.cast],
+    }
+    try:
+        read = await deps.llm.generate(
+            persona=persona,
+            step="SeasonRead",
+            tier="mid",
+            system=STRANGER,
+            prompt=(
+                "This is the story an account will tell for two weeks, with what the person "
+                "does. Say which world the goal is in. Then the score: 1 = anyone could "
+                "have this goal, whatever they do, 3 = what they do is only where it "
+                "happens, or is named in passing, 4 = the goal, who is against it and most "
+                "events come from what they do, 5 = nobody who does something else could "
+                "have it.\n"
+                f"{json.dumps(season, ensure_ascii=False)}"
+            ),
+            output_type=SeasonRead,
+        )
+    except Exception:
+        logger.warning("season not read", exc_info=True)
+        return None
+    if read.score >= PULL_ENOUGH:
+        return None
+    return (
+        f"the goal is in another world than what you do ({read.world or 'unclear'}): "
+        "someone who does something else could have this season"
+    )
 
 
 def pull_problem(read: PlanPull | None) -> str | None:
