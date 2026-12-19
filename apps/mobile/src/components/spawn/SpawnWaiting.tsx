@@ -41,7 +41,7 @@ export function SpawnWaiting({
       <View style={styles.bottom} pointerEvents="box-none">
         <LinearGradient colors={[colors.scrimClear, colors.scrim]} style={styles.fade} />
         <View style={[styles.shade, { paddingBottom: insets.bottom + space.lg }]}>
-          <GlassSurface radius={radius.lg} strength="regular" style={styles.panel}>
+          <GlassSurface radius={radius.lg} strength="regular" dark style={styles.panel}>
             <Text variant="title" tone={main} style={styles.centered} accessibilityRole="header">
               {setting ? `Setting up ${spawn.name}…` : `Creating ${spawn.name}…`}
             </Text>
