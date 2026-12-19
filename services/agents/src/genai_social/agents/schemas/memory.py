@@ -460,6 +460,34 @@ class Ambition(BaseModel):
     )
 
 
+class SeasonIdea(BaseModel):
+    """A season in two lines, before it is written."""
+
+    model_config = ConfigDict(frozen=True)
+
+    story: str = Field(
+        min_length=1,
+        description="What you go after, who is against you, what goes wrong.",
+    )
+    moment: str = Field(
+        min_length=1, description="Its biggest moment, as a stranger would see it."
+    )
+
+
+class SeasonIdeas(BaseModel):
+    """The seasons a genial could have, before one is picked and written (ADR 0071)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    ambitions: tuple[Ambition, ...] = Field(
+        max_length=len(AMBITION_AREAS),
+        description="First: one for work, one for people, one for your city.",
+    )
+    ideas: tuple[SeasonIdea, ...] = Field(
+        min_length=2, description="Then eight seasons, nothing alike."
+    )
+
+
 class SeasonDraft(BaseModel):
     """A season, as the genial writes it (ADR 0063)."""
 
@@ -469,10 +497,6 @@ class SeasonDraft(BaseModel):
         default=(),
         max_length=len(AMBITION_AREAS),
         description="First: one for work, one for people, one for your city.",
-    )
-    options: tuple[str, ...] = Field(
-        default=(),
-        description="Then five seasons you could have, one line each, nothing alike.",
     )
     title: str = Field(min_length=1, max_length=80, description="Short title.")
     goal: str = Field(

@@ -57,6 +57,8 @@ from genai_social.agents.schemas.loop import (
     EventType,
     Fact,
     GenerationSpec,
+    IdeaMark,
+    IdeasRead,
     MomentEnding,
     MomentKind,
     PlanPull,
@@ -74,6 +76,8 @@ from genai_social.agents.schemas.memory import (
     LifeReview,
     OutlineItem,
     SeasonDraft,
+    SeasonIdea,
+    SeasonIdeas,
     StoryUpdate,
     Thread,
     TurnDraft,
@@ -158,6 +162,35 @@ def _story_update(prompt: str) -> StoryUpdate:
     )
 
 
+def _ambitions(tag: str) -> tuple[Ambition, ...]:
+    return tuple(
+        Ambition(area=area, want=f"An offline {area} {tag}.", cost="A canned loss.")
+        for area in AMBITION_AREAS
+    )
+
+
+def _season_ideas(prompt: str) -> SeasonIdeas:
+    tag = _made_up_words(uuid4().hex[:8])
+    return SeasonIdeas(
+        ambitions=_ambitions(tag),
+        ideas=tuple(
+            SeasonIdea(
+                story=f"Canned idea {n}: win the offline {tag} against Robin.",
+                moment=f"The canned {tag} falls off a stage, number {n}.",
+            )
+            for n in range(1, 9)
+        ),
+    )
+
+
+def _ideas_read(prompt: str) -> IdeasRead:
+    return IdeasRead(
+        marks=tuple(
+            IdeaMark(number=n, own=4, size=4, bold=4, believable=4) for n in range(1, 9)
+        )
+    )
+
+
 def _season(prompt: str) -> SeasonDraft:
     """Three turns of different sorts, in words no other season shares."""
     tag = _made_up_words(uuid4().hex[:8])
@@ -167,10 +200,7 @@ def _season(prompt: str) -> SeasonDraft:
         obstacle="Robin wants it too.",
         stakes="The offline genial loses the canned deadline and Robin's trust.",
         second=f"Sam is hiding {tag} from everyone.",
-        ambitions=tuple(
-            Ambition(area=area, want=f"An offline {area} {tag}.", cost="A canned loss.")
-            for area in AMBITION_AREAS
-        ),
+        ambitions=_ambitions(tag),
         topic=tag,
         cast=(
             CastDraft(name="Robin", link="a neighbour", want="the same", flaw="lies"),
@@ -361,6 +391,8 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     DailyReflection: lambda prompt: _daily_reflection(prompt),
     AudienceNotes: lambda prompt: _audience(prompt),
     SeasonDraft: _season,
+    SeasonIdeas: _season_ideas,
+    IdeasRead: _ideas_read,
     FactsNow: lambda _: FactsNow(),
     StoryUpdate: lambda prompt: _story_update(prompt),
     LifeReview: lambda prompt: LifeReview(

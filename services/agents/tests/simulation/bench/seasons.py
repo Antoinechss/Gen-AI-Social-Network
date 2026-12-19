@@ -180,7 +180,7 @@ def lines(
             f"- {p['name']} ({p['who']}): wants {p['wants']}; {p['flaw']}"
             for p in view["people"]  # type: ignore[attr-defined]
         ]
-        out += [f"- sent back: {reason}" for reason in refused.get(handle, [])]
+        out += [f"- {said}" for said in refused.get(handle, [])]
         if handle in rich:
             names = [p.core.handle for p in personas]
             same = [names[n - 1] for n in rich[handle].same_as if 0 < n <= len(names)]

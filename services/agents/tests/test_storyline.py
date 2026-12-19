@@ -31,12 +31,14 @@ from genai_social.agents.reasoning.storyline import (
     story_view,
     turn_due,
 )
-from genai_social.agents.schemas.loop import PostPlan, SeasonRead
+from genai_social.agents.schemas.loop import IdeaMark, IdeasRead, PostPlan, SeasonRead
 from genai_social.agents.schemas.memory import (
     Arc,
     CastUpdate,
     OutlineItem,
     SeasonDraft,
+    SeasonIdea,
+    SeasonIdeas,
     StoryState,
     StoryUpdate,
     Thread,
@@ -177,13 +179,39 @@ def test_a_season_of_people_talking_is_written_again() -> None:
     assert "wouldn't stop for its events: They only meet in offices." in again
 
 
-def test_a_season_that_is_not_its_own_starts_again_from_another_idea() -> None:
-    fakes = setup(EMBODIED, SeasonRead(score=2), SeasonRead(score=5, size=2))
+def idea(n: int) -> SeasonIdea:
+    return SeasonIdea(story=f"Story number {n}.", moment=f"Moment number {n}.")
+
+
+def mark(n: int, **over: object) -> IdeaMark:
+    marks = {"own": 4, "size": 4, "bold": 3, "believable": 4}
+    return IdeaMark.model_validate({"number": n, **marks, **over})
+
+
+def test_the_best_idea_is_written_and_the_next_one_if_it_is_refused() -> None:
+    ideas = SeasonIdeas(
+        ambitions=SEASON.ambitions, ideas=tuple(idea(n) for n in (1, 2, 3))
+    )
+    marks = IdeasRead(marks=(mark(1), mark(2, bold=5, believable=2), mark(3, bold=4)))
+    fakes = setup(EMBODIED, ideas, marks, SeasonRead(score=2), SeasonRead(score=5))
+    store = InMemoryStoryStore()
+    fakes.deps = replace(fakes.deps, story=store)
+    run_post(fakes)
+    first, again = fakes.llm.prompts(SeasonDraft)
+    assert "Story number 3" in first and "Story number 1" not in first
+    assert "Story number 1" in again and "Story number 3" not in again
+    assert SEASON.goal in again and "Your last try" not in again
+    [said] = [d.reasoning for d in store.trace if d.step == "season_ideas"]
+    assert said is not None and said.index("number 3") < said.index("number 2")
+
+
+def test_a_season_is_written_without_ideas_if_they_fail() -> None:
+    fakes = setup(EMBODIED)
+    fakes.llm.errors[SeasonIdeas] = RuntimeError("down")
     fakes.deps = replace(fakes.deps, story=InMemoryStoryStore())
     run_post(fakes)
-    _, again, mended = fakes.llm.prompts(SeasonDraft)
-    assert "Start again from other options" in again and SEASON.goal in again
-    assert "Your last try" not in again and "Your last try" in mended
+    [prompt] = fakes.llm.prompts(SeasonDraft)
+    assert "The idea to write" not in prompt
 
 
 def test_the_best_season_is_kept_not_the_last() -> None:
