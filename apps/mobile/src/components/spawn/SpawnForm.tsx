@@ -16,10 +16,17 @@ import { euro, SPAWN_TICKET } from '@/lib/plans';
 import { saveDraft } from '@/lib/spawn/draftStore';
 import { pickExamples } from '@/lib/spawn/examples';
 import { loadCities, searchCities } from '@/lib/spawn/cities';
+import {
+  applyVision,
+  visionAvailable,
+  type VisionField,
+  type VisionResult,
+} from '@/lib/spawn/vision';
 import { colors, radius, space, touchTarget } from '@/theme';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
 
 import { Checkbox, Field } from './Field';
+import { VisionRecorder } from './VisionRecorder';
 
 export const SAVE_DELAY_MS = 400;
 
@@ -52,8 +59,29 @@ export function SpawnForm({
     const timer = setTimeout(() => void saveDraft(draft).catch(() => undefined), SAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [draft]);
+  // What the marked fields held before the voice filled them; gone if the screen is left.
+  const [before, setBefore] = useState<Partial<SpawnDraft>>({});
+  const without = (current: SpawnDraft, key: keyof SpawnDraft) =>
+    current.unreviewed?.filter((field) => field !== key);
+  // Writing in a field is reviewing it.
   const set = <K extends keyof SpawnDraft>(key: K, value: SpawnDraft[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
+    setDraft((current) => ({ ...current, [key]: value, unreviewed: without(current, key) }));
+  const heard = (result: VisionResult) => {
+    const { draft: filled, previous } = applyVision(draft, result);
+    setDraft(filled);
+    setBefore((current) => ({ ...current, ...previous }));
+  };
+  const keep = (key: VisionField) =>
+    setDraft((current) => ({ ...current, unreviewed: without(current, key) }));
+  /** The highlight of a field the voice filled, with what can be done about it. */
+  const fresh = (key: VisionField) => {
+    if (!draft.unreviewed?.includes(key)) return undefined;
+    const old = before[key];
+    return {
+      onKeep: () => keep(key),
+      onUndo: old === undefined ? undefined : () => set(key, old),
+    };
+  };
   const problem = firstProblem(draft);
   // Said under the field once something is typed; not said again under the button.
   const ageHint = draft.age.trim() === '' ? null : ageProblem(draft);
@@ -68,7 +96,19 @@ export function SpawnForm({
           Unleash your creative self
         </Text>
 
-        <Field label="Name" counter={`${draft.name.length}/${LIMITS.nameMax}`}>
+        {visionAvailable() ? (
+          <VisionRecorder
+            onHeard={heard}
+            marked={draft.unreviewed?.length ?? 0}
+            onKeepAll={() => setDraft((current) => ({ ...current, unreviewed: [] }))}
+          />
+        ) : null}
+
+        <Field
+          label="Name"
+          fresh={fresh('name')}
+          counter={`${draft.name.length}/${LIMITS.nameMax}`}
+        >
           <TextField
             value={draft.name}
             onChangeText={(value) => set('name', value)}
@@ -79,7 +119,7 @@ export function SpawnForm({
           />
         </Field>
 
-        <Field label="Age" hint={ageHint ?? undefined}>
+        <Field label="Age" fresh={fresh('age')} hint={ageHint ?? undefined}>
           <TextField
             value={draft.age}
             onChangeText={(value) => set('age', value.replace(/[^0-9]/g, ''))}
@@ -90,7 +130,7 @@ export function SpawnForm({
           />
         </Field>
 
-        <Field label="Gender">
+        <Field label="Gender" fresh={fresh('gender')}>
           <View style={styles.genders} accessibilityRole="radiogroup">
             {GENDERS.map((gender) => (
               <Button
@@ -105,7 +145,11 @@ export function SpawnForm({
           </View>
         </Field>
 
-        <Field label="Look" counter={`${draft.look.length}/${LIMITS.textMax}`}>
+        <Field
+          label="Look"
+          fresh={fresh('look')}
+          counter={`${draft.look.length}/${LIMITS.textMax}`}
+        >
           <TextField
             style={styles.paragraph}
             value={draft.look}
@@ -117,7 +161,11 @@ export function SpawnForm({
           />
         </Field>
 
-        <Field label="Personality" counter={`${draft.personality.length}/${LIMITS.personalityMax}`}>
+        <Field
+          label="Personality"
+          fresh={fresh('personality')}
+          counter={`${draft.personality.length}/${LIMITS.personalityMax}`}
+        >
           <TextField
             style={styles.paragraph}
             value={draft.personality}
@@ -129,7 +177,7 @@ export function SpawnForm({
           />
         </Field>
 
-        <Field label="Voice">
+        <Field label="Voice" fresh={fresh('voice')}>
           <TextField
             value={draft.voice}
             onChangeText={(value) => set('voice', value)}
@@ -139,7 +187,11 @@ export function SpawnForm({
           />
         </Field>
 
-        <Field label="Story start" counter={`${draft.story.length}/${LIMITS.textMax}`}>
+        <Field
+          label="Story start"
+          fresh={fresh('story')}
+          counter={`${draft.story.length}/${LIMITS.textMax}`}
+        >
           <TextField
             style={styles.paragraph}
             value={draft.story}
@@ -151,7 +203,7 @@ export function SpawnForm({
           />
         </Field>
 
-        <Field label="Home city">
+        <Field label="Home city" fresh={fresh('city')}>
           <CityPicker value={draft.city} onChange={(city) => set('city', city)} />
         </Field>
 
