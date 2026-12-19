@@ -10,5 +10,5 @@ bundled (restart Metro with `npm start -- --clear` if a new file doesn't appear)
   1280 px wide (wide), as WebP.
 - 12 or more avoids showing the same picture twice at once.
 - Named `<theme>-<nn>-<format>.webp`, for people; the app doesn't read the names.
-- Nothing with readable text, a logo, a look-alike of a real person, a face that reads as a
-  child, the same face twice, or broken hands or paws.
+- No logos or brand marks. Watch for readable text, look-alikes of real people, faces that
+  read as children, the same face twice and broken hands or paws; the owner has the last word.
