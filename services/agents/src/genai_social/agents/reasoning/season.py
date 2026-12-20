@@ -6,6 +6,7 @@ of that time comes from it."""
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Sequence
 from datetime import date
 
@@ -204,13 +205,14 @@ def season_data(
 
 async def _others_seasons(
     deps: PipelineDeps, persona: Persona, state: StoryState
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """First names of the other genials and of the people in their stories (the same few
-    came back in every one: only asked for, never a reason to refuse), and what their
-    seasons are about. Never fails the season."""
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    """First names of the other genials, posted yet or not (nobody in a story has one);
+    of the people in their stories (the same few came back in every one: only asked for,
+    never a reason to refuse); and what their seasons are about. Never fails the season."""
     if deps.story is None:
-        return (), ()
+        return (), (), ()
     mine = {p.name.split()[0].casefold() for p in state.cast if p.name.split()}
+    genials: dict[str, str] = {}
     names: dict[str, str] = {}
     seasons: list[tuple[date, str]] = []
     try:
@@ -218,7 +220,7 @@ async def _others_seasons(
             if other.core.id == persona.core.id:
                 continue
             if own := other.core.display_name.split()[:1]:
-                names.setdefault(own[0].casefold(), own[0])  # posted yet or not
+                genials.setdefault(own[0].casefold(), own[0])
             version = await deps.story.story_state(other.core.id)
             if version is None:
                 continue
@@ -234,9 +236,11 @@ async def _others_seasons(
     except Exception:
         logger.warning("season written without the others'", exc_info=True)
     seasons.sort(key=lambda s: s[0], reverse=True)
-    return tuple(names.values())[:OTHERS_NAMES], tuple(a for _, a in seasons)[
-        :OTHERS_SEASONS
-    ]
+    return (
+        tuple(genials.values()),
+        tuple(names.values())[:OTHERS_NAMES],
+        tuple(a for _, a in seasons)[:OTHERS_SEASONS],
+    )
 
 
 async def find_ideas(
@@ -305,15 +309,28 @@ def made_up(draft: SeasonDraft, sources: str) -> tuple[str, ...]:
     return accepted_kin(" . ".join(said), sources)
 
 
+def genials_in(draft: SeasonDraft, taken: Sequence[str]) -> tuple[str, ...]:
+    """The other genials a season gives a part to, in its cast or only in its text."""
+    said = " . ".join(
+        [draft.goal, draft.obstacle, draft.stakes, draft.second, *draft.episodes]
+        + [t.what for t in draft.turns]
+        + [c.name for c in draft.cast]
+    )
+    return tuple(n for n in taken if re.search(rf"\b{re.escape(n)}\b", said))
+
+
 async def write_season(
     deps: PipelineDeps, persona: Persona, state: StoryState, today: date
 ) -> StoryState:
     """The story with its new season: one try was a lottery (the same genial went from 2.0
     to 3.6 out of 5), so the genial writes three, from its three best ideas, and the judge
     keeps the strongest. One that gives it a family or a past it doesn't have is out. If all
-    three do, the strongest is mended, and never kept as long as it names that family."""
-    taken = (await look_around(deps, persona, deps.clock())).names
-    names, others = await _others_seasons(deps, persona, state)
+    three do, the strongest is mended, and never kept as long as it names that family. One
+    that gives a part to another genial is mended too: the posts can't show them, so the
+    story would change its rival halfway."""
+    genials, names, others = await _others_seasons(deps, persona, state)
+    seen = (await look_around(deps, persona, deps.clock())).names
+    taken = tuple(dict.fromkeys((*genials, *seen)))
     data = season_data(persona, state, today, (*taken, *names), others)
     sources = own_past(persona, state)
     ambitions, ideas = await find_ideas(deps, persona, data, others, sources)
@@ -371,13 +388,22 @@ async def write_season(
     best = ranked[0]
     idea, draft = tries[best - 1]
     wrong = family(best)
+    played = genials_in(draft, taken)
     for _ in range(MENDS):
-        if not wrong:
+        if not wrong and not played:
             break
-        reason = (
-            f"{', '.join(wrong)}: your file doesn't say it. You have no such relative and "
-            "no such past. Everyone new comes into your life now"
-        )
+        reasons = []
+        if wrong:
+            reasons.append(
+                f"{', '.join(wrong)}: your file doesn't say it. You have no such relative "
+                "and no such past. Everyone new comes into your life now"
+            )
+        if played:
+            reasons.append(
+                f"{', '.join(played)} is another genial's name: give that person another "
+                "name everywhere"
+            )
+        reason = ". ".join(reasons)
         await record_failure(
             deps, persona.core.id, SEASON_STEP, reason, model="frontier"
         )
@@ -387,6 +413,7 @@ async def write_season(
             "Change only that, and keep the rest as bold.",
         )
         wrong = made_up(draft, sources)
+        played = genials_in(draft, taken)
     if wrong:
         raise ValueError(f"the season invents a family: {', '.join(wrong)}")
     return open_season(state, draft, today)

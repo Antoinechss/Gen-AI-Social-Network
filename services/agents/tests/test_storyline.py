@@ -295,6 +295,36 @@ def test_two_genials_never_keep_the_same_situation() -> None:
     assert mine and mine.state.main_arc and mine.state.main_arc.title == "Try 2"
 
 
+def test_a_season_gives_no_part_to_another_genial_even_one_that_never_posted() -> None:
+    core = EMBODIED.core.model_copy(update={"id": uuid4(), "display_name": "Nia Costa"})
+    other = EMBODIED.model_copy(update={"core": core})
+
+    async def everyone() -> tuple[Persona, ...]:
+        return (EMBODIED, other)
+
+    rival = {"obstacle": "Nia, the other cook, wants the same flat."}
+    fakes = setup(EMBODIED, *tries(rival, rival, rival), SEASON)
+    fakes.deps.personas.all = everyone  # type: ignore[method-assign]
+    title, _ = season_kept(fakes)
+    prompts = fakes.llm.prompts(SeasonDraft)
+    assert title == SEASON.title and len(prompts) == 4
+    assert "Nia is another genial's name" in prompts[3]
+
+
+def test_a_name_that_stays_never_costs_the_season() -> None:
+    core = EMBODIED.core.model_copy(update={"id": uuid4(), "display_name": "Nia Costa"})
+    other = EMBODIED.model_copy(update={"core": core})
+
+    async def everyone() -> tuple[Persona, ...]:
+        return (EMBODIED, other)
+
+    rival = {"obstacle": "Nia, the other cook, wants the same flat."}
+    fakes = setup(EMBODIED, *tries(*[rival] * 5))
+    fakes.deps.personas.all = everyone  # type: ignore[method-assign]
+    title, _ = season_kept(fakes)  # the plan's own check still keeps the genial out
+    assert title == "Try 5" and fakes.llm.count(SeasonDraft) == 5
+
+
 def test_one_occasion_or_another_genials_story_costs_marks() -> None:
     whole = SeasonRead(score=4, bold=4, size=4)
     weekly = whole.model_copy(update={"occasion": "Thursday", "on_occasion": 4})
