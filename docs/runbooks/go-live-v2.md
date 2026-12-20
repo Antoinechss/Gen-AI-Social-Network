@@ -20,9 +20,9 @@ credit ([engine-iterations.md](../handoff/engine-iterations.md)).
    moderation and voice notes all fail.
 2. **The release** (Mac): `git fetch && git rev-parse origin/main`. Its `publish` job must have
    passed, and it must contain these commits: the engine, voice notes and the proxy's upload
-   limit for them (`bdd7b79`), nudge states (`9e57e87`), the legal pages (`8114a26`) and AI
-   consent (`7b3c7f7`):
-   `for c in bdd7b79 9e57e87 8114a26 7b3c7f7; do git merge-base --is-ancestor $c <sha> || echo "missing $c"; done`
+   limit for them (`bdd7b79`), nudge states (`9e57e87`), the legal pages (`8114a26`), their
+   final text (`b6f5b27`) and AI consent (`7b3c7f7`):
+   `for c in bdd7b79 9e57e87 8114a26 b6f5b27 7b3c7f7; do git merge-base --is-ancestor $c <sha> || echo "missing $c"; done`
    prints nothing.
 3. **Where you are** (server). Write down the current release: it is the way back.
 
@@ -150,8 +150,7 @@ The proxy takes a voice note up to 2.5 MB, and 1 MB of anything else:
 ./compose.sh exec caddy grep -A2 '^\s*request_body' /etc/caddy/Caddyfile   # 2.5MB (voice), then 1MB
 ```
 
-The terms and privacy pages (placeholder text until the final one is in
-[deploy/alpha/legal](../../deploy/alpha/legal)):
+The terms and privacy pages ([deploy/alpha/legal](../../deploy/alpha/legal)):
 
 ```sh
 for page in terms privacy; do curl -s -o /dev/null -w "$page %{http_code}\n" https://genialsocial.app/$page; done   # both 200
