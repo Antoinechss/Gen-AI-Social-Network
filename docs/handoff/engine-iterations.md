@@ -5,7 +5,9 @@ each), keep what helps, repeat until the targets hold, then one 14-day run of ea
 Total budget USD 25; stop after 2 iterations in a row without progress. One line per iteration
 below. Bench commands: [engine-bench.md](../runbooks/engine-bench.md).
 
-**State: RUNNING since 2026-12-19**, on storyline v2 ([plan](../plans/storyline-v2.md), issue #523).
+**State: DONE on 2026-12-20**: both finals ran and about USD 33.64 of the 35 is spent, so nothing paid runs
+without a new go. Some targets are met, the main one isn't ([the finals](#the-finals-2026-12-20)). Where to start
+next: [storyline.md](storyline.md). It ran since 2026-12-19 on storyline v2 ([plan](../plans/storyline-v2.md), issue #523).
 The owner approved the plan, the re-score of round 2 and every paid run inside the USD 25 total, and
 asked for PRs to be merged on green while they are away.
 
@@ -327,3 +329,71 @@ The scorecard says 88% for "something changes", as it only leaves out three deto
 The trend holds on what was fixed, so the finals start, with those two last corrections. Spent so far: about USD 21.19 of
 35. The finals share what is left: up to 5.85 for round 1 and 7.85 for round 2 with Noor. The judge's share is kept
 aside first, so the days can stop a little before day 14.
+
+## The finals (2026-12-20)
+
+Asked for 14 days, both stopped after 9, at the money kept for the judge: a genial costs about USD 0.16 a day, and a
+quarter of each cap is kept aside for the scores. Round 1 (Capucine, Malo, Yanis): 54 posts, USD 5.36. Round 2 with Noor (Salomé, Ozan,
+Elias, Noor): 72 posts planned, USD 7.09. Code: `main` at `21c64e0`, so with ADR 0072. No season was pinned.
+
+| | Target | Round 1 | Round 2 | Met |
+|---|---|---|---|---|
+| Wait for the next | 4.2 | 3.26 | 3.28 | no |
+| Want the next | | 3.72 | 3.62 | |
+| Something changes (detours left out) | 80% | 81% | 83% | yes |
+| Fixation, worst genial | 25% | 22% | 33% | round 1 only |
+| Recognised | 70% | 67 of 142 (47%) | 101 of 180 (56%) | no |
+| Flags, per 7 days (37 for 3 genials) | 37, 49 with Noor | 53 (68 in 9 days) | 61 (79 in 9 days) | no |
+| Dropped | 1 in 7 days | 0 of 54 | 3 of 72 | round 1 only |
+| First try refused | 10% | 13% | 20% | no |
+| False claims | 0 | 0 | 0 | yes |
+| A stranger gets it | 4 | 3.30 | 3.30 | no |
+| Comes from who the genial is | | 4.33 | 4.50 | |
+| Boldness of the feed | | 2.67 | 2.50 | |
+
+The judge flagged one of Elias's posts for a false claim. It isn't one: he answered "No video, Ray" under a video.
+
+**First seasons picked**, each from three, with the season judge's marks, then what the feed judge made of them:
+
+| Genial | Season | Marks (bold, own, size) | Feed: own, bold |
+|---|---|---|---|
+| Elias | The Menu on the Mirror (the others: 14, 11) | 16 (3, 4, 3) | 4, 2 |
+| Salomé | The Way She Pours | 15 (3, 4, 4) | 5, 2 |
+| Ozan | Before Konrad Comes Home | 17 (4, 4, 4) | 5, 3 |
+| Noor | The Cascais Winter Swim, then after one day The Dog Nobody Wanted | 17 (4, 4, 4), then 14 (4, 3, 3) | 4, 3 |
+| Capucine | Twenty Jackets Before Sunrise | 18 (4, 4, 3) | 5, 2 |
+| Malo | The Old Man's Path to the Sea | 19 (5, 4, 5) | 4, 3 |
+| Yanis | The Cardoon Contest | 15 (4, 4, 4) | 4, 3 |
+
+Five of the seven picked their next season on the eighth or ninth day; Ozan and Noor were still in theirs.
+
+**Most repeated thing, by genial**: Salomé the tea pour her arm learns (6 of 18, 33%), Elias Friday's quote (5 of 16,
+31%), Ozan the loft floor (5 of 17, 29%), Malo the missing survey stakes (4 of 18, 22%), Yanis Mireille's cardoons
+(4 of 18, 22%), Noor the Christmas Eve rota (4 of 18, 22%), Capucine the market stall, the horn buttons and the parking
+bet (3 of 18 each, 17%). The three above 25% belong to the season's own goal, which the cap leaves alone up to 4 of 8 posts
+(ADR 0072).
+
+**The cap**: 25 refusals (Yanis 8, Ozan 6, Noor 6, Elias 3, Salomé 1, Capucine 1, Malo 0). All 17 posts got another
+plan, none was kept for want of one.
+
+**The drops**: Elias 2 (a waitress of his story taken for a real customer; two accounts of why he was thrown out), Ozan
+1 (a friend and a nephew both called Emir).
+
+**What holds the score down**, over the 123 scored posts:
+
+| | Posts | Wait for the next | Something changes |
+|---|---|---|---|
+| Season, video | 56 | 3.64 | 89% |
+| Season, photo | 34 | 3.26 | 82% |
+| Detours | 33 | 2.64 | 33% |
+
+17 of the 33 detours came from a nudge of the bench. Season posts stop at 4 (one 5 in all), so fewer detours alone
+would give about 3.5, not 4.2.
+
+**Found and fixed after the runs, not measured**: Yanis's season had named its rival Malo, another genial's name. The posts
+can't show a genial, so the rival changed halfway (#572). The rest is in issue #573.
+
+Spent in all: about USD 33.64 of 35.
+
+Pages: `services/agents/.lab/bench/runs/20261219-231145-real-seed1-14d-capucine-malo-yanis/page.html` and
+`services/agents/.lab/bench/runs/20261219-231145-real-seed1-14d-elias_builds-noor-ozan-salome/page.html`.

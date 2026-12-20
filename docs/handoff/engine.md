@@ -2,6 +2,8 @@
 
 For a new engine session (`services/agents`, `services/api`, contracts); the app is the Aesthetics session's ([aesthetics.md](aesthetics.md)). Read both `CLAUDE.md` files first. Checked against `main` at `0d5e939`; **UNVERIFIED** marks the rest.
 
+**Since 2026-12-19:** the story engine was rebuilt; its state, results and next steps are in [storyline.md](storyline.md). Where the two differ, that one is right.
+
 **Since 2026-12-18:** the engine bench, round 1, the joint video test, music energy and the meetings plan are in [engine-bench.md](engine-bench.md).
 
 ## 1. State today
