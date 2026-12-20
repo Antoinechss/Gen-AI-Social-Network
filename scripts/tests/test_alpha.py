@@ -147,6 +147,13 @@ class LegalPages(unittest.TestCase):
             self.assertNotRegex(html.lower(), r"<script|<iframe|<form| on\w+=")
             self.assertIn("background: #fff; color: #000;", html, page)
 
+    def test_each_page_holds_its_parts_of_the_legal_text(self) -> None:
+        folder = ROOT / "deploy" / "alpha" / "legal"
+        for page, parts in (("terms", ["I", "II"]), ("privacy", ["III"])):
+            html = (folder / f"{page}.html").read_text()
+            self.assertEqual(re.findall(r"<h2>Part (I+)\. ", html), parts, page)
+            self.assertNotIn("Placeholder", html, page)
+
 
 @unittest.skipUnless(HAS_COMPOSE, "Docker Compose isn't available")
 class Compose(unittest.TestCase):
