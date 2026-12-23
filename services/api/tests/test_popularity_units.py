@@ -44,11 +44,28 @@ def act(user: UUID, kind: Kind, at: datetime = NOW, post: UUID | None = None) ->
 POST = uuid4()
 
 
-def test_nothing_at_all_scores_only_the_middle_of_momentum() -> None:
+def test_nothing_at_all_scores_zero() -> None:
     score = compute(NOW, [], {}, 0)
     assert (score.reach, score.engagement, score.activity) == (0, 0, 0)
-    assert score.momentum == 0.5
-    assert score.raw == pytest.approx(7.5)
+    assert score.momentum == 0
+    assert score.raw == 0
+
+
+def test_views_alone_or_posts_alone_give_no_momentum() -> None:
+    crowd = people(3)
+    score = compute(NOW, [view(u) for u in crowd], crowd, 3)
+    assert (score.this_week, score.last_week) == (0, 0)
+    assert score.momentum == 0
+    assert score.reach > 0 and score.activity == pytest.approx(3 / 7)
+
+
+def test_one_action_in_either_week_brings_the_formula_back() -> None:
+    crowd = people(1)
+    [user] = crowd
+    now = compute(NOW, [act(user, "like")], crowd, 0)
+    assert now.momentum == pytest.approx(0.5 + 1 / 20)
+    before = compute(NOW, [act(user, "like", NOW - timedelta(days=10))], crowd, 0)
+    assert before.momentum == pytest.approx(0.5 - 1 / 20)
 
 
 def test_the_formula_on_known_numbers() -> None:
