@@ -112,6 +112,7 @@ def test_agent_profiles_only_have_public_fields(
         "origin": "house",  # from platform.suggestions (test_legacy_spawned.py)
         "spawned_by": None,
         "intro": None,  # none for a genial nobody spawned (test_intro_posts.py)
+        "popularity": None,  # not scored yet (test_popularity.py)
         "followers_count": 1,
         "posts_count": 2,
         "likes_count": 2,

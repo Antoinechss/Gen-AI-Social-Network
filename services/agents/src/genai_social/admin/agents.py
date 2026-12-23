@@ -42,7 +42,7 @@ from genai_social.db.agent_tables import (
     RelationshipRow,
     StoryStateRow,
 )
-from genai_social.db.api_tables import UserRow
+from genai_social.db.api_tables import GenialScoreRow, UserRow
 from genai_social.db.engine import Sessions
 from genai_social.db.entitlements import PostgresEntitlements
 from genai_social.db.platform import PostgresPlatformClient
@@ -185,6 +185,8 @@ class Memory:
     failed_checks: dict[str, int] = field(default_factory=dict)
     """Failed consistency checks in the last 30 days, by name."""
     grants: Grants | None = None
+    popularity: GenialScoreRow | None = None
+    """Its latest popularity score, with the parts and what was left out (ADR 0073)."""
 
     @property
     def side_characters(self) -> list[RelationshipRow]:
@@ -466,8 +468,15 @@ class PostgresAgentStore:
                 else None
             )
             grants = await self._grants(persona, owner)
+            popularity = await session.scalar(
+                select(GenialScoreRow)
+                .where(GenialScoreRow.persona_id == mine)
+                .order_by(GenialScoreRow.hour.desc())
+                .limit(1)
+            )
             return Memory(
                 grants=grants,
+                popularity=popularity,
                 failed_checks={step: count for step, count in failed},
                 pause=pause,
                 agent=_line(persona, pause is not None),

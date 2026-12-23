@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import SecretStr
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import delete, exists, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +30,7 @@ from platform_api.queries.comments import erase_comments, public_user
 from platform_api.restrictions import is_banned
 from platform_api.security import Identity, new_refresh_token, refresh_token_hash
 from platform_api.tables import (
+    AccountDeviceRow,
     CommentLikeRow,
     CommentRow,
     DeviceRow,
@@ -275,10 +276,31 @@ async def _attach_events(
     )
 
 
+async def _remember_device(
+    session: AsyncSession, device_id: UUID | None, user_id: UUID
+) -> None:
+    """Which device the account signs in on: the popularity score leaves out accounts seen
+    on a genial's owner's devices (ADR 0073)."""
+    if device_id is None:
+        return
+    # Only a device we know: a sign-in never fails on this.
+    known = select(literal(user_id), DeviceRow.id).where(DeviceRow.id == device_id)
+    statement = insert(AccountDeviceRow).from_select(
+        [AccountDeviceRow.user_id, AccountDeviceRow.device_id], known
+    )
+    await session.execute(
+        statement.on_conflict_do_update(
+            index_elements=[AccountDeviceRow.user_id, AccountDeviceRow.device_id],
+            set_={"last_seen_at": func.now()},
+        )
+    )
+
+
 async def _sign_in(
     services: Services, session: AsyncSession, user: UserRow, device_id: UUID | None
 ) -> schemas.UserSession:
     await _attach_history(session, device_id, user.id)
+    await _remember_device(session, device_id, user.id)
     tokens = await _open_session(services, session, Identity("user", user.id))
     return schemas.UserSession(tokens=tokens, user=public_user(user))
 

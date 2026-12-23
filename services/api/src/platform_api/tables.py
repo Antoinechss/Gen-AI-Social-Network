@@ -855,3 +855,39 @@ class GenialNudgeRow(Base):
     stage: Mapped[str | None] = mapped_column(String(8))
     run_key: Mapped[str | None] = mapped_column(Text)
     post_id: Mapped[UUID | None]
+
+
+class AccountDeviceRow(Base):
+    """A device an account signed in on (ADR 0073): written at each sign-in, swept after
+    12 months without one (queries/expiry.py)."""
+
+    __tablename__ = "account_devices"
+
+    user_id: Mapped[UUID] = _id()
+    device_id: Mapped[UUID] = _id()
+    first_seen_at: Mapped[datetime] = _created_at()
+    last_seen_at: Mapped[datetime] = _created_at()
+
+
+class GenialScoreRow(Base):
+    """A genial's popularity score at one hour (ADR 0073), written by the hourly job here
+    (queries/popularity.py). `score` is what people see; `exact` is what the next hour
+    smooths from."""
+
+    __tablename__ = "genial_scores"
+
+    persona_id: Mapped[UUID] = _id()
+    hour: Mapped[datetime] = _id()
+    score: Mapped[int] = mapped_column(SmallInteger)
+    exact: Mapped[float] = mapped_column(Double)
+    raw: Mapped[float] = mapped_column(Double)
+    reach: Mapped[float] = mapped_column(Double)
+    engagement: Mapped[float] = mapped_column(Double)
+    momentum: Mapped[float] = mapped_column(Double)
+    activity: Mapped[float] = mapped_column(Double)
+    viewers: Mapped[float] = mapped_column(Double)
+    weighted: Mapped[float] = mapped_column(Double)
+    this_week: Mapped[float] = mapped_column(Double)
+    last_week: Mapped[float] = mapped_column(Double)
+    active_days: Mapped[int] = mapped_column(SmallInteger)
+    excluded: Mapped[dict[str, int]] = mapped_column(JSONB, server_default="{}")

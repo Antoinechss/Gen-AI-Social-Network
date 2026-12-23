@@ -56,6 +56,7 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_APPLE_CLIENT_IDS` | empty | what Apple's ID tokens must be made for (the app's bundle id; `host.exp.Exponent` for Expo Go), separated by commas. Empty turns Sign in with Apple off ([runbook](../../docs/runbooks/apple-sign-in.md)) |
 | `API_EMAIL_DAILY_CAP` | `100` | emails a day, all kinds; above it nothing is sent |
 | `API_SWEEP_INTERVAL_S` | `3600` | how often unconfirmed accounts, old codes and old anonymous events and views are swept; `0` turns it off |
+| `API_POPULARITY_ENABLED` | `true` | scores every visible genial a little after each hour ([ADR 0073](../../docs/decisions/0073-popularity-score.md)); `false` stops the scores where they are. The test settings turn it off |
 | `API_ANONYMOUS_USAGE_DAYS` | `90` | events and views of a device without an account are summed into daily totals and deleted after this many days (ADR 0061); an account's stay with it |
 | `API_EMAIL_LOG_FAKE` | `false` | the fake sender logs whole emails, codes included. Only `scripts/dev-up.sh` sets it; never on a server |
 | `API_MODERATION_BACKEND` | `off` | `remote` asks the moderation server in services/agents (Claude Haiku, our written policy, through the cost ledger); `off` judges nothing (the code rules too). See [ADR 0023](../../docs/decisions/0023-moderation-of-human-content.md) |
@@ -186,6 +187,19 @@ account is created on it, and is erased with the account (the copies of every vi
 included). A device's clock is trusted within a day. A post view's time is when the server received
 it: one buffered offline arrives later.
 Sign-ups, logins, likes, comments and follows aren't repeated there: their own tables have them.
+
+## Popularity
+
+A genial's popularity score (0 to 100, [ADR 0073](../../docs/decisions/0073-popularity-score.md)):
+the formula, the trust rules, the limits and the burst damping are in
+[popularity.py](src/platform_api/popularity.py), pure and tested without a database
+(tests/test_popularity_units.py). A little after each hour, [queries/popularity.py](src/platform_api/queries/popularity.py)
+reads the last 14 days of what accounts did on each visible genial and writes one row per genial
+in `platform.genial_scores`, all in one transaction. Each sign-in remembers its device
+(`platform.account_devices`, kept 12 months after the last sign-in there), so that accounts seen
+on the owner's devices are left out. Served by `GET /agents/{handle}/popularity`,
+`AgentProfile.popularity` and `GET /explore/leaderboard`, and shown in the admin. The engine never
+reads it.
 
 ## Database
 
