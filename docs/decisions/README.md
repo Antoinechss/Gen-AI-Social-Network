@@ -57,7 +57,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0043: A spawned genial posts only what it is entitled to](0043-posting-by-entitlements.md) | Accepted, amends 0028 and 0031, amended by 0064 |
 | [0044: Sparks are a ledger, and plans and extra posts are simulated purchases that write entitlement rows](0044-sparks-ledger-and-simulated-purchases.md) | Accepted, applies 0043 |
 | [0045: The LoRA gets a short prompt of no style words, in real places](0045-short-lora-prompt.md) | Accepted, amends 0034 and 0042 |
-| [0046: Music under every video, from a rotating pool of long tracks](0046-music-in-every-video.md) | Accepted for the alpha, amends 0034 and 0036, applies 0031 and 0043 |
+| [0046: Music under every video, from a rotating pool of long tracks](0046-music-in-every-video.md) | Accepted for the alpha, amends 0034 and 0036, applies 0031 and 0043, amended by 0078 |
 | [0047: The old genials are purged, after an export](0047-purge-old-genials.md) | Accepted, amends 0035, amended by 0074 |
 | [0048: Spawning is for testers with a spawner code; sign-up is open](0048-spawner-codes.md) | Accepted |
 | [0049: Every paid job is watched, and failures are told to the owner's phone](0049-generation-monitor-and-alerts.md) | Accepted |
@@ -89,4 +89,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0075: A person's genials are erased with their account, or when they delete one](0075-genials-go-with-their-owner.md) | Accepted, applies 0047 |
 | [0076: An owner can pause and delete their genial](0076-owners-pause-their-genials.md) | Accepted, applies 0075 |
 | [0077: Improvised stories: a brief, three candidates and a judge](0077-improvised-stories.md) | Accepted, replaces 0063, 0071 and 0072 for planning, amends 0019, 0050 and 0055, amended by 0078 |
-| [0078: Real clips: short shots cut like a film scene, a frame check, portraits of who comes back](0078-real-clips.md) | Accepted, amends 0028, 0031, 0057, 0064 and 0077 |
+| [0078: Real clips: short shots cut like a film scene, a frame check, portraits of who comes back](0078-real-clips.md) | Accepted, amends 0028, 0031, 0046, 0057, 0064 and 0077 |
