@@ -1,6 +1,6 @@
 # 0047: The old genials are purged, after an export
 
-- **Status:** Accepted (the owner's decision of 2026-12-14), amends 0035
+- **Status:** Accepted (the owner's decision of 2026-12-14), amends 0035, amended by 0074
 - **Date:** 2026-12-14
 - **Source:** issue #359 (the owner's request)
 

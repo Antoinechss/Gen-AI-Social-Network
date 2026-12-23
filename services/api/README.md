@@ -55,8 +55,12 @@ From the environment or, failing that, `services/api/.env` (gitignored; start fr
 | `API_REQUIRE_CONFIRMED_EMAIL` | `true` (the alpha's compose file: `false` until you turn it on) | an account made after confirmation came must confirm its email to comment, nudge or spawn (`403 email_not_confirmed`), and is erased after `API_UNCONFIRMED_TTL_HOURS` (48) if it doesn't. Accounts from before are never refused or erased. `false` turns both off |
 | `API_APPLE_CLIENT_IDS` | empty | what Apple's ID tokens must be made for (the app's bundle id; `host.exp.Exponent` for Expo Go), separated by commas. Empty turns Sign in with Apple off ([runbook](../../docs/runbooks/apple-sign-in.md)) |
 | `API_EMAIL_DAILY_CAP` | `100` | emails a day, all kinds; above it nothing is sent |
+<<<<<<< HEAD
+| `API_SWEEP_INTERVAL_S` | `3600` | how often unconfirmed accounts, old codes, old anonymous events and views, and moderation records a year after their decision ([ADR 0074](../../docs/decisions/0074-moderation-records-kept-a-year.md)) are swept; `0` turns it off |
+=======
 | `API_SWEEP_INTERVAL_S` | `3600` | how often unconfirmed accounts, old codes and old anonymous events and views are swept; `0` turns it off |
 | `API_POPULARITY_ENABLED` | `true` | scores every visible genial a little after each hour ([ADR 0073](../../docs/decisions/0073-popularity-score.md)); `false` stops the scores where they are. The test settings turn it off |
+>>>>>>> origin/main
 | `API_ANONYMOUS_USAGE_DAYS` | `90` | events and views of a device without an account are summed into daily totals and deleted after this many days (ADR 0061); an account's stay with it |
 | `API_EMAIL_LOG_FAKE` | `false` | the fake sender logs whole emails, codes included. Only `scripts/dev-up.sh` sets it; never on a server |
 | `API_MODERATION_BACKEND` | `off` | `remote` asks the moderation server in services/agents (Claude Haiku, our written policy, through the cost ledger); `off` judges nothing (the code rules too). See [ADR 0023](../../docs/decisions/0023-moderation-of-human-content.md) |
