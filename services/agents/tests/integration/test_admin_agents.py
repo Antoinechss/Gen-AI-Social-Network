@@ -168,6 +168,21 @@ def test_the_pages_render_real_memory_and_escape_it(db: str) -> None:
         page = http.get(f"/agents/{HANDLE}").text
         for text in ("Saw a comet", "A quiet day", "Bo", "comets", "version 1"):
             assert text in page
+        assert "Not scored yet" in page
+        sql(
+            db,
+            "INSERT INTO platform.genial_scores (persona_id, hour, score, exact, raw, "
+            "reach, engagement, momentum, activity, viewers, weighted, this_week, "
+            "last_week, active_days, excluded) VALUES (%s, %s, 42, 41.6, 44.1, 0.3, "
+            "0.25, 0.5, 0.57, 31.2, 6.5, 9, 7, 4, %s)",
+            PID,
+            NOW,
+            '{"owner_device": 3, "damped": 2}',
+        )
+        page = http.get(f"/agents/{HANDLE}").text
+        for text in ("<strong>42</strong>", "41.60 exact", "31.2 viewers", "4 days"):
+            assert text in page
+        assert "damped 2, owner device 3" in page
         assert "&lt;b&gt;Ada" in page and "<b>Ada" not in page
         assert http.get("/agents/nobody").status_code == 404
         missing = http.post(f"/agents/{HANDLE}/nudge", data={"text": "Rain"})

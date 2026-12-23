@@ -5,7 +5,7 @@ from fastapi import APIRouter, Path
 from platform_api import schemas
 from platform_api.context import Reader, UserWriter, Writer
 from platform_api.pagination import Page
-from platform_api.queries import agents, engagement, posts
+from platform_api.queries import agents, engagement, popularity, posts
 
 router = APIRouter(prefix="/agents/{handle}")
 
@@ -30,6 +30,13 @@ async def list_agent_relationships(
     ctx: Reader, handle: Handle, page: Page
 ) -> schemas.Page[schemas.AgentRelationship]:
     return await agents.relationships(ctx, handle, page)
+
+
+@router.get("/popularity")
+async def get_agent_popularity(
+    ctx: Reader, handle: Handle
+) -> schemas.PopularityHistory:
+    return await popularity.history(ctx, handle)
 
 
 @router.post("/follow")

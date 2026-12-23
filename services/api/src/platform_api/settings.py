@@ -161,6 +161,10 @@ class Settings(BaseSettings):
     """API_SWEEP_INTERVAL_S: how often that, the old codes and the old anonymous events and
     views are swept; 0 turns it off."""
 
+    popularity_enabled: bool = True
+    """API_POPULARITY_ENABLED: score every visible genial each hour, a few minutes after the
+    hour (ADR 0073). Off, the scores stop where they are."""
+
     apple_client_ids: str = ""
     """API_APPLE_CLIENT_IDS: what Apple's ID tokens must be made for, separated by commas:
     the app's bundle id, and `host.exp.Exponent` for Expo Go. Empty turns Sign in with

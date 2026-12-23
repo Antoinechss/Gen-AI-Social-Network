@@ -31,7 +31,7 @@ from sqlalchemy import (
     text,
     true,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
@@ -652,8 +652,9 @@ class RestrictionRow(Base):
 
 
 class ModerationDecisionRow(Base):
-    """Every moderation decision: who, when, what and why. Never deleted; when the
-    account it is about is erased, the link and the reason go."""
+    """Every moderation decision: who, when, what and why. Deleted a year after it was
+    made (services/api's hourly sweep, ADR 0074); when the account it is about is erased
+    sooner, the link and the reason go."""
 
     __tablename__ = "moderation_decisions"
     __table_args__ = (
@@ -869,3 +870,82 @@ class SpawnerCodeAttemptRow(Base):
     user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
     ok: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = created_at_column()
+
+
+# --- Popularity (ADR 0073) ---
+
+
+class AccountDeviceRow(Base):
+    """A device an account signed in on: for the popularity score's owner-device rule.
+    Erased with the account or the device, and after 12 months without a sign-in."""
+
+    __tablename__ = "account_devices"
+    __table_args__ = (Index(None, "device_id"), Index(None, "last_seen_at"), SCHEMA)
+
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    device_id: Mapped[UUID] = mapped_column(_fk("devices.id"), primary_key=True)
+    first_seen_at: Mapped[datetime] = created_at_column()
+    last_seen_at: Mapped[datetime] = created_at_column()
+
+
+class GenialScoreRow(Base):
+    """A genial's popularity score at one hour, with its parts and what was left out.
+    Written by services/api every hour, read by its endpoints and by the admin; the engine
+    never reads it (tests/test_popularity_boundary.py)."""
+
+    __tablename__ = "genial_scores"
+    __table_args__ = (
+        CheckConstraint("score BETWEEN 0 AND 100", name="score"),
+        Index(None, "hour", "exact"),
+        SCHEMA,
+    )
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    hour: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    score: Mapped[int] = mapped_column(SmallInteger)
+    exact: Mapped[float] = mapped_column(Float)
+    raw: Mapped[float] = mapped_column(Float)
+    reach: Mapped[float] = mapped_column(Float)
+    engagement: Mapped[float] = mapped_column(Float)
+    momentum: Mapped[float] = mapped_column(Float)
+    activity: Mapped[float] = mapped_column(Float)
+    viewers: Mapped[float] = mapped_column(Float)
+    weighted: Mapped[float] = mapped_column(Float)
+    this_week: Mapped[float] = mapped_column(Float)
+    last_week: Mapped[float] = mapped_column(Float)
+    active_days: Mapped[int] = mapped_column(SmallInteger)
+    excluded: Mapped[dict[str, int]] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb")
+    )
+
+
+# --- Genials their owner deleted (ADR 0075) ---
+
+
+class GenialDeletionRow(Base):
+    """A genial to erase: its owner deleted it, or their account. Written by services/api,
+    which hides the genial at once; the worker's genial requests job erases it
+    (personas/erase.py), and the row goes with the persona."""
+
+    __tablename__ = "genial_deletions"
+    __table_args__ = (_one_of("reason", "owner", "account_erased"), SCHEMA)
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    reason: Mapped[str] = mapped_column(Text)
+    requested_at: Mapped[datetime] = created_at_column()
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure: Mapped[str | None] = mapped_column(Text)
+    """Why the last attempt stopped (an error's class, or a running workflow)."""
+
+
+class GenialPauseRow(Base):
+    """A genial its owner paused (ADR 0076). Written by services/api; the worker's genial
+    requests job copies it into agent.persona_pauses (by "owner") and pauses the
+    schedules, and lifts the owner's pause when the row goes."""
+
+    __tablename__ = "genial_pauses"
+    __table_args__ = (SCHEMA,)
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    paused_at: Mapped[datetime] = created_at_column()

@@ -51,7 +51,7 @@ function DeleteAccount() {
       onPress={() =>
         Alert.alert(
           'Delete your account?',
-          'Your account, reactions, saves, follows and comments will be erased. This can’t be undone.',
+          'Your account, reactions, saves, follows and comments will be erased. Your genials are deleted with your account. This can’t be undone.',
           [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Delete', style: 'destructive', onPress: () => deleteAccount.mutate() },

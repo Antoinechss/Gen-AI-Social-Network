@@ -20,6 +20,7 @@ from genai_social.agents.workflows.schedules import (
     ADMIN_PAUSE_NOTE,
     DISABLED_NOTE,
     ENTITLED_POSTS_SCHEDULE_ID,
+    GENIAL_REQUESTS_SCHEDULE_ID,
     MEDIA_SYNC_SCHEDULE_ID,
     METRICS_DISABLED_NOTE,
     METRICS_SCHEDULE_ID,
@@ -163,6 +164,7 @@ def test_public_media_is_synced_every_5_minutes_even_with_metrics_off() -> None:
         MEDIA_SYNC_SCHEDULE_ID,
         ENTITLED_POSTS_SCHEDULE_ID,
         SPAWN_DISPATCH_SCHEDULE_ID,
+        GENIAL_REQUESTS_SCHEDULE_ID,
     }
     schedule = schedules[MEDIA_SYNC_SCHEDULE_ID]
     assert not MEDIA_SYNC_SCHEDULE_ID.startswith(SCHEDULE_PREFIXES)  # never pruned
@@ -301,4 +303,15 @@ def test_the_spawn_dispatcher_runs_every_10_seconds_and_is_never_pruned() -> Non
     assert isinstance(schedule.action, ScheduleActionStartWorkflow)
     assert schedule.action.workflow == "SpawnDispatchWorkflow"
     # Always on: the `spawns` switch in the database decides whether it does anything.
+    assert not schedule.state.paused
+
+
+def test_owners_requests_are_carried_out_every_minute_whatever_the_switches() -> None:
+    schedule = build_platform_schedules(enabled=False)[GENIAL_REQUESTS_SCHEDULE_ID]
+    assert not GENIAL_REQUESTS_SCHEDULE_ID.startswith(SCHEDULE_PREFIXES)  # never pruned
+    [interval] = schedule.spec.intervals
+    assert interval.every == timedelta(minutes=1)
+    assert schedule.policy.overlap == ScheduleOverlapPolicy.SKIP
+    assert isinstance(schedule.action, ScheduleActionStartWorkflow)
+    assert schedule.action.workflow == "GenialRequestsWorkflow"
     assert not schedule.state.paused

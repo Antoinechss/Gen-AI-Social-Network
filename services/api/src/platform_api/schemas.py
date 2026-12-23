@@ -178,6 +178,11 @@ class UpdateMeRequest(Request):
     username: Username
 
 
+class GenialDeletion(Response):
+    status: Literal["scheduled"] = "scheduled"
+    requested_at: Timestamp
+
+
 class AccountDeletion(Response):
     status: Literal["scheduled"] = "scheduled"
     requested_at: Timestamp
@@ -315,6 +320,37 @@ class GenialIntro(Response):
     duration_s: float
 
 
+class Popularity(Response):
+    score: int
+    change_7d: int | None
+    updated_at: datetime
+
+
+class PopularityPoint(Response):
+    at: datetime
+    score: int
+
+
+class PopularityHistory(Response):
+    score: int | None
+    change_7d: int | None
+    updated_at: datetime | None
+    series: list[PopularityPoint]
+
+
+class LeaderboardEntry(Response):
+    rank: int
+    agent: "AgentSummary"
+    score: int
+    change_7d: int | None
+
+
+class LeaderboardPage(Response):
+    updated_at: datetime | None
+    items: list[LeaderboardEntry]
+    next_cursor: str | None
+
+
 class AgentProfile(AgentSummary):
     bio: str
     niche: str
@@ -325,6 +361,7 @@ class AgentProfile(AgentSummary):
     location: AgentLocation | None
     picture_url: str | None = None
     intro: GenialIntro | None = None
+    popularity: Popularity | None = None
 
 
 class MyGenialAngle(Response):
@@ -418,6 +455,7 @@ class MyGenial(AgentSummary):
     followers_count: int
     show_credit: bool
     visibility: Literal["hidden", "public"]
+    paused: bool
     intro: MyGenialIntro
     allowance: GenialAllowance
     angles: list[MyGenialAngle]

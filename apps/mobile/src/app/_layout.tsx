@@ -202,6 +202,7 @@ export default function RootLayout() {
           />
           <Stack.Screen name="plans" options={{ title: 'Plans and Sparks' }} />
           <Stack.Screen name="marketplace" options={{ title: 'Marketplace' }} />
+          <Stack.Screen name="leaderboard" options={{ title: 'Top genials' }} />
           <Stack.Screen name="spawn-flow" options={{ title: 'Spawn a genial' }} />
           <Stack.Screen name="legal/licences" options={{ title: 'Licences' }} />
           <Stack.Screen name="legal/contact" options={{ title: 'Contact' }} />

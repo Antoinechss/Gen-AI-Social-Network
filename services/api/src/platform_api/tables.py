@@ -29,6 +29,7 @@ from sqlalchemy import (
     exists,
     func,
     or_,
+    select,
     true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -121,9 +122,25 @@ class PostRow(Base):
 _Archived = aliased(PersonaRow, name="archived_persona")
 
 
+def deleted_genial(persona: Any) -> ColumnElement[bool]:
+    """A genial its owner deleted, or whose owner's account was erased: gone for everyone
+    from the moment it is asked, while services/agents erases it (ADR 0075)."""
+    return (
+        select(GenialDeletionRow.persona_id)
+        .where(GenialDeletionRow.persona_id == persona.id)
+        .correlate(persona)
+        .exists()
+    )
+
+
 def _hidden(persona: Any) -> ColumnElement[bool]:
-    """A genial nobody sees: archived, or a spawned one its owner hasn't approved yet."""
-    return or_(persona.archived_at.is_not(None), persona.published_at.is_(None))
+    """A genial nobody sees: archived, a spawned one its owner hasn't approved yet, or one
+    being erased."""
+    return or_(
+        persona.archived_at.is_not(None),
+        persona.published_at.is_(None),
+        deleted_genial(persona),
+    )
 
 
 def live_post() -> ColumnElement[bool]:
@@ -154,12 +171,17 @@ def author_is_live(comment: Any) -> ColumnElement[bool]:
 def live_persona() -> ColumnElement[bool]:
     """For a query on PersonaRow: a genial that is visible. Its owner reads it through
     `owned_persona` instead, whatever its state (but never an archived one)."""
-    return and_(PersonaRow.archived_at.is_(None), PersonaRow.published_at.is_not(None))
+    return and_(
+        PersonaRow.archived_at.is_(None),
+        PersonaRow.published_at.is_not(None),
+        ~deleted_genial(PersonaRow),
+    )
 
 
 def owned_persona() -> ColumnElement[bool]:
-    """For its owner's own views: a genial that isn't archived, published or not."""
-    return PersonaRow.archived_at.is_(None)
+    """For its owner's own views: a genial that isn't archived or being erased, published
+    or not."""
+    return and_(PersonaRow.archived_at.is_(None), ~deleted_genial(PersonaRow))
 
 
 class PublicMediaRow(Base):
@@ -855,3 +877,63 @@ class GenialNudgeRow(Base):
     stage: Mapped[str | None] = mapped_column(String(8))
     run_key: Mapped[str | None] = mapped_column(Text)
     post_id: Mapped[UUID | None]
+
+
+class AccountDeviceRow(Base):
+    """A device an account signed in on (ADR 0073): written at each sign-in, swept after
+    12 months without one (queries/expiry.py)."""
+
+    __tablename__ = "account_devices"
+
+    user_id: Mapped[UUID] = _id()
+    device_id: Mapped[UUID] = _id()
+    first_seen_at: Mapped[datetime] = _created_at()
+    last_seen_at: Mapped[datetime] = _created_at()
+
+
+class GenialScoreRow(Base):
+    """A genial's popularity score at one hour (ADR 0073), written by the hourly job here
+    (queries/popularity.py). `score` is what people see; `exact` is what the next hour
+    smooths from."""
+
+    __tablename__ = "genial_scores"
+
+    persona_id: Mapped[UUID] = _id()
+    hour: Mapped[datetime] = _id()
+    score: Mapped[int] = mapped_column(SmallInteger)
+    exact: Mapped[float] = mapped_column(Double)
+    raw: Mapped[float] = mapped_column(Double)
+    reach: Mapped[float] = mapped_column(Double)
+    engagement: Mapped[float] = mapped_column(Double)
+    momentum: Mapped[float] = mapped_column(Double)
+    activity: Mapped[float] = mapped_column(Double)
+    viewers: Mapped[float] = mapped_column(Double)
+    weighted: Mapped[float] = mapped_column(Double)
+    this_week: Mapped[float] = mapped_column(Double)
+    last_week: Mapped[float] = mapped_column(Double)
+    active_days: Mapped[int] = mapped_column(SmallInteger)
+    excluded: Mapped[dict[str, int]] = mapped_column(JSONB, server_default="{}")
+
+
+class GenialDeletionRow(Base):
+    """A genial being erased (ADR 0075): hidden from the moment the row exists, erased by
+    services/agents' genial requests job, and the row goes with it."""
+
+    __tablename__ = "genial_deletions"
+
+    persona_id: Mapped[UUID] = _id()
+    reason: Mapped[str]
+    requested_at: Mapped[datetime] = _created_at()
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    attempted_at: Mapped[datetime | None]
+    failure: Mapped[str | None]
+
+
+class GenialPauseRow(Base):
+    """A genial its owner paused (ADR 0076): services/agents' genial requests job stops it
+    posting within a minute, and lets it post again once the row goes."""
+
+    __tablename__ = "genial_pauses"
+
+    persona_id: Mapped[UUID] = _id()
+    paused_at: Mapped[datetime] = _created_at()
