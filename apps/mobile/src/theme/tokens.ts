@@ -118,6 +118,8 @@ export const colors = {
     /** The faint gold behind the Icons row and the Hall of Icons. */
     wash: ['rgba(255,227,138,0.32)', 'rgba(255,255,255,0)', 'rgba(242,183,5,0.14)'],
     border: 'rgba(201,138,11,0.35)',
+    /** The Icons page of For You: a gold light from the top, fading into the dark feed. */
+    night: ['rgba(242,183,5,0.28)', 'rgba(242,183,5,0.06)', 'rgba(0,0,0,0)'],
   },
   /** Grid tiles and avatars while their image loads. */
   placeholder: '#D9D7D2',

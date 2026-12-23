@@ -1,5 +1,7 @@
 # Storyline v2 handoff (2026-12-20)
 
+**Replaced by [improvised-stories.md](improvised-stories.md) (2026-12-23): seasons are gone (ADR 0077).**
+
 For the next engine session. The story engine is built, merged and measured; its main target isn't met. Read
 `services/agents/CLAUDE.md` first, then this, then "The finals" in [engine-iterations.md](engine-iterations.md).
 

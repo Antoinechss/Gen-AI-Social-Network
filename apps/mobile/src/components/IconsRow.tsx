@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -35,8 +36,10 @@ export function pickIcons(board: LeaderboardEntry[]): IconsPick | null {
   return stars.length > 0 ? { title: 'Almost Icons', entries: stars } : null;
 }
 
-export function useIcons(): IconsPick | null {
-  return pickIcons(flattenPages(useLeaderboard().data));
+export function useIcons({ enabled = true } = {}): IconsPick | null {
+  const data = useLeaderboard({ enabled }).data;
+  // The same pick while the board is the same: For You keeps its page as it is.
+  return useMemo(() => pickIcons(flattenPages(data)), [data]);
 }
 
 const PICTURE = 64;
