@@ -24,7 +24,8 @@ no genial chases its own score (ADR 0050: what people say suggests, it never ste
   4·saves + 5·reposts + 6·new follows by trusted people in the last 7 days, each weighted by
   its age the same way.
 - **Momentum** = clamp(0.5 + (W this week − W last week) / (2·max(W last week, 10)), 0, 1),
-  with W summed without the decay (the decay would make every week look like a fall).
+  with W summed without the decay (the decay would make every week look like a fall). It is 0
+  when both weeks are empty (the owner, 2026-12-23), so a genial nobody touched scores 0.
 - **Activity** = min(1, days with a published post in the last 14 / 7). Intros don't count
   (they are not in the feed).
 - **Smoothing:** exact = 0.8·previous exact + 0.2·new; shown = round(exact). The next hour
@@ -85,8 +86,9 @@ tests/test_popularity_boundary.py fails if anything else does.
 
 ## Consequences
 
-- A genial nobody touched still scores about 8: Momentum is 0.5 when both weeks are empty
-  (the formula's own middle), worth 7.5 points.
+- A genial nobody touched scores 0: Momentum is 0 when both weeks are empty, not the
+  formula's middle (0.5, which gave every silent genial about 8 points). One weighted action
+  in either week brings it back to the formula.
 - With few trusted people, scores are low and move little: log10(1 + V) / 5 needs 100,000
   viewers for full reach.
 - The privacy policy's data table already covers this: account devices are "technical data:
