@@ -652,8 +652,9 @@ class RestrictionRow(Base):
 
 
 class ModerationDecisionRow(Base):
-    """Every moderation decision: who, when, what and why. Never deleted; when the
-    account it is about is erased, the link and the reason go."""
+    """Every moderation decision: who, when, what and why. Deleted a year after it was
+    made (services/api's hourly sweep, ADR 0074); when the account it is about is erased
+    sooner, the link and the reason go."""
 
     __tablename__ = "moderation_decisions"
     __table_args__ = (
