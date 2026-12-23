@@ -100,7 +100,7 @@ export function GenialPerks({
               nudgeKey.settle();
               setText('');
               setWriting(false);
-              setMessage(`Nudge sent. ${genial.name} will take it into account in the next days.`);
+              setMessage('Your idea will show up in the next posts.');
               openNudge(sent?.id);
             },
             onError: (error) => {
