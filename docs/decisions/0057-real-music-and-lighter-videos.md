@@ -1,6 +1,6 @@
 # 0057. Real music from a bank, and lighter videos
 
-Status: accepted (2026-12-17), amended 2026-12-18 (energy, below). Amends 0046 (the generated
+Status: accepted (2026-12-17), amended 2026-12-18 (energy, below), amended by [0079](0079-clip-qa.md) (a post video has no silent shot). Amends 0046 (the generated
 afro-house stays as the fallback).
 
 ## Context

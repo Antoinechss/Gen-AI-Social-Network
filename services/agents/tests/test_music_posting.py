@@ -13,7 +13,7 @@ from genai_social.agents.reasoning.ports import BudgetExceeded, PipelineDeps
 from genai_social.agents.schemas.drafting import PostDraft
 from genai_social.music.service import MixedVideo, MixRequest, MusicFailed
 from tests.fakes import FakeDeps
-from tests.helpers import EMBODIED, THIRD_CHARACTER, setup
+from tests.helpers import EMBODIED, THIRD_CHARACTER, monologue, setup
 
 MIXED, MASTER = "media://" + "1" * 36 + ".mp4", "media://" + "2" * 36 + ".mp4"
 
@@ -37,8 +37,9 @@ def run_with(fakes: FakeDeps, music: FakeMusic):  # type: ignore[no-untyped-def]
 
 
 def video_run(
-    narration: str
-    | None = "I took the wrong tram again. It was packed, so I just laughed.",
+    narration: str | None = monologue(
+        "I took the wrong tram again. It was packed, so I just laughed."
+    ),
 ):  # type: ignore[no-untyped-def]
     fakes = setup(EMBODIED, PostDraft(caption="c", narration=narration, duration_s=25))
     music = FakeMusic()
@@ -54,19 +55,19 @@ def test_a_video_goes_out_with_music_under_it() -> None:
     assert request.persona is EMBODIED
 
 
-def test_the_music_is_told_where_each_shot_speaks_and_that_the_last_has_no_speech() -> (
+def test_the_music_is_told_where_each_shot_speaks_and_that_the_last_one_does_too() -> (
     None
 ):
+    """It was a silent last shot (ADR 0046): speech now runs to the end (ADR 0079)."""
     fakes, music, _ = video_run()
     [request] = music.requests
     assert [round(s.start_s) for s in request.shots] == sorted(
         {round(s.start_s) for s in request.shots}
     )
-    assert request.shots[-1].speaks is False  # the music alone, a small swell
-    assert any(s.speaks for s in request.shots[:-1])
+    assert all(s.speaks for s in request.shots)
     assert sum(s.length_s for s in request.shots) == 25
     spec = fakes.media.specs[0]
-    assert spec.shots[-1].says == "" and spec.narration_script
+    assert spec.shots[-1].says and spec.narration_script
 
 
 def test_a_video_nobody_speaks_in_is_music_only(
@@ -117,7 +118,9 @@ def test_music_that_fails_never_fails_the_post_it_goes_out_without_music(
             EMBODIED,
             PostDraft(
                 caption="c",
-                narration="I took the wrong tram again. It was packed, so I just laughed.",
+                narration=monologue(
+                    "I took the wrong tram again. It was packed, so I just laughed."
+                ),
                 duration_s=25,
             ),
         )
@@ -131,7 +134,9 @@ def test_without_a_music_service_the_video_is_posted_as_the_model_made_it() -> N
         EMBODIED,
         PostDraft(
             caption="c",
-            narration="I took the wrong tram again. It was packed, so I just laughed.",
+            narration=monologue(
+                "I took the wrong tram again. It was packed, so I just laughed."
+            ),
             duration_s=25,
         ),
     )

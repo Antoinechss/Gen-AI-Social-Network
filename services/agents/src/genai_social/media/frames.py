@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -57,6 +58,20 @@ class Frames(Protocol):
 
     async def still(self, video: Path, at_s: float, max_side: int) -> MediaImage:
         """One frame of a video."""
+        ...
+
+    async def silences(
+        self, video: Path, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...]:
+        """The stretches of the video's sound under `noise_db`, at least `min_s` long, as
+        (start, end) in seconds. A video with no sound is one stretch."""
+        ...
+
+    async def splice(
+        self, video: Path, part: Path, start_s: float, end_s: float, out: Path
+    ) -> None:
+        """`video` with its seconds from `start_s` to `end_s` replaced by the start of
+        `part`, picture and sound, written to `out` (ADR 0079). Raises StepFailed."""
         ...
 
     async def image_size(self, path: Path) -> tuple[int, int]:
@@ -197,6 +212,115 @@ def _of_video(path: Path, count: int) -> tuple[MediaImage, ...]:
     return tuple(_jpeg(path, at_s) for at_s in times)
 
 
+QUIET = re.compile(r"silence_(start|end): (-?[0-9.]+)")
+SPLICE_TIMEOUT_S = 180
+SPLICE_FPS = 24
+"""Kling's: every part is set to it, so that the cuts are frame-exact."""
+SPLICE_AUDIO = "aresample=48000,aformat=channel_layouts=stereo"
+
+
+def quiet_stretches(log: str, duration_s: float) -> tuple[tuple[float, float], ...]:
+    """The stretches in ffmpeg's silencedetect lines. One still open at the end of the file
+    runs to its end."""
+    found: list[tuple[float, float]] = []
+    start: float | None = None
+    for kind, value in QUIET.findall(log):
+        at = min(max(0.0, float(value)), duration_s)
+        if kind == "start":
+            start = at
+        elif start is not None:
+            found.append((start, at))
+            start = None
+    if start is not None:
+        found.append((start, duration_s))
+    return tuple(found)
+
+
+def _silences(
+    path: Path, noise_db: float, min_s: float
+) -> tuple[tuple[float, float], ...]:
+    info = _video_info(path)
+    if not info.has_audio:
+        return ((0.0, info.duration_s),)
+    try:
+        done = subprocess.run(
+            (
+                "ffmpeg", "-hide_banner", "-nostats", "-v", "info",
+                "-protocol_whitelist", "file,pipe", "-i", f"file:{path}", "-vn",
+                "-af", f"silencedetect=noise={noise_db:g}dB:d={min_s:g}", "-f", "null", "-",
+            ),
+            check=True,
+            capture_output=True,
+            timeout=TIMEOUT_S,
+            stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise StepFailed(f"ffmpeg couldn't listen to the video: {type(exc).__name__}")
+    return quiet_stretches(done.stderr.decode(errors="replace"), info.duration_s)
+
+
+def splice_graph(
+    duration_s: float, start_s: float, end_s: float, width: int, height: int
+) -> str:
+    """The ffmpeg filter graph of `_splice`: the clip before the shot, the new shot cut
+    to the old one's length and framed like the clip, then the clip after it."""
+    length = end_s - start_s
+    picture = f"setpts=PTS-STARTPTS,fps={SPLICE_FPS},setsar=1"
+    sound = f"asetpts=PTS-STARTPTS,{SPLICE_AUDIO}"
+    framed = (
+        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height}"
+    )
+    parts = []
+    if start_s > 0:
+        parts.append(
+            (f"[0:v]trim=0:{start_s:g},{picture}", f"[0:a]atrim=0:{start_s:g},{sound}")
+        )
+    parts.append(
+        (
+            f"[1:v]trim=0:{length:g},{picture},{framed}",
+            f"[1:a]atrim=0:{length:g},{sound},apad=whole_dur={length:g}",
+        )
+    )
+    if end_s < duration_s:
+        parts.append(
+            (
+                f"[0:v]trim=start={end_s:g},{picture}",
+                f"[0:a]atrim=start={end_s:g},{sound}",
+            )
+        )
+    chains, inputs = [], ""
+    for number, (video, audio) in enumerate(parts):
+        chains += [f"{video}[v{number}]", f"{audio}[a{number}]"]
+        inputs += f"[v{number}][a{number}]"
+    return ";".join([*chains, f"{inputs}concat=n={len(parts)}:v=1:a=1[v][a]"])
+
+
+def _splice(video: Path, part: Path, start_s: float, end_s: float, out: Path) -> None:
+    info = _video_info(video)
+    if not 0 <= start_s < end_s <= info.duration_s + 0.05:
+        raise StepFailed(f"no shot from {start_s:g} to {end_s:g} s in the video")
+    graph = splice_graph(
+        info.duration_s, start_s, min(end_s, info.duration_s), info.width, info.height
+    )
+    try:
+        subprocess.run(
+            (
+                "ffmpeg", "-v", "error", "-protocol_whitelist", "file,pipe", "-y",
+                "-i", f"file:{video}", "-i", f"file:{part}", "-filter_complex", graph,
+                "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+                "-f", "mp4", f"file:{out}",
+            ),
+            check=True,
+            capture_output=True,
+            timeout=SPLICE_TIMEOUT_S,
+            stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise StepFailed(f"ffmpeg couldn't splice the shot in: {type(exc).__name__}")
+
+
 def _image_size(path: Path) -> tuple[int, int]:
     output = _run(
         "ffprobe", *LOCAL_ONLY, "-of", "json", "-select_streams", "v:0",
@@ -235,3 +359,13 @@ class FfmpegFrames:
 
     async def roughen(self, path: Path, video: bool, persona_id: UUID) -> None:
         await asyncio.to_thread(_roughen, path, video, persona_id)
+
+    async def silences(
+        self, video: Path, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...]:
+        return await asyncio.to_thread(_silences, video, noise_db, min_s)
+
+    async def splice(
+        self, video: Path, part: Path, start_s: float, end_s: float, out: Path
+    ) -> None:
+        await asyncio.to_thread(_splice, video, part, start_s, end_s, out)

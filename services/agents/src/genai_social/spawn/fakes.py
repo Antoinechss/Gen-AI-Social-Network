@@ -278,6 +278,16 @@ class FakeSpawnMedia:
     async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
         return ()
 
+    async def silences(
+        self, media_uri: str, *, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...] | None:
+        return None
+
+    async def splice(
+        self, media_uri: str, part_uri: str, start_s: float, end_s: float
+    ) -> str:
+        return media_uri
+
 
 class FakeVoiceDesigner:
     """Makes small placeholder samples in the run's folder, and records what it was asked."""

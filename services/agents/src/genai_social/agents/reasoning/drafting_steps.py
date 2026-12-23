@@ -124,6 +124,12 @@ PHOTO_STYLE = (
     "expression, pose and clothes' wear change from image to image and from post to "
     "post. Don't show the same pose twice."
 )
+SEATS = (
+    "When someone rides in a taxi, a car, a train or a plane, the shot says where they sit "
+    "(in the back seat, beside the driver, at the window) and who drives: a passenger is "
+    "never behind the wheel."
+)
+"""The owner saw Elias behind the wheel of his own taxi ride (ADR 0079)."""
 CLIP_RULES = (
     "Cut it like a scene from a film, in short shots of 2 to 4 seconds that mix kinds: "
     "open on a wide shot that sets the place, insert a close detail of the object that "
@@ -132,7 +138,7 @@ CLIP_RULES = (
     "and end on the tension or the reveal. Let the camera and the body move where the "
     "scene calls for it (walking in, turning to look, a handheld camera following, a car "
     "pulling away), and keep it steady where the moment is a face or a look. Never a "
-    "slideshow of still pictures, and never a move forced on every shot."
+    "slideshow of still pictures, and never a move forced on every shot. " + SEATS
 )
 """How a post video's shots are written (ADR 0078): real clips, not animated pictures."""
 VIDEO_STYLE = (
@@ -317,13 +323,22 @@ def _draft_rules(rules: DraftRules) -> str:
         "character's own voice (as far as the quotes support it, when there are "
         "quotes). " + MONOLOGUE
     )
+    seconds = limits.default_duration_s
+    most, least = limits.max_spoken_words(seconds), limits.min_spoken_words(seconds)
+    if not limits.silent_last:
+        return (
+            f"{length} Aim for about {most - POST_AIM_BELOW} spoken words: the monologue "
+            f"runs from the first second to the last, at least {least} and at most {most} "
+            f"words in {seconds:g} seconds, its last line said over the final shot. Music "
+            f"runs under it.{must}"
+        )
     return (
         f"{length} Aim for about "
-        f"{limits.max_spoken_words(limits.default_duration_s) - POST_AIM_BELOW} "
+        f"{most - POST_AIM_BELOW} "
         f"spoken words. Music runs under every video, so speech fills at most "
         f"{limits.speech_share_max:.0%} of it: at most "
-        f"{limits.max_spoken_words(limits.default_duration_s)} words in "
-        f"{limits.default_duration_s:g} seconds, and the last shot has no speech: it lasts "
+        f"{most} words in "
+        f"{seconds:g} seconds, and the last shot has no speech: it lasts "
         f"{limits.silent_shot_min_s} to {limits.silent_shot_max_s} seconds and something happens in "
         f"it.{must}"
     )
@@ -392,6 +407,10 @@ class DraftText(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         plan = need(ctx.plan, "plan")
         limits = self.deps.video_limits
+        if _already_spoken(
+            ctx
+        ):  # its words are said in it already: no floor (ADR 0079)
+            limits = limits.model_copy(update={"speech_share_min": 0})
         style = style_rules()
         rules = DraftRules(
             format=plan.format,
@@ -487,9 +506,15 @@ class DraftText(DepsStep):
             logger.warning("the draft broke a rule three times: %s", exc)
             if spoken_video:
                 most = limits.max_spoken_words(limits.default_duration_s)
+                least = limits.min_spoken_words(limits.default_duration_s)
+                low, high = (
+                    (least, (least + most) // 2)
+                    if least
+                    else (most // 2, most * 3 // 4)
+                )
                 parts.append(
-                    f"The narration is 2 or 3 complete sentences, {most // 2} to "
-                    f"{most * 3 // 4} words in all."
+                    f"The narration is 2 or 3 complete sentences, {low} to "
+                    f"{high} words in all."
                 )
             draft = await write(replace(rules, style=None))
         problem = _character_problem(ctx.persona, plan, draft)
@@ -681,11 +706,16 @@ class WriteSpec(DepsStep):
             else VIDEO_STYLE
         )
         spoken = (
-            "The narration is spread over the shots in order, except the last, which has "
-            f"no speech: it lasts {limits.silent_shot_min_s} to {limits.silent_shot_max_s} "
-            "seconds, the music plays alone, and something happens in it (an action, a "
-            "reaction or a movement, never a still picture). What a shot shows should fit "
-            "the words said during it. "
+            (
+                "The narration is spread over the shots in order, except the last, which "
+                f"has no speech: it lasts {limits.silent_shot_min_s} to "
+                f"{limits.silent_shot_max_s} seconds, the music plays alone, and something "
+                "happens in it (an action, a reaction or a movement, never a still picture). "
+                if limits.silent_last
+                else "The narration is spread over all the shots in order, the last one "
+                "included: it runs to the end. "
+            )
+            + "What a shot shows should fit the words said during it. "
             if draft.narration
             else ""
         )
@@ -734,18 +764,22 @@ class WriteSpec(DepsStep):
             limits.min_shot_s,
             limits.max_shot_s,
             (limits.silent_shot_min_s, limits.silent_shot_max_s)
-            if draft.narration
+            if draft.narration and limits.silent_last
             else None,
         )
-        fields["shots"] = split_narration(shots, draft.narration, silent_last=True)
+        fields["shots"] = split_narration(
+            shots, draft.narration, silent_last=limits.silent_last
+        )
         problems = limits.speech_problems(
             len((draft.narration or "").split()),
             len(shots),
             sum(1 for s in fields["shots"] if not s["says"]),  # type: ignore[index]
             duration,
-        ) + limits.silent_shot_problems(
-            [(s["duration_s"], bool(s["says"])) for s in fields["shots"]]  # type: ignore[index]
         )
+        if limits.silent_last:
+            problems += limits.silent_shot_problems(
+                [(s["duration_s"], bool(s["says"])) for s in fields["shots"]]  # type: ignore[index]
+            )
         if problems:
             raise StepFailed("; ".join(problems))
         if draft.narration is None:
