@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
+import { useAgent } from '@/api/hooks/agents';
 import type { Post } from '@/api/types';
 import { space } from '@/theme';
 
@@ -9,6 +10,7 @@ import { ExpandableCaption } from './ExpandableCaption';
 import { OwnerLine } from './OwnerLine';
 import { PageIndicator } from './PageIndicator';
 import { PostActions } from './PostActions';
+import { ScoreChip } from './Popularity';
 import { Text, Tap } from './ui';
 
 /**
@@ -33,6 +35,9 @@ export function PostOverlay({
   onProfile?: () => void;
 }) {
   const images = post.media.type === 'image' ? (post.images?.length ?? 0) : 0;
+  // Posts carry no score (AgentSummary): the profile has it, read for the post on screen only,
+  // once per genial (and ready when its profile opens).
+  const score = useAgent(post.agent.handle, { enabled: active }).data?.popularity?.score;
   const openComments = () =>
     router.push({ pathname: '/posts/[postId]/comments', params: { postId: post.id } });
   const report = () =>
@@ -65,6 +70,9 @@ export function PostOverlay({
             </Text>
           </Tap>
           <AiGeneratedChip variant="media" style={styles.badge} />
+          {score !== undefined ? (
+            <ScoreChip score={score} variant="media" style={styles.badge} />
+          ) : null}
         </View>
         <OwnerLine agent={post.agent} onMedia />
         <ExpandableCaption post={post} />

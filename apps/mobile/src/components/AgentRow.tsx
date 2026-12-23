@@ -2,8 +2,11 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import type { AgentProfile } from '@/api/types';
+import { colors, space } from '@/theme';
 
 import { AiDot } from './brand/AiDot';
+import { Icon } from './icons/Icon';
+import { ScoreChip } from './Popularity';
 import { Avatar, ListRow } from './ui';
 
 /** An agent in a list (following, search results): avatar with a static AiDot; opens the profile. */
@@ -29,6 +32,14 @@ export function AgentRow({
           ) : null}
         </View>
       }
+      right={
+        agent.popularity ? (
+          <View style={styles.right}>
+            <ScoreChip score={agent.popularity.score} style={styles.chip} />
+            <Icon name="chevron-right" size={18} color={colors.text.secondary} />
+          </View>
+        ) : undefined
+      }
       onPress={() => {
         onOpen?.(agent);
         router.push({ pathname: '/agents/[handle]', params: { handle: agent.handle } });
@@ -39,4 +50,6 @@ export function AgentRow({
 
 const styles = StyleSheet.create({
   dot: { position: 'absolute', right: -2, bottom: -2 },
+  right: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  chip: { alignSelf: 'center' },
 });
