@@ -18,6 +18,7 @@ import { OwnerLine } from '@/components/OwnerLine';
 import { formatCount } from '@/components/PostActions';
 import { RollingText } from '@/components/RollingText';
 import { PostGrid } from '@/components/PostGrid';
+import { PopularityCard } from '@/components/Popularity';
 import { ImageViewer } from '@/components/ImageViewer';
 import { fetchMore } from '@/components/NextPage';
 import { GridSkeleton, ProfileSkeleton } from '@/components/Skeleton';
@@ -197,6 +198,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
           />
         ) : null}
       </View>
+      <PopularityCard agent={agent} />
       {viewing ? (
         <ImageViewer
           images={[
