@@ -503,9 +503,7 @@ describe('My genials', () => {
     expect(screen.getByRole('button', { name: /^Send for 5 Sparks/ })).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText('Nudge'), '  Meets an old friend.  ');
     await fireEvent.press(screen.getByRole('button', { name: /^Send for 5 Sparks/ }));
-    expect(
-      await screen.findByText('Nudge sent. Mochi will take it into account in the next days.'),
-    ).toBeTruthy();
+    expect(await screen.findByText('Your idea will show up in the next posts.')).toBeTruthy();
     expect(server.count('/me/genials/mochi_tea/nudges')[0]?.body).toEqual({
       text: 'Meets an old friend.',
     });
