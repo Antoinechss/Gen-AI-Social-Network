@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { FlashList, type ViewToken, type FlashListRef } from '@shopify/flash-list';
 
@@ -31,6 +31,29 @@ export function shouldPreload(index: number, activeIndex: number): boolean {
   return ahead >= -1 && ahead <= 2;
 }
 
+/**
+ * A page that isn't a post, between two posts (For You's Icons, once a day). It is placed only
+ * if the reader hasn't gone past its place yet, so nothing moves under them; once placed it
+ * stays. It never plays, and swiping goes on as usual.
+ */
+export interface Interlude {
+  id: string;
+  /** Placed after this many posts. */
+  after: number;
+  render: (page: { height: number }) => ReactElement;
+  /** It came on screen (once per pager). */
+  onShown?: () => void;
+}
+
+interface InterludeItem {
+  id: string;
+  interlude: true;
+}
+
+type Item = Post | InterludeItem;
+
+const isPost = (item: Item): item is Post => !('interlude' in item);
+
 interface FeedPagerProps {
   pages: { pages: PostPage[] } | undefined;
   source: ViewSource;
@@ -54,6 +77,7 @@ interface FeedPagerProps {
   onMoved?: () => void;
   /** Room to keep clear at the bottom of each post (a tab bar floating over the feed). */
   bottomInset?: number;
+  interlude?: Interlude;
 }
 
 /** Vertical full-screen paging; only the visible post plays, its neighbours preload. */
@@ -70,6 +94,7 @@ export function FeedPager({
   startAt,
   onMoved,
   bottomInset,
+  interlude,
 }: FeedPagerProps) {
   const [height, setHeight] = useState(0);
   // Ranked pages can repeat a post (and Prism returns the same page every time).
@@ -82,6 +107,22 @@ export function FeedPager({
     ),
   );
   const [activeIndex, setActiveIndex] = useState(startIndex);
+  // Whether the interlude has its place: decided once, while the reader is still above it.
+  const [placed, setPlaced] = useState<boolean | null>(null);
+  if (placed === null && interlude && posts.length > interlude.after) {
+    setPlaced(activeIndex < interlude.after);
+  }
+  const items = useMemo<Item[]>(
+    () =>
+      placed && interlude
+        ? [
+            ...posts.slice(0, interlude.after),
+            { id: interlude.id, interlude: true },
+            ...posts.slice(interlude.after),
+          ]
+        : posts,
+    [posts, placed, interlude],
+  );
   // For You has an end screen after its last post; no post plays while it shows.
   const ends = source === 'for_you' && !hasNextPage;
   // After the last post: that screen, or the wait for the next page. No post plays on it.
@@ -89,13 +130,13 @@ export function FeedPager({
   const hasTail = ends || waiting;
   // How many posts there were when the reader went past the last one.
   const [pastLast, setPastLast] = useState<number | null>(null);
-  const atEnd = pastLast === posts.length;
+  const atEnd = pastLast === items.length;
   // The page waited for came in under the reader: its first post is the one on screen.
-  if (pastLast !== null && pastLast < posts.length) {
+  if (pastLast !== null && pastLast < items.length) {
     setPastLast(null);
     setActiveIndex(pastLast);
   }
-  const list = useRef<FlashListRef<Post>>(null);
+  const list = useRef<FlashListRef<Item>>(null);
   useRetapScrollToTop(list);
 
   // A refresh from the first post shows the new first post. The list would rather keep the old
@@ -134,7 +175,7 @@ export function FeedPager({
     moved.current = onMoved;
   });
   const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: ViewToken<Post>[] }) => {
+    ({ viewableItems }: { viewableItems: ViewToken<Item>[] }) => {
       const visible = viewableItems.find((token) => token.isViewable && token.index !== null);
       if (visible?.index == null) return;
       setActiveIndex(visible.index);
@@ -146,9 +187,21 @@ export function FeedPager({
   // Pictures of the next few posts, so they are in the cache when the user gets there.
   useEffect(() => {
     prefetchImages(
-      posts.slice(activeIndex, activeIndex + 1 + PREFETCH_AHEAD).flatMap(postImageUrls),
+      items
+        .slice(activeIndex, activeIndex + 1 + PREFETCH_AHEAD)
+        .filter(isPost)
+        .flatMap(postImageUrls),
     );
-  }, [posts, activeIndex]);
+  }, [items, activeIndex]);
+
+  const shown = useRef(false);
+  const onInterlude =
+    focused && !atEnd && items[activeIndex] !== undefined && !isPost(items[activeIndex]);
+  useEffect(() => {
+    if (!onInterlude || shown.current) return;
+    shown.current = true;
+    interlude?.onShown?.();
+  }, [onInterlude, interlude]);
 
   const onEndReached = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage && !nextPageFailed) fetchNextPage();
@@ -164,20 +217,25 @@ export function FeedPager({
         <FlashList
           key={generation}
           ref={list}
-          data={posts}
+          data={items}
           initialScrollIndex={startIndex}
-          keyExtractor={(post) => post.id}
+          keyExtractor={(item) => item.id}
+          getItemType={(item) => (isPost(item) ? 'post' : 'interlude')}
           extraData={{ activeIndex, focused, height, atEnd }}
-          renderItem={({ item, index }) => (
-            <FeedItem
-              post={item}
-              height={height}
-              active={focused && !atEnd && index === activeIndex}
-              preload={shouldPreload(index, activeIndex)}
-              source={source}
-              bottomInset={bottomInset}
-            />
-          )}
+          renderItem={({ item, index }) =>
+            !isPost(item) ? (
+              (interlude?.render({ height }) ?? <View style={{ height }} />)
+            ) : (
+              <FeedItem
+                post={item}
+                height={height}
+                active={focused && !atEnd && index === activeIndex}
+                preload={shouldPreload(index, activeIndex)}
+                source={source}
+                bottomInset={bottomInset}
+              />
+            )
+          }
           pagingEnabled
           decelerationRate="fast"
           showsVerticalScrollIndicator={false}
@@ -203,8 +261,8 @@ export function FeedPager({
             ) : null
           }
           onScroll={(event) => {
-            const past = event.nativeEvent.contentOffset.y > (posts.length - 0.5) * height;
-            setPastLast(hasTail && past ? posts.length : null);
+            const past = event.nativeEvent.contentOffset.y > (items.length - 0.5) * height;
+            setPastLast(hasTail && past ? items.length : null);
           }}
           scrollEventThrottle={32}
           onScrollBeginDrag={onScrollBeginDrag}

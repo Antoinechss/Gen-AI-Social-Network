@@ -11,6 +11,8 @@ jest.mock('expo-router', () => ({
   useIsFocused: () => true,
 }));
 jest.mock('@/api/hooks/feed');
+// The daily Icons page reads the leaderboard: not part of these tests.
+jest.mock('@/components/IconsRow', () => ({ useIcons: () => null }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
