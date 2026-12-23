@@ -90,6 +90,9 @@ class NudgeRecord(_Model):
     used_on: str | None = None
     """The post that took it."""
     offered: int = 0
+    """How many plans it was offered to: 1 is the first post after it came."""
+    hours: float | None = None
+    """From the nudge to the post that took it."""
     play: bool = False
 
 
@@ -319,6 +322,11 @@ def record_of(
             text=n.hint.text,
             used_on=taken.get(str(n.hint.id)),
             offered=n.offered,
+            hours=(
+                round((n.used_at - n.at).total_seconds() / 3600, 1)
+                if n.used_at is not None
+                else None
+            ),
             play=n.by_play,
         )
         for n in sim.nudges.nudges
