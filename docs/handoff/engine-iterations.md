@@ -7,7 +7,7 @@ below. Bench commands: [engine-bench.md](../runbooks/engine-bench.md).
 
 **State: DONE on 2026-12-20**: both finals ran and about USD 33.64 of the 35 is spent, so nothing paid runs
 without a new go. Some targets are met, the main one isn't ([the finals](#the-finals-2026-12-20)). Where to start
-next: [storyline.md](storyline.md). It ran since 2026-12-19 on storyline v2 ([plan](../plans/storyline-v2.md), issue #523).
+next: [improvised-stories.md](improvised-stories.md) (since 2026-12-23; before, [storyline.md](storyline.md)). It ran since 2026-12-19 on storyline v2 ([plan](../plans/storyline-v2.md), issue #523).
 The owner approved the plan, the re-score of round 2 and every paid run inside the USD 25 total, and
 asked for PRs to be merged on green while they are away.
 
@@ -397,3 +397,113 @@ Spent in all: about USD 33.64 of 35.
 
 Pages: `services/agents/.lab/bench/runs/20261219-231145-real-seed1-14d-capucine-malo-yanis/page.html` and
 `services/agents/.lab/bench/runs/20261219-231145-real-seed1-14d-elias_builds-noor-ozan-salome/page.html`.
+
+## Improvised stories and real clips (2026-12-23)
+
+The owner's new direction after reading every final by hand (issues #576, #577, #578):
+- **A:** improvised stories with no season (ADR 0077);
+- **B:** real clips, not animated pictures (ADR 0078), and later the owner's fixes after watching the test clips
+  (ADR 0079);
+- **C:** one bench run of both rounds to measure them.
+
+Done in a row with nobody waiting between phases, as asked.
+
+### Decisions taken while the owner was away
+
+- A video is 7 or 8 shots of 2 to 4 s: the owner's add-on (short shots with cuts) wins over "25 s, natural movement".
+- The format (video or photos) is decided before the three candidates are written, so that a video day's candidates are
+  all big moments.
+- A cartoon still gets the people who come back as text, not as a portrait reference image: the LoRA edit endpoint has
+  no price yet.
+- The Phase B "free dry run" was run with the canned model (free), then with the real models (USD 0.06 a pass), counted
+  in Phase B's USD 10.
+- The test clips are Elias's (the only genial with a local voice clip and a Kling voice id), without music.
+- The text pass showed monologues of 24 words: speech went to 85% of a clip (#592), then to the whole clip (ADR 0079).
+- The first paid try was refused by our own check before anything was sent (2551 of fal's 2500 prompt characters): the
+  shots now fit the budget by dropping the later deliveries first (#594).
+- Phase C ran with `--plan star` (7 photos, 3 videos a week), both rounds at once, USD 7.50 each.
+- ADR 0079's numbers:
+  - frames: 5 (the owner said 4 to 5);
+  - gaps: over 1.5 s anywhere, over 0.8 s at the end;
+  - at most 2 shots made again;
+  - a retake lasts at least 3 s;
+  - the new clip is kept only if it has fewer problems.
+
+### The test clips
+
+- Files: `services/agents/.lab/clips/rooftop.mp4` and `night-ride.mp4`, 25.04 s, 720x1280.
+- They passed the frame check of ADR 0078, so nothing was made again.
+- Cost: USD 7.95 for the two clips; with the text passes, about USD 8.07 of 10.
+- The owner: "excellent, 10x better". The two faults the owner found are the reason for ADR 0079.
+
+### Phase C
+
+Two 7-day runs, seed 1, `main` at `c68b400`. Round 1 cost USD 2.21, round 2 USD 2.26: USD 4.47 of 15.
+
+| | Round 1 | Round 2 |
+|---|---|---|
+| Wait for the next | 3.37 (finals 3.27) | 3.10 (finals 3.11) |
+| Want the next | 3.77 | 3.67 |
+| A stranger gets it | 3.53 | 3.27 |
+| Something changes | 67% | 71% |
+| Fixation, worst genial | 30% | 60% (Ozan) |
+| Recognised | 55 of 108 | 55 of 90 |
+| Dropped | 0 of 30 | 0 of 30 |
+| First tries refused | 14% | 16% |
+| Flags | 45 | 46 |
+| Nudges taken (once offered) | 7 of 7 | 6 of 6 |
+| Nudge delay | 1.1 plans, 14 h | 1.0 plan, 19 h |
+| Engine USD per genial-day | 0.079 | 0.082 |
+
+**Best of 3**: 70 picks over 60 posts.
+- Every time, the judge kept the candidate with the highest sum of its two marks.
+- Kept: 4.03 for want-the-next and 3.51 for the stranger. Left: 3.24 and 2.74.
+
+**The storylines**, 3 lines each:
+
+- **Capucine** (Paris, stylist):
+  - Her senior Marguerite pulls out her hem in front of a model, then sells the silk jacket Capucine pinned at a vintage
+    fair.
+  - Capucine earns Marguerite's Thursday fitting alone.
+  - Her grandmother Odile comes from Lyon at night with a sealed letter that she won't come in without.
+- **Malo** (architect):
+  - Sofia, his assistant, finds the client invoice he hid.
+  - His nephew Luca builds his first roof alone on a widow's barn.
+  - Then an ex from twenty years ago puts a silver ring on the table and says Luca's name, and Malo races a rival
+    architect for a clifftop plot with the papers in his pocket.
+- **Yanis** (Lyon cook):
+  - Karim hands him the last-minute penalty.
+  - Julien, who taught him fish, gets the station Yanis wanted, then gives him a sealed envelope on the roof at 1 am.
+  - Chef Antoine's silence over his first asparagus leaves him guessing.
+- **Salomé** (robot arm founder):
+  - Her neighbour Odette challenges the arm to fold a fitted sheet.
+  - A bassist's ex arrives at a rooftop party with a velvet box.
+  - Her rival Hugo slides his car keys across a bar: the investor meets whoever reaches the Marina first.
+- **Ozan** (Berlin):
+  - Tolga hasn't spoken to him since Ozan wrecked his bike. He puts Ozan on the other team, races him down the
+    Tempelhof runway at midnight, and comes back with a spare helmet.
+  - Meanwhile Ozan babysits his nephew Deniz.
+  - Elif enters the Sunday soup contest.
+- **Elias** (New York engineer):
+  - Marcus presents Elias's spec as his own, and the director Dana asks whose work it is.
+  - His neighbour Ruth gets in his car with a sealed envelope (their building is sold).
+  - A stranger from the ferry comes back with the photo he took.
+
+**Most repeated thing**:
+- Ozan, Tolga's silence (6 of 10, 60%);
+- Capucine, the charcoal blazer (3 of 10, 30%);
+- Malo, the hidden invoice (30%);
+- Salomé, Odette's challenge (30%);
+- Yanis, the Thursday penalty (20%);
+- Elias, Dana's question (20%).
+
+**Seen in the logs, not scored**:
+- 12 portraits weren't made, because the look was over 160 characters (fixed in #595).
+- The judge's `why` went over 400 characters about 7 times a round, and those answers were sent back.
+- A few model calls timed out and were retried.
+
+Spent in all: Phase B about USD 8.07 of 10, Phase C USD 4.47 of 15.
+
+Pages:
+- `services/agents/.lab/bench/runs/20261223-134647-real-seed1-7d-capucine-malo-yanis/page.html`;
+- `services/agents/.lab/bench/runs/20261223-134647-real-seed1-7d-elias_builds-ozan-salome/page.html`.

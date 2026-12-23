@@ -2,7 +2,7 @@
 
 For a new Platform session: `services/api`, the admin tool (`services/agents/src/genai_social/admin/`),
 `contracts/`, the legal pages and the alpha runbooks. The engine is the Engine session's
-([engine.md](engine.md), [storyline.md](storyline.md)), and the app is the Aesthetics session's
+([engine.md](engine.md), [improvised-stories.md](improvised-stories.md)), and the app is the Aesthetics session's
 ([aesthetics.md](aesthetics.md)). For an app screen, write a brief in `docs/handoff/` and leave
 `apps/mobile` alone, except for the regenerated API types in a contract PR. Read both
 `CLAUDE.md` files first.
