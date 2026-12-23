@@ -6,10 +6,12 @@ that pick each port's backend (see genai_social.container).
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from genai_social.admin.signals import TemporalScheduleSwitch
 from genai_social.agents.reasoning.ports import PipelineDeps
 from genai_social.agents.workflows.activities import PostingActivities
 from genai_social.agents.workflows.common import TASK_QUEUE
@@ -39,8 +41,10 @@ from genai_social.agents.workflows.spawn_workflow import (
     SpawnPhaseWorkflow,
 )
 from genai_social.container import build_storage, open_deps
+from genai_social.db.pauses import OWNER_PAUSE_REASON
 from genai_social.personas.erase import GenialErasure
 from genai_social.personas.old_runs import TemporalRuns
+from genai_social.personas.owner_pauses import OwnerPauses
 from genai_social.settings import BackendNotReady, get_settings
 from genai_social.spawn.server import SpawnRuntime, open_spawn_runtime
 from genai_social.temporal_client import connect
@@ -62,6 +66,15 @@ WORKFLOWS = [
 logger = logging.getLogger(__name__)
 
 
+def _ready(client: Client) -> Callable[[], Awaitable[Client]]:
+    """The switch connects on first use; the worker has its client already."""
+
+    async def connect() -> Client:
+        return client
+
+    return connect
+
+
 def build_worker(
     client: Client,
     deps: PipelineDeps,
@@ -70,10 +83,12 @@ def build_worker(
     *,
     schedules_enabled: bool = False,
     erasure: GenialErasure | None = None,
+    pauses: OwnerPauses | None = None,
 ) -> Worker:
     """`spawn`: what the spawn workflows' activities need (docs/plans/spawn-wiring.md).
     `schedules_enabled`: GENAI_SCHEDULES_ENABLED, which also lets spawned genials post.
-    `erasure`: what erases the genials their owner deleted (ADR 0075)."""
+    `erasure` and `pauses`: what erases the genials their owner deleted (ADR 0075) and
+    pauses the ones they paused (ADR 0076); both or neither."""
     return Worker(
         client,
         task_queue=task_queue,
@@ -87,7 +102,11 @@ def build_worker(
             *EntitlementActivities(deps, enabled=schedules_enabled).all(),
             *MediaSyncActivities(deps).all(),
             *(SpawnActivities(spawn, deps).all() if spawn else []),
-            *(GenialRequestsActivities(erasure).all() if erasure else []),
+            *(
+                GenialRequestsActivities(erasure, pauses).all()
+                if erasure and pauses
+                else []
+            ),
         ],
     )
 
@@ -109,12 +128,22 @@ async def main() -> None:
                 assets_dir=settings.assets_dir,
                 runs=TemporalRuns(client),
             )
+            pauses = OwnerPauses(
+                spawn.sessions,
+                TemporalScheduleSwitch(
+                    _ready(client),
+                    settings.schedules_enabled,
+                    pause_note=OWNER_PAUSE_REASON,
+                    resume_note="resumed by its owner in the app",
+                ),
+            )
             worker = build_worker(
                 client,
                 deps,
                 spawn=spawn,
                 schedules_enabled=settings.schedules_enabled,
                 erasure=erasure,
+                pauses=pauses,
             )
             logger.info(
                 "worker listening on task queue %r (llm=%s, media=%s, embedder=%s)",

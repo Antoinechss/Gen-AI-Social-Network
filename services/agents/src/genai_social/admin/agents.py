@@ -45,6 +45,7 @@ from genai_social.db.agent_tables import (
 from genai_social.db.api_tables import GenialScoreRow, UserRow
 from genai_social.db.engine import Sessions
 from genai_social.db.entitlements import PostgresEntitlements
+from genai_social.db.pauses import OWNER_PAUSED_BY
 from genai_social.db.platform import PostgresPlatformClient
 from genai_social.db.platform_tables import PostRow
 from genai_social.db.sparks import PostgresSparks
@@ -804,7 +805,17 @@ class PostgresAgentStore:
                     paused_by=by,
                     paused_at=self._clock(),
                 )
-                .on_conflict_do_nothing()
+                # The team's pause takes over an owner's, so the owner can't lift it
+                # (ADR 0076); another admin's pause stays as it was.
+                .on_conflict_do_update(
+                    index_elements=[PersonaPauseRow.persona_id],
+                    set_={
+                        "reason": reason,
+                        "paused_by": by,
+                        "paused_at": self._clock(),
+                    },
+                    where=PersonaPauseRow.paused_by == OWNER_PAUSED_BY,
+                )
                 .returning(PersonaPauseRow.persona_id)
             )
         if added is not None:
