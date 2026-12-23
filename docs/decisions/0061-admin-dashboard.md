@@ -60,6 +60,7 @@ everything the dashboard reads about a person:
 | Actions | `reactions`, `comments`, `follows`, `saves`, `comment_likes`, `share_links`, `genial_nudges`, `reports`, `sparks_ledger` | what, on what, when | until the account is erased (a share link outlives it, unlinked); a report, a year after it was decided at the latest ([0074](0074-moderation-records-kept-a-year.md)) |
 | Voice notes ("Express your vision", [0065](0065-express-your-vision.md)) | `vision_uses` | that a note was sent: the account and the time. **The audio is never stored**: it is transcribed (fal, told to keep no copy) and dropped; the transcript goes once to Anthropic for the suggestions and is kept nowhere. The dashboard doesn't show this | a day |
 | Age and AI consent | `users.age_confirmed_at`, `ai_consent_events` | when the person said at sign-up that they are 18 or older; each time they agreed that AI providers read what they write or say, or withdrew it: the version of the question and the time | until the account is erased |
+| Devices signed in on ([0073](0073-popularity-score.md)) | `account_devices` | which device (its random id) an account signed in on, first and last time; for the popularity score, which leaves out accounts seen on a genial's owner's devices. The dashboard doesn't show it | 12 months after the last sign-in on it; erased with the account |
 | Sign-ups | `users.created_at` | derived | derived |
 
 Derived, never stored: last seen, sessions, time spent, active people, return rates.

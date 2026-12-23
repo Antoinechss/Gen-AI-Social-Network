@@ -5,7 +5,7 @@ import hashlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -22,6 +22,7 @@ from platform_api.moderation.classifier import Classifier, RemoteClassifier
 from platform_api.moderation.service import Moderator
 from platform_api.private_files import PrivateFiles
 from platform_api.problems import install_handlers
+from platform_api.queries import popularity
 from platform_api.queries.expiry import sweep
 from platform_api.rate_limit import RateLimiter
 from platform_api.routes import media_router, router, spawn_media_router
@@ -47,6 +48,24 @@ async def _sweep_forever(services: Services) -> None:
         else:
             if erased:
                 logger.info("erased %d unconfirmed accounts", erased)
+
+
+POPULARITY_DELAY_S = 120
+"""Scores are computed this long after each hour."""
+
+
+async def _score_forever(services: Services) -> None:
+    """Score the genials a little after every hour (ADR 0073)."""
+    while True:
+        now = datetime.now(UTC)
+        next_hour = popularity.hour_of(now) + timedelta(hours=1)
+        await asyncio.sleep((next_hour - now).total_seconds() + POPULARITY_DELAY_S)
+        try:
+            scored = await popularity.refresh(services)
+        except Exception as error:  # noqa: BLE001 - the next hour tries again
+            logger.warning("scoring the genials failed (%s)", type(error).__name__)
+        else:
+            logger.info("scored %d genials", scored)
 
 
 def create_app(
@@ -145,11 +164,17 @@ def create_app(
             if config.sweep_interval_s
             else None
         )
+        scorer = (
+            asyncio.create_task(_score_forever(app.state.services))
+            if config.popularity_enabled
+            else None
+        )
         try:
             yield
         finally:
-            if sweeper is not None:
-                sweeper.cancel()
+            for task in (sweeper, scorer):
+                if task is not None:
+                    task.cancel()
             await engine.dispose()
 
     app = FastAPI(

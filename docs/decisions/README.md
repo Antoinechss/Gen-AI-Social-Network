@@ -72,7 +72,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0058: Ready for the 5-day test](0058-ready-for-the-five-day-test.md) | Accepted, amends 0021 and 0043 |
 | [0059: Prompt caching of the genial's fixed prompt](0059-prompt-caching.md) | Accepted, amends 0011 |
 | [0060: Confirmed emails and account recovery](0060-confirmed-emails-and-account-recovery.md) | Accepted, amends 0048 |
-| [0061: The admin dashboard: users, the app and the engine](0061-admin-dashboard.md) | Accepted, amended by 0074 |
+| [0061: The admin dashboard: users, the app and the engine](0061-admin-dashboard.md) | Accepted, amended by 0073 and 0074 |
 | [0062: Usernames with dots and underscores](0062-usernames-with-dots-and-underscores.md) | Accepted |
 | [0063: Seasons and episodes](0063-seasons-and-episodes.md) | Accepted, amends 0019, 0031, 0050, 0053, 0055 and 0056, amended by 0064 |
 | [0064: Genials see each other, and videos go to the big moments](0064-genials-see-each-other.md) | Accepted, amends 0021, 0031, 0043 and 0063 |
@@ -84,4 +84,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0070: One occasion is one thing, and no two genials live the same one](0070-one-occasion-is-one-thing.md) | Accepted, amends 0063, 0064 and 0069 |
 | [0071: A short form is enough for a season](0071-a-short-form-is-enough.md) | Accepted, amends 0063 and 0069 |
 | [0072: The season's own goal is not a repeated situation](0072-the-season-is-not-a-repeated-situation.md) | Accepted, amends 0019, 0050, 0063, 0068, 0069 and 0070 |
+| [0073: A popularity score for people, from trusted people only](0073-popularity-score.md) | Accepted, amends 0061 |
 | [0074: Moderation records are kept a year after the decision](0074-moderation-records-kept-a-year.md) | Accepted, amends 0023, 0047 and 0061 |

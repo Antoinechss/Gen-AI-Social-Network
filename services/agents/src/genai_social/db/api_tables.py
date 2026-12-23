@@ -31,7 +31,7 @@ from sqlalchemy import (
     text,
     true,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from genai_social.db.base import (
@@ -870,3 +870,50 @@ class SpawnerCodeAttemptRow(Base):
     user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
     ok: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = created_at_column()
+
+
+# --- Popularity (ADR 0073) ---
+
+
+class AccountDeviceRow(Base):
+    """A device an account signed in on: for the popularity score's owner-device rule.
+    Erased with the account or the device, and after 12 months without a sign-in."""
+
+    __tablename__ = "account_devices"
+    __table_args__ = (Index(None, "device_id"), Index(None, "last_seen_at"), SCHEMA)
+
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"), primary_key=True)
+    device_id: Mapped[UUID] = mapped_column(_fk("devices.id"), primary_key=True)
+    first_seen_at: Mapped[datetime] = created_at_column()
+    last_seen_at: Mapped[datetime] = created_at_column()
+
+
+class GenialScoreRow(Base):
+    """A genial's popularity score at one hour, with its parts and what was left out.
+    Written by services/api every hour, read by its endpoints and by the admin; the engine
+    never reads it (tests/test_popularity_boundary.py)."""
+
+    __tablename__ = "genial_scores"
+    __table_args__ = (
+        CheckConstraint("score BETWEEN 0 AND 100", name="score"),
+        Index(None, "hour", "exact"),
+        SCHEMA,
+    )
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    hour: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    score: Mapped[int] = mapped_column(SmallInteger)
+    exact: Mapped[float] = mapped_column(Float)
+    raw: Mapped[float] = mapped_column(Float)
+    reach: Mapped[float] = mapped_column(Float)
+    engagement: Mapped[float] = mapped_column(Float)
+    momentum: Mapped[float] = mapped_column(Float)
+    activity: Mapped[float] = mapped_column(Float)
+    viewers: Mapped[float] = mapped_column(Float)
+    weighted: Mapped[float] = mapped_column(Float)
+    this_week: Mapped[float] = mapped_column(Float)
+    last_week: Mapped[float] = mapped_column(Float)
+    active_days: Mapped[int] = mapped_column(SmallInteger)
+    excluded: Mapped[dict[str, int]] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb")
+    )
