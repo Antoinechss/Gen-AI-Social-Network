@@ -917,3 +917,23 @@ class GenialScoreRow(Base):
     excluded: Mapped[dict[str, int]] = mapped_column(
         JSONB, server_default=text("'{}'::jsonb")
     )
+
+
+# --- Genials their owner deleted (ADR 0075) ---
+
+
+class GenialDeletionRow(Base):
+    """A genial to erase: its owner deleted it, or their account. Written by services/api,
+    which hides the genial at once; the worker's genial requests job erases it
+    (personas/erase.py), and the row goes with the persona."""
+
+    __tablename__ = "genial_deletions"
+    __table_args__ = (_one_of("reason", "owner", "account_erased"), SCHEMA)
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    reason: Mapped[str] = mapped_column(Text)
+    requested_at: Mapped[datetime] = created_at_column()
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure: Mapped[str | None] = mapped_column(Text)
+    """Why the last attempt stopped (an error's class, or a running workflow)."""

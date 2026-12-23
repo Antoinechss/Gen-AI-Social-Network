@@ -35,6 +35,7 @@ from platform_api.tables import (
     CommentRow,
     DeviceRow,
     EventRow,
+    GenialDeletionRow,
     ModerationDecisionRow,
     PersonaRow,
     PostRow,
@@ -579,6 +580,19 @@ async def erase_user(session: AsyncSession, me: UUID) -> None:
         .where(ShareLinkRow.user_id == me)
         .values(user_id=None, device_id=None)
         .execution_options(synchronize_session=False)
+    )
+    # Their genials go with them (ADR 0075): hidden from now on, and erased by the agents'
+    # genial requests job (posts, media, memory). The rows outlive the user's.
+    owned = select(PersonaRow.id, literal("account_erased")).where(
+        PersonaRow.owner_user_id == me
+    )
+    await session.execute(
+        insert(GenialDeletionRow)
+        .from_select([GenialDeletionRow.persona_id, GenialDeletionRow.reason], owned)
+        .on_conflict_do_update(
+            index_elements=[GenialDeletionRow.persona_id],
+            set_={"reason": "account_erased"},
+        )
     )
     # A spawn in progress ends with the account: the rows go (the cascade would take them
     # too), so the agents' workers, which check the spawn before every paid call and before
