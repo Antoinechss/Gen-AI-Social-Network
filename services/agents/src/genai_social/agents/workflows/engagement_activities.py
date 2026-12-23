@@ -650,6 +650,7 @@ class EngagementActivities:
         Never fails the replies."""
         caption, lines, told = "", "", {}
         others: list[str] = []
+        kind = await self._kind_of(persona_id, batch.post_id)
         try:
             oldest = min((c.created_at for c in batch.comments), default=None)
             since = (oldest or self._deps.clock()) - timedelta(days=EARLIER_DAYS)
@@ -691,10 +692,23 @@ class EngagementActivities:
             if others
             else ""
         )
-        return (
-            f"Your post (data): {json.dumps(shown, ensure_ascii=False)}\n{before}{story}",
-            lived,
-        )
+        post = f"Your post (data): {json.dumps(shown, ensure_ascii=False)}\n"
+        return f"{post}{kind}{before}{story}", lived
+
+    async def _kind_of(self, persona_id: UUID, post_id: UUID) -> str:
+        """What kind of post the comments are under: a reply once said "no video, just
+        text" under a video (#576). Never fails the replies."""
+        try:
+            observation = await self._deps.platform.observe(persona_id)
+        except Exception:
+            logger.warning("replies drafted without the post's format", exc_info=True)
+            return ""
+        post = next((p for p in observation.recent_posts if p.post_id == post_id), None)
+        if post is None:
+            return ""
+        if post.format == "video":
+            return "Your post is a video, not a photo or a text.\n"
+        return "Your post is a photo post: there is no video in it.\n"
 
     async def _checked_replies(
         self,

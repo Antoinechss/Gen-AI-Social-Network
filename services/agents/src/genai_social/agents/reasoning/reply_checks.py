@@ -38,8 +38,29 @@ def enough_questions(recent: Sequence[str]) -> bool:
     return sum(asks(t) for t in recent[-RECENT_REPLIES:]) >= QUESTIONS
 
 
+REPEATED_LINE = 2
+"""A phrase already in this many of the latest replies is a line on a loop."""
+LINE_WORDS = 4
+
+
+def _phrases(text: str) -> set[tuple[str, ...]]:
+    """Its runs of LINE_WORDS words with at least two real words in them."""
+    words = re.findall(r"[\w']+", text.casefold())
+    runs = zip(*(words[i:] for i in range(LINE_WORDS)), strict=False)
+    return {run for run in runs if sum(len(w) >= 4 for w in run) >= 2}
+
+
+def looped_line(text: str, recent: Sequence[str]) -> str | None:
+    """A phrase of the reply that the latest replies already said again and again."""
+    counts = Counter(p for r in recent[-RECENT_REPLIES:] for p in _phrases(r))
+    looped = [p for p in _phrases(text) if counts[p] >= REPEATED_LINE]
+    return " ".join(looped[0]) if looped else None
+
+
 def variety_problem(text: str, recent: Sequence[str]) -> str | None:
     """Why a reply sounds like the ones before it, or None. `recent` is oldest first."""
+    if line := looped_line(text, recent):
+        return f"your latest replies keep saying {line!r}: say something else"
     if opening(text) in tired_openings(recent):
         return "it opens like your latest replies"
     if asks(text) and enough_questions(recent):
