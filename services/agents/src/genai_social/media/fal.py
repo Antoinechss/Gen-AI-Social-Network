@@ -95,6 +95,8 @@ def error_types(answer: Answer) -> list[str]:
 class FalMediaClient(PaidMediaClient):
     provider = "fal"
     _delivery = ""
+    _prompt_budget: int | None = None
+    """What all the shots' prompts may add up to (config/media.toml `max_prompt_chars`)."""
 
     def __init__(
         self,
@@ -118,6 +120,7 @@ class FalMediaClient(PaidMediaClient):
         )
         self._loras = loras
         self._delivery = load_video_limits().delivery
+        self._prompt_budget = self._config.max_prompt_chars
 
     # --- Requests ---
 
@@ -199,7 +202,9 @@ class FalMediaClient(PaidMediaClient):
         Who the character is comes from the element (reference images and voice), so a
         shot has a tag, what it shows and what is said, as a single take would. Each
         one is at most SHOT_PROMPT_CHARS, fal's limit, with a margin: what's optional
-        (the shared setting, what to avoid) goes in only if it fits."""
+        (the shared setting, what to avoid) goes in only if it fits. Together they must
+        fit `_prompt_budget`: past it, the delivery goes from the later speaking shots
+        (the first keeps it), then the setting from the later shots (ADR 0078)."""
         room = SHOT_PROMPT_CHARS - SHOT_PROMPT_MARGIN
         setting = tagged(without_identity(spec.prompt), tags or {})
         shots = []
@@ -228,6 +233,30 @@ class FalMediaClient(PaidMediaClient):
                     f"{SHOT_PROMPT_MARGIN} are kept spare)"
                 )
             shots.append({"prompt": text, "duration": shot.duration_s})
+        return self._within_budget(shots, setting)
+
+    def _within_budget(
+        self, shots: list[dict[str, Any]], setting: str
+    ) -> list[dict[str, Any]]:
+        """The shots, with optional parts taken out of the later ones until all their
+        prompts fit the budget. What still doesn't fit is refused by `_check`."""
+        budget = self._prompt_budget
+
+        def over() -> bool:
+            return budget is not None and sum(len(s["prompt"]) for s in shots) > budget
+
+        delivery = self._delivered()
+        speaking = [s for s in shots if delivery and delivery in s["prompt"]]
+        for shot in reversed(speaking[1:]):
+            if not over():
+                break
+            shot["prompt"] = shot["prompt"].replace(delivery, "", 1)
+        for shot in reversed(shots[1:]):
+            if not over() or not setting:
+                break
+            shot["prompt"] = shot["prompt"].replace(
+                f"@Element1: {setting}. ", "@Element1: ", 1
+            )
         return shots
 
     def _image(
