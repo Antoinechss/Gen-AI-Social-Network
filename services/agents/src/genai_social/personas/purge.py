@@ -179,11 +179,16 @@ def describe(
     out("handles reserved for good: " + ", ".join(reserved))
 
 
-async def _delete_rows(
-    sessions: Sessions, found: list[Inventory], all_tables: tuple[Table, ...]
+async def delete_rows(
+    sessions: Sessions,
+    found: list[Inventory],
+    all_tables: tuple[Table, ...],
+    *,
+    reserved_because: str | None = None,
 ) -> dict[str, int]:
     """One transaction: reserve, delete, check that nothing is left, commit. The check
-    raises before the commit, so a table that was missed undoes everything."""
+    raises before the commit, so a table that was missed undoes everything. Also erases
+    the genials their owner deleted (personas/erase.py, ADR 0075)."""
     ids = [inv.persona_id for inv in found]
     handles = [inv.handle for inv in found]
     deleted: dict[str, int] = {}
@@ -196,7 +201,8 @@ async def _delete_rows(
                 ),
                 {
                     "handle": handle,
-                    "reason": f"purged genial, ADR 0047 ({datetime.now(UTC):%Y-%m-%d})",
+                    "reason": reserved_because
+                    or f"purged genial, ADR 0047 ({datetime.now(UTC):%Y-%m-%d})",
                 },
             )
         deleted["comments of the genials"] = await _count(
@@ -276,7 +282,7 @@ async def apply(
     out(f"schedules deleted: {result.schedules}")
     if checked.present:
         all_tables = await inventory.tables(sessions)
-        result.database = await _delete_rows(sessions, checked.present, all_tables)
+        result.database = await delete_rows(sessions, checked.present, all_tables)
         out(f"database: {result.database}")
     for handle in handles:
         for name in exported[handle]["media"]:

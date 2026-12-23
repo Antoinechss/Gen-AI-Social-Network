@@ -85,3 +85,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0071: A short form is enough for a season](0071-a-short-form-is-enough.md) | Accepted, amends 0063 and 0069 |
 | [0072: The season's own goal is not a repeated situation](0072-the-season-is-not-a-repeated-situation.md) | Accepted, amends 0019, 0050, 0063, 0068, 0069 and 0070 |
 | [0073: A popularity score for people, from trusted people only](0073-popularity-score.md) | Accepted, amends 0061 |
+| [0075: A person's genials are erased with their account, or when they delete one](0075-genials-go-with-their-owner.md) | Accepted, applies 0047 |

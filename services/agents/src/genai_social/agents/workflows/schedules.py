@@ -34,6 +34,9 @@ from genai_social.agents.schemas.persona import Cadence, Persona
 from genai_social.agents.workflows.common import TASK_QUEUE
 from genai_social.agents.workflows.engagement_workflow import EngagementWorkflow
 from genai_social.agents.workflows.entitlement_workflow import EntitledPostsWorkflow
+from genai_social.agents.workflows.genial_requests_workflow import (
+    GenialRequestsWorkflow,
+)
 from genai_social.agents.workflows.media_sync_workflow import MediaSyncWorkflow
 from genai_social.agents.workflows.metrics_workflow import MetricsWorkflow
 from genai_social.agents.workflows.post_workflow import PostWorkflow
@@ -51,6 +54,10 @@ SPAWN_DISPATCH_SCHEDULE_ID = "platform-spawn-dispatch"
 SPAWN_DISPATCH_EVERY = timedelta(seconds=10)
 """Claims the phases the API queued for spawning genials (docs/plans/spawn-wiring.md). It is
 always on: the `spawns` switch in the database decides whether it does anything."""
+GENIAL_REQUESTS_SCHEDULE_ID = "platform-genial-requests"
+GENIAL_REQUESTS_EVERY = timedelta(minutes=1)
+"""Carries out what owners asked of their genials (ADR 0075): the API writes a row, as it
+can't reach Temporal. Always on: erasing a genial its owner deleted can't wait for a switch."""
 ENTITLED_POSTS_SCHEDULE_ID = "platform-entitled-posts"
 ENTITLED_POSTS_EVERY = timedelta(minutes=5)
 """Starts the post runs of the spawned genials that are due by their entitlements (ADR
@@ -226,6 +233,21 @@ def build_platform_schedules(*, enabled: bool = True) -> dict[str, Schedule]:
                 catchup_window=MEDIA_SYNC_EVERY,
             ),
             state=ScheduleState(note="public media sync"),
+        ),
+        GENIAL_REQUESTS_SCHEDULE_ID: Schedule(
+            action=ScheduleActionStartWorkflow(
+                GenialRequestsWorkflow.run,
+                id=GENIAL_REQUESTS_SCHEDULE_ID,
+                task_queue=TASK_QUEUE,
+            ),
+            spec=ScheduleSpec(
+                intervals=[ScheduleIntervalSpec(every=GENIAL_REQUESTS_EVERY)]
+            ),
+            policy=SchedulePolicy(
+                overlap=ScheduleOverlapPolicy.SKIP,
+                catchup_window=GENIAL_REQUESTS_EVERY,
+            ),
+            state=ScheduleState(note="what owners asked of their genials"),
         ),
         ENTITLED_POSTS_SCHEDULE_ID: Schedule(
             action=ScheduleActionStartWorkflow(
