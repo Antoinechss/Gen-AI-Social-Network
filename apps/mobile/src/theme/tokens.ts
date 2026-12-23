@@ -90,6 +90,16 @@ export const colors = {
     /** The wide, soft stroke under borders and coastlines. */
     glow: 'rgba(150,120,255,0.4)',
   },
+  /** A genial's popularity score (components/popularity): its ring, its graph and its change. */
+  popularity: {
+    /** The empty part of the ring. */
+    track: '#E9E7E2',
+    /** "+4 this week" (4.5:1 on white and on the wash). */
+    up: '#137333',
+    down: '#B3261E',
+    /** The faint brand wash behind the score card, top-left to bottom-right. */
+    wash: ['rgba(123,47,247,0.10)', 'rgba(47,128,255,0.07)', 'rgba(255,60,172,0.10)'],
+  },
   /** Grid tiles and avatars while their image loads. */
   placeholder: '#D9D7D2',
   /** The grey shapes shown while a screen loads: on the light screens, and over dark media. */
