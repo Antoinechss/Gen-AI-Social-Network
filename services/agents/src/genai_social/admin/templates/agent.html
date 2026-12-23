@@ -52,6 +52,29 @@
 </section>
 
 <section class="layer">
+  <h2>Popularity</h2>
+  {% set p = m.popularity %}
+  {% if p %}
+  <p><strong>{{ p.score }}</strong> <span class="muted">shown, {{ "%.2f" | format(p.exact) }} exact; this hour's new value {{ "%.2f" | format(p.raw) }} (ADR 0073). Hour {{ p.hour | utc }} UTC.</span></p>
+  <table>
+    <thead><tr><th scope="col">Part</th><th scope="col">Value (0 to 1)</th><th scope="col">Weight</th><th scope="col">From</th></tr></thead>
+    <tbody>
+      <tr><td>Reach</td><td>{{ "%.3f" | format(p.reach) }}</td><td>35%</td><td>{{ "%.1f" | format(p.viewers) }} viewers (V, faded)</td></tr>
+      <tr><td>Engagement</td><td>{{ "%.3f" | format(p.engagement) }}</td><td>35%</td><td>W {{ "%.1f" | format(p.weighted) }} (faded)</td></tr>
+      <tr><td>Momentum</td><td>{{ "%.3f" | format(p.momentum) }}</td><td>15%</td><td>W this week {{ "%.1f" | format(p.this_week) }}, last week {{ "%.1f" | format(p.last_week) }}</td></tr>
+      <tr><td>Activity</td><td>{{ "%.3f" | format(p.activity) }}</td><td>15%</td><td>{{ p.active_days }} days with a post in 14</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">Left out, last 14 days:
+    {% for reason, count in p.excluded | dictsort %}{{ reason | replace("_", " ") }} {{ count }}{% if not loop.last %}, {% endif %}{% else %}nothing{% endfor %}
+    <span>(damped actions still count, for less)</span>
+  </p>
+  {% else %}
+  <p class="muted">Not scored yet: the API scores visible genials a little after each hour.</p>
+  {% endif %}
+</section>
+
+<section class="layer">
   <h2>Story {% if m.story %}<span class="muted">version {{ m.story.version }} by {{ m.story.by }}, {{ m.story.created_at | utc }} UTC: {{ m.story.reason }}</span>{% endif %}
   {% if m.story and m.story.stale %}{{ state("close", "Stale") }}{% endif %}</h2>
   {% if m.story %}

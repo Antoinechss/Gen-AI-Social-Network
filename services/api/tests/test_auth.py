@@ -264,6 +264,11 @@ def test_signing_in_attaches_the_devices_history(
     body = signup_body(email=f"second@{EMAIL_DOMAIN}", username="second")
     api.post("/auth/signup", device, json=body, status=201)
     assert world.count("views", "user_id = %s", first) == 1
+    # Both accounts are remembered on the device, for the popularity score (ADR 0073).
+    (device_id,) = world.sql(
+        "SELECT device_id FROM platform.account_devices WHERE user_id = %s", first
+    )[0]
+    assert world.count("account_devices", "device_id = %s", device_id) == 2
 
 
 @pytest.mark.parametrize("path", ["/auth/signup", "/auth/login"])

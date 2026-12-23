@@ -107,6 +107,8 @@ EXPECTED_TABLES = {
     ("platform", "blocks"),
     ("platform", "reserved_handles"),
     ("platform", "ai_consent_events"),
+    ("platform", "genial_scores"),
+    ("platform", "account_devices"),
 }
 
 
