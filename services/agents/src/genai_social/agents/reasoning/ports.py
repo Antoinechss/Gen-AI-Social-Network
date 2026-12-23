@@ -758,6 +758,9 @@ class PipelineDeps:
     nudges: Nudges | None = None
     """What owners nudged their genials with. Without it, plans take no nudges."""
     nudge_mode: NudgeMode = "always"
+    story_mode: Literal["improvised", "seasons"] = "improvised"
+    """How posts are planned: from a brief rebuilt after every post (ADR 0077), or from a
+    pre-written season (ADR 0063)."""
     ideas: IdeaRules = IdeaRules()
     """When an idea from the comments may become a post (ADR 0050)."""
     likes_choose_topics: bool = False

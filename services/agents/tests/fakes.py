@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
@@ -482,6 +482,7 @@ class FakeDeps:
         persona: Persona,
         media: FakeMedia | None = None,
         likes_choose_topics: bool = False,
+        story_mode: Literal["improvised", "seasons"] = "seasons",
     ) -> None:
         self.llm = llm
         self.media = media or FakeMedia()
@@ -503,6 +504,7 @@ class FakeDeps:
             video_limits=self.video_limits,
             public_media=self.public_media,
             likes_choose_topics=likes_choose_topics,
+            story_mode=story_mode,
         )
 
 

@@ -168,7 +168,7 @@ EventType = Literal[
     "setback", "win", "comedy", "romance", "surprise", "conflict", "quiet"
 ]
 """What sort of event a post or a turn of the season is (docs/plans/storyline-v2.md)."""
-PostSource = Literal["season", "thread", "nudge", "idea", "world"]
+PostSource = Literal["season", "thread", "nudge", "idea", "world", "brief"]
 """What a post came from. Set by code."""
 
 
@@ -282,6 +282,9 @@ class PostPlan(BaseModel):
     )
     source: PostSource | None = Field(
         default=None, description="Set by code: what the post came from."
+    )
+    nudge: str = Field(
+        default="", description="Set by code: the owner's nudge this post plays."
     )
     about: str = Field(
         default="", description="Set by code: what a reader says it is about."

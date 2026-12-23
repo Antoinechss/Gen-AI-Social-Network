@@ -22,6 +22,7 @@ from temporalio.testing import WorkflowEnvironment
 
 from genai_social.agents.reasoning import llm_output
 from genai_social.agents.reasoning.context import NudgeHint
+from genai_social.agents.reasoning.improvise import PICK_STEP as POST_PICK
 from genai_social.agents.reasoning.ports import LLMClient, LLMTier, MediaImage
 from genai_social.agents.reasoning.season import IDEAS_STEP, PICK_STEP
 from genai_social.agents.schemas.loop import Comment
@@ -512,7 +513,8 @@ class BenchSimulation(Simulation):
             if record.persona_id == pid
             and (
                 record.output.get("result") == "failed"
-                or record.step in (IDEAS_STEP, PICK_STEP)  # which season, and why
+                # Which season, or which of three posts, and why.
+                or record.step in (IDEAS_STEP, PICK_STEP, POST_PICK)
             )
             and self._new(("check", n))
         ]
