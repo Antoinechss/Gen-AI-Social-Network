@@ -13,6 +13,8 @@ import base64
 import json
 import logging
 import mimetypes
+import re
+from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlencode
@@ -23,7 +25,7 @@ from genai_social.agents.media_limits import load_video_limits
 from genai_social.agents.reasoning.added_prompt import without_identity
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON
-from genai_social.agents.schemas.loop import GenerationSpec
+from genai_social.agents.schemas.loop import MAX_CAST_LOOKS, GenerationSpec
 from genai_social.llm.prices import Units
 from genai_social.media.client import (
     Asset,
@@ -46,7 +48,6 @@ MAX_BODY_BYTES = 60_000_000
 MAX_ELEMENT_IMAGES = 4
 MAX_LORAS = 3
 """One from the front, and up to 3 others."""
-VIDEO_SECONDS = 30
 VIDEO_RESOLUTION = "720p"
 """The provider's default is 1080p, which costs more."""
 VIDEO_ASPECT_RATIO = "9:16"
@@ -62,6 +63,13 @@ MODERATED = "content_policy_violation"
 NOT_ACCEPTED = (429, 503)
 """Answers to a new job that mean it wasn't queued, and can be sent again."""
 REFS = ("status_url", "response_url", "cancel_url")
+
+
+def tagged(text: str, tags: Mapping[str, str]) -> str:
+    """The text with each recurring person's name as their Kling element's tag."""
+    for name, tag in tags.items():
+        text = re.sub(rf"\b{re.escape(name)}\b", tag, text, flags=re.IGNORECASE)
+    return text
 
 
 def data_uri(asset: Asset) -> str:
@@ -92,35 +100,46 @@ class FalMediaClient(PaidMediaClient):
         self,
         *,
         api_key: SecretStr,
-        video_seconds: int = VIDEO_SECONDS,
+        video_seconds: int | None = None,
         loras: tuple[LoraWeight, ...] = (),
         **kwargs: Any,
     ) -> None:
-        """`video_seconds`: the length of every video this client makes. 30 for the
-        agents' posts; the intro of a spawned genial is shorter (ADR 0034). `loras`: a
+        """`video_seconds`: the length of every video this client makes: media.toml's for the
+        agents' posts (it was 30 here while posts were 25 s, ADR 0043, so a post video was
+        refused before it was paid); the intro of a spawned genial is shorter (ADR 0034). `loras`: a
         style LoRA (at most 3): every image is then made by the LoRA endpoints of
         media.toml, with their own request."""
         super().__init__(**kwargs)
         if len(loras) > MAX_LORAS:
             raise ValueError(f"fal's LoRA endpoints take at most {MAX_LORAS} LoRAs")
         self._auth = Auth("Key", api_key)
-        self._video_seconds = video_seconds
+        self._video_seconds = video_seconds or round(
+            load_video_limits().default_duration_s
+        )
         self._loras = loras
         self._delivery = load_video_limits().delivery
 
     # --- Requests ---
 
     def _build(
-        self, spec: GenerationSpec, references: list[Asset], voice_id: str | None
+        self,
+        spec: GenerationSpec,
+        references: list[Asset],
+        voice_id: str | None,
+        cast: Sequence[tuple[str, Asset]] = (),
     ) -> Request:
         if spec.media_type == "video":
-            request = self._video(spec, references, voice_id)
+            request = self._video(spec, references, voice_id, cast)
         else:
-            request = self._image(spec, references)
+            request = self._image(spec, references, cast)
         return request
 
     def _video(
-        self, spec: GenerationSpec, references: list[Asset], voice_id: str | None
+        self,
+        spec: GenerationSpec,
+        references: list[Asset],
+        voice_id: str | None,
+        cast: Sequence[tuple[str, Asset]] = (),
     ) -> Request:
         """Kling 4.0: 30 s at 720p and 9:16, in shots (`multi_prompt`, ADR 0031) or one take, with the character bound to
         @Element1 and its reference images sent on every call. Every setting that
@@ -147,10 +166,16 @@ class FalMediaClient(PaidMediaClient):
             "keep_audio": False,
             "elements": [element],
         }
+        # The recurring people's portraits (ADR 0078): one element each, named by tag.
+        tags = {}
+        for number, (name, portrait) in enumerate(cast[:MAX_CAST_LOOKS], start=2):
+            body["elements"].append({"frontal_image_url": data_uri(portrait)})
+            tags[name] = f"@Element{number}"
         if spec.shots:
-            body["multi_prompt"] = self._shots(spec)
+            body["multi_prompt"] = self._shots(spec, tags)
         else:
-            prompt = f"@Element1 is the main character. {SINGLE_TAKE} {spec.prompt}"
+            shown = tagged(spec.prompt, tags)
+            prompt = f"@Element1 is the main character. {SINGLE_TAKE} {shown}"
             if spec.narration_script:
                 prompt += f'\n@Element1 says: "{spec.narration_script}"'
             body["prompt"] = self._with_negative(prompt, spec)
@@ -167,20 +192,22 @@ class FalMediaClient(PaidMediaClient):
         """The delivery of a spoken line (config/media.toml `delivery`), on a line of its own."""
         return f"\nDelivery: {self._delivery}." if self._delivery else ""
 
-    def _shots(self, spec: GenerationSpec) -> list[dict[str, Any]]:
+    def _shots(
+        self, spec: GenerationSpec, tags: Mapping[str, str] | None = None
+    ) -> list[dict[str, Any]]:
         """Kling's `multi_prompt`: one entry per shot, whose lengths add up to the video's.
         Who the character is comes from the element (reference images and voice), so a
         shot has a tag, what it shows and what is said, as a single take would. Each
         one is at most SHOT_PROMPT_CHARS, fal's limit, with a margin: what's optional
         (the shared setting, what to avoid) goes in only if it fits."""
         room = SHOT_PROMPT_CHARS - SHOT_PROMPT_MARGIN
-        setting = without_identity(spec.prompt)
+        setting = tagged(without_identity(spec.prompt), tags or {})
         shots = []
         for number, shot in enumerate(spec.shots, start=1):
             tag = f"@Element1 ({FICTIONAL_PERSON}):" if number == 1 else "@Element1:"
             says = shot.says.strip()
             spoken = f'\n@Element1 says: "{says}"' if says else ""
-            action = shot.prompt.strip()
+            action = tagged(shot.prompt.strip(), tags or {})
             spare = room - len(f"{tag} {spoken}")
             if len(action) > spare >= MIN_ACTION_CHARS:  # the words matter more
                 action = action[:spare].rsplit(" ", 1)[0].rstrip(",;:- ")
@@ -203,9 +230,19 @@ class FalMediaClient(PaidMediaClient):
             shots.append({"prompt": text, "duration": shot.duration_s})
         return shots
 
-    def _image(self, spec: GenerationSpec, references: list[Asset]) -> Request:
-        if self._loras:
+    def _image(
+        self,
+        spec: GenerationSpec,
+        references: list[Asset],
+        cast: Sequence[tuple[str, Asset]] = (),
+    ) -> Request:
+        if (
+            self._loras
+        ):  # a cartoon still sends no references: the look is in its prompt
             return self._lora_image(spec, references)
+        cast = cast[:MAX_CAST_LOOKS]
+        references = [*references, *(portrait for _, portrait in cast)]
+        mine = len(references) - len(cast)
         model = self._config.image_with_references if references else self._config.image
         if model is None:
             raise StepFailed("fal has no image model in config/media.toml")
@@ -220,8 +257,13 @@ class FalMediaClient(PaidMediaClient):
         prompt = spec.prompt
         if references:
             body["image_urls"] = [data_uri(image) for image in references]
-            names = ", ".join(f"@Image{n}" for n in range(1, len(references) + 1))
-            prompt = f"{names} show the same main character. {prompt}"
+            names = ", ".join(f"@Image{n}" for n in range(1, mine + 1))
+            who = " ".join(
+                f"{name} is @Image{n}."
+                for n, (name, _) in enumerate(cast, start=mine + 1)
+            )
+            main = f"{names} show the same main character. " if mine else ""
+            prompt = f"{main}{who} {prompt}".strip()
         body["prompt"] = self._with_negative(prompt, spec)
         return Request("image", model, body, Units(images=1))
 

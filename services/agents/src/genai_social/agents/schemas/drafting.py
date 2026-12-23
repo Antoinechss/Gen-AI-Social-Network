@@ -314,7 +314,7 @@ class VisualSpec(BaseModel):
     shots: tuple[ShotDraft, ...] = Field(
         default=(),
         max_length=MAX_SHOTS,
-        description="Videos: 3 to 5 shots with cuts; prompt is what they share.",
+        description="Videos: 7 or 8 short shots with cuts; prompt is what they share.",
     )
 
     @model_validator(mode="after")
@@ -529,6 +529,44 @@ class SlideProblem(BaseModel):
     image: int = Field(ge=1, description="Which image, counting from 1, in order.")
     kind: SlideProblemKind = Field(description="The kind of problem.")
     evidence: str = Field(min_length=1, description="What is wrong, as seen.")
+
+
+FrameProblemKind = Literal[
+    "deformed_hands", "deformed_face", "deformed_body", "merged_people"
+]
+"""What makes a video be made once more (ADR 0078): a body a viewer sees is broken."""
+
+
+class FrameProblem(BaseModel):
+    """One broken body in one frame of a video."""
+
+    model_config = ConfigDict(frozen=True)
+
+    frame: int = Field(ge=1, description="Which frame, counting from 1, in order.")
+    kind: FrameProblemKind = Field(description="The kind of problem.")
+    evidence: str = Field(min_length=1, description="What is wrong, as seen.")
+
+
+class FrameCheck(BaseModel):
+    """A generated video's frames, looked at for broken bodies (ADR 0078)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    frames: tuple[str, ...] = Field(
+        min_length=1, description="Per frame, in order: who is there, doing what."
+    )
+    problems: tuple[FrameProblem, ...] = Field(
+        default=(), description="Broken hands, faces or bodies, or merged people."
+    )
+
+    @model_validator(mode="after")
+    def _check(self, info: ValidationInfo) -> Self:
+        count = (info.context or {}).get(IMAGE_COUNT_KEY)
+        if count is not None and len(self.frames) != count:
+            raise ValueError(f"describe each of the {count} frames, one by one")
+        if count is not None and any(p.frame > count for p in self.problems):
+            raise ValueError(f"there are only {count} frames")
+        return self
 
 
 class MediaInspection(BaseModel):

@@ -161,9 +161,10 @@ def test_the_intro_is_15_seconds_and_the_cartoon_gets_no_raw_look(
     assert reservation.worst_case_usd == Decimal("0.30")  # 15 s at the fake price
 
 
-def test_an_agents_video_is_still_30_seconds(tmp_path: Path) -> None:
+def test_an_agents_video_is_as_long_as_media_toml_says(tmp_path: Path) -> None:
+    """25 s (ADR 0043): this client said 30 while posts were 25, and refused them (ADR 0078)."""
     made = lab(tmp_path, result=[VIDEO_ANSWER], files=[MP4])
-    with pytest.raises(StepFailed, match="30 s"):
+    with pytest.raises(StepFailed, match="lasts 25 s"):
         run(
             FalMediaClient(
                 api_key=SecretStr(KEY),

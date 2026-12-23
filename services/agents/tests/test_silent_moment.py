@@ -48,7 +48,8 @@ def test_the_silent_shot_is_kept_between_3_and_5_seconds_when_the_lengths_are_ev
 def test_a_video_with_speech_needs_one_silent_shot_of_the_right_length() -> None:
     assert LIMITS.silent_shot_problems([(8, True), (9, True), (8, False)])
     assert LIMITS.silent_shot_problems([(8, True), (13, True), (4, False)]) == []
-    assert LIMITS.silent_shot_problems([(10, True), (5, False), (10, True)]) == []
+    assert LIMITS.silent_shot_problems([(10, True), (4, False), (10, True)]) == []
+    assert LIMITS.silent_shot_problems([(10, True), (5, False), (10, True)])
     assert (
         LIMITS.silent_shot_problems([(12, False), (13, False)]) == []
     )  # nobody speaks at all

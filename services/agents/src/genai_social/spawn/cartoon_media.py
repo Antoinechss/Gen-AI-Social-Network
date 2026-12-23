@@ -23,6 +23,7 @@ from dataclasses import dataclass
 
 from genai_social.agents.reasoning.context import StepFailed
 from genai_social.agents.reasoning.overuse import look_without
+from genai_social.agents.reasoning.portraits import FRAMING
 from genai_social.agents.reasoning.ports import MediaClient, MediaImage
 from genai_social.agents.reasoning.raw_look import NO_PERSON
 from genai_social.agents.schemas.archetypes import FICTIONAL_PERSON, clause
@@ -56,17 +57,25 @@ def styled_image(
         f"{clause(look_without(persona.module.character_description, spec.leave_out))}, "
         f"{FICTIONAL_PERSON}"
         if person
+        else f"{clause(spec.portrait_of)}, {FICTIONAL_PERSON}"
+        if spec.portrait_of  # someone of the story, not the genial (ADR 0078)
         else ""
     )
+    # A cartoon still sends no reference images: the people who came back are told by
+    # the look their portrait was made from.
+    looks = " ".join(f"{c.name} is {c.look}." for c in spec.cast)
     styled = style.image(
         Subject(
             character=character,
-            action=spec.prompt.strip(),
+            action=FRAMING
+            if spec.portrait_of
+            else f"{spec.prompt.strip()} {looks}".strip(),
             setting="",
             shot_size="",
         )
     )
-    negative = styled.negative if person else f"{styled.negative}, {NO_PERSON}"
+    someone = person or bool(spec.portrait_of) or bool(spec.cast)
+    negative = styled.negative if someone else f"{styled.negative}, {NO_PERSON}"
     return spec.model_copy(
         update={
             "prompt": styled.prompt,

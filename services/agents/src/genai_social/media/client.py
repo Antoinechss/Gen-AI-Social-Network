@@ -9,7 +9,7 @@ import hashlib
 import logging
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -216,9 +216,14 @@ class PaidMediaClient(ABC):
 
     @abstractmethod
     def _build(
-        self, spec: GenerationSpec, references: list[Asset], voice_id: str | None
+        self,
+        spec: GenerationSpec,
+        references: list[Asset],
+        voice_id: str | None,
+        cast: Sequence[tuple[str, Asset]] = (),
     ) -> Request:
-        """Raises StepFailed for what the provider can't do. Nothing is sent yet."""
+        """Raises StepFailed for what the provider can't do. Nothing is sent yet. `cast`:
+        the portraits of the recurring people in it, by name (ADR 0078)."""
 
     def _build_voice(self, clip: Asset) -> Request:
         raise StepFailed(f"{self.provider} can't make voices")
@@ -278,11 +283,12 @@ class PaidMediaClient(ABC):
             raise StepFailed("the prompt doesn't say that the character is fictional")
         key = _work_key()
         references = [self._asset(path, persona) for path in spec.reference_images]
+        cast = await self._cast(spec)
         clip = self._voice_clip(spec, persona)
         # With any voice id, to refuse what can't be done before paying for a voice.
-        self._check(self._build(spec, references, "0" if clip else None))
+        self._check(self._build(spec, references, "0" if clip else None, cast))
         voice_id = await self._voice_id(key, clip, persona, step) if clip else None
-        request = self._build(spec, references, voice_id)
+        request = self._build(spec, references, voice_id, cast)
         self._check(request)
         name = f"{key}/media/{part}" if part else f"{key}/media"
         job = await self._run(name, request, persona, step)
@@ -290,6 +296,22 @@ class PaidMediaClient(ABC):
             job = await self._store(job, video=spec.media_type == "video")
         assert job.media_uri is not None  # just stored
         return job.media_uri
+
+    async def _cast(self, spec: GenerationSpec) -> list[tuple[str, Asset]]:
+        """The portraits a spec names, read from our storage; one that can't be read is
+        left out (the file is made as before)."""
+        found = []
+        for person in spec.cast:
+            try:
+                path = await asyncio.to_thread(self._storage.path, person.uri)
+                found.append(
+                    (person.name, Asset(path, await asyncio.to_thread(path.read_bytes)))
+                )
+            except Exception:
+                logger.warning(
+                    "%s's portrait can't be read", person.name, exc_info=True
+                )
+        return found
 
     async def music(self, prompt: str, *, persona: Persona, step: str, key: str) -> str:
         """One music track (ADR 0046) as our own `media://` mp3: a paid job like any other, saved

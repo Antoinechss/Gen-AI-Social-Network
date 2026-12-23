@@ -124,6 +124,17 @@ PHOTO_STYLE = (
     "expression, pose and clothes' wear change from image to image and from post to "
     "post. Don't show the same pose twice."
 )
+CLIP_RULES = (
+    "Cut it like a scene from a film, in short shots of 2 to 4 seconds that mix kinds: "
+    "open on a wide shot that sets the place, insert a close detail of the object that "
+    "carries the story, show the action (a car, a walk, a journey from one place to the "
+    "next), an aerial or skyline shot when it fits, then close-ups on faces and reactions, "
+    "and end on the tension or the reveal. Let the camera and the body move where the "
+    "scene calls for it (walking in, turning to look, a handheld camera following, a car "
+    "pulling away), and keep it steady where the moment is a face or a look. Never a "
+    "slideshow of still pictures, and never a move forced on every shot."
+)
+"""How a post video's shots are written (ADR 0078): real clips, not animated pictures."""
 VIDEO_STYLE = (
     "Style: an edited phone video from a real creator's day, never a staged shoot. "
     + RAW_LOOK
@@ -212,11 +223,17 @@ def fit_durations(
     )
 
 
+PHRASE_ENDS = (".", "!", "?", ",", ";", ":", "…")
+"""Where a spoken line can pause at a cut."""
+
+
 def split_narration(
     shots: tuple[ShotDraft, ...], narration: str | None, *, silent_last: bool = False
 ) -> tuple[dict[str, object], ...]:
     """The shots with the narration split between them in order, in proportion to their
-    lengths and, where it can, at the end of a sentence. With `silent_last` the last shot
+    lengths and, where it can, at a pause (a comma or the end of a sentence, whichever is
+    nearer): one monologue that runs on across the cuts, never a sentence per shot because
+    a sentence ended near a cut (ADR 0078). With `silent_last` the last shot
     says nothing (the music alone, ADR 0046): the words are split between the others."""
     if silent_last and len(shots) > 1:
         *speaking, closing = shots
@@ -233,9 +250,9 @@ def split_narration(
         last = index == len(shots) - 1
         end = len(words) if last else round(len(words) * elapsed / total)
         # Move the cut to a sentence end within a few words, if there is one.
-        for step in () if last else (0, 1, -1, 2, -2, 3, -3):
+        for step in () if last else (0, 1, -1, 2, -2):
             cut = end + step
-            if start < cut < len(words) and words[cut - 1].endswith((".", "!", "?")):
+            if start < cut < len(words) and words[cut - 1].endswith(PHRASE_ENDS):
                 end = cut
                 break
         end = max(end, start)
@@ -298,7 +315,7 @@ def _draft_rules(rules: DraftRules) -> str:
     must = (
         " It is required: it carries the plan's hook as the spoken line(s), in the "
         "character's own voice (as far as the quotes support it, when there are "
-        "quotes)."
+        "quotes). " + MONOLOGUE
     )
     return (
         f"{length} Aim for about "
@@ -318,6 +335,14 @@ def _already_spoken(ctx: PipelineContext) -> bool:
     spec = ctx.spec
     return ctx.media_uri is not None and bool(spec and spec.narration_script)
 
+
+MONOLOGUE = (
+    "Write it as one continuous monologue to the viewer, the way someone talks over "
+    "their own clip while things happen: one thought running on, with sentences that "
+    "lead into each other. Never one separate line per shot: code spreads the words "
+    "over the shots, and a sentence may run on across a cut."
+)
+"""How a video's narration is written (ADR 0078): the owner heard one sentence per shot."""
 
 VISUAL_AIM_PERCENT = 70
 POST_AIM_BELOW = 16
@@ -664,19 +689,19 @@ class WriteSpec(DepsStep):
             else ""
         )
         return (
-            f"This video has {limits.min_shots} to {limits.max_shots} shots with "
-            f"dynamic cuts: {style} Change the angle, "
-            "distance and place of the camera from one shot to the next (close-up on "
-            "the face, a detail, a wide shot, over the shoulder, moving handheld). "
-            "prompt is the setting all shots share, about "
+            f"This video is an edited clip of {limits.min_shots} to {limits.max_shots} "
+            f"shots with cuts: {style} {CLIP_RULES} "
+            "prompt is what all the shots share (the day, the light, the mood, or the one "
+            "place if they are all there), about "
             f"{_aim(limits.max_shared_chars)} characters and never over "
             f"{limits.max_shared_chars}, with no description of the character (the "
-            "generator has their photos); each shot's prompt says what it shows, about "
+            "generator has their photos); each shot's prompt says where it is and what "
+            "happens in it, about "
             f"{_aim(limits.max_shot_prompt_chars)} characters and never over "
             f"{limits.max_shot_prompt_chars}. Shot lengths are whole seconds, "
             f"{limits.min_shot_s} to {limits.max_shot_s} each, adding up to "
             f"{draft.duration_s:g}. {spoken}Keep every shot's prompt short: all the "
-            "prompts together share one small character budget. Keep the energy up: no long static moments. "
+            "prompts together share one small character budget. "
             f"{SHOT_RULES_POST}"
         )
 
@@ -989,6 +1014,10 @@ class MediaCritique(DepsStep):
             self.deps.llm, ctx.persona, spec, images, references, slides
         )
         critique = inspection.critique
+        if ctx.frame_notes:
+            critique = critique.model_copy(
+                update={"issues": (*ctx.frame_notes, *critique.issues)}
+            )
         if critique.issues:
             logger.info("media critique left %d notes", len(critique.issues))
         failing = inspection.failing()

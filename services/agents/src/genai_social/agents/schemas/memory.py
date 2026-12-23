@@ -20,6 +20,7 @@ from pydantic import (
 )
 
 from genai_social.agents.schemas.loop import (
+    CastLook,
     EventType,
     MomentEnding,
     MomentKind,
@@ -467,6 +468,9 @@ class StoryState(BaseModel):
     told: int = Field(default=0, ge=0, description="Set by code: published posts.")
     brief_after: int = Field(
         default=0, ge=0, description="Set by code: the published posts the brief knows."
+    )
+    portraits: tuple[CastLook, ...] = Field(
+        default=(), description="Set by code: portraits of the people who came back."
     )
     place: str | None = Field(
         default=None, description="Where the character is, as the story names it."

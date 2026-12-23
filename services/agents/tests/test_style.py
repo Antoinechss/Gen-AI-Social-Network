@@ -143,6 +143,6 @@ def test_the_validator_allows_a_small_gap_in_the_shots_and_refuses_a_big_one() -
         }
 
     context = {SHOTS_KEY: ShotRules(load_video_limits(), 30)}
-    VisualSpec.model_validate(spec(8, 8, 8, 8), context=context)  # 32 s, not 30
+    VisualSpec.model_validate(spec(*(4,) * 8), context=context)  # 32 s, not 30
     with pytest.raises(ValidationError, match="add up to about 30"):
-        VisualSpec.model_validate(spec(3, 3, 3), context=context)
+        VisualSpec.model_validate(spec(*(2,) * 7), context=context)

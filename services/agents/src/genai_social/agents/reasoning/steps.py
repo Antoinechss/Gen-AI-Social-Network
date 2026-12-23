@@ -35,6 +35,7 @@ from genai_social.agents.reasoning.context import (
     StepFailed,
     need,
 )
+from genai_social.agents.reasoning.frame_check import checked_video
 from genai_social.agents.reasoning.ideas import next_idea_from_comments
 from genai_social.agents.reasoning.kin import invented_kin
 from genai_social.agents.reasoning.novelty import plan_problems, words
@@ -49,6 +50,7 @@ from genai_social.agents.reasoning.planning_context import (
     PlanningContext,
     build_planning_context,
 )
+from genai_social.agents.reasoning.portraits import portraits_for, with_cast
 from genai_social.agents.reasoning.ports import (
     PipelineDeps,
     ReviewContext,
@@ -309,8 +311,8 @@ def idea_offer(idea: IdeaHint) -> str:
 
 
 VIDEO_DAY = (
-    "Today's post is a video: format 'video', 30 seconds in 3 to 5 shots with dynamic "
-    "cuts, one moment of your story that has something happening in it."
+    "Today's post is a video: format 'video', 25 seconds in 7 or 8 short shots, a big "
+    "moment of your story cut like a scene from a film, ending on a question or a reveal."
 )
 PHOTO_DAY = "Today's post is a photo post: format 'image'."
 
@@ -1119,6 +1121,10 @@ class BuildSpec(DepsStep):
         return ctx.model_copy(update={"spec": spec})
 
 
+def _shot_text(spec: GenerationSpec) -> str:
+    return "\n".join((spec.prompt, *(s.prompt for s in spec.shots)))
+
+
 class Generate(DepsStep):
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         spec = need(ctx.spec, "spec")
@@ -1136,6 +1142,9 @@ class Generate(DepsStep):
                 await self.deps.nudges.filming(pid, run_key(pid))
             except Exception:
                 logger.warning("could not mark the nudges filming", exc_info=True)
+        cast = await portraits_for(self.deps, ctx)
+        if cast:
+            spec = spec.model_copy(update={"cast": cast})
         images = [(spec.prompt, spec.alt_text, spec.shows_person)] + [
             (s.prompt, s.alt_text, s.shows_person) for s in spec.more_slides
         ]
@@ -1143,13 +1152,25 @@ class Generate(DepsStep):
         for part, (prompt, alt, person) in enumerate(images):
             uris.append(
                 await self.deps.media.generate(
-                    spec
+                    with_cast(spec, _shot_text(spec))
                     if spec.media_type != "image"
-                    else image_spec(spec, prompt, alt, person, self.deps.video_limits),
+                    else with_cast(
+                        image_spec(spec, prompt, alt, person, self.deps.video_limits),
+                        prompt,
+                    ),
                     persona=ctx.persona,
                     step=self.name,
                     part=part,
                 )
+            )
+        notes: tuple[str, ...] = ()
+        if spec.media_type == "video":  # before the music: it is mixed on what is kept
+            uris[0], notes = await checked_video(
+                self.deps,
+                ctx.persona,
+                with_cast(spec, _shot_text(spec)),
+                uris[0],
+                self.name,
             )
         if spec.media_type == "video" and self.deps.music is not None:
             uris[0] = await self._with_music(ctx, spec, uris[0])
@@ -1158,7 +1179,12 @@ class Generate(DepsStep):
                 uris[0]
             )  # the last step (ADR 0057)
         return ctx.model_copy(
-            update={"media_uri": uris[0], "more_media_uris": tuple(uris[1:])}
+            update={
+                "spec": spec,
+                "media_uri": uris[0],
+                "more_media_uris": tuple(uris[1:]),
+                "frame_notes": notes,
+            }
         )
 
     async def _with_music(
