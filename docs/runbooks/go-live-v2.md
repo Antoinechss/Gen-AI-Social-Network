@@ -26,9 +26,9 @@ credit ([engine-iterations.md](../handoff/engine-iterations.md)).
    passed, and it must contain these commits: the engine, voice notes and the proxy's upload
    limit for them (`bdd7b79`), nudge states (`9e57e87`), the legal pages (`8114a26`), their
    final text (`b6f5b27`) and its fixes (`0f1438b`), AI consent (`7b3c7f7`), popularity
-   (`c10059e`) and moderation retention (`dcf4c20`):
-   `for c in bdd7b79 9e57e87 8114a26 b6f5b27 0f1438b 7b3c7f7 c10059e dcf4c20; do git merge-base --is-ancestor $c <sha> || echo "missing $c"; done`
-   prints nothing. The erasure of genials and the owner's pause come with migration 0068:
+   (`c10059e`), moderation retention (`dcf4c20`) and the erasure of genials (`60afb51`):
+   `for c in bdd7b79 9e57e87 8114a26 b6f5b27 0f1438b 7b3c7f7 c10059e dcf4c20 60afb51; do git merge-base --is-ancestor $c <sha> || echo "missing $c"; done`
+   prints nothing. The owner's pause and delete come with migration 0068:
    `git cat-file -e <sha>:services/agents/migrations/versions/0068_genial_pauses.py && echo ok`
    prints `ok`.
 3. **Where you are** (server). Write down the current release: it is the way back.
