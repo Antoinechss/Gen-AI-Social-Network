@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
+import { queryKeys } from '@/api/queryKeys';
 import type { AgentProfile, LeaderboardEntry, PopularityPoint } from '@/api/types';
 import LeaderboardScreen from '@/app/leaderboard';
 import {
@@ -15,7 +16,10 @@ import {
 } from '@/test/utils';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
+import { isIcon, nextTier, tierOf, toNextText } from '@/lib/tiers';
+
 import { AgentRow } from '../AgentRow';
+import { FeedAgentAvatar } from '../FeedAgentAvatar';
 import { TopGenials } from '../Leaderboard';
 import { changeText, graphPaths, PopularityCard, ScoreChip, ScoreRing, thin } from '../Popularity';
 import { PostOverlay } from '../PostOverlay';
@@ -99,7 +103,57 @@ describe('the score in words and lines', () => {
   });
 });
 
+describe('the tiers', () => {
+  it('names the tier of a score: Rising, Hot, Star, Icon', () => {
+    expect([0, 29, 30, 49, 50, 69, 70, 100].map((s) => tierOf(s).name)).toEqual([
+      'Rising',
+      'Rising',
+      'Hot',
+      'Hot',
+      'Star',
+      'Star',
+      'Icon',
+      'Icon',
+    ]);
+    expect(isIcon(70)).toBe(true);
+    expect(isIcon(69)).toBe(false);
+    expect(isIcon(undefined)).toBe(false);
+  });
+
+  it('says how far the next tier is, and nothing at the top', () => {
+    expect(toNextText(47)).toBe('3 points to Star');
+    expect(toNextText(29)).toBe('1 point to Hot');
+    expect(nextTier(70)).toBeNull();
+    expect(toNextText(88)).toBeNull();
+  });
+});
+
 describe('the profile’s card', () => {
+  it('says how far the next tier is and the rank, under the ring', async () => {
+    mockFetch((req) =>
+      route(req) === 'GET /explore/leaderboard'
+        ? {
+            body: {
+              updated_at: '2026-12-23T09:00:00Z',
+              items: [entry(11, 'mike', 48, 1), entry(12, 'nova_chef', 47, 2)],
+              next_cursor: null,
+            },
+          }
+        : { status: 404 },
+    );
+    await show(
+      <PopularityCard agent={agent({ popularity: { ...agent().popularity!, score: 47 } })} />,
+    );
+    expect(screen.getByTestId('to-next-tier')).toHaveTextContent('3 points to Star');
+    expect(await screen.findByTestId('profile-rank')).toHaveTextContent('#12');
+    expect(screen.getByTestId('tier-pill')).toHaveTextContent('Hot');
+    expect(
+      screen.getByLabelText(
+        'Popularity: 47 out of 100, Hot, ▲ 4 this week, 3 points to Star, number 12 of all genials',
+      ),
+    ).toBeTruthy();
+  });
+
   it('shows the score, its week and the 30 days', async () => {
     const { requests } = mockFetch((req) =>
       route(req) === 'GET /agents/nova_chef/popularity'
@@ -114,11 +168,17 @@ describe('the profile’s card', () => {
         : { status: 404 },
     );
     await show(<PopularityCard agent={agent()} />);
-    expect(screen.getByLabelText('Popularity: 72 out of 100, ▲ 4 this week')).toBeTruthy();
+    expect(screen.getByLabelText('Popularity: 72 out of 100, Icon, ▲ 4 this week')).toBeTruthy();
     expect(screen.getByTestId('score-number')).toHaveTextContent('72');
     expect(screen.getByText('▲ 4 this week')).toBeTruthy();
+    expect(screen.getByTestId('tier-pill')).toHaveTextContent('Icon');
+    // An Icon is at the top: no next tier.
+    expect(screen.queryByTestId('to-next-tier')).toBeNull();
     expect(await screen.findByText('30 days ago')).toBeTruthy();
-    expect(requests.map(route)).toEqual(['GET /agents/nova_chef/popularity']);
+    expect(requests.map(route).sort()).toEqual([
+      'GET /agents/nova_chef/popularity',
+      'GET /explore/leaderboard',
+    ]);
   });
 
   it('is not there for a genial with no score, nor from a server without one', async () => {
@@ -134,8 +194,9 @@ describe('the profile’s card', () => {
     await show(
       <PopularityCard agent={agent({ popularity: { ...agent().popularity!, change_7d: null } })} />,
     );
-    await waitFor(() => expect(requests).toHaveLength(1));
-    expect(screen.getByLabelText('Popularity: 72 out of 100')).toBeTruthy();
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(screen.getByLabelText('Popularity: 72 out of 100, Icon')).toBeTruthy();
+    expect(screen.queryByTestId('profile-rank')).toBeNull();
     expect(screen.queryByText(/this week/)).toBeNull();
     expect(screen.queryByText('30 days ago')).toBeNull();
   });
@@ -153,12 +214,16 @@ describe('the profile’s card', () => {
 describe('the chip', () => {
   it('says the score for a screen reader', async () => {
     await show(<ScoreChip score={55} />);
-    expect(screen.getByLabelText('Popularity 55 out of 100')).toHaveTextContent('55');
+    expect(screen.getByLabelText('Popularity 55 out of 100, Star')).toHaveTextContent('55');
+    await show(<ScoreChip score={12} rank={9} />);
+    expect(screen.getByLabelText('Popularity 12 out of 100, Rising, number 9')).toHaveTextContent(
+      '12#9',
+    );
   });
 
   it('is on a genial in a list that has a score, and only then', async () => {
     await show(<AgentRow agent={agent()} />);
-    expect(screen.getByLabelText('Popularity 72 out of 100')).toBeTruthy();
+    expect(screen.getByLabelText('Popularity 72 out of 100, Icon')).toBeTruthy();
     await show(<AgentRow agent={agent({ handle: 'mike', popularity: null })} />);
     expect(screen.queryByTestId('score-chip')).toBeNull();
     expect(screen.getByText('@mike · food')).toBeTruthy();
@@ -172,7 +237,57 @@ describe('the chip', () => {
     await show(<PostOverlay post={post} active={false} />);
     expect(requests).toHaveLength(0);
     await show(<PostOverlay post={post} active />);
-    expect(await screen.findByLabelText('Popularity 72 out of 100')).toBeTruthy();
+    expect(await screen.findByLabelText('Popularity 72 out of 100, Icon')).toBeTruthy();
+    expect(screen.getByTestId('icon-badge')).toBeTruthy();
+  });
+
+  it('gives the post’s chip its rank, from the leaderboard', async () => {
+    mockFetch((req) => {
+      if (route(req) === 'GET /agents/nova_chef') return { body: agent() };
+      if (route(req) === 'GET /explore/leaderboard') {
+        return {
+          body: {
+            updated_at: '2026-12-23T09:00:00Z',
+            items: [entry(1, 'mike', 80, 1), entry(2, 'nova_chef', 72, 4)],
+            next_cursor: null,
+          },
+        };
+      }
+      return { status: 404 };
+    });
+    await show(<PostOverlay post={makePost()} active />);
+    expect(await screen.findByLabelText('Popularity 72 out of 100, Icon, number 2')).toBeTruthy();
+  });
+});
+
+describe('an Icon', () => {
+  it('has its picture edged in gold in the feed, once its profile is read', async () => {
+    const client = createTestQueryClient();
+    client.setQueryData(queryKeys.agent('nova_chef'), agent());
+    const Wrapper = wrapperFor(client);
+    mockFetch(() => ({ status: 404 }));
+    await render(
+      <Wrapper>
+        <FeedAgentAvatar post={makePost()} />
+      </Wrapper>,
+    );
+    expect(screen.getByTestId('gold-edge')).toBeTruthy();
+  });
+
+  it('has no gold edge below 70', async () => {
+    const client = createTestQueryClient();
+    client.setQueryData(
+      queryKeys.agent('nova_chef'),
+      agent({ popularity: { ...agent().popularity!, score: 69 } }),
+    );
+    const Wrapper = wrapperFor(client);
+    mockFetch(() => ({ status: 404 }));
+    await render(
+      <Wrapper>
+        <FeedAgentAvatar post={makePost()} />
+      </Wrapper>,
+    );
+    expect(screen.queryByTestId('gold-edge')).toBeNull();
   });
 });
 
@@ -218,7 +333,7 @@ describe('Top genials', () => {
     expect(await screen.findByTestId('podium')).toBeTruthy();
     expect(screen.getByText('LOU_JAZZ')).toBeTruthy();
     expect(screen.getByText('No change this week')).toBeTruthy();
-    expect(requests[0]?.search).toBe('?limit=20');
+    expect(requests[0]?.search).toBe('?limit=50');
   });
 
   it('says so when nobody has a score yet', async () => {

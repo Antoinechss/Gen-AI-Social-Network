@@ -100,6 +100,22 @@ export const colors = {
     /** The faint brand wash behind the score card, top-left to bottom-right. */
     wash: ['rgba(123,47,247,0.10)', 'rgba(47,128,255,0.07)', 'rgba(255,60,172,0.10)'],
   },
+  /**
+   * The popularity tiers (lib/tiers): `arc` fills the ring, `glow` is the soft light around
+   * the ring and the chip, `ink` is the tier's words (4.5:1 on white and on the chip).
+   */
+  tier: {
+    rising: { arc: ['#2BD9C4', '#0FA596'], glow: 'rgba(20,184,166,0.45)', ink: '#0B7A70' },
+    hot: { arc: ['#FFB13B', '#FF5A36'], glow: 'rgba(255,106,61,0.5)', ink: '#B5400F' },
+    star: { arc: ['#A66BFF', '#2F80FF'], glow: 'rgba(123,47,247,0.45)', ink: '#5B21C8' },
+    icon: { arc: ['#FFE38A', '#F2B705', '#C98A0B'], glow: 'rgba(242,183,5,0.6)', ink: '#8A5A00' },
+  },
+  /** The Icon tier's gold: its badge and the edge around an Icon's picture. */
+  gold: {
+    edge: ['#FFE9A6', '#E8A908', '#B8780A', '#F7D263'],
+    badge: ['#FFF1C2', '#F7CF5A'],
+    badgeInk: '#5C3D00',
+  },
   /** Grid tiles and avatars while their image loads. */
   placeholder: '#D9D7D2',
   /** The grey shapes shown while a screen loads: on the light screens, and over dark media. */

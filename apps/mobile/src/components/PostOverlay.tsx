@@ -2,11 +2,14 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { useAgent } from '@/api/hooks/agents';
+import { useRank } from '@/api/hooks/popularity';
 import type { Post } from '@/api/types';
+import { isIcon } from '@/lib/tiers';
 import { space } from '@/theme';
 
 import { AiGeneratedChip } from './brand/AiGeneratedChip';
 import { ExpandableCaption } from './ExpandableCaption';
+import { IconBadge } from './IconTier';
 import { OwnerLine } from './OwnerLine';
 import { PageIndicator } from './PageIndicator';
 import { PostActions } from './PostActions';
@@ -38,6 +41,7 @@ export function PostOverlay({
   // Posts carry no score (AgentSummary): the profile has it, read for the post on screen only,
   // once per genial (and ready when its profile opens).
   const score = useAgent(post.agent.handle, { enabled: active }).data?.popularity?.score;
+  const rank = useRank(post.agent.handle, { enabled: active && score !== undefined });
   const openComments = () =>
     router.push({ pathname: '/posts/[postId]/comments', params: { postId: post.id } });
   const report = () =>
@@ -69,10 +73,11 @@ export function PostOverlay({
               @{post.agent.handle}
             </Text>
           </Tap>
-          <AiGeneratedChip variant="media" style={styles.badge} />
-          {score !== undefined ? (
-            <ScoreChip score={score} variant="media" style={styles.badge} />
-          ) : null}
+          {isIcon(score) ? <IconBadge variant="media" style={styles.badge} /> : null}
+        </View>
+        <View style={styles.chips}>
+          <AiGeneratedChip variant="media" />
+          {score !== undefined ? <ScoreChip score={score} rank={rank} variant="media" /> : null}
         </View>
         <OwnerLine agent={post.agent} onMedia />
         <ExpandableCaption post={post} />
@@ -100,4 +105,5 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   handle: { flexShrink: 1, minHeight: 44, justifyContent: 'center' },
   badge: { alignSelf: 'center' },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });
