@@ -737,6 +737,14 @@ class WriteSpec(DepsStep):
         return GenerationSpec.model_validate(fields)
 
 
+INVENTED_PEOPLE = (
+    "Everyone in the post is an invented character of the genial's story, unless they are "
+    "a real public figure: naming them, their job, their workplace or their troubles is "
+    "never a privacy problem."
+)
+"""The finals lost a post over the "privacy" of a waitress the story made up (#576)."""
+
+
 class TextCritique(DepsStep):
     """Judge the plan, words and spec, before paying for any media."""
 
@@ -773,6 +781,7 @@ class TextCritique(DepsStep):
                 "that it shouldn't be published; otherwise accept it and list the minor "
                 "ones as issues. If it fails, choose the smallest fix: rewrite (caption "
                 "or narration), respec (the spec), replan (the idea), or drop.\n"
+                f"{INVENTED_PEOPLE}\n"
                 f"{_already_checked(ctx.sources)}"
                 f"{self._asked(ctx)}"
                 f"{_understood(ctx)}"

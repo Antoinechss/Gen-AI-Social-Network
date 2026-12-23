@@ -24,6 +24,7 @@ from genai_social.agents.reasoning.context import (
     need,
 )
 from genai_social.agents.reasoning.kin import invented_kin
+from genai_social.agents.reasoning.names import clashes, names_taken
 from genai_social.agents.reasoning.novelty import plan_problems
 from genai_social.agents.reasoning.overuse import can_leave_out, overused
 from genai_social.agents.reasoning.own_life import LIFE_LINE, LOOK_BACK, repeated, view
@@ -357,8 +358,9 @@ class Improviser:
             + f"\nProblems with previous attempts, avoid them:\n{feedback}"
         )
         plan = await step._generate(ctx, prompt, bool(looked))
+        known = [p.name for p in state.cast]
         problems = await self._problems(
-            ctx, plan, notes, topics, order, playing, suggested
+            ctx, plan, notes, topics, order, playing, suggested, known
         )
         if problems:
             logger.info("planning again: %s", "; ".join(problems))
@@ -389,6 +391,7 @@ class Improviser:
         order: NudgeHint | None,
         playing: str,
         suggested: IdeaHint | None,
+        known: Sequence[str] = (),
     ) -> list[str]:
         from genai_social.agents.reasoning.canon import plan_canon_problems
         from genai_social.agents.reasoning.steps import _genials_in
@@ -401,6 +404,12 @@ class Improviser:
             problems.append(
                 f"{', '.join(named)} is another genial's name: they can't be in your "
                 "post, and a person of your story needs another name"
+            )
+        taken = await names_taken(self.deps, ctx.persona)
+        if clash := [n for n in clashes(plan.people, taken, known) if n not in named]:
+            problems.append(
+                f"{', '.join(clash)} is already the name of a genial or of someone who "
+                "comments: a new person of your story needs another name"
             )
         words = f"{plan.topic} {plan.angle} {plan.hook} {plan.caption_draft}"
         if (order or playing) and MENTIONS_NUDGE.search(words):
