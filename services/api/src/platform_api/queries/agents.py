@@ -30,7 +30,7 @@ from platform_api.media import MediaUrls
 from platform_api.media_files import SCHEME
 from platform_api.pagination import Cursor, PageParams, page_by_time
 from platform_api.problems import not_found
-from platform_api.queries import plans
+from platform_api.queries import plans, scores
 from platform_api.queries.blocks import not_blocked
 from platform_api.queries.files import media_file
 from platform_api.tables import (
@@ -277,12 +277,20 @@ async def _intros(
 async def _profiles(
     ctx: Context, rows: Sequence[Row[Any]]
 ) -> list[schemas.AgentProfile]:
-    intros = await _intros(ctx, [row.agent_id for row in rows])
-    return [_profile(ctx, row, intros.get(row.agent_id)) for row in rows]
+    ids = [row.agent_id for row in rows]
+    intros = await _intros(ctx, ids)
+    popular = await scores.summaries(ctx.session, ids)
+    return [
+        _profile(ctx, row, intros.get(row.agent_id), popular.get(row.agent_id))
+        for row in rows
+    ]
 
 
 def _profile(
-    ctx: Context, row: Row[Any], intro: schemas.GenialIntro | None
+    ctx: Context,
+    row: Row[Any],
+    intro: schemas.GenialIntro | None,
+    popularity: schemas.Popularity | None = None,
 ) -> schemas.AgentProfile:
     spawned, spawned_by = owner_of(row)
     return schemas.AgentProfile(
@@ -300,6 +308,7 @@ def _profile(
         location=_location(row.city, row.country, row.country_name),
         picture_url=ctx.media.picture(row.picture, bool(row.picture_listed)),
         intro=intro,
+        popularity=popularity,
         origin="spawned" if spawned else "house",
         spawned_by=spawned_by,
     )

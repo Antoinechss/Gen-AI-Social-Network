@@ -1,5 +1,6 @@
 """The hourly sweep: accounts that never confirmed their email go (ADR 0060), and so do old
-codes, and old anonymous events and views are summed up and deleted (ADR 0061)."""
+codes, and old anonymous events and views are summed up and deleted (ADR 0061), and the
+devices accounts haven't signed in on for 12 months are forgotten (ADR 0073)."""
 
 import logging
 from datetime import UTC, datetime, timedelta
@@ -9,6 +10,7 @@ from sqlalchemy import delete, func, select
 from platform_api.context import Services
 from platform_api.queries import accounts, retention
 from platform_api.tables import (
+    AccountDeviceRow,
     EmailCodeRow,
     EmailEventRow,
     UserCredentialsRow,
@@ -18,6 +20,8 @@ from platform_api.tables import (
 
 logger = logging.getLogger("platform_api.expiry")
 BATCH = 100
+DEVICES_KEPT = timedelta(days=365)
+"""Which devices an account signed in on is technical data: 12 months (privacy policy)."""
 
 
 async def sweep(services: Services) -> int:
@@ -64,6 +68,11 @@ async def sweep(services: Services) -> int:
         await session.execute(
             delete(EmailCodeRow).where(
                 EmailCodeRow.expires_at < func.now() - timedelta(days=1)
+            )
+        )
+        await session.execute(
+            delete(AccountDeviceRow).where(
+                AccountDeviceRow.last_seen_at < func.now() - DEVICES_KEPT
             )
         )
         await session.execute(
