@@ -47,7 +47,13 @@ export default function MyGenialScreen() {
     <View style={styles.screen}>
       {mine.length > 1 ? (
         <View style={styles.pages}>
-          <PageIndicator page={page} count={mine.length} plain label="Genial" />
+          <PageIndicator
+            // One deleted from the end: the page before it is the one on screen.
+            page={Math.min(page, mine.length - 1)}
+            count={mine.length}
+            plain
+            label="Genial"
+          />
         </View>
       ) : null}
       <FlatList
