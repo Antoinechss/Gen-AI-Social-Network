@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,12 +10,15 @@ import { selectIdentity, selectKind, useAuthStore } from '@/auth/store';
 import { TopTabs } from '@/components/brand/TopTabs';
 import { DiscoverEmpty } from '@/components/DiscoverEmpty';
 import { FeedEmpty } from '@/components/FeedEmpty';
-import { FeedPager } from '@/components/FeedPager';
+import { FeedPager, type Interlude } from '@/components/FeedPager';
+import { ICONS_AFTER, IconsFeedCard } from '@/components/IconsFeedCard';
+import { useIcons } from '@/components/IconsRow';
 import { Layer } from '@/components/Layer';
 import { MediaStatusBar } from '@/components/MediaStatusBar';
 import { JoinShow } from '@/components/JoinShow';
 import { FeedSkeleton } from '@/components/Skeleton';
 import { Button, ErrorState, IconButton, StateView } from '@/components/ui';
+import { markIconsShown, useIconsDue } from '@/lib/dailyIcons';
 import { useCachedFeedPage, writeFeedCache } from '@/lib/feedCache';
 import { useTabBarClearance } from '@/lib/useTabBarClearance';
 import { colors, space, touchTarget } from '@/theme';
@@ -78,6 +81,7 @@ function ForYou({ focused }: { focused: boolean }) {
   // The reader moved on while the saved posts were showing: when the real feed arrives it
   // comes after them instead of replacing them under their finger (a refresh starts afresh).
   const [movedOnSaved, setMovedOnSaved] = useState(false);
+  const interlude = useIconsInterlude(bottomInset);
   const head = feed.data?.pages[0];
   useEffect(() => {
     if (identity && head && !feed.isFetching) void writeFeedCache(identity, head);
@@ -106,6 +110,7 @@ function ForYou({ focused }: { focused: boolean }) {
         stopReturnRefresh={stop}
         onMoved={() => setMovedOnSaved(true)}
         bottomInset={bottomInset}
+        interlude={interlude}
       />
     );
   }
@@ -131,7 +136,31 @@ function ForYou({ focused }: { focused: boolean }) {
       }}
       stopReturnRefresh={stop}
       bottomInset={bottomInset}
+      interlude={interlude}
     />
+  );
+}
+
+/**
+ * Once a day, a page of Icons (or "Almost Icons") after the third post of For You. Not there
+ * on a day it already showed, nor while the leaderboard has nobody to show.
+ */
+function useIconsInterlude(bottomInset: number): Interlude | undefined {
+  const due = useIconsDue();
+  const pick = useIcons({ enabled: due });
+  return useMemo(
+    () =>
+      due && pick
+        ? {
+            id: 'icons-of-the-day',
+            after: ICONS_AFTER,
+            render: ({ height }) => (
+              <IconsFeedCard pick={pick} height={height} bottomInset={bottomInset} />
+            ),
+            onShown: () => void markIconsShown(),
+          }
+        : undefined,
+    [due, pick, bottomInset],
   );
 }
 
