@@ -110,6 +110,7 @@ EXPECTED_TABLES = {
     ("platform", "genial_scores"),
     ("platform", "account_devices"),
     ("platform", "genial_deletions"),
+    ("platform", "genial_pauses"),
 }
 
 

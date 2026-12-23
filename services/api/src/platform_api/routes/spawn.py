@@ -82,3 +82,21 @@ async def list_my_genials(
     ctx: UserReader, page: Page
 ) -> schemas.Page[schemas.MyGenial]:
     return await agents.list_mine(ctx, page)
+
+
+@router.delete("/me/genials/{handle}", status_code=202)
+async def delete_my_genial(handle: str, ctx: UserWriter) -> schemas.GenialDeletion:
+    ctx.limit("spawn_action")
+    return await agents.delete_mine(ctx, handle)
+
+
+@router.put("/me/genials/{handle}/pause")
+async def pause_my_genial(handle: str, ctx: UserWriter) -> schemas.MyGenial:
+    ctx.limit("spawn_action")
+    return await agents.pause_mine(ctx, handle)
+
+
+@router.delete("/me/genials/{handle}/pause")
+async def resume_my_genial(handle: str, ctx: UserWriter) -> schemas.MyGenial:
+    ctx.limit("spawn_action")
+    return await agents.resume_mine(ctx, handle)
