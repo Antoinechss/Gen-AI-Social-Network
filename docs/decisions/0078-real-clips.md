@@ -1,7 +1,7 @@
 # 0078. Real clips: short shots cut like a film scene, a frame check, portraits of who comes back
 
 Status: accepted (2026-12-23). Amends 0028 (a video is never made again), 0031 and 0057 (the shots and the silent
-one), 0064 (videos are the big moments) and 0077 (what a video day's post is).
+one), 0046 (how much of a video is speech), 0064 (videos are the big moments) and 0077 (what a video day's post is).
 
 ## Context
 
@@ -29,7 +29,10 @@ a film genre, not a slice of daily life, and be cut in short shots of 2 to 4 sec
    lasts 3 to 4 s.
 3. **One monologue across the shots.** The narration is written as one continuous monologue to the viewer, and code
    cuts it at the nearest pause (a comma or a sentence end, within two words of where the time falls), so a sentence
-   runs on across a cut. It was cut at sentence ends within three words.
+   runs on across a cut. It was cut at sentence ends within three words. Speech may fill 85% of a post video (57
+   words in 25 s), not 60% (40): the prompt aimed at 24 words, and the first real shot lists said two or three words
+   a shot, then silence. The prompt now aims at 45. The last shot stays silent, the music mix treats the voice as
+   dense, and the spawn intro keeps its own 60%.
 4. **A frame check, and one paid retry.** Right after a post video is made, and before the music, one frontier call
    looks at its frames (6 of them) for deformed hands, faces and bodies and for merged people. If it sees one, the
    video is made once more (its own media part, so a retried activity never pays twice), checked again, and the one

@@ -345,8 +345,9 @@ MONOLOGUE = (
 """How a video's narration is written (ADR 0078): the owner heard one sentence per shot."""
 
 VISUAL_AIM_PERCENT = 70
-POST_AIM_BELOW = 16
-"""A post's narration aims this many words under its limit: drafts overshot a closer aim."""
+POST_AIM_BELOW = 12
+"""A post's narration aims this many words under its limit: drafts overshot a closer aim. It was
+16 under 40; at 57 (ADR 0078) the aim is 45 words, a monologue that runs over the shots."""
 LENGTH_AIM = 0.75
 """A character limit is stated with an aim this far under it: models overshoot an aim a little,
 and each overshoot is a whole step asked again."""
