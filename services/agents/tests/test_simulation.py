@@ -357,31 +357,22 @@ def test_reflection_writes_summaries_signals_and_chapters(
         assert 1 <= len(mine.signals) <= 3 * report.days, handle
 
 
-def test_seasons_turn_on_published_posts_and_a_genial_is_never_without_one(
+def test_a_brief_follows_every_published_post_and_no_season_is_written(
     run: tuple[Simulation, SimReport, float],
 ) -> None:
+    """Improvised stories (ADR 0073): the brief is written again once a post is out, before
+    the next plan, and the daily reflection only says where the genial is."""
     simulation, _, _ = run
     for p in PERSONAS:
         versions = simulation.story.stories[p.core.id]
         states = [v.state for v in versions]
-        closed = states[-1].arc_history
-        assert closed, p.core.handle  # seasons close within the 14 days
-        assert len({c.title for c in closed}) == len(closed)
-        # Only a published post plays a turn, at the latest every third one.
-        for before, after in itertools.pairwise(versions):
-            played = [
-                sum(t.played_on is not None for t in v.state.main_arc.turns)
-                if v.state.main_arc
-                else 0
-                for v in (before, after)
-            ]
-            assert played[1] <= played[0] or after.by == "post_published"
-        assert all(s.since_turn <= 3 for s in states), p.core.handle
-        # The outline is rewritten every day: a version a day, by the reflection.
+        assert all(s.main_arc is None and not s.outline for s in states), p.core.handle
+        briefs = [v.state for v in versions if v.by == "Brief"]
+        assert briefs and all(b.brief_after == b.told for b in briefs), p.core.handle
+        assert len({b.told for b in briefs}) == len(briefs)  # one per published post
+        assert states[-1].deep_want, p.core.handle
         days = {v.created_at.date() for v in versions if v.by == "reflection"}
         assert len(days) >= 13
-        assert all(len(s.outline) <= 3 and len(s.side_threads) <= 3 for s in states)
-        assert all(len(s.open_questions) <= 3 for s in states)
 
 
 def test_agents_comment_on_each_other_within_the_caps_and_both_sides_remember(
