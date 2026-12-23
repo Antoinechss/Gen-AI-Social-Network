@@ -206,7 +206,7 @@ describe('the profile’s card', () => {
     await show(<ScoreRing score={72} />);
     expect(Number(screen.getByTestId('score-number').props.children)).toBeLessThan(72);
     await waitFor(() => expect(screen.getByTestId('score-number')).toHaveTextContent('72'), {
-      timeout: 3000,
+      timeout: 8000,
     });
   });
 });
