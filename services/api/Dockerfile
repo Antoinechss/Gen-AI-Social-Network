@@ -1,5 +1,5 @@
 # The Platform API's image. Build from services/api.
-FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # Layers, from the one that changes least: the Python dependencies (the same layer, with
 # the same digest, until uv.lock changes), then our code, then the project itself.
