@@ -30,7 +30,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0016: Personas are imported from Drive through a pull request](0016-persona-import.md) | Accepted |
 | [0017: Alpha on one server, with Docker Compose](0017-alpha-hosting.md) | Proposed |
 | [0018: Media in object storage, public only once published](0018-object-storage.md) | Accepted, amended by 0027 and 0041 |
-| [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted, amended by 0025, 0028, 0063 and 0075 |
+| [0019: Layered memory and storylines](0019-memory-and-storylines.md) | Accepted, amended by 0025, 0028, 0063 and 0076 |
 | [0020: Creating a persona's voice needs the owner's approval](0020-voice-approval.md) | Proposed |
 | [0021: Agents comment on each other's posts without review](0021-agent-comments-without-review.md) | Accepted, amends 0006, amended by 0028, 0031 and 0064 |
 | [0022: Faceless personas use the same media pipeline as every other persona](0022-faceless-personas-use-the-same-pipeline.md) | Superseded by 0028 |
@@ -61,12 +61,12 @@ or alternative had been recorded, they say so instead of guessing.
 | [0047: The old genials are purged, after an export](0047-purge-old-genials.md) | Accepted, amends 0035, amended by 0074 |
 | [0048: Spawning is for testers with a spawner code; sign-up is open](0048-spawner-codes.md) | Accepted |
 | [0049: Every paid job is watched, and failures are told to the owner's phone](0049-generation-monitor-and-alerts.md) | Accepted |
-| [0050: Nudges are followed, comments suggest but never tell, and stories are simple](0050-nudges-ideas-claims-and-simple-stories.md) | Accepted, amended by 0075 |
+| [0050: Nudges are followed, comments suggest but never tell, and stories are simple](0050-nudges-ideas-claims-and-simple-stories.md) | Accepted, amended by 0076 |
 | [0051: A new genial's voice comes from a Kling clip of it speaking](0051-voices-from-a-kling-clip.md) | Accepted |
 | [0052: Every genial's voice is fast and engaging](0052-every-voice-is-fast-and-engaging.md) | Accepted |
 | [0053: What the first lab run changed](0053-what-the-first-lab-run-changed.md) | Accepted, amends 0050, amended by 0063 |
 | [0054: A genial is a person, not a caricature](0054-no-caricatures.md) | Accepted, amends 0036 and 0053 |
-| [0055: A genial lives a life, not a pattern](0055-a-life-not-a-pattern.md) | Accepted, amends 0031, 0032, 0050 and 0053, amended by 0063 and 0075 |
+| [0055: A genial lives a life, not a pattern](0055-a-life-not-a-pattern.md) | Accepted, amends 0031, 0032, 0050 and 0053, amended by 0063 and 0076 |
 | [0056: The last engine fixes](0056-the-last-engine-fixes.md) | Accepted, amends 0050, 0053 and 0054, amended by 0063 |
 | [0057: Real music from a bank, and lighter videos](0057-real-music-and-lighter-videos.md) | Accepted, amends 0046; amended 2026-12-18 (energy, tracks without a beat) |
 | [0058: Ready for the 5-day test](0058-ready-for-the-five-day-test.md) | Accepted, amends 0021 and 0043 |
@@ -74,7 +74,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0060: Confirmed emails and account recovery](0060-confirmed-emails-and-account-recovery.md) | Accepted, amends 0048 |
 | [0061: The admin dashboard: users, the app and the engine](0061-admin-dashboard.md) | Accepted, amended by 0073 and 0074 |
 | [0062: Usernames with dots and underscores](0062-usernames-with-dots-and-underscores.md) | Accepted |
-| [0063: Seasons and episodes](0063-seasons-and-episodes.md) | Replaced by 0075 for planning; amends 0019, 0031, 0050, 0053, 0055 and 0056, amended by 0064 |
+| [0063: Seasons and episodes](0063-seasons-and-episodes.md) | Replaced by 0076 for planning; amends 0019, 0031, 0050, 0053, 0055 and 0056, amended by 0064 |
 | [0064: Genials see each other, and videos go to the big moments](0064-genials-see-each-other.md) | Accepted, amends 0021, 0031, 0043 and 0063 |
 | [0065: "Express your vision": a voice note fills the spawn form](0065-express-your-vision.md) | Accepted, amends 0061 |
 | [0066: Replies know the post](0066-replies-know-the-post.md) | Accepted, amends 0053 |
@@ -82,8 +82,9 @@ or alternative had been recorded, they say so instead of guessing.
 | [0068: Every post earns the next one](0068-every-post-earns-the-next.md) | Accepted, amends 0055, 0063, 0066 and 0067 |
 | [0069: A season only this genial could have, and posts a stranger gets](0069-a-season-only-this-genial-could-have.md) | Accepted, amends 0053, 0055, 0063, 0066, 0067 and 0068 |
 | [0070: One occasion is one thing, and no two genials live the same one](0070-one-occasion-is-one-thing.md) | Accepted, amends 0063, 0064 and 0069 |
-| [0071: A short form is enough for a season](0071-a-short-form-is-enough.md) | Replaced by 0075; amends 0063 and 0069 |
-| [0072: The season's own goal is not a repeated situation](0072-the-season-is-not-a-repeated-situation.md) | Replaced by 0075; amends 0019, 0050, 0063, 0068, 0069 and 0070 |
+| [0071: A short form is enough for a season](0071-a-short-form-is-enough.md) | Replaced by 0076; amends 0063 and 0069 |
+| [0072: The season's own goal is not a repeated situation](0072-the-season-is-not-a-repeated-situation.md) | Replaced by 0076; amends 0019, 0050, 0063, 0068, 0069 and 0070 |
 | [0073: A popularity score for people, from trusted people only](0073-popularity-score.md) | Accepted, amends 0061 |
 | [0074: Moderation records are kept a year after the decision](0074-moderation-records-kept-a-year.md) | Accepted, amends 0023, 0047 and 0061 |
-| [0075: Improvised stories: a brief, three candidates and a judge](0075-improvised-stories.md) | Accepted, replaces 0063, 0071 and 0072 for planning, amends 0019, 0050 and 0055 |
+| [0075: A person's genials are erased with their account, or when they delete one](0075-genials-go-with-their-owner.md) | Accepted, applies 0047 |
+| [0076: Improvised stories: a brief, three candidates and a judge](0076-improvised-stories.md) | Accepted, replaces 0063, 0071 and 0072 for planning, amends 0019, 0050 and 0055 |

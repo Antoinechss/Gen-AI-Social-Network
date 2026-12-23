@@ -109,6 +109,7 @@ EXPECTED_TABLES = {
     ("platform", "ai_consent_events"),
     ("platform", "genial_scores"),
     ("platform", "account_devices"),
+    ("platform", "genial_deletions"),
 }
 
 

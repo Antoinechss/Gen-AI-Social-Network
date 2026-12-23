@@ -8,6 +8,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.schedules import (
     DISABLED_NOTE,
     ENTITLED_POSTS_SCHEDULE_ID,
+    GENIAL_REQUESTS_SCHEDULE_ID,
     MEDIA_SYNC_SCHEDULE_ID,
     METRICS_DISABLED_NOTE,
     METRICS_SCHEDULE_ID,
@@ -57,9 +58,11 @@ async def cli(
 PLATFORM_IDS = (
     METRICS_SCHEDULE_ID,
     MEDIA_SYNC_SCHEDULE_ID,
+    GENIAL_REQUESTS_SCHEDULE_ID,
     ENTITLED_POSTS_SCHEDULE_ID,
     SPAWN_DISPATCH_SCHEDULE_ID,
 )
+P = len(PLATFORM_IDS)
 
 
 async def metrics_paused(client: Client) -> bool:
@@ -122,7 +125,7 @@ def test_dry_run_is_the_default_and_changes_nothing() -> None:
         ids = (*PLATFORM_IDS, *schedule_ids("dry_one"))
         assert lines == [
             *(f"create   {i}" for i in ids),
-            "dry run: 7 change(s) planned; re-run with --apply",
+            "dry run: 8 change(s) planned; re-run with --apply",
         ]
         assert not any([await exists(client, i) for i in ids])
 
@@ -136,8 +139,8 @@ def test_dry_run_reports_updates_and_pauses_then_apply_executes_them() -> None:
 
         code, lines = await cli(client, [paused])
         assert code == 0
-        assert lines[:4] == [f"update   {i}" for i in PLATFORM_IDS]  # no persona's
-        assert [line.split()[0] for line in lines[4:-1]] == ["update", "pause"] * 3
+        assert lines[:P] == [f"update   {i}" for i in PLATFORM_IDS]  # no persona's
+        assert [line.split()[0] for line in lines[P:-1]] == ["update", "pause"] * 3
         assert await paused_states(client, "pausing") == [False] * 3  # dry run
 
         assert (await cli(client, [paused], "--apply"))[0] == 0
@@ -214,13 +217,16 @@ def test_disabled_schedules_are_created_paused_and_resume_once_enabled() -> None
 
         code, lines = await cli(client, [persona], "--apply")  # enabled
         assert code == 0
-        assert lines[:4] == [f"update   {i}" for i in PLATFORM_IDS]
-        assert [line.split()[0] for line in lines[4:-1]] == ["update", "unpause"] * 3
+        assert lines[:P] == [f"update   {i}" for i in PLATFORM_IDS]
+        assert [line.split()[0] for line in lines[P:-1]] == ["update", "unpause"] * 3
         assert await paused_states(client, "switch") == [False] * 3
 
         code, lines = await cli(client, [persona], "--apply", enabled=False)
-        assert lines[1:5] == [f"update   {i}" for i in PLATFORM_IDS]
-        assert [line.split()[0] for line in lines[5:-1]] == ["update", "pause"] * 3
+        assert lines[1 : P + 1] == [f"update   {i}" for i in PLATFORM_IDS]
+        assert [line.split()[0] for line in lines[P + 1 : -1]] == [
+            "update",
+            "pause",
+        ] * 3
         assert await paused_states(client, "switch") == [True] * 3
         assert not await metrics_paused(client)
 
