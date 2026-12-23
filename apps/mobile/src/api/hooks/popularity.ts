@@ -133,8 +133,8 @@ const leaderboard = {
  * `GET /explore/leaderboard`: genials by popularity, highest first. Every page of one scroll is
  * from the same hour; a refresh starts again from the newest. Empty on an older server.
  */
-export function useLeaderboard() {
-  return useInfiniteQuery(leaderboard);
+export function useLeaderboard({ enabled = true } = {}) {
+  return useInfiniteQuery({ ...leaderboard, enabled });
 }
 
 /** A genial's place in the pages of the leaderboard read so far; `null` when not among them. */
