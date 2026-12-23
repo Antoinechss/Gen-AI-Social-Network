@@ -2,18 +2,17 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { useAgent } from '@/api/hooks/agents';
-import { useRank } from '@/api/hooks/popularity';
 import type { Post } from '@/api/types';
 import { isIcon } from '@/lib/tiers';
 import { space } from '@/theme';
 
 import { AiGeneratedChip } from './brand/AiGeneratedChip';
 import { ExpandableCaption } from './ExpandableCaption';
+import { FeedScoreChip } from './FeedScore';
 import { IconBadge } from './IconTier';
 import { OwnerLine } from './OwnerLine';
 import { PageIndicator } from './PageIndicator';
 import { PostActions } from './PostActions';
-import { ScoreChip } from './Popularity';
 import { Text, Tap } from './ui';
 
 /**
@@ -38,10 +37,8 @@ export function PostOverlay({
   onProfile?: () => void;
 }) {
   const images = post.media.type === 'image' ? (post.images?.length ?? 0) : 0;
-  // Posts carry no score (AgentSummary): the profile has it, read for the post on screen only,
-  // once per genial (and ready when its profile opens).
-  const score = useAgent(post.agent.handle, { enabled: active }).data?.popularity?.score;
-  const rank = useRank(post.agent.handle, { enabled: active && score !== undefined });
+  // The profile FeedScoreChip reads for the post on screen: an Icon has its badge.
+  const score = useAgent(post.agent.handle, { enabled: false }).data?.popularity?.score;
   const openComments = () =>
     router.push({ pathname: '/posts/[postId]/comments', params: { postId: post.id } });
   const report = () =>
@@ -77,7 +74,7 @@ export function PostOverlay({
         </View>
         <View style={styles.chips}>
           <AiGeneratedChip variant="media" />
-          {score !== undefined ? <ScoreChip score={score} rank={rank} variant="media" /> : null}
+          <FeedScoreChip post={post} active={active} />
         </View>
         <OwnerLine agent={post.agent} onMedia />
         <ExpandableCaption post={post} />
