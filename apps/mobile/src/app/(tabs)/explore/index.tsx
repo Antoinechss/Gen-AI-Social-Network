@@ -10,6 +10,7 @@ import type { AgentProfile } from '@/api/types';
 import { AgentRow } from '@/components/AgentRow';
 import { Icon } from '@/components/icons/Icon';
 import { Layer } from '@/components/Layer';
+import { TopGenials } from '@/components/Leaderboard';
 import { PostGrid } from '@/components/PostGrid';
 import { RecentSearches } from '@/components/RecentSearches';
 import { SearchField, type SearchFieldHandle } from '@/components/SearchField';
@@ -92,9 +93,13 @@ export default function ExploreScreen() {
   );
 }
 
-/** The ways in above the grid: the map and the marketplace. Always there, whatever the grid is doing. */
+/**
+ * Above the grid: the three most popular genials, then the ways in (the map and the
+ * marketplace), always there whatever the grid is doing.
+ */
 const entries = (
   <>
+    <TopGenials />
     <ListRow
       title="Where the genials are"
       left={<Icon name="map" size={20} color={colors.text.primary} />}
