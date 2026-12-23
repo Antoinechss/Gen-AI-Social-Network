@@ -390,7 +390,7 @@ class ReflectionActivities:
         today: date,
         sources: tuple[UUID, ...],
     ) -> tuple[StoryState, tuple[UUID, ...]]:
-        """Improvised stories (ADR 0074) are told by the brief after every post: the daily
+        """Improvised stories (ADR 0075) are told by the brief after every post: the daily
         update only says where the genial is, for the map. No season and no outline."""
         pid = persona.core.id
         shown = await self._shown_post(pid, today)

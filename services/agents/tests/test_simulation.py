@@ -360,7 +360,7 @@ def test_reflection_writes_summaries_signals_and_chapters(
 def test_a_brief_follows_every_published_post_and_no_season_is_written(
     run: tuple[Simulation, SimReport, float],
 ) -> None:
-    """Improvised stories (ADR 0074): the brief is written again once a post is out, before
+    """Improvised stories (ADR 0075): the brief is written again once a post is out, before
     the next plan, and the daily reflection only says where the genial is."""
     simulation, _, _ = run
     for p in PERSONAS:

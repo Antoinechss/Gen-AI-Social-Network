@@ -185,7 +185,7 @@ class Settings(BaseSettings):
     may cost in a calendar month, in EUR (ADR 0043). Its posts are paid by its entitlements."""
     story_mode: Literal["improvised", "seasons"] = "improvised"
     """GENAI_STORY_MODE: `improvised` plans each post from a brief rebuilt after every post
-    (ADR 0074); `seasons` is the pre-written season of ADR 0063, until it is removed."""
+    (ADR 0075); `seasons` is the pre-written season of ADR 0063, until it is removed."""
     nudge_mode: Literal["always", "soft"] = "always"
     """GENAI_NUDGE_MODE: `always` makes the next post follow the owner's oldest unused
     nudge; `soft` offers it to the plan as an idea (ADR 0050)."""

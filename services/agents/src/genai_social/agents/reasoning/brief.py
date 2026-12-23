@@ -1,4 +1,4 @@
-"""The memory brief (ADR 0074): where a genial's life stands, written again after every post,
+"""The memory brief (ADR 0075): where a genial's life stands, written again after every post,
 and the only story its next post is planned from. Code adds what can't be the model's: the
 nudge in play and what the audience reacts to, from numbers only (ADR 0050)."""
 

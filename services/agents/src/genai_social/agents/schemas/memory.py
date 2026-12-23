@@ -333,7 +333,7 @@ class PostNote(BaseModel):
         default=False, description="Whether it changed the genial's situation."
     )
     nudge: str = Field(
-        default="", description="The owner's nudge it played, if any (ADR 0074)."
+        default="", description="The owner's nudge it played, if any (ADR 0075)."
     )
 
 
@@ -360,7 +360,7 @@ class BriefPerson(BaseModel):
 
 
 class Brief(BaseModel):
-    """Where the genial's life stands, rebuilt after every post (ADR 0074): the only story
+    """Where the genial's life stands, rebuilt after every post (ADR 0075): the only story
     a post is planned from."""
 
     model_config = ConfigDict(frozen=True)
@@ -459,7 +459,7 @@ class StoryState(BaseModel):
     )
     brief: Brief | None = Field(
         default=None,
-        description="Where the life stands, after the last post (ADR 0074).",
+        description="Where the life stands, after the last post (ADR 0075).",
     )
     deep_want: str = Field(
         default="", description="Set by code: what the genial wants deep down, kept."
@@ -647,7 +647,7 @@ class LifeReview(BaseModel):
 
 
 class MapUpdate(BaseModel):
-    """Where the genial is, for the map, when stories are improvised (ADR 0074)."""
+    """Where the genial is, for the map, when stories are improvised (ADR 0075)."""
 
     model_config = ConfigDict(frozen=True)
 

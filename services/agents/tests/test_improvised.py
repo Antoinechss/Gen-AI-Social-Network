@@ -1,4 +1,4 @@
-"""Improvised stories (ADR 0074): a brief after every post, three candidates and a reader."""
+"""Improvised stories (ADR 0075): a brief after every post, three candidates and a reader."""
 
 import asyncio
 from collections.abc import Sequence
