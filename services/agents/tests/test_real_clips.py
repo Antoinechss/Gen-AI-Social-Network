@@ -139,6 +139,22 @@ def test_someone_who_comes_back_gets_one_portrait_then_it_is_reused() -> None:
     assert again == cast and len(fakes.media.specs) == 1  # made once
 
 
+def test_a_long_look_is_cut_at_a_word_not_refused() -> None:
+    """Models wrote looks of about 200 characters: refused at 160, the person got no
+    portrait (the first improvised bench run, 12 times)."""
+    from genai_social.agents.reasoning.portraits import LOOK_CHARS, PortraitLook, cut
+
+    long = (
+        "Woman in her early thirties, tall and lean, sharp cheekbones, dark hair in a low "
+        "knot, small gold hoops, a camel coat over a black turtleneck and dark tailored trousers."
+    )
+    assert len(long) > LOOK_CHARS and PortraitLook(look=long).look == long
+    short = cut(long)
+    assert len(short) <= LOOK_CHARS and long.startswith(short)
+    assert long[len(short)] == " " and not short.endswith(",")
+    assert cut("  a man of forty, grey beard ") == "a man of forty, grey beard"
+
+
 def test_a_portrait_goes_with_the_clip_as_an_element(tmp_path) -> None:  # type: ignore[no-untyped-def]
     from genai_social.agents.schemas.loop import CastLook, Shot
     from tests.test_media_client import attempt, narration_lab

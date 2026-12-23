@@ -23,6 +23,8 @@ STEP = "Portrait"
 PART = 30
 """The media parts of a post's portraits: 30, 31 and 32."""
 LOOK_CHARS = 160
+"""What a look keeps: a longer answer is cut at a word, not refused (models write about 200)."""
+LOOK_WORDS = 20
 FRAMING = "head and shoulders, facing the viewer, a calm face, a plain light background"
 
 
@@ -33,8 +35,8 @@ class PortraitLook(BaseModel):
 
     look: str = Field(
         min_length=1,
-        max_length=LOOK_CHARS,
-        description="Age, build, hair, face and clothes, in one line; no name.",
+        max_length=4 * LOOK_CHARS,
+        description=f"Age, build, hair, face and clothes, at most {LOOK_WORDS} words; no name.",
     )
 
 
@@ -88,11 +90,20 @@ async def _look(
             f"{name} is in the story of @{persona.core.handle}"
             + (f": {who}" if who else "")
             + ". Say how they look, so that every later picture shows the same person: "
-            "an adult's age, build, hair, face and usual clothes, in one line, with no name."
+            "an adult's age, build, hair, face and usual clothes, in one line of at most "
+            f"{LOOK_WORDS} words, with no name."
         ),
         output_type=PortraitLook,
     )
-    return answer.look
+    return cut(answer.look)
+
+
+def cut(look: str) -> str:
+    """The look, at most LOOK_CHARS long, cut after a whole word."""
+    look = look.strip()
+    if len(look) <= LOOK_CHARS:
+        return look
+    return look[: LOOK_CHARS + 1].rsplit(" ", 1)[0].rstrip(",;:- ")
 
 
 async def _keep_look(
