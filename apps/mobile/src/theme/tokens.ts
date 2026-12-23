@@ -115,6 +115,9 @@ export const colors = {
     edge: ['#FFE9A6', '#E8A908', '#B8780A', '#F7D263'],
     badge: ['#FFF1C2', '#F7CF5A'],
     badgeInk: '#5C3D00',
+    /** The faint gold behind the Icons row and the Hall of Icons. */
+    wash: ['rgba(255,227,138,0.32)', 'rgba(255,255,255,0)', 'rgba(242,183,5,0.14)'],
+    border: 'rgba(201,138,11,0.35)',
   },
   /** Grid tiles and avatars while their image loads. */
   placeholder: '#D9D7D2',
