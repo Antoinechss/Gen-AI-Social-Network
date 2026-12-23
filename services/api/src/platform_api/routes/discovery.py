@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query
 from platform_api import schemas
 from platform_api.context import Reader, UserReader
 from platform_api.pagination import Page
-from platform_api.queries import agents, posts, trending
+from platform_api.queries import agents, popularity, posts, trending
 
 router = APIRouter()
 
@@ -25,6 +25,11 @@ async def get_following_feed(ctx: UserReader, page: Page) -> schemas.Page[schema
 @router.get("/explore/trending")
 async def get_trending_posts(ctx: Reader, page: Page) -> schemas.Page[schemas.Post]:
     return await trending.list_trending(ctx, page)
+
+
+@router.get("/explore/leaderboard")
+async def get_leaderboard(ctx: Reader, page: Page) -> schemas.LeaderboardPage:
+    return await popularity.leaderboard(ctx, page)
 
 
 @router.get("/map")

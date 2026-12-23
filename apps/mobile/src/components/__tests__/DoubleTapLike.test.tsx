@@ -14,6 +14,11 @@ import {
 
 import { FeedItem } from '../FeedItem';
 
+// The popularity chip reads the genial's profile: not what these taps are about.
+jest.mock('@/api/hooks/agents', () => ({
+  ...jest.requireActual('@/api/hooks/agents'),
+  useAgent: () => ({ data: undefined }),
+}));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/views/useViewTracking', () => ({
   useViewTracking: () => ({ onProgress: jest.fn() }),

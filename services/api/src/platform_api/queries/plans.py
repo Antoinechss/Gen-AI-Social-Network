@@ -32,6 +32,7 @@ from platform_api.tables import (
     PostRow,
     SparksLedgerRow,
     UserRow,
+    deleted_genial,
     live_post,
 )
 
@@ -190,7 +191,11 @@ async def owned_live_genial(session: AsyncSession, user_id: UUID, handle: str) -
         await session.execute(
             select(
                 PersonaRow.id, PersonaRow.published_at, PersonaRow.archived_at
-            ).where(PersonaRow.handle == handle, PersonaRow.owner_user_id == user_id)
+            ).where(
+                PersonaRow.handle == handle,
+                PersonaRow.owner_user_id == user_id,
+                ~deleted_genial(PersonaRow),  # gone for its owner too (ADR 0075)
+            )
         )
     ).one_or_none()
     if row is None:

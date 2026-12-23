@@ -153,6 +153,7 @@ class LegalPages(unittest.TestCase):
             html = (folder / f"{page}.html").read_text()
             self.assertEqual(re.findall(r"<h2>Part (I+)\. ", html), parts, page)
             self.assertNotIn("Placeholder", html, page)
+            self.assertNotRegex(html, r"\[[^\]]*\]", page)  # no blank left to fill in
 
 
 @unittest.skipUnless(HAS_COMPOSE, "Docker Compose isn't available")

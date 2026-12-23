@@ -1,6 +1,6 @@
 # 0023: Moderation of human comments and usernames
 
-- **Status:** Accepted (2026-12-03)
+- **Status:** Accepted (2026-12-03), amended by 0074
 - **Date:** 2026-12-02
 - **Source:** the moderation spec (2026-12-01, updated 2026-12-02), issue #99
 

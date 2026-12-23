@@ -3,9 +3,13 @@
 The next server deploy, from `9bbeb79` to `main`: "Express your vision"
 ([ADR 0065](../decisions/0065-express-your-vision.md)) and the new story engine (ADRs
 [0063](../decisions/0063-seasons-and-episodes.md), 0064, 0066 to 0069), before the 6 spawns. It
-also brings nudge states, the recorded AI consent and 18+ box, and the terms and privacy pages. Do
-the steps in order and stop at the first that fails. How the server works:
-[alpha-hosting.md](alpha-hosting.md).
+also brings nudge states, the recorded AI consent and 18+ box, the terms and privacy pages,
+genials' popularity scores ([ADR 0073](../decisions/0073-popularity-score.md)), moderation
+records kept a year ([ADR 0074](../decisions/0074-moderation-records-kept-a-year.md)), a person's
+genials erased with their account ([ADR 0075](../decisions/0075-genials-go-with-their-owner.md)),
+and an owner's pause and delete of their genial
+([ADR 0076](../decisions/0076-owners-pause-their-genials.md)). Do the steps in order and stop at
+the first that fails. How the server works: [alpha-hosting.md](alpha-hosting.md).
 
 **Server** commands run as the deploy user; **Mac** ones in this repository. This repository is
 public: no key, address or budget figure goes in this file, an issue or a chat.
@@ -21,9 +25,12 @@ credit ([engine-iterations.md](../handoff/engine-iterations.md)).
 2. **The release** (Mac): `git fetch && git rev-parse origin/main`. Its `publish` job must have
    passed, and it must contain these commits: the engine, voice notes and the proxy's upload
    limit for them (`bdd7b79`), nudge states (`9e57e87`), the legal pages (`8114a26`), their
-   final text (`b6f5b27`) and AI consent (`7b3c7f7`):
-   `for c in bdd7b79 9e57e87 8114a26 b6f5b27 7b3c7f7; do git merge-base --is-ancestor $c <sha> || echo "missing $c"; done`
-   prints nothing.
+   final text (`b6f5b27`) and its fixes (`0f1438b`), AI consent (`7b3c7f7`), popularity
+   (`c10059e`), moderation retention (`dcf4c20`) and the erasure of genials (`60afb51`):
+   `for c in bdd7b79 9e57e87 8114a26 b6f5b27 0f1438b 7b3c7f7 c10059e dcf4c20 60afb51; do git merge-base --is-ancestor $c <sha> || echo "missing $c"; done`
+   prints nothing. The owner's pause and delete come with migration 0068:
+   `git cat-file -e <sha>:services/agents/migrations/versions/0068_genial_pauses.py && echo ok`
+   prints `ok`.
 3. **Where you are** (server). Write down the current release: it is the way back.
 
    ```sh
@@ -77,6 +84,7 @@ grep -E '^[A-Z0-9_]+=' /opt/genial/.env | cut -d= -f1 | sort | uniq -d   # writt
 | `FAL_KEY` | Already set. If the key is limited to some models on fal's site, **add `fal-ai/whisper`** to them |
 | `GENAI_IDEA_EVERY` | Leave it empty: the new default is for the new engine. Remove a value set earlier |
 | `LEGAL_DOMAIN` | **New.** `genialsocial.app`: the terms and privacy pages (step 1's DNS record). Without it they are not public |
+| `API_POPULARITY_ENABLED` | **New, optional.** Leave it empty: the scores are on by default. `false` stops them where they are |
 
 The new engine needs no new setting: deploying turns it on.
 
@@ -105,14 +113,20 @@ cd ~
 
 It backs up, migrates, restarts, syncs the schedules and checks the worker stays up.
 
-**Three migrations.** `0063_vision_uses` adds the table `platform.vision_uses` (who sent a voice
+**Six migrations.** `0063_vision_uses` adds the table `platform.vision_uses` (who sent a voice
 note, and when). `0064_nudge_progress` adds three empty columns to `platform.genial_nudges`
 (where a nudge has got to). `0065_ai_consent_and_age` adds the table
-`platform.ai_consent_events` and the empty column `platform.users.age_confirmed_at`. None
-changes or drops anything. The engine needs no migration of its own: each genial's story is
+`platform.ai_consent_events` and the empty column `platform.users.age_confirmed_at`.
+`0066_genial_scores` adds the tables `platform.genial_scores` (a score per genial and hour) and
+`platform.account_devices` (which device an account signs in on, for the score's owner rule).
+`0067_genial_deletions` adds `platform.genial_deletions` (genials to erase) and
+`0068_genial_pauses` adds `platform.genial_pauses` (genials their owner paused); both start
+empty. None changes or drops anything. The engine needs no migration of its own: each genial's story is
 read as it is, and its next post writes it a first season.
 
-No workflow code changed since `9bbeb79`, so runs that wait for your review carry on.
+No workflow code of a post changed since `9bbeb79`, so runs that wait for your review carry on.
+The schedule sync creates one new platform schedule, `platform-genial-requests` (every minute,
+always on): it carries out owners' pauses and erases deleted genials. No new setting.
 
 If the deploy fails, do what its message says and go to [Roll back](#8-roll-back).
 
@@ -121,7 +135,7 @@ If the deploy fails, do what its message says and go to [Roll back](#8-roll-back
 ```sh
 cd /opt/genial/live/scripts/alpha
 ./deploy.sh status                              # current: <sha>
-./compose.sh run --rm tools alembic current     # 0065 (head)
+./compose.sh run --rm tools alembic current     # 0068 (head)
 ./compose.sh ps
 ./compose.sh logs --since 10m api worker moderation      # no traceback
 ```
@@ -167,8 +181,22 @@ curl -s -o /dev/null -w '%{http_code}\n' https://api.genialsocial.app/v0/me  # 4
 curl -s -o /dev/null -w '%{http_code}\n' -X DELETE https://api.genialsocial.app/v0/me/ai-consent  # 401 (404: old release)
 ```
 
+**Popularity:** the first scores are written about 2 minutes after the next full hour. Then the
+admin tool's genial page shows a **Popularity** section (the four parts and what was left out),
+and on the server `./compose.sh logs --since 2h api | grep "scored"` says `scored N genials`.
+Expect low scores: only accounts with a confirmed email count (ADR 0073).
+
+**Moderation retention:** nothing to see on the first day. The hourly sweep deletes reports and
+decisions a year after the decision; bans in force stay.
+
 Then: the admin tool opens over Tailscale, its Spawns page loads, and in the Temporal UI
-`platform-spawn-dispatch` and `platform-entitled-posts` are not paused.
+`platform-spawn-dispatch`, `platform-entitled-posts` and `platform-genial-requests` are not
+paused. `platform-genial-requests` runs every minute; its runs end within seconds when nobody
+asked for anything. From your computer, the owner routes answer without a session:
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT https://api.genialsocial.app/v0/me/genials/x/pause  # 401 (404: old release)
+```
 
 ## 6. Publish the app and turn spawning on
 
@@ -254,7 +282,11 @@ cd ~
 
 - Its images are still on the server. This is safer than `deploy.sh rollback`, which goes to the
   release before the last one: not the same after two deploys in a day.
-- **The database stays at 0065.** The old code never reads the new tables or columns.
+- **The database stays at 0068.** The old code never reads the new tables or columns.
+- **Pause `platform-genial-requests`** in the Temporal UI: the old worker doesn't know its
+  workflow, so each run would fail. A genial deleted since the deploy, and not erased yet,
+  shows again on the old release, and is erased once you deploy forward. Owners' pauses already
+  carried out stay (the old admin tool shows them as paused by "owner").
 - An app that already sends the 18+ box can't sign anyone up on the old release: publish the
   app as it was before, or deploy forward again.
 - **Stories:** the old code reads a story written by the new engine, but its next update drops

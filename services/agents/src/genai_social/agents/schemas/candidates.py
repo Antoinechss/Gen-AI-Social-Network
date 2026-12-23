@@ -1,4 +1,4 @@
-"""Three next posts from the brief, and the reader who picks one (ADR 0073)."""
+"""Three next posts from the brief, and the reader who picks one (ADR 0077)."""
 
 from pydantic import BaseModel, ConfigDict, Field
 

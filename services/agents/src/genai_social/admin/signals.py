@@ -68,10 +68,17 @@ class TemporalScheduleSwitch:
     post waiting for review, aren't touched."""
 
     def __init__(
-        self, connect: Callable[[], Awaitable[Client]], schedules_enabled: bool
+        self,
+        connect: Callable[[], Awaitable[Client]],
+        schedules_enabled: bool,
+        *,
+        pause_note: str = ADMIN_PAUSE_NOTE,
+        resume_note: str = "resumed by the admin",
     ) -> None:
         self._connect = connect
         self._enabled = schedules_enabled
+        self._pause_note = pause_note
+        self._resume_note = resume_note
         self._client: Client | None = None
         self._lock = asyncio.Lock()
 
@@ -82,12 +89,12 @@ class TemporalScheduleSwitch:
         return [self._client.get_schedule_handle(i) for i in schedule_ids(handle)]
 
     async def pause(self, handle: str) -> None:
-        await self._each(handle, lambda s: s.pause(note=ADMIN_PAUSE_NOTE))
+        await self._each(handle, lambda s: s.pause(note=self._pause_note))
 
     async def resume(self, handle: str, status: str) -> None:
         if status != "active" or not self._enabled:
             return
-        await self._each(handle, lambda s: s.unpause(note="resumed by the admin"))
+        await self._each(handle, lambda s: s.unpause(note=self._resume_note))
 
     async def _each(
         self, handle: str, change: Callable[[ScheduleHandle], Awaitable[None]]

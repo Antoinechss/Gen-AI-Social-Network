@@ -37,6 +37,11 @@ export interface MyGenial {
   avatar: string;
   /** Its reference angles, as the API links them (empty until the pipeline serves them). */
   angles: { name: string; uri: string }[];
+  /**
+   * Whether its owner paused it (it posts nothing until resumed). `null` when the server
+   * doesn't say (older than contract 0.33.0, or a mock): then it can be neither paused nor deleted.
+   */
+  paused: boolean | null;
 }
 
 /** The reference angles of a genial, for the turntable. Mock until the pipeline makes them. */
@@ -114,6 +119,7 @@ export function newGenial(ownerId: string, draft: SpawnDraft): MyGenial {
     allowance: null,
     avatar: '',
     angles: [],
+    paused: null,
   };
 }
 
@@ -137,6 +143,7 @@ export function mockGenial(ownerId: string, seed: number): MyGenial {
     allowance: null,
     avatar: '',
     angles: [],
+    paused: null,
   };
 }
 
@@ -158,6 +165,7 @@ export function fromApi(genial: ApiMyGenial, ownerId: string): MyGenial {
     allowance: genial.allowance,
     avatar: genial.avatar_url,
     angles: genial.angles.map((angle) => ({ name: angle.name, uri: angle.image_url })),
+    paused: typeof genial.paused === 'boolean' ? genial.paused : null,
   };
 }
 
