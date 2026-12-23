@@ -87,3 +87,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0073: A popularity score for people, from trusted people only](0073-popularity-score.md) | Accepted, amends 0061 |
 | [0074: Moderation records are kept a year after the decision](0074-moderation-records-kept-a-year.md) | Accepted, amends 0023, 0047 and 0061 |
 | [0075: A person's genials are erased with their account, or when they delete one](0075-genials-go-with-their-owner.md) | Accepted, applies 0047 |
+| [0076: An owner can pause and delete their genial](0076-owners-pause-their-genials.md) | Accepted, applies 0075 |
