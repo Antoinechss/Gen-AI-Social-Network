@@ -15,8 +15,10 @@ words_per_second = 3.2
 # Music runs under every video (ADR 0046), so a video is never all speech: at most this share of its
 # length is speech (estimated at the speed a model really speaks at, slower than the limit above: a
 # Kling line of 12 words ran 4.4 s), and at least min_silent_shots shots have no speech at all
-# (music only, a small swell). Checked in the draft, the spec and the intro plan.
-speech_share_max = 0.6
+# (music only, a small swell). Checked in the draft, the spec and the intro plan. It was 0.6: the
+# owner wants one continuous monologue over the shots (ADR 0078), so speech fills every shot but
+# the silent one (25 s x 0.85 x 2.7 = 57 words; the music mix treats it as a dense voice).
+speech_share_max = 0.85
 spoken_words_per_second = 2.7
 min_silent_shots = 1
 # That silent shot is the video's breath (ADR 0057): it lasts this long (seconds), and something happens

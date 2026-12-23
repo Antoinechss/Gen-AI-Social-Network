@@ -50,6 +50,7 @@ def test_the_limits_are_25_seconds_in_7_or_8_short_shots() -> None:
             max_duration_s=25,
             default_duration_s=25,
             words_per_second=3.2,
+            speech_share_max=0.85,
             min_shots=7,
             max_shots=8,
             min_shot_s=2,
