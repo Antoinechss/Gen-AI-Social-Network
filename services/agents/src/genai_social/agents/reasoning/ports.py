@@ -158,6 +158,21 @@ class MediaClient(Protocol):
         with. Empty for other personas, and if there are none (placeholders)."""
         ...
 
+    async def silences(
+        self, media_uri: str, *, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...] | None:
+        """A video's quiet stretches (start, end in seconds), under `noise_db` and at
+        least `min_s` long. None if it can't be heard (an image, a placeholder)."""
+        ...
+
+    async def splice(
+        self, media_uri: str, part_uri: str, start_s: float, end_s: float
+    ) -> str:
+        """A new video: this one with its seconds from `start_s` to `end_s` replaced by
+        the start of `part_uri` (a shot made again, ADR 0079), saved as our own. The
+        same splice asked again gives the same URI. Raises StepFailed."""
+        ...
+
 
 class MemoryStore(Protocol):
     """Persona memory: what it has posted and what has happened to it."""

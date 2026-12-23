@@ -1,6 +1,6 @@
 # 0046: Music under every video, from a rotating pool of long tracks
 
-- **Status:** Accepted for the alpha; amended by [0078](0078-real-clips.md) (speech may fill 85% of a post video). **Legal confirmation of the commercial use of the music model's output is required before the app is public** (see "Open").
+- **Status:** Accepted for the alpha; amended by [0078](0078-real-clips.md) (speech may fill 85% of a post video) and [0079](0079-clip-qa.md) (speech runs to the end, no silent shot). **Legal confirmation of the commercial use of the music model's output is required before the app is public** (see "Open").
 - **Date:** 2026-12-14
 - **Source:** the owner's decision after listening to two MiniMax tracks mixed under Livia's intro ("music is non-negotiable"); applies [0031](0031-content-quality-overhaul.md) and [0043](0043-posting-by-entitlements.md), amends [0034](0034-cartoon-genials.md) and [0036](0036-eleven-v3-voices.md)
 

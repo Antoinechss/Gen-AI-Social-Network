@@ -17,11 +17,20 @@ words_per_second = 3.2
 # Kling line of 12 words ran 4.4 s), and at least min_silent_shots shots have no speech at all
 # (music only, a small swell). Checked in the draft, the spec and the intro plan. It was 0.6: the
 # owner wants one continuous monologue over the shots (ADR 0078), so speech fills every shot but
-# the silent one (25 s x 0.85 x 2.7 = 57 words; the music mix treats it as a dense voice).
-speech_share_max = 0.85
+# the silent one (25 s x 0.85 x 2.7 = 57 words; the music mix treats it as a dense voice). It was
+# 0.85 and a silent last shot: the owner heard 4 s of silence at the end of the first clip, so
+# speech runs to the end (ADR 0079): 50 to 67 words in 25 s, every shot speaks, the last line is
+# said over the final shot.
+speech_share_max = 1.0
+speech_share_min = 0.75
 spoken_words_per_second = 2.7
-min_silent_shots = 1
-# That silent shot is the video's breath (ADR 0057): it lasts this long (seconds), and something happens
+min_silent_shots = 0
+# Once a spoken video is made, its sound is checked (ADR 0079): no quiet stretch (under
+# silence_noise_db) longer than this, and none at the end. The shot it falls in is made again.
+max_speech_gap_s = 1.5
+silence_noise_db = -35
+# A silent shot, where there is one (the spawn intro, or min_silent_shots > 0), is the video's breath
+# (ADR 0057): it lasts this long (seconds), and something happens
 # in it (an action or a reaction, not a still picture). With no narration the whole video is silent.
 silent_shot_min_s = 3
 silent_shot_max_s = 4
@@ -53,9 +62,10 @@ max_prompt_chars = 2500
 poll_interval_s = 5
 # From when a job is sent, even if the worker restarts. Then it's cancelled.
 job_timeout_s = 2400
-# Sampled evenly from a video, for the media critique and the frame check (4 to 6; 6 for
-# the short shots of ADR 0078).
-frames = 6
+# Sampled evenly from a video, for the media critique and the frame check (4 to 6). It was 6;
+# the owner asked for 4 to 5 frames in the check of scene logic (ADR 0079): each is in the
+# middle of an equal part of the video, and the check knows which shot it falls in.
+frames = 5
 # Videos must be 720p: a warning is logged if the short side isn't this.
 video_short_side = 720
 max_file_mb = 300

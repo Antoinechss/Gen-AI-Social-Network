@@ -140,6 +140,8 @@ class FakeMedia:
         self.gate = gate
         self.errors = list(errors)
         self.previews: tuple[MediaImage, ...] = ()
+        self.quiet: dict[str, tuple[tuple[float, float], ...]] = {}
+        self.spliced: list[tuple[str, str, float, float]] = []
         self.affordable = True
         self.reference_images: tuple[MediaImage, ...] = (
             MediaImage("image/png", b"reference"),
@@ -168,6 +170,18 @@ class FakeMedia:
 
     async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
         return self.reference_images if persona.module.kind == "embodied" else ()
+
+    async def silences(
+        self, media_uri: str, *, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...] | None:
+        """`quiet[media_uri]`, or None (can't be heard)."""
+        return self.quiet.get(media_uri)
+
+    async def splice(
+        self, media_uri: str, part_uri: str, start_s: float, end_s: float
+    ) -> str:
+        self.spliced.append((media_uri, part_uri, start_s, end_s))
+        return f"fake://media/spliced-{len(self.spliced)}.mp4"
 
 
 PAGE_TEXT = (

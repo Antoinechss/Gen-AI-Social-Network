@@ -57,7 +57,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0043: A spawned genial posts only what it is entitled to](0043-posting-by-entitlements.md) | Accepted, amends 0028 and 0031, amended by 0064 |
 | [0044: Sparks are a ledger, and plans and extra posts are simulated purchases that write entitlement rows](0044-sparks-ledger-and-simulated-purchases.md) | Accepted, applies 0043 |
 | [0045: The LoRA gets a short prompt of no style words, in real places](0045-short-lora-prompt.md) | Accepted, amends 0034 and 0042 |
-| [0046: Music under every video, from a rotating pool of long tracks](0046-music-in-every-video.md) | Accepted for the alpha, amends 0034 and 0036, applies 0031 and 0043, amended by 0078 |
+| [0046: Music under every video, from a rotating pool of long tracks](0046-music-in-every-video.md) | Accepted for the alpha, amends 0034 and 0036, applies 0031 and 0043, amended by 0078 and 0079 |
 | [0047: The old genials are purged, after an export](0047-purge-old-genials.md) | Accepted, amends 0035, amended by 0074 |
 | [0048: Spawning is for testers with a spawner code; sign-up is open](0048-spawner-codes.md) | Accepted |
 | [0049: Every paid job is watched, and failures are told to the owner's phone](0049-generation-monitor-and-alerts.md) | Accepted |
@@ -68,7 +68,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0054: A genial is a person, not a caricature](0054-no-caricatures.md) | Accepted, amends 0036 and 0053 |
 | [0055: A genial lives a life, not a pattern](0055-a-life-not-a-pattern.md) | Accepted, amends 0031, 0032, 0050 and 0053, amended by 0063 and 0077 |
 | [0056: The last engine fixes](0056-the-last-engine-fixes.md) | Accepted, amends 0050, 0053 and 0054, amended by 0063 |
-| [0057: Real music from a bank, and lighter videos](0057-real-music-and-lighter-videos.md) | Accepted, amends 0046; amended 2026-12-18 (energy, tracks without a beat), amended by 0078 |
+| [0057: Real music from a bank, and lighter videos](0057-real-music-and-lighter-videos.md) | Accepted, amends 0046; amended 2026-12-18 (energy, tracks without a beat), amended by 0078 and 0079 |
 | [0058: Ready for the 5-day test](0058-ready-for-the-five-day-test.md) | Accepted, amends 0021 and 0043 |
 | [0059: Prompt caching of the genial's fixed prompt](0059-prompt-caching.md) | Accepted, amends 0011 |
 | [0060: Confirmed emails and account recovery](0060-confirmed-emails-and-account-recovery.md) | Accepted, amends 0048 |
@@ -89,4 +89,5 @@ or alternative had been recorded, they say so instead of guessing.
 | [0075: A person's genials are erased with their account, or when they delete one](0075-genials-go-with-their-owner.md) | Accepted, applies 0047 |
 | [0076: An owner can pause and delete their genial](0076-owners-pause-their-genials.md) | Accepted, applies 0075 |
 | [0077: Improvised stories: a brief, three candidates and a judge](0077-improvised-stories.md) | Accepted, replaces 0063, 0071 and 0072 for planning, amends 0019, 0050 and 0055, amended by 0078 |
-| [0078: Real clips: short shots cut like a film scene, a frame check, portraits of who comes back](0078-real-clips.md) | Accepted, amends 0028, 0031, 0046, 0057, 0064 and 0077 |
+| [0078: Real clips: short shots cut like a film scene, a frame check, portraits of who comes back](0078-real-clips.md) | Accepted, amends 0028, 0031, 0046, 0057, 0064 and 0077, amended by 0079 |
+| [0079: Clips: speech to the end, who sits where, and a check that remakes one shot](0079-clip-qa.md) | Accepted, amends 0046, 0057 and 0078 |

@@ -1,6 +1,6 @@
 # 0078. Real clips: short shots cut like a film scene, a frame check, portraits of who comes back
 
-Status: accepted (2026-12-23). Amends 0028 (a video is never made again), 0031 and 0057 (the shots and the silent
+Status: accepted (2026-12-23), amended by [0079](0079-clip-qa.md) (speech to the end, one shot remade). Amends 0028 (a video is never made again), 0031 and 0057 (the shots and the silent
 one), 0046 (how much of a video is speech), 0064 (videos are the big moments) and 0077 (what a video day's post is).
 
 ## Context
