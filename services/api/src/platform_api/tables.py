@@ -122,7 +122,7 @@ class PostRow(Base):
 _Archived = aliased(PersonaRow, name="archived_persona")
 
 
-def _deleted(persona: Any) -> ColumnElement[bool]:
+def deleted_genial(persona: Any) -> ColumnElement[bool]:
     """A genial its owner deleted, or whose owner's account was erased: gone for everyone
     from the moment it is asked, while services/agents erases it (ADR 0075)."""
     return (
@@ -139,7 +139,7 @@ def _hidden(persona: Any) -> ColumnElement[bool]:
     return or_(
         persona.archived_at.is_not(None),
         persona.published_at.is_(None),
-        _deleted(persona),
+        deleted_genial(persona),
     )
 
 
@@ -174,14 +174,14 @@ def live_persona() -> ColumnElement[bool]:
     return and_(
         PersonaRow.archived_at.is_(None),
         PersonaRow.published_at.is_not(None),
-        ~_deleted(PersonaRow),
+        ~deleted_genial(PersonaRow),
     )
 
 
 def owned_persona() -> ColumnElement[bool]:
     """For its owner's own views: a genial that isn't archived or being erased, published
     or not."""
-    return and_(PersonaRow.archived_at.is_(None), ~_deleted(PersonaRow))
+    return and_(PersonaRow.archived_at.is_(None), ~deleted_genial(PersonaRow))
 
 
 class PublicMediaRow(Base):
@@ -927,3 +927,13 @@ class GenialDeletionRow(Base):
     attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     attempted_at: Mapped[datetime | None]
     failure: Mapped[str | None]
+
+
+class GenialPauseRow(Base):
+    """A genial its owner paused (ADR 0076): services/agents' genial requests job stops it
+    posting within a minute, and lets it post again once the row goes."""
+
+    __tablename__ = "genial_pauses"
+
+    persona_id: Mapped[UUID] = _id()
+    paused_at: Mapped[datetime] = _created_at()

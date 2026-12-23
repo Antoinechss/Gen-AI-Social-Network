@@ -937,3 +937,15 @@ class GenialDeletionRow(Base):
     attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     failure: Mapped[str | None] = mapped_column(Text)
     """Why the last attempt stopped (an error's class, or a running workflow)."""
+
+
+class GenialPauseRow(Base):
+    """A genial its owner paused (ADR 0076). Written by services/api; the worker's genial
+    requests job copies it into agent.persona_pauses (by "owner") and pauses the
+    schedules, and lifts the owner's pause when the row goes."""
+
+    __tablename__ = "genial_pauses"
+    __table_args__ = (SCHEMA,)
+
+    persona_id: Mapped[UUID] = persona_id_column(primary_key=True)
+    paused_at: Mapped[datetime] = created_at_column()

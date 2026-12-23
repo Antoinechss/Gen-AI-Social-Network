@@ -8,7 +8,7 @@ import { Icon } from '@/components/icons/Icon';
 import { ImageViewer } from '@/components/ImageViewer';
 import { IntroAvatar } from '@/components/intro/IntroAvatar';
 import { formatCount } from '@/components/PostActions';
-import { Button, ListRow, Text } from '@/components/ui';
+import { Button, Chip, ListRow, Text } from '@/components/ui';
 import { useAgent } from '@/api/hooks/agents';
 import { useSparks } from '@/api/hooks/plans';
 import { openIntro } from '@/lib/intro/open';
@@ -19,6 +19,7 @@ import { useTabBarClearance } from '@/lib/useTabBarClearance';
 import { colors, radius, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
+import { GenialControls, PausedNotice } from './GenialControls';
 import { GenialPerks } from './GenialPerks';
 import { Turntable } from './Turntable';
 
@@ -63,6 +64,7 @@ export function MyGenialPage({
                 {genial.name}
               </Text>
               <AiGeneratedChip style={styles.badge} />
+              {genial.paused ? <Chip label="Paused" style={styles.badge} /> : null}
             </View>
             {genial.city ? (
               <View style={styles.place}>
@@ -74,6 +76,8 @@ export function MyGenialPage({
             ) : null}
           </View>
         </View>
+
+        <PausedNotice genial={genial} />
 
         {genial.status ? (
           <View style={styles.now} accessible accessibilityLabel={`Now: ${genial.status}`}>
@@ -137,6 +141,8 @@ export function MyGenialPage({
           left={<Icon name="ticket" size={20} color={colors.text.primary} />}
           onPress={() => router.push('/marketplace')}
         />
+
+        <GenialControls genial={genial} />
       </View>
     </ScrollView>
   );

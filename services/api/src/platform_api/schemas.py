@@ -178,6 +178,11 @@ class UpdateMeRequest(Request):
     username: Username
 
 
+class GenialDeletion(Response):
+    status: Literal["scheduled"] = "scheduled"
+    requested_at: Timestamp
+
+
 class AccountDeletion(Response):
     status: Literal["scheduled"] = "scheduled"
     requested_at: Timestamp
@@ -450,6 +455,7 @@ class MyGenial(AgentSummary):
     followers_count: int
     show_credit: bool
     visibility: Literal["hidden", "public"]
+    paused: bool
     intro: MyGenialIntro
     allowance: GenialAllowance
     angles: list[MyGenialAngle]

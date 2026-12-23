@@ -168,7 +168,7 @@ on, so a voice sample plays. Without the keys the route isn't there; a refused o
 
 Erasing an account locks and deletes its spawns first (the cascade would too), so the workers, which
 check the spawn before every paid call and before the import, stop; candidate files in the private
-bucket are the agents' to sweep. A genial already made is erased with the account ([ADR 0075](../../docs/decisions/0075-genials-go-with-their-owner.md)): a row in `genial_deletions` hides it at once, and the agents' genial requests job erases it within a minute. Tables: `spawns`
+bucket are the agents' to sweep. A genial already made is erased with the account ([ADR 0075](../../docs/decisions/0075-genials-go-with-their-owner.md)): a row in `genial_deletions` hides it at once, and the agents' genial requests job erases it within a minute. Its owner can also delete it (`DELETE /me/genials/{handle}`, the same row with reason `owner`) or pause it (`PUT` and `DELETE /me/genials/{handle}/pause`: a row in `genial_pauses`, migration 0068, which the same job turns into an engine pause within a minute, [ADR 0076](../../docs/decisions/0076-owners-pause-their-genials.md)). Tables: `spawns`
 (migration 0036, `show_credit` in 0037, `idempotency_key` and `refusal` on `spawn_attempts` in 0039), `spawn_looks`, `spawn_voices`, `spawn_attempts`,
 `spawn_ticket_events`, `spawn_approvals`; the agents also write `spawn_jobs` and `spawn_media_voices`,
 which this service doesn't map (`genai_social/db/spawn_tables.py`).

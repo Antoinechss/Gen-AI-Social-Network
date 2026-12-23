@@ -38,6 +38,8 @@ from platform_api.tables import (
     AgentPlaceRow,
     AgentRelationshipRow,
     FollowRow,
+    GenialDeletionRow,
+    GenialPauseRow,
     GenialPictureRow,
     PersonaRow,
     PostRow,
@@ -46,6 +48,7 @@ from platform_api.tables import (
     SpawnRow,
     SuggestionRow,
     UserRow,
+    deleted_genial,
     listed_post,
     live_persona,
     live_post,
@@ -322,11 +325,9 @@ def _location(
     return schemas.AgentLocation(city=city, country=country, country_name=country_name)
 
 
-async def list_mine(
-    ctx: UserContext, page: PageParams
-) -> schemas.Page[schemas.MyGenial]:
-    """The genials this user spawned, newest first, with what only the owner sees."""
-    query = (
+def _select_mine(ctx: UserContext) -> Select[Any]:
+    """The genials this user spawned, with what only the owner sees."""
+    return (
         _select_profiles(
             ctx.me, owned=True
         )  # also one waiting for its intro's approval
@@ -353,21 +354,99 @@ async def list_mine(
             .correlate(PersonaRow)
             .scalar_subquery()
             .label("status_line"),
+            select(GenialPauseRow.persona_id)
+            .where(GenialPauseRow.persona_id == PersonaRow.id)
+            .correlate(PersonaRow)
+            .exists()
+            .label("paused"),
         )
         .where(PersonaRow.owner_user_id == ctx.me)
     )
-    rows, next_cursor = await page_by_time(
-        ctx.session, query, PersonaRow.created_at, PersonaRow.id, page
-    )
+
+
+async def _many_mine(
+    ctx: UserContext, rows: Sequence[Row[Any]]
+) -> list[schemas.MyGenial]:
     ids = [row.id for row in rows]
     allowance = await plans.allowances(ctx.session, ids, datetime.now(UTC))
     pictures = await _pictures(ctx, ids)
-    return schemas.Page(
-        items=[
-            _mine(ctx, row, allowance[row.id], pictures.get(row.id, [])) for row in rows
-        ],
-        next_cursor=next_cursor,
+    return [
+        _mine(ctx, row, allowance[row.id], pictures.get(row.id, [])) for row in rows
+    ]
+
+
+async def list_mine(
+    ctx: UserContext, page: PageParams
+) -> schemas.Page[schemas.MyGenial]:
+    """The genials this user spawned, newest first, with what only the owner sees."""
+    rows, next_cursor = await page_by_time(
+        ctx.session, _select_mine(ctx), PersonaRow.created_at, PersonaRow.id, page
     )
+    return schemas.Page(items=await _many_mine(ctx, rows), next_cursor=next_cursor)
+
+
+async def _one_mine(ctx: UserContext, persona_id: UUID) -> schemas.MyGenial:
+    row = (
+        await ctx.session.execute(_select_mine(ctx).where(PersonaRow.id == persona_id))
+    ).one_or_none()
+    if row is None:
+        raise not_found("No genial of yours with this handle.")
+    return (await _many_mine(ctx, [row]))[0]
+
+
+async def pause_mine(ctx: UserContext, handle: str) -> schemas.MyGenial:
+    """The owner's pause (ADR 0076): a row the worker acts on within a minute. Only for a
+    public genial, like a plan."""
+    persona = await plans.owned_live_genial(ctx.session, ctx.me, handle)
+    await ctx.session.execute(
+        insert(GenialPauseRow).values(persona_id=persona).on_conflict_do_nothing()
+    )
+    return await _one_mine(ctx, persona)
+
+
+async def resume_mine(ctx: UserContext, handle: str) -> schemas.MyGenial:
+    """Lifts the owner's pause; a pause by the team stays (services/agents keeps it)."""
+    persona = await _owned_id(ctx, handle)
+    await ctx.session.execute(
+        delete(GenialPauseRow).where(GenialPauseRow.persona_id == persona)
+    )
+    return await _one_mine(ctx, persona)
+
+
+async def delete_mine(ctx: UserContext, handle: str) -> schemas.GenialDeletion:
+    """Hidden from now on everywhere; services/agents erases it within minutes
+    (ADR 0075). Archived or not, public or not."""
+    persona = await ctx.session.scalar(
+        select(PersonaRow.id).where(
+            PersonaRow.handle == handle,
+            PersonaRow.owner_user_id == ctx.me,
+            ~deleted_genial(PersonaRow),
+        )
+    )
+    if persona is None:
+        raise not_found("No genial of yours with this handle.")
+    requested_at = await ctx.session.scalar(
+        insert(GenialDeletionRow)
+        .values(persona_id=persona, reason="owner")
+        .on_conflict_do_nothing()  # asked a moment ago, in another request
+        .returning(GenialDeletionRow.requested_at)
+    )
+    if requested_at is None:
+        raise not_found("No genial of yours with this handle.")
+    return schemas.GenialDeletion(requested_at=requested_at)
+
+
+async def _owned_id(ctx: UserContext, handle: str) -> UUID:
+    persona = await ctx.session.scalar(
+        select(PersonaRow.id).where(
+            PersonaRow.handle == handle,
+            PersonaRow.owner_user_id == ctx.me,
+            owned_persona(),
+        )
+    )
+    if persona is None:
+        raise not_found("No genial of yours with this handle.")
+    return persona
 
 
 async def _pictures(
@@ -426,6 +505,7 @@ def _mine(
         posts_count=row.posts_count,
         followers_count=row.followers_count,
         show_credit=row.owner_show_credit,
+        paused=bool(row.paused),
         # Hidden until the owner approves the intro (`agent.personas.published_at`).
         visibility="public" if row.published_at is not None else "hidden",
         intro=schemas.MyGenialIntro(
