@@ -6,6 +6,7 @@ Kling image model, and no cost per job. Only tested with fakes.
 
 import json
 import re
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -43,8 +44,13 @@ class ReplicateMediaClient(PaidMediaClient):
         self._auth = Auth("Bearer", api_key)
 
     def _build(
-        self, spec: GenerationSpec, references: list[Asset], voice_id: str | None
+        self,
+        spec: GenerationSpec,
+        references: list[Asset],
+        voice_id: str | None,
+        cast: Sequence[tuple[str, Asset]] = (),
     ) -> Request:
+        """Replicate's Kling has no elements: portraits (`cast`) aren't sent."""
         if spec.media_type != "video":
             raise StepFailed("replicate can't make images: it has no Kling image model")
         if spec.narration_script:

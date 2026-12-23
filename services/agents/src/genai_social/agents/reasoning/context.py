@@ -70,6 +70,8 @@ class PipelineContext(BaseModel):
     draft: PostDraft | None = None
     text_critique: TextCritique | None = None
     media_critique: MediaCritique | None = None
+    frame_notes: tuple[str, ...] = ()
+    """What the frame check of a video saw and did (ADR 0078), for the review card."""
     publish_request: PublishRequest | None = None
     canon_redrafted: bool = False
     """The words of this plan were already written again for contradicting canon."""

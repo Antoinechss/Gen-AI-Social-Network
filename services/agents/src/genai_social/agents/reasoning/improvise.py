@@ -62,6 +62,20 @@ CANDIDATE_RULES = (
     "you can't wait for the one after. Each grows out of where your life stands and what you "
     "want deep down, never out of a plan. " + LIFE_LINE + " " + SIMPLE_STORY
 )
+BIG_MOMENT = (
+    "Today's post is a video, so it is a big moment of your story, like a scene from a "
+    "film of its genre (romance, thriller, rivalry, a chase, a secret, a big night out), "
+    "never a slice of an ordinary day. It happens somewhere people dream of, as far as "
+    "your life can take you there: the city at night, a rooftop, a fast car or a "
+    "motorbike, a party, a trip. An object or a mystery carries it (a letter, a key, a "
+    "ring, a phone that lights up), the tension between people shows in looks and "
+    "gestures more than in words, and it ends on a question or a reveal.\n"
+)
+"""What a video day's post is (the owner's add-on to ADR 0077, 2026-12-23): videos are the
+big moments, photos can stay light."""
+LIGHT_DAY = (
+    "Today's post is photos: it can stay light, a moment of your everyday life.\n"
+)
 READ_RULES = (
     f"Here are {CANDIDATES} possible next posts of someone who posts about their life. Mark "
     "each one. want_next: how much a viewer who just saw it wants to see the next post. "
@@ -178,6 +192,11 @@ class Improviser:
             suggested = await step._suggested(ctx)
         # The second post of a nudge is where it takes the genial: a video if it can be.
         entitled = await step._entitled(ctx, True if playing else None)
+        video = (
+            await step._video_day(ctx, state)
+            if entitled is None
+            else entitled == "video"
+        )
         world = await look_around(deps, persona, deps.clock())
         around = not (order or playing) and room_for("world", notes)
         lead = (
@@ -203,7 +222,8 @@ class Improviser:
             )
         ][:RECENT_TOPICS]
         context = (
-            brief_text(state, identity, audience_line(observation.recent_posts))
+            ("" if video is None else BIG_MOMENT if video else LIGHT_DAY)
+            + brief_text(state, identity, audience_line(observation.recent_posts))
             + lead
             + balance
             + (world.text() if around else "")
@@ -215,7 +235,7 @@ class Improviser:
         chosen = candidates.candidates[number - 1]
         await self._trace_pick(ctx, candidates, marks, number)
         plan = await self._plan(
-            ctx, state, context, chosen, topics, order, playing, suggested, entitled
+            ctx, state, context, chosen, topics, order, playing, suggested, video
         )
         return await self._finish(
             ctx, state, plan, order, playing, suggested, nudges, around, world
@@ -295,7 +315,7 @@ class Improviser:
         order: NudgeHint | None,
         playing: str,
         suggested: IdeaHint | None,
-        entitled: str | None,
+        video: bool | None,
     ) -> PostPlan:
         step, persona = self.step, ctx.persona
         notes = state.recent_posts
@@ -321,11 +341,6 @@ class Improviser:
         looked = view(notes)
         reviews = await self.deps.memory.review_feedback(persona.core.id, 5)
         feedback = "\n".join(f"- {item}" for item in ctx.feedback) or "- none"
-        video = (
-            await step._video_day(ctx, state)
-            if entitled is None
-            else entitled == "video"
-        )
         from genai_social.agents.reasoning.steps import PHOTO_DAY, VIDEO_DAY
 
         prompt = (

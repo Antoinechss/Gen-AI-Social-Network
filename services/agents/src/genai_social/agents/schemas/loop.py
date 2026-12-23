@@ -490,6 +490,20 @@ class Shot(BaseModel):
     )
 
 
+class CastLook(BaseModel):
+    """A recurring person of the story, as their portrait shows them (ADR 0078)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(min_length=1, description="Their first name.")
+    look: str = Field(min_length=1, description="How they look, in one line.")
+    uri: str = Field(min_length=1, description="Their portrait, our own media URI.")
+
+
+MAX_CAST_LOOKS = 3
+"""Portraits sent with one file: Kling takes 7 elements, the genial is one."""
+
+
 class GenerationSpec(BaseModel):
     """Instructions for the image or video generation backend."""
 
@@ -520,6 +534,14 @@ class GenerationSpec(BaseModel):
         default=(),
         max_length=5,
         description="Persona reference images for consistency.",
+    )
+    cast: tuple[CastLook, ...] = Field(
+        default=(),
+        max_length=MAX_CAST_LOOKS,
+        description="Set by code: portraits of the recurring people in it.",
+    )
+    portrait_of: str = Field(
+        default="", description="Set by code: the look of the person this portrait is."
     )
     voice: VoiceProfile | None = Field(
         default=None,

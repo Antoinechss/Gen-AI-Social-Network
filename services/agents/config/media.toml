@@ -3,8 +3,10 @@
 
 [video]
 provider = "kling-v4"
-# A video is 25 s of 3 to 5 shots with cuts (ADR 0031, Kling's multi_prompt, the same
-# price as one take). It was 30 s: the owner's pricing document says 25 (ADR 0043).
+# A video is 25 s of 4 to 6 shots with cuts (ADR 0031, Kling's multi_prompt, the same
+# price as one take). It was 30 s: the owner's pricing document says 25 (ADR 0043). It was
+# 3 to 5 shots of 3 to 10 s: the owner wants edited clips cut like a film scene, in short
+# shots of 2 to 4 s that move through places (ADR 0078): 25 s takes 7 or 8 of them.
 min_duration_s = 25
 max_duration_s = 25
 default_duration_s = 25
@@ -20,16 +22,16 @@ min_silent_shots = 1
 # That silent shot is the video's breath (ADR 0057): it lasts this long (seconds), and something happens
 # in it (an action or a reaction, not a still picture). With no narration the whole video is silent.
 silent_shot_min_s = 3
-silent_shot_max_s = 5
+silent_shot_max_s = 4
 # How every spoken line is delivered, sent in each speaking shot's prompt (a line of its own, after
 # the words, so Kling's `@Element1 says: "..."` stays as it is). Every voice is fast and engaging
 # (ADR 0052): models exaggerate low, slow or calm into sleepy speech (the first real spawn's
 # voices). Not sent for a shot nobody speaks in.
 delivery = "speaks fast and engagingly, full of energy, like a creator hooking viewers"
-min_shots = 3
-max_shots = 5
-min_shot_s = 3
-max_shot_s = 10
+min_shots = 7
+max_shots = 8
+min_shot_s = 2
+max_shot_s = 4
 # Kling takes 512 characters in each shot's prompt (fal's KlingV4Shot): the identity is in
 # the element (reference images and voice), so a shot only has a tag, what it shows and
 # what is said. A model writes at most these; code sends what fits in 480.
@@ -49,8 +51,9 @@ max_prompt_chars = 2500
 poll_interval_s = 5
 # From when a job is sent, even if the worker restarts. Then it's cancelled.
 job_timeout_s = 2400
-# Sampled evenly from a video, for the media critique (4 to 6).
-frames = 5
+# Sampled evenly from a video, for the media critique and the frame check (4 to 6; 6 for
+# the short shots of ADR 0078).
+frames = 6
 # Videos must be 720p: a warning is logged if the short side isn't this.
 video_short_side = 720
 max_file_mb = 300

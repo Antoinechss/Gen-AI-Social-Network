@@ -461,7 +461,7 @@ def test_a_video_that_is_not_720p_is_reported(
 def test_the_critique_gets_frames_of_a_video_or_the_image(tmp_path: Path) -> None:
     lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     uri = attempt(lab, video())
-    assert len(asyncio.run(lab.client.preview(uri))) == 5
+    assert len(asyncio.run(lab.client.preview(uri))) == 6
     with pytest.raises(NotOurMedia):  # never skipped: it would go unchecked
         asyncio.run(lab.client.preview("https://v3.fal.media/out.mp4"))
     assert asyncio.run(lab.client.preview("fake://media/1.mp4")) == ()
@@ -471,7 +471,7 @@ def test_the_critique_gets_frames_of_a_video_or_the_image(tmp_path: Path) -> Non
     uri = asyncio.run(lab.generate(image()))
     assert uri.endswith(".png")
     assert len(asyncio.run(lab.client.preview(uri))) == 1
-    assert [count for _, count in lab.frames.asked] == [5, 1]
+    assert [count for _, count in lab.frames.asked] == [6, 1]
 
 
 # --- Voices and references: always our files ---

@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 
 from genai_social.agents.reasoning.llm_output import validate_with_retries
+from genai_social.agents.reasoning.portraits import PortraitLook
 from genai_social.agents.reasoning.ports import LLMTier, MediaImage
 from genai_social.agents.schemas.candidates import (
     CANDIDATES,
@@ -142,13 +143,12 @@ def _photos(kind: type[PhotoSpec], prompt: str) -> PhotoSpec:
 
 
 def _visual(prompt: str) -> VisualSpec:
-    """An image (older runs), or a video in three shots."""
+    """An image (older runs), or a video in eight short shots (ADR 0078)."""
     video = VIDEO_FORMAT.search(prompt)
     if video is None:
         return VisualSpec(prompt="a placeholder image")
     total = int(video.group(1))
-    first = total // 3
-    lengths = (first, first, total - 2 * first)
+    lengths = (3,) * 7 + (total - 21,)
     return VisualSpec(
         prompt="a placeholder video",
         shots=tuple(
@@ -426,6 +426,7 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
         )
     ),
     VisualSpec: lambda prompt: _visual(prompt),
+    PortraitLook: lambda _: PortraitLook(look="an adult in everyday clothes"),
     PhotoSpec: lambda prompt: _photos(PhotoSpec, prompt),
     Carousel3: lambda prompt: _photos(Carousel3, prompt),
     Carousel4: lambda prompt: _photos(Carousel4, prompt),

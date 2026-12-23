@@ -40,7 +40,7 @@ def words(count: int) -> str:
 # --- Limits ---
 
 
-def test_the_limits_are_25_seconds_in_3_to_5_shots() -> None:
+def test_the_limits_are_25_seconds_in_7_or_8_short_shots() -> None:
     limits = load_video_limits()
     assert (
         limits
@@ -50,6 +50,11 @@ def test_the_limits_are_25_seconds_in_3_to_5_shots() -> None:
             max_duration_s=25,
             default_duration_s=25,
             words_per_second=3.2,
+            min_shots=7,
+            max_shots=8,
+            min_shot_s=2,
+            max_shot_s=4,
+            silent_shot_max_s=4,
             delivery=limits.delivery,  # the wording is config/media.toml's, tested with Kling's prompt
         )
     )

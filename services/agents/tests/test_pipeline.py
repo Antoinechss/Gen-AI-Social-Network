@@ -118,7 +118,7 @@ def test_each_submission_gets_its_own_request_id() -> None:
     assert first.request_id != second.request_id
 
 
-def test_only_the_fact_check_final_spec_and_media_critique_use_frontier() -> None:
+def test_only_the_writing_and_the_looks_at_the_media_use_frontier() -> None:
     fakes = setup(EMBODIED_KNOWLEDGE)
     fakes.media.previews = (IMAGE,)
     run(EMBODIED_KNOWLEDGE, fakes)
@@ -134,6 +134,7 @@ def test_only_the_fact_check_final_spec_and_media_critique_use_frontier() -> Non
         "WriteSpec": "frontier",
         "TextCritique": "mid",
         "MediaCritique": "frontier",
+        "FrameCheck": "frontier",  # a video's broken bodies (ADR 0078)
     }
 
 

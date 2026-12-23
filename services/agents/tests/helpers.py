@@ -192,7 +192,10 @@ def spoken(count: int) -> str:
 IMAGE = MediaImage("image/png", b"not really a png")
 VISUAL = VisualSpec(
     prompt="top-down shot of lunch boxes being filled",
-    shots=tuple(ShotDraft(prompt=f"shot {n}", duration_s=10) for n in (1, 2, 3)),
+    shots=tuple(
+        ShotDraft(prompt=f"shot {n}", duration_s=4 if n == 8 else 3)
+        for n in range(1, 9)
+    ),
 )
 """Images ignore the shots."""
 

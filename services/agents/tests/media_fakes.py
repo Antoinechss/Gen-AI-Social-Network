@@ -298,7 +298,10 @@ class MediaLab:
             "replicate": ReplicateMediaClient,
         }
         make: Callable[..., PaidMediaClient] = clients[name]
+        # These tests' videos are 30 s: the agents' posts are media.toml's 25.
+        length = {"video_seconds": 30} if name == "fal" else {}
         return make(
+            **length,
             api_key=SecretStr(KEY),
             config=replace(config, generation=generation),
             calls=PaidCalls(
