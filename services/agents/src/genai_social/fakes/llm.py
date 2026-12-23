@@ -82,6 +82,7 @@ from genai_social.agents.schemas.memory import (
     Ambition,
     Brief,
     BriefPerson,
+    BriefThread,
     CastDraft,
     ChapterDraft,
     LifeReview,
@@ -316,7 +317,7 @@ def _brief(prompt: str) -> Brief:
             BriefPerson(name=n, who="someone offline", standing="things are tense")
             for n in names
         ),
-        threads=(f"Whether the {tag} works out.",),
+        threads=(BriefThread(what=f"Whether the {tag} works out."),),
         last_posts=(f"Something happened at the {tag}.",),
     )
 

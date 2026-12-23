@@ -162,6 +162,61 @@ def test_a_run_says_how_long_a_nudge_waited(run: RunRecord) -> None:
     )
 
 
+def test_a_run_counts_payoffs_retold_moments_open_threads_and_lines_said_again(
+    run: RunRecord,
+) -> None:
+    from datetime import timedelta
+
+    from tests.simulation.bench.record import CommentRecord, DayRecord, StoryView
+    from tests.simulation.bench.score import card
+
+    post = next(p for p in run.posts if p.post_id)
+    pick = (
+        "post_pick: kept 2 (1: want 5, stranger 5, retells | 2: want 3, stranger 3); x"
+    )
+    day = DayRecord(
+        genial=post.genial,
+        day=0,
+        checks=(pick,),
+        story=StoryView(open=("the box", "the race"), open_posts=(3, 0)),
+    )
+    at = run.started_at
+    replies = tuple(
+        CommentRecord(
+            comment_id=f"r{n}",
+            post_id=post.post_id or "",
+            genial=post.genial,
+            author=post.genial,
+            by_genial=True,
+            text="Smug face again.",
+            at=at + timedelta(days=gap),
+            day=0,
+        )
+        for n, gap in enumerate((0, 1, 5))
+    )
+    landed = post.model_copy(update={"pays_off": "the box opens"})
+    changed = run.model_copy(
+        update={
+            "day_records": (day,),
+            "comments": replies,
+            "posts": tuple(landed if p is post else p for p in run.posts),
+        }
+    )
+    scored = card(changed, post.genial)
+    assert (scored.get("retold") or _missing()).detail == "0 kept, in 1 picks"
+    assert (scored.get("retold") or _missing()).value == 1
+    assert (scored.get("open_most") or _missing()).value == 2
+    assert (scored.get("open_longest") or _missing()).value == 3
+    # Said again a day later, then allowed back after five days.
+    assert (scored.get("reply_lines") or _missing()).value == 1
+    payoffs = scored.get("payoffs") or _missing()
+    assert payoffs.text.startswith("1 of ")
+
+
+def _missing():  # type: ignore[no-untyped-def]
+    raise AssertionError("metric missing")
+
+
 def test_a_record_reads_back(run: RunRecord, tmp_path) -> None:  # type: ignore[no-untyped-def]
     run.save(tmp_path)
     assert load_record(tmp_path) == run

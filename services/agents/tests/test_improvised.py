@@ -26,6 +26,7 @@ from genai_social.agents.schemas.loop import (
 from genai_social.agents.schemas.memory import (
     Brief,
     BriefPerson,
+    BriefThread,
     MapUpdate,
     SeasonDraft,
     StoryUpdate,
@@ -45,7 +46,7 @@ BRIEF = Brief(
     people=(
         BriefPerson(name="Marta", who="my landlady", standing="she wants the rent"),
     ),
-    threads=("Whether the rent is paid by Friday.",),
+    threads=(BriefThread(what="Whether the rent is paid by Friday."),),
     last_posts=("I burnt the first batch in front of Marta.",),
 )
 
