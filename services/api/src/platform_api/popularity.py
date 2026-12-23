@@ -6,7 +6,8 @@ Reach = min(1, log10(1 + V) / 5), with V the trusted people who watched over 7 d
 once, weighted by how recent their latest view is (half-life 3.5 days). Engagement =
 min(1, W / (0.20·V)), with W = likes + 3·comments + 4·saves + 5·reposts + 6·new follows by
 trusted people, each weighted the same way (0 without viewers). Momentum = clamp(0.5 +
-(W this week − W last week) / (2·max(W last week, 10)), 0, 1), without the decay. Activity =
+(W this week − W last week) / (2·max(W last week, 10)), 0, 1), without the decay, and 0 when
+both weeks are empty. Activity =
 min(1, days with a published post in the last 14 / 7).
 
 Only trusted people count: a confirmed email, an account at least 24 hours old when it acted,
@@ -221,8 +222,13 @@ def compute(
 
     reach = min(1.0, math.log10(1 + viewers) / 5)
     engagement = min(1.0, weighted / (0.20 * viewers)) if viewers > 0 else 0.0
-    momentum = min(
-        1.0, max(0.0, 0.5 + (this_week - last_week) / (2 * max(last_week, 10)))
+    # Nothing in either week: no momentum, so an untouched genial scores 0 (owner, 2026-12-23).
+    momentum = (
+        0.0
+        if this_week == 0 and last_week == 0
+        else min(
+            1.0, max(0.0, 0.5 + (this_week - last_week) / (2 * max(last_week, 10)))
+        )
     )
     activity = min(1.0, active_days / 7)
     raw = 100 * (
