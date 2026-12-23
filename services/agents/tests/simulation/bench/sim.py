@@ -28,6 +28,7 @@ from genai_social.agents.reasoning.season import IDEAS_STEP, PICK_STEP
 from genai_social.agents.schemas.loop import Comment
 from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.workflows.models import PostStatus
+from genai_social.entitlements import Kind
 from tests.fakes import FakeCosts
 from tests.simulation.bench.crowd import CrowdPlan, Planned, commenter
 from tests.simulation.bench.crowd_llm import ClientFor, PostView, write_line
@@ -61,6 +62,29 @@ class DayEntitlements(LabEntitlements):
         wanted = left.pop(left.index("video") if big and "video" in left else 0)
         self.last[persona_id] = wanted
         return "video" if wanted == "video" else "photo"
+
+
+def week_of(kinds: Mapping[Kind, int], offset: int = 0) -> list[list[str]]:
+    """Seven days of posts for a weekly plan (entitlements.PLANS): as even as it can be,
+    starting `offset` days in so that genials don't all post on the same days, with the
+    videos last on the busiest days. Never more than POST_HOURS posts a day."""
+    total = min(sum(kinds.values()), 7 * len(POST_HOURS))
+    base, extra = divmod(total, 7)
+    counts = [base] * 7
+    for k in range(extra):
+        counts[(offset + round(k * 7 / extra)) % 7] += 1
+    days = [["photo"] * c for c in counts]
+    busiest = sorted(range(7), key=lambda d: (-counts[d], (d - offset) % 7))
+    videos = kinds.get("video", 0)
+    while videos:
+        placed = videos
+        for d in busiest:
+            if videos and "photo" in days[d]:
+                days[d][len(days[d]) - 1 - days[d][::-1].index("photo")] = "video"
+                videos -= 1
+        if videos == placed:
+            break
+    return days
 
 
 @dataclass
@@ -220,8 +244,12 @@ class BenchSimulation(Simulation):
         plan: CrowdPlan,
         progress: bool = False,
         over_cap: Callable[[], bool] | None = None,
+        weekly: Mapping[Kind, int] | None = None,
     ) -> None:
         clock = SimClock()
+        self.weekly = weekly
+        """Posts a week, by kind, as a plan gives them; None: a photo and a video a day."""
+        self.today: dict[tuple[UUID, int], list[str]] = {}
         self.plan = plan
         self.crowd_llm = crowd_llm
         self.over_cap = over_cap or (lambda: False)
@@ -303,6 +331,13 @@ class BenchSimulation(Simulation):
                 self.nudges.add(
                     nudge.genial, nudge.text, self.at(nudge.day, nudge.hour)
                 )
+        if self.weekly is not None:
+            for n, persona in enumerate(self.by_handle.values()):
+                kinds = week_of(self.weekly, offset=n)[day % 7]
+                pid = persona.core.id
+                self.today[(pid, day)] = kinds
+                when = self.at(day, POST_HOURS[0]).date()
+                self.formats.days[(pid, when)] = list(kinds)
         await super().day(day)
 
     # --- Hooks ---
@@ -331,6 +366,9 @@ class BenchSimulation(Simulation):
     async def post(self, persona: Persona, day: int, slot: int = 0) -> None:
         if self.over_cap():
             return
+        planned = self.today.get((persona.core.id, day))
+        if planned is not None and slot >= len(planned):
+            return  # the genial's plan has no post here
         await super().post(persona, day, slot)
 
     async def engage(self, persona: Persona, day: int, hour: int) -> None:

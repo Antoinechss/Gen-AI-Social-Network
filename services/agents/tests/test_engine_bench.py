@@ -546,3 +546,40 @@ def test_fixation_counts_what_the_judge_grouped_not_its_labels() -> None:
     grouped = labels.model_copy(update={"returning": (letters,)})
     assert fixation(grouped) == (0.75, "ramon's letters")
     assert fixation(labels.model_copy(update={"returning": ()}))[0] == 0.25
+
+
+def test_a_weekly_plan_is_spread_over_the_week_with_its_videos() -> None:
+    from genai_social.entitlements import PLANS
+    from tests.simulation.bench.sim import POST_HOURS, week_of
+
+    for name, kinds in PLANS.items():
+        for offset in range(3):
+            week = week_of(kinds, offset)
+            assert len(week) == 7
+            assert sum(map(len, week)) == sum(kinds.values()), name
+            assert sum(d.count("video") for d in week) == kinds.get("video", 0)
+            assert all(len(d) <= len(POST_HOURS) for d in week)
+            assert max(map(len, week)) - min(map(len, week)) <= 1  # even
+    # Two genials on the same plan don't post on the same days.
+    assert week_of(PLANS["alive"], 0) != week_of(PLANS["alive"], 1)
+
+
+def test_a_run_on_a_plan_posts_only_what_the_plan_gives() -> None:
+    from genai_social.entitlements import PLANS
+    from tests.simulation.bench.__main__ import dry_run
+
+    personas = [
+        asyncio.run(
+            chars.write_character(
+                "capucine",
+                load_form(str(chars.FORMS / "capucine.toml")).form,
+                FakeSpawnLLM(),
+            )
+        )
+    ]
+    record, _ = asyncio.run(
+        dry_run(personas, days=3, seed=7, judge=False, weekly=PLANS["alive"])
+    )
+    # Alive: 2 photos a week, so at most one post in 3 days after the first one.
+    assert 1 <= len(record.posts) <= 2
+    assert all(p.format != "video" for p in record.posts)

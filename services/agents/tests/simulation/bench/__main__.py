@@ -26,7 +26,7 @@ Nothing is ever paid without --max-usd, and a call that would pass it is never s
 import argparse
 import asyncio
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -34,6 +34,7 @@ from typing import Any
 
 from genai_social.agents.llm_models import SERVICE_ROOT
 from genai_social.agents.schemas.persona import Persona
+from genai_social.entitlements import PLANS, Kind
 from genai_social.spawn.fakes import FakeSpawnLLM
 from tests.simulation.bench import caching
 from tests.simulation.bench import characters as chars
@@ -159,11 +160,16 @@ def new_sim(
 
 
 async def dry_run(
-    personas: Sequence[Persona], days: int, seed: int, *, judge: bool = True
+    personas: Sequence[Persona],
+    days: int,
+    seed: int,
+    *,
+    judge: bool = True,
+    weekly: Mapping[Kind, int] | None = None,
 ) -> tuple[RunRecord, list[str]]:
     llm = BenchRecordingLLM()
     started = datetime.now(UTC)
-    sim = new_sim(personas, days, seed, llm, llm)
+    sim = new_sim(personas, days, seed, llm, llm, weekly=weekly)
     llm.clock = sim.clock
     await sim.run_days(days)
     record = record_of(
@@ -211,6 +217,7 @@ async def real_run(
     progress: bool,
     judge: bool = True,
     checkpoint: Callable[[RunRecord], object] = lambda _: None,
+    weekly: Mapping[Kind, int] | None = None,
 ) -> RunRecord:
     """`checkpoint` saves the record as soon as the days are over and again once judged, so
     that nothing after it can lose what was paid for."""
@@ -224,7 +231,14 @@ async def real_run(
     llm = real_llm(personas, key, ledger)
     started = datetime.now(UTC)
     sim = new_sim(
-        personas, days, seed, llm, llm, progress=progress, over_cap=lambda: over()
+        personas,
+        days,
+        seed,
+        llm,
+        llm,
+        progress=progress,
+        over_cap=lambda: over(),
+        weekly=weekly,
     )
     reserve = Decimal(0)
     if judge:
@@ -472,6 +486,11 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--max-usd", type=Decimal)
     run.add_argument("--out", type=Path, default=RUNS)
     run.add_argument("--progress", action="store_true")
+    run.add_argument(
+        "--plan",
+        choices=sorted(PLANS),
+        help="posts a week as this plan gives them (default: a photo and a video a day)",
+    )
     only = commands.add_parser("seasons", help="only the seasons, compared")
     only.add_argument("--genials", help="names, comma separated (default: all)")
     only.add_argument("--seed", type=int, default=DEFAULT_SEED)
@@ -563,6 +582,7 @@ def main(argv: list[str] | None = None) -> int:
         else list(round_genials(args.round or 1))
     )
     real = args.max_usd is not None
+    weekly = dict(PLANS[args.plan]) if args.plan else None
     personas, stood_in = load_genials(
         names, fake=args.fake_characters, allow_stand_in=not real
     )
@@ -570,7 +590,9 @@ def main(argv: list[str] | None = None) -> int:
         say(f"not written yet, a canned stand-in is used for: {', '.join(stood_in)}")
     if not real:
         record, lines = asyncio.run(
-            dry_run(personas, args.days, args.seed, judge=not args.no_judge)
+            dry_run(
+                personas, args.days, args.seed, judge=not args.no_judge, weekly=weekly
+            )
         )
         print("\n".join(lines))
         print(f"canned run (for the bench itself): {save(record, args.out)}")
@@ -586,6 +608,7 @@ def main(argv: list[str] | None = None) -> int:
             checkpoint=lambda r: r.save(
                 args.out / f"{r.started_at:%Y%m%d-%H%M%S}-unsaved"
             ),
+            weekly=weekly,
         )
     )
     print(save(record, args.out))
