@@ -5,7 +5,7 @@ FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e0
 # Layers, from the one that changes least: the Python dependencies (the same layer, with
 # the same digest, until uv.lock changes: the registry and the server keep and pull it
 # once), the embedding model, then our code, then the project itself, which is a few small files.
-FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS deps
+FROM python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS deps
 COPY --from=uv /uv /usr/local/bin/uv
 # The repo's layout: the code finds its config and personas relative to its own folder.
 WORKDIR /srv/services/agents
@@ -24,7 +24,7 @@ RUN uv sync --frozen --no-dev \
  && chmod -R a+rX /opt/models \
  && find /opt/models -exec touch -h -d @0 {} +
 
-FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 # ffmpeg looks at media; postgresql-client-17 dumps and restores the databases.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg postgresql-client-17 \
