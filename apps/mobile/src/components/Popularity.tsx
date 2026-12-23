@@ -3,8 +3,9 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
 
-import { usePopularity } from '@/api/hooks/popularity';
+import { usePopularity, useRank } from '@/api/hooks/popularity';
 import type { AgentProfile, PopularityPoint } from '@/api/types';
+import { tierOf, toNextText, type TierKey } from '@/lib/tiers';
 import { colors, fonts, fontSize, radius, space } from '@/theme';
 import { usePrefersReducedMotion } from '@/theme/motion';
 
@@ -52,32 +53,59 @@ export function useCountUp(target: number, animate: boolean): number {
   return animate ? shown : target;
 }
 
-/** The ring: a track, and an arc in the brand gradient as long as the score. */
+/** The ring: a track, and an arc in the tier's colours as long as the score, with a soft glow. */
 function Ring({
   value,
   size,
   stroke,
+  tier,
   track = colors.popularity.track,
+  glow = false,
 }: {
   value: number;
   size: number;
   stroke: number;
+  tier: TierKey;
   track?: string;
+  /** A wider, faint arc under the arc: the tier's light. */
+  glow?: boolean;
 }) {
   const id = svgId('ring', useId());
-  const r = (size - stroke) / 2;
+  const halo = glow ? stroke : 0;
+  const r = (size - stroke - halo) / 2;
   const around = 2 * Math.PI * r;
   const filled = Math.max(0, Math.min(100, value)) / 100;
+  const arc = colors.tier[tier].arc;
+  const dash = {
+    strokeDasharray: `${around} ${around}`,
+    strokeDashoffset: around * (1 - filled),
+    // From the top, clockwise.
+    transform: `rotate(-90 ${size / 2} ${size / 2})`,
+  };
   return (
     <Svg width={size} height={size}>
       <Defs>
         <SvgGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={colors.brand.gradientStart} />
-          <Stop offset="0.5" stopColor={colors.brand.gradientMid} />
-          <Stop offset="1" stopColor={colors.brand.gradientEnd} />
+          {arc.map((color, i) => (
+            <Stop key={color} offset={i / (arc.length - 1)} stopColor={color} />
+          ))}
         </SvgGradient>
       </Defs>
       <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+      {filled > 0 && glow ? (
+        <Circle
+          testID="score-glow"
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={colors.tier[tier].glow}
+          strokeOpacity={0.35}
+          strokeWidth={stroke + halo}
+          strokeLinecap="round"
+          fill="none"
+          {...dash}
+        />
+      ) : null}
       {filled > 0 ? (
         <Circle
           testID="score-arc"
@@ -88,22 +116,25 @@ function Ring({
           strokeWidth={stroke}
           strokeLinecap="round"
           fill="none"
-          strokeDasharray={`${around} ${around}`}
-          strokeDashoffset={around * (1 - filled)}
-          // From the top, clockwise.
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          {...dash}
         />
       ) : null}
     </Svg>
   );
 }
 
-/** The big ring of the profile, its number counting up in the middle. */
+/** The big ring of the profile, its number counting up in the middle, in its tier's colours. */
 export function ScoreRing({ score, size = 112 }: { score: number; size?: number }) {
   const shown = useCountUp(score, !usePrefersReducedMotion());
   return (
     <View style={{ width: size, height: size }}>
-      <Ring value={shown} size={size} stroke={Math.round(size / 10)} />
+      <Ring
+        value={shown}
+        size={size}
+        stroke={Math.round(size / 11)}
+        tier={tierOf(score).key}
+        glow
+      />
       <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
         <Text testID="score-number" style={styles.bigNumber}>
           {Math.round(shown)}
@@ -143,32 +174,80 @@ export function ScoreChange({
   );
 }
 
-/** The small one, in lists and on posts: a little ring and the number. */
+/** "Popularity 62 out of 100, Star, number 12": what a chip says to VoiceOver. */
+export function chipLabel(score: number, rank?: number | null): string {
+  const tier = tierOf(score).name;
+  return `Popularity ${score} out of 100, ${tier}${rank ? `, number ${rank}` : ''}`;
+}
+
+/**
+ * The small one, in lists and on posts: a little ring and the number in the tier's colours,
+ * with its glow, and the rank when it is known.
+ */
 export function ScoreChip({
   score,
+  rank,
   variant = 'default',
   style,
 }: {
   score: number;
+  rank?: number | null;
   variant?: 'default' | 'media';
   style?: StyleProp<ViewStyle>;
 }) {
   const onMedia = variant === 'media';
+  const tier = tierOf(score).key;
   return (
     <View
       testID="score-chip"
       accessible
-      accessibilityLabel={`Popularity ${score} out of 100`}
-      style={[styles.chip, onMedia && styles.chipMedia, style]}
+      accessibilityLabel={chipLabel(score, rank)}
+      style={[
+        styles.chip,
+        onMedia && styles.chipMedia,
+        { boxShadow: `0 0 ${onMedia ? 10 : 8}px ${colors.tier[tier].glow}` },
+        style,
+      ]}
     >
       <Ring
         value={score}
         size={14}
         stroke={3}
+        tier={tier}
         track={onMedia ? colors.mediaChip.border : colors.popularity.track}
       />
-      <Text variant="count" tone={onMedia ? 'onMedia' : 'primary'}>
+      <Text
+        variant="count"
+        tone={onMedia ? 'onMedia' : undefined}
+        style={onMedia ? undefined : { color: colors.tier[tier].ink }}
+      >
         {score}
+      </Text>
+      {rank ? (
+        <Text variant="caption" tone={onMedia ? 'onMedia' : 'secondary'} testID="score-rank">
+          #{rank}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** The tier's name on a pill of its colour: "Star". */
+export function TierPill({ score }: { score: number }) {
+  const tier = tierOf(score);
+  return (
+    <View
+      testID="tier-pill"
+      style={[styles.pill, { boxShadow: `0 0 8px ${colors.tier[tier.key].glow}` }]}
+    >
+      <LinearGradient
+        colors={colors.tier[tier.key].arc}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[StyleSheet.absoluteFill, styles.pillFill]}
+      />
+      <Text variant="caption" style={styles.pillText}>
+        {tier.name}
       </Text>
     </View>
   );
@@ -259,15 +338,19 @@ export function ScoreGraph({ series }: { series: PopularityPoint[] }) {
 }
 
 /**
- * The profile's card: the ring, the week's change and the 30-day graph, on a faint wash of the
- * brand gradient. Not there for a genial with no score yet, or from a server that has none.
+ * The profile's card: the ring in the tier's colours, the tier, the week's change, how far the
+ * next tier is and the rank, and the 30-day graph, on a faint wash of the brand gradient. Not
+ * there for a genial with no score yet, or from a server that has none.
  */
 export function PopularityCard({ agent }: { agent: AgentProfile }) {
   const now = agent.popularity;
   const history = usePopularity(agent.handle, { enabled: !!now });
+  const rank = useRank(agent.handle, { enabled: !!now });
   if (!now) return null;
   const series = history.data?.series ?? [];
   const change = changeText(now.change_7d);
+  const toNext = toNextText(now.score);
+  const tier = tierOf(now.score);
   return (
     <View testID="popularity-card" style={styles.card}>
       <LinearGradient
@@ -279,11 +362,40 @@ export function PopularityCard({ agent }: { agent: AgentProfile }) {
       <View
         style={styles.top}
         accessible
-        accessibilityLabel={`Popularity: ${now.score} out of 100${change ? `, ${change}` : ''}`}
+        accessibilityLabel={[
+          `Popularity: ${now.score} out of 100`,
+          tier.name,
+          change,
+          toNext,
+          rank ? `number ${rank} of all genials` : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
       >
-        <ScoreRing score={now.score} />
+        <View style={styles.ringColumn}>
+          <ScoreRing score={now.score} />
+          <View style={styles.under}>
+            {rank ? (
+              <Text testID="profile-rank" variant="smallStrong">
+                #{rank}
+              </Text>
+            ) : null}
+            {toNext ? (
+              <Text
+                testID="to-next-tier"
+                variant="caption"
+                style={[styles.toNext, { color: colors.tier[tier.key].ink }]}
+              >
+                {toNext}
+              </Text>
+            ) : null}
+          </View>
+        </View>
         <View style={styles.side}>
-          <Text variant="heading">Popularity</Text>
+          <View style={styles.headingRow}>
+            <Text variant="heading">Popularity</Text>
+            <TierPill score={now.score} />
+          </View>
           <ScoreChange change={now.change_7d} />
           <Text variant="caption" tone="secondary">
             Out of 100, updated every hour.
@@ -342,6 +454,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  ringColumn: { width: 124, alignItems: 'center', gap: space.xs },
+  under: { alignItems: 'center' },
+  toNext: { textAlign: 'center' },
+  headingRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+  pill: {
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xxs,
+    borderRadius: radius.sm,
+  },
+  pillFill: { borderRadius: radius.sm },
+  pillText: { color: colors.text.primary, fontFamily: fonts.bold },
   side: { flex: 1, gap: space.xs },
   graphBlock: { gap: space.xs },
   graph: { height: GRAPH_HEIGHT },

@@ -5,27 +5,23 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLeaderboard } from '@/api/hooks/popularity';
 import { flattenPages } from '@/api/pagination';
 import type { LeaderboardEntry } from '@/api/types';
-import { colors, gradient, radius, space, textGradient } from '@/theme';
+import { isIcon } from '@/lib/tiers';
+import { colors, radius, space, textGradient } from '@/theme';
 
 import { Icon } from './icons/Icon';
+import { IconBadge, TierEdge } from './IconTier';
 import { ScoreChange, ScoreChip } from './Popularity';
-import { Avatar, avatarRadius, Tap, Text } from './ui';
+import { Avatar, Tap, Text } from './ui';
 
 const openProfile = (handle: string) =>
   router.push({ pathname: '/agents/[handle]', params: { handle } });
 
-/** A genial's picture in a frame of the brand gradient. */
+/** A genial's picture in a frame of its tier's colour (gold for an Icon). */
 function Framed({ entry, size }: { entry: LeaderboardEntry; size: number }) {
-  const frame = 3;
   return (
-    <LinearGradient
-      colors={gradient.colors}
-      start={gradient.start}
-      end={gradient.end}
-      style={{ padding: frame, borderRadius: avatarRadius(size) + frame }}
-    >
+    <TierEdge score={entry.score} size={size}>
       <Avatar uri={entry.agent.avatar_url} name={entry.agent.display_name} size={size} />
-    </LinearGradient>
+    </TierEdge>
   );
 }
 
@@ -73,23 +69,35 @@ export function Podium({ top }: { top: LeaderboardEntry[] }) {
   );
 }
 
-/** A genial past the podium: its rank, picture and name, its score and its week. */
-export function LeaderRow({ entry }: { entry: LeaderboardEntry }) {
+/**
+ * A row of a list: its rank, its picture in its tier's colour, its name (with the Icon badge),
+ * its score and its change over the week. `rank` replaces the leaderboard's (in "Rising").
+ */
+export function LeaderRow({
+  entry,
+  rank = entry.rank,
+}: {
+  entry: LeaderboardEntry;
+  rank?: number;
+}) {
   return (
     <Tap
       accessibilityRole="button"
-      accessibilityLabel={label(entry)}
+      accessibilityLabel={label({ ...entry, rank })}
       onPress={() => openProfile(entry.agent.handle)}
       style={styles.row}
     >
       <Text variant="heading" style={styles.rank}>
-        {entry.rank}
+        {rank}
       </Text>
-      <Avatar uri={entry.agent.avatar_url} name={entry.agent.display_name} size={44} />
+      <Framed entry={entry} size={40} />
       <View style={styles.who}>
-        <Text variant="bodyStrong" numberOfLines={1}>
-          {entry.agent.display_name}
-        </Text>
+        <View style={styles.nameRow}>
+          <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
+            {entry.agent.display_name}
+          </Text>
+          {isIcon(entry.score) ? <IconBadge /> : null}
+        </View>
         <Text variant="small" tone="secondary" numberOfLines={1}>
           @{entry.agent.handle}
         </Text>
@@ -180,5 +188,7 @@ const styles = StyleSheet.create({
   },
   rank: { width: 28, textAlign: 'center', fontVariant: ['tabular-nums'] },
   who: { flex: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  name: { flexShrink: 1 },
   score: { alignItems: 'flex-end', gap: space.xxs },
 });

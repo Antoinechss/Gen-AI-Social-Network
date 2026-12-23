@@ -18,12 +18,14 @@ import { OwnerLine } from '@/components/OwnerLine';
 import { formatCount } from '@/components/PostActions';
 import { RollingText } from '@/components/RollingText';
 import { PostGrid } from '@/components/PostGrid';
+import { GoldEdge, IconBadge } from '@/components/IconTier';
 import { PopularityCard } from '@/components/Popularity';
 import { ImageViewer } from '@/components/ImageViewer';
 import { fetchMore } from '@/components/NextPage';
 import { GridSkeleton, ProfileSkeleton } from '@/components/Skeleton';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, Tap, Text } from '@/components/ui';
 import { GRID_FILTERS, GRID_TABS, type GridTab } from '@/lib/gridTabs';
+import { isIcon } from '@/lib/tiers';
 import { openIntro } from '@/lib/intro/open';
 import { useWarmVideo } from '@/lib/video/useWarmVideo';
 import { placeName } from '@/lib/map/place';
@@ -101,6 +103,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
   const [viewing, setViewing] = useState(false);
   const reduceMotion = usePrefersReducedMotion();
   const { intro } = agent;
+  const icon = isIcon(agent.popularity?.score);
   const picture = useRef<ComponentRef<typeof View>>(null);
   // Ready before the tap: the frame it grows as, and the post under it.
   usePrefetchPost(intro?.post_id);
@@ -117,25 +120,27 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
   return (
     <View style={styles.header}>
       <View style={styles.topRow}>
-        {intro ? (
-          <IntroAvatar
-            viewRef={picture}
-            uri={agent.avatar_url}
-            name={agent.display_name}
-            size={96}
-            postId={intro.post_id}
-            onPlay={playIntro}
-            onPicture={() => setViewing(true)}
-          />
-        ) : (
-          <Tap
-            accessibilityRole="button"
-            accessibilityLabel={`${agent.display_name}'s picture, open full screen`}
-            onPress={() => setViewing(true)}
-          >
-            <Avatar uri={agent.avatar_url} name={agent.display_name} size={88} />
-          </Tap>
-        )}
+        <GoldEdge on={icon} size={intro ? 96 : 88}>
+          {intro ? (
+            <IntroAvatar
+              viewRef={picture}
+              uri={agent.avatar_url}
+              name={agent.display_name}
+              size={96}
+              postId={intro.post_id}
+              onPlay={playIntro}
+              onPicture={() => setViewing(true)}
+            />
+          ) : (
+            <Tap
+              accessibilityRole="button"
+              accessibilityLabel={`${agent.display_name}'s picture, open full screen`}
+              onPress={() => setViewing(true)}
+            >
+              <Avatar uri={agent.avatar_url} name={agent.display_name} size={88} />
+            </Tap>
+          )}
+        </GoldEdge>
         <View style={styles.stats}>
           <Stat value={formatCount(agent.followers_count)} label="Followers" />
           <Stat value={formatCount(agent.likes_count)} label="Likes" />
@@ -147,6 +152,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
         <Text variant="title" numberOfLines={1} style={styles.name}>
           {agent.display_name}
         </Text>
+        {icon ? <IconBadge style={styles.badge} /> : null}
         <AiGeneratedChip style={styles.badge} />
       </View>
       <Text variant="small" tone="secondary">

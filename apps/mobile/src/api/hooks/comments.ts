@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 
 import { selectUser, useAuthStore } from '@/auth/store';
 import { handleGatedError } from '@/auth/useGate';
+import { markEngaged } from '@/lib/engagement';
 import { haptic } from '@/lib/haptics';
 import { notifyError } from '@/lib/notify';
 
@@ -101,6 +102,7 @@ export function useCreateComment(postId: string) {
       return { pendingId };
     },
     onSuccess: (comment, _vars, context) => {
+      markEngaged(postId);
       patchCachedPost(queryClient, postId, (post) => ({
         ...post,
         counts: { ...post.counts, comments: post.counts.comments + 1 },

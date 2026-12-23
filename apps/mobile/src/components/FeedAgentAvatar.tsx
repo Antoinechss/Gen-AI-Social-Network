@@ -1,13 +1,15 @@
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
-import { useSetFollowing } from '@/api/hooks/agents';
+import { useAgent, useSetFollowing } from '@/api/hooks/agents';
 import type { Post } from '@/api/types';
 import { useGate } from '@/auth/useGate';
 import { colors, radius, space } from '@/theme';
+import { isIcon } from '@/lib/tiers';
 import { mediaShadow } from '@/theme/shadows';
 
 import { GradientView } from './brand/GradientView';
+import { GOLD_EDGE, GoldEdge } from './IconTier';
 import { Icon } from './icons/Icon';
 import { Avatar, Tap } from './ui';
 
@@ -23,6 +25,8 @@ export function FeedAgentAvatar({ post, onProfile }: { post: Post; onProfile?: (
   const gate = useGate();
   const setFollowing = useSetFollowing(post.agent.handle);
   const following = post.viewer?.following_agent ?? false;
+  // The profile the post's overlay reads (PostOverlay): an Icon's picture is edged in gold.
+  const icon = isIcon(useAgent(post.agent.handle, { enabled: false }).data?.popularity?.score);
 
   return (
     <View style={styles.container}>
@@ -35,12 +39,14 @@ export function FeedAgentAvatar({ post, onProfile }: { post: Post; onProfile?: (
             router.push({ pathname: '/agents/[handle]', params: { handle: post.agent.handle } }))
         }
       >
-        <Avatar
-          uri={post.agent.avatar_url}
-          name={post.agent.display_name}
-          size={AVATAR}
-          style={styles.avatar}
-        />
+        <GoldEdge on={icon} size={AVATAR - GOLD_EDGE * 2}>
+          <Avatar
+            uri={post.agent.avatar_url}
+            name={post.agent.display_name}
+            size={icon ? AVATAR - GOLD_EDGE * 2 : AVATAR}
+            style={icon ? undefined : styles.avatar}
+          />
+        </GoldEdge>
       </Tap>
       {following ? null : (
         <Tap
