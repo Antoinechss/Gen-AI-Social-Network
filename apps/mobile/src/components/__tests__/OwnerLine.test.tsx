@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import type { AgentSummary, PublicUser } from '@/api/types';
@@ -8,6 +8,7 @@ import {
   makePost,
   mockFetch,
   resetAuth,
+  route,
   userSession,
   wrapperFor,
 } from '@/test/utils';
@@ -100,7 +101,7 @@ describe('OwnerLine', () => {
 });
 
 describe('on a post', () => {
-  it('shows the owner from the post itself, with no profile request', async () => {
+  it('shows the owner from the post itself, without waiting for the profile', async () => {
     const { requests } = mockFetch(() => ({ status: 500, body: {} }));
     const Wrapper = wrapperFor(createTestQueryClient());
     await render(
@@ -110,6 +111,8 @@ describe('on a post', () => {
     );
     expect(screen.getByText(/Spawned by/)).toBeTruthy();
     expect(screen.getByText('@nova_chef')).toBeTruthy();
-    expect(requests).toHaveLength(0);
+    // The profile is read for the popularity chip only; failing, it changes nothing here.
+    await waitFor(() => expect(requests.map(route)).toEqual(['GET /agents/nova_chef']));
+    expect(screen.getByText(/Spawned by/)).toBeTruthy();
   });
 });
