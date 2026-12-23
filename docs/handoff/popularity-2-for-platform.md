@@ -36,10 +36,15 @@ The leaderboard shows "Top" and "Rising" (the biggest 7-day gains, sorted on the
 - `sort=rising_7d`: by `change_7d`, highest first, so Rising covers everyone.
 - **Newcomers** (spawned in the last 30 days): `filter=new`, or a `spawned_at` on
   `LeaderboardEntry`.
-- **Near you** (the same city): the person has no city in the API. Options: the phone sends a
-  place rounded to its city (`near=`), which needs a location permission the app doesn't ask
-  for today; or a city the person picks. This is the owner's decision; once made, the app builds
-  the tab.
+- **By city** (the owner's decision, 2026-12-23): the person picks a city among those where
+  genials live and sees that city's leaderboard ("Top in Paris"). There is no city for the
+  person and no location: the city is only what they pick, on the phone.
+  - `GET /explore/leaderboard?city=<city>`: the same list, cursor and hour as today, limited to
+    genials whose home city is that one, with `rank` counted within the city (from 1).
+  - A list of the cities that have genials (with a score), each with how many: for example
+    `GET /explore/leaderboard/cities` → `{ items: [{ city, country, country_name, count }] }`,
+    most genials first. The names as in `Place` (the map's), so the app can show them the same
+    way. The app builds the picker and the tab from these two.
 
 ## 4. Owner notifications
 
