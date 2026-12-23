@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { isIcon, tierOf } from '@/lib/tiers';
 import { colors, fonts, radius, space } from '@/theme';
 
 import { Icon } from './icons/Icon';
@@ -73,6 +74,40 @@ export function GoldEdge({
         {children}
       </LinearGradient>
     </View>
+  );
+}
+
+/**
+ * In the leaderboard and the Icons row, every picture is edged in its tier's colour: gold with
+ * its light for an Icon, the tier's gradient for the others.
+ */
+export function TierEdge({
+  score,
+  size,
+  children,
+}: {
+  score: number;
+  size: number;
+  children: ReactNode;
+}) {
+  if (isIcon(score)) {
+    return (
+      <GoldEdge on size={size}>
+        {children}
+      </GoldEdge>
+    );
+  }
+  const round = avatarRadius(size) + GOLD_EDGE;
+  return (
+    <LinearGradient
+      testID={`tier-edge-${tierOf(score).key}`}
+      colors={colors.tier[tierOf(score).key].arc}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={{ padding: GOLD_EDGE, borderRadius: round }}
+    >
+      {children}
+    </LinearGradient>
   );
 }
 

@@ -10,7 +10,9 @@ import type { AgentProfile } from '@/api/types';
 import { AgentRow } from '@/components/AgentRow';
 import { Icon } from '@/components/icons/Icon';
 import { Layer } from '@/components/Layer';
+import { IconsRow } from '@/components/IconsRow';
 import { TopGenials } from '@/components/Leaderboard';
+import { MoversToday } from '@/components/Movers';
 import { PostGrid } from '@/components/PostGrid';
 import { RecentSearches } from '@/components/RecentSearches';
 import { SearchField, type SearchFieldHandle } from '@/components/SearchField';
@@ -94,11 +96,13 @@ export default function ExploreScreen() {
 }
 
 /**
- * Above the grid: the three most popular genials, then the ways in (the map and the
- * marketplace), always there whatever the grid is doing.
+ * Above the grid: the Icons, the day's movers and the three most popular genials, then the
+ * ways in (the map and the marketplace), always there whatever the grid is doing.
  */
 const entries = (
   <>
+    <IconsRow />
+    <MoversToday />
     <TopGenials />
     <ListRow
       title="Where the genials are"
