@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from genai_social.agents.llm_models import SERVICE_ROOT
-from genai_social.agents.reasoning.context import PipelineContext
+from genai_social.agents.reasoning.context import PipelineContext, StepFailed
 from genai_social.agents.reasoning.frame_check import checked_video
 from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
 from genai_social.agents.schemas.loop import GenerationSpec, PostPlan
@@ -160,6 +160,10 @@ def kling_request(
         for n in persona.module.reference_images
     ]
     request = client._build(spec, references, "(Elias's voice)")
+    try:
+        client._check(request)  # what fal would refuse, said before anything is paid
+    except StepFailed as error:
+        return dict(request.body) | {"refused": str(error)}
     return dict(request.body)
 
 
@@ -182,7 +186,9 @@ def shown(
         )
     lines += [
         "",
-        f"Kling: {body.get('duration')} s, {len(body.get('elements', []))} element(s)",
+        f"Kling: {body.get('duration')} s, {len(body.get('elements', []))} element(s), "
+        f"{sum(len(s['prompt']) for s in body.get('multi_prompt', []))} characters"
+        + (f" (refused: {body['refused']})" if "refused" in body else ""),
         "",
     ]
     for n, shot in enumerate(body.get("multi_prompt", []), start=1):
@@ -275,10 +281,12 @@ async def run(args: argparse.Namespace) -> None:
     written = await specs(persona, llm)
     key = settings.fal_key if args.make else SecretStr("dry")
     client = client_for(calls, key)
-    report = []
+    report, refused = [], set()
     for name, spec, why in written:
         body = kling_request(client, styled_video(spec, style), persona) if spec else {}
         report.append(shown(name, spec, why, body))
+        if "refused" in body:
+            refused.add(name)
     (OUT / "dry-run.md").write_text(
         "# Clips lab: shot lists and prompts\n\n" + "\n".join(report)
     )
@@ -297,7 +305,9 @@ async def run(args: argparse.Namespace) -> None:
         llm=llm,
         media=client,
     )
-    made = [(n, s) for n, s, _ in written if s is not None][: args.make]
+    made = [(n, s) for n, s, _ in written if s is not None and n not in refused][
+        : args.make
+    ]
     for name, spec in made:
         token = WORK_KEY.set(f"clips/{name}")
         try:

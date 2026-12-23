@@ -915,6 +915,40 @@ def test_every_spoken_shot_is_told_to_deliver_quickly_and_a_silent_one_is_not() 
     assert all(len(s["prompt"]) <= SHOT_PROMPT_CHARS - 32 for s in (first, last))
 
 
+def test_a_clip_whose_prompts_add_up_past_the_limit_drops_later_deliveries_first() -> (
+    None
+):
+    """8 shots that each speak go over fal's whole prompt (2551 of 2500 characters in the
+    first real clip test, ADR 0078): the delivery goes from the later shots, the first
+    keeps it, then the setting, so the clip is sent rather than refused."""
+    from genai_social.agents.media_limits import load_video_limits
+    from genai_social.media.fal import FalMediaClient
+
+    client = FalMediaClient.__new__(FalMediaClient)
+    client._delivery = load_video_limits().delivery
+    client._prompt_budget = 2500
+    setting = "Brooklyn rooftop party at night, tense mood, warm string lights, skyline"
+    shots = tuple(
+        Shot(prompt="y" * 120, duration_s=3, says="the man who took my job, he")
+        for _ in range(8)
+    )
+    spec = video(prompt=setting, shots=shots, duration_s=24)
+    unlimited = FalMediaClient.__new__(FalMediaClient)
+    unlimited._delivery = client._delivery
+    assert sum(len(s["prompt"]) for s in unlimited._shots(spec)) > 2500
+
+    sent = client._shots(spec)
+
+    assert sum(len(s["prompt"]) for s in sent) <= 2500
+    assert "Delivery:" in sent[0]["prompt"] and "Delivery:" not in sent[-1]["prompt"]
+    assert all(setting in s["prompt"] for s in sent)  # dropping deliveries was enough
+    assert all('says: "the man who took my job, he"' in s["prompt"] for s in sent)
+    client._prompt_budget = 1700
+    tight = client._shots(spec)
+    assert setting in tight[0]["prompt"] and setting not in tight[-1]["prompt"]
+    assert sum(len(s["prompt"]) for s in tight) <= 1700
+
+
 def test_generated_media_gets_the_raw_look_before_it_is_saved(tmp_path: Path) -> None:
     lab = MediaLab(tmp_path, OTHER_CHARACTER, fal_provider())
     attempt(lab, video())

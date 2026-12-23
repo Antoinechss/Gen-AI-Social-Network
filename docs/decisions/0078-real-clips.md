@@ -33,6 +33,9 @@ a film genre, not a slice of daily life, and be cut in short shots of 2 to 4 sec
    words in 25 s), not 60% (40): the prompt aimed at 24 words, and the first real shot lists said two or three words
    a shot, then silence. The prompt now aims at 45. The last shot stays silent, the music mix treats the voice as
    dense, and the spawn intro keeps its own 60%.
+   All the shots' prompts add up to at most 2500 characters (fal's prompt limit, `max_prompt_chars`): past it, the
+   delivery line goes from the later speaking shots (the first keeps it), then the shared setting from the later shots.
+   The first paid try was refused at 2551 before anything was sent.
 4. **A frame check, and one paid retry.** Right after a post video is made, and before the music, one frontier call
    looks at its frames (6 of them) for deformed hands, faces and bodies and for merged people. If it sees one, the
    video is made once more (its own media part, so a retried activity never pays twice), checked again, and the one
