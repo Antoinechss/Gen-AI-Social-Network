@@ -238,7 +238,8 @@ class Improviser:
             suggested = await step._suggested(ctx)
         due = None if (order or playing) else due_thread(state, suggested)
         asked = bool(due and due[1])
-        if suggested and not asked and not room_for("idea", notes):
+        # Its words still lead at most one post in GENAI_IDEA_EVERY (ADR 0050).
+        if suggested and not room_for("idea", notes):
             suggested = None
         # The second post of a nudge is where it takes the genial: a video if it can be.
         entitled = await step._entitled(ctx, True if playing else None)

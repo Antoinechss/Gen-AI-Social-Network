@@ -27,3 +27,13 @@ class PlaceholderMedia:
 
     async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
         return ()
+
+    async def silences(
+        self, media_uri: str, *, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...] | None:
+        return None  # there is nothing to hear
+
+    async def splice(
+        self, media_uri: str, part_uri: str, start_s: float, end_s: float
+    ) -> str:
+        return f"{PLACEHOLDER_SCHEME}{uuid4()}.mp4"

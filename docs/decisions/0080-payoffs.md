@@ -24,7 +24,8 @@ The owner read the Phase C page of round 2 (Salomé, Ozan, Elias). The improvise
    A thread the posts landed leaves the brief.
 2. **People asking bring a thread back.** If the comments' idea (0050) was raised by 2 people or more and shares a
    word that says what a thread is about, that thread is due, even one kept open on purpose. A nudge brings one back
-   as before. Code matches the words; the model never reads more of the comments than 0050 already gives it.
+   as before. Code matches the words, and the plan is only told that people keep asking: the idea's own words reach
+   it only when there is room for an idea (one post in `GENAI_IDEA_EVERY`, 0050).
 3. **A posted moment is never told again.** The candidates' rules say each one starts after where the last post ended
    and moves the moment forward, never showing again the same arrival, meeting or reveal, not in photos and not from
    another angle. The reader sees the brief's last posts and marks a candidate that retells one (`retells`). Code

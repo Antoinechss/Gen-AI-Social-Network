@@ -145,3 +145,13 @@ class CartoonMedia:
 
     async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
         return await self._plain.references(persona)
+
+    async def silences(
+        self, media_uri: str, *, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...] | None:
+        return await self._plain.silences(media_uri, noise_db=noise_db, min_s=min_s)
+
+    async def splice(
+        self, media_uri: str, part_uri: str, start_s: float, end_s: float
+    ) -> str:
+        return await self._plain.splice(media_uri, part_uri, start_s, end_s)
