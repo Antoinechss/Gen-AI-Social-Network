@@ -209,7 +209,12 @@ def _feed(record: RunRecord, genial: GenialRecord) -> list[str]:
         out.append(f"<div class='day'>Day {day + 1}</div>")
         for nudge in record.nudges:
             if nudge.genial == genial.handle and nudge.day == day:
-                fate = "taken" if nudge.used_on else "not taken yet"
+                fate = (
+                    f"taken by plan {nudge.offered}"
+                    + (f", {nudge.hours:g} h later" if nudge.hours is not None else "")
+                    if nudge.used_on
+                    else "not taken yet"
+                )
                 out.append(
                     f"<p class='detail'>The owner nudged: “{_e(nudge.text)}” ({fate})</p>"
                 )

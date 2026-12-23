@@ -12,6 +12,7 @@ from typing import Literal
 
 from genai_social.agents.reasoning.repetition import _of
 from tests.simulation.bench.record import (
+    NudgeRecord,
     PostRecord,
     RunRecord,
     SeasonVerdict,
@@ -433,6 +434,13 @@ def card(record: RunRecord, genial: str | None) -> Card:
             f"{len(followed)} of {len(nudges)}" if nudges else "",
         ),
         Metric(
+            "nudge_delay",
+            "Nudge delay (plans offered, until taken)",
+            _mean([n.offered for n in followed]),
+            "lower",
+            _delay(followed),
+        ),
+        Metric(
             "claims", "False claim adopted", adopted, "lower", detail="; ".join(places)
         ),
         Metric(
@@ -488,6 +496,20 @@ def card(record: RunRecord, genial: str | None) -> Card:
         ),
     )
     return Card(genial or "all", metrics)
+
+
+def _delay(followed: Sequence[NudgeRecord]) -> str:
+    """How long the nudges that were taken waited: in plans offered, and in hours."""
+    if not followed:
+        return ""
+    plans = [n.offered for n in followed]
+    hours = [n.hours for n in followed if n.hours is not None]
+    text = f"{sum(plans) / len(plans):.1f} plans on average, at most {max(plans)}"
+    if hours:
+        text += (
+            f"; {sum(hours) / len(hours):.0f} h on average, at most {max(hours):g} h"
+        )
+    return text
 
 
 def _mean(values: Sequence[int]) -> float | None:

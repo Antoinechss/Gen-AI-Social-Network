@@ -145,6 +145,23 @@ def test_a_run_says_which_of_three_posts_was_picked(run: RunRecord) -> None:
     assert picked == {"capucine", "malo"}
 
 
+def test_a_run_says_how_long_a_nudge_waited(run: RunRecord) -> None:
+    from tests.simulation.bench.record import NudgeRecord
+    from tests.simulation.bench.score import card
+
+    assert all(n.hours is None for n in run.nudges if not n.used_on)
+    taken = (
+        NudgeRecord(genial="malo", day=0, text="a", used_on="p1", offered=1, hours=3),
+        NudgeRecord(genial="malo", day=1, text="b", used_on="p2", offered=2, hours=26),
+        NudgeRecord(genial="malo", day=1, text="c", offered=1),
+    )
+    delay = card(run.model_copy(update={"nudges": taken}), None).get("nudge_delay")
+    assert delay is not None and delay.value == 1.5
+    assert (
+        delay.text == "1.5 plans on average, at most 2; 14 h on average, at most 26 h"
+    )
+
+
 def test_a_record_reads_back(run: RunRecord, tmp_path) -> None:  # type: ignore[no-untyped-def]
     run.save(tmp_path)
     assert load_record(tmp_path) == run
