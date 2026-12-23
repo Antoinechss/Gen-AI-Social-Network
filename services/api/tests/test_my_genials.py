@@ -155,16 +155,14 @@ def test_origin_follows_the_owner_and_the_credit_switch(
         assert agent["spawned_by"] is None
 
 
-def test_erasing_the_owner_keeps_the_genial_without_an_owner(
-    api: ContractClient, world: World
-) -> None:
+def test_erasing_the_owner_erases_the_genial(api: ContractClient, world: World) -> None:
+    """It used to stay without an owner; now it goes with the account (ADR 0075,
+    test_genial_deletion.py)."""
     sam, ana = world.user("sam"), world.user("ana")
     mochi = world.agent("mochi_tea")
     own(world, mochi.id, sam.id)
     api.delete("/me", sam.token, status=202)
-    seen = api.get("/agents/mochi_tea", ana.token)
-    assert seen["origin"] == "house"
-    assert seen["spawned_by"] is None
+    api.get("/agents/mochi_tea", ana.token, status=404)
 
 
 def test_an_archived_genial_is_not_listed(api: ContractClient, world: World) -> None:
