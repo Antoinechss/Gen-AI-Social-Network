@@ -426,6 +426,7 @@ def published(
             "open_questions": _questions(state, plan),
             "cast": _seen(state, plan),
             "since_turn": state.since_turn + 1,
+            "told": state.told + 1,
             "outline": tuple(i for i in state.outline if i.idea != plan.outline_idea),
         }
     )

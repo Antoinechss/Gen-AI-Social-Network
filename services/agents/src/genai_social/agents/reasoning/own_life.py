@@ -44,6 +44,7 @@ def make_note(plan: PostPlan, topic: str = "") -> PostNote:
         source=plan.source,
         on_topic=about_topic(plan, topic),
         changed_situation=bool(plan.situation.strip()),
+        nudge=plan.nudge.strip(),
     )
 
 

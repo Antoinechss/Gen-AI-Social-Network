@@ -500,6 +500,14 @@ class Plan(DepsStep):
     """Its decision record says what memory it used (see PostingActivities)."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
+        if self.deps.story_mode == "improvised":
+            from genai_social.agents.reasoning.improvise import improvise
+
+            return await improvise(self, ctx)
+        return await self._season_plan(ctx)
+
+    async def _season_plan(self, ctx: PipelineContext) -> PipelineContext:
+        """The plan of ADR 0063, from a pre-written season (GENAI_STORY_MODE=seasons)."""
         reflection = need(ctx.reflection, "reflection")
         observation = need(ctx.observation, "observation")
         likes = self.deps.likes_choose_topics

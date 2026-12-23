@@ -332,10 +332,69 @@ class PostNote(BaseModel):
     changed_situation: bool = Field(
         default=False, description="Whether it changed the genial's situation."
     )
+    nudge: str = Field(
+        default="", description="The owner's nudge it played, if any (ADR 0073)."
+    )
 
 
 LOOKED_BACK = 8
 """The posts a genial looks back at."""
+
+
+BRIEF_PEOPLE = 8
+BRIEF_THREADS = 3
+BRIEF_POSTS = 5
+BRIEF_CHANGES = 5
+
+
+class BriefPerson(BaseModel):
+    """Someone in the genial's life now, as the brief tells it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(min_length=1, description="Their first name.")
+    who: str = Field(min_length=1, description="Who they are to you, in a few words.")
+    standing: str = Field(
+        min_length=1, description="Where things stand between you now, in one sentence."
+    )
+
+
+class Brief(BaseModel):
+    """Where the genial's life stands, rebuilt after every post (ADR 0073): the only story
+    a post is planned from."""
+
+    model_config = ConfigDict(frozen=True)
+
+    who: str = Field(min_length=1, description="Who you are, in two lines.")
+    deep_want: str = Field(
+        min_length=1, description="What you want deep down, in one line."
+    )
+    situation: str = Field(
+        min_length=1,
+        description="Where you are, with whom, and what is at stake right now.",
+    )
+    people: tuple[BriefPerson, ...] = Field(
+        default=(), max_length=BRIEF_PEOPLE, description="The people in your life now."
+    )
+    threads: tuple[str, ...] = Field(
+        default=(),
+        max_length=BRIEF_THREADS,
+        description="What is still open, one line each.",
+    )
+    last_posts: tuple[str, ...] = Field(
+        default=(),
+        max_length=BRIEF_POSTS,
+        description="Your last posts, oldest first, one line each.",
+    )
+    changed: tuple[str, ...] = Field(
+        default=(),
+        max_length=BRIEF_CHANGES,
+        description="What changed for good in your life, newest last.",
+    )
+    still_to_play: str = Field(
+        default="",
+        description="What the turn your last post started still has to show; else empty.",
+    )
 
 
 class StoryState(BaseModel):
@@ -397,6 +456,17 @@ class StoryState(BaseModel):
     )
     last_update: date | None = Field(
         default=None, description="The day the reflection last updated the story."
+    )
+    brief: Brief | None = Field(
+        default=None,
+        description="Where the life stands, after the last post (ADR 0073).",
+    )
+    deep_want: str = Field(
+        default="", description="Set by code: what the genial wants deep down, kept."
+    )
+    told: int = Field(default=0, ge=0, description="Set by code: published posts.")
+    brief_after: int = Field(
+        default=0, ge=0, description="Set by code: the published posts the brief knows."
     )
     place: str | None = Field(
         default=None, description="Where the character is, as the story names it."
@@ -573,6 +643,20 @@ class LifeReview(BaseModel):
     close: tuple[str, ...] = Field(
         default=(),
         description="Titles of open threads you are done with, exactly as written.",
+    )
+
+
+class MapUpdate(BaseModel):
+    """Where the genial is, for the map, when stories are improvised (ADR 0073)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    place: str | None = Field(
+        default=None, description="The city or town you are in now, if your story says."
+    )
+    place_country: str | None = Field(default=None, description="Its country.")
+    public_status: str | None = Field(
+        default=None, description="A short public line about your latest post, or null."
     )
 
 

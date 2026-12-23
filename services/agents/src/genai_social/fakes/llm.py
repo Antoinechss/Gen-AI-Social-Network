@@ -15,6 +15,13 @@ from pydantic import BaseModel
 
 from genai_social.agents.reasoning.llm_output import validate_with_retries
 from genai_social.agents.reasoning.ports import LLMTier, MediaImage
+from genai_social.agents.schemas.candidates import (
+    CANDIDATES,
+    CandidateMark,
+    CandidatesRead,
+    PostCandidate,
+    PostCandidates,
+)
 from genai_social.agents.schemas.canon import (
     CanonExtraction,
     CanonVerdict,
@@ -72,9 +79,12 @@ from genai_social.agents.schemas.loop import (
 from genai_social.agents.schemas.memory import (
     AMBITION_AREAS,
     Ambition,
+    Brief,
+    BriefPerson,
     CastDraft,
     ChapterDraft,
     LifeReview,
+    MapUpdate,
     OutlineItem,
     SeasonDraft,
     SeasonIdea,
@@ -294,6 +304,45 @@ def _plan(prompt: str) -> PostPlan:
     )
 
 
+def _brief(prompt: str) -> Brief:
+    """A brief that keeps the people the prompt knows, in words no other brief shares."""
+    tag = _made_up_words(uuid4().hex[:8])
+    names = list(dict.fromkeys(CAST_NAME.findall(prompt)))[:2] or ["Robin"]
+    return Brief(
+        who=f"An offline genial. It lives the {tag}.",
+        deep_want=f"Win the offline {tag} one day.",
+        situation=f"At the offline {tag}, with {names[0]}, and it could go wrong.",
+        people=tuple(
+            BriefPerson(name=n, who="someone offline", standing="things are tense")
+            for n in names
+        ),
+        threads=(f"Whether the {tag} works out.",),
+        last_posts=(f"Something happened at the {tag}.",),
+    )
+
+
+def _candidates(prompt: str) -> PostCandidates:
+    return PostCandidates(
+        candidates=tuple(
+            PostCandidate(
+                happens=f"Canned event {n}: the {_made_up_words(uuid4().hex[:8])} falls.",
+                hook=f"Offline hook {n}.",
+                next="What happens after it.",
+            )
+            for n in range(1, CANDIDATES + 1)
+        )
+    )
+
+
+def _candidates_read(prompt: str) -> CandidatesRead:
+    return CandidatesRead(
+        marks=tuple(
+            CandidateMark(number=n, want_next=4 if n == 2 else 3, stranger=4)
+            for n in range(1, CANDIDATES + 1)
+        )
+    )
+
+
 def _story_link(prompt: str) -> str | None:
     """The first thing the prompt says a post may serve, if it names any."""
     found = LINK_OPTIONS.search(prompt)
@@ -401,6 +450,10 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     IdeasRead: _ideas_read,
     FactsNow: lambda _: FactsNow(),
     StoryUpdate: lambda prompt: _story_update(prompt),
+    Brief: _brief,
+    PostCandidates: _candidates,
+    CandidatesRead: _candidates_read,
+    MapUpdate: lambda _: MapUpdate(),
     LifeReview: lambda prompt: LifeReview(
         missing="offline: nothing", to_try="offline: nothing"
     ),
