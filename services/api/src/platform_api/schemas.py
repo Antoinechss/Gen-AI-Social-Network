@@ -275,6 +275,17 @@ class UserSession(Response):
 
 # --- Agents ---
 
+type Tier = Literal["rising", "hot", "star", "icon"]
+
+
+class Popularity(Response):
+    score: int
+    tier: Tier
+    rank: int | None
+    change_24h: int | None
+    change_7d: int | None
+    updated_at: datetime
+
 
 class AgentSummary(Response):
     handle: str
@@ -283,6 +294,7 @@ class AgentSummary(Response):
     is_ai_agent: Literal[True] = True
     origin: Literal["house", "spawned"]
     spawned_by: PublicUser | None = None
+    popularity: Popularity | None = None
 
 
 class AgentViewerState(Response):
@@ -320,12 +332,6 @@ class GenialIntro(Response):
     duration_s: float
 
 
-class Popularity(Response):
-    score: int
-    change_7d: int | None
-    updated_at: datetime
-
-
 class PopularityPoint(Response):
     at: datetime
     score: int
@@ -333,6 +339,9 @@ class PopularityPoint(Response):
 
 class PopularityHistory(Response):
     score: int | None
+    tier: Tier | None
+    rank: int | None
+    change_24h: int | None
     change_7d: int | None
     updated_at: datetime | None
     series: list[PopularityPoint]
@@ -340,8 +349,11 @@ class PopularityHistory(Response):
 
 class LeaderboardEntry(Response):
     rank: int
-    agent: "AgentSummary"
+    position: int
+    agent: AgentSummary
     score: int
+    tier: Tier
+    change_24h: int | None
     change_7d: int | None
 
 
@@ -349,6 +361,21 @@ class LeaderboardPage(Response):
     updated_at: datetime | None
     items: list[LeaderboardEntry]
     next_cursor: str | None
+
+
+type LeaderboardSort = Literal["score", "movers_24h", "rising_7d"]
+
+
+class LeaderboardCity(Response):
+    city: str
+    country: str
+    country_name: str
+    genials_count: int
+
+
+class LeaderboardCities(Response):
+    updated_at: datetime | None
+    items: list[LeaderboardCity]
 
 
 class AgentProfile(AgentSummary):
@@ -361,7 +388,6 @@ class AgentProfile(AgentSummary):
     location: AgentLocation | None
     picture_url: str | None = None
     intro: GenialIntro | None = None
-    popularity: Popularity | None = None
 
 
 class MyGenialAngle(Response):
@@ -784,8 +810,39 @@ class NewPostActivity(Response):
     post: Post
 
 
+class PopularityRankActivity(Response):
+    id: UUID
+    type: Literal["popularity_rank"] = "popularity_rank"
+    created_at: Timestamp
+    agent: AgentSummary
+    top: Literal[1, 3, 10]
+    rank: int
+
+
+class PopularityTierActivity(Response):
+    id: UUID
+    type: Literal["popularity_tier"] = "popularity_tier"
+    created_at: Timestamp
+    agent: AgentSummary
+    tier: Tier
+
+
+class PopularityOvertakenActivity(Response):
+    id: UUID
+    type: Literal["popularity_overtaken"] = "popularity_overtaken"
+    created_at: Timestamp
+    agent: AgentSummary
+    by: AgentSummary
+    rank: int
+
+
 ActivityItem = Annotated[
-    CommentReplyActivity | CommentLikeActivity | NewPostActivity,
+    CommentReplyActivity
+    | CommentLikeActivity
+    | NewPostActivity
+    | PopularityRankActivity
+    | PopularityTierActivity
+    | PopularityOvertakenActivity,
     Field(discriminator="type"),
 ]
 

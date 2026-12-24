@@ -178,6 +178,11 @@ def live_persona() -> ColumnElement[bool]:
     )
 
 
+def visible_genial(persona: Any) -> ColumnElement[bool]:
+    """`live_persona()` for an alias of PersonaRow."""
+    return ~_hidden(persona)
+
+
 def owned_persona() -> ColumnElement[bool]:
     """For its owner's own views: a genial that isn't archived or being erased, published
     or not."""
@@ -241,6 +246,21 @@ class AgentPlaceRow(Base):
     approved_text: Mapped[str | None]
     approved_story_version: Mapped[int | None]
     approved_at: Mapped[datetime | None]
+
+
+class AgentHomeRow(Base):
+    """A genial's home city as our place data names it (ADR 0079), for the leaderboard's
+    city tab: public, never more precise than a city. Written by services/agents from the
+    persona's home; read-only here. The pin (`AgentPlaceRow`) follows the story; the home
+    stays."""
+
+    __tablename__ = "agent_homes"
+
+    persona_id: Mapped[UUID] = mapped_column(primary_key=True)
+    city: Mapped[str]
+    country: Mapped[str]
+    country_name: Mapped[str]
+    updated_at: Mapped[datetime] = _created_at()
 
 
 class CommentRow(Base):
@@ -913,6 +933,24 @@ class GenialScoreRow(Base):
     last_week: Mapped[float] = mapped_column(Double)
     active_days: Mapped[int] = mapped_column(SmallInteger)
     excluded: Mapped[dict[str, int]] = mapped_column(JSONB, server_default="{}")
+
+
+class PopularityEventRow(Base):
+    """News for an owner about their genial's place in the leaderboard (ADR 0079), written
+    by the hourly job with the scores (queries/popularity.py) and shown in the owner's
+    Activity. Kept 90 days."""
+
+    __tablename__ = "popularity_events"
+
+    id: Mapped[UUID] = _id()
+    user_id: Mapped[UUID]
+    persona_id: Mapped[UUID]
+    kind: Mapped[str]
+    hour: Mapped[datetime]
+    rank: Mapped[int]
+    top: Mapped[int | None] = mapped_column(SmallInteger)
+    tier: Mapped[str | None]
+    other_id: Mapped[UUID | None]
 
 
 class GenialDeletionRow(Base):

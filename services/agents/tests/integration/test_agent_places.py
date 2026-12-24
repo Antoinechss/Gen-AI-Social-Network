@@ -143,3 +143,68 @@ def test_the_owners_repair_puts_a_genial_back_in_its_home_city_only_with_go(
         assert "nothing to repair" in "\n".join(lines)
 
     run_db(db, scenario)
+
+
+def test_the_home_city_is_kept_changed_and_removed(db: str) -> None:
+    homes = "SELECT city, country, country_name FROM platform.agent_homes"
+
+    async def kept(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
+        places = PostgresAgentPlaces(sessions)
+        await places.save_home(PID, LISBON)
+        await places.save_home(PID, LISBON)  # the same again: nothing changes
+
+    run_db(db, kept)
+    assert sql(db, homes) == [("Lisbon", "PT", "Portugal")]
+
+    async def moved(sessions: Sessions) -> None:
+        await PostgresAgentPlaces(sessions).save_home(
+            PID, Place("Porto", "PT", "Portugal", 41.1, -8.6)
+        )
+
+    run_db(db, moved)
+    assert sql(db, homes) == [("Porto", "PT", "Portugal")]
+
+    async def country_only(sessions: Sessions) -> None:
+        places = PostgresAgentPlaces(sessions)
+        await places.save_home(PID, Place(None, "PT", "Portugal", 39.6, -8.0))
+        await places.save_home(PID, None)  # nothing to remove: no error
+
+    run_db(db, country_only)
+    assert sql(db, homes) == []
+
+
+def test_the_owners_homes_command_saves_home_cities_only_with_go(db: str) -> None:
+    from genai_social.places.__main__ import run as places_command
+    from genai_social.places.gazetteer import gazetteer
+
+    lines: list[str] = []
+    core = OTHER_CHARACTER.core.model_copy(
+        update={"location": HomeLocation(city="Lisbon", country="PT")}
+    )
+    character = OTHER_CHARACTER.model_copy(update={"core": core})
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(character)
+        places = PostgresAgentPlaces(sessions)
+        assert (
+            await places_command(sessions, places, gazetteer(), ["homes"], lines.append)
+            == 0
+        )
+        assert f"@{character.core.handle}: Lisbon, Portugal" in lines
+        assert "Add --go to save 1 home city(ies)" in "\n".join(lines)
+
+    run_db(db, scenario)
+    assert sql(db, "SELECT city FROM platform.agent_homes") == []
+
+    async def go(sessions: Sessions) -> None:
+        places = PostgresAgentPlaces(sessions)
+        argv = ["homes", "--go"]
+        assert (
+            await places_command(sessions, places, gazetteer(), argv, lines.append) == 0
+        )
+
+    run_db(db, go)
+    assert sql(db, "SELECT city, country FROM platform.agent_homes") == [
+        ("Lisbon", "PT")
+    ]

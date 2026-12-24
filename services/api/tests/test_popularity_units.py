@@ -1,4 +1,4 @@
-"""The popularity formula and its rules, without a database (ADR 0073)."""
+"""The popularity formula and its rules, without a database (ADR 0073, ADR 0079)."""
 
 import math
 from datetime import UTC, datetime, timedelta
@@ -10,9 +10,12 @@ from platform_api.popularity import (
     Action,
     Actor,
     Kind,
+    Standing,
     compute,
+    news,
     shown,
     smooth,
+    tier,
 )
 
 NOW = datetime(2026, 12, 23, 12, tzinfo=UTC)
@@ -218,3 +221,62 @@ def test_the_score_moves_a_fifth_of_the_way_and_is_shown_rounded() -> None:
         exact = smooth(exact, 52)
     assert shown(exact) == 51
     assert (shown(49.5), shown(49.49), shown(-1), shown(101)) == (50, 49, 0, 100)
+
+
+# --- Tiers and the owners' news (ADR 0079) ---
+
+
+@pytest.mark.parametrize(
+    ("score", "expected"),
+    [(0, "rising"), (29, "rising"), (30, "hot"), (49, "hot"), (50, "star")]
+    + [(69, "star"), (70, "icon"), (100, "icon")],
+)
+def test_the_tiers_are_cut_at_30_50_and_70(score: int, expected: str) -> None:
+    assert tier(score) == expected
+
+
+def board(*genials: tuple[UUID, int]) -> dict[UUID, Standing]:
+    """Genials in rank order, with their scores."""
+    return {
+        genial: Standing(rank=rank, score=score)
+        for rank, (genial, score) in enumerate(genials, start=1)
+    }
+
+
+def test_entering_a_top_is_told_once_and_only_the_best_top() -> None:
+    mine, others = uuid4(), [uuid4() for _ in range(11)]
+    before = board(*((o, 60) for o in others), (mine, 40))
+    now = board((mine, 45), *((o, 40) for o in others[:2]))
+    (found,) = news(before, now, [mine], recent=set())
+    assert (found.kind, found.top, found.rank) == ("rank", 1, 1)
+    assert news(before, now, [mine], recent={found.key}) == []  # told lately
+    staying = board(*((o, 60) for o in others), (mine, 40))
+    assert news(staying, staying, [mine], recent=set()) == []
+
+
+def test_a_new_genial_in_the_top_10_is_told_but_nothing_without_an_hour_before() -> (
+    None
+):
+    mine, other = uuid4(), uuid4()
+    now = board((other, 50), (mine, 40))
+    assert [n.top for n in news(board((other, 50)), now, [mine], set())] == [3]
+    assert news({}, now, [mine], set()) == []
+
+
+def test_a_tier_up_is_told_and_a_tier_down_is_not() -> None:
+    mine = uuid4()
+    (up,) = news(board((mine, 49)), board((mine, 50)), [mine], set())
+    assert (up.kind, up.tier) == ("tier", "star")
+    assert news(board((mine, 50)), board((mine, 49)), [mine], set()) == []
+
+
+def test_an_overtake_is_the_genial_now_just_above_that_was_below() -> None:
+    mine, rival, top = uuid4(), uuid4(), uuid4()
+    before = board((top, 80), (mine, 60), (rival, 55))
+    now = board((top, 80), (rival, 61), (mine, 60))
+    (found,) = news(before, now, [mine], set())
+    assert (found.kind, found.other_id, found.rank) == ("overtaken", rival, 3)
+    # The one just above was above already: no overtake.
+    assert news(before, board((top, 80), (mine, 60), (rival, 55)), [mine], set()) == []
+    # Nothing for genials nobody owns here.
+    assert news(before, now, [], set()) == []

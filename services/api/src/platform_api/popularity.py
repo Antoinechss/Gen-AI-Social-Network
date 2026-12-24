@@ -19,12 +19,15 @@ accounts younger than 7 days acting on one genial within 10 minutes of each othe
 damped: each of their actions counts for BURST_ACCOUNTS / n.
 
 The score shown moves a fifth of the way to the new value each hour (`smooth`).
+
+Round 2 (ADR 0079): the score's tier (`tier`), and the owners' news about their genials'
+places in the leaderboard (`news`).
 """
 
 import math
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Literal
@@ -264,3 +267,90 @@ def smooth(previous: float | None, raw: float) -> float:
 def shown(exact: float) -> int:
     """The score people see: rounded half up, within 0 to 100."""
     return max(0, min(100, math.floor(exact + 0.5)))
+
+
+# --- Tiers and the owners' news (ADR 0079) ---
+
+type Tier = Literal["rising", "hot", "star", "icon"]
+
+TIERS: tuple[tuple[int, Tier], ...] = (
+    (70, "icon"),
+    (50, "star"),
+    (30, "hot"),
+    (0, "rising"),
+)
+"""The cut-offs, highest first: a score of at least the number is in that tier. Here, not
+in the app, so they can change without an app update."""
+_LEVELS: tuple[Tier, ...] = tuple(name for _, name in reversed(TIERS))
+
+
+def tier(score: int) -> Tier:
+    return next(name for least, name in TIERS if score >= least)
+
+
+type NewsKind = Literal["rank", "tier", "overtaken"]
+
+TOPS = (1, 3, 10)
+NEWS_AGAIN = timedelta(days=7)
+"""A top entered or a tier reached is not told again for that genial within this."""
+OVERTAKEN_AGAIN = timedelta(days=1)
+"""At most one overtake told per genial within this."""
+
+
+@dataclass(frozen=True)
+class Standing:
+    """A genial's place in one hour's leaderboard."""
+
+    rank: int
+    score: int
+
+
+@dataclass(frozen=True)
+class News:
+    persona_id: UUID
+    kind: NewsKind
+    rank: int
+    top: int | None = None
+    tier: Tier | None = None
+    other_id: UUID | None = None
+    """For an overtake: the genial now just above."""
+
+    @property
+    def key(self) -> tuple[UUID, NewsKind, int | str | None]:
+        """What is not told twice: the genial, the kind and the top or tier (an overtake:
+        any)."""
+        return (self.persona_id, self.kind, self.top or self.tier)
+
+
+def news(
+    before: Mapping[UUID, Standing],
+    now: Mapping[UUID, Standing],
+    owned: Iterable[UUID],
+    recent: Collection[tuple[UUID, NewsKind, int | str | None]],
+) -> list[News]:
+    """What the owners of `owned` hear about from one hour to the next (`before` is the
+    hour before, `now` this one): a genial that entered the top 10, 3 or 1 (only the best
+    at once, and also on its first hour); a tier up (nothing on a tier down); and an
+    overtake (the genial now just above was below it the hour before). Nothing without an
+    hour before, and nothing whose key is in `recent` (told lately)."""
+    if not before:
+        return []
+    at_rank = {standing.rank: genial for genial, standing in now.items()}
+    found: list[News] = []
+    for genial in owned:
+        mine, was = now.get(genial), before.get(genial)
+        if mine is None:
+            continue
+        tops = [t for t in TOPS if mine.rank <= t and (was is None or was.rank > t)]
+        if tops:
+            found.append(News(genial, "rank", mine.rank, top=min(tops)))
+        if was is None:
+            continue
+        reached = tier(mine.score)
+        if _LEVELS.index(reached) > _LEVELS.index(tier(was.score)):
+            found.append(News(genial, "tier", mine.rank, tier=reached))
+        above = at_rank.get(mine.rank - 1)
+        then = before.get(above) if above is not None else None
+        if then is not None and then.rank > was.rank:
+            found.append(News(genial, "overtaken", mine.rank, other_id=above))
+    return [item for item in found if item.key not in recent]

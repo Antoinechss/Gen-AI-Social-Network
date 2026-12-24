@@ -1,24 +1,39 @@
-"""Genials' popularity scores (ADR 0073): the hourly job that writes them and the reads.
+"""Genials' popularity scores (ADR 0073, ADR 0079): the hourly job that writes them and
+the owners' news, and the reads.
 
 The job reads the last 14 days of what accounts did on each visible genial, scores it with
-platform_api.popularity, and writes one row per genial for the hour, all in one
-transaction, so a list read for an hour is never half old, half new.
+platform_api.popularity, and writes one row per genial for the hour, then what the owners
+hear about (a top entered, a tier up, an overtake), all in one transaction, so a list read
+for an hour is never half old, half new.
 """
 
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, Field
-from sqlalchemy import Row, func, or_, select, text
+from sqlalchemy import (
+    ColumnElement,
+    Row,
+    Subquery,
+    and_,
+    delete,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from platform_api import popularity, schemas
 from platform_api.context import Context, Services
 from platform_api.pagination import Cursor, PageParams
+from platform_api.problems import validation_failed
 from platform_api.queries import scores
 from platform_api.queries.agents import (
     avatar_columns,
@@ -29,8 +44,10 @@ from platform_api.queries.agents import (
     summary,
 )
 from platform_api.tables import (
+    AgentHomeRow,
     GenialScoreRow,
     PersonaRow,
+    PopularityEventRow,
     PostRow,
     listed_post,
     live_persona,
@@ -39,6 +56,8 @@ from platform_api.tables import (
 logger = logging.getLogger("platform_api.popularity")
 
 SERIES = timedelta(days=30)
+KEEP_NEWS = timedelta(days=90)
+"""The owners' news is kept this long."""
 
 _ACTIONS = text(
     """
@@ -232,8 +251,92 @@ async def refresh(services: Services, now: datetime | None = None) -> int:
                     },
                 )
             )
+            await tell_owners(session, hour)
+        await session.execute(
+            delete(PopularityEventRow).where(PopularityEventRow.hour < hour - KEEP_NEWS)
+        )
         await session.commit()
     return len(rows)
+
+
+async def _standings(
+    session: AsyncSession, hour: datetime
+) -> dict[UUID, popularity.Standing]:
+    board = scores.ranked(hour)
+    return {
+        row.persona_id: popularity.Standing(rank=row.rank, score=row.score)
+        for row in await session.execute(
+            select(board.c.persona_id, board.c.rank, board.c.score)
+        )
+    }
+
+
+async def tell_owners(session: AsyncSession, hour: datetime) -> None:
+    """What the owners hear about from the hour before to this one (popularity.news),
+    in their Activity. Safe to run again for the same hour: nothing is told twice."""
+    before_hour = await session.scalar(
+        select(func.max(GenialScoreRow.hour)).where(GenialScoreRow.hour < hour)
+    )
+    if before_hour is None:
+        return
+    now = await _standings(session, hour)
+    owners: dict[UUID, UUID] = {
+        genial: owner
+        for genial, owner in await session.execute(
+            select(PersonaRow.id, PersonaRow.owner_user_id).where(
+                PersonaRow.id.in_(now)
+            )
+        )
+        if owner is not None
+    }
+    if not owners:
+        return
+    event = PopularityEventRow
+    recent = {
+        (row.persona_id, row.kind, row.top or row.tier)
+        for row in await session.execute(
+            select(event.persona_id, event.kind, event.top, event.tier).where(
+                event.persona_id.in_(owners),
+                event.hour <= hour,
+                or_(
+                    and_(
+                        event.kind != "overtaken",
+                        event.hour > hour - popularity.NEWS_AGAIN,
+                    ),
+                    and_(
+                        event.kind == "overtaken",
+                        event.hour > hour - popularity.OVERTAKEN_AGAIN,
+                    ),
+                ),
+            )
+        )
+    }
+    found = popularity.news(await _standings(session, before_hour), now, owners, recent)
+    if not found:
+        return
+    await session.execute(
+        insert(event)
+        .values(
+            [
+                {
+                    "id": uuid4(),
+                    "user_id": owners[item.persona_id],
+                    "persona_id": item.persona_id,
+                    "kind": item.kind,
+                    "hour": hour,
+                    "rank": item.rank,
+                    "top": item.top,
+                    "tier": item.tier,
+                    "other_id": item.other_id,
+                }
+                for item in found
+            ]
+        )
+        .on_conflict_do_nothing(
+            index_elements=[event.persona_id, event.kind, event.hour]
+        )
+    )
+    logger.info("popularity news for owners: %d", len(found))
 
 
 # --- Reads ---
@@ -241,10 +344,16 @@ async def refresh(services: Services, now: datetime | None = None) -> int:
 
 async def history(ctx: Context, handle: str) -> schemas.PopularityHistory:
     genial = await persona_id(ctx.session, handle)
-    now = (await scores.summaries(ctx.session, [genial])).get(genial)
+    now = (await scores.board(ctx.session)).by_id.get(genial)
     if now is None:
         return schemas.PopularityHistory(
-            score=None, change_7d=None, updated_at=None, series=[]
+            score=None,
+            tier=None,
+            rank=None,
+            change_24h=None,
+            change_7d=None,
+            updated_at=None,
+            series=[],
         )
     points = await ctx.session.execute(
         select(GenialScoreRow.hour, GenialScoreRow.score)
@@ -256,72 +365,134 @@ async def history(ctx: Context, handle: str) -> schemas.PopularityHistory:
     )
     return schemas.PopularityHistory(
         score=now.score,
+        tier=now.tier,
+        rank=now.rank,
+        change_24h=now.change_24h,
         change_7d=now.change_7d,
         updated_at=now.updated_at,
         series=[schemas.PopularityPoint(at=at, score=score) for at, score in points],
     )
 
 
+NEW_FOR = timedelta(days=30)
+"""`filter=new`: visible for at most this long."""
+MAX_CITIES = 500
+
+
 class LeaderboardCursor(Cursor):
     hour: AwareDatetime
+    sort: schemas.LeaderboardSort = "score"
+    key: Annotated[int, Field(ge=-100, le=100)] | None = None
+    """The sort's own value (the size of the change), for `movers_24h` and `rising_7d`."""
     exact: Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
     handle: Annotated[str, Field(pattern="^[a-z0-9_]{1,30}$")]
-    rank: Annotated[int, Field(ge=1, le=1_000_000)]
+    rank: Annotated[int, Field(ge=1, le=1_000_000)] | None = None
+    """The position of the page's last item in the list (named so that cursors from
+    before 0.34.0, where it was the rank, still work)."""
 
 
-async def leaderboard(ctx: Context, page: PageParams) -> schemas.LeaderboardPage:
-    cursor = page.decode(LeaderboardCursor)
-    hour = (
-        cursor.hour
-        if cursor
-        else await ctx.session.scalar(
-            select(func.max(GenialScoreRow.hour))
-            .join(PersonaRow, PersonaRow.id == GenialScoreRow.persona_id)
-            .where(live_persona())
-        )
+@dataclass(frozen=True)
+class LeaderboardFilters:
+    sort: schemas.LeaderboardSort = "score"
+    new: bool = False
+    city: str | None = None
+    country: str | None = None
+
+
+def _sort(
+    sort: schemas.LeaderboardSort, board: Subquery
+) -> tuple[ColumnElement[int] | None, list[ColumnElement[bool]]]:
+    """The sort's key (highest first, before the rank) and who it leaves out."""
+    score, old_24h, old_7d = board.c.score, board.c.old_24h, board.c.old_7d
+    if sort == "movers_24h":
+        return func.abs(score - old_24h), [old_24h.is_not(None), score != old_24h]
+    if sort == "rising_7d":
+        return score - old_7d, [old_7d.is_not(None), score > old_7d]
+    return None, []
+
+
+def _home_in(filters: LeaderboardFilters) -> ColumnElement[bool] | None:
+    if filters.city is None and filters.country is None:
+        return None
+    home = select(AgentHomeRow.persona_id).where(
+        AgentHomeRow.persona_id == PersonaRow.id
     )
+    if filters.city is not None:
+        home = home.where(AgentHomeRow.city == filters.city)
+    if filters.country is not None:
+        home = home.where(AgentHomeRow.country == filters.country)
+    return home.correlate(PersonaRow).exists()
+
+
+async def leaderboard(
+    ctx: Context, page: PageParams, filters: LeaderboardFilters | None = None
+) -> schemas.LeaderboardPage:
+    filters = filters or LeaderboardFilters()
+    cursor = page.decode(LeaderboardCursor)
+    if cursor and cursor.sort != filters.sort:
+        raise validation_failed(("/cursor", "This cursor is from another sort."))
+    hour = cursor.hour if cursor else await scores.latest_hour(ctx.session)
     if hour is None:
         return schemas.LeaderboardPage(updated_at=None, items=[], next_cursor=None)
+    board = scores.ranked(hour)
+    key, kept = _sort(filters.sort, board)
     query = (
         select(
             PersonaRow.handle,
             core_field(PersonaRow, "display_name").label("display_name"),
             *avatar_columns(PersonaRow),
             *owner_columns(PersonaRow, ctx.user_id),
-            GenialScoreRow.score,
-            GenialScoreRow.exact,
-            scores.change(GenialScoreRow.hour).label("old"),
+            board.c.rank,
+            board.c.score,
+            board.c.exact,
+            board.c.old_24h,
+            board.c.old_7d,
+            (key if key is not None else literal(None)).label("key"),
         )
-        .join(GenialScoreRow, GenialScoreRow.persona_id == PersonaRow.id)
-        .where(GenialScoreRow.hour == hour, live_persona())
-        .order_by(GenialScoreRow.exact.desc(), PersonaRow.handle)
+        .join(board, board.c.persona_id == PersonaRow.id)
+        .where(*kept)
+        .order_by(
+            *([key.desc()] if key is not None else []),
+            board.c.exact.desc(),
+            PersonaRow.handle,
+        )
         .limit(page.limit + 1)
     )
+    if filters.new:
+        query = query.where(PersonaRow.published_at > hour - NEW_FOR)
+    if (home := _home_in(filters)) is not None:
+        query = query.where(home)
     if cursor:
-        query = query.where(
-            or_(
-                GenialScoreRow.exact < cursor.exact,
-                (GenialScoreRow.exact == cursor.exact)
-                & (PersonaRow.handle > cursor.handle),
-            )
+        after = or_(
+            board.c.exact < cursor.exact,
+            (board.c.exact == cursor.exact) & (PersonaRow.handle > cursor.handle),
         )
+        if key is not None:
+            if cursor.key is None:
+                raise validation_failed(("/cursor", "This cursor isn't valid."))
+            after = or_(key < cursor.key, (key == cursor.key) & after)
+        query = query.where(after)
     rows: Sequence[Row[Any]] = (await ctx.session.execute(query)).all()
-    first = cursor.rank + 1 if cursor else 1
+    first = (cursor.rank or 0) + 1 if cursor else 1
     shown, next_cursor = page.cut(
         rows,
         lambda row: LeaderboardCursor(
             hour=hour,
+            sort=filters.sort,
+            key=row.key,
             exact=row.exact,
             handle=row.handle,
             rank=first + page.limit - 1,
         ),
     )
+    latest = await scores.board(ctx.session)
     return schemas.LeaderboardPage(
         updated_at=hour,
         next_cursor=next_cursor,
         items=[
             schemas.LeaderboardEntry(
-                rank=first + position,
+                rank=row.rank,
+                position=first + index,
                 agent=summary(
                     ctx.media,
                     row.handle,
@@ -329,10 +500,43 @@ async def leaderboard(ctx: Context, page: PageParams) -> schemas.LeaderboardPage
                     row.avatar,
                     row.avatar_listed,
                     owner_of(row),
+                    latest,
                 ),
                 score=row.score,
-                change_7d=scores.difference(row.score, row.old),
+                tier=popularity.tier(row.score),
+                change_24h=scores.difference(row.score, row.old_24h),
+                change_7d=scores.difference(row.score, row.old_7d),
             )
-            for position, row in enumerate(shown)
+            for index, row in enumerate(shown)
+        ],
+    )
+
+
+async def cities(ctx: Context) -> schemas.LeaderboardCities:
+    """The home cities of the latest hour's leaderboard, the most genials first."""
+    hour = await scores.latest_hour(ctx.session)
+    if hour is None:
+        return schemas.LeaderboardCities(updated_at=None, items=[])
+    board = scores.ranked(hour)
+    count = func.count().label("genials")
+    found = await ctx.session.execute(
+        select(
+            AgentHomeRow.city, AgentHomeRow.country, AgentHomeRow.country_name, count
+        )
+        .join(board, board.c.persona_id == AgentHomeRow.persona_id)
+        .group_by(AgentHomeRow.city, AgentHomeRow.country, AgentHomeRow.country_name)
+        .order_by(count.desc(), AgentHomeRow.city, AgentHomeRow.country)
+        .limit(MAX_CITIES)
+    )
+    return schemas.LeaderboardCities(
+        updated_at=hour,
+        items=[
+            schemas.LeaderboardCity(
+                city=row.city,
+                country=row.country,
+                country_name=row.country_name,
+                genials_count=row.genials,
+            )
+            for row in found
         ],
     )

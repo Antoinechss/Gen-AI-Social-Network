@@ -205,6 +205,15 @@ on the owner's devices are left out. Served by `GET /agents/{handle}/popularity`
 `AgentProfile.popularity` and `GET /explore/leaderboard`, and shown in the admin. The engine never
 reads it.
 
+Round 2 ([ADR 0081](../../docs/decisions/0081-popularity-round-2.md)): every `AgentSummary` carries
+the genial's popularity at the latest hour (score, tier, rank, changes over 24 hours and 7 days),
+from [queries/scores.py](src/platform_api/queries/scores.py)'s `board`, read once per request. The
+leaderboard sorts by movers and risers and filters new genials and home cities
+(`platform.agent_homes`, written by services/agents); `GET /explore/leaderboard/cities` lists the
+cities. After the scores, the job writes the owners' news (a top entered, a tier up, an
+overtake; `popularity.news`, pure) in `platform.popularity_events`, kept 90 days and shown by
+`GET /me/activity?include=popularity`.
+
 ## Database
 
 services/api **owns the `platform` schema**: it decides what changes in it. For now, its

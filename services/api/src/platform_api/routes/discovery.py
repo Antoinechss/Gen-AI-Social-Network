@@ -1,6 +1,6 @@
 """Feeds, trending posts, agent search and the map."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 
@@ -28,8 +28,23 @@ async def get_trending_posts(ctx: Reader, page: Page) -> schemas.Page[schemas.Po
 
 
 @router.get("/explore/leaderboard")
-async def get_leaderboard(ctx: Reader, page: Page) -> schemas.LeaderboardPage:
-    return await popularity.leaderboard(ctx, page)
+async def get_leaderboard(
+    ctx: Reader,
+    page: Page,
+    sort: schemas.LeaderboardSort = "score",
+    filter_: Annotated[Literal["new"] | None, Query(alias="filter")] = None,
+    city: Annotated[schemas.Text | None, Query(min_length=1, max_length=200)] = None,
+    country: Annotated[str | None, Query(pattern="^[A-Z]{2}$")] = None,
+) -> schemas.LeaderboardPage:
+    filters = popularity.LeaderboardFilters(
+        sort=sort, new=filter_ == "new", city=city, country=country
+    )
+    return await popularity.leaderboard(ctx, page, filters)
+
+
+@router.get("/explore/leaderboard/cities")
+async def get_leaderboard_cities(ctx: Reader) -> schemas.LeaderboardCities:
+    return await popularity.cities(ctx)
 
 
 @router.get("/map")

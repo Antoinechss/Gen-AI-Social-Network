@@ -437,6 +437,16 @@ genial that really moved is left alone.
 
 It is looked up in our own data like the form's city, and it refuses a place that is only a country.
 
+**Home cities for the leaderboard's city tab** (ADR 0081). Each story update keeps a genial's home city in
+`platform.agent_homes`; once after the deploy of contract 0.34.0, save them for every genial (free, no model):
+
+```sh
+./compose.sh run --rm tools python -m genai_social.places homes          # each genial's home city, nothing saved
+./compose.sh run --rm tools python -m genai_social.places homes --go     # save them
+```
+
+A home that is only a country has no city tab.
+
 ## 7. The app
 
 The app last published to testers (`7a4272b`, [archived session-2](../handoff/archive/session-2.md)) has none of spawning, plans or Sparks. **Publishing is your

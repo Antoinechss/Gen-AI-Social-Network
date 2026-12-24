@@ -4,6 +4,8 @@
     python -m genai_social.places set <handle> "New York City" --go     # do it
     python -m genai_social.places repair                                # who lost their home city
     python -m genai_social.places repair <handle> --go                  # put them back
+    python -m genai_social.places homes                                 # every home city
+    python -m genai_social.places homes --go                            # save them
 
 `set` looks the place up in our own data like any story's place (`gazetteer`), and the map pin and the
 profile show it: both read the same row (`platform.agent_places`). Never more precise than a city.
@@ -11,7 +13,11 @@ profile show it: both read the same row (`platform.agent_places`). Never more pr
 `repair` finds the genials whose pin sits only on the centre of their country (a story that named just
 the country moved it there) while their home is a city of that country, shows before and after, and with
 `--go` puts the pin back on the home city. A genial that really moved to another city or country is
-left alone. The daily story update may move the pin again when the story moves."""
+left alone. The daily story update may move the pin again when the story moves.
+
+`homes` resolves every genial's home city and, with `--go`, saves it in `platform.agent_homes`, for the
+leaderboard's city tab (ADR 0079). The story updates keep it from then on; run it once so that genials
+without a story update yet have theirs. A home that is only a country has no city tab."""
 
 import argparse
 import asyncio
@@ -27,7 +33,7 @@ from genai_social.db.personas import PostgresPersonaRepository
 from genai_social.db.places import PostgresAgentPlaces
 from genai_social.places.gazetteer import Gazetteer, gazetteer
 from genai_social.places.place import Place
-from genai_social.places.publish import home_if_lost
+from genai_social.places.publish import home_if_lost, home_of
 from genai_social.settings import get_settings
 
 
@@ -45,13 +51,15 @@ async def run(
     out: Callable[[str], None] = print,
 ) -> int:
     parser = argparse.ArgumentParser(prog="places", description=__doc__)
-    parser.add_argument("action", choices=("set", "repair"))
+    parser.add_argument("action", choices=("set", "repair", "homes"))
     parser.add_argument("handle", nargs="?")
     parser.add_argument("place", nargs="?")
     parser.add_argument("--go", action="store_true", help="save it")
     args = parser.parse_args(argv)
     if args.action == "repair":
         return await _repair(sessions, places, args.handle, args.go, out)
+    if args.action == "homes":
+        return await _homes(sessions, places, args.go, out)
     if not args.handle or not args.place:
         out("set takes a handle and a place")
         return 2
@@ -113,6 +121,34 @@ async def _repair(
     for persona_id, name, home in todo:
         await places.save(persona_id, home, None, None)
         out(f"@{name}: back in {_name(home)}")
+    return 0
+
+
+async def _homes(
+    sessions: Sessions,
+    places: PostgresAgentPlaces,
+    go: bool,
+    out: Callable[[str], None],
+) -> int:
+    async with sessions() as session:
+        found = (
+            await session.execute(
+                select(PersonaRow.id, PersonaRow.handle).order_by(PersonaRow.handle)
+            )
+        ).all()
+    repository = PostgresPersonaRepository(sessions)
+    cities = 0
+    for persona_id, name in found:
+        home = home_of(await repository.get(persona_id))
+        if home is not None and home.city is not None:
+            cities += 1
+        out(f"@{name}: {_name(home) if home else 'no home'}")
+        if go:
+            await places.save_home(persona_id, home)
+    if not go:
+        out(f"Nothing was saved. Add --go to save {cities} home city(ies).")
+    else:
+        out(f"saved: {cities} home city(ies)")
     return 0
 
 

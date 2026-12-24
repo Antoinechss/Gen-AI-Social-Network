@@ -919,6 +919,43 @@ class GenialScoreRow(Base):
     )
 
 
+class PopularityEventRow(Base):
+    """News for an owner about their genial's place in the leaderboard (ADR 0079): it
+    entered a top (`rank`), moved up a tier (`tier`) or was overtaken (`overtaken`, by
+    `other_id`). Written by services/api's hourly job with the scores, shown in the
+    owner's Activity; the engine never reads it (tests/test_popularity_boundary.py). Goes
+    with the owner's account and with either genial; kept 90 days."""
+
+    __tablename__ = "popularity_events"
+    __table_args__ = (
+        _one_of("kind", "rank", "tier", "overtaken"),
+        _one_of("tier", "rising", "hot", "star", "icon"),
+        CheckConstraint("top IN (1, 3, 10)", name="top"),
+        CheckConstraint("rank >= 1", name="rank"),
+        CheckConstraint("(kind = 'rank') = (top IS NOT NULL)", name="rank_has_top"),
+        CheckConstraint("(kind = 'tier') = (tier IS NOT NULL)", name="tier_has_tier"),
+        CheckConstraint(
+            "(kind = 'overtaken') = (other_id IS NOT NULL)", name="overtaken_has_other"
+        ),
+        UniqueConstraint("persona_id", "kind", "hour"),
+        Index(None, "user_id", "hour"),
+        Index(None, "hour"),
+        SCHEMA,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(_fk("users.id"))
+    persona_id: Mapped[UUID] = persona_id_column()
+    kind: Mapped[str] = mapped_column(Text)
+    hour: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    rank: Mapped[int] = mapped_column(Integer)
+    top: Mapped[int | None] = mapped_column(SmallInteger)
+    tier: Mapped[str | None] = mapped_column(Text)
+    other_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE")
+    )
+
+
 # --- Genials their owner deleted (ADR 0075) ---
 
 

@@ -111,6 +111,8 @@ EXPECTED_TABLES = {
     ("platform", "account_devices"),
     ("platform", "genial_deletions"),
     ("platform", "genial_pauses"),
+    ("platform", "agent_homes"),
+    ("platform", "popularity_events"),
 }
 
 

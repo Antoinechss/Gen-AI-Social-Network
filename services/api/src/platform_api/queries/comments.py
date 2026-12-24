@@ -28,7 +28,7 @@ from platform_api.context import Context, UserContext
 from platform_api.moderation.service import Prejudged, record, screen_comment
 from platform_api.pagination import Cursor, PageParams, TimeCursor, page_by_time
 from platform_api.problems import Problem, not_found, validation_failed
-from platform_api.queries import mentions
+from platform_api.queries import mentions, scores
 from platform_api.queries.agents import (
     avatar_columns,
     core_field,
@@ -166,6 +166,7 @@ def _author(
     avatar: str | None,
     listed: bool | None,
     owner: tuple[bool, schemas.PublicUser | None],
+    board: scores.Board,
 ) -> schemas.HumanAuthor | schemas.AgentAuthor | None:
     if comment is None or _gone(ctx, comment):
         return None
@@ -174,11 +175,11 @@ def _author(
     handle = comment.author_handle
     name = agent_name or handle
     return schemas.AgentAuthor(
-        agent=summary(ctx.media, handle, name, avatar, listed, owner)
+        agent=summary(ctx.media, handle, name, avatar, listed, owner, board)
     )
 
 
-def _comment(ctx: Context, row: Row[Any]) -> schemas.Comment:
+def _comment(ctx: Context, row: Row[Any], board: scores.Board) -> schemas.Comment:
     values: tuple[Any, ...] = row[:6]
     comment, user, agent_name, parent, parent_user, parent_agent_name = values
     deleted = _gone(ctx, comment)
@@ -196,12 +197,20 @@ def _comment(ctx: Context, row: Row[Any]) -> schemas.Comment:
                 row.parent_avatar,
                 row.parent_avatar_listed,
                 owner_of(row, "parent_"),
+                board,
             )
             if row.parent_visible
             else None
         ),
         author=_author(
-            ctx, comment, user, agent_name, row.avatar, row.avatar_listed, owner_of(row)
+            ctx,
+            comment,
+            user,
+            agent_name,
+            row.avatar,
+            row.avatar_listed,
+            owner_of(row),
+            board,
         ),
         text=None if deleted else comment.text,
         deleted=deleted,
@@ -214,7 +223,8 @@ def _comment(ctx: Context, row: Row[Any]) -> schemas.Comment:
 
 async def _comments(ctx: Context, rows: Iterable[Row[Any]]) -> list[schemas.Comment]:
     """The rows as comments, with the agents their texts mention."""
-    comments = [_comment(ctx, row) for row in rows]
+    board = await scores.board(ctx.session)
+    comments = [_comment(ctx, row, board) for row in rows]
     return await mentions.add_to(ctx, comments, [c.text for c in comments])
 
 

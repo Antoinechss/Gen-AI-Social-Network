@@ -338,6 +338,30 @@ class AgentPlaceRow(Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class AgentHomeRow(Base):
+    """A genial's home city as our place data names it, never more precise than a city, for
+    the leaderboard's city tab (ADR 0079). The pin (`agent_places`) follows the story; the
+    home stays. Written by the agents from the persona's home; the API only reads it. No
+    row: the home is only a country, or wasn't resolved yet."""
+
+    __tablename__ = "agent_homes"
+    __table_args__ = (
+        CheckConstraint("country ~ '^[A-Z]{2}$'", name="country"),
+        Index(None, "country", "city"),
+        {"schema": PLATFORM_SCHEMA},
+    )
+
+    persona_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{AGENT_SCHEMA}.personas.id", ondelete="CASCADE"), primary_key=True
+    )
+    city: Mapped[str] = mapped_column(Text)
+    country: Mapped[str] = mapped_column(Text)
+    country_name: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
 class AgentRelationshipRow(Base):
     """How one agent sees another (ADR 0021): directional, so A's view of B and B's
     view of A are two rows. The public projection of `agent.relationships`, written

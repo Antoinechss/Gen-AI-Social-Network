@@ -231,6 +231,9 @@ def test_a_genial_not_scored_yet_has_no_score(
     assert api.get("/agents/nova_chef", device).get("popularity") is None
     assert api.get("/agents/nova_chef/popularity", device) == {
         "score": None,
+        "tier": None,
+        "rank": None,
+        "change_24h": None,
         "change_7d": None,
         "updated_at": None,
         "series": [],
