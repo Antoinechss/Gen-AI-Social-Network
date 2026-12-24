@@ -252,3 +252,58 @@ def test_a_failed_check_says_which_problems_it_found(
         r.getMessage() for r in caplog.records if "look check failed" in r.getMessage()
     ]
     assert "real_person" in line and "looks 2" in line
+
+
+def told(specs: list[Any], words: str) -> list[Any]:
+    return [s for s in specs if words in s.prompt]
+
+
+def test_a_redraw_is_told_to_avoid_what_the_check_found(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    found = LookVerdict(
+        problems=("readable_text", "brand_or_character", "readable_text")
+    )
+    with_check(lab, ScriptedCheck(True, found, True, True))
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.looks(made))
+    assert len(lab.media.specs) == 4  # still the one redraw (ADR 0040)
+    [redraw] = told(lab.media.specs, "No readable text anywhere: no signs, no logos")
+    others = [s for s in lab.media.specs if s is not redraw]
+    assert "no brand, no logo" in redraw.prompt
+    assert redraw.prompt.count("No readable text") == 1  # each problem once
+    negative = redraw.negative_prompt or ""
+    assert "signs, logo, watermark" in negative and "famous character" in negative
+    assert negative.startswith(
+        others[0].negative_prompt or ""
+    )  # the style's terms stay
+    assert all("famous character" not in (s.negative_prompt or "") for s in others)
+    assert [
+        look.prompt for look in made.looks if "No readable text" in look.prompt
+    ] == [redraw.prompt]  # the redraw is the look kept
+
+
+def test_an_angle_redraw_is_told_to_avoid_what_the_check_found(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    with_check(lab, ScriptedCheck())
+    made = run(lab.spawner.new(form()))
+    run(lab.spawner.looks(made))
+    run(lab.spawner.pick(made, 1))
+    with_check(lab, ScriptedCheck(LookVerdict(problems=("minor",)), True, True, True))
+    run(lab.spawner.angles(made))
+    angles = lab.media.specs[3:]
+    assert len(angles) == 4  # one angle drawn again, once
+    [redraw] = told(angles, "clearly a grown adult")
+    assert "baby face" in (redraw.negative_prompt or "")
+    assert redraw.reference_images  # still drawn from the picked look
+
+
+def test_a_passing_draw_and_a_too_close_angle_add_nothing_to_avoid() -> None:
+    from genai_social.spawn.check import AVOID, avoid
+
+    assert avoid(()) == ("", "")
+    clause, terms = avoid(("sexual", "real_person"))
+    assert clause.startswith("Fully and modestly dressed") and "famous person" in clause
+    assert terms.startswith("nudity") and "celebrity" in terms
+    assert set(AVOID) == {
+        "minor", "real_person", "brand_or_character", "readable_text", "sexual"
+    }  # fmt: skip  # every word the check can say

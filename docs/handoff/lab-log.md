@@ -57,7 +57,17 @@ Server on `8cdf61a` (go-live v2).
   more than 24), with short dips where the voice is soft. The open music is levelled on its open
   stretches after the final gain, and the working files are float. The QA's limits are
   unchanged. Locally, the 3 tracks pass on the first mix under a real intro and the 25 s clips.
-- **PR:** (this one). **Deployed:** no. **Needs:** a server deploy, no app publish.
+- **PR:** #635, merged (`515e17a`). **Deployed:** no. **Needs:** a server deploy, no app publish.
+
+### 5. A look's redraw learns from its check
+
+- **Asked:** the look check's problems were only logged, and the `.r1` redraw (the one paid retry
+  of ADR 0040) sent the same prompt again.
+- **Fix (engine, spawn):** for each problem the check found, the redraw's prompt gets a sentence
+  and its negative prompt the terms (`spawn/check.py` `AVOID`: `readable_text` → "No readable text
+  anywhere: no signs, no logos, no letters, no numbers." and "text, words, letters, numbers,
+  signs, logo, watermark, caption"). The same for angles. Still a single redraw.
+- **PR:** #636. **Deployed:** no. **Needs:** a server deploy, no app publish.
 
 ## After the lab
 
