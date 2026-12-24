@@ -1,5 +1,6 @@
-"""Writes a genial's pin and pending status for the map (platform.agent_places). The map
-never constrains or breaks the story: every function here only logs when it fails."""
+"""Writes a genial's pin and pending status for the map (platform.agent_places), and its
+home city (platform.agent_homes). The map never constrains or breaks the story: every
+function here only logs when it fails."""
 
 import logging
 
@@ -38,8 +39,17 @@ def stays_put(last: Place | None, found: Place) -> bool:
     )
 
 
+async def save_home(places: AgentPlaces, persona: Persona) -> None:
+    """Keep the genial's home city for the leaderboard's city tab (ADR 0079)."""
+    try:
+        await places.save_home(persona.core.id, home_of(persona))
+    except Exception:
+        logger.warning("@%s: home city not saved", persona.core.handle, exc_info=True)
+
+
 async def place_home(places: AgentPlaces, persona: Persona) -> None:
-    """Put a genial that isn't on the map yet at home."""
+    """Put a genial that isn't on the map yet at home, and keep its home city."""
+    await save_home(places, persona)
     try:
         if await places.get(persona.core.id) is None and (home := home_of(persona)):
             await places.save(persona.core.id, home, None, None)
@@ -53,7 +63,8 @@ async def publish_place(
     """The pin follows the story; a place we can't resolve keeps the last one (at first,
     home), and so does a place that is only the country the pin is already in (the city and its
     pin stay). Travelling to another city or country moves it. The story's status waits for the
-    owner's approval."""
+    owner's approval. The home city is kept too, so every genial with a story has it."""
+    await save_home(places, persona)
     try:
         pid, state = persona.core.id, story.state
         last = await places.get(pid) or home_of(persona)

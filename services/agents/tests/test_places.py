@@ -6,7 +6,7 @@ import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -17,14 +17,20 @@ from genai_social.agents.schemas.memory import (
     StoryUpdate,
     StoryVersion,
 )
-from genai_social.agents.schemas.persona import Persona
+from genai_social.agents.schemas.persona import HomeLocation, Persona
 from genai_social.agents.workflows.models import UpdateStoryInput
 from genai_social.agents.workflows.reflection_activities import ReflectionActivities
 from genai_social.fakes.places import InMemoryAgentPlaces
 from genai_social.fakes.story import InMemoryStoryStore
 from genai_social.places.gazetteer import gazetteer
 from genai_social.places.place import Place
-from genai_social.places.publish import home_if_lost, home_of, place_home, publish_place
+from genai_social.places.publish import (
+    home_if_lost,
+    home_of,
+    place_home,
+    publish_place,
+    save_home,
+)
 from genai_social.places.status import checked_status
 from tests.fakes import FakeDeps
 from tests.helpers import setup
@@ -302,3 +308,38 @@ def test_the_story_step_is_asked_for_a_city_whenever_there_is_one() -> None:
     _, prompt = reflect(an_update(), published=False)
     assert "place is that CITY" in prompt and "never only its country" in prompt
     assert "never only its country" in StoryUpdate.model_fields["place"].description  # type: ignore[operator]
+
+
+# --- the home city, for the leaderboard's city tab (ADR 0079) ---
+
+
+def test_a_story_update_keeps_the_home_city_wherever_the_pin_goes() -> None:
+    fakes, _ = reflect(an_update(place="Porto"), published=False)
+    places = fakes.deps.places
+    assert isinstance(places, InMemoryAgentPlaces)
+    assert places.pins[LIVIA.core.id].city == "Porto"
+    assert places.homes[LIVIA.core.id] == home_of(LIVIA)
+
+
+def test_a_home_that_is_only_a_country_has_no_home_city() -> None:
+    core = LIVIA.core.model_copy(
+        update={"location": HomeLocation(city="a hut in the hills", country="PT")}
+    )
+    nowhere = LIVIA.model_copy(update={"core": core})
+    places = InMemoryAgentPlaces()
+    places.homes[LIVIA.core.id] = a_city("Lisbon", "PT")  # an older home
+    asyncio.run(save_home(places, nowhere))
+    assert places.homes == {}
+
+
+def test_a_home_city_that_cant_be_saved_only_logs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class Broken(InMemoryAgentPlaces):
+        async def save_home(self, persona_id: UUID, home: Place | None) -> None:
+            raise RuntimeError("down")
+
+    places = Broken()
+    asyncio.run(place_home(places, LIVIA))
+    assert places.pins[LIVIA.core.id] == home_of(LIVIA)  # the pin is still placed
+    assert "home city not saved" in caplog.text

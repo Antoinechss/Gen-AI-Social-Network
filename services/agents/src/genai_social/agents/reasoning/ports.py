@@ -390,6 +390,11 @@ class AgentPlaces(Protocol):
         The approved one stays."""
         ...
 
+    async def save_home(self, persona_id: UUID, home: Place | None) -> None:
+        """Keep the genial's home city, for the leaderboard's city tab (ADR 0079). A home
+        that is no city (None, or only a country) removes it."""
+        ...
+
     async def latest_published(self, persona_id: UUID) -> PublishedPost | None: ...
 
 
