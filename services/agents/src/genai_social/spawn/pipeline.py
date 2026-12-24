@@ -31,7 +31,7 @@ from genai_social.music.mixer import Shot as MixShot
 from genai_social.music.service import MixRequest, MusicService
 from genai_social.spawn.apart import apart
 from genai_social.spawn.calls import SpawnsPaused
-from genai_social.spawn.check import LookCheck
+from genai_social.spawn.check import LookCheck, Problem, avoid
 from genai_social.spawn.config import SpawnConfig, View
 from genai_social.spawn.expand import (
     REFERENCE_FRONT,
@@ -440,7 +440,7 @@ class Spawner:
     ) -> ImageMade | None:
         """One picture, made and checked, or None if it failed the check twice. A failed check
         draws it once more, under its own job key (`.r1`): the only paid retry of a look (ADR
-        0040). A check that can't run raises: the picture is never shown unchecked, and its job
+        0040), its prompt and negative prompt told to avoid what the check found. A check that can't run raises: the picture is never shown unchecked, and its job
         is continued, not paid again, when the step is run again.
 
         An angle (it has a `retry`) is also measured against the look it was made from
@@ -455,6 +455,7 @@ class Spawner:
             if references and view.retry and floor > 0
             else None
         )
+        failed: tuple[Problem, ...] = ()
         for redraw in ("", ".r1"):
             drawn = view
             if redraw and view.retry:
@@ -462,6 +463,11 @@ class Spawner:
                     update={"action": f"{view.action}. {view.retry}"}
                 )
             prompt, negative = self._image_prompt(run.persona, drawn, setting)
+            if failed:
+                # The redraw learns from the check: what it found is said not to be there.
+                clause, terms = avoid(failed)
+                prompt = f"{prompt.rstrip(' .')}. {clause}"
+                negative = f"{negative}, {terms}" if negative else terms
             spec = GenerationSpec(
                 media_type="image",
                 prompt=prompt,
@@ -485,6 +491,7 @@ class Spawner:
                         redraw,
                         ", ".join(verdict.problems),
                     )
+                    failed = verdict.problems
                     continue
             if reference is None:
                 return ImageMade(prompt, uri, None, False)

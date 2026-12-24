@@ -43,6 +43,16 @@ Server on `8cdf61a` (go-live v2).
   (`GENAI_SPAWN_CAP_USD`). The worker logs `waits for the pool` only for the last two.
 - **Decision:** the owner's.
 
+### 5. A look's redraw learns from its check
+
+- **Asked:** the look check's problems were only logged, and the `.r1` redraw (the one paid retry
+  of ADR 0040) sent the same prompt again.
+- **Fix (engine, spawn):** for each problem the check found, the redraw's prompt gets a sentence
+  and its negative prompt the terms (`spawn/check.py` `AVOID`: `readable_text` → "No readable text
+  anywhere: no signs, no logos, no letters, no numbers." and "text, words, letters, numbers,
+  signs, logo, watermark, caption"). The same for angles. Still a single redraw.
+- **PR:** (this one). **Deployed:** no. **Needs:** a server deploy, no app publish.
+
 ## After the lab
 
 - **fal's error messages:** a refused job keeps only fal's error type (`input_value_error`), never

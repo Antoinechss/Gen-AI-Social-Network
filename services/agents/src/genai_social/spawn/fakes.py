@@ -332,10 +332,10 @@ def fake_speech(seconds: float = 5.6) -> Callable[[Path, Path], float]:
 
 class ScriptedCheck:
     """A look check that answers from a list, one answer to each picture in the order they
-    are asked: True passes, False fails (a real person), an exception is raised (the check
-    can't run). Pictures after the list pass."""
+    are asked: True passes, False fails (a real person), a verdict is the answer, an exception
+    is raised (the check can't run). Pictures after the list pass."""
 
-    def __init__(self, *answers: bool | Exception) -> None:
+    def __init__(self, *answers: bool | LookVerdict | Exception) -> None:
         self._answers = list(answers)
         self.checked: list[str] = []
 
@@ -344,4 +344,6 @@ class ScriptedCheck:
         answer = self._answers.pop(0) if self._answers else True
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, LookVerdict):
+            return answer
         return LookVerdict() if answer else LookVerdict(problems=("real_person",))
