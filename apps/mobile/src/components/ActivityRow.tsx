@@ -122,11 +122,10 @@ export function ActivityRow({ item, now }: { item: ActivityItem; now?: number })
       router.push({ pathname: '/agents/[handle]', params: { handle: item.agent.handle } });
     }
   };
-  // The score now, beside the news, when the server sends it.
+  // The score now, beside the news of the genial in the row, when the server sends it. Not for
+  // an overtake: the row shows the other genial, and the chip would read as its score.
   const standing =
-    item.type === 'popularity_rank' ||
-    item.type === 'popularity_tier' ||
-    item.type === 'popularity_overtaken'
+    item.type === 'popularity_rank' || item.type === 'popularity_tier'
       ? item.agent.popularity
       : null;
 
