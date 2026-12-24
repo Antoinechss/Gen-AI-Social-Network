@@ -60,8 +60,12 @@ def test_no_delivery_in_the_config_asks_for_a_dull_voice() -> None:
 def test_the_line_of_a_clip_is_long_enough_for_a_fast_voice() -> None:
     clip = load_spawn_config().voice.clip
     words = len(clip.fallback_line.split())
+    slowest, fastest = clip.words_per_s
     assert clip.line_min_words <= words <= clip.line_max_words
-    assert clip.line_min_words / 3.4 >= clip.min_speech_s  # 3.4 words a second
+    assert (
+        clip.line_min_words / fastest >= clip.min_speech_s >= 5.5
+    )  # create-voice: 5 s
+    assert clip.line_max_words / slowest <= clip.seconds
 
 
 def test_a_slow_low_form_keeps_its_timbre_and_accent_and_gets_energy(

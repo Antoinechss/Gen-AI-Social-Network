@@ -178,7 +178,7 @@ class Settings(BaseSettings):
     """GENAI_SPAWN_VOICE: what a new spawned genial's voice is made from. `elevenlabs`: three
     designed samples (ADR 0036). `kling`: a video of it speaking, made once its look is picked
     (ADR 0051), for an app that has that screen. A spawn keeps the kind it started with."""
-    spawn_cap_usd: Decimal = Field(default=Decimal("7.5"), gt=0)
+    spawn_cap_usd: Decimal = Field(default=Decimal("9.5"), gt=0)
     """GENAI_SPAWN_CAP_USD: the most one spawn may cost in USD, all its calls together."""
     spawned_monthly_eur: Decimal = Field(default=Decimal("0.50"), ge=0)
     """GENAI_SPAWNED_MONTHLY_EUR: what a spawned genial's daily life (replies, reflection)

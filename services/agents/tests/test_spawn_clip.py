@@ -88,7 +88,7 @@ def test_ffmpeg_takes_the_speech_out_of_a_video(tmp_path: Path) -> None:
 # --- A run ---
 
 
-def clip_lab(tmp_path: Path, seconds: float = 5.6) -> tuple[Lab, SpawnRun]:
+def clip_lab(tmp_path: Path, seconds: float = 7.2) -> tuple[Lab, SpawnRun]:
     """A new run of a clip spawn, its looks made and one picked."""
     made = Lab(tmp_path)
     made.spawner.voice_kind = "clip"
@@ -108,13 +108,13 @@ def test_a_clip_is_made_from_the_picked_look(tmp_path: Path) -> None:
     run(made.spawner.voices(spawn))
 
     [(prompt, start, seconds)] = made.media.clips
-    assert start == spawn.looks[1].media_uri and seconds == 6
+    assert start == spawn.looks[1].media_uri and seconds == 10
     assert f'"{spawn.voice_text}"' in prompt and "no music" in prompt
     assert CONFIG.voice.clip.deliveries[0] in prompt
     assert "A 24-year-old woman" in prompt and "bright, quick" in prompt
     [option] = spawn.voice_options
     assert option.keepable and option.video_uri and option.sha256
-    assert option.seconds == 5.6 and option.media_uri.endswith(".mp3")
+    assert option.seconds == 7.2 and option.media_uri.endswith(".mp3")
 
 
 def test_each_new_clip_has_another_delivery_and_the_earlier_ones_stay(
@@ -223,10 +223,10 @@ def test_the_estimate_of_a_clip_and_the_limits_that_cover_it() -> None:
     settings = Settings(llm_backend="litellm", media_backend="fal", spawn_voice="kling")
     lines = estimate("voices", None, CONFIG, settings)
     assert [line.count for line in lines] == [1, 1]
-    assert lines[1].total_usd == Decimal("0.942")
-    assert total(lines) < 1
+    assert lines[1].total_usd == Decimal("1.570")
+    assert total(lines) < 2
     assert (settings.spawn_cap_usd, settings.spawn_hold_usd) == (
-        Decimal("7.5"),
+        Decimal("9.5"),
         Decimal("3.10"),
     )
     assert settings.spawn_voice != Settings().spawn_voice == "elevenlabs"

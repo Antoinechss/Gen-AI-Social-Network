@@ -96,7 +96,8 @@ class FakeSpawnLLM:
 
 
 FAKE_CLIP_LINE = (
-    "Okay, the map said left, so I went left, and now there is a goat here."
+    "Okay, the map said left, so I went left, and now there is a goat here. He looks very "
+    "sure of himself, so today I follow the goat."
 )
 
 FAKE_VOICE_LINE = (
