@@ -7,12 +7,15 @@ also brings nudge states, the recorded AI consent and 18+ box, the terms and pri
 genials' popularity scores ([ADR 0073](../decisions/0073-popularity-score.md)), moderation
 records kept a year ([ADR 0074](../decisions/0074-moderation-records-kept-a-year.md)), a person's
 genials erased with their account ([ADR 0075](../decisions/0075-genials-go-with-their-owner.md)),
-and an owner's pause and delete of their genial
-([ADR 0076](../decisions/0076-owners-pause-their-genials.md)). Do the steps in order and stop at
-the first that fails. How the server works: [alpha-hosting.md](alpha-hosting.md).
+an owner's pause and delete of their genial
+([ADR 0076](../decisions/0076-owners-pause-their-genials.md)), and popularity round 2 (rank,
+tiers, movers, home cities and owners' news, [ADR 0081](../decisions/0081-popularity-round-2.md)).
+After the tests, section 8 sets up the 5-day lab. Do the steps in order and stop at the first
+that fails. How the server works: [alpha-hosting.md](alpha-hosting.md).
 
 **Server** commands run as the deploy user; **Mac** ones in this repository. This repository is
-public: no key, address or budget figure goes in this file, an issue or a chat.
+public: no key or address goes in this file, an issue or a chat. The only budget figures here are
+the owner's, for the lab (section 8).
 
 **Never tried on the server:** voice notes, and the new engine. The engine's last changes also
 have no bench score: the last round stopped unscored because the Anthropic account ran out of
@@ -30,6 +33,9 @@ credit ([engine-iterations.md](../handoff/engine-iterations.md)).
    `for c in bdd7b79 9e57e87 8114a26 b6f5b27 0f1438b 7b3c7f7 c10059e dcf4c20 60afb51; do git merge-base --is-ancestor $c <sha> || echo "missing $c"; done`
    prints nothing. The owner's pause and delete come with migration 0068:
    `git cat-file -e <sha>:services/agents/migrations/versions/0068_genial_pauses.py && echo ok`
+   prints `ok`. Popularity round 2 (#620, its merge `93c41ba`) comes with migration 0069, the
+   latest:
+   `git merge-base --is-ancestor 93c41ba <sha> && git cat-file -e <sha>:services/agents/migrations/versions/0069_agent_homes_and_popularity_events.py && echo ok`
    prints `ok`.
 3. **Where you are** (server). Write down the current release: it is the way back.
 
@@ -113,7 +119,7 @@ cd ~
 
 It backs up, migrates, restarts, syncs the schedules and checks the worker stays up.
 
-**Six migrations.** `0063_vision_uses` adds the table `platform.vision_uses` (who sent a voice
+**Seven migrations.** `0063_vision_uses` adds the table `platform.vision_uses` (who sent a voice
 note, and when). `0064_nudge_progress` adds three empty columns to `platform.genial_nudges`
 (where a nudge has got to). `0065_ai_consent_and_age` adds the table
 `platform.ai_consent_events` and the empty column `platform.users.age_confirmed_at`.
@@ -121,21 +127,25 @@ note, and when). `0064_nudge_progress` adds three empty columns to `platform.gen
 `platform.account_devices` (which device an account signs in on, for the score's owner rule).
 `0067_genial_deletions` adds `platform.genial_deletions` (genials to erase) and
 `0068_genial_pauses` adds `platform.genial_pauses` (genials their owner paused); both start
-empty. None changes or drops anything. The engine needs no migration of its own: each genial's story is
+empty. `0069_agent_homes_and_popularity_events` adds `platform.agent_homes` (each genial's home
+city, for the leaderboard's city tab) and `platform.popularity_events` (owners' news about their
+genial's place in the leaderboard); both start empty, and step 5 fills the first. None changes or
+drops anything. The engine needs no migration of its own: each genial's story is
 read as it is, and its next post writes it a first season.
 
 No workflow code of a post changed since `9bbeb79`, so runs that wait for your review carry on.
 The schedule sync creates one new platform schedule, `platform-genial-requests` (every minute,
-always on): it carries out owners' pauses and erases deleted genials. No new setting.
+always on): it carries out owners' pauses and erases deleted genials. No new setting. The owners'
+news runs in the hourly popularity job: no new schedule or setting either.
 
-If the deploy fails, do what its message says and go to [Roll back](#8-roll-back).
+If the deploy fails, do what its message says and go to [Roll back](#9-roll-back).
 
 ## 5. Checks (free)
 
 ```sh
 cd /opt/genial/live/scripts/alpha
 ./deploy.sh status                              # current: <sha>
-./compose.sh run --rm tools alembic current     # 0068 (head)
+./compose.sh run --rm tools alembic current     # 0069 (head)
 ./compose.sh ps
 ./compose.sh logs --since 10m api worker moderation      # no traceback
 ```
@@ -185,6 +195,27 @@ curl -s -o /dev/null -w '%{http_code}\n' -X DELETE https://api.genialsocial.app/
 admin tool's genial page shows a **Popularity** section (the four parts and what was left out),
 and on the server `./compose.sh logs --since 2h api | grep "scored"` says `scored N genials`.
 Expect low scores: only accounts with a confirmed email count (ADR 0073).
+
+**Home cities** (free, no model, nothing saved without `--go`): fill `platform.agent_homes` once,
+so every genial is in its city's tab. Story updates keep it up to date from then on.
+
+```sh
+./compose.sh run --rm tools python -m genai_social.places homes          # each genial's home city
+./compose.sh run --rm tools python -m genai_social.places homes --go     # save them
+```
+
+A genial whose home is only a country is in no city. Then, once the first scores are written,
+from your computer:
+
+```sh
+token=$(curl -s -X POST https://api.genialsocial.app/v0/auth/anonymous | python3 -c 'import json,sys; print(json.load(sys.stdin)["tokens"]["access_token"])')
+curl -s https://api.genialsocial.app/v0/explore/leaderboard/cities -H "Authorization: Bearer $token"   # the cities, with counts
+```
+
+(a throwaway anonymous device, like the app's before sign-in)
+
+and a genial's profile in the app shows its tier and rank from the server (#622). The log line
+`popularity news for owners: N` appears only in hours where an owner has news.
 
 **Moderation retention:** nothing to see on the first day. The hourly sweep deletes reports and
 decisions a year after the decision; bans in force stay.
@@ -261,7 +292,47 @@ from step 5 if the music bank is not imported yet (step 8 for Elias's hours), th
 13. Each spawn is paid and needs your "go". All 6 from one account needs `API_SPAWNS_PER_DAY` to
 allow 6; otherwise the sixth waits a day.
 
-## 8. Roll back
+## 8. The 5-day lab
+
+After both paid tests passed. The figures are the owner's (2026-12-24).
+
+### 8.1 Settings in `/opt/genial/.env`
+
+| Setting | Value | What it is |
+|---|---|---|
+| `GENAI_SPAWNED_MONTHLY_EUR` | **40** | what one spawned genial's daily life (replies, reflection) may cost in a calendar month (ADR 0043). Its posts are paid by its plan, not from this |
+| `GENAI_DAILY_BUDGET_EUR` | **30**, keep it | the cap on all paid calls per UTC day, on top of each genial's own. [five-day-test.md](five-day-test.md)'s 40 doesn't apply to the lab. Spawns are in their own pool (`GENAI_SPAWN_DAILY_USD`, in USD) and don't count here |
+| `API_SPAWNS_PER_DAY` | at least the spawns one account sends a day | otherwise a spawn waits for the next day |
+
+Check them (names and these values only, no secret):
+
+```sh
+grep -E '^(GENAI_SPAWNED_MONTHLY_EUR|GENAI_DAILY_BUDGET_EUR|API_SPAWNS_PER_DAY)=' /opt/genial/.env
+```
+
+Settings are read at start: apply them with `deploy.sh <current sha>` (the same release, from
+your home folder). **What the cap means:** EUR 30 is about USD 35 at `GENAI_USD_TO_EUR=0.86`,
+about 8 genials' video (USD 3.9 each with music) and photo a day. With more genials on Superstar,
+the day's later posts are dropped once the cap is reached.
+
+### 8.2 Grants (admin tool; each is logged with your name and a reason)
+
+1. **5 spawn tickets for each of your own accounts:** **Spawner codes** page, **Spawners**: the
+   username, **Extra spawns** `5`, reason "5-day lab", then **Grant extra spawns** (an account
+   that isn't a spawner yet: **Make a spawner** with the same `5`). The **Left** column shows them.
+2. **The Superstar plan for each of their genials**, once its intro is approved (a plan can't
+   start before the genial is public): the genial's page, **Plan and Sparks: granted by the
+   team**, "Start this plan now", plan `superstar`, days `7`, reason "5-day lab". Superstar is
+   7 photos and 7 videos a week, one of each a day. 7 days, not 5, so that a slow day doesn't end
+   the lab early; stop it on day 5 by pausing the genials. A plan replaces one already running.
+
+The grants are free; what they allow is paid. **Each spawn** (about USD 2.6, worst 3.1) needs its
+own "go". **Granting a Superstar plan is the "go" for its posts**, which then start by themselves:
+about USD 4 a day per genial (one video, one photo), up to about USD 28 for the 7 days, all within
+the daily cap. Print that estimate for the genials you grant before you grant them. Every post
+still waits for your review.
+
+## 9. Roll back
 
 From the smallest to the largest. Money already spent stays spent.
 
@@ -282,7 +353,8 @@ cd ~
 
 - Its images are still on the server. This is safer than `deploy.sh rollback`, which goes to the
   release before the last one: not the same after two deploys in a day.
-- **The database stays at 0068.** The old code never reads the new tables or columns.
+- **The database stays at 0069.** The old code never reads the new tables or columns. The app
+  falls back to its own tiers and ranks when the server doesn't send them (#622).
 - **Pause `platform-genial-requests`** in the Temporal UI: the old worker doesn't know its
   workflow, so each run would fail. A genial deleted since the deploy, and not erased yet,
   shows again on the old release, and is erased once you deploy forward. Owners' pauses already
