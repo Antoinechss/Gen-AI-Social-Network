@@ -103,7 +103,7 @@ function ProfileHeader({ agent }: { agent: AgentProfile }) {
   const [viewing, setViewing] = useState(false);
   const reduceMotion = usePrefersReducedMotion();
   const { intro } = agent;
-  const icon = isIcon(agent.popularity?.score);
+  const icon = isIcon(agent.popularity?.score, agent.popularity?.tier);
   const picture = useRef<ComponentRef<typeof View>>(null);
   // Ready before the tap: the frame it grows as, and the post under it.
   usePrefetchPost(intro?.post_id);

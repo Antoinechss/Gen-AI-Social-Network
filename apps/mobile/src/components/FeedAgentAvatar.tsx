@@ -1,7 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
-import { useAgent, useSetFollowing } from '@/api/hooks/agents';
+import { useSetFollowing } from '@/api/hooks/agents';
+import { usePostPopularity } from '@/api/hooks/popularity';
 import type { Post } from '@/api/types';
 import { useGate } from '@/auth/useGate';
 import { colors, radius, space } from '@/theme';
@@ -25,8 +26,9 @@ export function FeedAgentAvatar({ post, onProfile }: { post: Post; onProfile?: (
   const gate = useGate();
   const setFollowing = useSetFollowing(post.agent.handle);
   const following = post.viewer?.following_agent ?? false;
-  // The profile the post's overlay reads (PostOverlay): an Icon's picture is edged in gold.
-  const icon = isIcon(useAgent(post.agent.handle, { enabled: false }).data?.popularity?.score);
+  // What the post's overlay reads (FeedScoreChip): an Icon's picture is edged in gold.
+  const standing = usePostPopularity(post.agent, { active: false });
+  const icon = isIcon(standing?.score, standing?.tier);
 
   return (
     <View style={styles.container}>

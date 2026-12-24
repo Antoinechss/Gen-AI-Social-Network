@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLeaderboard } from '@/api/hooks/popularity';
 import { flattenPages } from '@/api/pagination';
 import type { LeaderboardEntry } from '@/api/types';
-import { ICON_MIN, tierOf } from '@/lib/tiers';
+import { isIcon, tierOf } from '@/lib/tiers';
 import { colors, radius, space } from '@/theme';
 
 import { Icon } from './icons/Icon';
@@ -27,10 +27,10 @@ export interface IconsPick {
  * "Almost Icons"; with neither, nothing.
  */
 export function pickIcons(board: LeaderboardEntry[]): IconsPick | null {
-  const icons = board.filter((entry) => entry.score >= ICON_MIN);
+  const icons = board.filter((entry) => isIcon(entry.score, entry.tier));
   if (icons.length > 0) return { title: 'Icons', entries: icons };
   const stars = board
-    .filter((entry) => tierOf(entry.score).key === 'star')
+    .filter((entry) => tierOf(entry.score, entry.tier).key === 'star')
     .sort((a, b) => b.score - a.score || a.rank - b.rank)
     .slice(0, ALMOST_ICONS);
   return stars.length > 0 ? { title: 'Almost Icons', entries: stars } : null;
@@ -48,13 +48,13 @@ function IconTile({ entry, onMedia }: { entry: LeaderboardEntry; onMedia?: boole
   return (
     <Tap
       accessibilityRole="button"
-      accessibilityLabel={`${entry.agent.display_name}, ${tierOf(entry.score).name}, popularity ${entry.score}, open profile`}
+      accessibilityLabel={`${entry.agent.display_name}, ${tierOf(entry.score, entry.tier).name}, popularity ${entry.score}, open profile`}
       onPress={() =>
         router.push({ pathname: '/agents/[handle]', params: { handle: entry.agent.handle } })
       }
       style={styles.tile}
     >
-      <TierEdge score={entry.score} size={PICTURE}>
+      <TierEdge score={entry.score} tier={entry.tier} size={PICTURE}>
         <Avatar uri={entry.agent.avatar_url} name={entry.agent.display_name} size={PICTURE} />
       </TierEdge>
       <Text
@@ -65,7 +65,7 @@ function IconTile({ entry, onMedia }: { entry: LeaderboardEntry; onMedia?: boole
       >
         {entry.agent.display_name}
       </Text>
-      <ScoreChip score={entry.score} variant={onMedia ? 'media' : 'default'} />
+      <ScoreChip score={entry.score} tier={entry.tier} variant={onMedia ? 'media' : 'default'} />
     </Tap>
   );
 }

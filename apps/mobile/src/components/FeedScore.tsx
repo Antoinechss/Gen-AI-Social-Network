@@ -12,8 +12,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { useAgent } from '@/api/hooks/agents';
-import { useRank } from '@/api/hooks/popularity';
+import { usePostPopularity } from '@/api/hooks/popularity';
 import type { Post } from '@/api/types';
 import { useEngagement } from '@/lib/engagement';
 import { noteSeen } from '@/lib/seenScores';
@@ -39,10 +38,10 @@ const DOTS = 8;
  */
 export function FeedScoreChip({ post, active }: { post: Post; active: boolean }) {
   const handle = post.agent.handle;
-  // Posts carry no score (AgentSummary): the profile has it, read for the post on screen only,
-  // once per genial (and ready when its profile opens).
-  const score = useAgent(handle, { enabled: active }).data?.popularity?.score;
-  const rank = useRank(handle, { enabled: active && score !== undefined });
+  // From the post itself, or from an older server its genial's profile (usePostPopularity).
+  const standing = usePostPopularity(post.agent, { active });
+  const score = standing?.score;
+  const rank = standing?.rank ?? null;
   const reduceMotion = usePrefersReducedMotion();
   // `active` is the post on screen, on a screen in focus: a comment sheet over it blurs it.
   const onScreen = active && score !== undefined;
@@ -71,11 +70,11 @@ export function FeedScoreChip({ post, active }: { post: Post; active: boolean })
   }, [onScreen, post.id]);
 
   if (score === undefined) return null;
-  const tier = tierOf(score).key;
+  const tier = tierOf(score, standing?.tier).key;
   return (
     <View testID="feed-score">
       <Pop trigger={burst} still={reduceMotion}>
-        <ScoreChip score={score} rank={rank} variant="media" />
+        <ScoreChip score={score} tier={standing?.tier} rank={rank} variant="media" />
       </Pop>
       {burst > 0 ? (
         <Burst key={burst} color={colors.tier[tier].arc[1]} still={reduceMotion} />

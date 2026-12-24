@@ -4,9 +4,12 @@ import { api } from '../api';
 import { ApiError, unwrap } from '../errors';
 import { cursorPagination, flattenPages } from '../pagination';
 import { queryKeys } from '../queryKeys';
+import { useAgent } from './agents';
 import type {
+  AgentSummary,
   LeaderboardEntry,
   LeaderboardPage,
+  Popularity,
   PopularityHistory,
   PopularityPoint,
 } from '../types';
@@ -157,4 +160,32 @@ export function useRank(handle: string, { enabled = true } = {}): number | null 
     select: (data) => rankIn(data.pages, handle),
   });
   return rank.data ?? null;
+}
+
+/** A genial's score as the app shows it: its score, tier (when the server sends one) and rank. */
+export interface Standing {
+  score: number;
+  tier?: Popularity['tier'];
+  rank: number | null;
+}
+
+/**
+ * The popularity of the genial behind a post: from the post itself (`AgentSummary.popularity`,
+ * contract 0.34.0), or, from an older server, from its profile read for the post on screen only
+ * (`active`; otherwise only what is already cached). Its rank is the server's, or else found in
+ * the leaderboard. `undefined` while unknown, `null` for a genial with no score.
+ */
+export function usePostPopularity(
+  agent: AgentSummary,
+  { active }: { active: boolean },
+): Standing | null | undefined {
+  const own = agent.popularity;
+  const profile = useAgent(agent.handle, { enabled: active && own === undefined }).data?.popularity;
+  const now = own !== undefined ? own : profile;
+  const found = useRank(agent.handle, {
+    enabled: active && !!now && now.rank === undefined,
+  });
+  if (now === undefined) return undefined;
+  if (now === null) return null;
+  return { score: now.score, tier: now.tier, rank: now.rank !== undefined ? now.rank : found };
 }
