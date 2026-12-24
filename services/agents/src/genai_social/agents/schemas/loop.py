@@ -260,6 +260,10 @@ class PostPlan(BaseModel):
         default="",
         description="The open question of your story it answers, copied exactly, or empty.",
     )
+    pays_off: str = Field(
+        default="",
+        description="How your due thread lands in it, in one line, or empty.",
+    )
     plays_turn: bool = Field(
         default=False,
         description="True if the next turn of your season happens in it.",

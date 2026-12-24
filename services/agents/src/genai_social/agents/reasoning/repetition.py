@@ -5,6 +5,7 @@ is caught by its words: code can't tell a joke from another sentence."""
 import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from itertools import pairwise
 
 POSTS_COUNTED = 5
 REPLIES_COUNTED = 10
@@ -320,6 +321,24 @@ def uses(text: str, banned: Iterable[str]) -> tuple[str, ...]:
     """The banned words and expressions this text uses."""
     mine = _of(text)
     return tuple(item for item in banned if item in mine)
+
+
+_CHAT = frozenset(
+    ["thank", "thanks", "glad", "haha", "honestly", "honest", "lol", "omg"]
+)
+"""Words of any reply, too ordinary in one to make a line of it."""
+
+
+def word_pairs(text: str) -> frozenset[str]:
+    """Its runs of two words that say something together ("smug face", "stays warm"): what
+    a reply would say again if it recycled a line (ADR 0080)."""
+    tokens = _tokens(text)
+    return frozenset(
+        f"{a} {b}"
+        for a, b in pairwise(tokens)
+        if all(len(w) > 2 and w not in _FUNCTION for w in (a, b))
+        and any(len(w) >= 4 and w not in _COMMON and w not in _CHAT for w in (a, b))
+    )
 
 
 def rare_words(text: str) -> frozenset[str]:

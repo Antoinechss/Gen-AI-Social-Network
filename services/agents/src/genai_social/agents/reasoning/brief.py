@@ -6,13 +6,16 @@ import json
 import logging
 from collections.abc import Sequence
 
+from genai_social.agents.reasoning.context import IdeaHint
 from genai_social.agents.reasoning.ports import PipelineDeps, StoryStore
+from genai_social.agents.reasoning.repetition import rare_words
 from genai_social.agents.reasoning.storyline import seed_state
 from genai_social.agents.schemas.loop import PostMetrics
 from genai_social.agents.schemas.memory import (
     BRIEF_PEOPLE,
     BRIEF_POSTS,
     Brief,
+    BriefThread,
     CastMember,
     PostNote,
     StoryState,
@@ -27,6 +30,10 @@ NUDGE_POSTS = 2
 """The most posts one nudge is played in."""
 AUDIENCE_POSTS = 2
 """The posts named as those people reacted to most, and least."""
+DUE_POSTS = 2
+"""A thread open in this many posts is due: the next post lands it (ADR 0080)."""
+ASKED_PEOPLE = 2
+"""People who raise an open thread in the comments that make it due, kept open or not."""
 
 BRIEF_RULES = (
     "Write your brief: where your life stands now, for the you who plans the next post. "
@@ -37,7 +44,12 @@ BRIEF_RULES = (
     "situation: where you are now, with whom, and what is at stake right now. "
     f"people: the people in your life now, at most {BRIEF_PEOPLE}, the most present first, "
     "each with who they are to you and where things stand between you after the last post. "
-    "threads: what is still open, at most 3, one line each. "
+    "threads: what is still open, at most 3, the oldest first, one line each. Each is a "
+    "small story that lands within 2 to 4 posts: a reveal, a win, a failure or a choice. "
+    "posts: how many of your posts it has been open in, counting the one that opened it, "
+    "so one more than in your brief before while it stays open. A thread your new posts "
+    "landed is no longer open: leave it out. kept_open: true for at most one thread you "
+    "leave open on purpose, to come back to later. "
     f"last_posts: your last {BRIEF_POSTS} posts, oldest first, one line each: what happened. "
     "changed: what changed for good in your life (where you live, your work, who you are "
     "with), newest last; a new fact replaces the one it changes, and the past stays true. "
@@ -141,6 +153,7 @@ async def write_brief(
         update={
             "deep_want": want,
             "still_to_play": brief.still_to_play.strip() if nudge else "",
+            "threads": one_kept_open(brief.threads),
         }
     )
     return state.model_copy(
@@ -225,3 +238,38 @@ def brief_text(state: StoryState, identity: Sequence[str], audience: str) -> str
         f"Facts about you that never change: {json.dumps(list(identity), ensure_ascii=False)}\n"
         f"{audience}"
     )
+
+
+def one_kept_open(threads: Sequence[BriefThread]) -> tuple[BriefThread, ...]:
+    """The threads with at most one kept open on purpose, the first one (ADR 0080)."""
+    kept, out = False, []
+    for thread in threads:
+        if thread.kept_open and kept:
+            thread = thread.model_copy(update={"kept_open": False})
+        kept = kept or thread.kept_open
+        out.append(thread)
+    return tuple(out)
+
+
+def asked_about(thread: BriefThread, idea: IdeaHint | None) -> bool:
+    """Whether people keep raising this thread in the comments: the idea from them shares
+    a word that says what the thread is about (ADR 0050, 0080)."""
+    if idea is None or idea.people < ASKED_PEOPLE:
+        return False
+    return bool(rare_words(f"{idea.theme} {idea.text}") & rare_words(thread.what))
+
+
+def due_thread(
+    state: StoryState, idea: IdeaHint | None = None
+) -> tuple[BriefThread, bool] | None:
+    """The thread the next post lands, and whether the comments asked for it; or None.
+    One people keep asking about comes first, even kept open; then the oldest open one
+    that has been open in DUE_POSTS posts or more (ADR 0080)."""
+    threads = state.brief.threads if state.brief else ()
+    for thread in threads:
+        if asked_about(thread, idea):
+            return thread, True
+    waiting = [t for t in threads if not t.kept_open and t.posts >= DUE_POSTS]
+    if not waiting:
+        return None
+    return max(waiting, key=lambda t: t.posts), False

@@ -5,7 +5,7 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 
-from genai_social.agents.reasoning.repetition import rare_words
+from genai_social.agents.reasoning.repetition import rare_words, word_pairs
 
 RECENT_REPLIES = 10
 """How many of the genial's latest replies a new one is compared with."""
@@ -55,6 +55,30 @@ def looped_line(text: str, recent: Sequence[str]) -> str | None:
     counts = Counter(p for r in recent[-RECENT_REPLIES:] for p in _phrases(r))
     looped = [p for p in _phrases(text) if counts[p] >= REPEATED_LINE]
     return " ".join(looped[0]) if looped else None
+
+
+JOKE_DAYS = 3
+"""A line of a reply, a running joke too, comes back at most once in this many days
+(ADR 0080)."""
+LINES_SHOWN = 8
+
+
+def came_back(text: str, lately: Sequence[str], allowed: str = "") -> str | None:
+    """A line of the reply that a reply of the last JOKE_DAYS days already said, and that
+    neither the post nor the comment it answers says; or None (ADR 0080)."""
+    said = frozenset().union(*(word_pairs(r) for r in lately))
+    found = sorted((word_pairs(text) & said) - word_pairs(allowed))
+    return found[0] if found else None
+
+
+def lines_lately(lately: Sequence[str], allowed: str = "") -> list[str]:
+    """The lines the replies of the last JOKE_DAYS days said more than once, the most said
+    first: those a new reply is told not to say (ADR 0080)."""
+    counts = Counter(p for r in lately for p in word_pairs(r) - word_pairs(allowed))
+    often = [(p, n) for p, n in counts.items() if n >= REPEATED_LINE]
+    return [p for p, _ in sorted(often, key=lambda pair: (-pair[1], pair[0]))][
+        :LINES_SHOWN
+    ]
 
 
 def variety_problem(text: str, recent: Sequence[str]) -> str | None:
