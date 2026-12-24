@@ -109,6 +109,7 @@ describe('useActivity', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(requests[0]).toMatchObject({
       path: '/me/activity',
+      search: '?include=popularity',
       authorization: 'Bearer user-access',
     });
     expect(result.current.data?.pages[0]?.items[0]?.type).toBe('new_post');

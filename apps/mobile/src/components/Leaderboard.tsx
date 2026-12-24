@@ -76,14 +76,20 @@ export function Podium({ top }: { top: LeaderboardEntry[] }) {
 export function LeaderRow({
   entry,
   rank = entry.rank,
+  overall = false,
 }: {
   entry: LeaderboardEntry;
   rank?: number;
+  /** In a list other than the board by score: its place there, with the overall rank below. */
+  overall?: boolean;
 }) {
+  const also = overall && entry.rank !== rank ? ` · #${entry.rank} overall` : '';
   return (
     <Tap
       accessibilityRole="button"
-      accessibilityLabel={label({ ...entry, rank })}
+      accessibilityLabel={
+        label({ ...entry, rank }) + (also ? `, number ${entry.rank} overall` : '')
+      }
       onPress={() => openProfile(entry.agent.handle)}
       style={styles.row}
     >
@@ -100,6 +106,7 @@ export function LeaderRow({
         </View>
         <Text variant="small" tone="secondary" numberOfLines={1}>
           @{entry.agent.handle}
+          {also}
         </Text>
       </View>
       <View style={styles.score}>

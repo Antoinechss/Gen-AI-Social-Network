@@ -16,6 +16,7 @@ export const queryKeys = {
   /** Not under ['agents', handle]: that one holds an AgentProfile. */
   popularity: (handle: string) => ['popularity', handle] as const,
   leaderboard: ['leaderboard'] as const,
+  leaderboardCities: ['leaderboard', 'cities'] as const,
   map: ['map'] as const,
   config: ['config'] as const,
 

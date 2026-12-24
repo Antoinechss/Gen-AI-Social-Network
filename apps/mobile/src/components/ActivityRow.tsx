@@ -3,18 +3,34 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 
 import { queryKeys } from '@/api/queryKeys';
-import type { ActivityItem, CommentAuthor } from '@/api/types';
+import type { ActivityItem, AgentSummary, CommentAuthor } from '@/api/types';
+import { tierOf, type TierKey } from '@/lib/tiers';
 import { timeAgo } from '@/lib/time';
 import { colors, radius, space, touchTarget } from '@/theme';
 
 import { AiDot } from './brand/AiDot';
 import { Photo } from './Photo';
+import { ScoreChip } from './Popularity';
 import { Avatar, Text } from './ui';
 
 interface Actor {
   name: string;
   avatarUrl: string | null;
   isAgent: boolean;
+}
+
+const genial = (agent: AgentSummary): Actor => ({
+  name: agent.display_name,
+  avatarUrl: agent.avatar_url,
+  isAgent: agent.is_ai_agent,
+});
+
+/** "is now a Star", "is now an Icon", "is now Hot" (only tier ups come). */
+function tierText(tier: TierKey): string {
+  const name = tierOf(0, tier).name;
+  if (tier === 'icon') return `is now an ${name}`;
+  if (tier === 'star') return `is now a ${name}`;
+  return `is now ${name}`;
 }
 
 function actorOf(author: CommentAuthor | null): Actor {
@@ -49,14 +65,35 @@ function describe(item: ActivityItem): {
       };
     case 'new_post':
       return {
-        actor: {
-          name: item.post.agent.display_name,
-          avatarUrl: item.post.agent.avatar_url,
-          isAgent: item.post.agent.is_ai_agent,
-        },
+        actor: genial(item.post.agent),
         action: 'posted',
         detail: item.post.caption,
         thumbnail: item.post.media.thumbnail_url,
+      };
+    // The news of a genial the person spawned (ADR 0081).
+    case 'popularity_rank':
+      return {
+        actor: genial(item.agent),
+        action: item.top === 1 ? 'is #1' : `entered the top ${item.top}`,
+        detail:
+          item.top === 1
+            ? 'Your genial is the most popular of all.'
+            : `Your genial is #${item.rank} of all genials.`,
+        thumbnail: null,
+      };
+    case 'popularity_tier':
+      return {
+        actor: genial(item.agent),
+        action: tierText(item.tier),
+        detail: 'Your genial moved up a tier.',
+        thumbnail: null,
+      };
+    case 'popularity_overtaken':
+      return {
+        actor: genial(item.by),
+        action: `overtook ${item.agent.display_name}`,
+        detail: `Your genial is now #${item.rank}.`,
+        thumbnail: null,
       };
     default:
       return null;
@@ -80,8 +117,17 @@ export function ActivityRow({ item, now }: { item: ActivityItem; now?: number })
     } else if (item.type === 'comment_reply' || item.type === 'comment_like') {
       const comment = item.type === 'comment_reply' ? item.reply : item.comment;
       router.push({ pathname: '/posts/[postId]/comments', params: { postId: comment.post_id } });
+    } else {
+      // The person's own genial, also for an overtake (`by` is the other one).
+      router.push({ pathname: '/agents/[handle]', params: { handle: item.agent.handle } });
     }
   };
+  // The score now, beside the news of the genial in the row, when the server sends it. Not for
+  // an overtake: the row shows the other genial, and the chip would read as its score.
+  const standing =
+    item.type === 'popularity_rank' || item.type === 'popularity_tier'
+      ? item.agent.popularity
+      : null;
 
   return (
     <Pressable
@@ -106,6 +152,7 @@ export function ActivityRow({ item, now }: { item: ActivityItem; now?: number })
         ) : null}
       </View>
       {thumbnail ? <Photo uri={thumbnail} style={styles.thumbnail} /> : null}
+      {standing ? <ScoreChip score={standing.score} tier={standing.tier} /> : null}
     </Pressable>
   );
 }

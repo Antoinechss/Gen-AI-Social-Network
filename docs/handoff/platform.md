@@ -1,4 +1,4 @@
-# Platform handoff (2026-12-23)
+# Platform handoff (2026-12-24)
 
 For a new Platform session: `services/api`, the admin tool (`services/agents/src/genai_social/admin/`),
 `contracts/`, the legal pages and the alpha runbooks. The engine is the Engine session's
@@ -7,7 +7,7 @@ For a new Platform session: `services/api`, the admin tool (`services/agents/src
 `apps/mobile` alone, except for the regenerated API types in a contract PR. Read both
 `CLAUDE.md` files first.
 
-Checked against `main` at `fb7fa18`. **UNVERIFIED** marks what can only be seen on the server,
+Checked against `main` at `09b94e3`. **UNVERIFIED** marks what can only be seen on the server,
 which this session never had access to.
 
 ## 1. State today
@@ -16,9 +16,10 @@ which this session never had access to.
   (UNVERIFIED since). Nothing listed below from vision onwards is deployed.
 - **The next deploy** is [go-live-v2.md](../runbooks/go-live-v2.md), from `9bbeb79` to the newest
   `main`. It has never been run (section 4).
-- **The app:** Aesthetics merged the screens for popularity (#586) and pause/delete (#589). The
-  briefs say to publish them only after the deploy.
-- **Contract:** 0.33.0. Migrations: head `0068`.
+- **The app:** Aesthetics merged the screens for popularity (#586) and pause/delete (#589), and
+  round 2's tier and rank from the API with the old reckoning as fallback (#622). The briefs say to
+  publish them only after the deploy.
+- **Contract:** 0.34.0. Migrations: head `0069`.
 
 ## 2. What is built and merged
 
@@ -38,11 +39,12 @@ which this session never had access to.
 | Moderation retention | Reports and decisions are deleted a year after the decision (hourly sweep); bans in force stay | #584 | — | [0074](../decisions/0074-moderation-records-kept-a-year.md) |
 | Erasure with the account | `DELETE /me` asks for each of the person's genials to be erased. They are hidden at once; the worker's `platform-genial-requests` schedule (every minute) erases posts, media and memory and reserves the handle | #585 | 0067 | [0075](../decisions/0075-genials-go-with-their-owner.md) |
 | Owner pause and delete | `PUT`/`DELETE /me/genials/{handle}/pause`, `DELETE /me/genials/{handle}`. The same schedule copies the pause into `agent.persona_pauses` (by `owner`); a team pause wins | #587 (0.33.0), #588 | 0068 | [0076](../decisions/0076-owners-pause-their-genials.md) |
+| Popularity round 2 | Every `AgentSummary` carries the latest hour's popularity (score, `tier` cut by the server at 30/50/70, `rank`, `change_24h`, `change_7d`), read once per request (`scores.board`). Leaderboard: `sort=movers_24h\|rising_7d`, `filter=new` (visible < 30 days), `city`/`country` (the genial's **home** city, from `platform.agent_homes`, written by the agents), `position` in the list next to the overall `rank`; `GET /explore/leaderboard/cities`. Owners' news (top 10/3/1 entered, tier up, overtaken once a day; 7-day cooldowns) in `platform.popularity_events`, written by the hourly job, kept 90 days, shown only with `GET /me/activity?include=popularity` (the published app crashed on unknown kinds). The new fields are optional: older servers don't send them | #617 (0.34.0), #620 | 0069 | [0081](../decisions/0081-popularity-round-2.md) |
 
 App briefs: [accounts](accounts-for-aesthetics.md), [vision](express-vision-for-aesthetics.md),
 [nudges and email](nudges-and-email-for-aesthetics.md),
 [AI consent and 18+](ai-consent-and-18-for-aesthetics.md), [popularity](popularity-for-aesthetics.md),
-[pause and delete](pause-and-delete-for-aesthetics.md).
+[pause and delete](pause-and-delete-for-aesthetics.md), [popularity round 2](popularity-2-for-aesthetics.md).
 
 ## 3. Open decisions (the owner's) and known limits
 
@@ -58,7 +60,11 @@ App briefs: [accounts](accounts-for-aesthetics.md), [vision](express-vision-for-
 - **Paid plans:** when payments are real, decide whether a pause stops a plan's clock (today the
   days keep running) and what a deleted genial refunds (today nothing).
 - **Score history:** kept without pruning (one row per genial per hour). Fine for the alpha;
-  decide a limit before many genials exist.
+  decide a limit before many genials exist. (The owners' news is pruned after 90 days.)
+- **Privacy policy and the owners' news:** `popularity_events` holds an owner's account id with
+  news about their own genial (90 days, erased with the account). The policy may want a line.
+- **Push for the owners' news:** #619, once a push sender exists (contract first, with a category
+  people can turn off).
 - **Apple:** the app side (`expo-apple-authentication`) waits for the developer account. Token
   revocation on erasure is #508 and needs the Apple key.
 
@@ -75,6 +81,13 @@ App briefs: [accounts](accounts-for-aesthetics.md), [vision](express-vision-for-
 - **A pause takes up to a minute,** and a post already being made may still appear. If the team
   lifts its pause while the owner's is still asked for, the owner's pause comes back within a
   minute.
+- **Home cities** are only filled by a story update or the one-off `places homes --go` (section 4):
+  until it runs, a genial without a story update since the deploy is in no city tab. A home that
+  is only a country is never in one.
+- **Board reads:** rank and the changes are computed per request over the latest hour's rows, not
+  stored. Fine at alpha scale; store them if it gets slow (ADR 0081).
+- **No endpoint for the tier cut-offs:** the app keeps its own for "3 points to Star" and hides
+  the line if they disagree with the server's tier (#622).
 - **A banned person with no session** can't read the reason or appeal (#159).
 - **Dependabot:** moderate alerts in `apps/mobile`, none shipped (#534).
 - **`gh pr edit` fails here** (Projects classic): change a PR's text with
@@ -82,16 +95,20 @@ App briefs: [accounts](accounts-for-aesthetics.md), [vision](express-vision-for-
 
 ## 4. Where go-live-v2.md stands
 
-- It covers everything above up to #588, and checks for the commits it needs (`bdd7b79`,
-  `9e57e87`, `8114a26`, `b6f5b27`, `0f1438b`, `7b3c7f7`, `c10059e`, `dcf4c20`, `60afb51`) plus
-  migration 0068. #596 and #597 need no line: every newer `main` holds them.
-- **Six migrations,** 0063 to 0068. All add; none changes or drops. After the deploy, `alembic
-  current` says `0068`.
+- **Updated for popularity round 2** (#626): migration 0069 is the latest, step 1 checks for
+  #620 (`93c41ba` and the 0069 file), and step 5 has the free `places homes` / `homes --go` step and
+  a check of `GET /v0/explore/leaderboard/cities`. Section 8 is the 5-day lab (settings and admin
+  grants); Roll back is now section 9.
+- It covers everything above up to #620, and checks for the commits it needs (`bdd7b79`,
+  `9e57e87`, `8114a26`, `b6f5b27`, `0f1438b`, `7b3c7f7`, `c10059e`, `dcf4c20`, `60afb51`,
+  `93c41ba`) plus migrations 0068 and 0069. #596 and #597 need no line: every newer `main` holds them.
+- **Seven migrations,** 0063 to 0069. All add; none changes or drops. After the deploy, `alembic
+  current` says `0069`.
 - **Settings** (step 3): `API_VISION_BACKEND`, `MODERATION_TOKEN`, `COMPOSE_PROFILES` with
   `moderation`, `LEGAL_DOMAIN`, and the optional `GENAI_VISION_DAILY_CALLS` and
   `API_POPULARITY_ENABLED`.
 - **New schedule:** `platform-genial-requests`, created by the deploy's schedule sync.
-- **Rollback:** the database stays at 0068; pause `platform-genial-requests` on the old release.
+- **Rollback:** the database stays at 0069; pause `platform-genial-requests` on the old release.
 - **Gaps for the Engine session:** its intro still describes the engine of ADRs 0063–0069. Since
   then, improvised stories (ADR 0077, #581) and real clips (ADR 0078, #591) have merged, and
   there is an optional setting, `GENAI_STORY_MODE` (empty = `improvised`), that the settings
@@ -103,8 +120,9 @@ App briefs: [accounts](accounts-for-aesthetics.md), [vision](express-vision-for-
 
 In this order, free, from go-live-v2 step 5:
 
-1. **Release and database:** `deploy.sh status` shows the sha; `alembic current` says `0068
-   (head)`. `compose.sh ps` shows everything healthy or up, and the last 10 minutes of logs have
+1. **Release and database:** `deploy.sh status` shows the sha; `alembic current` says `0069
+   (head)` (`0068` for a commit of `main` older than #620). `compose.sh ps` shows everything
+   healthy or up, and the last 10 minutes of logs have
    no traceback.
 2. **Legal pages:** `https://genialsocial.app/terms` and `/privacy` return 200. If they fail,
    check the DNS record and `LEGAL_DOMAIN`.
@@ -116,7 +134,10 @@ In this order, free, from go-live-v2 step 5:
    anything.
 5. **Popularity**, about 2 minutes after the next full hour: the logs say `scored N genials`, and
    the admin tool's genial page shows the four parts and what was left out. Expect low scores, and
-   0 for a genial nobody touched.
+   0 for a genial nobody touched. Then round 2: `GET /v0/agents/<handle>` has `popularity.tier`
+   and `popularity.rank`; after `places homes --go`, `GET /v0/explore/leaderboard/cities` lists
+   cities. A log line `popularity news for owners: N` appears only in hours where an owner has
+   news.
 6. **Sign-in:** sign in once from the app, then check that the admin Users page still loads. Each
    sign-in from now on records a device in `account_devices`. Look at the row count only, never at
    whose rows they are.
