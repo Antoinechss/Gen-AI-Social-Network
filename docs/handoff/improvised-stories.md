@@ -64,6 +64,11 @@ are gone.
 - **They were made before ADR 0079.** Making them again shows its effect: about USD 7.84, plus USD 0.47 for each shot
   made again. On 2026-12-24 the owner approved night-ride only, capped at USD 5, to check that the speech runs to the
   end and that Elias sits in the back seat. Its file is `services/agents/.lab/clips/night-ride-0079.mp4`.
+  It was made on 2026-12-24 for USD 4.12 in all: two text attempts (the first draft was refused 3 times for a sentence
+  too long to say in one breath), then Kling at USD 3.925. ADR 0079's check then crashed (#630: `CartoonFrames` had
+  no `silences` or `splice`, which would have hit every real video too), so the clip is as Kling made it, with no
+  check and no retake. Speech runs to the end, with two gaps of about 2 s (10.4–12.5 s and 18.6–21.0 s, ffmpeg's
+  `silencedetect` at -35 dB), the kind the check would have sent back.
 - Tool: `uv run python -m tests.simulation.clips`. It is free and canned; `--max-usd` lets the real models write,
   `--make N --voice 961600711975520879` makes videos, and the voice id is Elias's Kling voice.
   `--only night-ride` keeps one example, and `--suffix -0079` names its files so the old ones stay.

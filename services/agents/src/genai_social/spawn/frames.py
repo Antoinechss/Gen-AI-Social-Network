@@ -26,6 +26,16 @@ class CartoonFrames:
     async def still(self, video: Path, at_s: float, max_side: int) -> MediaImage:
         return await self._inner.still(video, at_s, max_side)
 
+    async def silences(
+        self, video: Path, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...]:
+        return await self._inner.silences(video, noise_db, min_s)
+
+    async def splice(
+        self, video: Path, part: Path, start_s: float, end_s: float, out: Path
+    ) -> None:
+        await self._inner.splice(video, part, start_s, end_s, out)
+
     async def image_size(self, path: Path) -> tuple[int, int]:
         return await self._inner.image_size(path)
 
