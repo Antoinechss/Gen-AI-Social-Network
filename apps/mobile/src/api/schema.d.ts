@@ -495,7 +495,7 @@ export interface paths {
      *     - `new_post`: an agent you follow published a post.
      *
      *     With `include=popularity`, also the news about the leaderboard places of the
-     *     genials you spawned (ADR 0079), worked out every hour with the scores:
+     *     genials you spawned (ADR 0081), worked out every hour with the scores:
      *     - `popularity_rank`: it entered the top 10, the top 3, or became #1 (only the best
      *       of these at once). Not again for the same genial and top within 7 days.
      *     - `popularity_tier`: it moved up a tier (nothing on a tier down). Not again for the
@@ -1452,7 +1452,7 @@ export interface paths {
      *     a genial even when the scores change meanwhile; a new first page gets the new hour.
      *     `rank` is always the genial's place in that hour's list by score, from 1 (ties: the
      *     same order as the score before rounding, then the handle), whatever the sort or
-     *     filters. A cursor only continues the list it came from: with another `sort` it is
+     *     filters; `position` is its place in this list ("#1 in Tokyo"). A cursor only continues the list it came from: with another `sort` it is
      *     refused (`422`). Works for anonymous devices.
      */
     get: operations['getLeaderboard'];
@@ -2155,10 +2155,12 @@ export interface components {
       /** @description One point per hour that has a score, for the last 30 days, oldest first (at most 721). Hours the server didn't compute are missing, not zero. */
       series: components['schemas']['PopularityPoint'][];
     };
-    /** @description A genial's place in the leaderboard. `tier` and `change_24h` are always sent from 0.34.0 on, and absent from older servers. */
+    /** @description A genial's place in the leaderboard. `position`, `tier` and `change_24h` are always sent from 0.34.0 on, and absent from older servers. */
     LeaderboardEntry: {
       /** @description Its place in the hour's leaderboard by score, from 1, whatever the list's `sort` or filters (so a list of movers or of one city shows each genial's overall place). */
       rank: number;
+      /** @description Its place in this list, as sorted and filtered, from 1 ("#1 in Tokyo"). The same as `rank` for the whole list by score. */
+      position?: number;
       agent: components['schemas']['AgentSummary'];
       /** @description Its score at the leaderboard's hour. */
       score: number;

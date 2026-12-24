@@ -32,6 +32,9 @@ class VideoLimits(BaseModel):
     words_per_second: float = Field(gt=0)
     speech_share_max: float = Field(default=0.6, gt=0, le=1)
     """The most of a video that is speech (ADR 0046): music runs under every video."""
+    speech_share_min: float = Field(default=0, ge=0, le=1)
+    """The least of a spoken video that is speech: a post's monologue runs to its end
+    (ADR 0079). 0: no least."""
     spoken_words_per_second: float = Field(default=2.7, gt=0)
     """How fast a model really speaks: what the speech's length is estimated at."""
     min_silent_shots: int = Field(default=1, ge=0)
@@ -39,6 +42,11 @@ class VideoLimits(BaseModel):
     silent_shot_min_s: int = Field(default=3, ge=1)
     silent_shot_max_s: int = Field(default=5, ge=1)
     """The silent shot lasts this long, and something happens in it (ADR 0057)."""
+    max_speech_gap_s: float = Field(default=1.5, gt=0)
+    """The longest quiet stretch a spoken video may have, once made (ADR 0079); and none at
+    its end."""
+    silence_noise_db: float = Field(default=-35, lt=0)
+    """Below this, a video's sound counts as quiet."""
     delivery: str = Field(default="", max_length=200)
     """How every spoken line is delivered: a line of its own in each speaking shot's prompt. Empty:
     nothing is said about it."""
@@ -89,6 +97,18 @@ class VideoLimits(BaseModel):
             duration_s * self.speech_share_max * self.spoken_words_per_second
         )
 
+    def min_spoken_words(self, duration_s: float) -> int:
+        """The fewest words a spoken video of this length says, so that its speech runs to
+        the end (ADR 0079)."""
+        return math.ceil(
+            duration_s * self.speech_share_min * self.spoken_words_per_second
+        )
+
+    @property
+    def silent_last(self) -> bool:
+        """Whether a spoken video ends on a shot with no speech (ADR 0057; not since 0079)."""
+        return self.min_silent_shots > 0
+
     def speech_problems(
         self, words: int, shots: int, silent_shots: int, duration_s: float
     ) -> list[str]:
@@ -100,6 +120,17 @@ class VideoLimits(BaseModel):
             problems.append(
                 f"{words} words are spoken, but speech may fill at most "
                 f"{self.speech_share_max:.0%} of {duration_s:g} seconds: {most} words"
+            )
+        least = self.min_spoken_words(duration_s)
+        if 0 < words < least:
+            problems.append(
+                f"{words} words are spoken, but speech runs to the end of the video: "
+                f"at least {least} words in {duration_s:g} seconds"
+            )
+        if shots and words and not self.silent_last and silent_shots:
+            problems.append(
+                "every shot speaks: the monologue runs to the end, its last line over "
+                "the final shot"
             )
         if shots and words and silent_shots < self.min_silent_shots:
             problems.append(

@@ -276,6 +276,8 @@ def _post(
         chips.append(
             f"<span class='chip nudge'>idea from comments: {_e(post.idea)}</span>"
         )
+    if post.pays_off:
+        chips.append(f"<span class='chip nudge'>pays off: {_e(post.pays_off)}</span>")
     out = [
         "<article class='post'>",
         head,
@@ -374,6 +376,17 @@ def _day(day: DayRecord, previous: StoryView | None, watch: Sequence[str]) -> li
         f"<li><b>thread</b>: {_e(t)}</li>"
         for t in story.threads
         if t not in old_threads
+    ]
+    was_open = set(previous.open) if previous else set()
+    out += [
+        f"<li><b>open</b> ({'kept open' if n == 0 else f'{n} posts'}): {_e(t)}</li>"
+        for t, n in zip(story.open, story.open_posts, strict=False)
+        if t not in was_open
+    ]
+    out += [
+        f"<li><b>landed or dropped</b>: {_e(t)}</li>"
+        for t in (previous.open if previous else ())
+        if t not in story.open
     ]
     old_outline = set(previous.outline) if previous else set()
     out += [

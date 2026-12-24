@@ -47,6 +47,8 @@ class PostRecord(_Model):
     nudges: tuple[str, ...] = ()
     idea: str | None = None
     """The comment idea the post took up."""
+    pays_off: str = ""
+    """How the thread that was due lands in it (ADR 0080)."""
 
 
 class CommentRecord(_Model):
@@ -72,6 +74,10 @@ class StoryView(_Model):
     threads: tuple[str, ...] = ()
     outline: tuple[str, ...] = ()
     closed_arcs: tuple[str, ...] = ()
+    open: tuple[str, ...] = ()
+    """The brief's open threads (ADR 0080)."""
+    open_posts: tuple[int, ...] = ()
+    """How many posts each has been open in; 0 for one kept open on purpose."""
 
 
 class DayRecord(_Model):
@@ -285,6 +291,7 @@ def record_of(
                 story_link=plan.story_link,
                 nudges=nudge_texts,
                 idea=ideas.get(str(request.idea_id)) if request.idea_id else None,
+                pays_off=plan.pays_off,
             )
         )
     owners = {
@@ -392,6 +399,7 @@ def _story(state: StoryState | None) -> StoryView | None:
     if state is None:
         return None
     arc = state.main_arc
+    threads = state.brief.threads if state.brief else ()
     return StoryView(
         arc=arc.title if arc else None,
         stage=arc.stage if arc else None,
@@ -399,4 +407,6 @@ def _story(state: StoryState | None) -> StoryView | None:
         threads=tuple(f"{t.title}: {t.note}" for t in state.side_threads),
         outline=tuple(i.idea for i in state.outline),
         closed_arcs=tuple(a.title for a in state.arc_history),
+        open=tuple(t.what for t in threads),
+        open_posts=tuple(0 if t.kept_open else t.posts for t in threads),
     )

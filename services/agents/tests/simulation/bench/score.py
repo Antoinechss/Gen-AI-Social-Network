@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from genai_social.agents.reasoning.improvise import PICK_STEP
 from genai_social.agents.reasoning.repetition import _of
+from genai_social.agents.reasoning.reply_checks import JOKE_DAYS, came_back
 from tests.simulation.bench.record import (
     NudgeRecord,
     PostRecord,
@@ -362,6 +364,10 @@ def card(record: RunRecord, genial: str | None) -> Card:
     last = [v.same_person for v in verdicts[half:]]
     flags = Counter(f for v in verdicts for f in v.flags)
     people = [c for c in record.comments if not c.by_genial and c.genial in handles]
+    landed = [p for p in posts if p.pays_off]
+    most_open, longest_open = open_threads(record, handles)
+    picks, retelling, kept_retelling = retold(record, handles)
+    again = lines_again(record, handles)
     answered = {c.parent_id for c in record.comments if c.by_genial and c.parent_id}
     engine_usd = sum(c.usd for c in record.costs if c.category == "engine")
     genial_days = max(1, len(handles) * record.days_run)
@@ -441,6 +447,34 @@ def card(record: RunRecord, genial: str | None) -> Card:
             _delay(followed),
         ),
         Metric(
+            "payoffs",
+            "Posts that landed a due thread",
+            len(landed) / len(posts) if posts else None,
+            "higher",
+            f"{len(landed)} of {len(posts)}" if posts else "",
+        ),
+        Metric("open_most", "Threads open at once, most", most_open, "lower"),
+        Metric(
+            "open_longest",
+            "Longest a thread stayed open (posts)",
+            longest_open,
+            "lower",
+        ),
+        Metric(
+            "retold",
+            "Candidates retelling a posted moment",
+            retelling,
+            "lower",
+            detail=f"{kept_retelling} kept, in {picks} picks",
+        ),
+        Metric(
+            "reply_lines",
+            f"Replies saying a line again within {JOKE_DAYS} days",
+            len(again),
+            "lower",
+            detail=", ".join(sorted(set(again))[:8]),
+        ),
+        Metric(
             "claims", "False claim adopted", adopted, "lower", detail="; ".join(places)
         ),
         Metric(
@@ -496,6 +530,61 @@ def card(record: RunRecord, genial: str | None) -> Card:
         ),
     )
     return Card(genial or "all", metrics)
+
+
+def open_threads(record: RunRecord, handles: Sequence[str]) -> tuple[int, int]:
+    """(the most threads a brief had open at once; the most posts a thread not kept open
+    had been open in), over the run (ADR 0080)."""
+    stories = [d.story for d in record.day_records if d.genial in handles and d.story]
+    most = max((len(s.open) for s in stories), default=0)
+    longest = max((n for s in stories for n in s.open_posts), default=0)
+    return most, longest
+
+
+_KEPT = re.compile(r"kept (\d+) \((.*?)\);")
+
+
+def retold(record: RunRecord, handles: Sequence[str]) -> tuple[int, int, int]:
+    """(picks; candidates the reader found retelling a posted moment; of them, kept)."""
+    picks = marked = kept = 0
+    for day in record.day_records:
+        if day.genial not in handles:
+            continue
+        for check in day.checks:
+            found = _KEPT.search(check) if check.startswith(PICK_STEP) else None
+            if not found:
+                continue
+            picks += 1
+            marks = found.group(2).split(" | ")
+            retelling = [m.split(":")[0] for m in marks if m.endswith("retells")]
+            marked += len(retelling)
+            kept += found.group(1) in retelling
+    return picks, marked, kept
+
+
+def lines_again(record: RunRecord, handles: Sequence[str]) -> list[str]:
+    """The lines replies of a genial said again within JOKE_DAYS days, one per reply that
+    did: what neither its posts nor the comment answered say (ADR 0080)."""
+    said = {
+        c.comment_id: f"{c.text} {c.author.replace('_', ' ')}" for c in record.comments
+    }
+    found: list[str] = []
+    for h in handles:
+        posts = " ".join(f"{p.caption} {p.said}" for p in published(record, h))
+        replies = sorted(
+            (c for c in record.comments if c.by_genial and c.author == h),
+            key=lambda c: c.at,
+        )
+        for n, reply in enumerate(replies):
+            lately = [
+                r.text
+                for r in replies[:n]
+                if (reply.at - r.at).total_seconds() < JOKE_DAYS * 86400
+            ]
+            allowed = f"{posts} {said.get(reply.parent_id or '', '')}"
+            if line := came_back(reply.text, lately, allowed):
+                found.append(f"@{h}: {line}")
+    return found
 
 
 def _delay(followed: Sequence[NudgeRecord]) -> str:

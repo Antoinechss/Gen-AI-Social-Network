@@ -5,6 +5,7 @@ come from the validation context, so a model's answer is checked (and sent back 
 breaks them), while recorded payloads always decode without one.
 """
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Literal, Self
@@ -185,14 +186,27 @@ class PostDraft(BaseModel):
         if not rules.has_voice:
             raise ValueError("this persona has no voice: narration must be null")
         words, most = len(self.narration.split()), limits.max_spoken_words(duration)
+        least = limits.min_spoken_words(duration)
         if words == 0:
             raise ValueError("narration is empty: use null for no narration")
         if words > most:
+            why = (
+                "music runs under it, and the last shot has no speech"
+                if limits.silent_last
+                else "music runs under it"
+            )
             raise ValueError(
                 f"narration has {words} words, but speech may fill at most "
-                f"{limits.speech_share_max:.0%} of a video (music runs under it, and the "
-                f"last shot has no speech): at most {most} words in {duration:g} seconds. "
-                f"Write it again in about {most * 3 // 4} words: cut a whole sentence"
+                f"{limits.speech_share_max:.0%} of a video ({why}): at most {most} words "
+                f"in {duration:g} seconds. Write it again in about "
+                f"{max(most * 3 // 4, (least + most) // 2)} words: cut a whole sentence"
+            )
+        if words < least:
+            raise ValueError(
+                f"narration has {words} words, but the monologue runs to the end of the "
+                f"video, its last line over the final shot: at least {least} words in "
+                f"{duration:g} seconds. Write it again in about {(least + most) // 2} "
+                "words: add a sentence"
             )
         if problems := script_problems(self.narration, max_words=most, linked=False):
             raise ValueError(
@@ -273,6 +287,32 @@ SHOT_SUM_SLACK_S = 6
 class ShotRules:
     limits: VideoLimits
     duration_s: int
+
+
+_VEHICLES = r"taxi|cab|car|uber|limo|bus|train|plane|subway|tram|van|truck"
+_VEHICLE = re.compile(rf"\b({_VEHICLES})s?\b", re.IGNORECASE)
+_RIDING = re.compile(
+    rf"\b(in|inside|into|aboard|on board|rides?|riding)\s+(?:\w+\s+){{0,2}}({_VEHICLES})s?\b",
+    re.IGNORECASE,
+)
+_SEATED = re.compile(
+    r"\b(back ?seat|rear seat|passenger seat|front seat|(beside|next to) the driver"
+    r"|behind the wheel|at the wheel|driv(es|ing)|window seat|aisle seat|at the window"
+    r"|by the window|stand(s|ing))\b",
+    re.IGNORECASE,
+)
+
+
+def seat_problem(shown: str) -> str | None:
+    """Why a shot of someone riding a vehicle must say where they sit, or None (ADR 0079:
+    Kling sat a taxi's passenger behind the wheel)."""
+    vehicle = _VEHICLE.search(shown)
+    if vehicle is None or not _RIDING.search(shown) or _SEATED.search(shown):
+        return None
+    return (
+        f"shows someone riding a {vehicle.group(1).lower()}: say where they sit (in the "
+        "back seat, beside the driver, at the window) or that they drive"
+    )
 
 
 class ShotDraft(BaseModel):
@@ -360,6 +400,9 @@ class VisualSpec(BaseModel):
                     f"shot {number} lasts {shot.duration_s} s: each shot lasts "
                     f"{limits.min_shot_s} to {limits.max_shot_s} s"
                 )
+        for number, shot in enumerate(shots, start=1):
+            if problem := seat_problem(shot.prompt):
+                raise ValueError(f"shot {number} {problem}")
         total = sum(s.duration_s for s in shots)
         # Models miscount: code evens out a small gap (`fit_durations`).
         if abs(total - rules.duration_s) > SHOT_SUM_SLACK_S:
@@ -532,9 +575,17 @@ class SlideProblem(BaseModel):
 
 
 FrameProblemKind = Literal[
-    "deformed_hands", "deformed_face", "deformed_body", "merged_people"
+    "deformed_hands",
+    "deformed_face",
+    "deformed_body",
+    "merged_people",
+    "wrong_seat",
+    "object_jumps",
+    "look_changes",
+    "wrong_place",
 ]
-"""What makes a video be made once more (ADR 0078): a body a viewer sees is broken."""
+"""What makes a shot be made once more: a body a viewer sees is broken (ADR 0078), or the
+scene's logic doesn't hold (ADR 0079)."""
 
 
 class FrameProblem(BaseModel):
@@ -545,6 +596,11 @@ class FrameProblem(BaseModel):
     frame: int = Field(ge=1, description="Which frame, counting from 1, in order.")
     kind: FrameProblemKind = Field(description="The kind of problem.")
     evidence: str = Field(min_length=1, description="What is wrong, as seen.")
+    fix: str = Field(
+        default="",
+        max_length=200,
+        description="What that shot must show instead, briefly.",
+    )
 
 
 class FrameCheck(BaseModel):
@@ -556,7 +612,7 @@ class FrameCheck(BaseModel):
         min_length=1, description="Per frame, in order: who is there, doing what."
     )
     problems: tuple[FrameProblem, ...] = Field(
-        default=(), description="Broken hands, faces or bodies, or merged people."
+        default=(), description="Broken bodies, or scene logic that doesn't hold."
     )
 
     @model_validator(mode="after")

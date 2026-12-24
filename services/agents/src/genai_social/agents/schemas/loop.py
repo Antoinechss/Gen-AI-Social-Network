@@ -260,6 +260,10 @@ class PostPlan(BaseModel):
         default="",
         description="The open question of your story it answers, copied exactly, or empty.",
     )
+    pays_off: str = Field(
+        default="",
+        description="How your due thread lands in it, in one line, or empty.",
+    )
     plays_turn: bool = Field(
         default=False,
         description="True if the next turn of your season happens in it.",
@@ -543,6 +547,11 @@ class GenerationSpec(BaseModel):
     portrait_of: str = Field(
         default="", description="Set by code: the look of the person this portrait is."
     )
+    retake: bool = Field(
+        default=False, description="Set by code: one shot made again, for its clip."
+    )
+    """A shot of a post video made again on its own, a few seconds long, to be spliced
+    into its clip (ADR 0079)."""
     voice: VoiceProfile | None = Field(
         default=None,
         description="Voice for narration; set together with narration_script.",

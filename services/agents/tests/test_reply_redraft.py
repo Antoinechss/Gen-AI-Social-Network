@@ -37,7 +37,7 @@ def test_a_third_reply_that_opens_the_same_way_is_drafted_again() -> None:
     comments = [human_comment(f"question {n}") for n in range(3)]
     batch = ReplyBatch(
         replies=tuple(
-            ReplyDraft(comment_id=c.comment_id, text=f"Ha, soup {word}.")
+            ReplyDraft(comment_id=c.comment_id, text=f"Ha, see you {word}.")
             for c, word in zip(comments, ("now", "later", "never"), strict=True)
         )
     )
@@ -49,7 +49,7 @@ def test_a_third_reply_that_opens_the_same_way_is_drafted_again() -> None:
     assert "Don't open with: ha" in fakes.llm.prompts(ReplyBatch)[1]
     # The second draft was no better: the reply stays, without its tired opening.
     assert [r.text for r in result.replies] == [
-        "Ha, soup now.",
-        "Ha, soup later.",
-        "Soup never.",
+        "Ha, see you now.",
+        "Ha, see you later.",
+        "See you never.",
     ]

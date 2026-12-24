@@ -82,6 +82,7 @@ from genai_social.agents.schemas.memory import (
     Ambition,
     Brief,
     BriefPerson,
+    BriefThread,
     CastDraft,
     ChapterDraft,
     LifeReview,
@@ -101,6 +102,15 @@ COMMENT_ID = re.compile(r"comment_id\W+([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{
 DOMAIN = re.compile(r"Allowed domains [^:]*: ([^,\s]+)")
 PAGE_URL = re.compile(r"<page url='([^']+)'>")
 REPLY_LIMIT = re.compile(r"at most (\d+)")
+
+
+CANNED_MONOLOGUE = (
+    "I wrote this canned monologue for the video, and it keeps going over every shot. "
+    "It says what happened today, then why it matters to me, and then what I want to do "
+    "next. It keeps talking until the last shot is done, because the voice has to run "
+    "to the very end of the clip."
+)
+"""Long enough to run to the end of a 25 s video (ADR 0079)."""
 
 
 def _daily_reflection(prompt: str) -> DailyReflection:
@@ -316,7 +326,7 @@ def _brief(prompt: str) -> Brief:
             BriefPerson(name=n, who="someone offline", standing="things are tense")
             for n in names
         ),
-        threads=(f"Whether the {tag} works out.",),
+        threads=(BriefThread(what=f"Whether the {tag} works out."),),
         last_posts=(f"Something happened at the {tag}.",),
     )
 
@@ -418,7 +428,7 @@ ANSWERS: dict[type[BaseModel], Callable[[str], BaseModel]] = {
     PostDraft: lambda prompt: PostDraft(
         caption="I wrote this canned final caption.",
         # A character's video must be spoken (see DraftText).
-        narration="Canned spoken line." if "It is required" in prompt else None,
+        narration=CANNED_MONOLOGUE if "It is required" in prompt else None,
     ),
     FactCheck: lambda _: FactCheck(
         claims=(

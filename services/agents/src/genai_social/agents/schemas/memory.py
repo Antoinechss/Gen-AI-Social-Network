@@ -360,6 +360,21 @@ class BriefPerson(BaseModel):
     )
 
 
+class BriefThread(BaseModel):
+    """Something still open in the genial's life (ADR 0080): it lands within a few posts,
+    unless it is kept open on purpose."""
+
+    model_config = ConfigDict(frozen=True)
+
+    what: str = Field(min_length=1, description="What is still open, in one line.")
+    posts: int = Field(
+        default=1, ge=1, description="How many of your posts it has been open in."
+    )
+    kept_open: bool = Field(
+        default=False, description="Whether you leave it open on purpose, for later."
+    )
+
+
 class Brief(BaseModel):
     """Where the genial's life stands, rebuilt after every post (ADR 0077): the only story
     a post is planned from."""
@@ -377,10 +392,10 @@ class Brief(BaseModel):
     people: tuple[BriefPerson, ...] = Field(
         default=(), max_length=BRIEF_PEOPLE, description="The people in your life now."
     )
-    threads: tuple[str, ...] = Field(
+    threads: tuple[BriefThread, ...] = Field(
         default=(),
         max_length=BRIEF_THREADS,
-        description="What is still open, one line each.",
+        description="What is still open, the oldest first.",
     )
     last_posts: tuple[str, ...] = Field(
         default=(),
@@ -396,6 +411,14 @@ class Brief(BaseModel):
         default="",
         description="What the turn your last post started still has to show; else empty.",
     )
+
+    @field_validator("threads", mode="before")
+    @classmethod
+    def _plain_threads(cls, value: Any) -> Any:
+        """A brief saved before ADR 0080 has its threads as plain lines."""
+        if isinstance(value, list | tuple):
+            return tuple({"what": v} if isinstance(v, str) else v for v in value)
+        return value
 
 
 class StoryState(BaseModel):

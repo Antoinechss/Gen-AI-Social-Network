@@ -173,7 +173,29 @@ NOTES = SourcedNotes(quotes=(SourceQuote(quote=QUOTE, url=PAGE_URL),))
 DRAFT = PostDraft(
     caption="I checked: lentils have about 9 grams of protein per 100 grams."
 )
-SPOKEN_LINE = "Lentils: about 9 grams of protein per 100 grams."
+SPOKEN_LINE = (
+    "Lentils: about 9 grams of protein per 100 grams. I had no idea, so I cooked a whole "
+    "pot tonight and weighed every portion on the kitchen scale. My friends laughed at me, "
+    "but the numbers held up every single time. Now I want to know what else I got wrong, "
+    "and you are going to help me find out."
+)
+"""A post video's monologue runs to the end (ADR 0079): 51 to 67 words."""
+
+
+FILLER = (
+    "I kept thinking about it all the way home, because everyone around me had an opinion and nobody agreed with anyone else.",
+    "Tomorrow I will try again, and this time I will be ready for whatever comes, so tell me what you would do.",
+    "It sounds small, but it changed how I see the whole week, and I am still laughing about it now.",
+)
+
+
+def monologue(start: str, at_least: int = 51) -> str:
+    """`start`, then whole sentences of filler until it runs to the end of a 25 s video
+    (ADR 0079: 51 to 67 words)."""
+    text, more = start, iter(FILLER)
+    while len(text.split()) < at_least:
+        text += " " + next(more)
+    return text
 
 
 def spoken(count: int) -> str:
