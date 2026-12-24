@@ -95,29 +95,20 @@ App briefs: [accounts](accounts-for-aesthetics.md), [vision](express-vision-for-
 
 ## 4. Where go-live-v2.md stands
 
-- **Not yet updated for popularity round 2** (#617, #620). Deploying today's `main` also brings
-  migration **0069** (adds `platform.agent_homes` and `platform.popularity_events`; drops nothing),
-  so `alembic current` will say `0069`, not the runbook's `0068`, and the rollback note's database
-  is 0069. The runbook needs a commit check for #620's migration and one step after the deploy
-  (free, no model; already in [spawn-go-live.md](../runbooks/spawn-go-live.md)):
-
-  ```sh
-  ./compose.sh run --rm tools python -m genai_social.places homes          # each genial's home city, nothing saved
-  ./compose.sh run --rm tools python -m genai_social.places homes --go     # save them
-  ```
-
-  No new setting and no new schedule: the news runs in the existing hourly popularity job.
-
-- It covers everything above up to #588, and checks for the commits it needs (`bdd7b79`,
-  `9e57e87`, `8114a26`, `b6f5b27`, `0f1438b`, `7b3c7f7`, `c10059e`, `dcf4c20`, `60afb51`) plus
-  migration 0068. #596 and #597 need no line: every newer `main` holds them.
-- **Six migrations,** 0063 to 0068. All add; none changes or drops. After the deploy, `alembic
-  current` says `0068`.
+- **Updated for popularity round 2** (#626): migration 0069 is the latest, step 1 checks for
+  #620 (`93c41ba` and the 0069 file), and step 5 has the free `places homes` / `homes --go` step and
+  a check of `GET /v0/explore/leaderboard/cities`. Section 8 is the 5-day lab (settings and admin
+  grants); Roll back is now section 9.
+- It covers everything above up to #620, and checks for the commits it needs (`bdd7b79`,
+  `9e57e87`, `8114a26`, `b6f5b27`, `0f1438b`, `7b3c7f7`, `c10059e`, `dcf4c20`, `60afb51`,
+  `93c41ba`) plus migrations 0068 and 0069. #596 and #597 need no line: every newer `main` holds them.
+- **Seven migrations,** 0063 to 0069. All add; none changes or drops. After the deploy, `alembic
+  current` says `0069`.
 - **Settings** (step 3): `API_VISION_BACKEND`, `MODERATION_TOKEN`, `COMPOSE_PROFILES` with
   `moderation`, `LEGAL_DOMAIN`, and the optional `GENAI_VISION_DAILY_CALLS` and
   `API_POPULARITY_ENABLED`.
 - **New schedule:** `platform-genial-requests`, created by the deploy's schedule sync.
-- **Rollback:** the database stays at 0068; pause `platform-genial-requests` on the old release.
+- **Rollback:** the database stays at 0069; pause `platform-genial-requests` on the old release.
 - **Gaps for the Engine session:** its intro still describes the engine of ADRs 0063–0069. Since
   then, improvised stories (ADR 0077, #581) and real clips (ADR 0078, #591) have merged, and
   there is an optional setting, `GENAI_STORY_MODE` (empty = `improvised`), that the settings
