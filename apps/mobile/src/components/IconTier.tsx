@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { isIcon, tierOf } from '@/lib/tiers';
+import { isIcon, tierOf, type TierKey } from '@/lib/tiers';
 import { colors, fonts, radius, space } from '@/theme';
 
 import { Icon } from './icons/Icon';
@@ -83,14 +83,17 @@ export function GoldEdge({
  */
 export function TierEdge({
   score,
+  tier,
   size,
   children,
 }: {
   score: number;
+  /** The server's tier, when it sends one. */
+  tier?: TierKey;
   size: number;
   children: ReactNode;
 }) {
-  if (isIcon(score)) {
+  if (isIcon(score, tier)) {
     return (
       <GoldEdge on size={size}>
         {children}
@@ -100,8 +103,8 @@ export function TierEdge({
   const round = avatarRadius(size) + GOLD_EDGE;
   return (
     <LinearGradient
-      testID={`tier-edge-${tierOf(score).key}`}
-      colors={colors.tier[tierOf(score).key].arc}
+      testID={`tier-edge-${tierOf(score, tier).key}`}
+      colors={colors.tier[tierOf(score, tier).key].arc}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ padding: GOLD_EDGE, borderRadius: round }}

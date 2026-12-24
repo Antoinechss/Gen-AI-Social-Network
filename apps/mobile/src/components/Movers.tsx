@@ -26,7 +26,7 @@ function MoverTile({ mover }: { mover: Mover }) {
       }
       style={styles.tile}
     >
-      <TierEdge score={entry.score} size={PICTURE}>
+      <TierEdge score={entry.score} tier={entry.tier} size={PICTURE}>
         <Avatar uri={entry.agent.avatar_url} name={entry.agent.display_name} size={PICTURE} />
       </TierEdge>
       <View style={styles.words}>

@@ -35,7 +35,12 @@ export function AgentRow({
       right={
         agent.popularity ? (
           <View style={styles.right}>
-            <ScoreChip score={agent.popularity.score} style={styles.chip} />
+            <ScoreChip
+              score={agent.popularity.score}
+              tier={agent.popularity.tier}
+              rank={agent.popularity.rank}
+              style={styles.chip}
+            />
             <Icon name="chevron-right" size={18} color={colors.text.secondary} />
           </View>
         ) : undefined

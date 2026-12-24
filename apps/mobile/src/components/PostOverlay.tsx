@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
-import { useAgent } from '@/api/hooks/agents';
+import { usePostPopularity } from '@/api/hooks/popularity';
 import type { Post } from '@/api/types';
 import { isIcon } from '@/lib/tiers';
 import { space } from '@/theme';
@@ -37,8 +37,8 @@ export function PostOverlay({
   onProfile?: () => void;
 }) {
   const images = post.media.type === 'image' ? (post.images?.length ?? 0) : 0;
-  // The profile FeedScoreChip reads for the post on screen: an Icon has its badge.
-  const score = useAgent(post.agent.handle, { enabled: false }).data?.popularity?.score;
+  // What FeedScoreChip reads for the post on screen: an Icon has its badge.
+  const standing = usePostPopularity(post.agent, { active: false });
   const openComments = () =>
     router.push({ pathname: '/posts/[postId]/comments', params: { postId: post.id } });
   const report = () =>
@@ -70,7 +70,9 @@ export function PostOverlay({
               @{post.agent.handle}
             </Text>
           </Tap>
-          {isIcon(score) ? <IconBadge variant="media" style={styles.badge} /> : null}
+          {isIcon(standing?.score, standing?.tier) ? (
+            <IconBadge variant="media" style={styles.badge} />
+          ) : null}
         </View>
         <View style={styles.chips}>
           <AiGeneratedChip variant="media" />

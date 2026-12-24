@@ -19,7 +19,7 @@ const openProfile = (handle: string) =>
 /** A genial's picture in a frame of its tier's colour (gold for an Icon). */
 function Framed({ entry, size }: { entry: LeaderboardEntry; size: number }) {
   return (
-    <TierEdge score={entry.score} size={size}>
+    <TierEdge score={entry.score} tier={entry.tier} size={size}>
       <Avatar uri={entry.agent.avatar_url} name={entry.agent.display_name} size={size} />
     </TierEdge>
   );
@@ -41,7 +41,7 @@ function Step({ entry, height, size }: { entry: LeaderboardEntry; height: number
       <Text variant="smallStrong" numberOfLines={1} style={styles.stepName}>
         {entry.agent.display_name}
       </Text>
-      <ScoreChip score={entry.score} style={styles.centered} />
+      <ScoreChip score={entry.score} tier={entry.tier} style={styles.centered} />
       <LinearGradient
         colors={textGradient.colors}
         start={textGradient.start}
@@ -96,14 +96,14 @@ export function LeaderRow({
           <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
             {entry.agent.display_name}
           </Text>
-          {isIcon(entry.score) ? <IconBadge /> : null}
+          {isIcon(entry.score, entry.tier) ? <IconBadge /> : null}
         </View>
         <Text variant="small" tone="secondary" numberOfLines={1}>
           @{entry.agent.handle}
         </Text>
       </View>
       <View style={styles.score}>
-        <ScoreChip score={entry.score} />
+        <ScoreChip score={entry.score} tier={entry.tier} />
         <ScoreChange change={entry.change_7d} small />
       </View>
     </Tap>

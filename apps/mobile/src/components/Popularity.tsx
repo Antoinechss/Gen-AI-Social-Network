@@ -124,7 +124,16 @@ function Ring({
 }
 
 /** The big ring of the profile, its number counting up in the middle, in its tier's colours. */
-export function ScoreRing({ score, size = 112 }: { score: number; size?: number }) {
+export function ScoreRing({
+  score,
+  tier,
+  size = 112,
+}: {
+  score: number;
+  /** The server's tier, when it sends one. */
+  tier?: TierKey;
+  size?: number;
+}) {
   const shown = useCountUp(score, !usePrefersReducedMotion());
   return (
     <View style={{ width: size, height: size }}>
@@ -132,7 +141,7 @@ export function ScoreRing({ score, size = 112 }: { score: number; size?: number 
         value={shown}
         size={size}
         stroke={Math.round(size / 11)}
-        tier={tierOf(score).key}
+        tier={tierOf(score, tier).key}
         glow
       />
       <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
@@ -175,8 +184,8 @@ export function ScoreChange({
 }
 
 /** "Popularity 62 out of 100, Star, number 12": what a chip says to VoiceOver. */
-export function chipLabel(score: number, rank?: number | null): string {
-  const tier = tierOf(score).name;
+export function chipLabel(score: number, rank?: number | null, server?: TierKey): string {
+  const tier = tierOf(score, server).name;
   return `Popularity ${score} out of 100, ${tier}${rank ? `, number ${rank}` : ''}`;
 }
 
@@ -186,22 +195,25 @@ export function chipLabel(score: number, rank?: number | null): string {
  */
 export function ScoreChip({
   score,
+  tier: server,
   rank,
   variant = 'default',
   style,
 }: {
   score: number;
+  /** The server's tier, when it sends one. */
+  tier?: TierKey;
   rank?: number | null;
   variant?: 'default' | 'media';
   style?: StyleProp<ViewStyle>;
 }) {
   const onMedia = variant === 'media';
-  const tier = tierOf(score).key;
+  const tier = tierOf(score, server).key;
   return (
     <View
       testID="score-chip"
       accessible
-      accessibilityLabel={chipLabel(score, rank)}
+      accessibilityLabel={chipLabel(score, rank, server)}
       style={[
         styles.chip,
         onMedia && styles.chipMedia,
@@ -233,8 +245,8 @@ export function ScoreChip({
 }
 
 /** The tier's name on a pill of its colour: "Star". */
-export function TierPill({ score }: { score: number }) {
-  const tier = tierOf(score);
+export function TierPill({ score, tier: server }: { score: number; tier?: TierKey }) {
+  const tier = tierOf(score, server);
   return (
     <View
       testID="tier-pill"
@@ -345,12 +357,14 @@ export function ScoreGraph({ series }: { series: PopularityPoint[] }) {
 export function PopularityCard({ agent }: { agent: AgentProfile }) {
   const now = agent.popularity;
   const history = usePopularity(agent.handle, { enabled: !!now });
-  const rank = useRank(agent.handle, { enabled: !!now });
+  // The server's rank (contract 0.34.0); from an older server, found in the leaderboard.
+  const found = useRank(agent.handle, { enabled: !!now && now.rank === undefined });
   if (!now) return null;
+  const rank = now.rank !== undefined ? now.rank : found;
   const series = history.data?.series ?? [];
   const change = changeText(now.change_7d);
-  const toNext = toNextText(now.score);
-  const tier = tierOf(now.score);
+  const toNext = toNextText(now.score, now.tier);
+  const tier = tierOf(now.score, now.tier);
   return (
     <View testID="popularity-card" style={styles.card}>
       <LinearGradient
@@ -373,7 +387,7 @@ export function PopularityCard({ agent }: { agent: AgentProfile }) {
           .join(', ')}
       >
         <View style={styles.ringColumn}>
-          <ScoreRing score={now.score} />
+          <ScoreRing score={now.score} tier={now.tier} />
           <View style={styles.under}>
             {rank ? (
               <Text testID="profile-rank" variant="smallStrong">
@@ -394,7 +408,7 @@ export function PopularityCard({ agent }: { agent: AgentProfile }) {
         <View style={styles.side}>
           <View style={styles.headingRow}>
             <Text variant="heading">Popularity</Text>
-            <TierPill score={now.score} />
+            <TierPill score={now.score} tier={now.tier} />
           </View>
           <ScoreChange change={now.change_7d} />
           <Text variant="caption" tone="secondary">
