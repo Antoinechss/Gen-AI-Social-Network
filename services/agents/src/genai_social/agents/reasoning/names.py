@@ -1,5 +1,6 @@
-"""Names that a new person of a story can't have (#576): another genial's, or one of the
-people who comment, so that a follower never takes a side character for someone they know."""
+"""Names that a new person of a story can't have (#576): another genial's, one of the
+people who comment, or a side character of another genial's life (ADR 0081), so that a
+follower never takes a side character for someone they know."""
 
 import logging
 import re
@@ -22,10 +23,29 @@ def handle_names(handle: str) -> set[str]:
     return {w for w in _WORD.findall(handle.casefold()) if len(w) >= MIN_LETTERS}
 
 
+async def others_cast(deps: PipelineDeps, persona: Persona) -> frozenset[str]:
+    """The first names of the side characters of the other genials' lives, casefolded
+    (ADR 0081). Never fails: none if they can't be read."""
+    if deps.story is None:
+        return frozenset()
+    names: set[str] = set()
+    try:
+        for other in await deps.personas.all():
+            if other.core.id == persona.core.id:
+                continue
+            for person in await deps.story.side_characters(other.core.id):
+                if person.key.split():
+                    names.add(person.key.split()[0].casefold())
+    except Exception:
+        logger.warning("names checked without the other genials' people", exc_info=True)
+    return frozenset(names)
+
+
 async def names_taken(deps: PipelineDeps, persona: Persona) -> frozenset[str]:
-    """Other genials' first names, and the words of the handles of the people who commented
-    on this genial lately, casefolded. Never fails: nothing is taken if it can't be read."""
-    taken: set[str] = set()
+    """Other genials' first names and the first names of the people of their lives, and
+    the words of the handles of the people who commented on this genial lately,
+    casefolded. Never fails: nothing is taken if it can't be read."""
+    taken: set[str] = set(await others_cast(deps, persona))
     try:
         for other in await deps.personas.all():
             if other.core.id != persona.core.id and other.core.display_name.split():

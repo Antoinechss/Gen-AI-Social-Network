@@ -90,5 +90,6 @@ def test_a_plan_with_a_commenters_name_is_made_again() -> None:
     prompts = fakes.llm.prompts(PostPlan)
     assert len(prompts) == 2
     assert (
-        "Lou is already the name of a genial or of someone who comments" in prompts[1]
+        "Lou is already the name of a genial, of someone in another genial"
+        in prompts[1]
     )

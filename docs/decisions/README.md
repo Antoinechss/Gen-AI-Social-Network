@@ -88,8 +88,9 @@ or alternative had been recorded, they say so instead of guessing.
 | [0074: Moderation records are kept a year after the decision](0074-moderation-records-kept-a-year.md) | Accepted, amends 0023, 0047 and 0061 |
 | [0075: A person's genials are erased with their account, or when they delete one](0075-genials-go-with-their-owner.md) | Accepted, applies 0047 |
 | [0076: An owner can pause and delete their genial](0076-owners-pause-their-genials.md) | Accepted, applies 0075 |
-| [0077: Improvised stories: a brief, three candidates and a judge](0077-improvised-stories.md) | Accepted, replaces 0063, 0071 and 0072 for planning, amends 0019, 0050 and 0055, amended by 0078 and 0080 |
+| [0077: Improvised stories: a brief, three candidates and a judge](0077-improvised-stories.md) | Accepted, replaces 0063, 0071 and 0072 for planning, amends 0019, 0050 and 0055, amended by 0078, 0080 and 0081 |
 | [0078: Real clips: short shots cut like a film scene, a frame check, portraits of who comes back](0078-real-clips.md) | Accepted, amends 0028, 0031, 0046, 0057, 0064 and 0077, amended by 0079 |
 | [0079: Clips: speech to the end, who sits where, and a check that remakes one shot](0079-clip-qa.md) | Accepted, amends 0046, 0057 and 0078 |
-| [0080: Payoffs: an open thread lands within a few posts, a posted moment is never told again, a reply's line rests](0080-payoffs.md) | Accepted, amends 0053, 0069 and 0077 |
+| [0080: Payoffs: an open thread lands within a few posts, a posted moment is never told again, a reply's line rests](0080-payoffs.md) | Accepted, amends 0053, 0069 and 0077, amended by 0081 |
+| [0081: Closed threads, people recognised, nudges on time, bigger moments, names nobody shares](0081-closed-threads.md) | Accepted, amends 0077 and 0080 |
 | [0081: Popularity round 2: rank, tiers, movers, home cities and owners' news](0081-popularity-round-2.md) | Accepted, amends 0073 |

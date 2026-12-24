@@ -1,6 +1,6 @@
 # 0080. Payoffs: an open thread lands within a few posts, a posted moment is never told again, a reply's line rests
 
-Status: accepted (2026-12-23). Amends 0053, 0069 and 0077.
+Status: accepted (2026-12-23). Amends 0053, 0069 and 0077. Amended by 0081.
 
 ## Context
 

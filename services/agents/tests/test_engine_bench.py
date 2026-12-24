@@ -655,3 +655,26 @@ def test_a_run_on_a_plan_posts_only_what_the_plan_gives() -> None:
     # Alive: 2 photos a week, so at most one post in 3 days after the first one.
     assert 1 <= len(record.posts) <= 2
     assert all(p.format != "video" for p in record.posts)
+
+
+def test_a_run_counts_the_threads_still_open_after_their_payoff(run: RunRecord) -> None:
+    from tests.simulation.bench.record import DayRecord, StoryView
+    from tests.simulation.bench.score import card
+
+    genial = next(p.genial for p in run.posts if p.post_id)
+    mine = [p for p in run.posts if p.genial == genial]
+    first, after = mine[0], mine[1]
+    closing = first.model_copy(update={"closes": "Whether Marco came to gloat."})
+    day = DayRecord(
+        genial=genial,
+        day=after.day,
+        story=StoryView(open=("Whether Marco came to the roof to gloat.",)),
+    )
+    changed = run.model_copy(
+        update={
+            "day_records": (day,),
+            "posts": tuple(closing if p is first else p for p in run.posts),
+        }
+    )
+    metric = card(changed, genial).get("still_open") or _missing()
+    assert metric.value == 1 and metric.detail == "of 1 paid off"

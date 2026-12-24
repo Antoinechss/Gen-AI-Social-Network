@@ -46,6 +46,10 @@ class CandidateMark(BaseModel):
         default=False,
         description="Whether it shows again a moment the posts before showed.",
     )
+    small: bool = Field(
+        default=False,
+        description="Whether it is a bet or test at a table, little at stake.",
+    )
     why: str = Field(default="", description="One line on the marks.")
 
 

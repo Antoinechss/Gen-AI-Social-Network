@@ -336,6 +336,9 @@ class PostNote(BaseModel):
     nudge: str = Field(
         default="", description="The owner's nudge it played, if any (ADR 0077)."
     )
+    closes: str = Field(
+        default="", description="The open thread it landed, if any (ADR 0081)."
+    )
 
 
 LOOKED_BACK = 8

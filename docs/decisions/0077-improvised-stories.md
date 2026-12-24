@@ -1,6 +1,6 @@
 # 0077. Improvised stories: a brief, three candidates and a judge
 
-Status: accepted (2026-12-23). Replaces 0063, 0071 and 0072 for planning; amends 0019, 0050 and 0055. Amended by 0080.
+Status: accepted (2026-12-23). Replaces 0063, 0071 and 0072 for planning; amends 0019, 0050 and 0055. Amended by 0080 and 0081.
 
 ## Context
 

@@ -7,9 +7,11 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
+from genai_social.agents.reasoning.brief import same_thread
 from genai_social.agents.reasoning.improvise import PICK_STEP
 from genai_social.agents.reasoning.repetition import _of
 from genai_social.agents.reasoning.reply_checks import JOKE_DAYS, came_back
@@ -366,6 +368,7 @@ def card(record: RunRecord, genial: str | None) -> Card:
     people = [c for c in record.comments if not c.by_genial and c.genial in handles]
     landed = [p for p in posts if p.pays_off]
     most_open, longest_open = open_threads(record, handles)
+    closed, reopened = still_open(record, handles)
     picks, retelling, kept_retelling = retold(record, handles)
     again = lines_again(record, handles)
     answered = {c.parent_id for c in record.comments if c.by_genial and c.parent_id}
@@ -453,6 +456,13 @@ def card(record: RunRecord, genial: str | None) -> Card:
             "higher",
             f"{len(landed)} of {len(posts)}" if posts else "",
         ),
+        Metric(
+            "still_open",
+            "Threads still open after their payoff",
+            reopened,
+            "lower",
+            detail=f"of {closed} paid off",
+        ),
         Metric("open_most", "Threads open at once, most", most_open, "lower"),
         Metric(
             "open_longest",
@@ -539,6 +549,28 @@ def open_threads(record: RunRecord, handles: Sequence[str]) -> tuple[int, int]:
     most = max((len(s.open) for s in stories), default=0)
     longest = max((n for s in stories for n in s.open_posts), default=0)
     return most, longest
+
+
+def still_open(record: RunRecord, handles: Sequence[str]) -> tuple[int, int]:
+    """(threads paid off, followed by another post; of them, those the brief of that next
+    post still had open, in any words) (ADR 0081)."""
+    briefs = {
+        (d.genial, d.day): d.story.open
+        for d in record.day_records
+        if d.genial in handles and d.story
+    }
+    closed = reopened = 0
+    for handle in handles:
+        posts = [p for p in record.posts if p.genial == handle]
+        for post, after in pairwise(posts):
+            if not post.closes:
+                continue
+            closed += 1
+            if any(
+                same_thread(t, post.closes) for t in briefs.get((handle, after.day), ())
+            ):
+                reopened += 1
+    return closed, reopened
 
 
 _KEPT = re.compile(r"kept (\d+) \((.*?)\);")
