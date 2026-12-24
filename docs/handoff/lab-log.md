@@ -65,3 +65,10 @@ Server on `8cdf61a` (go-live v2).
   its message, which can quote the request. Keeping the names of the fields it refused (such as
   `voice_url`) would have said why `create-voice` refused Capucine's clip.
 - **Two ADRs are numbered 0081** (closed threads, popularity round 2).
+- **Re-mix an intro that went out without music** (Yanis's, lab fix 4): the intro under review
+  was already sent to the review queue with its video, and a published one is a post. Running
+  the intro phase again stops at "the intro is made already", and a rejection makes a new,
+  paid video. A free re-mix needs an owner's tool that mixes the stored video again
+  (`spawn/redo_intro.py` finds it), encodes it and replaces the video of the post under review
+  (or the published one). Until then, `python -m genai_social.music preview` lets the owner hear
+  the new mix without changing anything.
