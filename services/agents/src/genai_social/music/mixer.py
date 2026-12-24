@@ -72,6 +72,10 @@ class MixReport:
     """Bank mixes: where in the track the video's first frame plays."""
     cut_s: float | None = None
     """Bank mixes: the cut where a strong beat lands (None: no spoken part, or no cut after it)."""
+    bed_below_voice_db: float | None = None
+    """Bank mixes: how far under the voice's median the music is while it speaks."""
+    dips: int = 0
+    """Bank mixes: the short stretches where the music dips further, under a soft voice."""
 
     def failures(self) -> list[str]:
         return [

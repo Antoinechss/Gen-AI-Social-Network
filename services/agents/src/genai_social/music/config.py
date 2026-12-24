@@ -86,6 +86,12 @@ class BankMix(_Strict):
     true_peak_db: float
     open_lufs: float
     duck_below_voice_db: float = Field(gt=0)
+    duck_floor_below_voice_db: float = Field(gt=0)
+    """The music under speech is never set further than this under the voice: it stays heard."""
+    dip_max_db: float = Field(ge=0)
+    """Where the voice is soft, the music dips this much more at most."""
+    margin_db: float = Field(ge=0)
+    """What the planned duck keeps to spare over each of the QA's limits."""
     duck_lowpass_hz: int = Field(gt=0)
     duck_down_s: float = Field(gt=0)
     duck_up_s: float = Field(gt=0)
@@ -99,6 +105,12 @@ class BankMix(_Strict):
     """What a mix the QA refused is mixed again with, in turn: dB more under the voice."""
     end_margin_s: float = Field(ge=0)
     cut_snap_s: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _floor_under_recipe(self) -> "BankMix":
+        if self.duck_floor_below_voice_db < self.duck_below_voice_db:
+            raise ValueError("duck_floor_below_voice_db is above duck_below_voice_db")
+        return self
 
 
 class BankQa(_Strict):

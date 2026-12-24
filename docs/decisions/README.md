@@ -68,7 +68,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0054: A genial is a person, not a caricature](0054-no-caricatures.md) | Accepted, amends 0036 and 0053 |
 | [0055: A genial lives a life, not a pattern](0055-a-life-not-a-pattern.md) | Accepted, amends 0031, 0032, 0050 and 0053, amended by 0063 and 0077 |
 | [0056: The last engine fixes](0056-the-last-engine-fixes.md) | Accepted, amends 0050, 0053 and 0054, amended by 0063 |
-| [0057: Real music from a bank, and lighter videos](0057-real-music-and-lighter-videos.md) | Accepted, amends 0046; amended 2026-12-18 (energy, tracks without a beat), amended by 0078 and 0079 |
+| [0057: Real music from a bank, and lighter videos](0057-real-music-and-lighter-videos.md) | Accepted, amends 0046; amended 2026-12-18 (energy, tracks without a beat), amended by 0078, 0079 and 0083 |
 | [0058: Ready for the 5-day test](0058-ready-for-the-five-day-test.md) | Accepted, amends 0021 and 0043 |
 | [0059: Prompt caching of the genial's fixed prompt](0059-prompt-caching.md) | Accepted, amends 0011 |
 | [0060: Confirmed emails and account recovery](0060-confirmed-emails-and-account-recovery.md) | Accepted, amends 0048 |
@@ -95,3 +95,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0081: Closed threads, people recognised, nudges on time, bigger moments, names nobody shares](0081-closed-threads.md) | Accepted, amends 0077 and 0080 |
 | [0081: Popularity round 2: rank, tiers, movers, home cities and owners' news](0081-popularity-round-2.md) | Accepted, amends 0073 |
 | [0082: Voice clips last 10 s, and their line is checked before the clip is paid for](0082-ten-second-voice-clips.md) | Accepted, amends 0051 |
+| [0083: The music ducks as deep as its QA needs, and opens at the QA's level](0083-music-ducks-as-deep-as-its-qa-needs.md) | Accepted, amends 0057 |
