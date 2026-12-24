@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 
 import { ApiError } from '@/api/errors';
 import { useChangePassword } from '@/api/hooks/account';
-import { Button, Text, TextField } from '@/components/ui';
+import { Button, PasswordField, Text } from '@/components/ui';
 import { accountErrorMessage, WRONG_PASSWORD } from '@/lib/emailCopy';
 import { isChoosablePassword, PASSWORD_RULE } from '@/lib/password';
 import { space } from '@/theme';
@@ -33,10 +33,9 @@ export function ChangePasswordForm() {
     <View style={styles.form}>
       <Text tone="secondary">You stay signed in here. Your other devices are signed out.</Text>
       <View style={styles.field}>
-        <TextField
+        <PasswordField
           placeholder="Current password"
           accessibilityLabel="Current password"
-          secureTextEntry
           autoComplete="current-password"
           textContentType="password"
           value={current}
@@ -52,10 +51,9 @@ export function ChangePasswordForm() {
         ) : null}
       </View>
       <View style={styles.field}>
-        <TextField
+        <PasswordField
           placeholder="New password"
           accessibilityLabel="New password"
-          secureTextEntry
           autoComplete="new-password"
           textContentType="newPassword"
           value={next}

@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { ApiError } from '@/api/errors';
 import { useChangeEmail } from '@/api/hooks/account';
 import { selectUser, useAuthStore } from '@/auth/store';
-import { Button, Text, TextField } from '@/components/ui';
+import { Button, PasswordField, Text, TextField } from '@/components/ui';
 import { accountErrorMessage, WRONG_PASSWORD } from '@/lib/emailCopy';
 import { savePendingEmail } from '@/lib/pendingEmail';
 import { space } from '@/theme';
@@ -61,10 +61,9 @@ export function ChangeEmailForm() {
         }}
       />
       <View style={styles.field}>
-        <TextField
+        <PasswordField
           placeholder="Your password"
           accessibilityLabel="Password"
-          secureTextEntry
           autoComplete="current-password"
           textContentType="password"
           value={password}
