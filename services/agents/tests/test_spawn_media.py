@@ -401,3 +401,41 @@ def test_a_fal_call_above_the_cap_is_refused_before_anything_is_sent(
     paid.generate(image_spec())
     assert len(paid.provider.submits) == 1
     assert gate.calls == 1 and gate.total_usd == Decimal("0.03")
+
+
+def test_cartoon_frames_pass_every_frames_method_through() -> None:
+    """ADR 0079's sound check and splice reach ffmpeg through the cartoon wrapper (#630)."""
+    import asyncio
+    import inspect
+
+    from genai_social.media.frames import Frames
+    from genai_social.spawn.frames import CartoonFrames
+
+    wanted = {
+        name
+        for name, _ in inspect.getmembers(Frames, inspect.isfunction)
+        if not name.startswith("_")
+    }
+    missing = {name for name in wanted if not hasattr(CartoonFrames, name)}
+    assert not missing, f"CartoonFrames lacks {sorted(missing)}"
+
+    class Inner:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        async def silences(
+            self, video: Path, noise_db: float, min_s: float
+        ) -> tuple[tuple[float, float], ...]:
+            self.calls.append("silences")
+            return ((1.0, 2.0),)
+
+        async def splice(
+            self, video: Path, part: Path, start_s: float, end_s: float, out: Path
+        ) -> None:
+            self.calls.append("splice")
+
+    inner = Inner()
+    frames = CartoonFrames(inner)  # type: ignore[arg-type]
+    assert asyncio.run(frames.silences(Path("v"), -35, 0.8)) == ((1.0, 2.0),)
+    asyncio.run(frames.splice(Path("v"), Path("p"), 1, 2, Path("o")))
+    assert inner.calls == ["silences", "splice"]
