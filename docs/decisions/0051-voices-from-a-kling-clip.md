@@ -1,7 +1,8 @@
 # 0051: A new genial's voice comes from a Kling clip of it speaking
 
 - **Status:** Accepted (the owner's decision of 2026-12-17); amends
-  [0036](0036-eleven-v3-voices.md) and [0039](0039-spawner-pick-is-voice-approval.md)
+  [0036](0036-eleven-v3-voices.md) and [0039](0039-spawner-pick-is-voice-approval.md). Amended by
+  [0082](0082-ten-second-voice-clips.md): 10 s clips, 24 to 30 words, a 6 s keep rule, a cap of 9.50
 - **Date:** 2026-12-17
 
 ## Context

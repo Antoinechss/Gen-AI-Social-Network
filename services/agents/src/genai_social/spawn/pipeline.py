@@ -58,6 +58,7 @@ from genai_social.spawn.script import write_monologue
 from genai_social.spawn.speech import extract_speech
 from genai_social.spawn.style import StyleStep, Subject
 from genai_social.spawn.voice_line import (
+    clip_line_fits,
     names_accent,
     write_clip_line,
     write_line,
@@ -608,10 +609,17 @@ class Spawner:
             return run  # made already
         self._paying(run, "voices")
         try:
+            if run.voice_text and not clip_line_fits(run.voice_text, self.config.voice):
+                # Written under an older range (the 6 s clips): it can't give a clip
+                # that can be kept, so it is written again before a clip is paid for.
+                logger.warning("the run's clip line doesn't fit: it is written again")
+                run.voice_text = ""
             if not run.voice_text:
                 run.voice_text = await write_clip_line(
                     self.llm, run.persona, run.form, self.config.voice
                 )
+            if not clip_line_fits(run.voice_text, self.config.voice):
+                raise StepError("the clip's line can't give enough speech")
             await self._settle(
                 run
             )  # the line and the attempt, before the video is paid

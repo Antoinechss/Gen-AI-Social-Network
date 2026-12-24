@@ -14,6 +14,7 @@ from genai_social.media.config import ProviderConfig, load_media_config
 from genai_social.settings import Settings
 from genai_social.spawn.config import SpawnConfig
 from genai_social.spawn.run import SpawnRun
+from genai_social.spawn.voice_line import clip_line_fits
 
 PAYING = ("new", "looks", "angles", "voices", "intro")
 LLM_INPUT_TOKENS = 8000
@@ -133,7 +134,11 @@ def estimate(
         )
         lines += _checked(models, prices, from_reference, count, real_llm, "angle")
     elif command == "voices" and _clip(run, settings):
-        if real_llm and (run is None or not run.voice_text):
+        if real_llm and (
+            run is None
+            or not run.voice_text
+            or not clip_line_fits(run.voice_text, config.voice)
+        ):
             lines.append(
                 models("SpawnVoiceLine", "cheap", "write the line the clip says")
             )

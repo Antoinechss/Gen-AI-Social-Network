@@ -121,7 +121,7 @@ names. Leave anything not listed as it is. Keep a copy of the file in your passw
 | `GENAI_STYLE_LORA_URL` | The weights' address: `lora_url` in `lora.json`, in the folder of the training run on your Mac (`.style-runs/20261213-084713-lora/`, in the style worktree). Never written anywhere else: fal's CDN is public and so is this repository. See the check below. |
 | `API_S3_ACCESS_KEY_ID`, `API_S3_SECRET_ACCESS_KEY` | A second R2 token, **Object Read only**, limited to `genial-media-private` ([media.md](media.md#cloudflare-r2), step 5; ADR 0041). Never the agents' key. The secret is shown once. |
 | `GENAI_SPAWN_DAILY_USD` | The spawn pool a day, in USD, apart from the agents' budgets. Empty means **30**. Suggestion for the first days: 10 (about three spawns). |
-| `GENAI_SPAWN_CAP_USD` | The most one spawn may cost. Empty means **7.50** (ADR 0051: a spawn may make 3 voice clips). |
+| `GENAI_SPAWN_CAP_USD` | The most one spawn may cost. Empty means **9.50** (ADR 0051 and 0082: a spawn may make 3 voice clips of 10 s). |
 | `GENAI_SPAWN_VOICE` | `elevenlabs` (empty) or `kling`: the voice from a clip of the genial. `kling` only once the app has that screen. |
 | `GENAI_SPAWN_HOLD_USD` | Kept in the pool when a person picks, so that a picked spawn never fails on a cap. Empty means **3.10**: the worst case of the finish and the intro with a voice from a clip (ADR 0051), the intro's music track included (USD 0.15, ADR 0046). |
 | `GENAI_SPAWN_REMAKE_USD` | What a rejected intro's one free remake adds. Empty means **2.5**. The hard total of one spawn is the cap plus this. |
@@ -478,7 +478,7 @@ number of calls and the estimate. From the plan (section 6), at fal's listed pri
 moderation 0.0002 + persona 0.0011 + 3 LoRA looks 0.105 (+3 redraws 0.105) + about 6 checks 0.12 +
 eleven-v3 0.0204 (+ top-up 0.0204 + Qwen 0.0367) + 3 angles 0.105 (+3 redraws 0.105) + about 6 checks
 0.12 + `create-voice` 0.007 + plan 0.003 + Kling 15 s 2.355 + intro check 0.02. **Expected about USD
-2.6, worst about USD 3.1.** The ledger's own hold for one spawn is `GENAI_SPAWN_CAP_USD` (7.50), plus
+2.6, worst about USD 3.1.** The ledger's own hold for one spawn is `GENAI_SPAWN_CAP_USD` (9.50), plus
 2.5 if you reject the intro once. With music on, add the intro's track (USD 0.15, MiniMax Music 2.6): expected about USD 2.75, and the pool's hold is 2.75.
 
 With your own account in the new app:
