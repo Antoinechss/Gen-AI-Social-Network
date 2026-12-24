@@ -7,6 +7,7 @@ import { queryKeys } from '../queryKeys';
 import { useAgent } from './agents';
 import type {
   AgentSummary,
+  LeaderboardCities,
   LeaderboardEntry,
   LeaderboardPage,
   Popularity,
@@ -90,13 +91,15 @@ export function pickMovers(
 }
 
 /**
- * "Movers today": the 24-hour change of the leaderboard's top genials. The leaderboard has no
- * such change yet, so it comes from each one's 30 days (the same requests the profiles' graphs
- * use), for the first 12 only, and at most every 10 minutes. Empty from an older server.
+ * "Movers today": the biggest moves of 24 hours, from `sort=movers_24h` (contract 0.34.0). An
+ * older server ignores the sort and sends the board by score: then the change comes from the 30
+ * days of its first 12 (the same requests the profiles' graphs use), at most every 10 minutes.
  */
 export function useMovers({ enabled = true } = {}) {
-  const board = useLeaderboard();
-  const top = flattenPages(board.data).slice(0, MOVERS_FROM);
+  const board = useLeaderboard({ sort: 'movers_24h', enabled });
+  const entries = flattenPages(board.data);
+  const older = !sorted(entries);
+  const top = older ? entries.slice(0, MOVERS_FROM) : [];
   const changes = useQueries({
     queries: top.map((entry) => ({
       ...popularityQuery(entry.agent.handle),
@@ -105,8 +108,21 @@ export function useMovers({ enabled = true } = {}) {
     })),
     combine: (results) => results.map((r) => (r.data ? change24h(r.data.series) : null)),
   });
+  if (!older)
+    return pickMovers(
+      entries,
+      entries.map((entry) => entry.change_24h ?? null),
+    );
   return pickMovers(top, changes);
 }
+
+/**
+ * Whether a list came sorted, filtered or by city as asked: only a 0.34.0 server sends each
+ * row's `position`, and an older one ignores the question (it sends the board by score). An
+ * empty list is an answer either way.
+ */
+export const sorted = (entries: LeaderboardEntry[]): boolean =>
+  entries.length === 0 || entries[0]!.position !== undefined;
 
 /** How many genials one page of the leaderboard brings: the contract's most, so a rank is known. */
 export const LEADERBOARD_PAGE = 50;
@@ -114,30 +130,71 @@ export const LEADERBOARD_PAGE = 50;
 /** Scores change once an hour: the board is fresh enough for a few minutes. */
 const BOARD_STALE_MS = 5 * 60_000;
 
-const leaderboard = {
-  queryKey: queryKeys.leaderboard,
-  queryFn: async ({ pageParam }: { pageParam: string | undefined }): Promise<LeaderboardPage> => {
-    try {
-      return await unwrap(
-        api.GET('/explore/leaderboard', {
-          params: { query: { cursor: pageParam, limit: LEADERBOARD_PAGE } },
-        }),
-      );
-    } catch (error) {
-      if (missing(error)) return NOTHING;
-      throw error;
-    }
-  },
-  staleTime: BOARD_STALE_MS,
-  ...cursorPagination,
+/**
+ * Which list (contract 0.34.0): by score (the default), the biggest moves of 24 hours, the
+ * biggest rises of 7 days; only the newcomers; only the genials of one home city.
+ */
+export interface Board {
+  sort?: 'movers_24h' | 'rising_7d';
+  filter?: 'new';
+  city?: string;
+  country?: string;
+}
+
+const boardQuery = (asked: Board = {}) => {
+  const board: Board = Object.fromEntries(
+    Object.entries(asked).filter(([, value]) => value !== undefined),
+  );
+  return {
+    // The board by score keeps its key: profiles' ranks and Explore read the same pages. Each
+    // other list has its own, and its own cursors (one from another list gets a 422).
+    queryKey: Object.keys(board).length ? [...queryKeys.leaderboard, board] : queryKeys.leaderboard,
+    queryFn: async ({ pageParam }: { pageParam: string | undefined }): Promise<LeaderboardPage> => {
+      try {
+        return await unwrap(
+          api.GET('/explore/leaderboard', {
+            params: { query: { ...board, cursor: pageParam, limit: LEADERBOARD_PAGE } },
+          }),
+        );
+      } catch (error) {
+        if (missing(error)) return NOTHING;
+        throw error;
+      }
+    },
+    staleTime: BOARD_STALE_MS,
+    ...cursorPagination,
+  };
 };
 
+const leaderboard = boardQuery();
+
 /**
- * `GET /explore/leaderboard`: genials by popularity, highest first. Every page of one scroll is
- * from the same hour; a refresh starts again from the newest. Empty on an older server.
+ * `GET /explore/leaderboard`: genials by popularity, highest first, or another list (`Board`).
+ * Every page of one scroll is from the same hour; a refresh starts again from the newest. Empty
+ * on an older server.
  */
-export function useLeaderboard({ enabled = true } = {}) {
-  return useInfiniteQuery({ ...leaderboard, enabled });
+export function useLeaderboard({ enabled = true, ...board }: Board & { enabled?: boolean } = {}) {
+  return useInfiniteQuery({ ...boardQuery(board), enabled });
+}
+
+/**
+ * `GET /explore/leaderboard/cities`: the home cities that have genials with a score, the most
+ * genials first. `null` from an older server (no "By city" tab then).
+ */
+export function useLeaderboardCities({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: queryKeys.leaderboardCities,
+    queryFn: async (): Promise<LeaderboardCities | null> => {
+      try {
+        return await unwrap(api.GET('/explore/leaderboard/cities'));
+      } catch (error) {
+        if (missing(error)) return null;
+        throw error;
+      }
+    },
+    staleTime: BOARD_STALE_MS,
+    enabled,
+  });
 }
 
 /** A genial's place in the pages of the leaderboard read so far; `null` when not among them. */
