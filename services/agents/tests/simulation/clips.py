@@ -312,7 +312,7 @@ async def run(args: argparse.Namespace) -> None:
         : args.make
     ]
     for name, spec in made:
-        token = WORK_KEY.set(f"clips/{name}")
+        token = WORK_KEY.set(f"clips/{name}{args.suffix}")
         try:
             styled = styled_video(spec, style)
             uri = await client.generate(styled, persona=persona, step="Generate")
