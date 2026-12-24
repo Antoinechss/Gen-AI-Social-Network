@@ -15,6 +15,7 @@ from genai_social.agents.reasoning.added_prompt import added_prompt
 from genai_social.agents.reasoning.character import caption_problems, named_traits
 from genai_social.agents.reasoning.claims import check_claims
 from genai_social.agents.reasoning.context import (
+    MEDIA_ROUND_PARTS,
     Drop,
     PipelineContext,
     Rewind,
@@ -98,7 +99,7 @@ PERSON_FRAMINGS = (
     "a reflection in a window, mirror or puddle",
 )
 PHOTO_PATTERNS = (
-    (False,),
+    (True,),
     (True,),
     (False, True, False),
     (True, False, False),
@@ -110,7 +111,8 @@ PHOTO_PATTERNS = (
 )
 """How many images a photo post has, and whether the character is in each: one image in
 about 2 posts of 9, else 3 or 4 (a carousel). Every start of each has at least half of
-its images without the character, and the cover can be a scene."""
+its images without the character, and the cover can be a scene. Every pattern has the
+character in one image at least: a post never goes out without the genial (lab, 2026-12-24)."""
 RAW_LOOK = (
     "Raw phone-camera look: handheld, natural or mixed light, imperfect exposure, "
     "slight blur, mild grain, unretouched skin, no colour grading, candid and never "
@@ -693,7 +695,8 @@ class WriteSpec(DepsStep):
             "food, views and everyday moments, not only the character. In order "
             f"(the cover can be a scene): {images}. An image with nobody in it is made "
             "without the character's look or photos, so its prompt describes only the "
-            "place or thing and never a person. Give each image an alt_text of one "
+            "place or thing and never a person. "
+            f"{PROPS_WITHOUT_TEXT} Give each image an alt_text of one "
             "sentence that only says what is visible, with no fact, name or claim of "
             "its own."
         )
@@ -797,6 +800,15 @@ class WriteSpec(DepsStep):
         return GenerationSpec.model_validate(fields)
 
 
+PROPS_WITHOUT_TEXT = (
+    "No image shows a prop that carries writing, which the image check refuses: a screen "
+    "is seen from behind or switched off, a laptop has a plain lid with no logo, and there "
+    "is no paper, note, sticky note, menu, price tag, sign or slide with writing. Tell the "
+    "story with faces, gestures and people instead."
+)
+"""Salomé's post of 2026-12-24 lost 2 of its 3 images to a laptop's screen, an Apple-like lid
+and a sticky note with prices."""
+
 INVENTED_PEOPLE = (
     "Everyone in the post is an invented character of the genial's story, unless they are "
     "a real public figure: naming them, their job, their workplace or their troubles is "
@@ -886,7 +898,10 @@ def _cover_rule(spec: GenerationSpec) -> str:
         "The images of a photo post are read together, and some have nobody in them on "
         "purpose, the cover included. That is never a problem, nor is a negative prompt "
         "that keeps people out of such an image, as long as another image (or, with one "
-        "image only, the caption) carries the hook.\n"
+        "image only, the caption) carries the hook. An image whose prompt shows a prop "
+        "that would carry writing (a screen facing the camera, a laptop's lid with a logo, "
+        "a paper, note, menu, price tag, sign or slide with writing) is serious: the image "
+        "check refuses it. Choose respec and say which image.\n"
     )
 
 
@@ -1027,8 +1042,10 @@ class MediaCritique(DepsStep):
     """Check the generated media, only if it can really be seen. A video is never
     regenerated or dropped: its findings are notes for the admin, who reviews every
     post (ADR 0028). In a photo post, an image with a blocking problem is made once
-    more (images cost cents) and dropped if it fails again; the post goes to review
-    with the rest, at least one (ADR 0032)."""
+    more (images cost cents), told what to avoid, and dropped if it fails again; the post
+    goes to review with the rest (ADR 0032), but only with an image of the genial: with
+    none left, this post is given up and another one planned (a retry of the run, within
+    its retries and its budget, with media of its own: `media_round`)."""
 
     async def run(self, ctx: PipelineContext) -> PipelineContext:
         spec = need(ctx.spec, "spec")
@@ -1056,10 +1073,30 @@ class MediaCritique(DepsStep):
         if critique.issues:
             logger.info("media critique left %d notes", len(critique.issues))
         failing = inspection.failing()
+        if photos and not any(person for _, person in self._slides(spec)):
+            raise self._another_post(ctx, "the post has no image of the genial")
         if not (photos and failing and slides):
             return ctx.model_copy(update={"media_critique": critique})
         return await self._second_tries(
             ctx, inspection, failing, images, references, slides
+        )
+
+    @staticmethod
+    def _another_post(ctx: PipelineContext, why: str) -> Rewind:
+        """Give this post up and plan another, whose media are new jobs (never this one's)."""
+        return Rewind(
+            "Plan",
+            f"{why}: plan another post, whose images show the genial without any screen, "
+            "paper or sign with writing",
+            ctx.model_copy(
+                update={
+                    "media_round": ctx.media_round + 1,
+                    "media_uri": None,
+                    "more_media_uris": (),
+                    "media_critique": None,
+                    "frame_notes": (),
+                }
+            ),
         )
 
     @staticmethod
@@ -1082,7 +1119,6 @@ class MediaCritique(DepsStep):
         alts = [spec.alt_text, *(s.alt_text for s in spec.more_slides)]
         notes: list[str] = []
         dropped: list[int] = []
-        unresolved: dict[int, list[str]] = {}
         for number, problems in failing.items():
             index = number - 1
             kinds = tuple(dict.fromkeys(p.kind for p in problems))
@@ -1095,7 +1131,7 @@ class MediaCritique(DepsStep):
                     ),
                     persona=ctx.persona,
                     step=self.name,
-                    part=REGENERATED_PART + index,
+                    part=ctx.media_round * MEDIA_ROUND_PARTS + REGENERATED_PART + index,
                 )
                 seen = await self.deps.media.preview(again)
                 second = (
@@ -1120,11 +1156,11 @@ class MediaCritique(DepsStep):
                 dropped.append(index)
                 notes.append(f"image {number} failed twice and was dropped ({why})")
         keep = [i for i in range(len(uris)) if i not in dropped]
-        if not keep:  # a post keeps at least one: the admin sees what is wrong
-            keep = [0]
-            unresolved[0] = ["every image failed twice: the cover is kept for review"]
-            notes[:] = [n for n in notes if not n.startswith("image 1 failed")]
-            notes.append("every image failed twice: the cover is kept for review")
+        if not any(slides[i][1] for i in keep):
+            # Salomé's post of 2026-12-24 went to review with only its scenery.
+            raise self._another_post(
+                ctx, "no image of the genial passed the check: " + "; ".join(notes)
+            )
         return ctx.model_copy(
             update={
                 "media_uri": uris[keep[0]],
@@ -1144,17 +1180,17 @@ class MediaCritique(DepsStep):
                         ),
                     }
                 ),
-                "media_critique": self._final(inspection, notes, bool(unresolved)),
+                "media_critique": self._final(inspection, notes),
             }
         )
 
     @staticmethod
     def _final(
-        inspection: drafting.MediaInspection, notes: list[str], blocked: bool
+        inspection: drafting.MediaInspection, notes: list[str]
     ) -> drafting.MediaCritique:
         """What the admin reads: the safety checks as they were, and what was done."""
         base = inspection.model_copy(update={"problems": ()}).critique
-        passed = base.passed and not blocked
+        passed = base.passed
         return drafting.MediaCritique(
             passed=passed,
             quality=base.quality,

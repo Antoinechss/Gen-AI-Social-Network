@@ -1,6 +1,6 @@
 # 0032: Photo posts of scenes, a raw look, and one second try for an image
 
-Status: Accepted. Amends 0028 and 0029 (the media critique), 0019 (planning and canon).
+Status: Accepted. Amends 0028 and 0029 (the media critique), 0019 (planning and canon). Amended by [0084](0084-a-photo-post-always-shows-the-genial.md) (a post always shows the genial).
 
 ## Context
 

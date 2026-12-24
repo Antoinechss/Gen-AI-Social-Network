@@ -457,6 +457,28 @@ def test_a_lora_image_has_the_seed_of_its_work(tmp_path: Path) -> None:
     assert all(isinstance(seed, int) and 0 <= seed < 2**31 for seed in seeds)
 
 
+def test_a_posts_images_and_their_second_tries_each_have_a_seed(tmp_path: Path) -> None:
+    """A post's images share their activity's work key: each job has its own seed, or a
+    second try of the same prompt brings back the same picture."""
+    made = Lab(
+        tmp_path,
+        fal_provider(result=[IMAGE_ANSWER] * 3, files=[PNG] * 3),
+        (LORA,),
+    )
+    token = WORK_KEY.set("run/post/activity")
+    try:
+        for part in (0, 1, 11):
+            run(
+                made.client.generate(
+                    image_spec(), persona=made.persona, step="Generate", part=part
+                )
+            )
+    finally:
+        WORK_KEY.reset(token)
+    seeds = [(submit.body or {})["seed"] for submit in made.provider.submits]
+    assert len(seeds) == 3 and len(set(seeds)) == 3
+
+
 def test_new_looks_are_drawn_with_new_seeds_from_the_same_prompts(
     tmp_path: Path,
 ) -> None:

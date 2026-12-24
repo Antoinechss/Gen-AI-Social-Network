@@ -134,7 +134,9 @@ def test_an_image_with_a_blocking_problem_is_made_again_once_and_kept_if_it_pass
 
     assert len(fakes.media.specs) == 4  # the second try of image 2
     again = fakes.media.specs[3]
-    assert again.prompt.split("\n")[0] == "the market stall"
+    assert again.prompt.split("\n")[0] == (
+        "the market stall. A natural body in a natural, possible pose."
+    )  # what it must be, said in its prompt too
     assert "deformed anatomy" in again.negative_prompt
     assert fakes.media.paid_by[3][1] == "MediaCritique"  # its cost has its own step
     [request] = fakes.platform.submitted
@@ -151,13 +153,88 @@ def test_an_image_that_fails_twice_is_dropped_and_the_alt_texts_follow() -> None
     assert request.image_alts == ("Coffee.", "A narrow street at dusk.")
 
 
-def test_when_every_image_fails_twice_the_cover_is_kept_for_the_admin() -> None:
-    every = flagged(problem(1), problem(2), problem(3))
-    fakes = photo_run(every, flagged(problem(1), images=1))
+GENIAL = WHO.index(True) + 1  # the image the genial is in
 
+
+def test_when_the_genials_image_fails_twice_another_post_is_planned() -> None:
+    """Salomé's post (2026-12-24) went to review with only its scenery: never again."""
+    text = problem(GENIAL, "readable_text")
+    fakes = setup(
+        EMBODIED, IMAGE_POST, DRAFT, PHOTOS,
+        flagged(text), flagged(problem(1, "readable_text"), images=1),
+        character_inspection(images=3),
+    )  # fmt: skip
+    fakes.media.previews = (IMAGE,)
+
+    assert run(EMBODIED, fakes).status == "submitted"
+
+    assert (
+        len(fakes.media.specs) == 3 + 1 + 3
+    )  # a post, its one second try, another post
+    second_try = fakes.media.specs[3]
+    assert "a screen is seen from behind or switched off" in second_try.prompt
+    assert "signs, lettering" in second_try.negative_prompt
+    assert fakes.media.parts == [
+        0,
+        1,
+        2,
+        10 + GENIAL - 1,
+        100,
+        101,
+        102,
+    ]  # jobs of its own
+    assert fakes.llm.count(type(IMAGE_POST)) == 2  # planned again
     [request] = fakes.platform.submitted
-    assert request.more_media_uris == () and request.image_alts == ("Coffee.",)
-    assert not media_critique_of(fakes).passed
+    assert {request.media_uri, *request.more_media_uris} == {
+        f"fake://media/{n}.png" for n in (5, 6, 7)
+    }  # only the new post's images
+    [replan] = [p for p in fakes.llm.prompts(type(IMAGE_POST))[1:]]
+    assert "no image of the genial passed the check" in replan
+
+
+def test_a_post_whose_genial_never_passes_is_dropped_within_its_retries() -> None:
+    rounds = (
+        flagged(problem(GENIAL, "brand_lookalike")),
+        flagged(problem(1), images=1),
+    )
+    fakes = setup(EMBODIED, IMAGE_POST, DRAFT, PHOTOS, *(rounds * 3))
+    fakes.media.previews = (IMAGE,)
+
+    result = run(EMBODIED, fakes)
+
+    assert result.status == "dropped" and "no image of the genial" in (
+        result.reason or ""
+    )
+    assert fakes.platform.submitted == []
+    assert len(fakes.media.specs) == 3 * 4  # 3 posts and 3 second tries, never more
+
+
+def test_a_scenery_image_that_fails_twice_is_dropped_and_the_genial_post_goes_on() -> (
+    None
+):
+    scenery = next(n for n in (1, 2, 3) if n != GENIAL)
+    fakes = photo_run(flagged(problem(scenery)), flagged(problem(1), images=1))
+    [request] = fakes.platform.submitted
+    assert len(request.more_media_uris) == 1  # 2 of 3 images, the genial's among them
+    assert fakes.llm.count(type(IMAGE_POST)) == 1
+
+
+def test_every_photo_pattern_has_the_genial_in_it() -> None:
+    from genai_social.agents.reasoning.drafting_steps import PHOTO_PATTERNS
+
+    assert all(any(pattern) for pattern in PHOTO_PATTERNS)
+
+
+def test_the_image_spec_and_its_critique_keep_props_without_writing() -> None:
+    from genai_social.agents.reasoning.drafting_steps import PROPS_WITHOUT_TEXT
+    from genai_social.agents.schemas.drafting import TextCritique
+
+    fakes = photo_run(character_inspection(images=3))
+    [prompt] = fakes.llm.prompts(Carousel3)
+    assert PROPS_WITHOUT_TEXT in prompt
+    assert "a screen is seen from behind or switched off" in prompt
+    [critique] = fakes.llm.prompts(TextCritique)
+    assert "laptop's lid with a logo" in critique and "Choose respec" in critique
 
 
 def test_how_many_images_and_who_is_in_them_comes_from_code() -> None:

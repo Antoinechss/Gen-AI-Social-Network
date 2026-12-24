@@ -136,6 +136,7 @@ class FakeMedia:
         self, gate: asyncio.Event | None = None, errors: Iterable[Exception] = ()
     ) -> None:
         self.specs: list[GenerationSpec] = []
+        self.parts: list[int] = []
         self.paid_by: list[tuple[UUID, str]] = []
         self.gate = gate
         self.errors = list(errors)
@@ -154,6 +155,7 @@ class FakeMedia:
         self, spec: GenerationSpec, *, persona: Persona, step: str, part: int = 0
     ) -> str:
         self.specs.append(spec)
+        self.parts.append(part)
         self.paid_by.append((persona.core.id, step))
         if self.gate is not None:
             await self.gate.wait()

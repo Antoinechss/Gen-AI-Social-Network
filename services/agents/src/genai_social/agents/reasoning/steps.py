@@ -28,6 +28,7 @@ from genai_social.agents.reasoning.balance import (
 from genai_social.agents.reasoning.character import CHARACTER_RULE
 from genai_social.agents.reasoning.context import (
     MAX_RETRIES,
+    MEDIA_ROUND_PARTS,
     Drop,
     IdeaHint,
     NudgeHint,
@@ -1172,7 +1173,7 @@ class Generate(DepsStep):
                     ),
                     persona=ctx.persona,
                     step=self.name,
-                    part=part,
+                    part=ctx.media_round * MEDIA_ROUND_PARTS + part,
                 )
             )
         notes: tuple[str, ...] = ()
