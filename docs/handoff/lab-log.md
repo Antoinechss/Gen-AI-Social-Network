@@ -43,9 +43,32 @@ Server on `8cdf61a` (go-live v2).
   (`GENAI_SPAWN_CAP_USD`). The worker logs `waits for the pool` only for the last two.
 - **Decision:** the owner's.
 
+### 4. The music never passes its QA: intros go out without music
+
+- **Seen:** Yanis's spawn `12416033`: 3 tracks tried, all refused. bombinsound-vlog had its open
+  music at -16.7 dB (range -16.5 to -12.0) and its worst window 3.6 dB over the music (at least
+  7). monume-gameplay: -18.4 and 4.8. kulakovka-positive-funk: -17.3 and 5.1.
+- **Cause:** the music was 12 dB under the voice's median, but Kling's soft words and breaths
+  are 10 to 13 dB under that median. The open music was levelled on the whole window, then moved
+  by the final gain, and the QA measures neither. The speech map is right for Kling's audio:
+  floor -55 to -67 dBFS, speech -6 to -30, threshold -42.
+- **Fix (engine, music):** [ADR 0083](../decisions/0083-music-ducks-as-deep-as-its-qa-needs.md).
+  The duck is planned on the QA's own windows (about 20 dB under the voice for the intro, never
+  more than 24), with short dips where the voice is soft. The open music is levelled on its open
+  stretches after the final gain, and the working files are float. The QA's limits are
+  unchanged. Locally, the 3 tracks pass on the first mix under a real intro and the 25 s clips.
+- **PR:** (this one). **Deployed:** no. **Needs:** a server deploy, no app publish.
+
 ## After the lab
 
 - **fal's error messages:** a refused job keeps only fal's error type (`input_value_error`), never
   its message, which can quote the request. Keeping the names of the fields it refused (such as
   `voice_url`) would have said why `create-voice` refused Capucine's clip.
 - **Two ADRs are numbered 0081** (closed threads, popularity round 2).
+- **Re-mix an intro that went out without music** (Yanis's, lab fix 4): the intro under review
+  was already sent to the review queue with its video, and a published one is a post. Running
+  the intro phase again stops at "the intro is made already", and a rejection makes a new,
+  paid video. A free re-mix needs an owner's tool that mixes the stored video again
+  (`spawn/redo_intro.py` finds it), encodes it and replaces the video of the post under review
+  (or the published one). Until then, `python -m genai_social.music preview` lets the owner hear
+  the new mix without changing anything.

@@ -159,9 +159,11 @@ class BankMusicService:
         if not await self._store.add_use(use):
             raise MusicFailed("this run already used a track")
         logger.info(
-            "music: %s under the video from %.1f s of the track%s",
+            "music: %s under the video from %.1f s of the track%s%s",
             track.source_name, use.start_s,
             f", a strong bar on the cut at {report.cut_s:.1f} s" if report.cut_s is not None else "",
+            f", {report.bed_below_voice_db:.0f} dB under the voice with {report.dips} dip(s)"
+            if report.bed_below_voice_db is not None else "",
         )  # fmt: skip
         return MixedVideo(mixed_uri, master_uri, track.id, use.start_s, report)
 

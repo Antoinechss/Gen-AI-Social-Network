@@ -187,11 +187,19 @@ action = ["party", "suspense", "funny", "sunny", "emotional", "romantic"]
 [bank.mix]
 final_lufs = -14.0
 true_peak_db = -2.0       # the limiter's ceiling, with room for the encode: the check below is -1.0
-# Nobody speaks: the music is the sound, at this level from the first frame (no fade in).
+# Nobody speaks: the music is the sound, at this level from the first frame (no fade in). Between
+# spoken parts it is levelled on those open stretches, after the final gain, as the QA measures it.
 open_lufs = -14.5
 # Someone speaks: the music is this far under the voice, with a low-pass, ...
 duck_below_voice_db = 12.0
 duck_lowpass_hz = 1400
+# ... or lower, when the QA needs it: it is measured on the voice's own windows (a quick voice
+# with soft words needs about 20 dB, lab 2026-12-24), never further than this under the voice
+# (the music stays heard), with dips where the voice is soft, this much deeper at most. The
+# plan keeps margin_db to spare over each of the QA's limits.
+duck_floor_below_voice_db = 24.0
+dip_max_db = 12.0
+margin_db = 1.0
 # ... down in this long (it is already down when the voice starts), back up in this long.
 duck_down_s = 0.25
 duck_up_s = 0.35
