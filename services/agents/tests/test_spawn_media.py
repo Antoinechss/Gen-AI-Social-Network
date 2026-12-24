@@ -16,6 +16,7 @@ from genai_social.agents.schemas.persona import Persona
 from genai_social.agents.schemas.shared import VoiceProfile
 from genai_social.llm.gate import SpendCapExceeded, SpendGate
 from genai_social.llm.prices import PriceBook
+from genai_social.media.client import WORK_KEY
 from genai_social.media.config import LoraWeight, load_media_config
 from genai_social.media.fal import FalMediaClient
 from genai_social.media.storage import LocalMediaStorage
@@ -439,3 +440,41 @@ def test_cartoon_frames_pass_every_frames_method_through() -> None:
     assert asyncio.run(frames.silences(Path("v"), -35, 0.8)) == ((1.0, 2.0),)
     asyncio.run(frames.splice(Path("v"), Path("p"), 1, 2, Path("o")))
     assert inner.calls == ["silences", "splice"]
+
+
+def test_a_lora_image_has_the_seed_of_its_work(tmp_path: Path) -> None:
+    """The same work keeps its seed; other work has another one."""
+    seeds: list[object] = []
+    for key in ("spawn/x/looks0/1", "spawn/x/looks0/1", "spawn/x/looks1/1"):
+        made = lora_lab(tmp_path / str(len(seeds)))
+        token = WORK_KEY.set(key)
+        try:
+            made.generate(image_spec())
+        finally:
+            WORK_KEY.reset(token)
+        seeds.append((made.provider.submits[0].body or {})["seed"])
+    assert seeds[0] == seeds[1] != seeds[2]
+    assert all(isinstance(seed, int) and 0 <= seed < 2**31 for seed in seeds)
+
+
+def test_new_looks_are_drawn_with_new_seeds_from_the_same_prompts(
+    tmp_path: Path,
+) -> None:
+    """The lab's "Try new looks" brought back the same three pictures: the same prompts and
+    no seed. A new try sends the same prompts with seeds of its own."""
+    made = Lab(
+        tmp_path,
+        fal_provider(submit=[answer(500)], result=[IMAGE_ANSWER], files=[PNG]),
+        (LORA,),
+    )
+    spawner = spawner_for(made, tmp_path)
+    started = run(spawner.new(form()))
+    with pytest.raises(StepFailed):  # fal didn't say if it got them: enough to see them
+        run(spawner.looks(started))
+    with pytest.raises(StepFailed):
+        run(spawner.looks(started, again=True))
+    bodies = [submit.body or {} for submit in made.provider.submits]
+    first, second = bodies[:3], bodies[3:]
+    assert len(second) == 3
+    assert sorted(b["prompt"] for b in first) == sorted(b["prompt"] for b in second)
+    assert len({b["seed"] for b in bodies}) == 6

@@ -133,6 +133,18 @@ def _work_key() -> str:
     return f"{info.workflow_run_id}/{info.activity_id}"
 
 
+SEEDS = 2**31
+
+
+def work_seed() -> int:
+    """A seed for the work being done, from its key: the same for every attempt of it, and
+    another for any other work. A model that is given the same prompt and no seed can give
+    the same picture back (the spawn's new looks did, on 2026-12-24); a new try of a step,
+    or a redraw, has its own key and so its own seed."""
+    digest = hashlib.sha256(_work_key().encode()).digest()
+    return int.from_bytes(digest[:8], "big") % SEEDS
+
+
 def _not_approved(persona: Persona) -> str:
     handle = persona.core.handle
     return (
