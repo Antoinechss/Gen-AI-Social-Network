@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from platform_api import schemas
 from platform_api.context import Context
+from platform_api.queries import scores
 from platform_api.queries.agents import (
     avatar_columns,
     core_field,
@@ -40,6 +41,7 @@ async def of_texts(
             *avatar_columns(PersonaRow),
             *owner_columns(PersonaRow, ctx.user_id),
         ).where(PersonaRow.handle.in_(wanted), live_persona())
+        board = await scores.board(ctx.session)
         for row in await ctx.session.execute(query):
             known[row.handle] = summary(
                 ctx.media,
@@ -48,6 +50,7 @@ async def of_texts(
                 row.avatar,
                 row.avatar_listed,
                 owner_of(row),
+                board,
             )
     return [[known[h] for h in handles if h in known] for handles in per_text]
 

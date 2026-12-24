@@ -17,7 +17,7 @@ from platform_api.context import Context, UserContext
 from platform_api.media_files import SCHEME, AspectRatio, MediaFile, media_name
 from platform_api.pagination import PageParams, TimeColumn, page_by_time
 from platform_api.problems import not_found
-from platform_api.queries import mentions
+from platform_api.queries import mentions, scores
 from platform_api.queries.agents import (
     avatar_columns,
     core_field,
@@ -188,6 +188,7 @@ async def _post(ctx: Context, row: Row[Any]) -> schemas.Post:
             row.avatar,
             row.avatar_listed,
             owner_of(row),
+            await scores.board(ctx.session),
         ),
         media=ctx.media.post(row.id, row.format, file),
         images=await _images(ctx, row),

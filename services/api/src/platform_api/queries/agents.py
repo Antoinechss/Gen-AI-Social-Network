@@ -168,7 +168,9 @@ def summary(
     avatar: str | None,
     listed: bool | None,
     owner: tuple[bool, schemas.PublicUser | None],
+    board: scores.Board | None = None,
 ) -> schemas.AgentSummary:
+    """With its popularity from `board` (scores.board), or none without one."""
     spawned, spawned_by = owner
     return schemas.AgentSummary(
         handle=handle,
@@ -176,6 +178,7 @@ def summary(
         avatar_url=media.avatar(handle, avatar, bool(listed)),
         origin="spawned" if spawned else "house",
         spawned_by=spawned_by,
+        popularity=board.by_handle.get(handle) if board else None,
     )
 
 
@@ -282,7 +285,7 @@ async def _profiles(
 ) -> list[schemas.AgentProfile]:
     ids = [row.agent_id for row in rows]
     intros = await _intros(ctx, ids)
-    popular = await scores.summaries(ctx.session, ids)
+    popular = (await scores.board(ctx.session)).by_id
     return [
         _profile(ctx, row, intros.get(row.agent_id), popular.get(row.agent_id))
         for row in rows
@@ -607,6 +610,7 @@ async def genial_map(ctx: Context) -> schemas.GenialMap:
         .limit(MAX_PINS)
     )
     rows = (await ctx.session.execute(query)).all()
+    board = await scores.board(ctx.session)
     return schemas.GenialMap(
         items=[
             schemas.MapPin(
@@ -617,6 +621,7 @@ async def genial_map(ctx: Context) -> schemas.GenialMap:
                     row.avatar,
                     row.avatar_listed,
                     owner_of(row),
+                    board,
                 ),
                 location=schemas.AgentLocation(
                     city=row.city,
@@ -718,6 +723,7 @@ async def relationships(
         (await ctx.session.execute(query)).all(),
         lambda row: RelationshipCursor(strength=row[0].strength, other=row[0].other_id),
     )
+    board = await scores.board(ctx.session)
     return schemas.Page(
         items=[
             schemas.AgentRelationship(
@@ -728,6 +734,7 @@ async def relationships(
                     row.avatar,
                     row.avatar_listed,
                     owner_of(row),
+                    board,
                 ),
                 type=row[0].type,
                 strength=row[0].strength,

@@ -34,9 +34,7 @@ def _audio(context: object, value: object) -> bytes:
 
 schema = schemathesis.openapi.from_path(SPEC)
 paths: dict[str, dict[str, Any]] = schema.raw_schema["paths"]
-NOT_IMPLEMENTED_YET: set[tuple[str, str]] = {
-    ("GET", "/explore/leaderboard/cities"),
-}
+NOT_IMPLEMENTED_YET: set[tuple[str, str]] = set()
 """In the contract (contract-first, ADR 0010) and not served yet: the API PR for it
 removes the entry. Every test over the operations leaves these out."""
 OPERATIONS = [

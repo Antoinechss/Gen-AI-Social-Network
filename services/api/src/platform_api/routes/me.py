@@ -15,6 +15,7 @@ from platform_api.context import (
 )
 from platform_api.moderation.deps import JudgedUsernameDep
 from platform_api.pagination import Page
+from platform_api.problems import validation_failed
 from platform_api.queries import (
     accounts,
     activity,
@@ -158,6 +159,11 @@ async def list_blocked_users(
 
 @router.get("/activity")
 async def list_activity(
-    ctx: UserReader, page: Page
+    ctx: UserReader,
+    page: Page,
+    include: Annotated[str | None, Query(max_length=100)] = None,
 ) -> schemas.Page[schemas.ActivityItem]:
-    return await activity.list_activity(ctx, page)
+    kinds = {part.strip() for part in (include or "").split(",") if part.strip()}
+    if not kinds <= {"popularity"}:
+        raise validation_failed(("/include", "Only `popularity` can be included."))
+    return await activity.list_activity(ctx, page, news="popularity" in kinds)

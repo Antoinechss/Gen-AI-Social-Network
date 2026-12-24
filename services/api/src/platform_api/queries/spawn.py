@@ -32,7 +32,7 @@ from platform_api.problems import (
     spawns_paused,
     validation_failed,
 )
-from platform_api.queries import spawners
+from platform_api.queries import scores, spawners
 from platform_api.queries.agents import avatar_columns, core_field, summary
 from platform_api.tables import (
     PersonaRow,
@@ -394,6 +394,7 @@ async def _genial(ctx: UserContext, row: SpawnRow) -> schemas.AgentSummary | Non
         found.avatar,
         found.avatar_listed,
         (True, credit),
+        await scores.board(ctx.session),
     )
 
 
