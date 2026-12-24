@@ -174,9 +174,12 @@ def test_the_monologue_runs_on_across_the_cuts() -> None:
     assert "Never one separate line per shot" in MONOLOGUE
 
 
-def test_a_video_day_is_a_big_moment_and_a_photo_day_stays_light() -> None:
+def test_a_video_day_is_a_big_moment_and_a_photo_day_a_smaller_one() -> None:
     friday = datetime(2026, 12, 4, 12, tzinfo=UTC)
-    for affordable, wanted in ((True, "big moment"), (False, "can stay light")):
+    for affordable, wanted in (
+        (True, "big moment"),
+        (False, "a smaller moment than a video"),
+    ):
         fakes, _ = improvised(*([] if affordable else [DRAFT]))
         fakes.media.affordable = affordable
         fakes.deps = replace(

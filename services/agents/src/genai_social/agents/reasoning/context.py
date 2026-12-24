@@ -1,5 +1,6 @@
 """Pipeline state, the Step protocol and the control-flow signals steps can raise."""
 
+from datetime import datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -37,6 +38,8 @@ class NudgeHint(BaseModel):
 
     id: UUID
     text: str
+    at: datetime | None = None
+    """When the owner sent it: a post published since then didn't play it (ADR 0081)."""
 
 
 class IdeaHint(BaseModel):

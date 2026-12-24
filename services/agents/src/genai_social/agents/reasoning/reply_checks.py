@@ -3,7 +3,8 @@ doesn't always end with a question, and it brings in no new number or name."""
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 from genai_social.agents.reasoning.repetition import rare_words, word_pairs
 
@@ -63,18 +64,53 @@ JOKE_DAYS = 3
 LINES_SHOWN = 8
 
 
-def came_back(text: str, lately: Sequence[str], allowed: str = "") -> str | None:
+_NAME_WORD = re.compile(r"[a-zà-ÿ]+")
+NAME_LETTERS = 3
+
+
+def people_names(
+    comments: Iterable[Any], regulars: Iterable[Any] = ()
+) -> frozenset[str]:
+    """The words of the names of the people a reply answers or knows, casefolded: a reply
+    that names them says no line again (ADR 0081)."""
+    names = [c.author_handle for c in comments] + [r.username for r in regulars]
+    return frozenset(
+        w
+        for name in names
+        for w in _NAME_WORD.findall(name.casefold())
+        if len(w) >= NAME_LETTERS
+    )
+
+
+def _lines(text: str, allowed: str, names: frozenset[str]) -> frozenset[str]:
+    """The lines of a text, without those the allowed text says or that name someone."""
+    return frozenset(
+        pair
+        for pair in word_pairs(text) - word_pairs(allowed)
+        if not names.intersection(pair.split())
+    )
+
+
+def came_back(
+    text: str,
+    lately: Sequence[str],
+    allowed: str = "",
+    names: frozenset[str] = frozenset(),
+) -> str | None:
     """A line of the reply that a reply of the last JOKE_DAYS days already said, and that
-    neither the post nor the comment it answers says; or None (ADR 0080)."""
+    neither the post nor the comment it answers says; or None (ADR 0080). A person's name,
+    and what the two said before, are never such a line (ADR 0081)."""
     said = frozenset().union(*(word_pairs(r) for r in lately))
-    found = sorted((word_pairs(text) & said) - word_pairs(allowed))
+    found = sorted(_lines(text, allowed, names) & said)
     return found[0] if found else None
 
 
-def lines_lately(lately: Sequence[str], allowed: str = "") -> list[str]:
+def lines_lately(
+    lately: Sequence[str], allowed: str = "", names: frozenset[str] = frozenset()
+) -> list[str]:
     """The lines the replies of the last JOKE_DAYS days said more than once, the most said
-    first: those a new reply is told not to say (ADR 0080)."""
-    counts = Counter(p for r in lately for p in word_pairs(r) - word_pairs(allowed))
+    first: those a new reply is told not to say (ADR 0080), never a person's name."""
+    counts = Counter(p for r in lately for p in _lines(r, allowed, names))
     often = [(p, n) for p, n in counts.items() if n >= REPEATED_LINE]
     return [p for p, _ in sorted(often, key=lambda pair: (-pair[1], pair[0]))][
         :LINES_SHOWN

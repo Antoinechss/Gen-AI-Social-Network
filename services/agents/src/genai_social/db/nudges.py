@@ -20,7 +20,9 @@ class PostgresNudges:
     async def unused(self, persona_id: UUID, limit: int) -> list[NudgeHint]:
         async with self._sessions() as session:
             rows = await session.execute(
-                select(GenialNudgeRow.id, GenialNudgeRow.text)
+                select(
+                    GenialNudgeRow.id, GenialNudgeRow.text, GenialNudgeRow.created_at
+                )
                 .where(
                     GenialNudgeRow.persona_id == persona_id,
                     GenialNudgeRow.used_at.is_(None),
@@ -28,7 +30,9 @@ class PostgresNudges:
                 .order_by(GenialNudgeRow.created_at, GenialNudgeRow.id)
                 .limit(limit)
             )
-            return [NudgeHint(id=row.id, text=row.text) for row in rows]
+            return [
+                NudgeHint(id=row.id, text=row.text, at=row.created_at) for row in rows
+            ]
 
     async def take(self, persona_id: UUID, run_key: str, ids: Sequence[UUID]) -> None:
         held = (

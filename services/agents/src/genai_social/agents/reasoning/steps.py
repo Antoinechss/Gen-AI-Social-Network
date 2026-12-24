@@ -4,6 +4,7 @@ import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -195,6 +196,15 @@ MAX_NUDGES = 3
 NUDGE_CHARS = 200
 """The API keeps 1 to 200 characters; cut again here, whatever the table holds."""
 IDEA_CHARS = 300
+
+
+def waited(nudge: NudgeHint, ctx: PipelineContext) -> bool:
+    """Whether a post was published since the nudge came, without it: the next one plays
+    it, whatever the plan (ADR 0081)."""
+    if nudge.at is None or ctx.observation is None:
+        return False
+    came = nudge.at if nudge.at.tzinfo else nudge.at.replace(tzinfo=UTC)
+    return any(p.published_at > came for p in ctx.observation.recent_posts)
 
 
 def nudge_hints(nudges: Sequence[NudgeHint]) -> str:
@@ -898,10 +908,11 @@ class Plan(DepsStep):
         self, ctx: PipelineContext, nudges: tuple[NudgeHint, ...]
     ) -> NudgeHint | None:
         """The nudge this plan has to follow. None on the run's last try, so a nudge that
-        can't be made into a post doesn't stop the genial posting."""
+        can't be made into a post doesn't stop the genial posting; but it waits once only:
+        the second post after it plays it, whatever the plan (ADR 0081)."""
         if self.deps.nudge_mode != "always" or not nudges:
             return None
-        if ctx.retries < MAX_RETRIES:
+        if ctx.retries < MAX_RETRIES or waited(nudges[0], ctx):
             return nudges[0]
         await record_failure(
             self.deps,

@@ -109,7 +109,9 @@ class BenchNudges:
     def add(
         self, genial: str, text: str, at: datetime, *, play: bool = False
     ) -> BenchNudge:
-        nudge = BenchNudge(genial, NudgeHint(id=uuid4(), text=text), at, by_play=play)
+        nudge = BenchNudge(
+            genial, NudgeHint(id=uuid4(), text=text, at=at), at, by_play=play
+        )
         self.nudges.append(nudge)
         return nudge
 

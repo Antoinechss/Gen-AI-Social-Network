@@ -173,7 +173,7 @@ PostSource = Literal["season", "thread", "nudge", "idea", "world", "brief"]
 
 
 CODE_FIELDS = frozenset(
-    ["source", "nudge_inside", "outline_idea", "uses_idea", "looking_back"]
+    ["source", "nudge_inside", "outline_idea", "uses_idea", "looking_back", "closes"]
 )
 """What the steps after the plan never need to read in it."""
 
@@ -263,6 +263,9 @@ class PostPlan(BaseModel):
     pays_off: str = Field(
         default="",
         description="How your due thread lands in it, in one line, or empty.",
+    )
+    closes: str = Field(
+        default="", description="Set by code: the open thread this post lands."
     )
     plays_turn: bool = Field(
         default=False,

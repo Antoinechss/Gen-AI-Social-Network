@@ -259,7 +259,7 @@ async def run(args: argparse.Namespace) -> None:
         gate=gate,
     )
     if not paid:
-        written = await specs(persona, CannedLLM())
+        written = await specs(persona, CannedLLM(), args.only)
         client = client_for(calls, SecretStr("dry"))
         for name, spec, why in written:
             body = (
@@ -278,7 +278,7 @@ async def run(args: argparse.Namespace) -> None:
     if settings.anthropic_api_key is None:
         sys.exit("set ANTHROPIC_API_KEY (the environment or .env)")
     llm = real_llm([persona], settings.anthropic_api_key, ledger)
-    written = await specs(persona, llm)
+    written = await specs(persona, llm, args.only)
     key = settings.fal_key if args.make else SecretStr("dry")
     client = client_for(calls, key)
     report, refused = [], set()
@@ -287,11 +287,14 @@ async def run(args: argparse.Namespace) -> None:
         report.append(shown(name, spec, why, body))
         if "refused" in body:
             refused.add(name)
-    (OUT / "dry-run.md").write_text(
+    (OUT / f"dry-run{args.suffix}.md").write_text(
         "# Clips lab: shot lists and prompts\n\n" + "\n".join(report)
     )
     print("\n".join(report))
-    print(f"written: {OUT / 'dry-run.md'}; text spent about USD {ledger.total:.3f}")
+    print(
+        f"written: {OUT / f'dry-run{args.suffix}.md'}; "
+        f"text spent about USD {ledger.total:.3f}"
+    )
     if not args.make:
         return
     if key is None:
@@ -309,7 +312,7 @@ async def run(args: argparse.Namespace) -> None:
         : args.make
     ]
     for name, spec in made:
-        token = WORK_KEY.set(f"clips/{name}")
+        token = WORK_KEY.set(f"clips/{name}{args.suffix}")
         try:
             styled = styled_video(spec, style)
             uri = await client.generate(styled, persona=persona, step="Generate")
@@ -319,7 +322,7 @@ async def run(args: argparse.Namespace) -> None:
             break
         finally:
             WORK_KEY.reset(token)
-        target = OUT / f"{name}.mp4"
+        target = OUT / f"{name}{args.suffix}.mp4"
         shutil.copyfile(client._storage.path(kept), target)
         print(f"{name}: {target} {' '.join(notes)}")
     print(f"spent about USD {ledger.total:.3f} of the cap of USD {args.max_usd}")
@@ -333,6 +336,16 @@ def main() -> None:
     parser.add_argument("--make", type=int, default=0, help="make the first N videos")
     parser.add_argument("--voice", help="Elias's Kling voice id")
     parser.add_argument("--elias", type=Path, default=SOURCE, help="Elias's folder")
+    parser.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        choices=[name for name, _ in EXAMPLES],
+        help="only this example (again for more)",
+    )
+    parser.add_argument(
+        "--suffix", default="", help="added to the files' names, to keep the old ones"
+    )
     args = parser.parse_args()
     if args.make and (args.max_usd is None or not args.voice):
         sys.exit("--make needs --max-usd and --voice")

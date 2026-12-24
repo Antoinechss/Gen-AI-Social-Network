@@ -49,6 +49,8 @@ class PostRecord(_Model):
     """The comment idea the post took up."""
     pays_off: str = ""
     """How the thread that was due lands in it (ADR 0080)."""
+    closes: str = ""
+    """The thread it landed, as the brief had it (ADR 0081)."""
 
 
 class CommentRecord(_Model):
@@ -292,6 +294,7 @@ def record_of(
                 nudges=nudge_texts,
                 idea=ideas.get(str(request.idea_id)) if request.idea_id else None,
                 pays_off=plan.pays_off,
+                closes=plan.closes,
             )
         )
     owners = {
