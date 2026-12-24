@@ -22,7 +22,7 @@ Server on `8cdf61a` (go-live v2).
   24 to 30 words (the prompt asks for 27), counted in code and cut to whole sentences, a 27-word
   fallback, a 6 s keep rule, the line checked before any clip is paid for (a line from the old
   range is written again), the spawn cap's default 7.50 → 9.50.
-- **PR:** fix/clip-voice-line. **Deployed:** no. **Needs:** a server deploy, no app publish.
+- **PR:** #633, merged (`646d923`). **Deployed:** no. **Needs:** a server deploy, no app publish.
 
 ### 2. "Try new looks" gives the same three pictures
 
@@ -31,7 +31,8 @@ Server on `8cdf61a` (go-live v2).
   `seed`. A new try sends exactly the same prompt for each look, so the same picture comes back.
 - **Fix (engine, media):** each LoRA image gets a seed from its job's key: the same job keeps its
   seed, a new try has a new one.
-- **PR:** fix/look-seeds. **Deployed:** no. **Needs:** a server deploy, no app publish.
+- **PR:** #634. **Deployed:** no. **Needs:** a server deploy, no app publish. Unchecked: that the
+  angles' edit endpoint takes `seed` (the first spawn after the deploy shows it).
 
 ### 3. "Waiting for a free spot" during the spawns (explained, nothing changed)
 

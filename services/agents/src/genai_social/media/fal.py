@@ -34,6 +34,7 @@ from genai_social.media.client import (
     PaidMediaClient,
     Request,
     whole_seconds,
+    work_seed,
 )
 from genai_social.media.config import LoraWeight
 from genai_social.media.http import Answer, Auth, NoAnswer, NotSent, is_allowed
@@ -308,8 +309,8 @@ class FalMediaClient(PaidMediaClient):
     def _lora_image(self, spec: GenerationSpec, references: list[Asset]) -> Request:
         """FLUX 3 Klein with a style LoRA (docs/plans/style-lora.md). Its request isn't
         Kling's: a size in pixels (at most 1 megapixel, the USD 0.035 tier), a native
-        negative prompt, the LoRAs, and no prompt rewriting, which would drop the
-        trigger word and the brief's words. References are named in the prompt as "the
+        negative prompt, the LoRAs, a seed of the job's own, and no prompt rewriting, which
+        would drop the trigger word and the brief's words. References are named in the prompt as "the
         first image", not @Image1."""
         config = self._config
         model = config.image_lora_with_references if references else config.image_lora
@@ -327,6 +328,9 @@ class FalMediaClient(PaidMediaClient):
             "enable_safety_checker": True,
             "enable_prompt_expansion": False,
             "loras": [{"path": lora.url, "scale": lora.scale} for lora in self._loras],
+            # Without one, the same prompt gave the same picture: a new try of the looks
+            # brought back the three it had.
+            "seed": work_seed(),
         }
         if spec.negative_prompt:
             body["negative_prompt"] = spec.negative_prompt
