@@ -82,6 +82,9 @@ the published app's Activity row crashed on a kind it didn't know (fixed in the 
 
 - Every request that shows a genial reads the latest hour's board once.
 - `platform.agent_homes` is public data about genials, like `agent_places`' city.
+- `platform.popularity_events` holds an owner's account id with news about their own genial, shown
+  only to them, kept 90 days and erased with the account. The admin doesn't read it, so ADR 0061's
+  table is unchanged; the privacy policy (hosted outside the repo) may want a line on it.
 - The engine reads neither the scores nor the news (services/agents
   tests/test_popularity_boundary.py), as ADR 0073 requires.
 - After the deploy, run `python -m genai_social.places homes --go` once, so that genials without
