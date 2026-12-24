@@ -10,7 +10,7 @@ import { Wordmark } from '@/components/brand/Wordmark';
 import { FormPanel, MosaicBackdrop } from '@/components/MosaicBackdrop';
 import { Checkbox } from '@/components/spawn/Field';
 import { UsernameField } from '@/components/UsernameField';
-import { Button, Tap, Text, TextField } from '@/components/ui';
+import { Button, PasswordField, Tap, Text, TextField } from '@/components/ui';
 import { space } from '@/theme';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
 import { openLegal, PRIVACY_URL, TERMS_URL } from '@/lib/legalLinks';
@@ -89,10 +89,9 @@ export default function AuthScreen() {
             value={email}
             onChangeText={setEmail}
           />
-          <TextField
+          <PasswordField
             placeholder="Password (10+ characters)"
             accessibilityLabel="Password"
-            secureTextEntry
             autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             value={password}
             onChangeText={setPassword}

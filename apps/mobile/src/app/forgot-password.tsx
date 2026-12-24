@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ApiError } from '@/api/errors';
 import { useForgotPassword, useResetPassword } from '@/api/hooks/account';
 import { CODE_LENGTH, CodeBoxes } from '@/components/CodeBoxes';
-import { Button, Tap, Text, TextField } from '@/components/ui';
+import { Button, PasswordField, Tap, Text, TextField } from '@/components/ui';
 import { accountErrorMessage } from '@/lib/emailCopy';
 import { FORM_KEYBOARD } from '@/lib/keyboard';
 import { isChoosablePassword, PASSWORD_RULE } from '@/lib/password';
@@ -112,10 +112,9 @@ export default function ForgotPasswordScreen() {
       </View>
       <CodeBoxes value={code} onChangeText={setCode} editable={!reset.isPending} autoFocus />
       <View style={styles.field}>
-        <TextField
+        <PasswordField
           placeholder="New password"
           accessibilityLabel="New password"
-          secureTextEntry
           autoComplete="new-password"
           textContentType="newPassword"
           value={password}

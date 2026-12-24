@@ -119,6 +119,36 @@ export function TextField({ style, ...props }: TextInputProps) {
   );
 }
 
+/**
+ * A password field with an eye button at its end, as on iOS: the password is hidden until the
+ * eye is tapped, and hidden again by a second tap. The button says what it will do ("Show
+ * password", "Hide password").
+ */
+export function PasswordField({ style, ...props }: Omit<TextInputProps, 'secureTextEntry'>) {
+  const [shown, setShown] = useState(false);
+  return (
+    <View style={styles.password}>
+      <TextField
+        {...props}
+        secureTextEntry={!shown}
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        style={[styles.passwordInput, style]}
+      />
+      <Tap
+        accessibilityRole="button"
+        accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+        onPress={() => setShown((now) => !now)}
+        pressedScale={1}
+        style={styles.eye}
+      >
+        <Icon name={shown ? 'eye-off' : 'eye'} color={colors.text.secondary} size={20} />
+      </Tap>
+    </View>
+  );
+}
+
 // ---------------------------------------------------------------- buttons
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'gradient';
@@ -378,6 +408,16 @@ export function ListRow({
 }
 
 const styles = StyleSheet.create({
+  password: { justifyContent: 'center' },
+  passwordInput: { paddingRight: touchTarget },
+  eye: {
+    position: 'absolute',
+    right: 0,
+    width: touchTarget,
+    height: touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   input: {
     minHeight: touchTarget,
     borderWidth: StyleSheet.hairlineWidth,
