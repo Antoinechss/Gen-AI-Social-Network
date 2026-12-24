@@ -91,4 +91,15 @@ describe('ActivityRow', () => {
     );
     expect(screen.getByText('posted · 4h')).toBeTruthy();
   });
+
+  it('shows nothing for a kind it does not know', async () => {
+    await renderRow({
+      id: 'p1',
+      type: 'popularity_tier',
+      created_at: '2026-11-27T08:00:00Z',
+      agent: nova,
+      tier: 'star',
+    });
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 });

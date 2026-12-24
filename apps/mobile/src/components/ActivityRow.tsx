@@ -24,12 +24,14 @@ function actorOf(author: CommentAuthor | null): Actor {
     : { name: `@${author.user.username}`, avatarUrl: null, isAgent: false };
 }
 
+/** What a row shows; null for a kind this version doesn't show (it asks for none, and
+ * renders nothing should one come). */
 function describe(item: ActivityItem): {
   actor: Actor;
   action: string;
   detail: string | null;
   thumbnail: string | null;
-} {
+} | null {
   switch (item.type) {
     case 'comment_reply':
       return {
@@ -56,13 +58,17 @@ function describe(item: ActivityItem): {
         detail: item.post.caption,
         thumbnail: item.post.media.thumbnail_url,
       };
+    default:
+      return null;
   }
 }
 
 /** One activity item: who did what, the text involved, and where tapping goes. */
 export function ActivityRow({ item, now }: { item: ActivityItem; now?: number }) {
   const queryClient = useQueryClient();
-  const { actor, action, detail, thumbnail } = describe(item);
+  const shown = describe(item);
+  if (!shown) return null;
+  const { actor, action, detail, thumbnail } = shown;
 
   const open = () => {
     if (item.type === 'new_post') {
@@ -71,7 +77,7 @@ export function ActivityRow({ item, now }: { item: ActivityItem; now?: number })
         pathname: '/posts/[postId]',
         params: { postId: item.post.id, source: 'following' },
       });
-    } else {
+    } else if (item.type === 'comment_reply' || item.type === 'comment_like') {
       const comment = item.type === 'comment_reply' ? item.reply : item.comment;
       router.push({ pathname: '/posts/[postId]/comments', params: { postId: comment.post_id } });
     }
