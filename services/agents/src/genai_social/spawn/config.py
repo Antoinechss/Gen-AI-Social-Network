@@ -3,9 +3,9 @@
 import os
 import tomllib
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from genai_social.agents.llm_models import SERVICE_ROOT
 
@@ -76,10 +76,37 @@ class ClipVoiceConfig(_Strict):
     """Clips in all: the first and the new ones asked for."""
     line_min_words: int = Field(ge=8)
     line_max_words: int = Field(ge=8)
+    words_per_s: tuple[float, float]
+    """The slowest and the fastest pace the video model says a line at (words a second):
+    the shortest line must give `min_speech_s` at the fastest, and the longest must fit in
+    `seconds` at the slowest."""
     fallback_line: str = Field(min_length=20)
     """What is said if no line could be written for the character."""
     deliveries: tuple[str, ...] = Field(min_length=2)
     """The pace and energy of each try, in turn: a new voice sounds different."""
+
+    @model_validator(mode="after")
+    def _lines_give_enough_speech(self) -> Self:
+        """Refused at load: a line in the range must give a clip that can be kept, so that no
+        clip is ever paid for that can't be (the 2026-12-24 lab)."""
+        slowest, fastest = self.words_per_s
+        if not 0 < slowest <= fastest:
+            raise ValueError("words_per_s is (slowest, fastest)")
+        if self.line_min_words > self.line_max_words:
+            raise ValueError("line_min_words is over line_max_words")
+        if self.line_min_words / fastest < self.min_speech_s:
+            raise ValueError(
+                f"{self.line_min_words} words said fast are under "
+                f"{self.min_speech_s} s of speech"
+            )
+        if self.line_max_words / slowest > self.seconds:
+            raise ValueError(
+                f"{self.line_max_words} words don't fit in {self.seconds} s"
+            )
+        words = len(self.fallback_line.split())
+        if not self.line_min_words <= words <= self.line_max_words:
+            raise ValueError(f"the fallback line has {words} words")
+        return self
 
 
 class VoiceConfig(_Strict):

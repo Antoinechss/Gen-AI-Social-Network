@@ -62,7 +62,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0048: Spawning is for testers with a spawner code; sign-up is open](0048-spawner-codes.md) | Accepted |
 | [0049: Every paid job is watched, and failures are told to the owner's phone](0049-generation-monitor-and-alerts.md) | Accepted |
 | [0050: Nudges are followed, comments suggest but never tell, and stories are simple](0050-nudges-ideas-claims-and-simple-stories.md) | Accepted, amended by 0077 |
-| [0051: A new genial's voice comes from a Kling clip of it speaking](0051-voices-from-a-kling-clip.md) | Accepted |
+| [0051: A new genial's voice comes from a Kling clip of it speaking](0051-voices-from-a-kling-clip.md) | Accepted, amended by 0082 |
 | [0052: Every genial's voice is fast and engaging](0052-every-voice-is-fast-and-engaging.md) | Accepted |
 | [0053: What the first lab run changed](0053-what-the-first-lab-run-changed.md) | Accepted, amends 0050, amended by 0063 and 0080 |
 | [0054: A genial is a person, not a caricature](0054-no-caricatures.md) | Accepted, amends 0036 and 0053 |
@@ -94,3 +94,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0080: Payoffs: an open thread lands within a few posts, a posted moment is never told again, a reply's line rests](0080-payoffs.md) | Accepted, amends 0053, 0069 and 0077, amended by 0081 |
 | [0081: Closed threads, people recognised, nudges on time, bigger moments, names nobody shares](0081-closed-threads.md) | Accepted, amends 0077 and 0080 |
 | [0081: Popularity round 2: rank, tiers, movers, home cities and owners' news](0081-popularity-round-2.md) | Accepted, amends 0073 |
+| [0082: Voice clips last 10 s, and their line is checked before the clip is paid for](0082-ten-second-voice-clips.md) | Accepted, amends 0051 |

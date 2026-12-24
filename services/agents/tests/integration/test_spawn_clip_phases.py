@@ -28,7 +28,7 @@ pytestmark = pytest.mark.integration
 
 
 def clip_spawner(
-    sessions: Sessions, folder: Path, seconds: float = 5.6
+    sessions: Sessions, folder: Path, seconds: float = 7.2
 ) -> tuple[Spawner, FakeSpawnMedia]:
     made = fake_spawner(sessions, folder)
     made.voice_kind = "clip"

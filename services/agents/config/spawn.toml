@@ -138,16 +138,20 @@ accent_words = [
 default_pace = "Speaks fast and engagingly, full of energy, like a creator talking to camera, clearly articulated."
 
 # A voice from a clip of the genial speaking (ADR 0051, GENAI_SPAWN_VOICE=kling): one Kling
-# video with the chosen look as its first image. The line must give at least 5 s of speech in
-# 6 s, said fast (about 3.2 words a second). Each new voice takes the next delivery: all fast
-# and engaging, each with another character (ADR 0052).
+# video with the chosen look as its first image. Each new voice takes the next delivery: all fast
+# and engaging, each with another character (ADR 0052). 10 s since ADR 0082: in the 6 s clips of
+# the 2026-12-24 lab a 19-word line gave under 5 s of speech, and fal's `create-voice` refused one
+# that just passed. The keep rule is 1 s over its 5 s minimum. The fast deliveries say 3.2 to 4
+# words a second (19 words under 5 s), so 24 words give 6 s at the fastest and 30 fit in 10 s at
+# the slowest: the config refuses to load if a line in the range can't give a clip that can be kept.
 [voice.clip]
-seconds = 6
-min_speech_s = 5.0
+seconds = 10
+min_speech_s = 6.0
 tries = 3
-line_min_words = 17
-line_max_words = 19
-fallback_line = "Oh, you found me! Come on in, grab a seat, because I have so much to tell you today."
+line_min_words = 24
+line_max_words = 30
+words_per_s = [3.2, 4.0]
+fallback_line = "Hey, you found me! Come on in and grab a seat, because so much has happened lately, and I can't wait to tell you all about it."
 deliveries = [
     "Speaks fast, bright and playful, smiling through every word.",
     "Speaks fast, confident and punchy, with crisp words and real drive.",

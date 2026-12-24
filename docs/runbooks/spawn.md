@@ -51,7 +51,7 @@ speaking, not designed. The order changes: the look is picked first.
 
 ```bash
 uv run spawn looks && uv run spawn pick 2
-uv run spawn voices              # one 6 s video of the picked look saying one line (about USD 0.94)
+uv run spawn voices              # one 10 s video of the picked look saying one line (about USD 1.57)
 uv run spawn report              # watch it
 uv run spawn voices --again      # a new voice, with another delivery: 3 clips in all
 uv run spawn pick-voice 1        # refused if the clip has under 5 s of speech
