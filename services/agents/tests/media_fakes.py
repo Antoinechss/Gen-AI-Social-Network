@@ -231,6 +231,16 @@ class FakeFrames:
     async def image_size(self, path: Path) -> tuple[int, int]:
         return 896, 1152
 
+    async def silences(
+        self, video: Path, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...]:
+        return ()
+
+    async def splice(
+        self, video: Path, part: Path, start_s: float, end_s: float, out: Path
+    ) -> None:
+        out.write_bytes(video.read_bytes()[:16] + part.read_bytes()[:16])
+
 
 def media_prices(name: ProviderName) -> list[Price]:
     """Made-up prices, for every model in config/media.toml."""

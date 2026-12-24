@@ -145,13 +145,15 @@ def test_a_post_video_is_encoded_last_after_the_music_and_a_photo_never() -> Non
     from genai_social.agents.reasoning.context import PipelineContext
     from genai_social.agents.reasoning.pipeline import build_pipeline, run_pipeline
     from genai_social.agents.schemas.drafting import PostDraft
-    from tests.helpers import EMBODIED, setup
+    from tests.helpers import EMBODIED, monologue, setup
     from tests.test_music_posting import MIXED, FakeMusic
 
     fakes = setup(
         EMBODIED,
         PostDraft(
-            caption="c", narration="I took the wrong tram. I laughed.", duration_s=25
+            caption="c",
+            narration=monologue("I took the wrong tram. I laughed."),
+            duration_s=25,
         ),
     )
     music, lighter = FakeMusic(), FakeLighter()

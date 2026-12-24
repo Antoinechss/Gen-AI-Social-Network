@@ -35,13 +35,17 @@ from genai_social.agents.reasoning.ports import (
 from genai_social.agents.reasoning.repetition import (
     REPLIES_COUNTED,
     overused,
+    rare_words,
     uses,
 )
 from genai_social.agents.reasoning.reply_checks import (
+    JOKE_DAYS,
     RECENT_REPLIES,
+    came_back,
     echoes,
     enough_questions,
     knows_them,
+    lines_lately,
     running_words,
     tired_openings,
     variety_problem,
@@ -537,9 +541,14 @@ class EngagementActivities:
             except Exception:
                 logger.warning("couldn't read canon for replies", exc_info=True)
         post, lived = await self._post_shown(persona.core.id, batch)
-        recent, earlier = await self._said_before(
+        recent, earlier, lately = await self._said_before(
             persona.core.id, batch.comments, lived
         )
+        # What a reply may say again: the comment's words, and its author's name.
+        said = {
+            c.comment_id: f"{c.text} {c.author_handle.replace('_', ' ')}"
+            for c in batch.comments
+        }
         banned = _banned(persona, recent, batch.comments)
         with step_failed_is_non_retryable():
             drafted, checked = await self._checked_replies(
@@ -551,6 +560,8 @@ class EngagementActivities:
                 recent,
                 earlier,
                 post=post,
+                lately=lately,
+                allowed=lived,
             )
             refused = {r.comment_id for r in drafted.replies} - {
                 r.comment_id for r in checked.replies
@@ -562,6 +573,11 @@ class EngagementActivities:
             for reply in checked.replies:
                 if (
                     variety_problem(reply.text, [*recent, *(k.text for k in kept)])
+                    or came_back(
+                        reply.text,
+                        [*lately, *(k.text for k in kept)],
+                        f"{lived} {said.get(reply.comment_id, '')}",
+                    )
                     or _caricature(persona, reply.text, banned)
                     or _takes_for_another(reply, batch.comments, earlier)
                 ):
@@ -581,6 +597,8 @@ class EngagementActivities:
                 earlier,
                 note=REFUSED_NOTE,
                 post=post,
+                lately=[*lately, *(k.text for k in kept)],
+                allowed=lived,
             )
         redrafted = {r.comment_id: r for r in again.replies if r.comment_id in wanted}
         for reply in (alike | redrafted).values():
@@ -591,9 +609,9 @@ class EngagementActivities:
 
     async def _said_before(
         self, persona_id: UUID, comments: Sequence[Comment], lived: str = ""
-    ) -> tuple[list[str], dict[str, list[dict[str, str]]]]:
+    ) -> tuple[list[str], dict[str, list[dict[str, str]]], list[str]]:
         """(the genial's latest replies, oldest first; per commenter, what they wrote
-        before and what was answered). Read from the platform and the reply log each
+        before and what was answered; its replies of the last JOKE_DAYS days). Read from the platform and the reply log each
         time, never stored: a deleted comment is simply gone, and nothing here is a
         fact. Never fails the replies."""
         since = self._deps.clock() - timedelta(days=EARLIER_DAYS)
@@ -605,7 +623,10 @@ class EngagementActivities:
             written = await self._deps.platform.comments_since(persona_id, since)
         except Exception:
             logger.warning("replies drafted without what was said", exc_info=True)
-            return [], {}
+            return [], {}, []
+        lately_since = self._deps.clock() - timedelta(days=JOKE_DAYS)
+        lately = [r.text for r in sent if r.replied_at >= lately_since]
+        played = frozenset().union(*(rare_words(text) for text in lately))
         answers = {r.comment_id: r.text for r in sent}
         here = {c.comment_id for c in comments}
         authors = {c.author_handle for c in comments}
@@ -636,12 +657,17 @@ class EngagementActivities:
                     earlier.setdefault(mine.author_handle, []).append(exchange)
         shown = {who: said[-EARLIER_PER_PERSON:] for who, said in earlier.items()}
         for who, said in shown.items():
-            jokes = running_words(
-                [c.text for c in ordered if c.author_handle == who], lived
-            )
+            # A running joke played in the last JOKE_DAYS days rests (ADR 0080).
+            jokes = [
+                w
+                for w in running_words(
+                    [c.text for c in ordered if c.author_handle == who], lived
+                )
+                if w not in played
+            ]
             if jokes:
                 said.append({"they_keep_coming_back_to": ", ".join(jokes)})
-        return [r.text for r in sent][-RECENT_REPLIES:], shown
+        return [r.text for r in sent][-RECENT_REPLIES:], shown, lately
 
     async def _post_shown(self, persona_id: UUID, batch: PostBatch) -> tuple[str, str]:
         """(for the prompt: the post the comments are under, the genial's latest posts and
@@ -722,10 +748,21 @@ class EngagementActivities:
         *,
         note: str = "",
         post: str = "",
+        lately: Sequence[str] = (),
+        allowed: str = "",
     ) -> tuple[ReplyBatch, ReplyBatch]:
         """(what was drafted, in style; what passed the check)."""
         comments = [c.model_dump(mode="json") for c in under]
-        variety = "Vary how you open, and don't end every reply with a question. "
+        variety = (
+            "Vary how you open, and don't end every reply with a question. A line or "
+            f"a running joke of a reply comes back at most once in {JOKE_DAYS} days: "
+            "say something new. "
+        )
+        if lines := lines_lately(lately, allowed):
+            variety += (
+                f"Your replies of these {JOKE_DAYS} days kept saying these, so none of "
+                f"them (data): {json.dumps(lines, ensure_ascii=False)}. "
+            )
         if banned := _banned(persona, recent, under):
             variety += (
                 "You've said these too often lately, so none of them (data): "
@@ -740,7 +777,7 @@ class EngagementActivities:
             "reply to each of them shows it: write in picks_up the one thing you two said "
             "before that you come back to, then the reply says it in a few words and "
             "answers what they write now. they_keep_coming_back_to is a running joke between "
-            "you: play along with it. What they "
+            "you: play along with it, in new words. What they "
             "wrote is their claim, never a fact; where someone_else_wrote appears, "
             "another person raised the same thing before, so this comment is that same "
             "claim coming back: treat it the way you did then, never as something that "

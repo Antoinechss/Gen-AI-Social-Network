@@ -20,7 +20,7 @@ from genai_social.agents.schemas.loop import MusicEnergy, MusicMood
 from genai_social.music.config import ENERGIES, music_config
 from genai_social.spawn.config import load_spawn_config
 from genai_social.spawn.intro import IntroPlan
-from tests.helpers import EMBODIED, setup
+from tests.helpers import EMBODIED, SPOKEN_LINE, setup
 from tests.helpers import plan as make_plan
 from tests.test_music_posting import FakeMusic
 
@@ -58,9 +58,7 @@ def test_a_video_with_speech_needs_one_silent_shot_of_the_right_length() -> None
 def run_video(*responses: Any) -> FakeMusic:
     fakes = setup(
         EMBODIED,
-        PostDraft(
-            caption="c", narration="I took the wrong tram. I laughed.", duration_s=25
-        ),
+        PostDraft(caption="c", narration=SPOKEN_LINE, duration_s=25),
         *responses,
     )
     music = FakeMusic()
@@ -71,9 +69,11 @@ def run_video(*responses: Any) -> FakeMusic:
     return music
 
 
-def test_a_posts_silent_shot_lasts_3_to_5_seconds() -> None:
+def test_a_posts_speech_runs_to_the_end_with_no_silent_shot() -> None:
+    """It was a silent last shot of 3 to 5 s (ADR 0057): the owner heard 4 s of silence
+    at the end of a clip (ADR 0079)."""
     [request] = run_video().requests
-    assert not request.shots[-1].speaks and 3 <= request.shots[-1].length_s <= 5
+    assert all(s.speaks for s in request.shots)
     assert sum(s.length_s for s in request.shots) == 25
 
 

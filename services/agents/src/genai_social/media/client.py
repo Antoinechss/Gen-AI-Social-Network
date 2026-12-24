@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from temporalio import activity
 
@@ -360,6 +360,27 @@ class PaidMediaClient(ABC):
         if path.suffix == ".mp4":
             return await self._frames.of_video(path, self._generation.frames)
         return (await self._frames.of_image(path),)
+
+    async def silences(
+        self, media_uri: str, *, noise_db: float, min_s: float
+    ) -> tuple[tuple[float, float], ...] | None:
+        if media_uri.startswith(PLACEHOLDER_SCHEME):
+            return None
+        path = await asyncio.to_thread(self._storage.path, media_uri)
+        if path.suffix != ".mp4":
+            return None
+        return await self._frames.silences(path, noise_db, min_s)
+
+    async def splice(
+        self, media_uri: str, part_uri: str, start_s: float, end_s: float
+    ) -> str:
+        video = await asyncio.to_thread(self._storage.path, media_uri)
+        part = await asyncio.to_thread(self._storage.path, part_uri)
+        # The same splice gets the same name: a retried activity replaces, never adds.
+        name = uuid5(NAMESPACE_URL, f"{media_uri}|{part_uri}|{start_s:g}|{end_s:g}")
+        with self._storage.incoming() as path:
+            await self._frames.splice(video, part, start_s, end_s, path)
+            return await asyncio.to_thread(self._storage.save, path, f"{name}.mp4")
 
     async def references(self, persona: Persona) -> tuple[MediaImage, ...]:
         paths = [self._asset(p, persona).path for p in persona.module.reference_images]

@@ -58,7 +58,7 @@ from tests.helpers import (
     text_critique,
 )
 
-MOST_WORDS = spoken(57)  # 25 s x 85% x 2.7 words a second (ADR 0046, 0078)
+MOST_WORDS = spoken(67)  # 25 s x 100% x 2.7 words a second (ADR 0046, 0079)
 
 # --- Order ---
 
@@ -402,7 +402,7 @@ def test_narration_that_is_too_long_is_sent_back_to_the_model() -> None:
     result = run(EMBODIED, fakes)
     assert (result.status, result.context.retries) == ("submitted", 0)
     assert (
-        "narration has 58 words, but speech may fill at most 85%"
+        "narration has 68 words, but speech may fill at most 100%"
         in (fakes.llm.prompts(PostDraft)[1])
     )
     [spec] = fakes.media.specs
@@ -439,7 +439,7 @@ def test_no_model_output_can_set_a_voice_duration_or_reference_image() -> None:
 
 def test_a_characters_video_must_be_spoken_and_the_prompt_says_so() -> None:
     silent = PostDraft(caption="Lentils: about 9 grams of protein per 100 grams.")
-    spoken = silent.model_copy(update={"narration": "Nine grams in a hundred."})
+    spoken = silent.model_copy(update={"narration": SPOKEN_LINE})
     fakes = setup(EMBODIED, silent, spoken)
     run(EMBODIED, fakes)
     [spec] = fakes.media.specs
@@ -533,4 +533,4 @@ def test_a_narration_that_stays_too_long_is_started_afresh_not_lost() -> None:
     short = PostDraft(caption="c", narration=SPOKEN_LINE)
     fakes = setup(EMBODIED, long, long, long, short)
     assert run(EMBODIED, fakes).status == "submitted"
-    assert "28 to 42 words in all" in fakes.llm.prompts(PostDraft)[3]
+    assert "51 to 59 words in all" in fakes.llm.prompts(PostDraft)[3]

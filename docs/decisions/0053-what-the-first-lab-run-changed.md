@@ -1,6 +1,6 @@
 # 0053. What the first lab run changed
 
-Status: accepted (2026-12-17). Amends ADR 0050.
+Status: accepted (2026-12-17). Amends ADR 0050. Amended by 0080.
 
 ## Context
 

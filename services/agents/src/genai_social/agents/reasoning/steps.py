@@ -1077,6 +1077,7 @@ class Plan(DepsStep):
                 "event": plan.event,
                 "driver": plan.driver,
                 "plays_turn": plan.plays_turn,
+                "pays_off": plan.pays_off,
                 "result": "continue",
             },
             reasoning=plan.rationale,

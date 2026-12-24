@@ -1,6 +1,6 @@
 # 0069. A season only this genial could have, and posts a stranger gets
 
-Status: accepted (2026-12-19). Amends 0053, 0055, 0063, 0066, 0067 and 0068.
+Status: accepted (2026-12-19). Amends 0053, 0055, 0063, 0066, 0067 and 0068. Amended by 0080.
 
 ## Context
 

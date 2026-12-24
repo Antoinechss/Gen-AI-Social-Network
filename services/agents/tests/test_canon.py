@@ -40,6 +40,7 @@ from tests.helpers import (
     VISUAL,
     human_comment,
     in_temporal,
+    monologue,
     plan,
     run,
     setup,
@@ -202,7 +203,7 @@ def test_who_someone_is_reads_the_same_for_the_writer_and_both_checks() -> None:
     each check refused what the other asked for."""
     draft = PostDraft(
         caption="Bettina cut the silk before I asked.",
-        narration="I asked Bettina to wait. She cut the silk anyway.",
+        narration=monologue("I asked Bettina to wait. She cut the silk anyway."),
         duration_s=25,
     )
     fakes, store = with_canon(draft)
@@ -236,7 +237,7 @@ def test_who_someone_is_reads_the_same_for_the_writer_and_both_checks() -> None:
 def test_a_style_rule_alone_never_costs_a_post() -> None:
     again = PostDraft(
         caption="It was warm, weird, and wonderful.",
-        narration="I took the wrong tram. I laughed.",
+        narration=monologue("I took the wrong tram. I laughed."),
         duration_s=25,
     )
     assert style_rules().caption_problems(again.caption)

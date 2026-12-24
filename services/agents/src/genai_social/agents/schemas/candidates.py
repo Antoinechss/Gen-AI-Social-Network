@@ -42,6 +42,10 @@ class CandidateMark(BaseModel):
     stranger: int = Field(
         ge=1, le=5, description="How well a stranger gets it in 3 seconds, 1 to 5."
     )
+    retells: bool = Field(
+        default=False,
+        description="Whether it shows again a moment the posts before showed.",
+    )
     why: str = Field(default="", description="One line on the marks.")
 
 

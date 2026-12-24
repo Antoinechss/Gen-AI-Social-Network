@@ -57,6 +57,8 @@ SHOT_PROMPT_MARGIN = 32
 MIN_ACTION_CHARS = 40
 """Below this, a shot is refused, not cut short."""
 SINGLE_TAKE = "One continuous take, with no cuts."
+RETAKE_SECONDS = (3, 10)
+"""How long a shot made again may be: Kling's shortest video is 3 s."""
 KEEP_OUTPUT_S = 24 * 3600
 """How long fal keeps the file: we download it at once."""
 MODERATED = "content_policy_violation"
@@ -152,7 +154,14 @@ class FalMediaClient(PaidMediaClient):
             raise StepFailed("fal needs the character's reference images for a video")
         if spec.narration_script and not voice_id:
             raise StepFailed("fal can only narrate with the character's voice")
-        if whole_seconds(spec) != self._video_seconds:
+        seconds = whole_seconds(spec)
+        if spec.retake:  # one shot made again, spliced into its clip (ADR 0079)
+            if not RETAKE_SECONDS[0] <= seconds <= RETAKE_SECONDS[1]:
+                raise StepFailed(
+                    f"a shot made again lasts {RETAKE_SECONDS[0]} to "
+                    f"{RETAKE_SECONDS[1]} s"
+                )
+        elif seconds != self._video_seconds:
             raise StepFailed(f"a video lasts {self._video_seconds} s")
         front, *others = references[:MAX_ELEMENT_IMAGES]
         element: dict[str, Any] = {
@@ -162,7 +171,7 @@ class FalMediaClient(PaidMediaClient):
         if voice_id:
             element["voice_id"] = voice_id
         body: dict[str, Any] = {
-            "duration": self._video_seconds,
+            "duration": seconds,
             "resolution": VIDEO_RESOLUTION,
             "aspect_ratio": VIDEO_ASPECT_RATIO,
             "hdr": False,
@@ -188,7 +197,7 @@ class FalMediaClient(PaidMediaClient):
                 delivered = self._with_negative(prompt + self._delivered(), spec)
                 if len(delivered) <= self._config.max_prompt_chars:
                     body["prompt"] = delivered
-        units = Units(audio_seconds=Decimal(self._video_seconds))
+        units = Units(audio_seconds=Decimal(seconds))
         return Request("video", self._config.video_with_references, body, units)
 
     def _delivered(self) -> str:
