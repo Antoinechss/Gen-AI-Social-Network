@@ -198,6 +198,8 @@ describe('the news of a genial the person spawned', () => {
     expect(screen.getByText('Mochi')).toBeTruthy();
     expect(screen.getByText('overtook Elias · 2h')).toBeTruthy();
     expect(screen.getByText('Your genial is now #9.')).toBeTruthy();
+    // Elias's score beside Mochi's picture would read as Mochi's.
+    expect(screen.queryByTestId('score-chip')).toBeNull();
     await fireEvent.press(screen.getByRole('button'));
     expect(router.push).toHaveBeenCalledWith({
       pathname: '/agents/[handle]',
