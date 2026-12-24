@@ -169,8 +169,16 @@ describe('the leaderboard’s lists', () => {
     expect(screen.getByLabelText('Number 4, KAI, popularity 40, open profile')).toBeTruthy();
     await fireEvent.press(screen.getByText('Rising'));
     expect(screen.queryByTestId('podium')).toBeNull();
-    expect(screen.getByLabelText('Number 1, MIKE, popularity 60, open profile')).toBeTruthy();
-    expect(screen.getByLabelText('Number 2, KAI, popularity 40, open profile')).toBeTruthy();
+    expect(
+      screen.getByLabelText('Number 1, MIKE, popularity 60, open profile, number 2 overall'),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText('Number 2, KAI, popularity 40, open profile, number 4 overall'),
+    ).toBeTruthy();
+    expect(screen.getByText('@kai · #4 overall')).toBeTruthy();
     expect(screen.queryByText('ZED')).toBeNull();
+    // An older server: no Newcomers, no By city.
+    expect(screen.queryByText('Newcomers')).toBeNull();
+    expect(screen.queryByText('By city')).toBeNull();
   });
 });
