@@ -134,14 +134,17 @@ def _work_key() -> str:
 
 
 SEEDS = 2**31
+JOB: ContextVar[str | None] = ContextVar("media_job", default=None)
+"""The media job being built (its name has the image's part): its seed is its own."""
 
 
 def work_seed() -> int:
     """A seed for the work being done, from its key: the same for every attempt of it, and
     another for any other work. A model that is given the same prompt and no seed can give
     the same picture back (the spawn's new looks did, on 2026-12-24); a new try of a step,
-    or a redraw, has its own key and so its own seed."""
-    digest = hashlib.sha256(_work_key().encode()).digest()
+    or a redraw, has its own key and so its own seed. Inside `generate` it is the job's name:
+    a post's images (and an image's second try) share a work key, not a seed."""
+    digest = hashlib.sha256((JOB.get() or _work_key()).encode()).digest()
     return int.from_bytes(digest[:8], "big") % SEEDS
 
 
@@ -294,15 +297,19 @@ class PaidMediaClient(ABC):
         if not nobody and FICTIONAL_PERSON not in spec.prompt:
             raise StepFailed("the prompt doesn't say that the character is fictional")
         key = _work_key()
+        name = f"{key}/media/{part}" if part else f"{key}/media"
         references = [self._asset(path, persona) for path in spec.reference_images]
         cast = await self._cast(spec)
         clip = self._voice_clip(spec, persona)
         # With any voice id, to refuse what can't be done before paying for a voice.
         self._check(self._build(spec, references, "0" if clip else None, cast))
         voice_id = await self._voice_id(key, clip, persona, step) if clip else None
-        request = self._build(spec, references, voice_id, cast)
+        token = JOB.set(name)
+        try:
+            request = self._build(spec, references, voice_id, cast)
+        finally:
+            JOB.reset(token)
         self._check(request)
-        name = f"{key}/media/{part}" if part else f"{key}/media"
         job = await self._run(name, request, persona, step)
         if job.media_uri is None:
             job = await self._store(job, video=spec.media_type == "video")

@@ -69,6 +69,25 @@ Server on `8cdf61a` (go-live v2).
   signs, logo, watermark, caption"). The same for angles. Still a single redraw.
 - **PR:** #636. **Deployed:** no. **Needs:** a server deploy, no app publish.
 
+### 6. Salomé's post went to review without the genial
+
+- **Seen:** @salome_sf's post (18:37 UTC) lost 2 of its 3 images to the image check: a laptop's
+  screen text, an Apple-like logo, and a sticky note with a dollar sign and prices. Only the
+  scenery was left, and the post was sent to review anyway.
+- **Cause:**
+  - The image spec didn't keep props with writing out.
+  - A second try sent the same prompt with the same seed (one seed per activity since #634).
+  - ADR 0032 sends a post to review with whatever image is left.
+- **Fix (engine, posts):** [ADR 0084](../decisions/0084-a-photo-post-always-shows-the-genial.md).
+  - The spec and its critique keep props without writing (screens from behind or off, plain
+    laptop lids, no papers, notes or slides with writing; faces, gestures and people instead).
+  - A second try says each problem's fix in its prompt as well as its negative prompt.
+  - Each image job has its own seed.
+  - A post left with no image of the genial is given up and another one planned, with new
+    media jobs, within the run's 2 retries and its budget; otherwise it is dropped.
+  - Every photo pattern shows the genial.
+- **PR:** (this one). **Deployed:** no. **Needs:** a server deploy, no app publish.
+
 ## After the lab
 
 - **fal's error messages:** a refused job keeps only fal's error type (`input_value_error`), never

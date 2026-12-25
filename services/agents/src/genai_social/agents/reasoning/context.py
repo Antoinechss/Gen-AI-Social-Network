@@ -24,6 +24,8 @@ from genai_social.agents.schemas.loop import (
 from genai_social.agents.schemas.persona import Persona
 
 MAX_RETRIES = 2
+MEDIA_ROUND_PARTS = 100
+"""A round of media (`PipelineContext.media_round`) numbers its jobs' parts from round * this."""
 """The most times a run goes back and tries again (see pipeline.run_pipeline)."""
 
 NudgeMode = Literal["always", "soft"]
@@ -81,6 +83,9 @@ class PipelineContext(BaseModel):
     retries: int = 0
     feedback: tuple[str, ...] = ()
     """Issues from rejected attempts, fed back into planning."""
+    media_round: int = 0
+    """How many times this run's media was made and given up (a photo post with no image of
+    the genial left): each round's media jobs have keys of their own, never the last's."""
     nudges: tuple[NudgeHint, ...] = ()
     """The owners' nudges the plan took into account. They are marked used only when the
     post is published: a run that is dropped or fails, and a post that is rejected, leave

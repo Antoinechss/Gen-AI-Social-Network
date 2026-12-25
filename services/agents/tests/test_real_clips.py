@@ -48,14 +48,11 @@ def check(*problems: tuple[int, str]) -> FrameCheck:
 
 
 class Parts(FakeMedia):
+    """Fake media that shows the clip's frames (FakeMedia keeps each job's part)."""
+
     def __init__(self, errors: tuple[Exception, ...] = ()) -> None:
         super().__init__(errors=errors)
-        self.parts: list[int] = []
         self.previews = FRAMES
-
-    async def generate(self, spec, *, persona, step, part=0):  # type: ignore[no-untyped-def]
-        self.parts.append(part)
-        return await super().generate(spec, persona=persona, step=step, part=part)
 
 
 def checked(*answers: FrameCheck, media: Parts | None = None):  # type: ignore[no-untyped-def]

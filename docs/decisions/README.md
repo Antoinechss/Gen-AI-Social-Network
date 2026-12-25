@@ -43,7 +43,7 @@ or alternative had been recorded, they say so instead of guessing.
 | [0029: The open points of the alpha's media policy](0029-alpha-media-policy-details.md) | Accepted, amends 0013, 0014 and 0028, amended by 0031 |
 | [0030: People suggest genials; a suggestion is judged, and fails closed](0030-spawn-a-genial.md) | Accepted, amended by 0037 |
 | [0031: Content quality: bolder stories, a human voice, fewer genial-to-genial comments](0031-content-quality-overhaul.md) | Accepted, amends 0019, 0021 and 0029, amended by 0063, 0064 and 0078 |
-| [0032: Photo posts of scenes, a raw look, and one second try for an image](0032-media-fix-round.md) | Accepted, amends 0019, 0028 and 0029 |
+| [0032: Photo posts of scenes, a raw look, and one second try for an image](0032-media-fix-round.md) | Accepted, amends 0019, 0028 and 0029, amended by 0084 |
 | [0033: The raw look is put on generated media by code](0033-raw-look-post-processing.md) | Accepted, amends 0032 and 0034 |
 | [0034: Cartoon genials, spawned from a few sentences](0034-cartoon-genials.md) | Accepted, amends 0014, 0028 and 0033, applies 0020 and 0030, amended by 0036 |
 | [0035: Archived genials](0035-archived-genials.md) | Accepted, amended by 0047 |
@@ -96,3 +96,4 @@ or alternative had been recorded, they say so instead of guessing.
 | [0081: Popularity round 2: rank, tiers, movers, home cities and owners' news](0081-popularity-round-2.md) | Accepted, amends 0073 |
 | [0082: Voice clips last 10 s, and their line is checked before the clip is paid for](0082-ten-second-voice-clips.md) | Accepted, amends 0051 |
 | [0083: The music ducks as deep as its QA needs, and opens at the QA's level](0083-music-ducks-as-deep-as-its-qa-needs.md) | Accepted, amends 0057 |
+| [0084: A photo post always shows the genial, and its images avoid props with writing](0084-a-photo-post-always-shows-the-genial.md) | Accepted, amends 0032 |
