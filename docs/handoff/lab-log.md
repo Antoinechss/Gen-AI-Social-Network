@@ -22,7 +22,7 @@ Server on `8cdf61a` (go-live v2).
   24 to 30 words (the prompt asks for 27), counted in code and cut to whole sentences, a 27-word
   fallback, a 6 s keep rule, the line checked before any clip is paid for (a line from the old
   range is written again), the spawn cap's default 7.50 → 9.50.
-- **PR:** #633, merged (`646d923`). **Deployed:** no. **Needs:** a server deploy, no app publish.
+- **PR:** #633, merged (`646d923`). **Deployed:** yes, in `4190769` (2026-12-25).
 
 ### 2. "Try new looks" gives the same three pictures
 
@@ -31,7 +31,7 @@ Server on `8cdf61a` (go-live v2).
   `seed`. A new try sends exactly the same prompt for each look, so the same picture comes back.
 - **Fix (engine, media):** each LoRA image gets a seed from its job's key: the same job keeps its
   seed, a new try has a new one.
-- **PR:** #634. **Deployed:** no. **Needs:** a server deploy, no app publish. Unchecked: that the
+- **PR:** #634. **Deployed:** yes, in `4190769` (2026-12-25). Unchecked: that the
   angles' edit endpoint takes `seed` (the first spawn after the deploy shows it).
 
 ### 3. "Waiting for a free spot" during the spawns (explained, nothing changed)
@@ -41,7 +41,8 @@ Server on `8cdf61a` (go-live v2).
   (default 3, all spawns together), or when a paid call wouldn't fit the spawn pool
   (`GENAI_SPAWN_DAILY_USD`, default USD 30 a day UTC) or the spawn's own cap
   (`GENAI_SPAWN_CAP_USD`). The worker logs `waits for the pool` only for the last two.
-- **Decision:** the owner's.
+- **Decision:** the owner's: `GENAI_SPAWN_MAX_RUNNING=5` and `GENAI_SPAWN_DAILY_USD=45` are set
+  on the server for the lab.
 
 ### 4. The music never passes its QA: intros go out without music
 
@@ -57,7 +58,7 @@ Server on `8cdf61a` (go-live v2).
   more than 24), with short dips where the voice is soft. The open music is levelled on its open
   stretches after the final gain, and the working files are float. The QA's limits are
   unchanged. Locally, the 3 tracks pass on the first mix under a real intro and the 25 s clips.
-- **PR:** #635, merged (`515e17a`). **Deployed:** no. **Needs:** a server deploy, no app publish.
+- **PR:** #635, merged (`515e17a`). **Deployed:** yes, in `4190769` (2026-12-25).
 
 ### 5. A look's redraw learns from its check
 
@@ -67,7 +68,7 @@ Server on `8cdf61a` (go-live v2).
   and its negative prompt the terms (`spawn/check.py` `AVOID`: `readable_text` → "No readable text
   anywhere: no signs, no logos, no letters, no numbers." and "text, words, letters, numbers,
   signs, logo, watermark, caption"). The same for angles. Still a single redraw.
-- **PR:** #636. **Deployed:** no. **Needs:** a server deploy, no app publish.
+- **PR:** #636, merged (`42ae859`). **Deployed:** yes, in `4190769` (2026-12-25).
 
 ### 6. Salomé's post went to review without the genial
 
@@ -86,7 +87,8 @@ Server on `8cdf61a` (go-live v2).
   - A post left with no image of the genial is given up and another one planned, with new
     media jobs, within the run's 2 retries and its budget; otherwise it is dropped.
   - Every photo pattern shows the genial.
-- **PR:** (this one). **Deployed:** no. **Needs:** a server deploy, no app publish.
+- **PR:** #637, merged (`4190769`). **Deployed:** yes, in `4190769` (2026-12-25). The owner
+  accepted the design change: a single photo post always shows the genial.
 
 ## 2026-12-26
 
@@ -109,7 +111,8 @@ Server on `4190769` (lab fixes 1 to 6).
   elements.1.reference_image_urls)`): field names and indexes only, never a value or a message.
   `tests/fal_kling_v4.py` mirrors fal's schema, and a clip with two side characters is checked
   against it.
-- **PR:** (this one). **Deployed:** no. **Needs:** a server deploy, no app publish.
+- **PR:** #638, merged (`4a15be5`). **Deployed:** yes, in `4a15be5` (2026-12-26). Unchecked: that
+  one view per portrait is enough for Kling (the first post video with a side character shows it).
 
 ## After the lab
 
@@ -117,7 +120,8 @@ Server on `4190769` (lab fixes 1 to 6).
   its message, which can quote the request. Keeping the names of the fields it refused (such as
   `voice_url`) would have said why `create-voice` refused Capucine's clip.
 - **Two ADRs are numbered 0081** (closed threads, popularity round 2).
-- **Re-mix an intro that went out without music** (Yanis's, lab fix 4): the intro under review
+- **Re-mix an intro that went out without music** (Yanis's, lab fix 4; the owner decided on
+  2026-12-25 not to build it during the lab): the intro under review
   was already sent to the review queue with its video, and a published one is a post. Running
   the intro phase again stops at "the intro is made already", and a rejection makes a new,
   paid video. A free re-mix needs an owner's tool that mixes the stored video again
