@@ -114,6 +114,18 @@ Server on `4190769` (lab fixes 1 to 6).
 - **PR:** #638, merged (`4a15be5`). **Deployed:** yes, in `4a15be5` (2026-12-26). Unchecked: that
   one view per portrait is enough for Kling (the first post video with a side character shows it).
 
+### 8. An alert when something enters the review queue
+
+- **Asked:** the owner learns of a post or an intro waiting for review only by looking.
+- **Change (engine, alerts):** the alert sweep (ADR 0049) also tells each post or intro that enters
+  the review queue: "To review: @handle", "photo/video/intro · N waiting in total". It goes at the
+  default priority, once per item (keyed by its media, so a retried submission isn't told again),
+  with the same baseline, lookback and `max_per_sweep`; the daily summary says how many wait.
+  `GENAI_ALERTS_REVIEW_URL` is the link (none without it), and `GENAI_ALERTS_REVIEW=false` turns
+  it off. It is on by default. Items that entered the queue in the 2 hours before the deploy are
+  told at the first sweep after it, five at most and then "N more".
+- **PR:** (this one). **Deployed:** no. **Needs:** a server deploy, no app publish.
+
 ## After the lab
 
 - **fal's error messages:** a refused job keeps only fal's error type (`input_value_error`), never

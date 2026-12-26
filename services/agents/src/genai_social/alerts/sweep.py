@@ -7,7 +7,9 @@ sweep a minute), so there is no new workflow or schedule. What it tells (docs/de
 - a job that is stuck (queued or running longer than expected for its kind);
 - a spawn that failed, and an intro that could not be made;
 - a post run that failed;
-- a genial whose posts were stopped after several dropped in a row.
+- a genial whose posts were stopped after several dropped in a row;
+- a post or an intro waiting in the review queue (`review`, at the default priority: it doesn't
+  wake the owner like a failure; `GENAI_ALERTS_REVIEW=false` turns it off).
 
 Each is told ONCE (`agent.alerts_sent`, claimed before sending, released if the send fails so the next
 sweep tries again). The first sweep ever only records what already failed (the baseline), so that
@@ -16,11 +18,13 @@ told. At most `max_per_sweep` messages go out in a sweep, then one "and N more".
 `GENAI_ALERTS_DIGEST=daily` one summary goes out each morning. A message has no prompt, no person's text
 and no key (see ntfy.py)."""
 
+import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -33,6 +37,7 @@ from genai_social.db.agent_tables import (
     PostStopRow,
 )
 from genai_social.db.engine import Sessions
+from genai_social.db.platform_tables import PostRow
 from genai_social.db.post_stops import DROPS_IN_A_ROW
 from genai_social.db.spawn_tables import SpawnRow
 from genai_social.generation.config import MonitorConfig, monitor_config
@@ -53,13 +58,60 @@ FAILURES = {
 @dataclass(frozen=True)
 class Alert:
     key: str
-    kind: Literal["job", "stuck", "spawn", "intro", "run", "digest", "more", "test"]
+    kind: Literal[
+        "job", "stuck", "spawn", "intro", "run", "review", "digest", "more", "test"
+    ]
     title: str
     message: str
     path: str
-    """The admin page to look at."""
+    """The admin page to look at (under GENAI_ADMIN_URL); empty: `link` only."""
     priority: Priority = "high"
     tags: tuple[str, ...] = ("warning",)
+    link: str | None = None
+    """A whole address to open instead of the admin page (the review page's own setting)."""
+
+
+@dataclass(frozen=True)
+class Waiting:
+    """A post or an intro in the review queue: only what an alert may say of it."""
+
+    persona_id: UUID
+    media_uri: str
+    handle: str | None
+    format: str
+    is_intro: bool
+    created_at: datetime
+
+
+SHOWN = {"image": "photo", "video": "video"}
+
+
+def review_alerts(
+    waiting: list[Waiting], since: datetime, link: str | None
+) -> list[Alert]:
+    """One alert per item that entered the queue since `since`, with how many wait in all. No
+    caption, prompt or person's text: the kind of post and the handle only. The key is the
+    post's media (a submission tried again gets a new id for the same media: told once)."""
+    total = len(waiting)
+    found = []
+    for item in waiting:
+        if item.created_at < since:
+            continue
+        digest = hashlib.sha256(f"{item.persona_id}|{item.media_uri}".encode())
+        what = "intro" if item.is_intro else SHOWN.get(item.format, "post")
+        found.append(
+            Alert(
+                key=f"review:{digest.hexdigest()[:32]}",
+                kind="review",
+                title=f"To review: @{item.handle or 'a genial'}",
+                message=f"{what} · {total} waiting in total",
+                path="",
+                priority="default",
+                tags=("eyes",),
+                link=link,
+            )
+        )
+    return found
 
 
 def job_alerts(jobs: list[GenJob], now: datetime, since: datetime) -> list[Alert]:
@@ -109,6 +161,8 @@ class AlertSweep:
         config: MonitorConfig | None = None,
         admin_url: str | None = None,
         digest: bool = False,
+        review: bool = True,
+        review_url: str | None = None,
     ) -> None:
         self._sessions = sessions
         self._notifier = notifier
@@ -116,6 +170,8 @@ class AlertSweep:
         self._config = config or monitor_config()
         self._admin = (admin_url or "").rstrip("/")
         self._digest = digest
+        self._review = review
+        self._review_url = (review_url or "").strip() or None
         self._last: datetime | None = None
 
     # --- Entry point ---
@@ -151,7 +207,10 @@ class AlertSweep:
                     key=f"more:{now.isoformat()}",
                     kind="more",
                     title=f"{rest} more alert(s)",
-                    message=f"{rest} more things failed or are stuck: see the Generation page.",
+                    message=(
+                        f"{rest} more things failed, are stuck or wait for review: see the "
+                        "Generation page."
+                    ),
                     path="/generation",
                 ),
                 claim=True,
@@ -245,7 +304,22 @@ class AlertSweep:
                     path="/costs",
                 )
             )
+        if self._review:  # last: a failure is never crowded out by the queue
+            found += review_alerts(await self._waiting(), since, self._review_url)
         return found
+
+    async def _waiting(self) -> list[Waiting]:
+        """Every post and intro waiting for review, oldest first."""
+        async with self._sessions() as session:
+            rows = (
+                await session.execute(
+                    select(PostRow.persona_id, PostRow.media_uri, PersonaRow.handle, PostRow.format, PostRow.is_intro, PostRow.created_at)
+                    .outerjoin(PersonaRow, PersonaRow.id == PostRow.persona_id)
+                    .where(PostRow.status == "pending_review")
+                    .order_by(PostRow.created_at)
+                )
+            ).all()  # fmt: skip
+        return [Waiting(*row) for row in rows]
 
     # --- Told once ---
 
@@ -283,10 +357,11 @@ class AlertSweep:
         """Send it; if the service can't be reached, let the next sweep try again."""
         if claim and not await self._claim(alert.key, alert.kind):
             return 0
+        page = f"{self._admin}{alert.path}" if self._admin and alert.path else None
         delivered = await self._notifier.send(
             alert.title,
             alert.message,
-            link=f"{self._admin}{alert.path}" if self._admin else None,
+            link=alert.link or page,
             priority=alert.priority,
             tags=alert.tags,
         )
@@ -306,9 +381,12 @@ class AlertSweep:
         failed = sum(1 for j in jobs if j.status == "failed")
         stuck = sum(1 for j in jobs if j.stuck)
         spent = sum((j.cost_usd or Decimal(0) for j in jobs), Decimal(0))
+        queue = (
+            f" {len(await self._waiting())} waiting for review." if self._review else ""
+        )
         delivered = await self._notifier.send(
             "Genials: the last 24 hours",
-            f"{done} paid job(s) done, {failed} failed, {stuck} stuck now. Cost about USD {spent:.2f}.",
+            f"{done} paid job(s) done, {failed} failed, {stuck} stuck now. Cost about USD {spent:.2f}.{queue}",
             link=f"{self._admin}/generation" if self._admin else None,
             priority="low" if not failed and not stuck else "default",
             tags=("sunrise",),

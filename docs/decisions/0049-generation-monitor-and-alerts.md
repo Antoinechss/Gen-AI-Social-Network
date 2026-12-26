@@ -1,6 +1,8 @@
 # 0049: Every paid job is watched, and failures are told to the owner's phone
 
-- **Status:** Accepted (the owner's request of 2026-12-16)
+- **Status:** Accepted (the owner's request of 2026-12-16); amended 2026-12-26 (the owner's request
+  during the lab): a post or an intro entering the review queue is told too, at the default
+  priority (`review`, docs/runbooks/alerts.md)
 - **Date:** 2026-12-16
 
 ## Context
