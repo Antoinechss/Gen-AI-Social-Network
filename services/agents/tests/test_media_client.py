@@ -954,3 +954,35 @@ def test_generated_media_gets_the_raw_look_before_it_is_saved(tmp_path: Path) ->
     attempt(lab, video())
     [(_, is_video, persona_id)] = lab.frames.roughened
     assert is_video and persona_id == OTHER_CHARACTER.core.id
+
+
+def test_a_refusal_says_where_in_the_request_but_never_what_was_sent() -> None:
+    import json
+
+    from genai_social.media.fal import FalMediaClient
+    from genai_social.media.http import Answer
+
+    refused = Answer(
+        422,
+        json.dumps(
+            {
+                "detail": [
+                    {
+                        "loc": ["body", "elements", 1, "reference_image_urls"],
+                        "msg": "Field required for @Element2 Mira, 34, red scarf",
+                        "type": "value_error",
+                        "input": {"frontal_image_url": "data:image/png;base64,AAAA"},
+                    },
+                    {
+                        "loc": ["body", "prompt with words in it"],
+                        "type": "string_too_long",
+                    },
+                ]
+            }
+        ).encode(),
+    )
+    said = FalMediaClient._describe(refused)
+    assert said == (
+        "HTTP 422 (value_error, string_too_long; at elements.1.reference_image_urls)"
+    )
+    assert "Mira" not in said and "base64" not in said and "words" not in said

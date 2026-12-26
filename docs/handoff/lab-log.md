@@ -88,6 +88,29 @@ Server on `8cdf61a` (go-live v2).
   - Every photo pattern shows the genial.
 - **PR:** (this one). **Deployed:** no. **Needs:** a server deploy, no app publish.
 
+## 2026-12-26
+
+Server on `4190769` (lab fixes 1 to 6).
+
+### 7. Every post video with a named side character is refused by Kling (HTTP 422)
+
+- **Seen:** at 08:01 UTC, @yanis_kitchen's video (job `87f4f1d1`, with Mira and Tomas) and
+  @capucine_paris_2's (job `afc99fa5`, with Margaux) were refused by
+  `kling/v4/reference-to-video` with HTTP 422 `value_error`, after 3 to 8 s, USD 0. Both
+  runs ended `failed`. Their claim was given back, so the day's video is still owed; there was
+  no retry and no photo fallback.
+- **Cause:** a recurring person's portrait (ADR 0078) went to Kling as an element with only
+  its `frontal_image_url`. fal's schema says an element's `reference_image_urls` holds 1 to 3
+  more views (read 2026-12-26). Everything else is within fal's limits: 7 elements at most (we
+  send 1 + 3 at most), 3 voices at most (we send 1), each shot 1 to 30 s and 512 characters,
+  the total 3 to 30 s.
+- **Fix (engine, media):** a portrait is its element's front and its one more view. A refusal
+  now says where in the request it is (`HTTP 422 (value_error; at
+  elements.1.reference_image_urls)`): field names and indexes only, never a value or a message.
+  `tests/fal_kling_v4.py` mirrors fal's schema, and a clip with two side characters is checked
+  against it.
+- **PR:** (this one). **Deployed:** no. **Needs:** a server deploy, no app publish.
+
 ## After the lab
 
 - **fal's error messages:** a refused job keeps only fal's error type (`input_value_error`), never

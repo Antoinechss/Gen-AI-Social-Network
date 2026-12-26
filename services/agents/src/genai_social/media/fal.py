@@ -80,6 +80,31 @@ def data_uri(asset: Asset) -> str:
     return f"data:{kind};base64,{base64.b64encode(asset.data).decode()}"
 
 
+FIELD_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,40}")
+
+
+def error_fields(answer: Answer) -> list[str]:
+    """Where in the request the error is (`elements.1.reference_image_urls`): its field names
+    and indexes only, never a value. A part that isn't a plain name or index is left out."""
+    detail = answer.json().get("detail")
+    found = []
+    for error in detail if isinstance(detail, list) else []:
+        loc = error.get("loc") if isinstance(error, dict) else None
+        if not isinstance(loc, list):
+            continue
+        parts = [
+            str(p)
+            for p in loc
+            if (isinstance(p, int) and not isinstance(p, bool))
+            or (isinstance(p, str) and FIELD_PART.fullmatch(p))
+        ]
+        if parts and parts[0] == "body":
+            parts = parts[1:]
+        if parts:
+            found.append(".".join(parts)[:80])
+    return list(dict.fromkeys(found))[:5]
+
+
 def error_types(answer: Answer) -> list[str]:
     """The error's types. Never its messages: they can quote the request."""
     data = answer.json()
@@ -179,10 +204,15 @@ class FalMediaClient(PaidMediaClient):
             "keep_audio": False,
             "elements": [element],
         }
-        # The recurring people's portraits (ADR 0078): one element each, named by tag.
+        # The recurring people's portraits (ADR 0078): one element each, named by tag. Kling
+        # refuses an element without 1 to 3 more views (HTTP 422, every post with a named
+        # side character on 2026-12-26): a portrait is its only view, so it is that view too.
         tags = {}
         for number, (name, portrait) in enumerate(cast[:MAX_CAST_LOOKS], start=2):
-            body["elements"].append({"frontal_image_url": data_uri(portrait)})
+            seen = data_uri(portrait)
+            body["elements"].append(
+                {"frontal_image_url": seen, "reference_image_urls": [seen]}
+            )
             tags[name] = f"@Element{number}"
         if spec.shots:
             body["multi_prompt"] = self._shots(spec, tags)
@@ -468,8 +498,11 @@ class FalMediaClient(PaidMediaClient):
 
     @staticmethod
     def _describe(answer: Answer) -> str:
+        """The status, the error's types and where in the request it is: never a message."""
         types = ", ".join(error_types(answer))
-        return f"HTTP {answer.status}" + (f" ({types})" if types else "")
+        where = ", ".join(error_fields(answer))
+        said = "; ".join(x for x in (types, f"at {where}" if where else "") if x)
+        return f"HTTP {answer.status}" + (f" ({said})" if said else "")
 
     @staticmethod
     def _output(job: MediaJob, data: dict[str, Any]) -> str | None:
