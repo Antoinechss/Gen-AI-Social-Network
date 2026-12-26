@@ -232,7 +232,7 @@ services:
   temporal-ui:
     <<: *service
     profiles: [temporal]
-    image: temporalio/ui:2.58.1@sha256:ac3c13eddb4547d830991bb5eee93a5d97140134522b7297fdb2be1fe25ef925
+    image: temporalio/ui:2.61.0@sha256:182cf87609221e4629beb63e81642c04933b4527681f2ac0a669188e4cd2901a
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       # The UI is opened over plain http, through Tailscale (http://<tailscale ip>:8233).
