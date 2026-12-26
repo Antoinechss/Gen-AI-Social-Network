@@ -163,6 +163,11 @@ class Settings(BaseSettings):
     over Tailscale), e.g. http://100.x.y.z:8400. Without it an alert names the page only."""
     alerts_digest: Literal["off", "daily"] = "off"
     """GENAI_ALERTS_DIGEST: `daily` sends one summary each morning (UTC) besides the alerts."""
+    alerts_review: bool = True
+    """GENAI_ALERTS_REVIEW: an alert when a post or an intro enters the review queue (`false`: none)."""
+    alerts_review_url: str | None = None
+    """GENAI_ALERTS_REVIEW_URL: the admin's review page, opened from a review alert (over
+    Tailscale). Never in a file in git (this repository is public). Without it: no link."""
 
     spawn_hold_usd: Decimal = Field(default=Decimal("3.10"), gt=0)
     """GENAI_SPAWN_HOLD_USD: what is kept in the pool when a spawn's look and voice are picked

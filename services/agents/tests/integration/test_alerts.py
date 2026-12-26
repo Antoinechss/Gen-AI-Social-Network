@@ -360,3 +360,75 @@ def test_a_voice_row_left_generated_never_shows_up_as_stuck(db: str) -> None:
 
     run_db(db, scenario)
     assert notifier.sent == []
+
+
+def waiting_post(
+    db: str, at: datetime, *, fmt: str = "image", intro: bool = False
+) -> str:
+    media = f"media://{uuid4()}.png"
+    sql(
+        db,
+        "INSERT INTO platform.posts (id, persona_id, format, topic, caption, media_uri, hashtags, "
+        "status, published_at, created_at, is_intro) VALUES (%s, %s, %s, 't', "
+        "'a caption nobody may read', %s, %s, 'pending_review', NULL, %s, %s)",
+        uuid4(), PID, fmt, media, [], at, intro,
+    )  # fmt: skip
+    return media
+
+
+def test_a_post_and_an_intro_entering_the_review_queue_are_told_once(db: str) -> None:
+    notifier = FakeNotifier()
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
+        waiting_post(db, NOW - timedelta(minutes=10))  # before the baseline
+        assert await sweep(sessions, notifier).run(NOW) == 0
+        waiting_post(db, NOW + timedelta(minutes=1), fmt="video")
+        waiting_post(db, NOW + timedelta(minutes=1), fmt="video", intro=True)
+        assert await sweep(sessions, notifier).run(NOW + timedelta(minutes=2)) == 2
+        assert await sweep(sessions, notifier).run(NOW + timedelta(minutes=4)) == 0
+
+    run_db(db, scenario)
+    handle = OTHER_CHARACTER.core.handle
+    assert sorted(notifier.sent) == [
+        (f"To review: @{handle}", "intro · 3 waiting in total", None, "default"),
+        (f"To review: @{handle}", "video · 3 waiting in total", None, "default"),
+    ]
+    assert not any("caption" in message for _, message, *_ in notifier.sent)
+
+
+def test_review_alerts_are_off_with_their_setting_and_counted_in_the_digest(
+    db: str,
+) -> None:
+    notifier = FakeNotifier()
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
+        assert await sweep(sessions, notifier).run(NOW) == 0
+        waiting_post(db, NOW + timedelta(minutes=1))
+        quiet = AlertSweep(
+            sessions=sessions, notifier=notifier,
+            generation=PostgresGenerationStore(sessions), review=False,
+        )  # fmt: skip
+        assert await quiet.run(NOW + timedelta(minutes=2)) == 0
+        morning = NOW.replace(hour=CONFIG.alerts.digest_hour_utc) + timedelta(days=1)
+        await sweep(sessions, notifier, digest=True).run(morning)
+
+    run_db(db, scenario)
+    [(title, message, _link, _priority)] = notifier.sent[-1:]
+    assert title == "Genials: the last 24 hours" and "1 waiting for review." in message
+
+
+def test_at_most_max_per_sweep_review_alerts_go_out(db: str) -> None:
+    notifier = FakeNotifier()
+
+    async def scenario(sessions: Sessions) -> None:
+        await PostgresPersonaRepository(sessions).upsert(OTHER_CHARACTER)
+        assert await sweep(sessions, notifier).run(NOW) == 0
+        for _ in range(CONFIG.alerts.max_per_sweep + 2):
+            waiting_post(db, NOW + timedelta(minutes=1))
+        await sweep(sessions, notifier).run(NOW + timedelta(minutes=2))
+
+    run_db(db, scenario)
+    assert len(notifier.sent) == CONFIG.alerts.max_per_sweep + 1  # then "2 more"
+    assert notifier.sent[-1][0] == "2 more alert(s)"

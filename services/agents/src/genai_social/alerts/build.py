@@ -19,4 +19,6 @@ def build_sweep(sessions: Sessions, settings: Settings) -> AlertSweep | None:
         generation=PostgresGenerationStore(sessions),
         admin_url=settings.admin_url,
         digest=settings.alerts_digest == "daily",
+        review=settings.alerts_review,
+        review_url=settings.alerts_review_url,
     )
