@@ -256,10 +256,64 @@ def test_a_portrait_goes_with_the_clip_as_an_element(tmp_path) -> None:  # type:
 
     body = lab.provider.submits[-1].body or {}
     assert len(body["elements"]) == 2
-    assert body["elements"][1] == {
-        "frontal_image_url": "data:image/png;base64,b2RpbGU="
+    odile_seen = "data:image/png;base64,b2RpbGU="
+    assert body["elements"][
+        1
+    ] == {  # Kling wants 1 to 3 more views: the portrait itself
+        "frontal_image_url": odile_seen,
+        "reference_image_urls": [odile_seen],
     }
     assert "@Element2 hands her a key" in body["multi_prompt"][0]["prompt"]
+
+
+def test_a_clip_with_two_side_characters_is_what_kling_v4_accepts(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Every post with named side characters was refused with HTTP 422 (2026-12-26: Mira and
+    Tomas, Margaux): their elements had no `reference_image_urls`."""
+    from genai_social.agents.schemas.loop import CastLook, Shot
+    from tests.fal_kling_v4 import V4ReferenceToVideoInput
+    from tests.test_media_client import attempt, narration_lab
+
+    lab, spec = narration_lab(tmp_path)
+    (tmp_path / "media").mkdir(exist_ok=True)
+    cast = []
+    for name in ("Mira", "Tomas"):
+        picture = tmp_path / f"{name}.png"
+        picture.write_bytes(name.encode())
+        uri = lab.storage.save(picture, f"{uuid4()}.png")
+        cast.append(CastLook(name=name, look=f"{name}, a friend", uri=uri))
+    shots = (
+        Shot(prompt="Mira pours the coffee", duration_s=10, says="Look at this."),
+        Shot(prompt="Tomas laughs at the counter", duration_s=12, says="We go."),
+        Shot(prompt="she turns back to them", duration_s=8, says=""),
+    )
+    attempt(lab, spec.model_copy(update={"shots": shots, "cast": tuple(cast)}))
+
+    body = lab.provider.submits[-1].body or {}
+    V4ReferenceToVideoInput.model_validate(body)  # raises on anything fal refuses
+    assert len(body["elements"]) == 3
+    assert "@Element2 pours" in body["multi_prompt"][0]["prompt"]
+    assert "@Element3 laughs" in body["multi_prompt"][1]["prompt"]
+
+
+def test_the_schema_refuses_the_request_that_kling_refused() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from tests.fal_kling_v4 import V4ReferenceToVideoInput
+
+    shot = {"prompt": "@Element1: she waves", "duration": 30}
+    me = {
+        "frontal_image_url": "data:a",
+        "reference_image_urls": ["data:b"],
+        "voice_id": "v",
+    }
+    good = {"duration": 30, "multi_prompt": [shot], "elements": [me]}
+    V4ReferenceToVideoInput.model_validate(good)
+    alone = {"frontal_image_url": "data:c"}
+    with pytest.raises(ValidationError, match="1 to 3 more views"):
+        V4ReferenceToVideoInput.model_validate(good | {"elements": [me, alone]})
+    with pytest.raises(ValidationError, match="add up"):
+        V4ReferenceToVideoInput.model_validate(good | {"duration": 20})
 
 
 def test_a_cartoon_still_tells_the_look_and_a_portrait_is_no_scene() -> None:
